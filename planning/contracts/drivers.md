@@ -392,7 +392,8 @@ Path events are sent on every switch. Ran go test ./...: 42 passed. Commit 9f2c1
   names a human `member` row whose `user` matches the node's `owner` (a
   message from an AI, `system`, or another person is never one), and for the
   workflow items of a task (`assign`, `review`, `reviewed`, `decided`,
-  `resume`, and the hand-back and continue turns; a main-line
+  `resume`, and the hand-back turn and the turns of its own of
+  `flows/agent-turn.md` step 14 and section E; a main-line
   `decided` without a task gets its authority from `msg.state.by`). It is
   `information` for everything else (R-52).
 - A `decided` or `confirmed` item reads its outcome and actor from

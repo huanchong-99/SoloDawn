@@ -55,7 +55,7 @@ Each session has one state, kept by the host: `dormant`, `working`,
 
 | From | To | When | Where |
 | --- | --- | --- | --- |
-| `dormant` | `working` | N starts the CLI for an item, or for a turn of its own (a continue turn) | `flows/agent-turn.md` steps 5, 14 |
+| `dormant` | `working` | N starts the CLI for an item, or for a turn of its own (a continue turn, or the turn after a group pause or after "all offline") | `flows/agent-turn.md` steps 5, 14; E |
 | `waiting` | `working` | N writes a turn to the open process | `flows/agent-turn.md` step 6 |
 | `working` | `waiting` | the turn ends, also after an interrupt | `flows/agent-turn.md` steps 9, 12; E |
 | `waiting` | `dormant` | `idle_minutes` passed, `max_open` needs the slot, or the owner took all AIs offline | `flows/agent-turn.md` steps 5.1, 15; E |

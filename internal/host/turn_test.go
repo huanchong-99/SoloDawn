@@ -310,6 +310,26 @@ func TestOwnTurnsContinueAndHandback(t *testing.T) {
 			tTaskID,
 		},
 		{
+			r.session(GroupSession, false, "c1"), ResumedTurn,
+			"[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · resumed · instruction\nThe group was paused while you were working and has been resumed. Continue.",
+			"",
+		},
+		{
+			r.session(TaskSession, false, "c1"), OnlineTurn,
+			"[SoloDawn] group \"Website\" · you are \"Claude Code\" · task session T-12\n== 1 of 1 · online · instruction\nYou were taken offline while you were working and are back online. Continue the task.",
+			tTaskID,
+		},
+		{
+			r.session(ReviewSession, false, "c1"), OnlineTurn,
+			"[SoloDawn] group \"Website\" · you are \"Claude Code\" · review session T-12\n== 1 of 1 · online · instruction\nYou were taken offline while you were working and are back online. Continue.",
+			tTaskID,
+		},
+		{
+			r.session(GroupSession, true, "c1"), ResumedTurn,
+			secretaryTurnHeader + "== 1 of 1 · resumed · instruction\nThe group was paused while you were working and has been resumed. Continue.",
+			"",
+		},
+		{
 			r.session(TaskSession, false, "c1"), HandbackTurn,
 			"[SoloDawn] group \"Website\" · you are \"Claude Code\" · task session T-12\n== 1 of 1 · handback · instruction\nYour owner worked with you directly in the terminal. Post a short account of what was asked and what was done (`post`, kind `handback`). Then continue the task: if the work is complete, submit; otherwise post what remains.",
 			tTaskID,
@@ -334,7 +354,7 @@ func TestOwnTurnsContinueAndHandback(t *testing.T) {
 		assertComposed(t, r.h, tc.s, tc.kind, nil, tc.wantText, Turn{Kind: tc.kind, Thread: tc.wantThread})
 	}
 	extra := []json.RawMessage{json.RawMessage(`{}`)}
-	for _, kind := range []TurnKind{ContinueTurn, HandbackTurn, ReplacedTurn, TakeoverTurn} {
+	for _, kind := range []TurnKind{ContinueTurn, ResumedTurn, OnlineTurn, HandbackTurn, ReplacedTurn, TakeoverTurn} {
 		_, _, err := Compose(r.h, r.session(TaskSession, false, "c1"), kind, extra)
 		seamCode(t, err, "bad_request")
 	}

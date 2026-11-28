@@ -106,6 +106,7 @@ type hlDriver struct {
 	mu             sync.Mutex
 	procs          []*hlProc
 	turns          int
+	texts          []string // the text of each turn, in order
 	autoEnd        bool
 	endOnInterrupt bool
 }
@@ -134,6 +135,13 @@ func (d *hlDriver) turnCount() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.turns
+}
+
+// textsFrom is the texts of the turns after the first n, sorted.
+func (d *hlDriver) textsFrom(n int) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Sorted(slices.Values(d.texts[n:]))
 }
 
 func (d *hlDriver) openProcs() []int {
@@ -176,9 +184,10 @@ func (p *hlProc) watchCtx() {
 
 func (p *hlProc) Events() <-chan host.Event { return p.events }
 
-func (p *hlProc) Turn(string) error {
+func (p *hlProc) Turn(text string) error {
 	p.drv.mu.Lock()
 	p.drv.turns++
+	p.drv.texts = append(p.drv.texts, text)
 	p.drv.mu.Unlock()
 	p.emit(host.Event{Kind: host.Ready, Session: "hl-sess"})
 	if p.autoEnd {
@@ -236,7 +245,7 @@ type hlScenario struct {
 	cliOpen            []int // the started CLI processes that host.offline left open
 	onlineState        host.State
 	onlineAcks         int
-	onlineTurns        int
+	onlineTurns        []string // the turns that host.online started, sorted
 	turnMinutes        int
 	cliInterrupted     bool
 	recordedCmds       []map[string]any
@@ -267,6 +276,13 @@ func installHLHooks(drv *hlDriver) {
 	host.Compose = func(_ *host.Host, s host.Session, kind host.TurnKind, items []json.RawMessage) (string, host.Turn, error) {
 		return fmt.Sprintf("items=%d", len(items)), host.Turn{Kind: kind, Thread: s.Task}, nil
 	}
+}
+
+// hlKindCompose writes the kind of a turn before the number of its items, for
+// the offline scenarios, which tell a session's turn of its own from a turn
+// made of items. The other users of installHLHooks keep its text.
+func hlKindCompose(_ *host.Host, s host.Session, kind host.TurnKind, items []json.RawMessage) (string, host.Turn, error) {
+	return fmt.Sprintf("%s items=%d", kind, len(items)), host.Turn{Kind: kind, Thread: s.Task}, nil
 }
 
 func openHLHost(baseDir string, clock func() time.Time, turnMinutes int) (*store.Store, *host.Host, identity.Key, identity.Key, error) {
@@ -357,7 +373,7 @@ func registerOfflineScenarioSteps(sc *godog.ScenarioContext, suiteT *testing.T, 
 		return nil
 	})
 	sc.Step(`^the home stops, the owner sends host\.offline again, the home reconnects, and the owner sends host\.online$`, func() {})
-	sc.Step(`^host\.offline succeeded while the home was stopped and host\.online delivered and acknowledged the held item$`, func() error {
+	sc.Step(`^host\.offline succeeded while the home was stopped and host\.online continued the stopped turn and delivered and acknowledged the held item$`, func() error {
 		if s.offlineStoppedErr != nil {
 			return fmt.Errorf("host.offline with stopped home failed: %w", s.offlineStoppedErr)
 		}
@@ -365,10 +381,13 @@ func registerOfflineScenarioSteps(sc *godog.ScenarioContext, suiteT *testing.T, 
 	})
 }
 
+// checkOnline checks what host.online did: the task session whose turn the
+// offline switch stopped got its turn of its own (flows/agent-turn.md E), and
+// the held mention was delivered to the group session and acknowledged.
 func checkOnline(s *hlScenario) error {
-	got := [3]any{s.onlineState, s.onlineAcks, s.onlineTurns}
-	if got != [3]any{host.Waiting, 1, s.turnsAtOffline + 1} {
-		return fmt.Errorf("after online: state, acks, turns = %v", got)
+	want := []string{"items items=1", "online items=0"}
+	if s.onlineState != host.Waiting || s.onlineAcks != 1 || !slices.Equal(s.onlineTurns, want) {
+		return fmt.Errorf("after online: state %v, acks %d, turns %q, want waiting, 1, %q", s.onlineState, s.onlineAcks, s.onlineTurns, want)
 	}
 	return nil
 }
@@ -401,7 +420,7 @@ func registerStoppedHomeSteps(sc *godog.ScenarioContext, suiteT *testing.T, s *h
 		return nil
 	})
 	sc.Step(`^the owner sends host\.online to the host whose home returned$`, func() {})
-	sc.Step(`^host\.online delivered and acknowledged the held item$`, func() error { return checkOnline(s) })
+	sc.Step(`^host\.online continued the stopped turn and delivered and acknowledged the held item$`, func() error { return checkOnline(s) })
 }
 
 // runOfflineWhileStoppedBubble sends the first host.offline, with a turn
@@ -464,7 +483,7 @@ func (s *hlScenario) recordOnline(t *testing.T, drv *hlDriver, h *host.Host, hom
 	}
 	synctest.Wait()
 	sess, _ := h.Sessions.Get(host.SessionKey{Group: hlGroup, Member: hlAI2})
-	s.onlineState, s.onlineAcks, s.onlineTurns = sess.State, home.ackCount(1), drv.turnCount()
+	s.onlineState, s.onlineAcks, s.onlineTurns = sess.State, home.ackCount(1), drv.textsFrom(s.turnsAtOffline)
 	return nil
 }
 
@@ -485,6 +504,7 @@ func runHLTurns(suiteT *testing.T, body func(t *testing.T, drv *hlDriver, h *hos
 	synctest.Test(suiteT, func(t *testing.T) {
 		drv := &hlDriver{}
 		installHLHooks(drv)
+		host.Compose = hlKindCompose
 		db, h, _, homeKey, err := openHLHost(baseDir, time.Now, 60)
 		if err != nil {
 			stepErr = err

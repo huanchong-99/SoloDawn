@@ -19,7 +19,7 @@ func (w *s3DriverWorld) m4() *m4World {
 func (w *s3DriverWorld) pause() error {
 	m, m4 := w.caps.m3, w.m4()
 	return s3Run(func() error {
-		return w.script(false, false, s3Turn{body: mcpPostSteps(1, "Working."), interrupt: true}, s3PostTurn(2, "Held mentions answered."))
+		return w.script(false, false, s3Turn{body: mcpPostSteps(1, "Working."), interrupt: true}, s3PostTurn(2, "Went on."), s3PostTurn(3, "Held mentions answered."))
 	},
 		func() error { return m4.postOwnerMention("Worker", "@Worker begin analysis") }, func() error { return m4.awaitAIPost("Worker", "Working.", 10*time.Second) },
 		m4.whenOwnerPausesGroup,
@@ -28,7 +28,7 @@ func (w *s3DriverWorld) pause() error {
 		func() error { return m4.postOwnerMention("Worker", "@Worker second queued note") },
 		func() error { return awaitHomeInboxCount(m.node().Store, 2) }, m4.whenOwnerResumesGroup,
 		func() error {
-			return m4.thenResumedGroupDeliversMentions("Worker", "Held mentions answered.", "group_resumed")
+			return m4.thenResumedGroupDeliversMentions("Worker", "Went on.", "Held mentions answered.", "group_resumed")
 		})
 }
 

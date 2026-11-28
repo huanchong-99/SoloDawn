@@ -101,7 +101,7 @@ func composeTurn(h *Host, s Session, kind TurnKind, items []json.RawMessage) (st
 		return "", Turn{}, err
 	}
 	switch kind {
-	case ContinueTurn, HandbackTurn, ReplacedTurn, TakeoverTurn:
+	case ContinueTurn, ResumedTurn, OnlineTurn, HandbackTurn, ReplacedTurn, TakeoverTurn:
 		return c.composeNoItemsTurn(items)
 	case ItemsTurn:
 		return c.composeItemsTurn(items)
@@ -145,15 +145,23 @@ func (c *turnCtx) composeNoItemsTurn(items []json.RawMessage) (string, Turn, err
 	return text, Turn{Kind: c.kind, Thread: c.s.Task}, nil
 }
 
+// stoppedTurnLeads is how the turn of its own of a session begins, by what
+// stopped the turn it continues (flows/agent-turn.md step 14 and section E).
+var stoppedTurnLeads = map[TurnKind]string{
+	ContinueTurn: "You were interrupted by a direct request from your owner.",
+	ResumedTurn:  "The group was paused while you were working and has been resumed.",
+	OnlineTurn:   "You were taken offline while you were working and are back online.",
+}
+
 func (c *turnCtx) ownTurnBody() string {
 	if c.kind == TakeoverTurn {
 		return "Your owner is about to work with you directly in the terminal."
 	}
-	if c.kind == ContinueTurn {
+	if lead, stopped := stoppedTurnLeads[c.kind]; stopped {
 		if c.s.Kind == TaskSession {
-			return "You were interrupted by a direct request from your owner. Continue the task."
+			return lead + " Continue the task."
 		}
-		return "You were interrupted by a direct request from your owner. Continue."
+		return lead + " Continue."
 	}
 	const base = "Your owner worked with you directly in the terminal. Post a short account of what was asked and what was done (`post`, kind `handback`)."
 	if c.s.Kind == TaskSession {

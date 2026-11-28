@@ -473,7 +473,7 @@ func TestCallerCarriesTheTurn(t *testing.T) {
 	if c, _ := h.Sessions.Caller(other); c.Turn != (Turn{N: 2, Kind: "items", Jump: true}) {
 		t.Fatalf("got %+v, want the second turn of this run", c.Turn)
 	}
-	if kinds := []TurnKind{ItemsTurn, ReplacedTurn, ContinueTurn, HandbackTurn}; !slices.Equal(kinds, []TurnKind{"items", "replaced", "continue", "handback"}) {
+	if kinds := []TurnKind{ItemsTurn, ReplacedTurn, ContinueTurn, ResumedTurn, OnlineTurn, HandbackTurn}; !slices.Equal(kinds, []TurnKind{"items", "replaced", "continue", "resumed", "online", "handback"}) {
 		t.Fatalf("the kinds of turn are %v", kinds)
 	}
 	// A session made later for the same key starts without a turn.
