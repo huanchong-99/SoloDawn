@@ -268,3 +268,38 @@ it('shows field placeholders, groups row actions, and distinguishes preset delet
   expect(texts('dialog h2')).toEqual(['删除这个预设？']);
   expect(texts('dialog .lead')).toEqual(['这会把它从群的风格预设里永久删除。']);
 });
+
+it('closes the add form as soon as the new preset row arrives while the command is in flight', async () => {
+  let resolveCmd!: (value: object) => void;
+  request.mockImplementation(async (req) => {
+    if (req.t === 'cmd') {
+      const cmd = JSON.parse(req.env.p);
+      group.apply([{ ...row('row-note-preset'), ...cmd, r: 'note', seq: 10001, pos: 10001 }]);
+      return await new Promise((resolve) => {
+        resolveCmd = resolve;
+      });
+    }
+    return { re: 1, ok: true, rows: [], more: false };
+  });
+  show(PresetPanel, { group });
+  await open();
+
+  one<HTMLButtonElement>('.preset .add').click();
+  flushSync();
+  input('.preset input', ' Warm editorial ');
+  input('.preset textarea', 'Serif headlines, generous margins.');
+  one<HTMLButtonElement>('.preset .edit-field .btn-primary').click();
+  await vi.waitFor(() => expect(resolveCmd).toBeTypeOf('function'));
+  flushSync();
+
+  expect(all('.preset .edit-field')).toEqual([]);
+  expect(texts('.preset .mem-item > b')).toEqual(['Warm editorial']);
+
+  resolveCmd({ re: 1, ok: true });
+  await tick();
+  flushSync();
+
+  one<HTMLButtonElement>('.preset .add').click();
+  flushSync();
+  expect([field('Preset name').value, field('Preset text').value]).toEqual(['', '']);
+});

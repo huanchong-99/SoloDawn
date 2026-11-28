@@ -26,6 +26,7 @@
   let open = $state(false);
   let heading = $state<HTMLElement>();
   let pending = $state.raw<ForgetTarget>();
+  let adding = $state('');
   const view = $derived(new PresetView(group));
   const notes = $derived(presets(group));
   const offline = $derived(!group.home.ctl);
@@ -35,11 +36,22 @@
     if (open) view.sync();
   });
 
+  $effect(() => {
+    if (adding && notes.some((note) => note.name === adding)) {
+      adding = '';
+      if (editing.id === addId) close();
+    }
+  });
+
   /** A new preset never replaces one of the same name: that one is changed in place. */
-  const add = ([name, text]: string[]) =>
-    notes.some((note) => note.name === name.trim())
-      ? Promise.resolve('conflict')
-      : addNote(group, text, { type: 'preset', name: name.trim() });
+  async function add([rawName, text]: string[]): Promise<string> {
+    const name = rawName.trim();
+    if (notes.some((note) => note.name === name)) return 'conflict';
+    adding = name;
+    const err = await addNote(group, text, { type: 'preset', name });
+    if (adding === name) adding = '';
+    return !err || notes.some((note) => note.name === name) ? '' : err;
+  }
 </script>
 
 <section class="preset" aria-labelledby={`${uid}-head`}>
