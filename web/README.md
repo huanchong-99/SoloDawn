@@ -1105,7 +1105,7 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   signature bytes, since Safari's signatures are random: it verifies the vectors' signatures and
   the ones the client makes itself. `vitest.vectors.ts` runs only `src/lib/vectors.test.ts` and
   `features/browser-crypto.ts` in Chromium (Chrome 137 and Edge 137 in CI), Firefox 136 and (on
-  macOS) WebKit (`.github/workflows/browser-vectors.yml`); neither file touches IndexedDB. The
+  macOS) WebKit (`.github/workflows/e2e.yml`, job `Apple WebKit end-to-end`); neither file touches IndexedDB. The
   other identity tests, and IndexedDB, run in Node only (`fake-indexeddb`).
 - Importing `decode` and `Frame` adds about 7.6 KiB to the bundle, 2.6 KiB gzipped (measured
   with `valibot` 1.5.0 on 2026-11-20). `peer.ts` imports `Frame`.
