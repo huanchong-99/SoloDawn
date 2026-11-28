@@ -572,6 +572,82 @@ func TestSessionChangesCommitWithTheirTransaction(t *testing.T) {
 	}
 }
 
+// host.info carries how many sessions are open, and is pushed when a field of
+// it changes (contracts/datachannel.md section 7): the table tells node of
+// every change of that number, once per transaction and after it, and of
+// nothing else. Before, nothing told node, and a page showed the number it
+// had read first.
+func TestOpenChangedIsCalledWhenTheNumberOfOpenSessionsChanges(t *testing.T) {
+	h, _ := seamHost(t, seamStore(t))
+	calls := 0
+	h.Sessions.OpenChanged = func() {
+		calls++
+		// The change is committed and no lock of the table is held.
+		h.Sessions.All()
+		if err := h.Sessions.Update(seamGroup, func(*Session) {}); err != nil {
+			t.Error(err)
+		}
+	}
+	step := func(what string, want int, change func() error) {
+		t.Helper()
+		before := calls
+		if err := change(); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if calls-before != want {
+			t.Fatalf("%s: OpenChanged was called %d times, want %d", what, calls-before, want)
+		}
+	}
+	create := func(key SessionKey) func() error {
+		return func() error { return h.Sessions.Create(seamSession(key)) }
+	}
+	move := func(key SessionKey, from, to State) func() error {
+		return func() error { return h.Sessions.Move(key, from, to) }
+	}
+	step("a new session is dormant", 0, create(seamGroup))
+	step("another", 0, create(seamTask))
+	step("a session opens", 1, move(seamTask, Dormant, Working))
+	step("an open session ends its turn", 0, move(seamTask, Working, Waiting))
+	step("an open session begins a turn", 0, move(seamTask, Waiting, Working))
+	step("what a session records changes", 0, func() error { return h.Sessions.Update(seamTask, func(s *Session) { s.Report = "r" }) })
+	step("a session closes", 1, move(seamTask, Working, Dormant))
+	step("a session is taken over", 1, move(seamTask, Dormant, Takeover))
+	step("an open session ends", 1, func() error { return h.Sessions.End(seamTask) })
+	step("a dormant session ends", 0, func() error { return h.Sessions.End(seamGroup) })
+
+	// One transaction is one change of the number, or none.
+	seamIn(t, h.Sessions, seamGroup, Waiting)
+	seamIn(t, h.Sessions, seamReview, Dormant)
+	step("one opens while another closes", 0, func() error {
+		return h.Sessions.Write(func(tx *Tx) error {
+			return errors.Join(tx.Move(seamGroup, Waiting, Dormant), tx.Move(seamReview, Dormant, Working))
+		})
+	})
+	step("two changes of one session", 1, func() error {
+		return h.Sessions.Write(func(tx *Tx) error {
+			return errors.Join(tx.Move(seamReview, Working, Waiting), tx.Move(seamReview, Waiting, Dormant))
+		})
+	})
+
+	// A transaction that fails leaves the number as it was.
+	before := calls
+	err := h.Sessions.Write(func(tx *Tx) error {
+		if err := tx.Move(seamGroup, Dormant, Working); err != nil {
+			t.Error(err)
+		}
+		return errors.New("refused")
+	})
+	if err == nil || calls != before {
+		t.Fatalf("a failed transaction: got %v and %d calls, want an error and none", err, calls-before)
+	}
+
+	// Without a listener the table works as before.
+	h.Sessions.OpenChanged = nil
+	if err := h.Sessions.Move(seamGroup, Dormant, Working); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A token that was forgotten stays forgotten, also when the end of its
 // session is taken back; and a token is for the session it was issued for,
 // not for one made later for the same key.

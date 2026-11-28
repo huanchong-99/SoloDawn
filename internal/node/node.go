@@ -292,6 +292,7 @@ func (n *nodeRuntime) wireServices() {
 	}
 	n.host.WatchersChanged = pushHostInfo
 	n.host.LoginChanged = pushHostInfo
+	n.host.Sessions.OpenChanged = pushHostInfo
 	n.pairer.bind(n.sessions)
 	host.Part[netStatusPart](n.host).status = n.netStatus
 }

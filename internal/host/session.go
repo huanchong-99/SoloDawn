@@ -114,6 +114,13 @@ type admission struct {
 // it holds the lock. So Get, All and Caller may be called anywhere, inside a
 // transaction of the store too.
 type Sessions struct {
+	// OpenChanged notifies node when the number of open sessions, those
+	// that are not dormant, has changed: host.info carries it as open
+	// (contracts/datachannel.md section 7). node sets it before the first
+	// session changes. It is called after the transaction, and must not
+	// wait.
+	OpenChanged func()
+
 	db     *store.Store
 	now    func() time.Time
 	mu     sync.Mutex
@@ -179,22 +186,39 @@ type Tx struct {
 // Sessions each start a transaction of their own, and like every Write of
 // the store, one started inside another waits for ever.
 func (t *Sessions) Write(run func(tx *Tx) error) error {
-	return t.db.Write(func(inner *store.Tx) error {
+	var was, open int
+	err := t.db.Write(func(inner *store.Tx) error {
 		tx := &Tx{Tx: inner, t: t}
 		t.mu.Lock()
 		before := maps.Clone(t.rows)
 		t.mu.Unlock()
 		err := run(tx)
+		t.mu.Lock()
+		defer t.mu.Unlock()
 		if err != nil {
-			t.mu.Lock()
-			defer t.mu.Unlock()
 			t.rows = before
 			for _, undo := range tx.undo {
 				undo()
 			}
 		}
+		was, open = countOpen(before), countOpen(t.rows)
 		return err
 	})
+	if open != was && t.OpenChanged != nil {
+		t.OpenChanged()
+	}
+	return err
+}
+
+// countOpen is how many sessions are open: every one that is not dormant.
+func countOpen(rows map[SessionKey]Session) int {
+	open := 0
+	for _, s := range rows {
+		if s.State != Dormant {
+			open++
+		}
+	}
+	return open
 }
 
 // set writes a row to the store, and then to memory. The caller holds the
