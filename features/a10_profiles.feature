@@ -124,7 +124,7 @@ Feature: AI profiles, assignment by skills and escalation to a stronger AI
     And each member's sessions start the fake CLI with its own model and effort as in section 10.4
     And a member with model "" and effort "" passes neither
     When the owner sends member set for "Opus" with model "sonnet"
-    Then the next start of a session of "Opus", a resume, passes model "sonnet"
+    Then the next turn of "Opus" resumes its session in a new process with model "sonnet"
     When the fake claude exits and the fake codex answers thread/start with an error on a refused model
     Then each emits turn_interrupted with "crash", a task session ends in task fail, no session_replaced is sent and the session keeps its id
 

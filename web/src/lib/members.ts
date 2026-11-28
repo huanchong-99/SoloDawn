@@ -170,8 +170,16 @@ const idleStates: Record<
   paused: { st: 'paused', key: 'member.state.paused' },
 };
 
-/** Status badge key and localized status line for an AI member card. */
+/** Status badge key and localized status line for an AI member card. An AI that a failed turn
+ *  left idle on a task says so, whatever else it waits for. */
 export function statusOf(group: Group, ai: AIMemberRow): { st: string; text: string } {
+  const stuck = stalledTask(group, ai);
+  return stuck
+    ? { st: 'limited', text: t('member.state.stalled').replace('{task}', `T-${stuck.num}`) }
+    : stateOf(group, ai);
+}
+
+function stateOf(group: Group, ai: AIMemberRow): { st: string; text: string } {
   const task = group.task(ai.task);
   if (ai.state === 'waiting') {
     const mine = waitingOnMe(group, ai, task);
@@ -188,6 +196,31 @@ export function statusOf(group: Group, ai: AIMemberRow): { st: string; text: str
     ? { st: idle.st, text: t(idle.key) }
     : { st: 'offline', text: t('member.state.offline') };
 }
+
+/** Whether an active task waits for `ai` because its turn there failed and nothing came after it:
+ *  the AI is the assignee or the reviewer and is idle, and the notice of the failed turn is the
+ *  last message of the task's thread that is by this AI, about it, or mentions it. No failed turn
+ *  is tried again by itself (planning/flows/agent-turn.md E), so the step stands still until
+ *  someone mentions the AI there: that asks for the turn again, and a turn that fails again
+ *  writes a new notice. */
+export function stalled(group: Group, task: TaskRow, ai: AIMemberRow): boolean {
+  if (task.state !== 'active' || !['waiting', 'dormant'].includes(ai.state)) return false;
+  if (![task.assignee, task.reviewer].includes(ai.id)) return false;
+  const last = group
+    .thread(task.id)
+    .findLast((msg) => cardOfAI(msg, ai) || msg.mentions.includes(ai.id));
+  return failedTurn(last);
+}
+
+/** Whether a message is the notice of a turn that crashed or ran out of time. */
+const failedTurn = (msg: MsgRow | undefined): boolean =>
+  msg?.kind === 'system' &&
+  msg.body.code === 'turn_interrupted' &&
+  ['crash', 'timeout'].includes(msg.body.reason);
+
+/** The first task, by number, that waits for `ai` in that way. */
+export const stalledTask = (group: Group, ai: AIMemberRow): TaskRow | undefined =>
+  openTasks(group, ai).find((task) => stalled(group, task, ai));
 
 /** Localized connection-path label for an AI member's host. */
 export function pathLabel(ai: AIMemberRow): string {
@@ -241,7 +274,8 @@ export function usageMeter(ai: AIMemberRow, lang: string): UsageMeter | undefine
 /** Reason why "Open terminal" on an owned AI card is disabled, or `undefined` when direct. */
 export function terminalDisabledReason(net: Net, ai: AIMemberRow): string | undefined {
   const host = hostHomeOf(net.homes, ai.host);
-  if (!host?.ctl || ai.state === 'offline') return t('member.terminal.offline');
+  if (!host?.ctl) return t('member.terminal.offline');
+  if (ai.state === 'offline') return t('member.terminal.aiOffline');
   return net.path(host)?.kind === 'direct' ? undefined : t('member.terminal.relay');
 }
 

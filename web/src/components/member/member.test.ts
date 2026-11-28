@@ -165,6 +165,38 @@ it('shows the turns of today as plain text and a share of the limit as a meter',
   expect(texts('.member [role=meter]')).toEqual(['5-hour quota used80%']);
 });
 
+it('says on the card of an AI whose turn on a task failed that it is stuck, and what to do', async () => {
+  const { group, ai } = setup({ state: 'waiting', task: undefined });
+  expect(one('.member p.st').textContent!.trim()).toBe('Waiting');
+  expect(all('.member .note')).toEqual([]);
+  const task = p.decode(p.TaskRow, goldens['row-task']);
+  const notice = p.decode(p.Row, goldens['row-msg-system']) as p.MsgRow;
+  group.apply([
+    { ...task, num: 7, reviewer: ai.id, seq: 20000 },
+    {
+      ...notice,
+      thread: task.id,
+      seq: 20001,
+      body: { code: 'turn_interrupted', ai: ai.id, reason: 'crash', task: task.id },
+    } as p.MsgRow,
+  ]);
+  flushSync();
+  expect(one('.member p.st').textContent!.trim()).toBe('Stuck · its turn on T-7 failed');
+  expect(one('.member p.st').dataset.st).toBe('limited');
+  const note = one('.member .note[data-tone="danger"]');
+  expect(note.getAttribute('role')).toBe('status');
+  expect(note.textContent!.trim()).toBe(
+    "Its turn on T-7 failed, and nothing tries it again. Mention it in that task's thread to have it try once more.",
+  );
+  // The note is part of the closed card: its details stay folded.
+  expect(one('.member .inside').hidden).toBe(true);
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(one('.member .note').textContent!.trim()).toBe(
+    '它在 T-7 的这一轮没有跑完，不会自己重试。到这个任务的话题里 @它，让它再做一次。',
+  );
+});
+
 it('prompts the owner to re-sign in when a limited AI has login_ok false on its online computer and sends agent.recheck', async () => {
   const { home, ai, expiredInfo, request } = setup(
     {

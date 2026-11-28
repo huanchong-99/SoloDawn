@@ -123,7 +123,8 @@ type liveProc struct {
 	key             SessionKey
 	session         Session
 	token           string
-	level           int // the level it was started with
+	level           int    // the level it was started with
+	model, effort   string // the member's choice it was started with
 	proc            Process
 	cancel          context.CancelFunc
 	closeOnce       sync.Once
@@ -360,6 +361,10 @@ func waitNotClosing(ctx context.Context, rt *runtimePart, key SessionKey) error 
 }
 
 func tryTurnOnWaiting(h *Host, rt *runtimePart, s Session, text string, turn Turn) (bool, error) {
+	if choiceChanged(h, rt, s) {
+		closeWaitingSession(h, rt, s.SessionKey)
+		return false, nil
+	}
 	lp, retry, err := claimWaitingProc(rt, s.SessionKey)
 	if retry || err != nil {
 		return err != nil, err
@@ -369,6 +374,17 @@ func tryTurnOnWaiting(h *Host, rt *runtimePart, s Session, text string, turn Tur
 		return err != nil, err
 	}
 	return true, writeTurnToWaiting(h, rt, s, lp, text, turn)
+}
+
+// choiceChanged reports whether the session's open CLI was started with
+// another model or effort than its member row has now. The turn then closes
+// that CLI and starts it again, a resume (contracts/step-3/drivers.md 10.4).
+func choiceChanged(h *Host, rt *runtimePart, s Session) bool {
+	now := memberLaunch(h, s, Launch{})
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	lp := rt.procs[s.SessionKey]
+	return lp != nil && (lp.model != now.Model || lp.effort != now.Effort)
 }
 
 func claimWaitingProc(rt *runtimePart, key SessionKey) (*liveProc, bool, error) {
@@ -519,15 +535,17 @@ func launchSessionProcess(h *Host, rt *runtimePart, s Session, cfg launchConfig,
 		Level: cfg.level, Shim: append(slices.Clone(h.Shim), "--token", token), Instructions: Instructions(s),
 		RepoConfig: s.Kind != GroupSession, ToolTimeout: groupToolTimeout(h, s.Group),
 	}
+	launch = memberLaunch(h, s, launch)
 	procCtx, procCancel := context.WithCancel(context.Background())
-	proc, err := driver.Start(procCtx, memberLaunch(h, s, launch))
+	proc, err := driver.Start(procCtx, launch)
 	if err != nil {
 		procCancel()
 		h.Sessions.Forget(token)
 		return nil, err
 	}
 	lp := &liveProc{
-		key: s.SessionKey, session: s, token: token, level: cfg.level, proc: proc, cancel: procCancel,
+		key: s.SessionKey, session: s, token: token, level: cfg.level, model: launch.Model, effort: launch.Effort,
+		proc: proc, cancel: procCancel,
 		turnActive: true, resumed: s.CLISession != "", origTurn: turn,
 		loopDone: make(chan struct{}), // single reader: stopProcess or writeTurnToWaiting
 	}

@@ -220,6 +220,18 @@ export class Group {
     this.#paging = new Map([[null, new Paging()]]);
     this.#floor = cold ? this.#start(null) : 0;
     for (const row of this.#requests()) void this.#fetchRow(read, ctl, row);
+    for (const task of this.#noticed()) void this.older(task);
+  }
+
+  /** The active tasks whose thread ends with a notice. A read brings no message of a thread, and
+   *  what a notice says is in its row alone: after a turn that failed, the task's card and the
+   *  AI's card say that the task stands still (`stalled`, lib/members.ts). So the newest page of
+   *  each such thread is read with the group. */
+  #noticed() {
+    return [...this.rows.values()]
+      .filter((row): row is p.TaskRow => row.r === 'task' && shown(row))
+      .filter((task) => task.state === 'active' && task.thread.last?.kind === 'system')
+      .map((task) => task.id);
   }
 
   /** The requests of the waiting confirm cards that are not held: a read brings every pending card,

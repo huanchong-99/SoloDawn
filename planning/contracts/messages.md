@@ -220,7 +220,7 @@ row lists below, except `ai`, which the home adds.
 | `code` | From | Always present | Optional |
 | --- | --- | --- | --- |
 | `rounds_limit` | home | `task`, `n` (the limit that was reached, `limits.rounds`) | — |
-| `turn_interrupted` | host | `ai`, `reason` (`crash`, `timeout`, `stop`) | `task`, `detail` |
+| `turn_interrupted` | host | `ai`, `reason` (`crash`, `timeout`, `stop`) | `task`, `detail` (see below the table) |
 | `group_paused`, `group_resumed` | home | `by` | — |
 | `preempted` | home | `task`, `by` (the author of the `msg` named by `task preempted`, whose jump interrupted the task) | — |
 | `cap_reached` | host, postponed after 1.0 with `settings.set` | `ai`, `cap` (`day`, `task`) | `task` |
@@ -232,6 +232,20 @@ row lists below, except `ai`, which the home adds.
 | `session_replaced` | host | `ai` (a new session took over from notes, R-123) | `task` |
 
 `ai` and `by` are member ids.
+
+**`detail` is the CLI's or the host's own text, for the record.** The home
+stores it as sent. The client words the notice from its `code` and adds
+the prose of the first line of `detail`: the part of that line before a
+`{`, without the colon and spaces that led to it, and nothing when the
+line starts with `{`. So `Failed to authenticate. API Error: 401 {…}`
+adds "Failed to authenticate. API Error: 401", and a person never reads
+what a provider answered in JSON in the main line, a thread or a task
+card's preview. One detail is recognised (2026-11-29): a
+`turn_interrupted` whose `detail` holds `model_not_found` or `model is not
+supported` and names the model in quotes (`'…'` or `` `…` ``, an id
+without a space) is worded as "<AI> cannot use the model <model>", with
+what to do: choose another model on that AI's member card and mention it
+again.
 
 ## 3. Card states
 

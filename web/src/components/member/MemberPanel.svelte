@@ -9,6 +9,7 @@
     isAdmin,
     pathLabel,
     personTags,
+    stalledTask,
     terminalDisabledReason,
     usageMeter,
     watchDisabledReason,
@@ -164,6 +165,7 @@
     {@const watchWhy = watchDisabledReason(net, ai)}
     {@const open = opened[ai.id] ?? (mine && ai.state === 'takeover')}
     {@const use = usageMeter(ai, prefs.lang)}
+    {@const stuck = stalledTask(group, ai)}
     <section class="card member">
       <header class="row">
         <span
@@ -224,6 +226,12 @@
               <Failure code={recheckErr} />
             {/if}
           </div>
+        </div>
+      {/if}
+      {#if stuck}
+        <div class="note" data-tone="danger" role="status">
+          <Icon name="alert" sm />
+          <p class="grow">{t('member.stalled.body').replace('{task}', `T-${stuck.num}`)}</p>
         </div>
       {/if}
       <div id={`${uid}-inside-${ai.id}`} class="inside" hidden={!open}>
