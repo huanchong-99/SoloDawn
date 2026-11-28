@@ -15,7 +15,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# The browsers are those of browser-vectors.yml, set up the same way.
+# The browsers match browser-vectors.yml, plus Apple WebKit (which also runs WebKit vectors here).
 jobs:
   changes:
     uses: ./.github/workflows/changes.yml
@@ -82,4 +82,7 @@ jobs:
           echo "FIREFOX136_PATH=$PWD/firefox/firefox" >> "$GITHUB_ENV"
       - if: matrix.browser == 'webkit'
         run: pnpm exec playwright install webkit
+      - name: Run WebKit browser vectors
+        if: matrix.browser == 'webkit' && needs.changes.outputs.web == 'true'
+        run: pnpm test:vectors --project webkit
       - run: pnpm exec vitest run --config e2e/config.ts --project ${{ matrix.browser }}

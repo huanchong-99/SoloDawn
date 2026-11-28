@@ -19,6 +19,9 @@ concurrency:
 # to rebuild runs all of them. conflict-markers has no condition: it also checks documentation.
 # Every job builds with the newest Go 1.27 release (check-latest), as development does;
 # go.mod keeps go 1.26.0 as the minimum.
+#
+# Longest-pole acceptance jobs appear first so GitHub's 20-job concurrency cap does not queue them
+# behind short cross-compile jobs; PR runs stay at most 5 macOS jobs total across all workflows.
 jobs:
   changes:
     uses: ./.github/workflows/changes.yml
@@ -40,6 +43,115 @@ jobs:
             exit 1
           fi
 
+  # Acceptance suites on macOS and Linux run without -race in parallel with each OS's unit job.
+  acceptance:
+    name: acceptance (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - name: Folder for the diagnostics of failed scenarios
+        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
+      - run: go test -tags acceptance -count=1 -timeout 30m ./features/...
+      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostics-${{ runner.os }}
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Windows acceptance runs in 2 disjoint shards (~9-10 min each), checked on every OS by unit (ubuntu-latest).
+  acceptance-windows:
+    name: acceptance (windows-latest, ${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1, run: '^Test([A-E]|F[^e]|[G-P])|^TestFeatures$/^[A-Ha-h]' }
+          - { shard: 2, run: '^Test[Q-Z]|^TestFeatures$/^([^A-Ha-h]|$)' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - name: Folder for the diagnostics of failed scenarios
+        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
+      - run: go test -tags acceptance -count=1 -timeout 30m -run "$SHARD_RUN" ./features/...
+        env:
+          SHARD_RUN: ${{ matrix.run }}
+      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostics-Windows-${{ matrix.shard }}
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Data races in the acceptance suite show only under the race detector, and no other job runs it
+  # there: the Linux, macOS and Windows acceptance jobs run without -race, and the unit jobs run
+  # only the unit tests with it. The suite runs in 3 disjoint shards by Go test / TestFeatures subtest
+  # name, checked on every OS by the guard step in unit (ubuntu-latest).
+  acceptance-race:
+    name: acceptance-race (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1, run: '^Test([A-E]|F[^e])|^TestFeatures$/^A(n)?_' }
+          - { shard: 2, run: '^Test[G-P]|^TestFeatures$/^(A([^n_]|n[^_]|n?$)|[B-Lb-l])' }
+          - { shard: 3, run: '^Test[Q-Z]|^TestFeatures$/^([^A-La-l]|a|$)' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - name: Folder for the diagnostics of failed scenarios
+        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
+      - run: go test -race -tags acceptance -count=1 -timeout 30m -run "$SHARD_RUN" ./features/...
+        env:
+          SHARD_RUN: ${{ matrix.run }}
+      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostics-race-${{ runner.os }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
+
   unit:
     name: unit (ubuntu-latest)
     needs: changes
@@ -55,6 +167,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
       - run: go vet ./...
+      - run: go vet -tags acceptance ./features/...
       - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
       # The statement coverage gate, on the files this system builds. Not blocking yet: today's tree
       # has an uncovered statement (func main of cmd/solodawn, which only the acceptance tests run).
@@ -71,9 +184,9 @@ jobs:
           "$RUNNER_TEMP/lizard/bin/lizard" -l go -C 6 -w \
             -x '*_test.go' -x '*/testdata/*' -x '*/fakecli/*' -x '*/generated/*' cmd internal
       # Every top-level test in ./features/... and every scenario registered under TestFeatures must
-      # match one acceptance-race shard below, and never two. Read the shard matrix directly from this
-      # file so one edit cannot drift from the guard.
-      - name: Every acceptance test and scenario in one race shard
+      # match one shard in every sharded acceptance job on every OS (linux, darwin, windows), and never two.
+      # Reads the shard matrices directly from this file so one edit cannot drift from the guard.
+      - name: Every acceptance test and scenario in one shard on every OS
         run: |
           set -euo pipefail
           root="$PWD"
@@ -84,14 +197,23 @@ jobs:
           package main
 
           import (
+            "errors"
             "fmt"
+            "go/ast"
+            "go/build"
+            "go/parser"
+            "go/token"
+            "io/fs"
             "os"
             "os/exec"
             "path/filepath"
             "regexp"
+            "runtime"
             "slices"
             "strconv"
             "strings"
+            "unicode"
+            "unicode/utf8"
 
             "github.com/cucumber/godog"
           )
@@ -101,75 +223,106 @@ jobs:
             alts [][]*regexp.Regexp
           }
 
+          type osConfig struct {
+            goos string
+            tags string
+          }
+
           func main() {
             if len(os.Args) != 2 {
               fatalf("usage: shardguard <repo-root>")
             }
             root := os.Args[1]
-            shards, err := loadShards(filepath.Join(root, ".github", "workflows", "backend.yml"))
-            if err != nil {
-              fatalf("%v", err)
-            }
-            topTests, err := listTopTests(root)
-            if err != nil {
-              fatalf("%v", err)
-            }
-            if !slices.Contains(topTests, "TestFeatures") {
-              fatalf("TestFeatures missing from ./features/... test list")
-            }
-            scenarios, err := listScenarios(filepath.Join(root, "features"))
+            groups, err := loadShardGroups(filepath.Join(root, ".github", "workflows", "backend.yml"))
             if err != nil {
               fatalf("%v", err)
             }
 
-            topCounts := make([]int, len(shards))
-            scCounts := make([]int, len(shards))
+            hostList, err := listTopTestsFromGoList(root)
+            if err != nil {
+              fatalf("%v", err)
+            }
+
+            oses := []osConfig{
+              {goos: "linux", tags: "~@web && ~@pending && ~@live"},
+              {goos: "darwin", tags: "~@web && ~@pending && ~@live"},
+              {goos: "windows", tags: "~@web && ~@not-windows && ~@pending && ~@live"},
+            }
+            topByOS := make(map[string][]string, len(oses))
+            scByOS := make(map[string][]string, len(oses))
+            for _, cfg := range oses {
+              tops, err := listTopTestsForOS(root, cfg.goos)
+              if err != nil {
+                fatalf("%s: %v", cfg.goos, err)
+              }
+              if cfg.goos == runtime.GOOS && !slices.Equal(tops, hostList) {
+                fatalf("AST top-level tests (%v) differ from go test -list (%v) on %s", tops, hostList, cfg.goos)
+              }
+              if !slices.Contains(tops, "TestFeatures") {
+                fatalf("TestFeatures missing from ./features/... on %s", cfg.goos)
+              }
+              scenarios, err := listScenarios(filepath.Join(root, "features"), cfg.tags)
+              if err != nil {
+                fatalf("%s scenarios: %v", cfg.goos, err)
+              }
+              topByOS[cfg.goos] = tops
+              scByOS[cfg.goos] = scenarios
+            }
+
             var bad []string
+            for _, jobName := range []string{"acceptance-windows", "acceptance-race"} {
+              shards := groups[jobName]
+              for _, cfg := range oses {
+                topCounts := make([]int, len(shards))
+                scCounts := make([]int, len(shards))
 
-            for _, name := range topTests {
-              if name == "TestFeatures" {
-                for _, sh := range shards {
-                  if sh.matchesFull([]string{name}) {
-                    bad = append(bad, fmt.Sprintf("shard %s matches TestFeatures as a whole (would run all scenarios)", sh.name))
+                for _, name := range topByOS[cfg.goos] {
+                  if name == "TestFeatures" {
+                    for _, sh := range shards {
+                      if sh.matchesFull([]string{name}) {
+                        bad = append(bad, fmt.Sprintf("%s[%s]: shard %s matches TestFeatures as a whole (would run all scenarios)", jobName, cfg.goos, sh.name))
+                      }
+                    }
+                    continue
+                  }
+                  var hits []string
+                  for i, sh := range shards {
+                    full, partial := sh.matches([]string{name})
+                    if full {
+                      hits = append(hits, sh.name)
+                      topCounts[i]++
+                    } else if partial {
+                      hits = append(hits, sh.name+"(partial)")
+                    }
+                  }
+                  if len(hits) != 1 || strings.HasSuffix(hits[0], "(partial)") {
+                    bad = append(bad, fmt.Sprintf("%s[%s]: top-level test %s matched shards %v; want exactly 1", jobName, cfg.goos, name, hits))
                   }
                 }
-                continue
-              }
-              var hits []string
-              for i, sh := range shards {
-                full, partial := sh.matches([]string{name})
-                if full {
-                  hits = append(hits, sh.name)
-                  topCounts[i]++
-                } else if partial {
-                  hits = append(hits, sh.name+"(partial)")
+
+                for _, sub := range scByOS[cfg.goos] {
+                  elem := strings.Split("TestFeatures/"+sub, "/")
+                  var hits []string
+                  for i, sh := range shards {
+                    if sh.matchesFull(elem) {
+                      hits = append(hits, sh.name)
+                      scCounts[i]++
+                    }
+                  }
+                  if len(hits) != 1 {
+                    bad = append(bad, fmt.Sprintf("%s[%s]: scenario TestFeatures/%s matched shards %v; want exactly 1", jobName, cfg.goos, sub, hits))
+                  }
                 }
-              }
-              if len(hits) != 1 || strings.HasSuffix(hits[0], "(partial)") {
-                bad = append(bad, fmt.Sprintf("top-level test %s matched shards %v; want exactly 1", name, hits))
+
+                for i, sh := range shards {
+                  fmt.Printf("%s[%s] shard %s: %d top-level tests, %d TestFeatures scenarios\n", jobName, cfg.goos, sh.name, topCounts[i], scCounts[i])
+                  if topCounts[i] == 0 && scCounts[i] == 0 {
+                    bad = append(bad, fmt.Sprintf("%s[%s]: shard %s matched nothing", jobName, cfg.goos, sh.name))
+                  }
+                }
               }
             }
 
-            for _, sub := range scenarios {
-              elem := strings.Split("TestFeatures/"+sub, "/")
-              var hits []string
-              for i, sh := range shards {
-                if sh.matchesFull(elem) {
-                  hits = append(hits, sh.name)
-                  scCounts[i]++
-                }
-              }
-              if len(hits) != 1 {
-                bad = append(bad, fmt.Sprintf("scenario TestFeatures/%s matched shards %v; want exactly 1", sub, hits))
-              }
-            }
-
-            for i, sh := range shards {
-              fmt.Printf("shard %s: %d top-level tests, %d TestFeatures scenarios\n", sh.name, topCounts[i], scCounts[i])
-              if topCounts[i] == 0 && scCounts[i] == 0 {
-                bad = append(bad, fmt.Sprintf("shard %s matched nothing", sh.name))
-              }
-            }
             if len(bad) > 0 {
               for _, msg := range bad {
                 fmt.Printf("::error::%s\n", msg)
@@ -178,25 +331,103 @@ jobs:
             }
           }
 
-          func loadShards(path string) ([]shard, error) {
+          func loadShardGroups(path string) (map[string][]shard, error) {
             raw, err := os.ReadFile(path)
             if err != nil {
               return nil, err
             }
-            re := regexp.MustCompile(`(?m)^\s*-\s*\{\s*shard:\s*(\d+),\s*run:\s*'([^']+)'\s*\}`)
-            rows := re.FindAllStringSubmatch(string(raw), -1)
-            if len(rows) < 2 {
-              return nil, fmt.Errorf("found %d acceptance-race shards in %s; want at least 2", len(rows), path)
-            }
-            out := make([]shard, 0, len(rows))
-            for _, r := range rows {
-              alts, err := parseFilter(r[2])
-              if err != nil {
-                return nil, fmt.Errorf("shard %s (%q): %w", r[1], r[2], err)
+            reJob := regexp.MustCompile(`^  ([a-z0-9-]+):\s*$`)
+            reRow := regexp.MustCompile(`^\s*-\s*\{\s*shard:\s*(\d+),\s*run:\s*'([^']+)'\s*\}`)
+            groups := map[string][]shard{}
+            var curJob string
+            for _, line := range strings.Split(string(raw), "\n") {
+              if m := reJob.FindStringSubmatch(line); m != nil {
+                curJob = m[1]
+                continue
               }
-              out = append(out, shard{name: r[1], alts: alts})
+              if curJob != "acceptance-windows" && curJob != "acceptance-race" {
+                continue
+              }
+              if m := reRow.FindStringSubmatch(line); m != nil {
+                alts, err := parseFilter(m[2])
+                if err != nil {
+                  return nil, fmt.Errorf("%s shard %s (%q): %w", curJob, m[1], m[2], err)
+                }
+                groups[curJob] = append(groups[curJob], shard{name: m[1], alts: alts})
+              }
             }
-            return out, nil
+            for _, want := range []string{"acceptance-windows", "acceptance-race"} {
+              if len(groups[want]) < 2 {
+                return nil, fmt.Errorf("found %d shards for %s in %s; want at least 2", len(groups[want]), want, path)
+              }
+            }
+            return groups, nil
+          }
+
+          func listTopTestsForOS(root, goos string) ([]string, error) {
+            ctx := build.Default
+            ctx.GOOS = goos
+            ctx.GOARCH = "amd64"
+            ctx.CgoEnabled = false
+            ctx.BuildTags = []string{"acceptance"}
+
+            featRoot := filepath.Join(root, "features")
+            fset := token.NewFileSet()
+            var tests []string
+            err := filepath.WalkDir(featRoot, func(dir string, d fs.DirEntry, walkErr error) error {
+              if walkErr != nil {
+                return walkErr
+              }
+              if !d.IsDir() {
+                return nil
+              }
+              base := d.Name()
+              if dir != featRoot && (strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") || base == "testdata") {
+                return filepath.SkipDir
+              }
+              pkg, err := ctx.ImportDir(dir, 0)
+              if err != nil {
+                var noGo *build.NoGoError
+                if errors.As(err, &noGo) {
+                  return nil
+                }
+                return err
+              }
+              for _, name := range slices.Concat(pkg.TestGoFiles, pkg.XTestGoFiles) {
+                file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+                if err != nil {
+                  return err
+                }
+                for _, decl := range file.Decls {
+                  fd, ok := decl.(*ast.FuncDecl)
+                  if !ok || fd.Recv != nil || !isTestName(fd.Name.Name) {
+                    continue
+                  }
+                  if fd.Type.Params == nil || len(fd.Type.Params.List) != 1 {
+                    continue
+                  }
+                  tests = append(tests, fd.Name.Name)
+                }
+              }
+              return nil
+            })
+            if err != nil {
+              return nil, err
+            }
+            slices.Sort(tests)
+            return slices.Compact(tests), nil
+          }
+
+          func isTestName(name string) bool {
+            if !strings.HasPrefix(name, "Test") {
+              return false
+            }
+            suffix := strings.TrimPrefix(name, "Test")
+            if suffix == "" {
+              return true
+            }
+            r, _ := utf8.DecodeRuneInString(suffix)
+            return !unicode.IsLower(r)
           }
 
           func parseFilter(s string) ([][]*regexp.Regexp, error) {
@@ -326,7 +557,7 @@ jobs:
             return false
           }
 
-          func listTopTests(root string) ([]string, error) {
+          func listTopTestsFromGoList(root string) ([]string, error) {
             cmd := exec.Command("go", "test", "-tags", "acceptance", "-list", ".", "./features/...")
             cmd.Dir = root
             out, err := cmd.CombinedOutput()
@@ -340,14 +571,15 @@ jobs:
                 tests = append(tests, line)
               }
             }
-            return tests, nil
+            slices.Sort(tests)
+            return slices.Compact(tests), nil
           }
 
-          func listScenarios(featuresDir string) ([]string, error) {
+          func listScenarios(featuresDir, tags string) ([]string, error) {
             ts := godog.TestSuite{
               Options: &godog.Options{
                 Paths: []string{featuresDir},
-                Tags:  "~@web && ~@pending && ~@live",
+                Tags:  tags,
               },
             }
             feats, err := ts.RetrieveFeatures()
@@ -378,22 +610,56 @@ jobs:
           EOF
           (cd "$guard" && go run . "$root")
 
-  acceptance:
-    name: acceptance (${{ matrix.os }})
+  # Go unit tests, vets and coverage gate on macOS (parallel with acceptance (macos-latest)).
+  unit-macos:
+    name: unit (macos-latest)
     needs: changes
     if: needs.changes.outputs.go == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - run: out=$(gofmt -l cmd internal features); echo "$out"; test -z "$out"
+      - run: go vet ./...
+      - run: go vet -tags acceptance ./features/...
+      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
+      # Statement coverage of the files that only this system builds, from the unit tests above.
+      # The percentage comes first: setup-go's problem matcher takes "<file>.go: <text>" for an error.
+      - name: Coverage of the files built only here
+        run: |
+          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
+            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
+              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
+            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The statement coverage gate, on the files this system builds (see the Linux job).
+      - name: Uncovered macOS product statements
+        continue-on-error: true
+        run: .github/scripts/go-uncovered.sh cover.out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-macos-latest
+          path: cover.out
+          if-no-files-found: error
+
+  # The Go unit tests and coverage gate on Windows (parallel with acceptance on Windows). Git for
+  # Windows checks files out with CRLF unless told not to, as below.
+  unit-windows:
+    name: unit (windows-latest)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
     steps:
-      - if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -401,79 +667,25 @@ jobs:
         with:
           go-version: '1.27.x'
           check-latest: true
-      - name: Folder for the diagnostics of failed scenarios
-        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
+      - run: go vet ./...
       - run: go vet -tags acceptance ./features/...
-      - run: go test -tags acceptance -count=1 -timeout 30m ./features/...
-      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
+      # Statement coverage of the files that only this system builds, from the unit tests above.
+      # The percentage comes first: setup-go's problem matcher takes "<file>.go: <text>" for an error.
+      - name: Coverage of the files built only here
+        run: |
+          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
+            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
+              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
+            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The statement coverage gate, on the files this system builds (see the Linux job).
+      - name: Uncovered Windows product statements
+        run: .github/scripts/go-uncovered.sh cover.out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: diagnostics-${{ runner.os }}
-          path: ${{ runner.temp }}/diagnostics
-          retention-days: 14
-          if-no-files-found: ignore
-
-  # Data races in the acceptance suite show only under the race detector, and no other job runs it
-  # there: the Linux and Windows acceptance jobs run without -race, the unit jobs run only the unit
-  # tests with it, and macOS keeps both in one job so macOS concurrency stays within the plan cap.
-  # The suite runs in 3 disjoint shards by Go test / TestFeatures subtest name, checked by the guard
-  # step in unit (ubuntu-latest).
-  acceptance-race:
-    name: acceptance-race (${{ matrix.shard }}/3)
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { shard: 1, run: '^Test([A-E]|F[^e])|^TestFeatures$/^A(n)?_' }
-          - { shard: 2, run: '^Test[G-P]|^TestFeatures$/^(A([^n_]|n[^_]|n?$)|[B-Lb-l])' }
-          - { shard: 3, run: '^Test[Q-Z]|^TestFeatures$/^([^A-La-l]|a|$)' }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.27.x'
-          check-latest: true
-      - name: Folder for the diagnostics of failed scenarios
-        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
-      - run: go test -race -tags acceptance -count=1 -timeout 30m -run "$SHARD_RUN" ./features/...
-        env:
-          SHARD_RUN: ${{ matrix.run }}
-      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diagnostics-race-${{ runner.os }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/diagnostics
-          retention-days: 14
-          if-no-files-found: ignore
-
-  # The network simulation needs root and the kernel's netns and nftables.
-  # Its tests are built with the tag "netsim" and run as root here only.
-  netsim:
-    needs: changes
-    if: needs.changes.outputs.netsim == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.27.x'
-          check-latest: true
-      - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nftables miniupnpd-nftables miniupnpc
-      - run: go vet -tags netsim ./features/netsim
-      - run: go test -c -tags netsim -o netsim.test ./features/netsim
-      # A test binary run directly has no timeout unless it is given one.
-      - run: sudo ./netsim.test -test.v -test.count=1 -test.timeout=10m
+          name: coverage-windows-latest
+          path: cover.out
+          if-no-files-found: error
 
   web:
     needs: changes
@@ -500,6 +712,27 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test
       - run: pnpm build
+
+  # The network simulation needs root and the kernel's netns and nftables.
+  # Its tests are built with the tag "netsim" and run as root here only.
+  netsim:
+    needs: changes
+    if: needs.changes.outputs.netsim == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nftables miniupnpd-nftables miniupnpc
+      - run: go vet -tags netsim ./features/netsim
+      - run: go test -c -tags netsim -o netsim.test ./features/netsim
+      # A test binary run directly has no timeout unless it is given one.
+      - run: sudo ./netsim.test -test.v -test.count=1 -test.timeout=10m
 
   cross-compile:
     needs: changes
@@ -529,93 +762,3 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
-
-  # The Go unit tests and coverage gate on Windows (parallel with acceptance on Windows). Git for
-  # Windows checks files out with CRLF unless told not to, as below.
-  unit-windows:
-    name: unit (windows-latest)
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.27.x'
-          check-latest: true
-      - run: go vet ./...
-      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
-      # Statement coverage of the files that only this system builds, from the unit tests above.
-      # The percentage comes first: setup-go's problem matcher takes "<file>.go: <text>" for an error.
-      - name: Coverage of the files built only here
-        run: |
-          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
-            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
-              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
-            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
-      # The statement coverage gate, on the files this system builds (see the Linux job).
-      - name: Uncovered Windows product statements
-        run: .github/scripts/go-uncovered.sh cover.out
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-windows-latest
-          path: cover.out
-          if-no-files-found: error
-
-  # macOS keeps unit + coverage and acceptance in one job so PR runs stay within the 5-job macOS cap.
-  macos:
-    name: test (macos-latest)
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.27.x'
-          check-latest: true
-      - name: Folder for the diagnostics of failed scenarios
-        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
-      - run: out=$(gofmt -l cmd internal features); echo "$out"; test -z "$out"
-      - run: go vet ./...
-      - run: go vet -tags acceptance ./features/...
-      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
-      - run: go test -tags acceptance -count=1 -timeout 30m ./features/...
-      # Statement coverage of the files that only this system builds, from the unit tests above.
-      # The percentage comes first: setup-go's problem matcher takes "<file>.go: <text>" for an error.
-      - name: Coverage of the files built only here
-        run: |
-          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
-            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
-              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
-            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
-      # The statement coverage gate, on the files this system builds (see the Linux job).
-      - name: Uncovered macOS product statements
-        continue-on-error: true
-        run: .github/scripts/go-uncovered.sh cover.out
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-macos-latest
-          path: cover.out
-          if-no-files-found: error
-      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diagnostics-${{ runner.os }}
-          path: ${{ runner.temp }}/diagnostics
-          retention-days: 14
-          if-no-files-found: ignore

@@ -28,6 +28,8 @@ jobs:
     name: ${{ matrix.name }} vectors
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    # Apple WebKit vectors run inside e2e.yml (Apple WebKit end-to-end) so PR runs stay within
+    # GitHub's 5-concurrent-macOS-job limit alongside unit (macos-latest) and acceptance (macos-latest).
     strategy:
       fail-fast: false
       matrix:
@@ -35,7 +37,6 @@ jobs:
           - { name: Chrome 137, browser: chromium, os: ubuntu-24.04 }
           - { name: Edge 137, browser: chromium, os: ubuntu-24.04 }
           - { name: Firefox 136, browser: firefox, os: ubuntu-24.04 }
-          - { name: Apple WebKit, browser: webkit, os: macos-26 }
     defaults:
       run:
         working-directory: web
@@ -75,6 +76,4 @@ jobs:
           echo 'ad45969351508ab06ce0a41863a60865e2074dd1726e77ed61473c0a5be0353f  firefox.zip' | sha256sum -c
           unzip -q firefox.zip
           echo "FIREFOX136_PATH=$PWD/firefox/firefox" >> "$GITHUB_ENV"
-      - if: matrix.browser == 'webkit'
-        run: pnpm exec playwright install webkit
       - run: pnpm test:vectors --project ${{ matrix.browser }}
