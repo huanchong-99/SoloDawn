@@ -68,14 +68,17 @@ func freePort() (string, error) {
 	return port, err
 }
 
+// freePorts picks n distinct ports free on 127.0.0.1: each is held until all
+// are picked, since a port closed at once can be picked again.
 func freePorts(n int) ([]string, error) {
 	ports := make([]string, n)
 	for i := range ports {
-		port, err := freePort()
+		l, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
 			return nil, err
 		}
-		ports[i] = port
+		defer l.Close()
+		ports[i] = strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
 	}
 	return ports, nil
 }
@@ -211,7 +214,7 @@ func (w *acmeWorld) startRendezvous(domain string) error {
 func (w *acmeWorld) leaf(name string) (*x509.Certificate, error) {
 	c, err := tls.DialWithDialer(&net.Dialer{Timeout: 20 * time.Second}, "tcp", w.tcp, &tls.Config{ServerName: name, RootCAs: w.issuer})
 	if err != nil {
-		return nil, fmt.Errorf("%s: %v\n%s", name, err, w.log("pebble"))
+		return nil, fmt.Errorf("%s: %v\n%s\n%s", name, err, w.log("pebble"), w.log("rendezvous"))
 	}
 	defer c.Close()
 	return c.ConnectionState().PeerCertificates[0], nil
