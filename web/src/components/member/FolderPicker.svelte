@@ -62,7 +62,7 @@
       return;
     }
     folders = answer;
-    if (choosing) picked ||= newest(answer);
+    if (choosing && !typed) picked ||= newest(answer);
   }
   $effect(() => {
     void [home, agent];
@@ -184,6 +184,7 @@
                 disabled={Boolean(folder.other)}
                 bind:group={picked}
                 onchange={() => {
+                  typed = '';
                   refused = '';
                   folderGate.reset();
                 }}
@@ -221,6 +222,7 @@
           spellcheck="false"
           onkeydown={enter}
           oninput={() => {
+            picked = typed.trim() ? '' : workspace || newest(folders ?? []);
             refused = '';
             folderGate.reset();
           }}
@@ -287,6 +289,8 @@
   }
   .list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     max-height: min(320px, 45dvh);
     overflow: auto;
   }
