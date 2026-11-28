@@ -43,7 +43,8 @@ themselves from `internal/node`; this package does not name them.
   runs; `version`, `help` and `service` need no running node. `pair` is the only command that starts a node
   when none runs (`dialOrStart`, `internal/node/cmd.go`).
 - `pair <secret> [--name <label>] [--rendezvous <url>]`: the secret is the first word and does not
-  start with `-`. Without `--name` the label is the computer's host name.
+  start with `-`. Without `--name` the label is the Computer Name from System Settings
+  (`scutil --get ComputerName`) on macOS, else the host name (Linux and Windows use the host name).
 - `service install` registers this executable (`os.Executable`) and the `PATH` of the shell that
   runs it on Linux and macOS (Windows ignores it), because a login service starts with a smaller
   `PATH` and would not find the AI CLIs.

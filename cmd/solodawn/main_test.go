@@ -131,7 +131,7 @@ func TestRun(t *testing.T) {
 func TestLocalArgumentsReachTheSocket(t *testing.T) {
 	dir := testDataDir(t)
 	l := testListener(t, dir)
-	host, _ := os.Hostname()
+	host := defaultComputerName()
 	for _, tc := range []struct {
 		args []string
 		line string

@@ -135,16 +135,17 @@ func noArgs(invoke func(io.Writer) error) node.Subcommand {
 	}
 }
 
-// pair reads "pair <secret> [--name <label>] [--rendezvous <url>]". The
-// label defaults to the computer's host name (local.md 1).
+// pair reads "pair <secret> [--name <label>] [--rendezvous <url>]". On macOS
+// the label defaults to the Computer Name from System Settings, else the host
+// name; Linux and Windows use the host name (local.md 1).
 func pair(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "-") {
 		return usage(stderr)
 	}
-	host, _ := os.Hostname() // the supported systems always report one
+	label := defaultComputerName()
 	flags := flag.NewFlagSet("pair", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	name := flags.String("name", host, "")
+	name := flags.String("name", label, "")
 	rendezvous := flags.String("rendezvous", "", "")
 	if flags.Parse(args[1:]) != nil || flags.NArg() != 0 {
 		return usage(stderr)
