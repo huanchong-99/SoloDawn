@@ -779,7 +779,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then(
-        'each usage bar is a meter named "Quota used this window" whose value text is its percentage, with its reset date and time when one is known',
+        'each usage bar is a meter named "Quota used" whose value text is its percentage, with its reset date and time when one is known',
         () => {
           const meters = all('.members [role="meter"]').map((meter) => [
             named(meter),
@@ -789,9 +789,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           // The golden's reset is on a day long past: its date is said.
           const resets = expect.stringMatching(/^63% · Resets [A-Z][a-z]{2} \d{1,2}, \d\d:\d\d$/);
           expect(meters).toEqual([
-            ['Quota used this window', '63', resets],
-            ['Quota used this window', '100', '100%'],
-            ['Quota used this window', '63', resets],
+            ['Quota used', '63', resets],
+            ['Quota used', '100', '100%'],
+            ['Quota used', '63', resets],
           ]);
         },
       );

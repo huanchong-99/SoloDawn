@@ -72,8 +72,9 @@ AI:
 | `usage` | what the CLI reports; for an external AI, what the agent itself reported. Always an object; `{}` when nothing was reported |
 
 Optional, AI only: `task` (absent when its state names no task); every key
-of `usage`: `window_pct`, `window_resets`, `day_cap_pct`, `spend_today`,
-`spend_cap`, `turns_today`. A person's row has no optional field. `follow`,
+of `usage`: `window`, `window_pct`, `window_resets`, `day_cap_pct`,
+`spend_today`, `spend_cap`, `turns_today`. `window` is `"5h"` or `"week"`
+when known, omitted otherwise. A person's row has no optional field. `follow`,
 `true` while the four profile fields follow the defaults of the AI's CLI on
 its host, absent when the group has its own (`contracts/step-3/profiles.md`
 section 1a).
@@ -87,11 +88,10 @@ and on each accepted `member status`.
 
 `[unverified]` Which usage figures each CLI exposes in structured mode.
 Spikes S-2 and S-3 record them; the card shows what exists: the host sends
-`window_pct` and `window_resets` from the CLI's latest rate-limit event and
-`turns_today` from the local day's `usage` row (`{}` before either is
-known). `day_cap_pct`, `spend_today` and `spend_cap` go with caps (the card
-shows spend only against its cap), which are postponed after 1.0 with
-`settings.set`.
+`window`, `window_pct` and `window_resets` from the CLI's latest rate-limit
+event and `turns_today` from the local day's `usage` row (`{}` before either
+is known). `day_cap_pct`, `spend_today` and `spend_cap` go with caps (the card shows spend only against its cap), which are
+postponed after 1.0 with `settings.set`.
 
 ## 3. `device`
 

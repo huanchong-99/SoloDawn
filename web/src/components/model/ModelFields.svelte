@@ -31,7 +31,9 @@
     <label class="field">
       <span class="row">
         <span id={`${uid}-model`} class="grow">{t('model.model')}</span>
-        {#if chosen?.fast}<span class="badge fast">{t('model.fast')}</span>{/if}
+        {#if chosen?.fast}
+          <span class="badge fast" title={t('model.fast.why')}>{t('model.fast')}</span>
+        {/if}
       </span>
       <select
         class="input"
@@ -105,7 +107,10 @@
   }
   .fast {
     height: 18px;
+    color: var(--text-3);
     font-size: var(--fs-xs);
+    font-weight: 400;
+    cursor: help;
     animation: -global-appear var(--dur-2) var(--ease-out);
   }
 </style>

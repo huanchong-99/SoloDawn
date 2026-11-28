@@ -532,12 +532,20 @@ func TestMemberUsageComesFromMemory(t *testing.T) {
 	}
 
 	pct, resets := 62.0, int64(1763611200000)
-	h.Report(key, Event{Kind: Used, Usage: Usage{WindowPct: &pct}})
-	h.Report(key, Event{Kind: Used, Usage: Usage{WindowResets: &resets}})
+	h.Report(key, Event{Kind: Used, Usage: Usage{Window: "week", WindowPct: &pct}})
+	h.Report(key, Event{Kind: Used, Usage: Usage{Window: "week", WindowResets: &resets}})
 	now = now.Add(2 * time.Hour)
 	got := memberUsage(h, runGroup1, runAI1)
-	if got.TurnsToday != nil || *got.WindowPct != pct || *got.WindowResets != resets {
+	if got.TurnsToday != nil || got.Window != "week" || *got.WindowPct != pct || *got.WindowResets != resets {
 		t.Fatalf("usage on the next day: %+v", got)
+	}
+	h.Report(key, Event{Kind: Used, Usage: Usage{Window: "5h", WindowPct: new(85.0)}})
+	if u := memberUsage(h, runGroup1, runAI1); u.Window != "5h" || *u.WindowPct != 85.0 {
+		t.Fatalf("usage after switching to 5h window: %+v", u)
+	}
+	h.Report(key, Event{Kind: Used, Usage: Usage{WindowPct: new(90.0)}})
+	if u := memberUsage(h, runGroup1, runAI1); u.Window != "" || *u.WindowPct != 90.0 {
+		t.Fatalf("usage after unknown window: %+v", u)
 	}
 	h.Report(key, Event{Kind: TurnEnded})
 	if u := memberUsage(h, runGroup1, runAI1); *u.TurnsToday != 1 {

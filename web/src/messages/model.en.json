@@ -7,6 +7,7 @@
   "model.unset": "Not set",
   "model.notlisted": "Not listed",
   "model.fast": "Fast mode",
+  "model.fast.why": "This model supports the CLI's fast mode; SoloDawn does not turn it on or off",
   "model.model.hint": "e.g. opus",
   "model.effort.hint": "e.g. high",
   "model.refresh": "Refresh the models"

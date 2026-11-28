@@ -228,7 +228,8 @@ export class Host extends Scene {
   }
 
   /** `takeover.start` (flows/takeover.md A and B): the AI's task session, or its group session
-   *  when it has no unfinished task, in its folder. A takeover creates no task. */
+   *  when it has no unfinished task, in its folder. Opening the terminal creates no task itself
+   *  (the AI works in its group session and may open one for bigger work). */
   #takeover(node: SimNode, payload: Fields): Answer {
     const g = payload.g as string;
     const member = this.ai(g, payload.member as string);

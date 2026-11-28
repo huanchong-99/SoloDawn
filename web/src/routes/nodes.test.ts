@@ -70,12 +70,11 @@ it('distinguishes expired login from unconfigured account across pushed host.inf
   show(Nodes, { net });
   flushSync();
   expect(calls).toBe(1);
-  expect(
-    all('.card.node .ai-row')
-      .find((el) => el.textContent?.includes('Claude Code'))
-      ?.querySelector('.st')
-      ?.textContent?.trim(),
-  ).toBe('Signed in');
+  const initialClaudeSt = all('.card.node .ai-row')
+    .find((el) => el.textContent?.includes('Claude Code'))
+    ?.querySelector('.st');
+  expect(initialClaudeSt?.textContent?.trim()).toBe('No sign-in problem seen');
+  expect(initialClaudeSt?.hasAttribute('data-st')).toBe(false);
 
   const push = p.decode(p.HostInfoPush, goldens['host-info-push']);
   nodes.receive(box, {
@@ -114,8 +113,92 @@ it('distinguishes expired login from unconfigured account across pushed host.inf
   const updatedClaude = all('.card.node .ai-row').find((el) =>
     el.textContent?.includes('Claude Code'),
   )!;
-  expect(updatedClaude.querySelector('.st')!.textContent!.trim()).toBe('Signed in');
+  expect(updatedClaude.querySelector('.st')!.textContent!.trim()).toBe('No sign-in problem seen');
+  expect(updatedClaude.querySelector('.st')!.hasAttribute('data-st')).toBe(false);
   expect(updatedClaude.querySelector('.note[data-tone="danger"]')).toBeNull();
+});
+
+it('re-checks an expired AI sign-in on Nodes, handles bad_request, and clears on host.info push', async () => {
+  const box = computer('node-recheck', 'Workstation');
+  const { permissions: _permissions, ...answer } = p.decode(
+    p.HostInfo,
+    goldens['host-info-answer'],
+  );
+  const expired: p.HostInfoPush = {
+    ...p.decode(p.HostInfoPush, goldens['host-info-push']),
+    device: answer.device,
+    name: answer.name,
+    offline: false,
+    agents: answer.agents.map((a) =>
+      a.agent === 'claude' ? { ...a, account: 'personal', login_ok: false } : a,
+    ),
+  };
+  let resolveRecheck!: (value: unknown) => void;
+  const request = vi.fn(async (req: { t: string; env?: p.Envelope }): Promise<any> => {
+    if (req.t === 'host.info') return { re: 1, ok: true, ...expired };
+    return new Promise((resolve) => {
+      resolveRecheck = resolve;
+    });
+  });
+  box.ctl = { request: request as unknown as p.Ctl['request'] };
+  homes.push(box);
+
+  const claudeRow = () =>
+    all('.card.node .ai-row').find((el) => el.textContent?.includes('Claude Code'))!;
+  const checkBtn = () => claudeRow().querySelector<HTMLButtonElement>('.note button')!;
+
+  show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
+  await vi.waitFor(() => {
+    flushSync();
+    expect(claudeRow()?.querySelector('.note[data-tone="danger"]')).toBeInstanceOf(HTMLElement);
+  });
+
+  expect(checkBtn().textContent!.trim()).toBe('I signed in again — check');
+
+  // First click: disabled while in flight, sends signed agent.recheck, does not re-read host.info.
+  checkBtn().click();
+  flushSync();
+  expect(checkBtn().disabled).toBe(true);
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(p.decode(p.AgentRecheck, request.mock.calls[1][0].env!.p)).toMatchObject({
+    t: 'agent.recheck',
+    to: answer.device,
+    agent: 'claude',
+  });
+  resolveRecheck({ re: 2, err: { code: 'bad_request', msg: 'bad' } });
+  await vi.waitFor(() => {
+    flushSync();
+    expect(checkBtn().disabled).toBe(false);
+    expect(claudeRow().querySelector('.note [role=alert]')?.textContent?.trim()).toBe(
+      'Not sent: the home refused it as too long or malformed.',
+    );
+  });
+  expect(request).toHaveBeenCalledTimes(2);
+
+  // Retry clears the prior error immediately while in flight, then completes.
+  let resolveRetry!: (value: unknown) => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveRetry = resolve;
+      }),
+  );
+  checkBtn().click();
+  flushSync();
+  expect(checkBtn().disabled).toBe(true);
+  expect(claudeRow().querySelector('.note [role=alert]')).toBeNull();
+  await vi.waitFor(() => expect(resolveRetry).toBeTypeOf('function'));
+  resolveRetry({ re: 3, ok: true });
+  await vi.waitFor(() => expect(checkBtn().disabled).toBe(false));
+
+  // Pushing host.info with login_ok = true clears the alert.
+  nodes.receive(box, {
+    ...expired,
+    agents: expired.agents.map((a) => (a.agent === 'claude' ? { ...a, login_ok: true } : a)),
+  });
+  flushSync();
+  expect(claudeRow().querySelector('.note[data-tone="danger"]')).toBeNull();
+  expect(claudeRow().querySelector('.st')!.textContent!.trim()).toBe('No sign-in problem seen');
 });
 
 it("lists the owner's browsers, each with its fingerprint and when it was added", async () => {

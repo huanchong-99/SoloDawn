@@ -275,8 +275,12 @@ and without `re` and `ok` (`contracts/conventions.md` section 3):
   owner has declared it. `agents` lists every supported CLI found here.
 - `permissions`: only from a node that runs from its macOS app (`contracts/local.md` section 11);
   no other node has it. `local_network`, `incoming` and `full_disk` say what macOS let the node do
-  at its last check, each `true` or `false`, all three always there. The node checks them when it
-  starts and at each `host.permit`.
+  at its last check, each `true` or `false`, all three always there. Optional `helper` is `true`
+  while the Full Disk Access drag panel helper process is running, and omitted otherwise (including
+  when `full_disk` becomes `true`). The node checks permissions when it starts, at each
+  `host.permit`, and when the drag panel exits; when `full_disk` turns `true` or the drag panel
+  process exits, the node clears `helper`, probes permissions, and pushes `host.info` if
+  `permissions` changed.
 - `caps`: the agent's caps as `settings.set` sets them (`contracts/commands.md`
   section 2): `day` and `task` are optional, a cap that is not there is not
   set, and `{}` is an agent with none. `max` may be a fraction (`usd`,
@@ -334,13 +338,13 @@ Asked by the Permissions card and the folder dialog, never pushed:
 {"re":7,"ok":true}
 ```
 
-- Without `path`: the node checks the three permissions again, pushes `host.info` if one changed,
-  then answers `ok`. For the next 3 minutes, and for as long as its drag panel is open, it checks
-  every second and pushes each change.
+- Without `path`: the node checks the three permissions again, pushes `host.info` if `permissions`
+  changed, then answers `ok`. For the next 3 minutes, and for as long as its drag panel is open, it
+  checks every second and pushes each change.
 - `open`, optional, also opens a page of System Settings on the node's screen: `local_network`,
   `incoming` or `folders`. `full_disk` shows the drag panel for Full Disk Access there, in the
-  language `lang` (`zh-CN` or `en`), and closes it when `full_disk` turns `true`. Any other value
-  is `bad_request`.
+  language `lang` (`zh-CN` or `en`; `permissions.helper` while it runs), and closes it when
+  `full_disk` turns `true`. Any other value is `bad_request`.
 - With `path`: the node resolves the folder as `host.join` does, with the same errors, and asks
   macOS for it. `ok` when the node may list the folder; `permission` when macOS refuses. The
   answer waits for the person's answer to the system's question.

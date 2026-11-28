@@ -23,10 +23,10 @@ Feature: Terminal takeover page and handback summary
     When the owner clicks "Hand back" and the home writes a handback message in the main line
     Then the channel closes, "workstation" receives a signed "takeover.end", and the main line shows the AI's own account of the takeover
 
-  Scenario: Opening an AI without a task opens its group session and creates no task, route task ids are forwarded, and the secretary opens its group session
+  Scenario: Opening an AI without a task opens its group session without starting a task itself, route task ids are forwarded, and the secretary opens its group session
     Given "Claude Code" has no task and "Secretary" is the group's secretary on a direct path
     When the owner opens "#/terminal/rZNvy-1jH6Z-BcPqA5U5BQ/1PC8WineBrUQ-apCjx7tug"
-    Then the session card says "This AI has no task now: the terminal opens on its group session in its folder, and no task is created."
+    Then the session card says "This AI has no task now: the terminal opens on its group session in its folder, and it may open a task for bigger work."
     When the secretary gives task 15 "Owner takeover" to "Claude Code"
     Then the terminal header updates to "workstation · T-15"
     When the owner navigates to "#/terminal/rZNvy-1jH6Z-BcPqA5U5BQ/1PC8WineBrUQ-apCjx7tug/O21RWBqThVezWCWeVoSoSQ"

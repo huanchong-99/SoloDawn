@@ -236,6 +236,7 @@ const MemberRow = {
 };
 
 const Usage = record({
+  window: v.optional(str),
   window_pct: v.optional(num),
   window_resets: v.optional(int),
   day_cap_pct: v.optional(num),
@@ -941,6 +942,14 @@ export const AgentSet = v.object({
 });
 export type AgentSet = v.InferOutput<typeof AgentSet>;
 
+/** Ends what a failed sign-in left of a CLI found on the node (commands.md section 2). */
+export const AgentRecheck = v.object({
+  t: v.literal('agent.recheck'),
+  ...HostCommand,
+  agent: str,
+});
+export type AgentRecheck = v.InferOutput<typeof AgentRecheck>;
+
 /** Sets a CLI's defaults on the node (profiles.md section 1a, commands.md section 2). */
 export const AgentDefaults = v.object({
   t: v.literal('agent.defaults'),
@@ -1028,6 +1037,7 @@ const HostState = {
       local_network: bool,
       incoming: bool,
       full_disk: bool,
+      helper: v.optional(v.literal(true)),
     }),
   ),
   agents: v.array(

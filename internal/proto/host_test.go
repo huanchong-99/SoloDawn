@@ -66,6 +66,7 @@ func TestHostSettingsAndTakeoverGoldens(t *testing.T) {
 	golden(t, "settings-set", SettingsSet{to("settings.set"), new(30), new(20), new(3), new(2), new(false), &[]string{user},
 		&AgentCaps{Claude: &Caps{&Cap{"turns", 200}, &Cap{"turns", 60}}, Codex: &Caps{}}})
 	golden(t, "agent-set", AgentSet{to("agent.set"), "codex", "personal"})
+	golden(t, "agent-recheck", AgentRecheck{to("agent.recheck"), "claude"})
 	golden(t, "agent-defaults", AgentDefaults{to("agent.defaults"), "claude", Profile{"opus", "high", "strong", "Go backend, protocol design"}})
 	golden(t, "perm-set", PermSet{to("perm.set"), "claude", ID(group), 3})
 	golden(t, "pair-browser", to("pair.browser"))

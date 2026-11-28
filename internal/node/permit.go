@@ -120,8 +120,8 @@ func (p *permitManager) handleStatus(req proto.HostPermit) error {
 
 func (p *permitManager) probeOnce(notify bool) proto.Permissions {
 	p.probeMu.Lock()
-	next := p.ops.probeAll()
-	changed, h := p.applyProbe(next)
+	probed := p.ops.probeAll()
+	next, changed, h := p.applyProbe(probed)
 	p.probeMu.Unlock()
 
 	if next.FullDisk && h != nil {
@@ -133,12 +133,13 @@ func (p *permitManager) probeOnce(notify bool) proto.Permissions {
 	return next
 }
 
-func (p *permitManager) applyProbe(next proto.Permissions) (bool, permitHelper) {
+func (p *permitManager) applyProbe(next proto.Permissions) (proto.Permissions, bool, permitHelper) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	next.Helper = proto.True(p.helper != nil && !next.FullDisk)
 	changed := p.state != next
 	p.state = next
-	return changed, p.helper
+	return next, changed, p.helper
 }
 
 func (p *permitManager) openAction(target, lang string) error {
@@ -170,6 +171,9 @@ func (p *permitManager) ensureHelper(lang string) error {
 		p.mu.Lock()
 		p.helper = nil
 		p.mu.Unlock()
+		if p.ctx.Err() == nil {
+			p.probeOnce(true)
+		}
 	})
 	return nil
 }

@@ -7,6 +7,7 @@
   "model.unset": "未设置",
   "model.notlisted": "未列出",
   "model.fast": "快速模式",
+  "model.fast.why": "这个模型支持 CLI 自己的快速模式；SoloDawn 不会开关它",
   "model.model.hint": "如 opus",
   "model.effort.hint": "如 high",
   "model.refresh": "刷新模型列表"

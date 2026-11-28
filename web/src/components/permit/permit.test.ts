@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
+import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcement, prefs } from '../../lib/prefs.svelte';
+import { HostInfo, HostInfoPush, decode } from '../../lib/proto';
+import { goldens } from '../../lib/mock';
 import { messages } from '../../messages/texts';
 import FolderGate from './FolderGate.svelte';
 import Permit from './Permit.svelte';
@@ -635,4 +638,124 @@ describe('permit components', () => {
       unmount(sys);
     },
   );
+
+  it('closes full_disk coach and restores Allow all folders when helper exits without granting', () => {
+    const props = new SvelteMap<string, unknown>([
+      ['permissions', perms({ local_network: true, incoming: true, full_disk: false })],
+    ]);
+    const app = mount(Permit, {
+      target: host,
+      props: {
+        name: 'studio',
+        os: 'darwin/arm64',
+        relayed: false,
+        get permissions() {
+          return props.get('permissions') as Permissions | undefined;
+        },
+        ask: async () => ({ re: 1, ok: true as const }),
+      },
+    });
+    flushSync();
+
+    const allowAll = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('.perm-rows .act')].find((b) =>
+        b.textContent?.includes('Allow all folders'),
+      );
+    allowAll()!.click();
+    flushSync();
+    expect(host.querySelector('.sk-drag')).not.toBeNull();
+    expect(allowAll()).toBeUndefined();
+
+    // Helper starts and later closes without granting full_disk.
+    props.set('permissions', perms({ full_disk: false, helper: true }));
+    flushSync();
+    expect(host.querySelector('.sk-drag')).not.toBeNull();
+
+    props.set('permissions', perms({ full_disk: false }));
+    flushSync();
+    expect(host.querySelector('.sk-drag')).toBeNull();
+    expect(allowAll()).toBeDefined();
+    expect(announcement.text).toBe('');
+
+    // Hiding while helper runs keeps coach hidden across unrelated updates, then clears cleanly.
+    allowAll()!.click();
+    flushSync();
+    props.set('permissions', perms({ local_network: false, full_disk: false, helper: true }));
+    flushSync();
+    const hideBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Hide'),
+    )!;
+    hideBtn.click();
+    flushSync();
+    expect(host.querySelector('.sk-drag')).toBeNull();
+
+    props.set('permissions', perms({ local_network: true, full_disk: false, helper: true }));
+    flushSync();
+    expect(host.querySelector('.sk-drag')).toBeNull();
+    expect(announcement.text).toBe('Allowed: Local network');
+    announcement.text = '';
+
+    props.set('permissions', perms({ local_network: true, full_disk: false }));
+    flushSync();
+    expect(host.querySelector('.sk-drag')).toBeNull();
+    expect(allowAll()).toBeDefined();
+    expect(announcement.text).toBe('');
+
+    unmount(app);
+  });
+
+  it('closes full_disk coach if opening the drag panel returns an error', async () => {
+    let settle!: (res: { re: number; err: { code: string; msg: string } }) => void;
+    const app = mount(Permit, {
+      target: host,
+      props: {
+        name: 'studio',
+        os: 'darwin/arm64',
+        relayed: false,
+        permissions: perms({ full_disk: false }),
+        ask: (body = {}) => {
+          if (body.open !== 'full_disk') return Promise.resolve({ re: 1, ok: true as const });
+          return new Promise((resolve) => {
+            settle = resolve;
+          });
+        },
+      },
+    });
+    flushSync();
+
+    const allowAll = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('.perm-rows .act')].find((b) =>
+        b.textContent?.includes('Allow all folders'),
+      );
+    allowAll()!.click();
+    flushSync();
+    expect(host.querySelector('.sk-drag')).not.toBeNull();
+
+    settle({ re: 2, err: { code: 'internal', msg: 'helper failed' } });
+    await vi.waitFor(() => {
+      flushSync();
+      expect(host.querySelector('.sk-drag')).toBeNull();
+    });
+    expect(allowAll()).toBeDefined();
+    expect(announcement.text).toBe('');
+
+    unmount(app);
+  });
+
+  it('decodes permissions.helper only when true or omitted on HostInfo and HostInfoPush', () => {
+    const answer = JSON.parse(goldens['host-info-answer']);
+    const withHelper = { ...answer, permissions: { ...answer.permissions, helper: true } };
+    expect(decode(HostInfo, JSON.stringify(withHelper)).permissions).toStrictEqual({
+      local_network: true,
+      incoming: true,
+      full_disk: false,
+      helper: true,
+    });
+    const { re: _re, ok: _ok, ...pushBase } = withHelper;
+    expect(decode(HostInfoPush, JSON.stringify(pushBase)).permissions?.helper).toBe(true);
+    for (const bad of [false, null, 'true']) {
+      const invalid = { ...answer, permissions: { ...answer.permissions, helper: bad } };
+      expect(v.safeParse(HostInfo, invalid).success, String(bad)).toBe(false);
+    }
+  });
 });

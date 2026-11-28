@@ -197,7 +197,9 @@ func readyForTerminal(ctx context.Context, h *Host, s Session, resumeOnly bool) 
 }
 
 // takeoverTarget picks the session of flows/takeover.md section A: the group
-// session for a working AI without an unfinished task. No task is created.
+// session for a working AI without an unfinished task. Opening the terminal
+// starts no task itself (the AI works in its group session and may open one
+// for bigger work).
 func takeoverTarget(h *Host, slot aiSlot, ai aiInfo, taskID string) (routedTarget, error) {
 	target := routedTarget{key: SessionKey{Group: slot.group, Member: slot.member, Task: taskID}, kind: TaskSession}
 	if ai.secretary {

@@ -183,7 +183,8 @@ By the owner's decision of 2026-11-26
 - **R-83** `[S1]` A takeover runs in the folder of the session that is taken
   over, the member's workspace. What is changed for a task there goes through
   the same review. A takeover of a working AI that has no unfinished task
-  opens its group session and creates no task.
+  opens its group session without starting a task itself (the AI may open one
+  for bigger work).
 - **R-84** `[S1]` On hand-back the AI posts its own account of what was
   asked and what was done: in the thread of the task, or in the main line
   for a session without one. The node reads no facts from the folder.

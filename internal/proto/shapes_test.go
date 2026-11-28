@@ -26,6 +26,7 @@ var shapes = map[string]reflect.Type{
 	"act-deny":                       of[Act](),
 	"act-revise":                     of[Act](),
 	"agent-defaults":                 of[AgentDefaults](),
+	"agent-recheck":                  of[AgentRecheck](),
 	"agent-set":                      of[AgentSet](),
 	"answer":                         of[Answer](),
 	"beacon":                         of[Beacon](),

@@ -152,11 +152,21 @@ it('shows the turns of today as plain text and a share of the limit as a meter',
   expect(all('.member [role=meter]')).toEqual([]);
   group.apply([{ ...ai, usage: { turns_today: 15, window_pct: 40 }, seq: ai.seq + 1 }]);
   flushSync();
-  expect(texts('.member [role=meter]')).toEqual(['Quota used this window40%']);
+  expect(texts('.member [role=meter]')).toEqual(['Quota used40%']);
+  group.apply([
+    { ...ai, usage: { turns_today: 15, window: 'week', window_pct: 44 }, seq: ai.seq + 2 },
+  ]);
+  flushSync();
+  expect(texts('.member [role=meter]')).toEqual(["This week's quota used44%"]);
+  group.apply([
+    { ...ai, usage: { turns_today: 15, window: '5h', window_pct: 80 }, seq: ai.seq + 3 },
+  ]);
+  flushSync();
+  expect(texts('.member [role=meter]')).toEqual(['5-hour quota used80%']);
 });
 
-it('prompts the owner to re-sign in when a limited AI has login_ok false on its online computer', async () => {
-  const { home, ai, expiredInfo } = setup(
+it('prompts the owner to re-sign in when a limited AI has login_ok false on its online computer and sends agent.recheck', async () => {
+  const { home, ai, expiredInfo, request } = setup(
     {
       cli: 'claude',
       state: 'limited',
@@ -176,10 +186,72 @@ it('prompts the owner to re-sign in when a limited AI has login_ok false on its 
   });
   const note = one('.member .note[data-tone="danger"]');
   expect(note.textContent).toContain('Claude Code needs to sign in again.');
-  expect(note.textContent).toContain('Run it directly on Studio');
-  expect(note.querySelector('a')?.getAttribute('href')).toBe('#/nodes');
+  expect(note.textContent).toContain(
+    'Run it on Studio to sign in again, then press “I signed in again — check” below.',
+  );
+  expect(note.querySelector('a')).toBeNull();
+  const checkBtn = note.querySelector<HTMLButtonElement>('button')!;
+  expect(checkBtn.textContent!.trim()).toBe('I signed in again — check');
+  expect(checkBtn.disabled).toBe(false);
   expect(home.device).toBe(golden.host);
   expect(ai.cli).toBe('claude');
+
+  // Clicking re-detect sends signed agent.recheck, disables while in flight, and does not re-read host.info.
+  let resolveRecheck!: (value: unknown) => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveRecheck = resolve;
+      }),
+  );
+  const callsBefore = request.mock.calls.length;
+  checkBtn.click();
+  flushSync();
+  expect(checkBtn.disabled).toBe(true);
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(callsBefore + 1));
+  const recheckReq = request.mock.calls[callsBefore][0];
+  expect(recheckReq.t).toBe('cmd');
+  expect(p.decode(p.AgentRecheck, recheckReq.env.p)).toMatchObject({
+    t: 'agent.recheck',
+    to: golden.host,
+    agent: 'claude',
+  });
+  resolveRecheck({ re: 2, ok: true });
+  await vi.waitFor(() => expect(checkBtn.disabled).toBe(false));
+  expect(request).toHaveBeenCalledTimes(callsBefore + 1);
+
+  // bad_request is shown in plain words; retrying clears the prior error while in flight.
+  request.mockResolvedValueOnce({ re: 3, err: { code: 'bad_request', msg: 'unknown' } });
+  checkBtn.click();
+  await vi.waitFor(() => {
+    flushSync();
+    expect(note.querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'Not sent: the home refused it as too long or malformed.',
+    );
+  });
+  let resolveRetry!: (value: unknown) => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveRetry = resolve;
+      }),
+  );
+  checkBtn.click();
+  flushSync();
+  expect(checkBtn.disabled).toBe(true);
+  expect(note.querySelector('[role=alert]')).toBeNull();
+  await vi.waitFor(() => expect(resolveRetry).toBeTypeOf('function'));
+  resolveRetry({ re: 4, ok: true });
+  await vi.waitFor(() => expect(checkBtn.disabled).toBe(false));
+
+  // Pushing host.info with login_ok: true clears the alert.
+  const okInfo: p.HostInfoPush = {
+    ...expiredInfo,
+    agents: expiredInfo.agents.map((a) => (a.agent === 'claude' ? { ...a, login_ok: true } : a)),
+  };
+  nodes.receive(home, okInfo);
+  flushSync();
+  expect(document.querySelector('.member .note[data-tone="danger"]')).toBeNull();
 });
 
 async function pickFolderInAddAI(path: string) {

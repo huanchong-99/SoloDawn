@@ -674,9 +674,24 @@ func (p *codexProcess) updateRateLimits(rl codexRateLimits) (Usage, int64, bool,
 	var usage Usage
 	if win != nil {
 		p.windowResets = codexWindowResetsMs(win.ResetsAt)
-		usage = Usage{WindowPct: new(win.UsedPercent), WindowResets: p.windowResets}
+		usage = Usage{
+			Window:       codexWindowKind(win.WindowDurationMins),
+			WindowPct:    new(win.UsedPercent),
+			WindowResets: p.windowResets,
+		}
 	}
 	return usage, p.resetsMS(), win != nil, codexRateLimited(rl, win)
+}
+
+func codexWindowKind(mins int) string {
+	switch mins {
+	case 300:
+		return "5h"
+	case 10080:
+		return "week"
+	default:
+		return ""
+	}
 }
 
 // selectRateWindow is the fuller window, the first one on a tie.
@@ -882,8 +897,9 @@ type codexRateLimits struct {
 }
 
 type codexLimitWindow struct {
-	UsedPercent float64 `json:"usedPercent"`
-	ResetsAt    *int64  `json:"resetsAt"`
+	UsedPercent        float64 `json:"usedPercent"`
+	ResetsAt           *int64  `json:"resetsAt"`
+	WindowDurationMins int     `json:"windowDurationMins"`
 }
 
 type codexRPCRequest struct {
