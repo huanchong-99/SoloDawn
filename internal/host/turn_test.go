@@ -1116,3 +1116,28 @@ func TestReviewTurnSaysWhereTheWorkIs(t *testing.T) {
 		t.Fatalf("replaced review turn without its report: %v", err)
 	}
 }
+
+// A task of a brief with several tasks is told, in its first turn and in its
+// review turn, that it is one of them and that the criteria the other tasks
+// cover are not its part (R22): a reviewer held it to the whole brief and
+// failed it for the work of the task queued behind it. The one-task brief of
+// the rig keeps the text of the tests above.
+func TestTaskOfASeveralTaskBriefIsScopedToItsPart(t *testing.T) {
+	r := newTurnRig(t)
+	r.brief.Tasks = append(r.brief.Tasks, proto.BriefTask{Title: "Web: 显示连接路径", Assignee: tPeerID, Reviewer: tAIID, Depends: []int{0}})
+	const part = "Out of scope: relay\n" +
+		`This task is one of the brief's 2 tasks: 1. "Node: report connection path changes"; 2. "Web: 显示连接路径".` + "\n" +
+		`The criteria above are shared among these tasks. T-12 "Node: report connection path changes" is worked on and scored for its own part only: a criterion that another of these tasks will meet is not unmet here, even if that task is not done yet.` + "\n"
+
+	assign := r.makeInboxItem(proto.Item{Item: 1, Why: "assign", Task: proto.ID(tTaskID)}, nil, nil)
+	got, _, err := Compose(r.h, r.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{assign})
+	assertContains(t, got, err, part+"Reviewer: Codex   Pass score: 90\n")
+
+	task := r.baseTask()
+	task.Step, task.Report = "review", tReport
+	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
+	reviewer := Session{SessionKey: SessionKey{Group: tGroupID, Member: tPeerID, Task: tTaskID}, Kind: ReviewSession, Folder: tFolder, Home: r.homeKey.ID(), Name: "Codex", Report: tReport}
+	review := r.makeInboxItem(proto.Item{Item: 3, AI: proto.ID(tPeerID), Why: "review", Task: proto.ID(tTaskID), Msg: proto.ID(tReport)}, r.reportMsg(tAIID), nil)
+	got, _, err = Compose(r.h, reviewer, ItemsTurn, []json.RawMessage{review})
+	assertContains(t, got, err, part+"Pass score: 90\n")
+}
