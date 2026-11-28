@@ -235,7 +235,30 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
   while keyboard focus is on the main line.
 - **The composer** is one raised container of radius 18: the text on top and a row with the
   mention button and the send circle under it; one row on a phone and in a thread.
-- **Threads**: rows of 13/1.5 with a 20 px picture, 8 px apart, no boxes.
+- **Threads**: rows of 13/1.5 with a 20 px picture, 8 px apart, no boxes. While a turn on the
+  task runs, the thread ends with the AI's picture, three small dots and "… is working".
+- **An AI that is replying** stands where its answer will: under the newest message, on the left,
+  its 36 px picture, a 36 px bubble on `--surface-2` with three 6 px dots in the accent that
+  breathe in turn, and one quiet line in 12 px ("Secretary is replying · 2 min"). A second AI is a
+  20 px picture before the line. The answer takes its place.
+- **The task strip** is the fixed home of the tasks in flight: one 40 px row above the main
+  line (44 px under a coarse pointer), below the waiting strip, which stays the first line under
+  the head because it is the most urgent; on the canvas colour with a hairline. A quiet label
+  with the count, then one chip a task (28 px, `--surface-2`): the state glyph, the number in
+  mono, the title, and the three steps as 8 by 3 px marks in the colours of the card's segments.
+  A chip is as wide as its words, up to 320 px (200 px on a phone); a task alone has the row for
+  its title; on a phone the label is its count alone. More chips than the row holds scroll
+  sideways, also by a wheel that goes up and down, and an edge that hides chips fades out over
+  24 px. The chip whose card is open is lifted off the row (`--raised`, a hairline,
+  `--shadow-1`), neutral as a selected row is. A chevron at the end opens and closes. The card
+  opens in a tray under the strip, on `--raised` with `--shadow-pop` and radius 14: an overlay,
+  so the main line does not move, never taller than leaves the composer in view. The tray stands
+  in the column of the main line's cards, 8 px wider than a card on each side, so the card under
+  it is covered whole; on a phone it spans the chat.
+- **The guide pill** (the folded guide, bottom right) is one raised capsule with two buttons. The
+  first holds the ring of the five steps with the number of the current step, what is missing in
+  `--text` and the action in the accent with an arrow: the words that can be acted on. A hairline,
+  then a 32 px round button with a chevron that points up, where the list opens.
 
 ### 3.6 Cards
 
@@ -280,8 +303,10 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | A card whose state changes in view                       | the new pill lands with the spring (`data-changed`)                                                                                                                                      |
 | A count                                                  | lands with the spring each time it changes                                                                                                                                               |
 | The group list reorders                                  | `flip`, 240 ms                                                                                                                                                                           |
-| A chip of the waiting strip                              | fade and scale from 0.96                                                                                                                                                                 |
-| An AI at work                                            | a dot that breathes, the one motion that loops                                                                                                                                           |
+| A chip of the waiting strip or of the task strip         | fade and scale from 0.96                                                                                                                                                                 |
+| The tray of the task strip                               | fade and scale from 0.96 from its top edge, 160 ms; its chevron turns                                                                                                                    |
+| An AI is replying                                        | its row comes as a message does (fade, rise 8 px, scale from 0.98); the three dots breathe in turn (opacity 0.3 → 1, up 2 px, 1.4 s, 180 ms apart)                                       |
+| An AI at work                                            | a dot that breathes; with the dots of a running turn, the one motion that loops                                                                                                          |
 | The panel over the chat below 1024 px                    | slides in over a scrim in 320 ms, out in 140 ms                                                                                                                                          |
 | A dialog; a sheet on a phone                             | fade and scale from 0.97; up from the bottom edge                                                                                                                                        |
 | A menu, the stop panel, the mention list                 | fade and scale from 0.96 from the trigger's corner, 160 ms                                                                                                                               |
@@ -293,6 +318,7 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | The welcome horizon, steps and guide dock                | horizon sweeps from left; steps stagger; dock fades and lifts; pill and sheet toggle scale from 0.96                                                                                     |
 | A guide step finishes or all five complete               | tick scales in with the spring; segment fills from left; finish horizon sweeps from left                                                                                                 |
 | The guide beacon                                         | ring enters from 1.04 scale and pulses out to 1.12 twice, then fades                                                                                                                     |
+| The guide pill                                           | its words change by fade and rise; the number of the step lands with the spring; the arrow moves 2 px under the pointer                                                                  |
 | The closed-guide note                                    | fades and lifts from the dock corner, fades out in 140 ms                                                                                                                                |
 | A permission is allowed                                  | its tick lands with the spring (scale 0.6 → 1, `--dur-4`, `--spring`); line with `appear`; badge swaps with `.swap`; coach leaves at once                                                |
 | A permission coach opens                                 | `appear` (fade and rise `--rise`, `--dur-2`, `--ease-out`)                                                                                                                               |

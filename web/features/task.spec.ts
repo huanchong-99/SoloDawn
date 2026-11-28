@@ -730,6 +730,179 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
+    'Tasks in flight have a fixed place above the main line, with their menu and thread one press away',
+    ({ When, Then, And }) => {
+      const task = (id: string, num: number, title: string, changes: object) =>
+        ({
+          ...example('row-task'),
+          id,
+          num,
+          title,
+          step: 'work',
+          wait: null,
+          review: undefined,
+          report: undefined,
+          thread: { count: 0, rounds: 0 },
+          ...changes,
+        }) as p.Row;
+      const codex = (changes: object) =>
+        home.write(
+          website,
+          example('row-member-ai', { since: Date.now(), task: undefined, ...changes }),
+        );
+      const chips = () => all<HTMLButtonElement>('.flight .chip');
+      const chip = (num: number) => chips().find((el) => el.textContent?.includes(`T-${num}`))!;
+      const chipTexts = () => chips().map((el) => el.textContent?.replace(/\s+/g, ' ').trim());
+      const tray = () => texts('.flight .tray .card-head :is(.mono, h3)');
+      const key = () =>
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+
+      Then('no task strip is shown', () => {
+        expect(all('.flight')).toEqual([]);
+      });
+      When(
+        'the home writes T-12 at work with Codex on it, T-15 queued and T-9 done, each with its task message',
+        () => {
+          codex({ state: 'working', task: task12 });
+          codex({ id: claudeId, name: 'Claude Code', cli: 'claude', state: 'waiting' });
+          home.write(website, task(task12, 12, 'Show connection path', { state: 'active' }));
+          home.write(website, task(task15, 15, 'Add path badge', { state: 'queued' }));
+          home.write(website, task(task13, 9, 'Name the paths', { state: 'done' }));
+          home.write(website, taskMsg('msg-t12', task12));
+          home.write(website, taskMsg('msg-t15', task15));
+          home.write(website, taskMsg('msg-t9', task13));
+          flushSync();
+        },
+      );
+      Then(
+        'the strip "Tasks in flight" stands between the head of the chat and the main line, outside what scrolls',
+        () => {
+          const strip = one('.flight');
+          expect(strip.tagName).toBe('NAV');
+          expect(strip.getAttribute('aria-label')).toBe('Tasks in flight');
+          expect(one('.chat-head').nextElementSibling).toBe(strip.parentElement);
+          expect(strip.parentElement!.nextElementSibling).toBe(one('.scroller'));
+          expect(one('.scroller').contains(strip)).toBe(false);
+        },
+      );
+      And(
+        'it counts 2 and holds the chips "T-12 Show connection path" and "T-15 Add path badge"',
+        () => {
+          expect(texts('.flight .lead')).toEqual(['Tasks 2']);
+          expect(chipTexts()).toEqual(['T-12 Show connection path', 'T-15 Add path badge']);
+          expect(chips().map((el) => el.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
+        },
+      );
+      And(
+        'the chip of T-12 breathes and is named "T-12 Show connection path: In progress, Codex is working", and the chip of T-15 waits, named "T-15 Add path badge: Queued"',
+        () => {
+          const state = (num: number) => [
+            chip(num).querySelector('.st')!.getAttribute('data-st'),
+            chip(num).getAttribute('aria-label'),
+            [...chip(num).querySelectorAll('.pips i')].map(
+              (el) => el.getAttribute('data-s') ?? '-',
+            ),
+          ];
+          expect(state(12)).toEqual([
+            'working',
+            'T-12 Show connection path: In progress, Codex is working',
+            ['now', '-', '-'],
+          ]);
+          expect(state(15)).toEqual(['waiting', 'T-15 Add path badge: Queued', ['-', '-', '-']]);
+          expect(chip(12).querySelector('.pips')!.getAttribute('aria-hidden')).toBe('true');
+        },
+      );
+      When('the reader presses the chip of T-12', () => {
+        chip(12).click();
+        flushSync();
+      });
+      Then(
+        'a tray under the strip shows the card of T-12 with the menu "Actions on T-12" and its thread open',
+        () => {
+          expect(tray()).toEqual(['T-12', 'Show connection path']);
+          expect(chip(12).getAttribute('aria-expanded')).toBe('true');
+          expect(chip(12).getAttribute('aria-controls')).toBe(one('.flight .tray').id);
+          expect(chip(12).classList.contains('on')).toBe(true);
+          expect(one('.flight .tray .more').getAttribute('aria-label')).toBe('Actions on T-12');
+          expect(one<HTMLDetailsElement>('.flight .tray details').open).toBe(true);
+          expect(all('.flight .tray .thread .composer textarea')).toHaveLength(1);
+          expect(texts('.flight .tray .ti.working p')).toEqual(['Codex is working']);
+          expect(one('.flight .toggle').getAttribute('aria-label')).toBe('Close the tasks');
+        },
+      );
+      And("the tray has the focus, so the menu is the keyboard's next stop", async () => {
+        const tray = one<HTMLElement>('.flight .tray');
+        await vi.waitFor(() => expect(document.activeElement).toBe(tray));
+        const stops = [...tray.querySelectorAll<HTMLElement>('button, a[href], textarea')];
+        expect(stops[0]).toBe(one('.flight .tray .more'));
+      });
+      And('the three task cards of the main line are still there', () => {
+        expect(texts('.line .msg.sys .card-head .mono')).toEqual(['T-12', 'T-15', 'T-9']);
+        expect(all<HTMLDetailsElement>('.line details').map((el) => el.open)).toEqual([
+          false,
+          false,
+          false,
+        ]);
+        // No element id is given twice by the card that is drawn in both places.
+        const ids = all('.chat [id]').map((el) => el.id);
+        expect(new Set(ids).size).toBe(ids.length);
+      });
+      When('the reader presses the chip of T-15', () => {
+        chip(15).click();
+        flushSync();
+      });
+      Then('the tray shows the card of T-15 in its place', () => {
+        expect(tray()).toEqual(['T-15', 'Add path badge']);
+        expect(chips().map((el) => el.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+      });
+      When('the reader presses Escape', () => {
+        key();
+        flushSync();
+      });
+      Then('the tray is closed and focus is on the chip of T-15', async () => {
+        expect(all('.flight .tray')).toEqual([]);
+        await vi.waitFor(() => expect(document.activeElement).toBe(chip(15)));
+        // With the tray closed the key is nobody's here.
+        const unused = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        window.dispatchEvent(unused);
+        expect(unused.defaultPrevented).toBe(false);
+      });
+      When('the reader opens the tasks with the button at the end of the strip', () => {
+        expect(one('.flight .toggle').getAttribute('aria-label')).toBe('Open the tasks');
+        one<HTMLButtonElement>('.flight .toggle').click();
+        flushSync();
+      });
+      Then('the tray shows the card of T-12, the one being worked on', () => {
+        expect(tray()).toEqual(['T-12', 'Show connection path']);
+        expect(one('.flight .toggle').getAttribute('aria-expanded')).toBe('true');
+      });
+      When('T-12 is done while its card is open', () => {
+        home.write(website, task(task12, 12, 'Show connection path', { state: 'done' }));
+        codex({ state: 'waiting' });
+        flushSync();
+      });
+      Then('the tray still shows T-12 with "Done" and the strip keeps its chip', () => {
+        expect(tray()).toEqual(['T-12', 'Show connection path']);
+        expect(texts('.flight .tray .card-head .badge')).toEqual(['Done']);
+        expect(chipTexts()).toEqual(['T-12 Show connection path', 'T-15 Add path badge']);
+        // A press inside the tray leaves it open.
+        one('.flight .tray .card-head').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        flushSync();
+        expect(tray()).toEqual(['T-12', 'Show connection path']);
+      });
+      When('the reader presses the main line', () => {
+        one('.scroller').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        flushSync();
+      });
+      Then('the tray is closed and the strip counts 1 and holds only "T-15 Add path badge"', () => {
+        expect(all('.flight .tray')).toEqual([]);
+        expect(texts('.flight .lead')).toEqual(['Tasks 1']);
+        expect(chipTexts()).toEqual(['T-15 Add path badge']);
+      });
+    },
+  );
+
+  Scenario(
     'The development states sheet mounts the task card for the wire example',
     ({ Given, When, Then }) => {
       Given('a development server', () => {
