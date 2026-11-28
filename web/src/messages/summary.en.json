@@ -6,6 +6,7 @@
   "summary.rounds.one": "{n} round",
   "summary.rounds.many": "{n} rounds",
   "summary.time": "Time spent",
+  "summary.under_minute": "Under a minute",
   "summary.minutes": "{m}m",
   "summary.hours": "{h}h",
   "summary.hours_minutes": "{h}h {m}m"

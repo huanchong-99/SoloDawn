@@ -85,7 +85,7 @@ Used for a phone, a second browser, or after site data was cleared.
    web client the owner can ask a node to do the same and display the link.
    That dialog marks the link used and shows the joining browser's
    fingerprint when the `add` entry that the node signed arrives (step 5).
-2. The new browser opens the link, generates its key, joins the room.
+2. The new browser opens the link, generates its key, joins the room. If it hears no `pair` message from the node within 10 seconds of reaching the rendezvous, pairing ends as used or expired.
 3. `pair` messages are exchanged and verified. The browser offers; `ctl`
    opens.
 4. The node appends an `add` entry for the browser, signed by the node, and

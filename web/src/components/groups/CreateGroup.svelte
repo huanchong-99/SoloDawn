@@ -433,9 +433,12 @@
         {/if}
       </div>
     {/if}
-    {#if submitWhy}<p id={`${uid}-why`} class="hint">{submitWhy}</p>{/if}
     <footer class="row">
-      <span class="grow"></span>
+      {#if submitWhy}
+        <p id={`${uid}-why`} class="hint grow">{submitWhy}</p>
+      {:else}
+        <span class="grow"></span>
+      {/if}
       {#if !outcome}
         <button type="button" class="btn btn-ghost" onclick={() => dialog.close()}>
           {t('groups.create.cancel')}
@@ -549,5 +552,9 @@
     display: grid;
     gap: var(--sp-3);
     animation: -global-appear var(--dur-2) var(--ease-out);
+  }
+  footer .hint {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
   }
 </style>

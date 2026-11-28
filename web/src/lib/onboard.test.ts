@@ -1248,4 +1248,107 @@ describe('PairingSession live role a and role b flows', () => {
     session.destroy();
     await restart;
   });
+
+  it('starts the 10s role b link timer only after ready, and never expires role a', async () => {
+    const link1 = newSecret(crypto);
+    location.hash = `#pair=${shown(link1)}`;
+    const s1 = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    expect(s1.stage).toBe('waiting');
+    expect(s1.alreadyPaired).toBe(false);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // Before the signalling server answers `ready`, a slow connect does not expire the link.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(s1.stage).toBe('waiting');
+    expect(s1.error).toBeUndefined();
+
+    // Once `ready` arrives, the 10s timer starts.
+    hubs[0].options.heard!(hubs[0].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(s1.stage).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s1.stage).toBe('expired');
+    expect(s1.error).toStrictEqual({ step: 1, key: 'link_expired' });
+    expect(s1.alreadyPaired).toBe(false);
+    expect(hubs[0].closed).toBe(1);
+
+    // Role a does not start the 10s role-b room wait timer even after `ready`.
+    vi.useRealTimers();
+    await s1.start();
+    await until(() => expect(hubs).toHaveLength(2));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    hubs[1].options.heard!(hubs[1].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(s1.stage).toBe('waiting');
+    s1.destroy();
+  });
+
+  it('sets alreadyPaired on link expiry when this browser is in the owner log, and false otherwise', async () => {
+    // 1. Fresh browser without an owner log -> alreadyPaired === false.
+    location.hash = `#pair=${shown(newSecret(crypto))}`;
+    const unpaired = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    hubs[0].options.heard!(hubs[0].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(unpaired.stage).toBe('expired');
+    expect(unpaired.alreadyPaired).toBe(false);
+    unpaired.destroy();
+
+    // 2. Paired browser valid in the owner log -> alreadyPaired === true, reset on restart.
+    vi.useRealTimers();
+    const browserDev = await loadDevice({ crypto, idb: () => idb });
+    const log = new DeviceLog(crypto, browserDev.id);
+    await log.apply(
+      await signDeviceAdd(browserDev, browserDev.id, 1, browserDev.id, 'browser', 'Browser'),
+    );
+    await saveOwner(() => idb, log, {});
+    location.hash = `#pair=${shown(newSecret(crypto))}`;
+    const paired = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(2));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    hubs[1].options.heard!(hubs[1].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(paired.stage).toBe('expired');
+    expect(paired.error).toStrictEqual({ step: 1, key: 'link_expired' });
+    expect(paired.alreadyPaired).toBe(true);
+
+    vi.useRealTimers();
+    await paired.start();
+    expect(paired.alreadyPaired).toBe(false);
+    paired.destroy();
+  });
+
+  it('clears the role b room wait timer once a valid pair frame arrives', async () => {
+    const node = await newDevice();
+    const link = newSecret(crypto);
+    const roomId = await room(crypto, link);
+    const self = { role: 'a' as const, k: node.id, kind: 'node' as const, name: 'desk' };
+    const pairMac = await mac(crypto, link, self);
+
+    location.hash = `#pair=${shown(link)}`;
+    const session = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    hubs[0].options.heard!(hubs[0].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    hubs[0].options.heard!(hubs[0].options.urls[0], {
+      t: 'room',
+      room: roomId,
+      data: { t: 'pair', ...self, mac: pairMac },
+    });
+    while (hubs[0].peers.length < 1) {
+      await new Promise<void>((r) => {
+        const c = new MessageChannel();
+        c.port1.onmessage = () => r();
+        c.port2.postMessage(null);
+      });
+    }
+    expect(session.stage).toBe('linking');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(session.stage).toBe('linking');
+    expect(session.error).toBeUndefined();
+    session.destroy();
+  });
 });

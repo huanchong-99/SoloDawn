@@ -1,8 +1,11 @@
-import { afterEach, expect, it } from 'vitest';
-import { all, closePage, show } from '../../../features/page';
+import { IDBFactory } from 'fake-indexeddb';
+import { flushSync } from 'svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import { all, closePage, show, text, texts } from '../../../features/page';
 import type { PairingSession } from '../../lib/onboard.svelte';
 import type { Path } from '../../lib/peer';
 import { prefs } from '../../lib/prefs.svelte';
+import Onboarding from '../../routes/Onboarding.svelte';
 import StatusPanel from './StatusPanel.svelte';
 
 afterEach(closePage);
@@ -32,4 +35,106 @@ it('names the connection step by the path that carries the connection once it is
     'Enrolled as your device',
   ]);
   expect(connectStep(true, 'direct', 'zh-CN')).toEqual(['已建立直连', '已登记为你的设备']);
+});
+
+it('shows local node copy on Onboarding when served from a local origin and keeps remote copy unchanged', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+
+  vi.stubGlobal('location', new URL('http://localhost:47800/#/onboarding'));
+  prefs.lang = 'zh-CN';
+  show(Onboarding, {
+    params: {},
+    net: { source: 'mock', homes: [], path: () => undefined },
+  });
+  expect(text('.hero p')).toBe(
+    '这台电脑上的节点已经装好并正在运行。把这段话发给你的 AI 编程助手，它运行配对命令就能接入。',
+  );
+  expect(texts('.howto li b')[2]).toBe('AI 运行配对命令');
+  expect(texts('.howto li > div > span')[2]).toBe(
+    '节点已经在运行，它只运行配对命令就能接入。要装别的东西之前会先问你。',
+  );
+
+  prefs.lang = 'en';
+  flushSync();
+  expect(text('.hero p')).toBe(
+    'The node on this computer is already installed and running. Send the prompt below to your AI coding assistant, and it runs the pairing command to connect.',
+  );
+  expect(texts('.howto li b')[2]).toBe('Your AI runs the pairing command');
+  expect(texts('.howto li > div > span')[2]).toBe(
+    'The node is already running, so it only runs the pairing command to connect. It asks you before installing anything else.',
+  );
+  await closePage();
+
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
+  prefs.lang = 'zh-CN';
+  show(Onboarding, {
+    params: {},
+    net: { source: 'mock', homes: [], path: () => undefined },
+  });
+  expect(text('.hero p')).toBe(
+    '每台电脑上要装一个叫「节点」的小程序。你的 AI 编程助手会自己下载、核对、启动并接入，你只需要复制、粘贴。',
+  );
+  expect(texts('.howto li b')[2]).toBe('AI 帮你装好节点');
+  expect(texts('.howto li > div > span')[2]).toBe(
+    '它会下载节点、核对校验值、启动并配对。要装别的东西之前会先问你。',
+  );
+
+  prefs.lang = 'en';
+  flushSync();
+  expect(text('.hero p')).toBe(
+    'Each computer runs a small program called a node. Your AI coding assistant installs it, verifies it, and connects it. You only copy and paste.',
+  );
+  expect(texts('.howto li b')[2]).toBe('Your AI installs the node');
+});
+
+it('shows link_expired on step 1 for an unpaired browser without Go to chats, and shows already_paired + link when paired', async () => {
+  prefs.lang = 'zh-CN';
+  show(StatusPanel, {
+    session: {
+      stage: 'expired',
+      role: 'b',
+      enrolled: false,
+      error: { step: 1, key: 'link_expired' },
+      alreadyPaired: false,
+      agents: undefined,
+    } as unknown as PairingSession,
+  });
+  expect(all('.link-steps li')[0].querySelector('.muted')!.textContent).toBe('已过期');
+  expect(text('[role="alert"]')).toBe('这个配对链接已经用过或已过期');
+  expect(all('section.card .note')).toHaveLength(1);
+  expect(text('section.card')).not.toContain('等待你的电脑响应');
+  expect(all('.done-btn')).toHaveLength(0);
+  await closePage();
+
+  show(StatusPanel, {
+    session: {
+      stage: 'expired',
+      role: 'b',
+      enrolled: false,
+      error: { step: 1, key: 'link_expired' },
+      alreadyPaired: true,
+      agents: undefined,
+    } as unknown as PairingSession,
+  });
+  expect(all('.link-steps li')[0].querySelector('.muted')!.textContent).toBe('已过期');
+  expect(text('[role="alert"]')).toBe('这个配对链接已经用过或已过期');
+  expect(text('section.card')).not.toContain('等待你的电脑响应');
+  expect(texts('section.card .note span')).toEqual([
+    '这个配对链接已经用过或已过期',
+    '这个浏览器已经接入这台电脑。',
+  ]);
+  const goGroups = all<HTMLAnchorElement>('.done-btn');
+  expect(goGroups).toHaveLength(1);
+  expect(goGroups[0].textContent?.trim()).toBe('去群聊');
+  expect(goGroups[0].getAttribute('href')).toBe('#/groups');
+
+  prefs.lang = 'en';
+  flushSync();
+  expect(text('[role="alert"]')).toBe('This pairing link has already been used or has expired.');
+  expect(texts('section.card .note span')).toEqual([
+    'This pairing link has already been used or has expired.',
+    'This browser is already paired with this computer.',
+  ]);
+  expect(goGroups[0].textContent?.trim()).toBe('Go to chats');
 });

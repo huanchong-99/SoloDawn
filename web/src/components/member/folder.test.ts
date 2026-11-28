@@ -1,0 +1,151 @@
+import { flushSync } from 'svelte';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { all, closePage, fill, one, show } from '../../../features/page';
+import { Home } from '../../lib/groups.svelte';
+import { nodes, type Folder } from '../../lib/nodes.svelte';
+import { prefs } from '../../lib/prefs.svelte';
+import FolderPicker from './FolderPicker.svelte';
+
+const LONG_PATH =
+  '/Users/someone/very/long/nested/workspace/folder/with/a/deep/path/that/overflows/a/narrow/dialog/project';
+const SHORT_PATH = '/Users/someone/short-project';
+
+function makeHome() {
+  const home = new Home({
+    user: 'owner',
+    sign: async (payload: string) => ({ p: payload, k: 'key', s: 'sig' }),
+  });
+  home.owner = true;
+  home.device = 'dev-ws';
+  home.name = 'workstation';
+  return home;
+}
+
+function mountPicker(folders: Folder[] | Promise<Folder[]>) {
+  const home = makeHome();
+  const spy = vi.spyOn(nodes, 'folders').mockImplementation(async () => folders);
+  let workspace = '';
+  const props = {
+    home,
+    agent: 'claude',
+    ai: 'Claude Code',
+    computer: 'workstation',
+    get workspace() {
+      return workspace;
+    },
+    set workspace(value: string) {
+      workspace = value;
+    },
+  };
+  show(FolderPicker, props);
+  return {
+    spy,
+    get workspace() {
+      return workspace;
+    },
+  };
+}
+
+beforeEach(() => {
+  prefs.lang = 'zh-CN';
+});
+
+afterEach(async () => {
+  await closePage();
+  nodes.infos.clear();
+});
+
+it('R7: keeps the full path in title on every folder option', async () => {
+  const folders: Folder[] = [
+    { path: LONG_PATH, used: Date.now() - 10_000 },
+    { path: SHORT_PATH, used: Date.now() - 60_000 },
+  ];
+  mountPicker(folders);
+  await vi.waitFor(() => expect(one('.folder .path').textContent?.trim()).toBe('还没选文件夹'));
+
+  one<HTMLButtonElement>('.folder button.change').click();
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+
+  const pathEls = all<HTMLElement>('dialog[open] fieldset.list code.path');
+  expect(pathEls.map((el) => el.getAttribute('title'))).toEqual([LONG_PATH, SHORT_PATH]);
+});
+
+it('R8: typing in 其他文件夹 clears radio selection, and clicking a radio clears typed input', async () => {
+  const folders: Folder[] = [
+    { path: LONG_PATH, used: Date.now() - 10_000 },
+    { path: SHORT_PATH, used: Date.now() - 60_000 },
+  ];
+  const state = mountPicker(folders);
+  await vi.waitFor(() => expect(one('.folder .path').textContent?.trim()).toBe('还没选文件夹'));
+
+  one<HTMLButtonElement>('.folder button.change').click();
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+
+  // Initially the newest folder radio is checked.
+  const radios = () => all<HTMLInputElement>('dialog[open] input[type="radio"]');
+  const checkedRadios = () => all<HTMLInputElement>('dialog[open] input[type="radio"]:checked');
+  expect(checkedRadios()).toHaveLength(1);
+  expect(checkedRadios()[0].value).toBe(LONG_PATH);
+
+  // Typing into 其他文件夹 clears all radio selections.
+  const typedInput = () => {
+    const field = all<HTMLLabelElement>('dialog[open] label.field').find((el) =>
+      el.textContent?.includes('其他文件夹'),
+    )!;
+    return field.querySelector<HTMLInputElement>('input.mono')!;
+  };
+  fill(typedInput(), '/tmp/custom');
+  flushSync();
+  expect(checkedRadios()).toEqual([]);
+
+  // Confirming uses the typed path.
+  one<HTMLButtonElement>('dialog[open] footer .btn-primary').click();
+  await vi.waitFor(() => expect(state.workspace).toBe('/tmp/custom'));
+  expect(document.querySelector('dialog[open]')).toBeNull();
+
+  // Reopen, type into 其他文件夹, then click a radio in the list: typed input clears and radio wins.
+  one<HTMLButtonElement>('.folder button.change').click();
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+
+  fill(typedInput(), '/tmp/another-custom');
+  flushSync();
+  expect(checkedRadios()).toEqual([]);
+
+  radios()[1].click();
+  flushSync();
+  expect(typedInput().value).toBe('');
+  expect(checkedRadios().map((el) => el.value)).toEqual([SHORT_PATH]);
+
+  one<HTMLButtonElement>('dialog[open] footer .btn-primary').click();
+  await vi.waitFor(() => expect(state.workspace).toBe(SHORT_PATH));
+});
+
+it('R8: async folder load does not re-check a radio after the user already started typing', async () => {
+  let resolveFolders!: (folders: Folder[]) => void;
+  const pending = new Promise<Folder[]>((resolve) => {
+    resolveFolders = resolve;
+  });
+  const state = mountPicker(pending);
+
+  one<HTMLButtonElement>('.folder button.change').click();
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+
+  const typedInput = one<HTMLInputElement>('dialog[open] input.mono');
+  fill(typedInput, '/tmp/typed-early');
+  flushSync();
+
+  resolveFolders([
+    { path: LONG_PATH, used: Date.now() - 10_000 },
+    { path: SHORT_PATH, used: Date.now() - 60_000 },
+  ]);
+  await vi.waitFor(() => expect(all('dialog[open] input[type="radio"]')).toHaveLength(2));
+  flushSync();
+
+  expect(all('dialog[open] input[type="radio"]:checked')).toEqual([]);
+  one<HTMLButtonElement>('dialog[open] footer .btn-primary').click();
+  await vi.waitFor(() => expect(state.workspace).toBe('/tmp/typed-early'));
+});

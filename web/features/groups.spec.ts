@@ -1,6 +1,7 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { flushSync } from 'svelte';
-import { expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { devChromium } from './chromium';
 import { homes, type Group } from '../src/lib/groups.svelte';
 import { goldens } from '../src/lib/mock';
 import { nodes } from '../src/lib/nodes.svelte';
@@ -1108,4 +1109,53 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
     },
   );
+});
+
+describe('folder picker layout in Chromium', () => {
+  const dev = devChromium('#/groups', '.head button', "import('/src/lib/nodes.svelte.ts')");
+
+  it('has no horizontal scrollbar in the folder picker with long paths', async () => {
+    const page = await dev.browser.newPage({ viewport: { width: 820, height: 700 } });
+    try {
+      await page.goto(dev.url);
+      const newGroup = page.locator('.head button:enabled').first();
+      await newGroup.waitFor();
+      await page.evaluate(`(async () => {
+        const { nodes } = await import('/src/lib/nodes.svelte.ts');
+        const now = Date.now();
+        nodes.folders = async () => [
+          {
+            path: '/Users/someone/very/long/nested/workspace/folder/with/a/deep/path/that/overflows/a/narrow/dialog/project-one',
+            used: now - 10_000,
+          },
+          {
+            path: '/Users/someone/very/long/nested/workspace/folder/with/a/deep/path/that/overflows/a/narrow/dialog/project-two',
+            used: now - 20_000,
+          },
+          {
+            path: '/Users/someone/very/long/nested/workspace/folder/with/a/deep/path/that/overflows/a/narrow/dialog/project-three',
+            used: now - 30_000,
+          },
+        ];
+      })()`);
+      await newGroup.click();
+      await page.locator('dialog[open] .ai input[type="checkbox"]:enabled').first().click();
+      await page.locator('dialog[open] .folder button.change').first().click();
+      await page.locator('dialog[open] fieldset.list code.path').nth(2).waitFor();
+      const box = await page.evaluate(() => {
+        const dlg = [...document.querySelectorAll<HTMLElement>('dialog[open]')].at(-1)!;
+        const list = dlg.querySelector<HTMLElement>('fieldset.list')!;
+        return {
+          dlg: { scrollWidth: dlg.scrollWidth, clientWidth: dlg.clientWidth },
+          list: { scrollWidth: list.scrollWidth, clientWidth: list.clientWidth },
+        };
+      });
+      expect(box.dlg.clientWidth).toBeGreaterThan(0);
+      expect(box.dlg.scrollWidth).toBeLessThanOrEqual(box.dlg.clientWidth);
+      expect(box.list.clientWidth).toBeGreaterThan(0);
+      expect(box.list.scrollWidth).toBeLessThanOrEqual(box.list.clientWidth);
+    } finally {
+      await page.close();
+    }
+  });
 });
