@@ -1,9 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
-import { chromium } from 'playwright';
 import { flushSync, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { createServer } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AgentDefaults from '../src/components/defaults/AgentDefaults.svelte';
 import { Home, homes } from '../src/lib/groups.svelte';
@@ -12,6 +10,7 @@ import type { Path, Source } from '../src/lib/net.svelte';
 import { nodes, type Computer } from '../src/lib/nodes.svelte';
 import { prefs } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
+import { devChromium } from './chromium';
 import { example, ownedNode, user, type OwnedNode } from './home';
 import { all, choose, closePage, fill, one, openPage, read, show, texts } from './page';
 
@@ -329,21 +328,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       overflows: { tag: string; cls: string; right: number }[];
       buttonHeights: number[];
     };
+    const dev = devChromium('#/nodes', '[data-guide="defaults"]');
 
     When('the page is 375 px wide with the defaults editor open', async () => {
-      const server = await createServer({
-        mode: 'development',
-        server: { host: '127.0.0.1', port: 0 },
-        logLevel: 'silent',
+      const page = await dev.browser.newPage({
+        viewport: { width: 375, height: 812 },
+        locale: 'en-US',
       });
-      await server.listen();
-      const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
       try {
-        const page = await browser.newPage({
-          viewport: { width: 375, height: 812 },
-          locale: 'en-US',
-        });
-        await page.goto(`${server.resolvedUrls!.local[0]}#/nodes`);
+        await page.goto(dev.url);
         await page.locator('[data-guide="defaults"]').first().waitFor();
         await page.locator('[data-guide="defaults"]').first().click();
         await page.locator('.defaults form.editor').waitFor();
@@ -368,8 +361,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           };
         });
       } finally {
-        await browser.close();
-        await server.close();
+        await page.close();
       }
     });
 

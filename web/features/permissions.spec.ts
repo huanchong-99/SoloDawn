@@ -1,11 +1,9 @@
 import 'fake-indexeddb/auto';
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { IDBFactory } from 'fake-indexeddb';
-import { chromium } from 'playwright';
 import { flushSync, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { createServer } from 'vite';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { find, Home, homes } from '../src/lib/groups.svelte';
 import { Device, ed25519, encode } from '../src/lib/identity';
 import type { Path, Source } from '../src/lib/net.svelte';
@@ -13,6 +11,7 @@ import { nodes } from '../src/lib/nodes.svelte';
 import { mac, parseSecret, room } from '../src/lib/pairing';
 import { announcement, prefs, t } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
+import { devChromium } from './chromium';
 import { ownedNode, type OwnedNode } from './home';
 import { all, closePage, fill, go, one, openPage, read, texts } from './page';
 import { FakePC } from './peer-fakes';
@@ -518,8 +517,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario('Phone width and reduced motion (WP.9)', ({ When, Then, And }) => {
-    let server: Awaited<ReturnType<typeof createServer>>;
-    let browser: Awaited<ReturnType<typeof chromium.launch>>;
     let check: {
       scrollWidth: number;
       overflows: { tag: string; cls: string; right: number }[];
@@ -528,28 +525,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       runningAnimations: number;
     };
 
-    beforeAll(async () => {
-      server = await createServer({
-        mode: 'development',
-        server: { host: '127.0.0.1', port: 0 },
-        logLevel: 'silent',
-      });
-      await server.listen();
-      browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-    }, 30_000);
-
-    afterAll(async () => {
-      await browser?.close();
-      await server?.close();
-    });
+    const dev = devChromium('#/nodes', '.perm-plain .turn');
 
     When('the page is 375 px wide with a coach open', async () => {
-      const page = await browser.newPage({
+      const page = await dev.browser.newPage({
         viewport: { width: 375, height: 812 },
         locale: 'en-US',
       });
       try {
-        await page.goto(`${server.resolvedUrls!.local[0]}#/nodes`);
+        await page.goto(dev.url);
         await page.locator('.perm-plain .turn').first().waitFor();
         await page.locator('.perm-plain .turn').first().click();
         await page.locator('.perm-plain .perm-rows .act').first().waitFor();
