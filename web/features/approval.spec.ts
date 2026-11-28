@@ -239,7 +239,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
       Then('the chat has no waiting bar', () => {
         expect(all('nav.needbar')).toEqual([]);
-        expect(one('.chat > .top').children).toHaveLength(0);
+        // The bar leaves nothing behind: what stands there is the strip of the task in flight.
+        expect(
+          [...one('.chat > .top').children].map((el) => el.getAttribute('aria-label')),
+        ).toEqual(['Tasks in flight']);
       });
     },
   );

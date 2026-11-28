@@ -5,6 +5,7 @@
   import { jumpToMessage } from '../../lib/jump';
   import { card as cardOf } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
+  import { workersOn, workingText } from '../../lib/presence';
   import type { MsgRow, TaskRow } from '../../lib/proto';
   import { clock, now } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
@@ -27,13 +28,8 @@
     }
   });
 
-  const assignee = $derived(group.member(task.assignee));
-  const working = $derived(
-    assignee?.kind === 'ai' && assignee.state === 'working' && assignee.task === task.id
-      ? assignee
-      : undefined,
-  );
-  const workMins = $derived(working ? Math.floor((now() - working.since) / 60_000) : 0);
+  // The AIs whose turn on this task runs now: its assignee, or its reviewer.
+  const working = $derived(workersOn(group, task));
 
   type Badge = { label: string; tone?: 'ok' | 'danger' | 'dawn' | 'sky' };
   const tones: Partial<Record<MsgRow['kind'], Badge['tone']>> = {
@@ -157,23 +153,20 @@
         </li>
       {/if}
     {:else}
-      {#if !paging.more && !stuck && !working}
+      {#if !paging.more && !stuck && !working.length}
         <li class="ti sys empty"><p>{t('thread.empty')}</p></li>
       {/if}
     {/each}
 
-    {#if working}
-      <li class="ti sys working">
-        <span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>
+    {#each working as ai (ai.id)}
+      <li class="ti working">
+        <Avatar id={ai.id} name={ai.name} cli={ai.cli} size="sm" />
         <p>
-          {workMins >= 1
-            ? t('thread.working.since')
-                .replace('{name}', working.name)
-                .replace('{n}', String(workMins))
-            : t('thread.working').replace('{name}', working.name)}
+          <span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>
+          {workingText(ai, now())}
         </p>
       </li>
-    {/if}
+    {/each}
   </ol>
   <Composer {group} {task} />
 </div>
@@ -217,9 +210,10 @@
     display: block;
     color: var(--text-3);
   }
+  /* A turn on the task runs: the AI's picture where its next row will stand. */
   .ti.working {
-    display: grid;
     align-items: center;
+    color: var(--text-3);
   }
   .ti.empty {
     padding-block: var(--sp-2);
@@ -247,8 +241,9 @@
   /* The AI is at work: its dots breathe, the one motion that loops. */
   .typing {
     display: inline-flex;
-    justify-self: center;
     gap: 3px;
+    margin-right: 6px;
+    vertical-align: middle;
   }
   .typing i {
     width: 4px;

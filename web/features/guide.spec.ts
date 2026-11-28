@@ -218,31 +218,34 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         expect(document.activeElement).toBe(one('.guide-dock h2'));
       });
 
-      Then('the guide dock is open at 0 of 5 with "Connect your computer" current', async () => {
-        expect(one('.guide-dock .count').textContent).toBe('0 of 5');
-        expect(one('.guide-dock .step.cur b').textContent).toContain('Connect your computer');
+      Then(
+        'the guide dock is open at step 1 of 5 with "Connect your computer" current',
+        async () => {
+          expect(one('.guide-dock .count').textContent?.trim()).toBe('Step 1 of 5');
+          expect(one('.guide-dock .step.cur b').textContent).toContain('Connect your computer');
 
-        // M6: collapse with [⌄] and Escape preserves focus on pill; expand restores focus on heading.
-        one<HTMLButtonElement>('.guide-dock button[aria-label="Collapse"]').click();
-        flushSync();
-        await tick();
-        expect(document.activeElement).toBe(one('.guide-pill'));
+          // M6: collapse with [⌄] and Escape preserves focus on pill; expand restores focus on heading.
+          one<HTMLButtonElement>('.guide-dock button[aria-label="Collapse"]').click();
+          flushSync();
+          await tick();
+          expect(document.activeElement).toBe(one('.guide-more'));
 
-        one<HTMLButtonElement>('.guide-pill').click();
-        flushSync();
-        await tick();
-        expect(document.activeElement).toBe(one('.guide-dock h2'));
+          one<HTMLButtonElement>('.guide-more').click();
+          flushSync();
+          await tick();
+          expect(document.activeElement).toBe(one('.guide-dock h2'));
 
-        one<HTMLButtonElement>('.guide-dock button[aria-label="Collapse"]').focus();
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
-        flushSync();
-        await tick();
-        expect(document.activeElement).toBe(one('.guide-pill'));
+          one<HTMLButtonElement>('.guide-dock button[aria-label="Collapse"]').focus();
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+          flushSync();
+          await tick();
+          expect(document.activeElement).toBe(one('.guide-more'));
 
-        one<HTMLButtonElement>('.guide-pill').click();
-        flushSync();
-        await tick();
-      });
+          one<HTMLButtonElement>('.guide-more').click();
+          flushSync();
+          await tick();
+        },
+      );
 
       When('the person chooses "Connect"', () => {
         clickButton('.guide-dock .step.cur button', 'Connect');
@@ -257,7 +260,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     },
   );
 
-  Scenario('Each step checks off from the real state (G.2)', ({ Given, When, Then }) => {
+  Scenario('Each step checks off from the real state (G.2)', ({ Given, When, Then, And }) => {
     let composer: HTMLTextAreaElement;
 
     Given('the guide is open', async () => {
@@ -316,7 +319,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       one<HTMLDialogElement>('dialog[open]').close();
 
       // Re-expand pill and verify a non-starter group (other user's AI only) does not finish step 4.
-      one<HTMLButtonElement>('.guide-pill').click();
+      one<HTMLButtonElement>('.guide-more').click();
       flushSync();
       workstation!.home.add(nonStarterId, 'Other Only');
       workstation!.home.write(
@@ -373,21 +376,50 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       setHostAgents([makeAgent({ account: 'personal', defaults: { ...readyDefaults } })]);
     });
 
-    Then('step 4 stays current and its action is "Add AI"', async () => {
-      expect(one('.guide-dock .step.cur b').textContent).toContain('Create your first group');
-      expect(one('.guide-dock .step.cur .body p').textContent?.trim()).toBe(
-        'This group needs 1 more working AI. Click Add AI; you can add the same CLI again with another name.',
-      );
-      expect(all('.guide-dock .step.cur .tip')).toHaveLength(0);
-      expect(one('.guide-dock .step.cur button').textContent?.trim()).toBe('Add AI');
+    Then(
+      'step 4 stays current as "Give your group enough AIs" with the action "Add AI"',
+      async () => {
+        expect(one('.guide-dock .count').textContent?.trim()).toBe('Step 4 of 5');
+        expect(one('.guide-dock .step.cur b').textContent).toContain('Give your group enough AIs');
+        expect(one('.guide-dock .step.cur .body p').textContent?.trim()).toBe(
+          'This group needs 1 more working AI. Click Add AI; you can add the same CLI again with another name.',
+        );
+        expect(all('.guide-dock .step.cur .tip')).toHaveLength(0);
+        expect(one('.guide-dock .step.cur button').textContent?.trim()).toBe('Add AI');
 
-      clickButton('.guide-dock .step.cur button', 'Add AI');
-      go(location.hash);
-      expect(location.hash).toBe(`#/groups/${websiteId}`);
-      await waitDone(() => expect(one('[data-guide="add-ai"]')).toBeTruthy());
-      one<HTMLButtonElement>('.guide-pill').click();
-      flushSync();
-    });
+        clickButton('.guide-dock .step.cur button', 'Add AI');
+        go(location.hash);
+        expect(location.hash).toBe(`#/groups/${websiteId}`);
+        await waitDone(() => expect(one('[data-guide="add-ai"]')).toBeTruthy());
+      },
+    );
+
+    And(
+      'the collapsed pill shows step 4 with "1 more working AI needed", and a press takes "Add AI"',
+      async () => {
+        // T3: the pill names what is missing and the action, and numbers the step as the list does.
+        expect(one('.guide-pill .ring-num').textContent).toBe('4');
+        expect(one('.guide-pill .say').textContent).toBe('1 more working AI needed');
+        expect(one('.guide-pill .go').textContent?.trim()).toBe('Add AI');
+        expect(one('.guide-go').getAttribute('aria-label')).toBe(
+          'Step 4 of 5: 1 more working AI needed · Add AI',
+        );
+        expect(one('.guide-more').getAttribute('aria-label')).toBe('Open the guide');
+
+        clearBeacon();
+        await waitDone(() => expect(all('.guide-beacon')).toHaveLength(0));
+        go('#/groups');
+        one<HTMLButtonElement>('.guide-go').click();
+        go(location.hash);
+        expect(location.hash).toBe(`#/groups/${websiteId}`);
+        await waitDone(() => expect(all('.guide-beacon')).toHaveLength(1));
+        expect(all('.guide-dock')).toHaveLength(0);
+        clearBeacon();
+
+        one<HTMLButtonElement>('.guide-more').click();
+        await waitDone(() => expect(document.activeElement).toBe(one('.guide-dock h2')));
+      },
+    );
 
     When('the group "Website" has a secretary and 2 working AIs besides it', () => {
       workstation!.home.write(
@@ -425,7 +457,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         thread: 'thread-root-id',
       });
       flushSync();
-      expect(one('.guide-pill .t').textContent).toBe('Send the secretary a first request');
+      expect(one('.guide-pill .ring-num').textContent).toBe('5');
+      expect(one('.guide-pill .say').textContent).toBe('Send the secretary a first request');
+      expect(one('.guide-pill .go').textContent?.trim()).toBe('Open the group');
 
       workstation!.home.say(websiteId, owner, 'Build a to-do list page', { id: newId() });
       flushSync();
@@ -522,7 +556,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
           height: 32,
         } as DOMRect);
 
-        one<HTMLButtonElement>('.guide-pill').click();
+        one<HTMLButtonElement>('.guide-more').click();
         flushSync();
         clickButton('.guide-dock .step.cur button', 'Set them');
         await waitDone(() => expect(all('.guide-beacon')).toHaveLength(1));
@@ -537,8 +571,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     );
 
     And('step 3 is still current', () => {
-      expect(one('.guide-pill .t').textContent).toBe("Set each AI's defaults");
-      one<HTMLButtonElement>('.guide-pill').click();
+      expect(one('.guide-pill .ring-num').textContent).toBe('3');
+      expect(one('.guide-pill .say').textContent).toBe('Still to set: Codex');
+      expect(one('.guide-pill .go').textContent?.trim()).toBe('Set them');
+      one<HTMLButtonElement>('.guide-more').click();
       flushSync();
       expect(one('.guide-dock .step.cur b').textContent).toContain("Set each AI's defaults");
     });
@@ -766,8 +802,8 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       },
     );
 
-    When('the person taps the pill', async () => {
-      one<HTMLButtonElement>('.guide-pill.phone').click();
+    When("the person taps the pill's list button", async () => {
+      one<HTMLButtonElement>('.guide-pill.phone .guide-more').click();
       flushSync();
       await tick();
       expect(document.activeElement).toBe(one('dialog.guide-sheet h2'));
@@ -785,10 +821,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       flushSync();
       await tick();
       expect(all('dialog.guide-sheet[open]')).toHaveLength(0);
-      expect(document.activeElement).toBe(one('.guide-pill.phone'));
+      expect(document.activeElement).toBe(one('.guide-pill.phone .guide-more'));
 
       // R1: clicking the sheet's [×] button closes the guide and shows the top-bar chip.
-      one<HTMLButtonElement>('.guide-pill.phone').click();
+      one<HTMLButtonElement>('.guide-pill.phone .guide-more').click();
       flushSync();
       await tick();
       one<HTMLButtonElement>('dialog.guide-sheet button[aria-label="Close the guide"]').click();
@@ -1110,15 +1146,15 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     expect(overflow.scrollWidth).toBeLessThanOrEqual(375);
     expect(overflow.maxRight).toBeLessThanOrEqual(375);
 
-    await page.locator('.guide-pill.phone').click();
+    await page.locator('.guide-pill.phone .guide-more').click();
     await page.locator('dialog.guide-sheet[open]').waitFor();
     await page.keyboard.press('Escape');
     await page.locator('dialog.guide-sheet[open]').waitFor({ state: 'hidden' });
     expect(
-      await page.evaluate(() => document.activeElement?.classList.contains('guide-pill')),
+      await page.evaluate(() => document.activeElement?.classList.contains('guide-more')),
     ).toBe(true);
 
-    await page.locator('.guide-pill.phone').click();
+    await page.locator('.guide-pill.phone .guide-more').click();
     await page.locator('dialog.guide-sheet[open]').waitFor();
     await page.locator('dialog.guide-sheet button[aria-label="Close the guide"]').click();
     await page.locator('dialog.guide-sheet[open]').waitFor({ state: 'hidden' });
@@ -1262,7 +1298,7 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
       expect(await page.locator('.guide-dock').count()).toBe(0);
 
       // Person can still reopen pill and trigger beacon cleanly.
-      await page.locator('.guide-pill').click();
+      await page.locator('.guide-more').click();
       await page.locator('.guide-dock').waitFor();
       await page.locator('.guide-dock .step.cur button').click();
       await page.locator('.guide-pill').waitFor();
@@ -1292,7 +1328,7 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     expect(await page.locator('.guide-dock').count()).toBe(0);
 
     // Reopen at 1440x900 (no overlap on 1 AI), then resize to 1280x800 -> overlaps and auto-collapses.
-    await page.locator('.guide-pill').click();
+    await page.locator('.guide-more').click();
     await page.locator('.guide-dock').waitFor();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator('.guide-pill').waitFor();
@@ -1428,7 +1464,7 @@ describe('guide overlap auto-collapse in happy-dom', () => {
     expect(guideUi.expanded).toBe(false);
 
     // Reopening via pill focuses dock heading; mutating main while dock holds focus returns focus to pill.
-    one<HTMLButtonElement>('.guide-pill').click();
+    one<HTMLButtonElement>('.guide-more').click();
     flushSync();
     await tick();
     expect(all('.guide-dock')).toHaveLength(1);
@@ -1437,7 +1473,7 @@ describe('guide overlap auto-collapse in happy-dom', () => {
     one('main').appendChild(document.createElement('div'));
     await waitDone(() => expect(all('.guide-pill')).toHaveLength(1));
     await tick();
-    expect(document.activeElement).toBe(one('.guide-pill'));
+    expect(document.activeElement).toBe(one('.guide-more'));
     rectSpy.mockRestore();
   });
 

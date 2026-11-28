@@ -6,7 +6,7 @@ Feature: The first-run guide
     When it opens the client
     Then the welcome dialog says "Welcome to SoloDawn" and lists the five steps
     When the person chooses "Start"
-    Then the guide dock is open at 0 of 5 with "Connect your computer" current
+    Then the guide dock is open at step 1 of 5 with "Connect your computer" current
     When the person chooses "Connect"
     Then the address is "#/onboarding" and neither the guide dock nor its pill is shown
 
@@ -19,7 +19,8 @@ Feature: The first-run guide
     When host.info gives Claude Code defaults
     Then step 3 is done and step 4 is current
     When the group "Website" has a secretary and 1 working AI
-    Then step 4 stays current and its action is "Add AI"
+    Then step 4 stays current as "Give your group enough AIs" with the action "Add AI"
+    And the collapsed pill shows step 4 with "1 more working AI needed", and a press takes "Add AI"
     When the group "Website" has a secretary and 2 working AIs besides it
     Then step 4 is done with "Created "Website"" and step 5 is current
     When the person's text message appears in the main line of "Website"
@@ -63,7 +64,7 @@ Feature: The first-run guide
   Scenario: Phone width (G.7)
     Given the guide is open at step 3 on a page 375 px wide
     Then the dock is a pill above the bottom navigation and no element is wider than the page
-    When the person taps the pill
+    When the person taps the pill's list button
     Then the steps open as a bottom sheet with its close button
     When the person opens the chat of "Website"
     Then the pill is hidden

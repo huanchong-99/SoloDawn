@@ -604,4 +604,65 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       );
     },
   );
+
+  Scenario(
+    'The main line shows that an AI is replying, from the member rows alone',
+    ({ When, Then, And }) => {
+      let asked: number;
+      const member = (id: string, name: string, changes: object) =>
+        home.write(website, example('row-member-ai', { id, name, task: undefined, ...changes }));
+      const replying = () => texts('.line .replying .say');
+
+      When('the home reports "Codex" working on no task', () => {
+        expect(all('.replying')).toEqual([]);
+        asked = home.asked.length;
+        member('codex', 'Codex', { state: 'working', since: Date.now() });
+        flushSync();
+      });
+      Then(
+        'the main line ends with "Codex is replying" under Codex\'s picture, as a status',
+        () => {
+          expect(replying()).toEqual(['Codex is replying']);
+          const row = one('.line .replying');
+          expect(row.getAttribute('role')).toBe('status');
+          expect(row.querySelectorAll('.av.ai')).toHaveLength(1);
+          expect(row.querySelector('.bubble')!.getAttribute('aria-hidden')).toBe('true');
+          expect(row.querySelectorAll('.bubble i')).toHaveLength(3);
+          // It stands under the messages, where the answer will.
+          expect(one('.line').lastElementChild).toBe(row);
+        },
+      );
+      And('nothing was asked of the home for it', () => {
+        expect(home.asked).toHaveLength(asked);
+      });
+      When('the home reports "Claude Code" working on no task since 2 minutes', () => {
+        member('claude', 'Claude Code', {
+          cli: 'claude',
+          state: 'working',
+          since: Date.now() - 2 * 60_000 - 500,
+        });
+        flushSync();
+      });
+      Then('the main line ends with "Claude Code and Codex are replying · 2 min"', () => {
+        expect(replying()).toEqual(['Claude Code and Codex are replying · 2 min']);
+        expect(all('.line .replying .av')).toHaveLength(2);
+      });
+      When('the home reports "Claude Code" working on a task', () => {
+        member('claude', 'Claude Code', { cli: 'claude', state: 'working', task: 'a-task' });
+        flushSync();
+      });
+      Then('the main line ends with "Codex is replying"', () => {
+        expect(replying()).toEqual(['Codex is replying']);
+      });
+      When('"Codex" writes "Done." and its turn ends', () => {
+        home.say(website, 'codex', 'Done.');
+        member('codex', 'Codex', { state: 'waiting', since: Date.now() });
+        flushSync();
+      });
+      Then('the message "Done." is the last of the main line and no AI is shown replying', () => {
+        expect(texts('.msg .text').at(-1)).toBe('Done.');
+        expect(all('.replying')).toEqual([]);
+      });
+    },
+  );
 });

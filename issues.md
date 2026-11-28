@@ -41,6 +41,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Cause: `TestFeatures` (`features/acceptance_test.go:64`) names `godog` subtests after individual scenario titles rather than feature titles.
 - Status: open, noted. Acceptance filters must match scenario titles.
 
+### 2026-11-28 · limitation · The row of an AI that is replying has no end-to-end check, and says "is replying" for every turn of a group session
+
+- Symptom: `web/e2e/` has no check of `web/src/components/chat/Replying.svelte`. The row is shown for every turn of an AI's group session, also for one that ends without a post to the main line (the secretary woken by a notice, for example).
+- Cause: the row is drawn from the member row alone (`state: "working"` with no `task`, `replying` in `web/src/lib/presence.ts`), as unit Y2-C was asked to, with no change of the protocol, and the row does not say what a turn will end in. With the scripted CLIs of `web/e2e/` such a turn takes milliseconds, and the two member rows that open and close it can reach the browser in one frame, so a check that waits for the row would pass or fail by timing.
+- Status: open, accepted. Its place, its motion and its words are checked in Chromium by `web/features/presence.test.ts` and by the scenario "The main line shows that an AI is replying" of `features/web_chat.feature`, which `pnpm test` runs.
+
 ### 2026-11-28 · limitation · Collapsed guide pill overlaps chat text or side details at `768-1279 px`
 
 - Symptom: on a chat page (`route.page === 'chat'`), at `768-1023 px` the collapsed guide pill overlaps the end of an empty group's help text; at `1024-1279 px` it sits over `"Group details"` in the side column and covers its two `"Change"` links.
@@ -803,6 +809,24 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Status: open, accepted limitation.
 
 ## Resolved
+
+### 2026-11-28 · deviation · Tasks had no fixed place in the chat: a task card was only in the stream (T18)
+
+- Symptom: single-machine test of v3.0.0-rc.2 (`单机实测-1128`, T18): the card of a running task, with its menu (open terminal, pause, reassign, cancel), its steps and its thread, stood only in the main line under its task message. New messages moved it out of view; the owner could not find it and took task cards for something that appears when a task is done.
+- Cause: `web/src/components/task/mounts.ts` mounted the card for the message kind `task` and nothing else; no part of the chat listed the tasks that are not final.
+- Status: resolved in unit Y2-C (branch `y2/chat-presence`). `TaskStrip.svelte` is mounted at `chat.top`, outside the scroller: one chip for each task that is not final (`tasksInFlight`, `web/src/lib/presence.ts`), whose press opens the task's card (`TaskView.svelte`, the same card the main line draws) with its menu and its thread open, in a tray over the top of the main line. The cards of the main line stay. Checked by `features/web_task.feature` ("Tasks in flight have a fixed place …"), `web/features/presence.test.ts` (Chromium: the strip does not move while the line scrolls, at 1920, 1440, 820 and 375 px; with 13 tasks a wheel that goes up and down reaches every chip, and a chip that opens the tray puts the keyboard in it) and `web/e2e/m5.spec.ts`. The layout of the side panel (T22) is not part of this.
+
+### 2026-11-28 · deviation · Nothing in the chat showed that an AI was replying (T10)
+
+- Symptom: same test, T10: after the owner posted, the chat stood still for up to a minute until the secretary answered. Only the member panel said 「干活中」, so it looked as if nobody was answering.
+- Cause: the main line drew messages only (`web/src/components/chat/Chat.svelte`); the member row that says a turn is running (`state: "working"`, `planning/flows/agent-turn.md` B, steps 5 and 9) was read by the member panel alone, and a thread showed a running turn of the assignee only, not of the reviewer (`web/src/components/thread/Thread.svelte:30-34` before the fix).
+- Status: resolved in unit Y2-C, with no change of the protocol. A turn with no `task` is a turn of the group session: `Replying.svelte` draws it under the newest message of the main line (`replying`, `web/src/lib/presence.ts`). A turn with a `task` shows on the task: its chip in the strip breathes and its thread ends with a row for each AI at work on it (`workersOn`). The demo world reports a group-session turn as a host does (`web/features/sim/talk.ts`, `#turnFor`); before, it answered without ever being at work. What stays open is in the entry "The row of an AI that is replying has no end-to-end check …" above.
+
+### 2026-11-28 · deviation · The folded guide said 「3 建第一个群」 after the group was created, and led nowhere (T3)
+
+- Symptom: same test, T3: the pill at the bottom right read 「3 建第一个群 >」 after the first group had been created; its number (3) did not match step 4 of the open list; a press opened the list and still did not show where to go.
+- Cause: the pill drew the count of the steps that are done beside the title of the current step (`pillStepTitle` and `doneCount`, `web/src/components/guide/GuideDock.svelte:193-194` and `:333` before the fix), and step 4 is done only at a secretary and two working AIs (`hasTwoWorkingAis`, `web/src/lib/guide.svelte.ts`), so a group with one working AI kept the title "Create your first group". The whole pill was one button that opened the list.
+- Status: resolved in unit Y2-C; the steps and what completes them are unchanged. The pill says what is missing and the action (`pillText`: 「还差 1 个工作 AI · 添加 AI」) beside the number of the current step, and a press takes the action as the step's own button does: the page opens and the beacon (`web/src/components/guide/beacon.ts`) brings the control into view and rings it. A second, small button opens the list. The head of the open dock says the same step (「第 4 步，共 5 步」), and step 4 is titled 「给群加够 AI」 once the group exists (`stepTitle`). Checked by `features/web_guide.feature` G.2 and `web/e2e/guide.spec.ts`. Because of the strip of T18, `web/features/approval.spec.ts` no longer expects the place above the main line to be empty when nothing waits.
 
 ### 2026-11-28 · bug (test) · The LoginChanged snapshot of `host_turn_failed.feature` read the scenario's view on the host's goroutine
 
