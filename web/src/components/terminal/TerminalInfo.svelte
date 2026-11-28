@@ -87,6 +87,10 @@
     <Icon name="eye" sm />
     <span>{t(watching ? 'watch.privacy' : 'terminal.note.privacy')}</span>
   </p>
+  <p class="note">
+    <Icon name="terminal" sm />
+    <span>{t('terminal.note.screen')}</span>
+  </p>
   <p class="note" data-tone="dawn">
     <Icon name="relay" sm />
     <span><b>{t('terminal.note.relay.lead')}</b> {t('terminal.note.relay.body')}</span>

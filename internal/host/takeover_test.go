@@ -301,7 +301,8 @@ func TestTakeoverStartRefusals(t *testing.T) {
 }
 
 // A working AI without an unfinished task is taken over in its group session:
-// no task is created, and nothing is read from its folder (flows/takeover.md A).
+// opening the terminal starts no task itself (the AI may open one for bigger work),
+// and nothing is read from its folder (flows/takeover.md A).
 func TestTakeoverOfAWorkingAIWithoutATaskOpensItsGroupSession(t *testing.T) {
 	r := newTkRig(t)
 	r.putTask(tkTask, "queued", runAI1, "", 1)

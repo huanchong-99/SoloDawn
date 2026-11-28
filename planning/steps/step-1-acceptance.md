@@ -300,8 +300,9 @@ behaviour; a number is not used again.
   simply lost hands back when the node's stack reports it. `takeover.start`
   sent again after the hand-back is answered `conflict`.
 - **A7.7** Opening the terminal of a working AI that has no task opens its
-  group session and creates no task card; hand-back posts the AI's account
-  in the main line.
+  group session and creates no task card itself (the AI may open one for
+  bigger work); if none is opened, hand-back posts the AI's account in the
+  main line.
 - **A7.8** In the secretary's terminal, a request to edit a file changes
   nothing on disk. (`live`)
 - **A7.9** With `pty` open on a direct path, keep TURN reachable and make the

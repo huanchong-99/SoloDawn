@@ -2,13 +2,15 @@ import 'fake-indexeddb/auto';
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { flushSync, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { expect, vi } from 'vitest';
+import { expect, vi, describe, it, afterEach } from 'vitest';
+import TerminalInfo from '../src/components/terminal/TerminalInfo.svelte';
 import { find, Home, homes } from '../src/lib/groups.svelte';
 import { goldens } from '../src/lib/mock';
 import type { Path, Source } from '../src/lib/net.svelte';
+import { prefs } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
 import { example, TestHome, user } from './home';
-import { all, closePage, go, one, openPage, read, texts } from './page';
+import { all, closePage, go, one, openPage, read, show, texts } from './page';
 
 const feature = await loadFeature('../features/web_terminal.feature');
 
@@ -451,7 +453,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'Opening an AI without a task opens its group session and creates no task, route task ids are forwarded, and the secretary opens its group session',
+    'Opening an AI without a task opens its group session without starting a task itself, route task ids are forwarded, and the secretary opens its group session',
     ({ Given, When, Then }) => {
       Given(
         '"Claude Code" has no task and "Secretary" is the group\'s secretary on a direct path',
@@ -484,10 +486,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then(
-        'the session card says "This AI has no task now: the terminal opens on its group session in its folder, and no task is created."',
+        'the session card says "This AI has no task now: the terminal opens on its group session in its folder, and it may open a task for bigger work."',
         () => {
           expect(texts('.info .card .hint')[0]).toBe(
-            'This AI has no task now: the terminal opens on its group session in its folder, and no task is created.',
+            'This AI has no task now: the terminal opens on its group session in its folder, and it may open a task for bigger work.',
           );
         },
       );
@@ -901,4 +903,41 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       );
     },
   );
+});
+
+describe('TerminalInfo hints and notes', () => {
+  afterEach(async () => {
+    await closePage();
+    prefs.lang = 'en';
+  });
+
+  it('shows the updated new-task hint and CLI screen note in English and Chinese', () => {
+    const ai = p.decode(p.AIMemberRow, goldens['row-member-ai']);
+    ai.secretary = false;
+    ai.task = undefined;
+
+    prefs.lang = 'en';
+    show(TerminalInfo, { ai, task: undefined, link: { st: 'ok', text: 'Direct · 4 ms' } });
+
+    const enHint = texts('.info .card .hint')[0];
+    expect(enHint).toBe(
+      'This AI has no task now: the terminal opens on its group session in its folder, and it may open a task for bigger work.',
+    );
+    expect(enHint).not.toContain('no task is created');
+    expect(texts('.info .note')).toContain(
+      "What shows in the terminal is the CLI's own screen, including its own prompts such as an update question; those are the CLI's, not SoloDawn's.",
+    );
+
+    prefs.lang = 'zh-CN';
+    flushSync();
+
+    const zhHint = texts('.info .card .hint')[0];
+    expect(zhHint).toBe(
+      '这个 AI 现在没有任务：终端打开的是它在群里的会话，就在它的文件夹里；需要大一点的改动时，它也可能会建一个新任务。',
+    );
+    expect(zhHint).not.toContain('不会新建任务');
+    expect(texts('.info .note')).toContain(
+      '终端里显示的是命令行工具自己的界面，连同它的升级询问等提示都是它自己的，不是 SoloDawn 的。',
+    );
+  });
 });
