@@ -48,9 +48,11 @@
   ></button>
   {#if summary}
     <p id={`${uid}-sum`} class="sum">
-      <span>{summary.model}</span>{' '}<span class="sep" aria-hidden="true">·</span>{' '}<span>
-        {summary.effort}
-      </span>{' '}<span class="sep" aria-hidden="true">·</span>{' '}<span class="sum-tier">
+      <span>{summary.model}</span>{#if summary.effort}{' '}<span class="sep" aria-hidden="true">
+          ·
+        </span>{' '}<span>{summary.effort}</span>{/if}{' '}<span class="sep" aria-hidden="true">
+        ·
+      </span>{' '}<span class="sum-tier">
         {t('profile.tier')}
         <Bars tier={summary.tier} />
         {summary.tierLabel}

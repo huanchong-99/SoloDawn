@@ -362,8 +362,10 @@
                     group?.name ?? comp.info.homes.find((h) => h.g === entry.g)?.name ?? entry.g}
                   {@const member = group?.member(entry.member)}
                   {@const isSec = member?.kind === 'ai' && member.secretary}
-                  {@const state = comp.online ? entry.state : 'offline'}
-                  {@const taskRow = group?.task(entry.task)}
+                  <!-- The member row follows every change; `host.info` is as old as its last read. -->
+                  {@const live = member?.kind === 'ai' ? member : entry}
+                  {@const state = comp.online ? live.state : 'offline'}
+                  {@const taskRow = group?.task(live.task)}
                   <div class="perm">
                     <span class="row">
                       <a href={href('chat', { g: entry.g })}>{groupName}</a>

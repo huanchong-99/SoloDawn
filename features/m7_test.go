@@ -295,7 +295,7 @@ func (b *m7Browser) buildPeerConnection(relayIP net.IP) (*webrtc.PeerConnection,
 	if err != nil {
 		return nil, err
 	}
-	var se webrtc.SettingEngine
+	se := webrtc.SettingEngine{LoggerFactory: pionLog}
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
 	se.SetIncludeLoopbackCandidate(true)
 	se.SetIPFilter(net.IP.IsLoopback)
@@ -1929,6 +1929,9 @@ func (w *m7World) whenCutDirectToRelay() error {
 			}
 		}
 	})
+	// The packets to the TURN server take 5 ms, as in moveToRelay (s2_watch_peer_test.go): pion rates a round trip of 0 as
+	// none measured, and the relayed pair then stays below a dead direct pair whose last round trip read above 0.
+	w.browser.ctrl.relayNs.Store(int64(5 * time.Millisecond))
 	w.browser.ctrl.relayOnly.Store(true)
 	close(w.browser.cutDirect)
 	wt := newWait(m7Event, "the browser to select its TURN allocation", &saw)

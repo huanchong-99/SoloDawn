@@ -16,6 +16,7 @@
   "thread.sys.task_failed.failures": "任务 {task} 连续失败，已停下。",
   "thread.sys.task_failed.review_rounds": "任务 {task} 多次评审打回，已停下。",
   "thread.sys.turn_interrupted.crash": "{ai} 的这一轮异常中断。",
+  "thread.sys.turn_interrupted.model": "{ai} 用不了模型 {model}，这一轮没有跑。请到它的成员卡里换一个模型，再 @它一次。",
   "thread.sys.turn_interrupted.timeout": "{ai} 的这一轮已超时。",
   "thread.sys.turn_interrupted.stop": "{ai} 的这一轮已停止。",
   "thread.sys.login_invalid": "{ai} 的登录状态已失效。",

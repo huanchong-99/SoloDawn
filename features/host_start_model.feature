@@ -1,7 +1,9 @@
 Feature: Host model choice
   Scenario Outline: Server CLI choice reaches each process launch (A10.15 host)
-    For Qwen, resume retains the daemon's creation settings; changed model and
-    level apply only to the next new session, not this resumed session.
+    A changed choice closes the idle process at the member's next turn and
+    resumes the session with it. For Qwen, resume retains the daemon's creation
+    settings; changed model and level apply only to the next new session, not
+    this resumed session.
 
     Given a model-choice host with fake OpenCode and Qwen Code
     When the model-choice host joins "<agent>" as "One" with model "provider/unlisted", effort "custom" and tier "standard"
@@ -9,7 +11,7 @@ Feature: Host model choice
     Then the model-choice process received model "provider/unlisted" and effort "custom"
     When the home publishes model "provider/next" and effort "next-effort" for model-choice member "One"
     Then the model-choice running process is unchanged
-    When model-choice member "One" resumes in a new process
+    When model-choice member "One" takes its next turn
     Then the model-choice process received model "provider/next" and effort "next-effort"
     And the model-choice session retained its CLI id
     Examples:
@@ -47,14 +49,14 @@ Feature: Host model choice
     When model-choice leave selects "Two"
     Then only model-choice member "One" remains
 
-  Scenario Outline: Choice applies at the next process start, including resume (A10.15 host)
+  Scenario Outline: A changed choice applies at the member's next turn, by a resume in a new process (A10.15 host)
     Given a model-choice host with fake Claude Code and Codex
     When the model-choice host joins "<agent>" as "One" with model "unlisted", effort "custom" and tier "standard"
     And model-choice member "One" starts a turn
     Then the model-choice process received model "unlisted" and effort "custom"
     When the home publishes model "next-model" and effort "next-effort" for model-choice member "One"
     Then the model-choice running process is unchanged
-    When model-choice member "One" resumes in a new process
+    When model-choice member "One" takes its next turn
     Then the model-choice process received model "next-model" and effort "next-effort"
     And the model-choice session retained its CLI id
     Examples:

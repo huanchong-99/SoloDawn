@@ -15,6 +15,7 @@ import { Device, ed25519, encode, loadDevice, verifyEnvelope } from './identity'
 import {
   accountLabel,
   accounts,
+  browserName,
   capturePairHash,
   cliName,
   isLocal,
@@ -692,7 +693,7 @@ describe('PairingSession live role a and role b flows', () => {
     await until(() => expect(hubs).toHaveLength(1));
     const hub = hubs[0];
     expect(hub.options.urls).toStrictEqual([`ws://${location.host}/rv`]);
-    expect(hub.options.name).toBe('Browser');
+    expect(hub.options.name).toBe(browserName);
     expect(hub.options.known(stranger.id)).toBe(false);
 
     const secret = parseSecret(session.code);
@@ -797,7 +798,7 @@ describe('PairingSession live role a and role b flows', () => {
     expect(session.code).toBe('');
     expect(session.enrolled).toBe(true);
 
-    const hello = { t: 'hello', kind: 'browser', name: 'Browser', addrs: [] };
+    const hello = { t: 'hello', kind: 'browser', name: browserName, addrs: [] };
     expect(requests[0]).toEqual({ ...hello, v: 3 });
     expect(requests[1]).not.toMatchObject({ t: 'hello' });
 

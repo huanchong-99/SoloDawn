@@ -111,27 +111,51 @@ func TestCodexRefusedResumeValueIsNotALostSession(t *testing.T) {
 	agtEqual(t, codexSessionMissing("THREAD NOT FOUND"), true)
 }
 
-func TestMemberChoiceWaitsForNextProcessStart(t *testing.T) {
+// A model or effort saved for a member reaches its open session at the next
+// turn: the idle CLI is closed and started again with the new choice, a resume.
+// The failing turn of 2026-11-29 reused the process of the old model.
+func TestChangedMemberChoiceRestartsTheIdleCLIAtTheNextTurn(t *testing.T) {
 	h, rh, drv, _ := setupRunEnv(t)
 	key := SessionKey{Group: runGroup1, Member: runAI1}
 	s := makeRunSession(key, GroupSession, runFolder("repo"))
 	s.CLISession = "existing"
 	agtCheck(t, h.Sessions.Create(s))
 	putStartProfile(h, key, "opus", "high")
-	agtCheck(t, Runner.Turn(t.Context(), h, key, "first", Turn{Kind: ItemsTurn}))
-	rh.waitCmd(t)
-	putStartProfile(h, key, "sonnet", "low")
+	turn := func(text string, proc int) {
+		t.Helper()
+		agtCheck(t, Runner.Turn(t.Context(), h, key, text, Turn{Kind: ItemsTurn}))
+		assertMemberStatusCmd(t, rh, "working", "")
+		agtEqual(t, <-drv.proc(proc).turnCh, text)
+		drv.proc(proc).emit(Event{Kind: TurnEnded, Status: "completed"})
+		assertMemberStatusCmd(t, rh, "waiting", "")
+	}
+	turn("first", 0)
+	turn("same choice, same process", 0)
 	agtEqual(t, drv.count(), 1)
-	first := drv.lastLaunch()
-	agtEqual(t, []string{first.Model, first.Effort, first.Session}, []string{"opus", "high", "existing"})
-	drv.proc(0).emit(Event{Kind: TurnEnded, Status: "completed"})
-	rh.waitCmd(t)
-	agtCheck(t, Runner.Turn(t.Context(), h, key, "same process", Turn{Kind: ItemsTurn}))
+	for _, changed := range [][2]string{{"opus", "low"}, {"sonnet", "high"}, {"sonnet", "low"}} {
+		putStartProfile(h, key, changed[0], changed[1])
+		agtEqual(t, choiceChanged(h, stateOf(h), s), true)
+	}
 	agtEqual(t, drv.count(), 1)
-	Runner.Close(h, key)
-	agtCheck(t, Runner.Turn(t.Context(), h, key, "resume", Turn{Kind: ItemsTurn}))
+	select {
+	case <-drv.proc(0).closeCh:
+		t.Fatal("a saved choice closed the CLI before the next turn")
+	default:
+	}
+	agtCheck(t, Runner.Turn(t.Context(), h, key, "new choice", Turn{Kind: ItemsTurn}))
+	agtEqual(t, drv.count(), 2)
+	<-drv.proc(0).closeCh
+	assertMemberStatusCmd(t, rh, "dormant", "")
+	assertMemberStatusCmd(t, rh, "working", "")
 	second := drv.lastLaunch()
 	agtEqual(t, []string{second.Model, second.Effort, second.Session}, []string{"sonnet", "low", "existing"})
+	agtEqual(t, <-drv.proc(1).turnCh, "new choice")
+	agtEqual(t, choiceChanged(h, stateOf(h), s), false)
+	drv.proc(1).emit(Event{Kind: TurnEnded, Status: "completed"})
+	assertMemberStatusCmd(t, rh, "waiting", "")
+	agtEqual(t, choiceChanged(h, stateOf(h), s), false)
+	Runner.Close(h, key)
+	agtEqual(t, choiceChanged(h, stateOf(h), s), false)
 }
 
 func TestTakeoverUsesCurrentMemberChoice(t *testing.T) {

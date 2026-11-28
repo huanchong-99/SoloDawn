@@ -138,7 +138,7 @@ func hostStartModelSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the model-choice process received model "([^"]*)" and effort "([^"]*)"$`, w.startedWith)
 	sc.Step(`^the home publishes model "([^"]*)" and effort "([^"]*)" for model-choice member "([^"]*)"$`, w.publish)
 	sc.Step(`^the model-choice running process is unchanged$`, w.unchanged)
-	sc.Step(`^model-choice member "([^"]*)" resumes in a new process$`, func(name string) error { return w.run(name, true, false) })
+	sc.Step(`^model-choice member "([^"]*)" takes its next turn$`, func(name string) error { return w.run(name, true, false) })
 	sc.Step(`^the model-choice session retained its CLI id$`, w.keptID)
 	sc.Step(`^model-choice member "([^"]*)" starts a task whose model is refused$`, func(name string) error { return w.run(name, false, true) })
 	sc.Step(`^model-choice reports a crash and task fail with the original session id$`, w.crashed)
@@ -280,8 +280,10 @@ func (w *choiceWorld) notice() (json.RawMessage, error) {
 	return recvWait(wt, w.home.notices)
 }
 
-func (w *choiceWorld) run(name string, resume, refused bool) error {
-	if err := w.prepareRun(name, resume, refused); err != nil {
+// run gives the member a turn. With restarted, the host first closes the CLI
+// that was started with another model or effort, and resumes the session.
+func (w *choiceWorld) run(name string, restarted, refused bool) error {
+	if err := w.prepareRun(name, refused); err != nil {
 		return err
 	}
 	s, _ := w.current()
@@ -297,19 +299,13 @@ func (w *choiceWorld) run(name string, resume, refused bool) error {
 	if turnErr != nil {
 		return turnErr
 	}
-	return w.completedRun(resume)
+	return w.completedRun(restarted)
 }
 
-func (w *choiceWorld) prepareRun(name string, resume, refused bool) error {
+func (w *choiceWorld) prepareRun(name string, refused bool) error {
 	w.key = host.SessionKey{Group: string(joinGroupIDs["Website"]), Member: w.members[name]}
 	if refused {
-		if err := w.taskSession(); err != nil {
-			return err
-		}
-	}
-	if resume {
-		host.Runner.Close(w.h, w.key)
-		return w.status("dormant")
+		return w.taskSession()
 	}
 	return nil
 }
@@ -332,14 +328,19 @@ func (w *choiceWorld) setScript(s host.Session, profile proto.Profile, refused b
 	return func() { restoreVar(key, previous, had) }, nil
 }
 
-func (w *choiceWorld) completedRun(resume bool) error {
+func (w *choiceWorld) completedRun(restarted bool) error {
+	if restarted {
+		if err := w.status("dormant"); err != nil {
+			return err
+		}
+	}
 	if err := w.status("working"); err != nil {
 		return err
 	}
 	if err := w.status("waiting"); err != nil {
 		return err
 	}
-	if !resume {
+	if !restarted {
 		fresh, _ := w.current()
 		w.cliID = fresh.CLISession
 	}

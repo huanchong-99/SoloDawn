@@ -466,6 +466,32 @@ func TestPTYInteractiveRoundTripAndChannelCloseTeardown(t *testing.T) {
 	}
 }
 
+// TestPTYCloseReturnsAfterTheExitWork closes an attached PTY from the terminal
+// and then sets ptyStopTimeout, which waitLoop reads in ptyBeforeExitStop once
+// the process has exited. Under -race it fails if that read can come after
+// Close has returned.
+func TestPTYCloseReturnsAfterTheExitWork(t *testing.T) {
+	h := newPTYTestHost(t)
+	registerPTYTestDriver(t, "ptyclosework", func(Launch) ([]string, string, error) {
+		return ptyHelperArgv(t, "pty-echo"), "sess-close", nil
+	})
+	if _, _, err := h.StartPTY("g-cw", "m-cw", "ptyclosework", Launch{Folder: t.TempDir(), Level: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	term := newPTYTestTerminal("pty:g-cw:m-cw")
+	serveDone := make(chan struct{})
+	go func() {
+		defer close(serveDone)
+		h.ServeTerminal(term)
+	}()
+	term.waitContains(t, "WD:")
+	term.Close()
+	<-serveDone
+	saved := ptyStopTimeout
+	ptyStopTimeout = time.Minute
+	ptyStopTimeout = saved
+}
+
 func TestPTYProcessSelfExitClosesTerminalAndAllowsReopen(t *testing.T) {
 	h := newPTYTestHost(t)
 	dir := t.TempDir()

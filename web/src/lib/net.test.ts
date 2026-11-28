@@ -10,6 +10,7 @@ import { Device, ed25519, encode, loadDevice } from './identity';
 import { readCode, readInvitation } from './join';
 import { goldens } from './mock';
 import { mockHome, sourceOf, start } from './net.svelte';
+import { browserName } from './onboard.svelte';
 import { nodes } from './nodes.svelte';
 import * as owner from './owner';
 import { loadJoined, loadOwner, saveJoined, saveOwner } from './owner';
@@ -779,7 +780,7 @@ it('joins an invitation without adopting the home and reconnects to it after rel
   expect(rv.known(home.id)).toBe(false);
   expect(rv.known(offline.id)).toBe(true);
   rv.receive(rv.url, { t: 'joined', room: id });
-  const self = { role: 'b', k: browser.id, kind: 'browser', name: 'Browser' };
+  const self = { role: 'b', k: browser.id, kind: 'browser', name: browserName };
   expect(rv.sent).toContainEqual({
     t: 'room',
     room: id,

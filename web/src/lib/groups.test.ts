@@ -900,6 +900,41 @@ describe('the request of a confirm card that waits', () => {
   });
 });
 
+describe('the thread of an active task that ends with a notice', () => {
+  const noticed = (id: string, changes: object = {}) =>
+    row('row-task', {
+      id,
+      thread: { count: 2, rounds: 0, last: { by: 'system', kind: 'system', text: '', ts: 5 } },
+      ...changes,
+    });
+
+  it('has its newest page read with the group, so that what the notice says is held', async () => {
+    const all = joined();
+    all.link.push(
+      rows(
+        noticed('stuck'),
+        noticed('second', { num: 13 }),
+        noticed('paused', { state: 'paused' }),
+        noticed('done', { state: 'done' }),
+        row('row-task', { id: 'talking' }),
+        row('row-task', { id: 'silent', thread: { count: 0, rounds: 0 } }),
+        gone('task', 'removed', 700),
+        row('row-member-ai'),
+      ),
+    );
+    all.asked[0].answer(synced(815));
+    await settle();
+    const { group, asked } = all;
+    expect(asked.slice(1).map((ask) => ask.req)).toEqual([fetch(0, 'stuck'), fetch(0, 'second')]);
+    const notice = row('row-msg-system', { id: 'n', thread: 'stuck', seq: 700, pos: 700 });
+    asked[1].answer(fetched([notice], false));
+    await settle();
+    expect(group.thread('stuck').map((msg) => msg.id)).toEqual(['n']);
+    expect(group.paging('stuck').more).toBe(false);
+    expect(group.cursor).toBe(815);
+  });
+});
+
 describe('a message sought by its id', () => {
   it('is settled when it is held, and when the home answers, also with a refusal', async () => {
     const { group, asked } = joined();

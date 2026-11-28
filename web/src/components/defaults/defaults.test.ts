@@ -58,18 +58,42 @@ describe('summaryParts', () => {
       skills: 'Go backend',
     };
     expect(summaryParts(full, models)).toStrictEqual({
-      model: 'Opus 4.5',
-      effort: 'high',
+      model: 'Model: Opus 4.5',
+      effort: 'Thinking: high',
       tier: 'strong',
       tierLabel: 'More',
       skills: 'Go backend',
     });
+  });
 
+  it('says "CLI default" once when both the model and the thinking level are the CLI\'s', () => {
     expect(summaryParts({ ...unsetProfile }, models)).toStrictEqual({
       model: "The CLI's default",
-      effort: "The CLI's default",
       tier: 'standard',
       tierLabel: 'Normal',
+    });
+    prefs.lang = 'zh-CN';
+    expect(summaryParts({ ...unsetProfile }, models)).toStrictEqual({
+      model: 'CLI 默认',
+      tier: 'standard',
+      tierLabel: '适中',
+    });
+  });
+
+  it('names the model and the thinking level when either is set, the other as the default', () => {
+    const effortOnly = { ...unsetProfile, effort: 'medium' };
+    expect(summaryParts(effortOnly, models)).toMatchObject({
+      model: 'Model: CLI default',
+      effort: 'Thinking: medium',
+    });
+    expect(summaryParts({ ...unsetProfile, model: 'haiku' }, models)).toMatchObject({
+      model: 'Model: Haiku',
+      effort: 'Thinking: CLI default',
+    });
+    prefs.lang = 'zh-CN';
+    expect(summaryParts(effortOnly, models)).toMatchObject({
+      model: '模型 CLI 默认',
+      effort: '思考 medium',
     });
   });
 
@@ -80,15 +104,14 @@ describe('summaryParts', () => {
     ];
     expect(summaryParts({ ...unsetProfile }, withEmptyId)).toStrictEqual({
       model: "The CLI's default",
-      effort: "The CLI's default",
       tier: 'standard',
       tierLabel: 'Normal',
     });
     expect(
       summaryParts({ model: 'custom-model', effort: 'medium', tier: 'light', skills: '' }, models),
     ).toStrictEqual({
-      model: 'custom-model',
-      effort: 'medium',
+      model: 'Model: custom-model',
+      effort: 'Thinking: medium',
       tier: 'light',
       tierLabel: 'Less',
     });

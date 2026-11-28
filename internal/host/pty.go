@@ -309,10 +309,12 @@ func (p *PTY) drainUnattached() {
 }
 
 // waitLoop is the single caller of cmd.Wait and the single reader of p.closing.
+// It closes p.procDone after ptyBeforeExitStop, so that work ends before
+// runStop closes p.done.
 func (p *PTY) waitLoop(cmd *gopty.Cmd) {
 	cmd.Wait()
-	close(p.procDone)
 	ptyBeforeExitStop(p)
+	close(p.procDone)
 	p.triggerStop()
 }
 
