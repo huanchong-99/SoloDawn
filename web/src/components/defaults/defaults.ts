@@ -16,11 +16,12 @@ export const unsetProfile: Readonly<p.Profile> = Object.freeze({
   skills: '',
 });
 
-/** Parts of the one-line summary for a profile: resolved model and effort labels, work-share
- *  tier with its label, and optional skills. */
+/** Parts of the one-line summary for a profile: the model and the thinking level, each named, or
+ *  one "CLI default" in `model` when both are the CLI's; work-share tier with its label, and
+ *  optional skills. */
 export interface SummaryParts {
   model: string;
-  effort: string;
+  effort?: string;
   tier: Tier;
   tierLabel: string;
   skills?: string;
@@ -32,9 +33,22 @@ const modelLabel = (id: string, models: readonly Listed[]) =>
 /** Formats the parts of the one-line summary for `profile` against `models`. */
 export function summaryParts(profile: p.Profile, models: readonly Listed[]): SummaryParts {
   const tier = profile.tier as Tier;
+  const named = profile.model || profile.effort;
   return {
-    model: modelLabel(profile.model, models),
-    effort: profile.effort || t('model.default'),
+    model: named
+      ? t('defaults.sum.model').replace(
+          '{model}',
+          profile.model ? modelLabel(profile.model, models) : t('defaults.sum.default'),
+        )
+      : t('model.default'),
+    ...(named
+      ? {
+          effort: t('defaults.sum.effort').replace(
+            '{effort}',
+            profile.effort || t('defaults.sum.default'),
+          ),
+        }
+      : {}),
     tier,
     tierLabel: t(`profile.tier.${tier}`),
     ...(profile.skills ? { skills: profile.skills } : {}),

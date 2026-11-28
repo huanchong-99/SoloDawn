@@ -47,6 +47,33 @@ it('lists a group that moved on the computer it moved to, and not on the one it 
   expect(hosted).toEqual([undefined, 'Website']);
 });
 
+it("follows each AI's member row live, not the state of the last host.info read", () => {
+  const box = computer('node-1', 'Workstation');
+  // Online, with no `host.info` read after the one below.
+  box.ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+  const info = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const entry = info.agents[0].groups[0];
+  const task = p.decode(p.TaskRow, goldens['row-task']);
+  const ai = p.decode(p.AIMemberRow, goldens['row-member-ai']);
+  const group = new Group(box, entry.g);
+  group.name = 'Website';
+  // The last read said that the AI works on T-12; since then the group has seen its turn end.
+  group.apply([task, { ...ai, id: entry.member, state: 'dormant', task: undefined }]);
+  box.groups = [group];
+  nodes.infos.set(box, {
+    ...info,
+    offline: false,
+    agents: [{ ...info.agents[0], groups: [{ ...entry, state: 'working', task: task.id }] }],
+  });
+  homes.push(box);
+  show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
+  const state = () => all('.perm .st').map((el) => el.textContent!.replace(/\s+/g, ' ').trim());
+  expect(state()).toEqual(['Dormant']);
+  group.apply([{ ...ai, id: entry.member, state: 'working', task: task.id, seq: ai.seq + 1 }]);
+  flushSync();
+  expect(state()).toEqual(['Working · T-12']);
+});
+
 it('distinguishes expired login from unconfigured account across pushed host.info without re-fetching on open', async () => {
   const box = computer('node-1', 'Workstation');
   const { permissions: _permissions, ...answer } = p.decode(

@@ -88,12 +88,13 @@
     };
   }
   /** What runs the AI, for its summary: its CLI, unless its name says that already, and its
-   *  model by the name its computer lists, else as stored; the CLI when there is neither. */
+   *  model by the name its computer lists, else as stored, else that it is the CLI's default. */
   function runs(host: Home | undefined, ai: AIMemberRow) {
     const cli = cliName(ai.cli);
     const model =
-      listedModels(host, ai.cli)?.find((each) => each.model === ai.model)?.name ?? ai.model;
-    return [ai.name !== cli && cli, model].filter(Boolean).join(' · ') || cli;
+      listedModels(host, ai.cli)?.find((each) => each.model === ai.model)?.name ??
+      (ai.model || t('member.model.default'));
+    return [ai.name !== cli && cli, model].filter(Boolean).join(' · ');
   }
 
   /** Opens or closes a card. Its body is laid out or gone at once, and every part of the column
@@ -184,7 +185,9 @@
           <p class="st" data-st={status.st}><i></i><span>{status.text}</span></p>
           <p class="sum">
             <span class="cut grow">{runs(host, ai)}</span>
-            {#if use && !open}
+            {#if use?.short && !open}
+              <span class="use" title={`${use.label} ${use.value}`}>{use.short}</span>
+            {:else if use && !open}
               <span class="use" data-tone={use.tone}>
                 <span class:sr={use.fill !== undefined}>{use.label}</span>
                 {#if use.fill !== undefined}<i style={`--v: ${use.fill / 100}`}></i>{/if}
@@ -475,15 +478,20 @@
     align-self: center;
   }
   /* Under the state, what runs the AI and how much of its quota is used: the card's summary.
-     An open card has its quota in full below, so the summary leaves it out. */
+     An open card has its quota in full below, so the summary leaves it out. What runs the AI
+     keeps its width: in a narrow column the quota goes to a line of its own rather than cut it. */
   .sum {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-2);
+    gap: 0 var(--sp-2);
     margin-top: 3px;
     color: var(--text-3);
     font-size: var(--fs-xs);
     line-height: 1.4;
+  }
+  .sum .cut {
+    flex-basis: auto;
   }
   .use {
     display: inline-flex;

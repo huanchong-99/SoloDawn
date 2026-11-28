@@ -24,7 +24,7 @@ Feature: Member panel and adding an AI to a group
   Scenario: An AI card is its summary until its owner opens it
     Given the group has "Claude Code" on the model "Opus" with 18 percent of its quota used, "Night Codex" on "gpt-5.4" with 3 turns today, and "Codex" on the default model of its CLI
     Then each card has a button named for its details that is not expanded and controls details that are hidden
-    And the summaries read "Opus" with "Quota used 18%", "Codex · gpt-5.4" with "Turns today 3", and "Codex"
+    And the summaries read "Opus" with "Quota used 18%", "Codex · gpt-5.4" with "Turns today: 3" (the whole "All Codex turns today 3" as its title), and "CLI default model"
     When the owner presses "Details of Claude Code"
     Then the details of "Claude Code" are shown, its button is expanded and its summary leaves the quota to the details, and "Night Codex" stays closed
     When the owner presses "Details of Claude Code" again
@@ -167,7 +167,7 @@ Feature: Member panel and adding an AI to a group
   Scenario: A new AI follows the computer's defaults
     Given on "workstation" Claude Code has defaults "Opus", "high", More and "Go backend" and is not in the group yet
     When the owner opens "Add AI", sees "No folder chosen" on "Claude Code · workstation", and confirms its folder
-    Then the switch "Use this computer's defaults" is on, with "Opus · high · Work share More · Go backend" under it
+    Then the switch "Use this computer's defaults" is on, with "Model: Opus · Thinking: high · Work share More · Go backend" under it
     And no model, level or work share field is shown
     When the owner submits the add-AI dialog
     Then "workstation" receives a signed "host.join" with follow and no model, effort, tier or skills

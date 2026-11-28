@@ -780,7 +780,8 @@ describe('AI status and path projections', () => {
     expect(meter({ window_pct: 99.9 })).toEqual(bar('100%', 100));
     expect(meter({ window_pct: 100 })).toEqual(bar('100%', 100, 'danger'));
     expect(meter({ window_pct: 125 })).toEqual(bar('125%', 100, 'danger'));
-    const turns = { label: 'Turns today', value: '14' };
+    // The host counts turns for the CLI on its computer, across its AIs: the label names the CLI.
+    const turns = { label: 'All Codex turns today', value: '14', short: 'Turns today: 14' };
     expect(meter({ turns_today: 14, window_resets: resetAt })).toStrictEqual(turns);
     // Reported before midnight: the count is yesterday's.
     vi.setSystemTime(new Date(2026, 10, 21, 0, 0));
@@ -794,6 +795,10 @@ describe('AI status and path projections', () => {
       fill: 62,
       tone: undefined,
       note: '15:00 重置',
+    });
+    expect(meter({ turns_today: 14 }, 'zh-CN')).toMatchObject({
+      label: 'Codex 今天的总轮数',
+      short: '今日 14 轮',
     });
     expect(meter({ window: 'week', window_pct: 44 }, 'zh-CN')?.label).toBe('本周额度已用');
     expect(meter({ window: '5h', window_pct: 80 }, 'zh-CN')?.label).toBe('5 小时额度已用');

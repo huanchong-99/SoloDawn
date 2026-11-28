@@ -148,7 +148,7 @@ it('says what removing the secretary means, and shows a refusal of the home unti
 
 it('shows the turns of today as plain text and a share of the limit as a meter', () => {
   const { group, ai } = setup({ usage: { turns_today: 14 }, last_seen: Date.now() });
-  expect(texts('.member .meter')).toEqual(['Turns today14']);
+  expect(texts('.member .meter')).toEqual(['All Codex turns today14']);
   expect(all('.member [role=meter]')).toEqual([]);
   group.apply([{ ...ai, usage: { turns_today: 15, window_pct: 40 }, seq: ai.seq + 1 }]);
   flushSync();

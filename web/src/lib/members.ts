@@ -238,13 +238,21 @@ export interface UsageMeter {
   fill?: number;
   tone?: 'danger';
   note?: string;
+  /** The turns of today in a few words, for a closed card's summary. */
+  short?: string;
 }
 
-/** The turns of the day the AI's computer last reported in, while that day lasts. */
-function turnsToday({ usage, last_seen }: AIMemberRow): UsageMeter | undefined {
+/** The turns of the day the AI's computer last reported in, while that day lasts. The host counts
+ *  them for the CLI on that computer, across its AIs (`usage` is per agent and day), so the label
+ *  names the CLI. */
+function turnsToday({ usage, last_seen, cli }: AIMemberRow): UsageMeter | undefined {
   const turns = usage.turns_today;
   if (turns === undefined || dayOf(last_seen) !== dayOf(now())) return undefined;
-  return { label: t('member.usage.turns'), value: String(turns) };
+  return {
+    label: t('member.usage.turns').replace('{cli}', cliName(cli)),
+    value: String(turns),
+    short: t('member.usage.turns.short').replace('{n}', String(turns)),
+  };
 }
 
 function windowLabel(kind: string | undefined) {

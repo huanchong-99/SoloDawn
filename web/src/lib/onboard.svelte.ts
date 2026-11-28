@@ -2,6 +2,7 @@
 // and shared CLI and account labels (planning/flows/pairing.md sections A, B and C;
 // planning/contracts/envelope.md sections 2, 4 and 6; planning/contracts/datachannel.md sections 3
 // and 7; planning/contracts/commands.md section 2).
+import { browserLabel } from './browserlabel';
 import { DeviceLog } from './devlog';
 import { lost, newId } from './groups.svelte';
 import { decode, fingerprint, loadDevice, StorageBlocked, type Device } from './identity';
@@ -28,8 +29,8 @@ import { hello } from './version';
 const windowSeconds = 600;
 const second = 1000;
 
-/** Default device display name used by browser pairing and live sessions. */
-export const browserName = 'Browser';
+/** This browser's device name in pairing and live sessions: which browser on which system. */
+export const browserName = browserLabel(navigator.userAgent);
 
 /** Account types declared with `agent.set` (`contracts/commands.md` section 2). */
 export const accounts = ['personal', 'team', 'api_key'] as const;

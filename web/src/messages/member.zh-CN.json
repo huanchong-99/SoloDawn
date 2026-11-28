@@ -95,5 +95,7 @@
   "member.remove.busy": "{name} 手上还有 {tasks}，先改派或者取消再移除。",
   "member.remove.confirm": "确认移除",
   "member.remove.secretary": "移除以后这个群就没有秘书了，直到你另选一个。",
-  "member.usage.turns": "今天的轮数"
+  "member.usage.turns": "{cli} 今天的总轮数",
+  "member.usage.turns.short": "今日 {n} 轮",
+  "member.model.default": "CLI 默认模型"
 }

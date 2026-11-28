@@ -750,12 +750,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       },
     );
     And(
-      'the summaries read "Opus" with "Quota used 18%", "Codex · gpt-5.4" with "Turns today 3", and "Codex"',
+      'the summaries read "Opus" with "Quota used 18%", "Codex · gpt-5.4" with "Turns today: 3" (the whole "All Codex turns today 3" as its title), and "CLI default model"',
       () => {
-        // The CLI is left out where the AI's name says it; alone, it stands for both.
+        // The CLI is left out where the AI's name says it; the CLI's default model is named so.
+        // Turns are counted for the CLI on its computer: the title names the CLI, the details too.
         expect(sum('Claude Code')).toBe('Opus Quota used 18%');
-        expect(sum('Night Codex')).toBe('Codex · gpt-5.4 Turns today 3');
-        expect(sum('Codex')).toBe('Codex');
+        expect(sum('Night Codex')).toBe('Codex · gpt-5.4 Turns today: 3');
+        expect(sum('Codex')).toBe('CLI default model');
+        expect(card('Night Codex').querySelector('.sum .use')!.getAttribute('title')).toBe(
+          'All Codex turns today 3',
+        );
         expect(all('.member .sum').map((each) => each.closest('[hidden]'))).toEqual([
           null,
           null,
@@ -779,7 +783,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(read(inside('Claude Code').querySelector('[role=meter]')!)).toBe('Quota used18%');
         expect(inside('Night Codex').hidden).toBe(true);
         expect(toggle('Night Codex').getAttribute('aria-expanded')).toBe('false');
-        expect(sum('Night Codex')).toBe('Codex · gpt-5.4 Turns today 3');
+        expect(sum('Night Codex')).toBe('Codex · gpt-5.4 Turns today: 3');
       },
     );
     When('the owner presses "Details of Claude Code" again', async () => {
@@ -2128,12 +2132,14 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       () => openAndPickWorkstationClaude(),
     );
     Then(
-      'the switch "Use this computer\'s defaults" is on, with "Opus · high · Work share More · Go backend" under it',
+      'the switch "Use this computer\'s defaults" is on, with "Model: Opus · Thinking: high · Work share More · Go backend" under it',
       () => {
         const sw = one<HTMLButtonElement>('dialog [role="switch"]');
         expect(read(one('dialog .sw-lbl'))).toBe("Use this computer's defaults");
         expect(sw.getAttribute('aria-checked')).toBe('true');
-        expect(read(one('dialog .sw-row .sum'))).toBe('Opus · high · Work share More · Go backend');
+        expect(read(one('dialog .sw-row .sum'))).toBe(
+          'Model: Opus · Thinking: high · Work share More · Go backend',
+        );
         expect(all('dialog .sw-row .tip')).toEqual([]);
       },
     );
