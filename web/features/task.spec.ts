@@ -730,6 +730,81 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
+    "A turn that failed leaves its task stuck, and the task card, the thread preview and the AI's member card say so",
+    ({ When, Then, And }) => {
+      const badge = () => one('#m-msg-t12 .card-head .badge');
+      const member = () =>
+        all('.member').find((card) => card.querySelector('h3')?.textContent?.includes('Claude'))!;
+      const claude = (state: string) =>
+        example('row-member-ai', { id: claudeId, name: 'Claude Code', cli: 'claude', state });
+      // A detail in the shape of the failed turn of 2026-11-29: the answer of a provider, as JSON.
+      const detail =
+        '{"type":"error","status":400,"error":{"message":"The \'gpt-6-luna\' model is not supported with this account.","code":"model_not_found"}}';
+
+      When(
+        'the home writes T-12 in review by "Claude Code", idle after its turn there failed because its account cannot use the model "gpt-6-luna"',
+        () => {
+          const ts = 1763599999900;
+          home.write(
+            website,
+            example('row-task', {
+              thread: { count: 8, rounds: 3, last: { by: 'system', kind: 'system', text: '', ts } },
+            }),
+          );
+          home.write(website, taskMsg('msg-t12', task12));
+          home.write(
+            website,
+            example('row-msg-system', {
+              id: 'sys-model',
+              ts,
+              body: {
+                code: 'turn_interrupted',
+                ai: claudeId,
+                reason: 'crash',
+                task: task12,
+                detail,
+              },
+            }),
+          );
+          home.write(website, claude('waiting'));
+          flushSync();
+        },
+      );
+      Then('the card of T-12 shows the danger badge "Stuck · Claude Code\'s turn failed"', () => {
+        expect(badge().textContent?.trim()).toBe("Stuck · Claude Code's turn failed");
+        expect(badge().dataset.tone).toBe('danger');
+      });
+      And("its thread preview names the model and what to do, without the provider's JSON", () => {
+        expect(texts('#m-msg-t12 .fold summary .grow')).toEqual([
+          'Latest: System · Claude Code cannot use the model gpt-6-luna, so this turn did not run. Choose another model on its member card, then @ it again. · T-12',
+        ]);
+      });
+      And(
+        'the member card of "Claude Code" says "Stuck · its turn on T-12 failed" and that nothing tries the turn again',
+        () => {
+          expect(member().querySelector('p.st')?.textContent?.trim()).toBe(
+            'Stuck · its turn on T-12 failed',
+          );
+          expect(member().querySelector('.note[data-tone="danger"]')?.textContent?.trim()).toBe(
+            "Its turn on T-12 failed, and nothing tries it again. Mention it in that task's thread to have it try once more.",
+          );
+        },
+      );
+      When('"Claude Code" works again', () => {
+        home.write(website, claude('working'));
+        flushSync();
+      });
+      Then(
+        'the card of T-12 shows the danger badge "Sent back · round 1" and the member card has no such note',
+        () => {
+          expect(badge().textContent?.trim()).toBe('Sent back · round 1');
+          expect(member().querySelector('.note')).toBeNull();
+        },
+      );
+    },
+  );
+
+  Scenario(
     'Tasks in flight have a fixed place above the main line, with their menu and thread one press away',
     ({ When, Then, And }) => {
       const task = (id: string, num: number, title: string, changes: object) =>

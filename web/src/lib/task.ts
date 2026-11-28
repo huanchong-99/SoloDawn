@@ -1,6 +1,7 @@
 // Pure display derivations for TaskCard, reading only cached rows (contracts/rows.md section 4,
 // contracts/task-machine.md section 1).
 import type { Group } from './groups.svelte';
+import { aiMembers, stalled } from './members';
 import type { Kind } from './mounts.svelte';
 import { t } from './prefs.svelte';
 import type { MsgRow, TaskRow } from './proto';
@@ -68,6 +69,10 @@ function finalBadge(task: TaskRow): Badge | undefined {
 }
 
 function activeBadge(group: Group, task: TaskRow): Badge {
+  const failed = aiMembers(group).find((ai) => stalled(group, task, ai));
+  if (failed) {
+    return { text: t('task.badge.stalled').replace('{ai}', () => failed.name), tone: 'danger' };
+  }
   const waiting = waitBadge(group, task.wait);
   if (waiting) return waiting;
   if (task.stuck?.ask) return { text: t('task.badge.stuck'), tone: 'dawn' };

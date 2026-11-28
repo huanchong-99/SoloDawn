@@ -15,7 +15,8 @@ it lists what a CLI offers, suggests, stores four fields, prints two of
 them, counts failures and refuses one command.
 
 Not in it: cost or usage caps (postponed with `settings.set`), switching
-models while a CLI process runs, permission levels, audit rows, and any check
+models inside a running CLI process (a changed model restarts the idle
+process, section 2), permission levels, audit rows, and any check
 against a peer that lies.
 
 ## 1. The member (adds to `contracts/rows.md` section 2)
@@ -123,9 +124,11 @@ may change them for its own member.
 - A new `tier` or `skills` takes effect for what happens next: the next
   turn of the secretary, the next failure of a task. A task that is
   already waiting for an answer (section 4) keeps waiting.
-- A new `model` or `effort` takes effect when the host next starts a CLI
-  process for a session of that member, a resume included. The host does
-  not stop a running process for it.
+- A new `model` or `effort` takes effect at the member's next turn
+  (2026-11-29). A session whose CLI process is open and idle gets that
+  process closed and started again with the new choice before the turn, a
+  resume; a turn that is running keeps the choice it started with
+  (`contracts/step-3/drivers.md` 10.4).
 
 ## 2a. What the owner sees
 

@@ -321,7 +321,9 @@ and leaves the logs behind. It adds no command and no package.
    and the quiet-task notice brings the secretary. (d) After the answer,
    a third failure of the same kind asks again. (e) Nothing was added to
    `list_members` or to the driver declaration. (g) A changed model
-   applies at the next start of a CLI process, a resume included. (h)
+   applies at the member's next turn: an idle CLI process is closed and
+   started again, a resume (changed on 2026-11-29; it was "at the next
+   start of a CLI process", `contracts/step-3/drivers.md` 10.4). (h)
    Fast mode is listed and cannot be chosen. (i) Discovery runs with
    detection, so the Claude Code listing starts a process (no model
    call) at most once in 60 s per `host.info` request. (j) Qwen Code's

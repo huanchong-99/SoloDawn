@@ -222,7 +222,8 @@ fake CLIs fail reviews on script.
   one. Each member's sessions start the fake CLI with its own model and
   level in the arguments or parameters of section 10.4; a member with
   `""` passes neither. After `member set` with another model the next
-  start of a session of that member, a resume, passes the new one. A
+  turn of that member closes its open CLI and resumes the session in a new
+  process that is passed the new one. A
   model the CLI refuses, the fake Claude Code exiting and the fake Codex
   answering `thread/start` with an error, is handled as a crash in both:
   `turn_interrupted` with `crash`, in a task session `task fail`, no

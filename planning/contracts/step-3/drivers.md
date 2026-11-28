@@ -350,12 +350,20 @@ and `effort`; an empty value passes nothing, as in step 1.
 | `opencode` | `POST /api/session/{id}/model` before the first prompt of a process `[documented]` | `variant` in the structured selection body `[documented]` | no takeover (section 8) |
 | `qwen` | `startupConfig.modelServiceId` of `POST /session`, behind the capability `session_startup_config`; `--model` in stream-json mode `[documented]` | `startupConfig.reasoningEffort` `[documented]` | no takeover (section 8) |
 
-- Except for Qwen Code, a changed model or level applies at the next start, a resume included:
-  the session and its history stay. There is no fallback to a new
-  session.
+- **A changed model or level applies at the member's next turn**
+  (2026-11-29; before, at the next start, so an open CLI kept the old
+  choice until it went dormant). Before the host gives a turn to a session
+  whose CLI is open and idle, it compares the member's `model` and `effort`
+  with those that CLI was started with; when either differs it closes the
+  CLI and starts it again with the new choice, a resume: the session and
+  its history stay, and the session is `dormant` between the two. There is
+  no fallback to a new session. A turn that is running is not interrupted,
+  and saving a choice closes nothing by itself. No driver changes a model
+  inside a running process: the restart is the same for every CLI.
 - A changed model or level of a Qwen Code member applies only to its next
   new session. The serve protocol documents `startupConfig` only at creation;
-  resume keeps the original choice and history.
+  resume keeps the original choice and history. Its CLI is closed and
+  resumed once like the others, with no effect on the model.
 - OpenCode uses the [OpenAPI](https://opencode.ai/docs/openapi.json) structured
   body `{"model":{"providerID":"provider","id":"model","variant":"effort"}}`,
   not `provider/model#variant`. The public model id remains `provider/model`,
@@ -370,6 +378,13 @@ and `effort`; an empty value passes nothing, as in step 1.
   stayed up is closed. It is not "cannot resume the session id": the
   session is not replaced and keeps its history. The owner reads the
   notice and corrects the member.
+- **A model refused only when the turn runs.** Seen on 2026-11-29 with
+  Codex 0.164.0 and a model that came from the CLI's own configuration
+  (the member's `model` was `""`): `thread/start` was answered, and the
+  turn ended `failed` with the provider's error. That is row 2 of
+  `flows/agent-turn.md` E: `turn_interrupted` with `crash`, the CLI stays
+  open, no `task fail`. The owner chooses a model on the member card and
+  mentions the AI again; that turn starts the CLI with it (first bullet).
 
 ### 10.5 What depends on a CLI exposing its list
 

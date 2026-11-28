@@ -27,6 +27,8 @@ import {
   personTags,
   selectableCandidates,
   sendCode,
+  stalled,
+  stalledTask,
   statusOf,
   suggestedName,
   taskWaitKind,
@@ -634,6 +636,96 @@ describe('AI status and path projections', () => {
     expect(statusOf(group, mk('unexpected'))).toEqual({ st: 'offline', text: 'Offline' });
   });
 
+  it('says that an AI is stuck on a task where its failed turn is the last thing it has', () => {
+    const { group } = makeGroup();
+    const mk = (state: string, id = 'rev') =>
+      row<p.AIMemberRow>('row-member-ai', { id, g: gid, name: 'Codex', state, task: undefined });
+    const task = (num: number, changes: object = {}) =>
+      row<p.TaskRow>('row-task', {
+        id: `t${num}`,
+        g: gid,
+        num,
+        state: 'active',
+        assignee: 'worker',
+        reviewer: 'rev',
+        ...changes,
+      });
+    let pos = 0;
+    const msg = (thread: string, name: string, changes: object) =>
+      row<p.MsgRow>(name, { id: `m${(pos += 1)}`, g: gid, pos, thread, ...changes });
+    const failed = (thread: string, reason: string, ai = 'rev') =>
+      msg(thread, 'row-msg-system', { body: { code: 'turn_interrupted', ai, reason } });
+    const waiting = mk('waiting');
+    group.apply([
+      waiting,
+      task(3),
+      task(5),
+      msg('t3', 'row-msg-progress', { by: 'rev' }),
+      failed('t3', 'crash'),
+      msg('t3', 'row-msg-text', { by: 'worker' }),
+      failed('t5', 'timeout'),
+    ]);
+
+    // The reviewer's turn failed, a message of another member came after it: still stuck.
+    expect(stalled(group, group.task('t3')!, waiting)).toBe(true);
+    expect(stalled(group, group.task('t5')!, mk('dormant'))).toBe(true);
+    expect(stalledTask(group, waiting)?.num).toBe(3);
+    expect(statusOf(group, waiting)).toEqual({
+      st: 'limited',
+      text: 'Stuck · its turn on T-3 failed',
+    });
+    prefs.lang = 'zh-CN';
+    expect(statusOf(group, mk('dormant')).text).toBe('卡住了 · T-3 的这一轮没跑完');
+    prefs.lang = 'en';
+
+    // Not while the AI works or is held, and not for an AI that has no part in the task.
+    for (const state of ['working', 'limited', 'offline', 'paused', 'takeover']) {
+      expect(stalled(group, group.task('t3')!, mk(state))).toBe(false);
+    }
+    expect(statusOf(group, mk('working'))).toEqual({ st: 'working', text: 'Working' });
+    expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
+    group.apply([failed('t3', 'crash', 'worker')]);
+    expect(stalled(group, group.task('t3')!, mk('waiting', 'worker'))).toBe(true);
+    expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
+
+    // Only an active task stands still for it.
+    for (const state of ['paused', 'failed', 'queued', 'done']) {
+      expect(stalled(group, task(3, { state }), waiting)).toBe(false);
+    }
+
+    // A message that mentions the AI after the notice asks for the turn again: no longer stuck,
+    // also when that turn ends without a word of the AI in the thread. A mention of another
+    // member changes nothing, and a turn that fails again is stuck again.
+    const asked = mk('waiting', 'asked');
+    const t7 = task(7, { reviewer: 'asked' });
+    group.apply([
+      t7,
+      failed('t7', 'crash', 'asked'),
+      msg('t7', 'row-msg-text', { by: meMemberId, mentions: ['rev'] }),
+    ]);
+    expect(stalled(group, t7, asked)).toBe(true);
+    group.apply([msg('t7', 'row-msg-text', { by: meMemberId, mentions: ['rev', 'asked'] })]);
+    expect(stalled(group, t7, asked)).toBe(false);
+    expect(stalledTask(group, asked)).toBeUndefined();
+    group.apply([failed('t7', 'timeout', 'asked')]);
+    expect(stalled(group, t7, asked)).toBe(true);
+
+    // A stopped turn is no failure; anything the AI has after the failed turn ends it.
+    group.apply([failed('t5', 'stop')]);
+    expect(stalled(group, group.task('t5')!, waiting)).toBe(false);
+    expect(stalledTask(group, waiting)?.num).toBe(3);
+    group.apply([msg('t3', 'row-msg-progress', { by: 'rev' })]);
+    expect(stalled(group, group.task('t3')!, waiting)).toBe(false);
+    expect(stalledTask(group, waiting)).toBeUndefined();
+    expect(statusOf(group, waiting)).toEqual({ st: 'waiting', text: 'Waiting' });
+    group.apply([
+      msg('t3', 'row-msg-system', { body: { code: 'session_replaced', ai: 'rev', task: 't3' } }),
+    ]);
+    expect(stalled(group, group.task('t3')!, waiting)).toBe(false);
+    // A thread without anything of the AI.
+    expect(stalled(group, task(9), waiting)).toBe(false);
+  });
+
   it('computes pathLabel for offline, local, direct, relay and unknown paths', () => {
     const mk = (state: string, path: string) =>
       row<p.AIMemberRow>('row-member-ai', { id: 'ai-p', g: gid, state, path });
@@ -783,7 +875,7 @@ describe('AI status and path projections', () => {
         netOf([home], () => ({ kind: 'direct', rtt: 4, since: 1 })),
         { ...ai, state: 'offline' },
       ),
-    ).toBe('Computer offline');
+    ).toBe('This AI is offline');
     expect(
       terminalDisabledReason(
         netOf([home], () => undefined),

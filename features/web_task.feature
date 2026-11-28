@@ -85,6 +85,14 @@ Feature: Task card in the chat main line
     When the home resumes the group
     Then the card of T-12 shows working badge "In progress" and steps "done, now, -" with "Review · 2 / 3"
 
+  Scenario: A turn that failed leaves its task stuck, and the task card, the thread preview and the AI's member card say so
+    When the home writes T-12 in review by "Claude Code", idle after its turn there failed because its account cannot use the model "gpt-6-luna"
+    Then the card of T-12 shows the danger badge "Stuck · Claude Code's turn failed"
+    And its thread preview names the model and what to do, without the provider's JSON
+    And the member card of "Claude Code" says "Stuck · its turn on T-12 failed" and that nothing tries the turn again
+    When "Claude Code" works again
+    Then the card of T-12 shows the danger badge "Sent back · round 1" and the member card has no such note
+
   Scenario: Tasks in flight have a fixed place above the main line, with their menu and thread one press away
     Then no task strip is shown
     When the home writes T-12 at work with Codex on it, T-15 queued and T-9 done, each with its task message

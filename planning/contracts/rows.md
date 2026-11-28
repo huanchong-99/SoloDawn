@@ -165,11 +165,27 @@ from the top, whose condition holds.
 | owner is operating directly | the assignee's member row has `state = takeover` and `task` = this task |
 | paused | `state = paused`; for `wait.kind = manual` the card says who paused it: `<name> paused the task` (in Chinese `<name> 暂停了任务`), the name being that of the member `wait.by`, kept after that member has left |
 | queued | `state = queued`; `wait.kind` says for what: another task (`depends`), or the folder (`busy`) |
+| stuck after an AI's failed turn, naming the AI | `state = active`; the assignee or the reviewer is idle (member `state` `waiting` or `dormant`), and the last message of the task's thread that is by that AI, about it (a notice with that `ai`) or mentions it is `turn_interrupted` with `reason` `crash` or `timeout` (2026-11-29) |
 | waiting for your approval / for someone's approval | `wait.kind = approval`, viewer in `wait.who` or not |
 | waiting for your decision / for someone's decision | `wait.kind = decision`, viewer in `wait.who` or not |
 | waiting for a reviewer | `wait.kind = reviewer` |
 | sent back by review | `state = active`, `review.ok = false` |
 | in progress | `state = active` |
+
+The "stuck" badge exists because no failed turn is tried again
+(`flows/agent-turn.md` E) and a turn that fails while the CLI stays open
+sends no `task fail`, so nothing else tells a person. The card of that AI
+in the member list says the same in its state line, with the task's number
+and what to do: mention the AI in the task's thread. Both end when a
+message in the thread mentions that AI (it asks for the turn again, and a
+turn that fails again writes a new notice) or is by that AI, and neither
+shows while that AI's state is not `waiting` or `dormant`. The state is one
+per group: while the AI works on another task the mark is gone, and it
+comes back when the AI is idle. They read message rows, so the client
+fetches the newest page of a thread whose last message is a notice when it
+reads the group (`flows/sync.md` A); a mark whose notice has a later
+message after it is missing after a reload until the thread is opened. A
+failed turn in the main line has its notice there and no badge.
 
 ## 5. `msg`
 

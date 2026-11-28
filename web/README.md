@@ -483,7 +483,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
     before `synced` and pages never move it, so a reset that breaks off starts again from nothing
     and a delta that breaks off keeps its place. The answer to a read moves the cursor only when
     no later read of the group was started and its connection is still the home's. After `synced`
-    it fetches, one row each, the requests of the waiting confirm cards that the read did not bring.
+    it fetches, one row each, the requests of the waiting confirm cards that the read did not bring,
+    and the newest page of the thread of each active task whose `thread.last` is a `system`
+    message: what a notice says is in its row, and the cards of a turn that failed read it.
   - `older(thread)` fetches one page of a thread, or of the main line, and then the page before
     the lowest `pos` received. No page is asked for while the group is being read: the paging
     starts again at `synced`, from the rows the read brought. The main line starts before the oldest of the newest 50 messages
@@ -593,12 +595,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
     AI's state
     (`working`, `waiting` on the reader in dawn or on another member, `dormant` as sleeping,
     `takeover`, `limited`, `offline`), computer with path (`local`, `direct`, `relay`, `offline`),
+    and, for an idle AI whose turn on an active task failed with no message by it or mentioning
+    it after the notice in the task's thread, "Stuck · its turn on T-n failed" with a note that
+    nothing tries the turn again and what to do (`stalled` and `stalledTask` in
+    `src/lib/members.ts`),
     account type, a usage bar (`.meter` in `src/styles/base.css`, from `usageMeter` in
     `src/lib/members.ts`: the rate-limit window percentage with its reset time, in danger tone at
     100 percent and omitted when `usage` has no `window_pct`; a `meter` to assistive technology,
     named by its label, with the percentage and the reset time as its value text), and
     for owned AIs whose driver has a takeover (`offersTerminal` of `src/components/driver/`) an
-    "Open terminal" link enabled only when the browser's own path to that computer is `direct`, or,
+    "Open terminal" link enabled only when the browser's own path to that computer is `direct`
+    (otherwise it says why: the computer is not reached, the AI is offline, or the path is a
+    relay), or,
     while the AI is in `takeover`, a "Hand back" button that sends `takeover.end` and says that
     messages to it wait until then; then the human members with their "You" and role tags;
     actions and errors go below the person's name. Owners and admins open "Invite"
@@ -652,6 +660,14 @@ file in `src/routes/`. It edits neither the shell nor another area:
   - Task cards (`src/components/task/`, `src/lib/task.ts`) show "Must ask a stronger AI" in dawn
     when an active task has `stuck.ask` true, after wait badges and before a rejected-review
     badge. A false or absent `ask` leaves the normal badge selection unchanged.
+  - An active task that stands still after a failed turn of its assignee or reviewer shows
+    "Stuck · <AI>'s turn failed" in danger, before the wait badges (`stalled` in
+    `src/lib/members.ts`; `planning/contracts/rows.md` section 4).
+  - A notice shows the prose of the first line of its `detail`: what stands before a `{`, so
+    what a provider answered in JSON is left out and the words before it stay. A
+    `turn_interrupted` whose detail says that the account cannot use a model names the model and
+    says to choose another on the member card (`src/lib/system.ts`;
+    `planning/contracts/messages.md` 2.11).
   - The group info panel (`src/components/groupinfo/`, `src/lib/groupinfo.svelte.ts`) mounts at
     `chat.side` (`order: 20`) below the member panel. Its folded "Project memory" section fetches
     `note` and `review` ledger pages on demand (`fetch` with `kind`), omits `gone` markers, and

@@ -86,6 +86,33 @@ describe('task helpers', () => {
       dot: 'working',
     });
 
+    // The reviewer's turn failed and nothing of it came after: the step stands still, and the
+    // badge says whose turn it was, also while the task waits for that reviewer.
+    const reviewer = 'LXCZmuGAXkvO-bSrOkuCfw';
+    const failedTurn = row('row-msg-system', {
+      id: 'sys-failed',
+      seq: 9000,
+      pos: 9000,
+      thread: base.id,
+      body: { code: 'turn_interrupted', ai: reviewer, reason: 'crash', task: base.id },
+    });
+    group.apply([
+      failedTurn,
+      row('row-member-ai', { id: reviewer, name: '$& Claude', seq: 9001, state: 'waiting' }),
+    ]);
+    const stuck = { text: "Stuck · $& Claude's turn failed", tone: 'danger' };
+    expect(taskBadge(group, base)).toEqual(stuck);
+    expect(taskBadge(group, { ...base, wait: { kind: 'reviewer', since: 1 } })).toEqual(stuck);
+    expect(taskBadge(group, { ...base, state: 'paused' })).toEqual({
+      text: 'Paused',
+      dot: 'paused',
+    });
+    prefs.lang = 'zh-CN';
+    expect(taskBadge(group, base).text).toBe('卡住了 · $& Claude 这一轮没跑完');
+    prefs.lang = 'en';
+    group.apply([row('row-member-ai', { id: reviewer, name: 'Claude Code', seq: 9002 })]);
+    expect(taskBadge(group, base)).toEqual({ text: 'Sent back · round 1', tone: 'danger' });
+
     expect(waitBadge(group, null)).toBeUndefined();
     expect(waitBadge(group, { kind: 'depends', since: 1 })).toBeUndefined();
     expect(waitBadge(group, { kind: 'approval', who: [owner.user], since: 1 })).toEqual({
@@ -336,6 +363,28 @@ describe('task helpers', () => {
     ]);
     expect(threadPreview(group, withSystemLast(1000))).toBe(
       "Latest: System · Codex's turn timed out. · T-12 · Turn deadline reached.",
+    );
+
+    // What a provider answered in JSON never reaches the preview: a model it refused is named.
+    group.apply([
+      row('row-msg-system', {
+        id: 'sys-model',
+        seq: 11,
+        pos: 11,
+        thread: base.id,
+        ts: 1500,
+        body: {
+          code: 'turn_interrupted',
+          ai: base.assignee,
+          reason: 'crash',
+          task: base.id,
+          detail:
+            '{"type":"error","status":400,"error":{"message":"The \'gpt-6-luna\' model is not supported with this account.","code":"model_not_found"}}',
+        },
+      }),
+    ]);
+    expect(threadPreview(group, withSystemLast(1500))).toBe(
+      'Latest: System · Codex cannot use the model gpt-6-luna, so this turn did not run. Choose another model on its member card, then @ it again. · T-12',
     );
 
     // Different ts, non-system message with matching ts, or system message in another thread still falls back.

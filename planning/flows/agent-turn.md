@@ -154,6 +154,11 @@ an `event` in `member status`, which H turns into a `system` row
 | owner's "all offline" | interrupts running turns (`turn_interrupted`, `stop`) and closes every session; items are held |
 | the node starts and finds session rows saved as `working` or `waiting` | they become `dormant`; one that was `working` is reported as a crash: `turn_interrupted` (`crash`), and `task fail` in a task session. A row saved as `takeover` is handed back (`flows/takeover.md` E) |
 
+What a person sees of a failed turn, since nothing retries it and the
+second row sends no `task fail`: the notice itself, worded from its code
+(`contracts/messages.md` 2.11), and, in a task, the task card's badge and
+the state line of that AI's card (`contracts/rows.md` section 4).
+
 ## F. Who the AI is talking to
 
 - The AI never addresses the home or other nodes. It calls tools on its own

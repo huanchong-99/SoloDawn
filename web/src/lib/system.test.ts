@@ -10,6 +10,11 @@ const task: string = JSON.parse(goldens['row-task']).id;
 const codex: string = JSON.parse(goldens['row-member-ai']).id;
 const ts = new Date(2026, 10, 22, 9, 58).getTime();
 
+// A detail in the shape of the failed turn of 2026-11-29: the answer of a provider, as JSON.
+const rawModel =
+  '{"type":"error","status":400,"error":{"message":"The \'gpt-6-luna\' model is not supported with this account.","code":"model_not_found"}}';
+const rawOverloaded = '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}';
+
 let group: Group;
 
 const row = (name: string, changes: object = {}) =>
@@ -63,6 +68,64 @@ describe('systemText', () => {
       { code: 'turn_interrupted', ai: codex, reason: 'crash', detail: '  \n   \n  ' },
       "Codex $& $''s turn crashed.",
     ],
+    // What a provider answered in JSON is no sentence: the line keeps the prose before it.
+    [
+      { code: 'turn_interrupted', ai: codex, reason: 'crash', task, detail: rawOverloaded },
+      "Codex $& $''s turn crashed. · T-12",
+    ],
+    [
+      {
+        code: 'turn_interrupted',
+        ai: codex,
+        reason: 'crash',
+        detail: `API Error: 529 ${rawOverloaded}\nretry later`,
+      },
+      "Codex $& $''s turn crashed. · API Error: 529",
+    ],
+    [
+      {
+        code: 'turn_interrupted',
+        ai: codex,
+        reason: 'crash',
+        detail: `The API said: \t${rawOverloaded}`,
+      },
+      "Codex $& $''s turn crashed. · The API said",
+    ],
+    // A model the account cannot use is named, with what to do about it.
+    [
+      { code: 'turn_interrupted', ai: codex, reason: 'crash', task, detail: rawModel },
+      "Codex $& $' cannot use the model gpt-6-luna, so this turn did not run. Choose another model on its member card, then @ it again. · T-12",
+    ],
+    [
+      {
+        code: 'turn_interrupted',
+        ai: codex,
+        reason: 'crash',
+        detail:
+          'The model `o9-$&` does not exist or you do not have access to it. (model_not_found)',
+      },
+      "Codex $& $' cannot use the model o9-$&, so this turn did not run. Choose another model on its member card, then @ it again.",
+    ],
+    // An apostrophe before the quoted model is no quote of one: a model's id has no space.
+    [
+      {
+        code: 'turn_interrupted',
+        ai: codex,
+        reason: 'crash',
+        detail:
+          '{"error":{"message":"The model you\'ve requested, \'gpt-6-luna\', does not exist","code":"model_not_found"}}',
+      },
+      "Codex $& $' cannot use the model gpt-6-luna, so this turn did not run. Choose another model on its member card, then @ it again.",
+    ],
+    // A refusal that names no model in quotes stays a crash, and its prose stays.
+    [
+      { code: 'turn_interrupted', ai: codex, reason: 'crash', detail: 'model_not_found' },
+      "Codex $& $''s turn crashed. · model_not_found",
+    ],
+    [
+      { code: 'turn_interrupted', ai: codex, reason: 'crash', detail: "the 'x' folder is gone" },
+      "Codex $& $''s turn crashed. · the 'x' folder is gone",
+    ],
     [{ code: 'turn_interrupted', ai: codex, reason: 'timeout' }, "Codex $& $''s turn timed out."],
     [
       { code: 'turn_interrupted', ai: codex, reason: 'stop', task },
@@ -75,6 +138,18 @@ describe('systemText', () => {
     [
       { code: 'login_invalid', ai: codex, detail: '\n  oauth expired \nplease run /login' },
       "Codex $& $''s sign-in is no longer valid. · oauth expired",
+    ],
+    [
+      { code: 'login_invalid', ai: codex, detail: '{"type":"error","status":401}' },
+      "Codex $& $''s sign-in is no longer valid.",
+    ],
+    [
+      {
+        code: 'login_invalid',
+        ai: codex,
+        detail: 'Failed to authenticate. API Error: 401 {"error":{"message":"expired"}}',
+      },
+      "Codex $& $''s sign-in is no longer valid. · Failed to authenticate. API Error: 401",
     ],
     [{ code: 'login_invalid', ai: 'gone' }, "Former member's sign-in is no longer valid."],
     [

@@ -43,7 +43,14 @@ that breaks off half-way starts again from nothing, and a delta that breaks
 off keeps the cursor it had.
 
 A task row carries a summary of its thread (count, last message, AI round
-counter), so the collapsed thread line needs no thread messages. Pending
+counter), so the collapsed thread line needs no thread messages. One case
+needs them: the summary of a `system` message does not say what the notice
+is, so after `synced` C fetches the newest page (section B) of the thread
+of each `active` task whose `thread.last` has kind `system`. The badge of a
+task that stands still after a failed turn reads it (`contracts/rows.md`
+section 4). No other thread is read with the group, so that badge is
+missing after a cold start when a later message follows the notice, until
+the thread is opened (`issues.md`, 2026-11-29, R11). Pending
 cards are always sent, however old, so "waiting for you" is complete on a
 cold start.
 

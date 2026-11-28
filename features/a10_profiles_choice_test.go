@@ -32,7 +32,7 @@ func a10ChoiceSteps(sc *godog.ScenarioContext, f fixtures, cleanup func(func()))
 	sc.Step(`^each member's sessions start the fake CLI with its own model and effort as in section 10.4$`, w.launches)
 	sc.Step(`^a member with model "" and effort "" passes neither$`, w.empty)
 	sc.Step(`^the owner sends member set for "Opus" with model "sonnet"$`, func() error { return w.publish("sonnet", "high", "Opus") })
-	sc.Step(`^the next start of a session of "Opus", a resume, passes model "sonnet"$`, w.resume)
+	sc.Step(`^the next turn of "Opus" resumes its session in a new process with model "sonnet"$`, w.resume)
 	sc.Step(`^the fake claude exits and the fake codex answers thread/start with an error on a refused model$`, w.refusals)
 	sc.Step(`^each emits turn_interrupted with "crash", a task session ends in task fail, no session_replaced is sent and the session keeps its id$`, func() error { return hostModelsEqual(w.refused, 2) })
 }

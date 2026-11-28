@@ -24,11 +24,23 @@ export function taskTag(group: Group, id: string) {
 
 const turnKey = (reason: string) => (reason === 'crash' || reason === 'timeout' ? reason : 'stop');
 
-const firstLine = (text: string | undefined) =>
-  text
+/** The prose of the first line of an error's detail: what stands before a `{`, without the colon
+ *  that led to it. What a provider answered in JSON is no sentence for a reader, so a line that
+ *  is JSON alone gives nothing. */
+function firstLine(text: string | undefined) {
+  const line = text
     ?.split('\n')
-    .map((line) => line.trim())
+    .map((each) => each.trim())
     .find(Boolean);
+  return line?.split('{')[0].replace(/[:\s]+$/, '') || undefined;
+}
+
+/** The model that a failed turn's detail says the account cannot use, as the provider names it in
+ *  quotes, an id without a space; undefined for any other failure. */
+const refusedModel = (detail = '') =>
+  /model_not_found|model is not supported/.test(detail)
+    ? /['`]([^'`\s]+)['`]/.exec(detail)?.[1]
+    : undefined;
 
 function removed(group: Group, name: string, by: string | undefined) {
   if (by === undefined) return t('thread.sys.member_left').replace('{who}', () => name);
@@ -44,12 +56,16 @@ const words: { [B in Body as B['code']]?: Wording<B> } = {
       '{task}',
       taskTag(group, task),
     ),
-  turn_interrupted: (group, { reason, ai, task, detail }) =>
-    join(
-      t(`thread.sys.turn_interrupted.${turnKey(reason)}`).replace('{ai}', () => who(group, ai)),
+  turn_interrupted: (group, { reason, ai, task, detail }) => {
+    const model = refusedModel(detail);
+    return join(
+      t(`thread.sys.turn_interrupted.${model ? 'model' : turnKey(reason)}`)
+        .replace('{ai}', () => who(group, ai))
+        .replace('{model}', () => model!),
       task && taskTag(group, task),
-      firstLine(detail),
-    ),
+      model ? undefined : firstLine(detail),
+    );
+  },
   login_invalid: (group, { ai, detail }) =>
     join(
       t('thread.sys.login_invalid').replace('{ai}', () => who(group, ai)),

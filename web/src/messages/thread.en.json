@@ -16,6 +16,7 @@
   "thread.sys.task_failed.failures": "Task {task} stopped after repeated failures.",
   "thread.sys.task_failed.review_rounds": "Task {task} stopped after repeated failed reviews.",
   "thread.sys.turn_interrupted.crash": "{ai}'s turn crashed.",
+  "thread.sys.turn_interrupted.model": "{ai} cannot use the model {model}, so this turn did not run. Choose another model on its member card, then @ it again.",
   "thread.sys.turn_interrupted.timeout": "{ai}'s turn timed out.",
   "thread.sys.turn_interrupted.stop": "{ai}'s turn was stopped.",
   "thread.sys.login_invalid": "{ai}'s sign-in is no longer valid.",
