@@ -1,9 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
-import { chromium, type Browser, type Page } from 'playwright';
+import type { Page } from 'playwright';
 import { flushSync, tick } from 'svelte';
-import { createServer, type ViteDevServer } from 'vite';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearBeacon } from '../src/components/guide/beacon';
 import { DeviceLog } from '../src/lib/devlog';
 import { creating, find, homes, newId, type Home } from '../src/lib/groups.svelte';
@@ -15,6 +14,7 @@ import { nodes } from '../src/lib/nodes.svelte';
 import { saveJoined, saveOwner } from '../src/lib/owner';
 import { announcement } from '../src/lib/prefs.svelte';
 import type { HostInfoPush } from '../src/lib/proto';
+import { devChromium } from './chromium';
 import { example, ownedNode, owner, user, type OwnedNode } from './home';
 import { all, closePage, go, one, openPage } from './page';
 
@@ -993,19 +993,16 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
 });
 
 describe('guide layout, focus, and reduced motion in Chromium', () => {
-  let server: ViteDevServer;
-  let browser: Browser;
-
-  beforeAll(async () => {
-    server = await createServer({ logLevel: 'warn', server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  }, 30_000);
-
-  afterAll(async () => {
-    await browser?.close();
-    await server?.close();
-  });
+  const dev = devChromium(
+    '?nomock#/nodes',
+    'nav',
+    `Promise.all([
+      import('/src/lib/groups.svelte.ts'),
+      import('/src/lib/guide.svelte.ts'),
+      import('/src/lib/devlog.ts'),
+      import('/features/home.ts'),
+    ])`,
+  );
 
   async function seedBrowserGuide(
     page: Page,
@@ -1089,9 +1086,12 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   it.each([768, 1024])(
     'collapsed pill does not cover composer send button on chat at %d px',
     async (width) => {
-      const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'en-US' });
+      const ctx = await dev.browser.newContext({
+        viewport: { width, height: 900 },
+        locale: 'en-US',
+      });
       const page = await ctx.newPage();
-      await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/groups/rZNvy-1jH6Z-BcPqA5U5BQ`);
+      await page.goto(`${dev.base}?nomock#/groups/rZNvy-1jH6Z-BcPqA5U5BQ`);
       await seedBrowserGuide(page, { defaultsSet: true, hasGroup: true, collapsed: true });
       await page.locator('.guide-pill').waitFor();
       await page.locator('.composer .send').waitFor();
@@ -1117,13 +1117,13 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   );
 
   it('375 px phone stays within viewport width and preserves sheet/pill focus', async () => {
-    const ctx = await browser.newContext({
+    const ctx = await dev.browser.newContext({
       viewport: { width: 375, height: 812 },
       hasTouch: true,
       locale: 'en-US',
     });
     const page = await ctx.newPage();
-    await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/groups`);
+    await page.goto(`${dev.base}?nomock#/groups`);
     await seedBrowserGuide(page, { defaultsSet: false, hasGroup: true, collapsed: true });
     await page.locator('.guide-pill.phone').waitFor();
     await page.evaluate(async () => {
@@ -1165,13 +1165,13 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   });
 
   it('emulated reduced-motion produces zero running CSS/WAAPI animations on guide and beacon', async () => {
-    const ctx = await browser.newContext({
+    const ctx = await dev.browser.newContext({
       viewport: { width: 1440, height: 900 },
       locale: 'en-US',
     });
     const page = await ctx.newPage();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/nodes`);
+    await page.goto(`${dev.base}?nomock#/nodes`);
     await seedBrowserGuide(page, { defaultsSet: false, hasGroup: false, collapsed: false });
     await page.locator('.guide-dock .step.cur button').click();
     await page.locator('.guide-beacon[data-reduced="true"]').waitFor();
@@ -1261,9 +1261,9 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   ])(
     'hides both guide dock and pill on #/onboarding at $width x $height before and after pairing cards appear',
     async ({ width, height }) => {
-      const ctx = await browser.newContext({ viewport: { width, height }, locale: 'en-US' });
+      const ctx = await dev.browser.newContext({ viewport: { width, height }, locale: 'en-US' });
       const page = await ctx.newPage();
-      await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/onboarding`);
+      await page.goto(`${dev.base}?nomock#/onboarding`);
       await seedOnboardingGuide(page, false);
       await page.locator('#prompt').waitFor();
       expect(await page.locator('.guide-dock').count()).toBe(0);
@@ -1284,9 +1284,9 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   ])(
     'auto-collapses on #/nodes at $width x $height over Set defaults and Save editor, and expands only when opened',
     async ({ width, height }) => {
-      const ctx = await browser.newContext({ viewport: { width, height }, locale: 'en-US' });
+      const ctx = await dev.browser.newContext({ viewport: { width, height }, locale: 'en-US' });
       const page = await ctx.newPage();
-      await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/nodes`);
+      await page.goto(`${dev.base}?nomock#/nodes`);
       await seedTwoNodesGuide(page);
       await page.locator('[data-guide="defaults"][data-unset]').first().waitFor();
       await page.locator('.guide-pill').waitFor();
@@ -1308,12 +1308,12 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   );
 
   it('auto-collapses when opening Save editor on 1-AI #/nodes at 1440x900 and collapses on resize to 1280x800', async () => {
-    const ctx = await browser.newContext({
+    const ctx = await dev.browser.newContext({
       viewport: { width: 1440, height: 900 },
       locale: 'en-US',
     });
     const page = await ctx.newPage();
-    await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/nodes`);
+    await page.goto(`${dev.base}?nomock#/nodes`);
     await seedBrowserGuide(page, { defaultsSet: false, hasGroup: false, collapsed: false });
     await page.locator('.guide-dock').waitFor();
     await page.locator('[data-guide="defaults"][data-unset]').click();
@@ -1337,12 +1337,12 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   });
 
   it('1279 px chat pill rule keeps collapsed pill clear of composer send button', async () => {
-    const ctx = await browser.newContext({
+    const ctx = await dev.browser.newContext({
       viewport: { width: 1279, height: 900 },
       locale: 'en-US',
     });
     const page = await ctx.newPage();
-    await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/groups/rZNvy-1jH6Z-BcPqA5U5BQ`);
+    await page.goto(`${dev.base}?nomock#/groups/rZNvy-1jH6Z-BcPqA5U5BQ`);
     await seedBrowserGuide(page, { defaultsSet: true, hasGroup: true, collapsed: false });
     await page.locator('.guide-pill.over-chat').waitFor();
     await page.locator('.composer .send').waitFor();
@@ -1370,9 +1370,12 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
   ])(
     'step 4 Add AI rings visible $targetSelector at $width px while $hiddenSelector is hidden',
     async ({ width, targetSelector, hiddenSelector }) => {
-      const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'en-US' });
+      const ctx = await dev.browser.newContext({
+        viewport: { width, height: 900 },
+        locale: 'en-US',
+      });
       const page = await ctx.newPage();
-      await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/groups`);
+      await page.goto(`${dev.base}?nomock#/groups`);
       await seedBrowserGuide(page, {
         defaultsSet: true,
         hasGroup: true,
