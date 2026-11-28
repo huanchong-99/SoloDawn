@@ -2,26 +2,18 @@
 // while the main line scrolls, its tray, and the row of an AI that is replying. The derivations
 // are tested in src/lib/presence.test.ts and the behaviour in web_task.feature and
 // web_chat.feature; the test DOM lays nothing out, so place and motion are checked here.
-import { chromium, type Browser, type Page } from 'playwright';
-import { createServer, type ViteDevServer } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Page } from 'playwright';
+import { describe, expect, it } from 'vitest';
+import { devChromium } from './chromium';
 
 const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 
 describe('the work in flight in Chromium', () => {
-  let server: ViteDevServer;
-  let browser: Browser;
-
-  beforeAll(async () => {
-    server = await createServer({ logLevel: 'warn', server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  }, 30_000);
-
-  afterAll(async () => {
-    await browser?.close();
-    await server?.close();
-  });
+  const dev = devChromium(
+    '?nomock#/groups',
+    'nav',
+    `Promise.all([import('/src/lib/groups.svelte.ts'), import('/features/home.ts')])`,
+  );
 
   /** The chat of "Website": an approval that waits for the reader, the cards of T-12 and T-15,
    *  then 40 messages. T-12 is at work with Codex on it, T-15 is queued, T-16 waits for that
@@ -33,10 +25,10 @@ describe('the work in flight in Chromium', () => {
     reducedMotion: 'reduce' | 'no-preference',
     more = 0,
   ) {
-    const ctx = await browser.newContext({ viewport: { width, height }, locale: 'en-US' });
+    const ctx = await dev.browser.newContext({ viewport: { width, height }, locale: 'en-US' });
     const page = await ctx.newPage();
     await page.emulateMedia({ reducedMotion });
-    await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/groups/${g}`);
+    await page.goto(`${dev.url}/${g}`);
     await page.evaluate(
       `(async () => {
         const g = ${JSON.stringify(g)};
