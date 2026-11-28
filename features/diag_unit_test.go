@@ -353,3 +353,19 @@ func TestRequestWaitTimeout(t *testing.T) {
 		}
 	})
 }
+
+// The ports of one pick are distinct: Pebble's DNS server and the rendezvous
+// were once handed the same port (issues.md).
+func TestFreePortsDistinct(t *testing.T) {
+	ports, err := freePorts(600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, port := range ports {
+		if seen[port] {
+			t.Fatalf("port %s picked twice", port)
+		}
+		seen[port] = true
+	}
+}

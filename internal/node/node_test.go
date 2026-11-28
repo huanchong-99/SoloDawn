@@ -306,10 +306,19 @@ func TestNodeWebPortShadowedOnLoopback(t *testing.T) {
 	checkLocalWebServer(t, n.httpPort)
 }
 
+// setWildcardExclusive gives the test the port picks of Linux (true) or of
+// macOS and Windows (false).
+func setWildcardExclusive(t *testing.T, exclusive bool) {
+	saved := wildcardExclusive
+	t.Cleanup(func() { wildcardExclusive = saved })
+	wildcardExclusive = exclusive
+}
+
 // When the web port is taken, macOS can hand a wildcard bind on port 0 a port
 // that another process holds on 127.0.0.1 only (the fake below does that on
 // every system); the node must not dial that process as its own rendezvous.
 func TestNodeFallbackPortShadowedOnLoopback(t *testing.T) {
+	setWildcardExclusive(t, false)
 	stranger := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(stranger.Close)
 	port := strconv.Itoa(stranger.Listener.Addr().(*net.TCPAddr).Port)
@@ -333,9 +342,10 @@ func TestNodeFallbackPortShadowedOnLoopback(t *testing.T) {
 	checkLocalWebServer(t, n.httpPort)
 }
 
-// A free port whose listen on every address fails as held, as one held on ::1
-// only does on Linux, gives way to another pick.
+// A port free on 127.0.0.1 whose listen on every address then fails as held
+// gives way to another pick.
 func TestNodeFallbackPortHeldElsewherePicksAgain(t *testing.T) {
+	setWildcardExclusive(t, false)
 	saved := tcpListen
 	t.Cleanup(func() { tcpListen = saved })
 	var held string
@@ -357,6 +367,26 @@ func TestNodeFallbackPortHeldElsewherePicksAgain(t *testing.T) {
 	if ":"+strconv.Itoa(n.httpPort) == held {
 		t.Fatalf("the node serves on the held port %s", held)
 	}
+	checkLocalWebServer(t, n.httpPort)
+}
+
+// On Linux a port that a probe on 127.0.0.1 picks can be held on another
+// address (the fake holds every one, and the web port); a node whose web port
+// is taken still starts on a free port.
+func TestNodeFallbackPortFreeOnEveryAddress(t *testing.T) {
+	setWildcardExclusive(t, true)
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	webPort := strconv.Itoa(defaultWebPort)
+	tcpListen = func(network, addr string) (net.Listener, error) {
+		if addr == ":0" || strings.HasPrefix(addr, "127.0.0.1:") && !strings.HasSuffix(addr, ":"+webPort) {
+			return saved(network, addr)
+		}
+		return nil, addrInUse
+	}
+	n, err := openNode(t.Context(), socketRoot(t))
+	mustNoErr(t, err)
+	t.Cleanup(n.Close)
 	checkLocalWebServer(t, n.httpPort)
 }
 
