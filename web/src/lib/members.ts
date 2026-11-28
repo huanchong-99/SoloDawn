@@ -223,9 +223,10 @@ const failedTurn = (msg: MsgRow | undefined): boolean =>
 export const stalledTask = (group: Group, ai: AIMemberRow): TaskRow | undefined =>
   openTasks(group, ai).find((task) => stalled(group, task, ai));
 
-/** Localized connection-path label for an AI member's host. */
-export function pathLabel(ai: AIMemberRow): string {
-  if (ai.state === 'offline') return t('member.path.offline');
+/** Localized connection-path label for an AI member's host. `reached`: this browser holds the
+ *  computer's control connection, so an offline AI there is the owner's doing, not the computer's. */
+export function pathLabel(ai: AIMemberRow, reached = false): string {
+  if (ai.state === 'offline' && !reached) return awayText('member.path.offline');
   if (ai.path === 'local' || ai.path === 'direct' || ai.path === 'relay') {
     return t(`member.path.${ai.path}`);
   }

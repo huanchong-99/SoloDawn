@@ -252,7 +252,7 @@
               {#snippet children(accessRows, editAccess)}
                 <dl class="kv">
                   <dt>{t('member.computer')}</dt>
-                  <dd>{ai.host_name} <span class="muted">· {pathLabel(ai)}</span></dd>
+                  <dd>{ai.host_name} <span class="muted">· {pathLabel(ai, !!host?.ctl)}</span></dd>
                   <dt>{t('member.folder')}</dt>
                   <dd class="ws">
                     <Icon name="folder" sm />

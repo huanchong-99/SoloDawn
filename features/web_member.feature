@@ -19,7 +19,7 @@ Feature: Member panel and adding an AI to a group
     And owned AI cards link to "Open terminal" when direct and disable "Open terminal" when relayed or offline, while Mina's AI shows none
     And the cards show a window usage bar where reported
     When the dormant AI wakes to work and two other AIs go offline and hit a limit
-    Then those cards update to "Working", "Offline" with "offline" and "Limited"
+    Then those cards update to "Working", "Offline" on a computer that is still reached, reading "windows · relayed, limited", and "Limited"
 
   Scenario: An AI card is its summary until its owner opens it
     Given the group has "Claude Code" on the model "Opus" with 18 percent of its quota used, "Night Codex" on "gpt-5.4" with 3 turns today, and "Codex" on the default model of its CLI
