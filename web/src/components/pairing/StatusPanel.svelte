@@ -27,7 +27,9 @@
   const nodeLine = $derived(
     session.node
       ? [session.node.name, session.node.os, session.node.version].filter(Boolean).join(' · ')
-      : t(session.role === 'b' ? 'pairing.step.node_wait_browser' : 'pairing.step.node_wait'),
+      : session.stage === 'expired' || session.stage === 'failed'
+        ? t(`pairing.status.${session.stage}`)
+        : t(session.role === 'b' ? 'pairing.step.node_wait_browser' : 'pairing.step.node_wait'),
   );
   // Once enrolled, the step is named by the path that carries the connection.
   const connectTitle = $derived(
@@ -142,6 +144,13 @@
     </p>
   {/if}
 
+  {#if session.alreadyPaired}
+    <p class="note">
+      <Icon name="info" sm />
+      <span>{t('pairing.already_paired')}</span>
+    </p>
+  {/if}
+
   {#if session.hasRelay}
     <p class="note">
       <Icon name="info" sm />
@@ -192,6 +201,10 @@
 {#if session.stage === 'ready'}
   <a class="btn btn-dawn done-btn" href={href('nodes')}>
     {t('pairing.done')}
+  </a>
+{:else if session.alreadyPaired}
+  <a class="btn btn-dawn done-btn" href={href('groups')}>
+    {t('pairing.go_groups')}
   </a>
 {/if}
 

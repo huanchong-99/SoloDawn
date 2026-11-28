@@ -4,7 +4,7 @@
   import StatusPanel from '../components/pairing/StatusPanel.svelte';
   import SystemAsks from '../components/permit/SystemAsks.svelte';
   import type { Net } from '../lib/net.svelte';
-  import { PairingSession, promptFor } from '../lib/onboard.svelte';
+  import { isLocal, PairingSession, promptFor } from '../lib/onboard.svelte';
   import {
     announcement,
     isDark,
@@ -21,6 +21,7 @@
   let { net }: { params: Record<string, string | undefined>; net: Net } = $props();
 
   const maskedCode = '••••-••••-••••-••••';
+  const local = isLocal(location.origin);
   const focusable = (el: HTMLElement) => {
     el.tabIndex = 0;
   };
@@ -81,7 +82,7 @@
     {:else}
       <span class="badge">{t('pairing.hero.step')}</span>
       <h1>{t('pairing.hero.title')}</h1>
-      <p>{t('pairing.hero.body')}</p>
+      <p>{t(local ? 'pairing.hero.body_local' : 'pairing.hero.body')}</p>
     {/if}
   </section>
 
@@ -148,8 +149,8 @@
           </li>
           <li>
             <div>
-              <b>{t('pairing.howto.3.title')}</b>
-              <span>{t('pairing.howto.3.body')}</span>
+              <b>{t(local ? 'pairing.howto.3.title_local' : 'pairing.howto.3.title')}</b>
+              <span>{t(local ? 'pairing.howto.3.body_local' : 'pairing.howto.3.body')}</span>
             </div>
           </li>
           <li>
