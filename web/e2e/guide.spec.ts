@@ -144,7 +144,7 @@ describe('First-run guide overlap auto-collapse E2E', () => {
 
       // Create a group with 1 secretary + 1 working AI, verify step 4 points to Add AI, then add
       // a 2nd working AI so step 5 becomes current on chat and test the 768-1279 px pill rule.
-      await page.locator('.guide-pill').click();
+      await page.locator('.guide-more').click();
       await page.locator('.guide-dock').waitFor();
       await page.locator('.guide-dock .step.cur button', { hasText: 'Create a group' }).click();
       await poll(() => page.url()).toContain('#/groups');
@@ -166,7 +166,23 @@ describe('First-run guide overlap auto-collapse E2E', () => {
         ],
       });
       await page.locator('#chat-side .members button', { hasText: 'Add AI' }).waitFor();
-      await page.locator('.guide-pill.over-chat').click();
+      // The collapsed pill says what the group still lacks, numbered as the list numbers it, and
+      // a press takes the action: Add AI is under the beacon, and the list stays folded.
+      const collapsed = page.locator('.guide-pill.over-chat');
+      await poll(() => collapsed.locator('.say').textContent()).toBe('1 more working AI needed');
+      expect((await collapsed.locator('.go').textContent())?.trim()).toBe('Add AI');
+      expect(await collapsed.locator('.ring-num').textContent()).toBe('4');
+      await collapsed.locator('.guide-go').click();
+      await page.locator('.guide-beacon').waitFor();
+      expect(
+        boxesOverlap(
+          await boxOf(page.locator('.guide-beacon')),
+          await boxOf(page.locator('[data-guide="add-ai"]')),
+        ),
+      ).toBe(true);
+      expect(await page.locator('.guide-dock').count()).toBe(0);
+      await page.locator('.guide-pill.over-chat .guide-more').click();
+      expect(await page.locator('.guide-dock .count').textContent()).toContain('Step 4 of 5');
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).waitFor();
       expect(await page.locator('.guide-dock .step.cur .body p').textContent()).toBe(
         'This group needs 1 more working AI. Click Add AI; you can add the same CLI again with another name.',
@@ -184,7 +200,7 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       await page.setViewportSize({ width: 768, height: 900 });
       await page.locator('.guide-pill.over-chat').waitFor();
       await expectAllDisjoint(page.locator('.guide-pill.over-chat'), page.locator('.need-ais'));
-      await page.locator('.guide-pill.over-chat').click();
+      await page.locator('.guide-pill.over-chat .guide-more').click();
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).click();
       await page.locator('.guide-beacon').waitFor();
       expect(

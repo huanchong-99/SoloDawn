@@ -390,6 +390,32 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
         expect(texts('.ti.working p')).toEqual(['Codex is working']);
       });
+      And(
+        'while the reviewer "Claude Code" works on task 12 too, the thread shows both, each under its picture',
+        () => {
+          const claude = (state: string) =>
+            home.write(
+              website,
+              example('row-member-ai', {
+                id: claudeId,
+                g: website,
+                name: 'Claude Code',
+                cli: 'claude',
+                state,
+                task: taskId,
+                since: Date.now(),
+              }),
+            );
+          claude('working');
+          flushSync();
+          expect(texts('.ti.working p')).toEqual(['Codex is working', 'Claude Code is working']);
+          expect(all('.ti.working > .av.ai')).toHaveLength(2);
+          expect(all('.ti.working .typing[aria-hidden="true"]')).toHaveLength(2);
+          claude('waiting');
+          flushSync();
+          expect(texts('.ti.working p')).toEqual(['Codex is working']);
+        },
+      );
       When('"Codex" works on another task or is waiting', () => {
         home.write(
           website,

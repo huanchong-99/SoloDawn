@@ -51,7 +51,19 @@ export class Talk extends Scene {
       (this.world.memory.queue[ai.id] ??= []).push({ g, msg: said.id });
       return;
     }
-    this.world.after(reply, () => this.answer(g, ai.id, said.id));
+    this.#turnFor(g, ai.id, said.id);
+  }
+
+  /** A turn of the AI's group session: an AI on no task is reported working by its host until it
+   *  has answered (flows/agent-turn.md B, steps 5 and 9). A task that started meanwhile keeps it. */
+  #turnFor(g: string, id: string, msgId: string) {
+    const free = !this.ai(g, id)?.task;
+    if (free) this.setAI(g, id, { state: 'working' });
+    this.world.after(reply, () => {
+      const ai = this.ai(g, id);
+      if (free && ai?.state === 'working' && !ai.task) this.setAI(g, id, { state: 'waiting' });
+      this.answer(g, id, msgId);
+    });
   }
 
   /** A personal AI of another person acts only on its owner's word (contracts/step-2/confirm.md
@@ -70,14 +82,15 @@ export class Talk extends Scene {
       const act = { p: '{}', k: ai.user, s: 'demo' };
       this.decide(g, card.id, { status: 'confirmed', by, at: Date.now(), act });
       this.setAI(g, ai.id, { state: 'waiting' });
-      this.world.after(reply, () => this.answer(g, ai.id, said.id));
+      this.#turnFor(g, ai.id, said.id);
     });
   }
 
   /** Whether the AI will not take a message now: the group is paused, it is busy with a task, it
    *  is offline or taken over. */
   #busy(g: string, ai: AI) {
-    return this.paused(g) || ['working', 'offline', 'takeover'].includes(ai.state);
+    const onTask = ai.state === 'working' && Boolean(ai.task);
+    return this.paused(g) || onTask || ['offline', 'takeover'].includes(ai.state);
   }
 
   /** The AI answers a message, unless what it would answer is no longer there. */

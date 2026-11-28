@@ -13,6 +13,7 @@ import {
   collapseGuide,
   createAnnouncer,
   createOverlapTracker,
+  defaultsLeft,
   dockOverlapsTargets,
   expandGuide,
   finishGuide,
@@ -27,6 +28,8 @@ import {
   observeDockLayout,
   openGuide,
   type OverlapTargetContext,
+  pillLabel,
+  pillText,
   resetGuideUi,
   sameTargetContext,
   stepActionLabel,
@@ -34,6 +37,7 @@ import {
   stepDoneText,
   stepIntent,
   stepTargetSelector,
+  stepTitle,
 } from './guide.svelte';
 import { Device, ed25519 } from './identity';
 import type { Computer } from './nodes.svelte';
@@ -351,6 +355,78 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     expect(
       canCollapseOnEscape({ key: 'Escape', defaultPrevented: false }, dock, outside, true),
     ).toBe(false);
+  });
+
+  it('words the collapsed pill as what is missing and the action that moves on (T3)', () => {
+    prefs.lang = 'en';
+    const connect = { id: 'connect', done: false, name: '' } as const;
+    const ais = { id: 'ais', done: false, count: 1, none: false, offline: undefined } as const;
+    const defaults = { id: 'defaults', done: false, left: [] as string[] } as const;
+    const noGroup = { id: 'group', done: false, name: undefined, g: undefined, need: 0 } as const;
+    const ask = { id: 'ask', done: false } as const;
+
+    expect(pillText(connect)).toEqual({ say: 'Connect your computer', go: 'Connect' });
+    expect(pillText(ais)).toEqual({ say: 'Check the AIs found', go: 'Check them' });
+    expect(pillText({ ...ais, count: 0, none: true })).toEqual({
+      say: 'No AI found yet',
+      go: 'Check again',
+    });
+    // An offline computer leaves nothing to do from the pill: a press opens the list.
+    expect(pillText({ ...ais, none: true, offline: 'Mini' })).toEqual({ say: '"Mini" is offline' });
+    expect(pillText(defaults)).toEqual({ say: "Set each AI's defaults", go: 'Set them' });
+    expect(pillText({ ...defaults, left: ['Claude Code', 'Codex'] })).toEqual({
+      say: 'Still to set: Claude Code, Codex',
+      go: 'Set them',
+    });
+    expect(pillText(noGroup)).toEqual({ say: 'Create your first group', go: 'Create a group' });
+    // The group exists: the pill no longer says to create one.
+    expect(pillText({ ...noGroup, g: 'g1', need: 1 })).toEqual({
+      say: '1 more working AI needed',
+      go: 'Add AI',
+    });
+    expect(pillText({ ...noGroup, g: 'g1', need: 2 })).toEqual({
+      say: '2 more working AIs needed',
+      go: 'Add AI',
+    });
+    expect(pillText(ask)).toEqual({
+      say: 'Send the secretary a first request',
+      go: 'Open the group',
+    });
+    expect(pillText(undefined)).toEqual({ say: "You're all set" });
+
+    prefs.lang = 'zh-CN';
+    expect(pillText({ ...noGroup, g: 'g1', need: 1 })).toEqual({
+      say: '还差 1 个工作 AI',
+      go: '添加 AI',
+    });
+    expect(defaultsLeft({ ...defaults, left: ['Claude Code', 'Codex'] })).toBe(
+      '还差：Claude Code、Codex',
+    );
+    prefs.lang = 'en';
+  });
+
+  it('numbers the pill by the current step, as the list does, and titles step 4 by its state', () => {
+    prefs.lang = 'en';
+    const steps = (done: number, group: Partial<GuideStep[3]> = {}): GuideStep => [
+      { id: 'connect', done: done > 0, name: 'Mini' },
+      { id: 'ais', done: done > 1, count: 1, none: false, offline: undefined },
+      { id: 'defaults', done: done > 2, left: [] },
+      { id: 'group', done: done > 3, name: undefined, g: undefined, need: 0, ...group },
+      { id: 'ask', done: done > 4 },
+    ];
+    const three = steps(3, { g: 'g1', need: 1 });
+    expect(pillLabel(three, pillText(three[3]))).toBe(
+      'Step 4 of 5: 1 more working AI needed · Add AI',
+    );
+    expect(pillLabel(steps(0), { say: '"Mini" is offline' })).toBe(
+      'Step 1 of 5: "Mini" is offline',
+    );
+    expect(pillLabel(steps(5), pillText(undefined))).toBe("You're all set");
+
+    expect(stepTitle(three[3])).toBe('Give your group enough AIs');
+    expect(stepTitle(steps(3)[3])).toBe('Create your first group');
+    expect(stepTitle(steps(4, { g: 'g1', name: 'Website' })[3])).toBe('Create your first group');
+    expect(stepTitle(three[0])).toBe('Connect your computer');
   });
 
   it('formats localized completion summaries and action labels', () => {
