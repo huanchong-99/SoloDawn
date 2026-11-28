@@ -667,27 +667,30 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         );
         flushSync();
       });
-      Then('those cards update to "Working", "Offline" with "offline" and "Limited"', () => {
-        expect(texts('.member p.st')).toEqual([
-          'Waiting · 2 items waiting on you',
-          'Limited',
-          'Offline',
-          "Waiting · T-11 waiting for Mina's approval",
-          'Working',
-        ]);
-        expect(all('.member p.st').map((el) => el.dataset.st)).toEqual([
-          'needyou',
-          'limited',
-          'offline',
-          'waiting',
-          'working',
-        ]);
-        const codexComputer = all('.member .kv')[2]
-          .querySelectorAll('dd')[0]
-          .textContent!.replace(/\s+/g, ' ')
-          .trim();
-        expect(codexComputer).toBe('windows · offline');
-      });
+      Then(
+        'those cards update to "Working", "Offline" on a computer that is still reached, reading "windows · relayed, limited", and "Limited"',
+        () => {
+          expect(texts('.member p.st')).toEqual([
+            'Waiting · 2 items waiting on you',
+            'Limited',
+            'Offline',
+            "Waiting · T-11 waiting for Mina's approval",
+            'Working',
+          ]);
+          expect(all('.member p.st').map((el) => el.dataset.st)).toEqual([
+            'needyou',
+            'limited',
+            'offline',
+            'waiting',
+            'working',
+          ]);
+          const codexComputer = all('.member .kv')[2]
+            .querySelectorAll('dd')[0]
+            .textContent!.replace(/\s+/g, ' ')
+            .trim();
+          expect(codexComputer).toBe('windows · relayed, limited');
+        },
+      );
     },
   );
 
