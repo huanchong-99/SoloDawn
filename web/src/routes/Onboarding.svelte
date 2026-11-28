@@ -160,7 +160,7 @@
             </div>
           </li>
         </ol>
-        <SystemAsks />
+        <SystemAsks {local} />
       {/if}
     </div>
 

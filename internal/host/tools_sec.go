@@ -32,7 +32,7 @@ func init() {
 		Call:        callSetTask,
 	})
 	Register(Tools, "request_decision", Tool{
-		Description: "Raise a decision card for people in the group: a choice, an agreement, an approval, or a step only a person can take. Use it instead of asking in a message.",
+		Description: "Raise a decision card for people in the group: a choice, an agreement, an approval, or a step only a person can take. Use it instead of asking in a message. The card shows each option with its own letter, so a label starts with its content, not a letter.",
 		Schema:      requestDecisionSchema,
 		Call:        callRequestDecision,
 	})

@@ -34,6 +34,7 @@
   "permit.folder.retry": "Try again",
   "permit.sys.title": "Your computer will ask a few things",
   "permit.sys.lead": "They appear on the computer's own screen while the AI installs the node.",
+  "permit.sys.lead_local": "They appear on this computer's screen while the AI runs the pairing command and the node starts working.",
   "permit.sys.mac": "On a Mac",
   "permit.sys.mac.1": "“Allow “SoloDawn” to find devices on local networks?”: click Allow.",
   "permit.sys.mac.2": "If the firewall is on, “Do you want the application “solodawn” to accept incoming network connections?”: click Allow.",

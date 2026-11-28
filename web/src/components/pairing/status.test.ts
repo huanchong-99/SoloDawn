@@ -38,6 +38,7 @@ it('names the connection step by the path that carries the connection once it is
 });
 
 it('shows local node copy on Onboarding when served from a local origin and keeps remote copy unchanged', async () => {
+  vi.stubGlobal('navigator', { userAgentData: { platform: 'macOS' }, platform: '', userAgent: '' });
   vi.stubGlobal('indexedDB', new IDBFactory());
 
   vi.stubGlobal('location', new URL('http://localhost:47800/#/onboarding'));
@@ -49,6 +50,7 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   expect(text('.hero p')).toBe(
     '这台电脑上的节点已经装好并正在运行。把这段话发给你的 AI 编程助手，它运行配对命令就能接入。',
   );
+  expect(text('.sys-asks .lead')).toBe('AI 运行配对命令、节点开始工作的时候，它们会出现在这台电脑的屏幕上。');
   expect(texts('.howto li b')[2]).toBe('AI 运行配对命令');
   expect(texts('.howto li > div > span')[2]).toBe(
     '节点已经在运行，它只运行配对命令就能接入。要装别的东西之前会先问你。',
@@ -59,12 +61,17 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   expect(text('.hero p')).toBe(
     'The node on this computer is already installed and running. Send the prompt below to your AI coding assistant, and it runs the pairing command to connect.',
   );
+  expect(text('.sys-asks .lead')).toBe(
+    "They appear on this computer's screen while the AI runs the pairing command and the node starts working.",
+  );
   expect(texts('.howto li b')[2]).toBe('Your AI runs the pairing command');
   expect(texts('.howto li > div > span')[2]).toBe(
     'The node is already running, so it only runs the pairing command to connect. It asks you before installing anything else.',
   );
   await closePage();
 
+  // closePage unstubs every global, so the Mac platform is stubbed again for the remote origin.
+  vi.stubGlobal('navigator', { userAgentData: { platform: 'macOS' }, platform: '', userAgent: '' });
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
   prefs.lang = 'zh-CN';
@@ -75,6 +82,7 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   expect(text('.hero p')).toBe(
     '每台电脑上要装一个叫「节点」的小程序。你的 AI 编程助手会自己下载、核对、启动并接入，你只需要复制、粘贴。',
   );
+  expect(text('.sys-asks .lead')).toBe('AI 安装节点的时候，它们会出现在那台电脑自己的屏幕上。');
   expect(texts('.howto li b')[2]).toBe('AI 帮你装好节点');
   expect(texts('.howto li > div > span')[2]).toBe(
     '它会下载节点、核对校验值、启动并配对。要装别的东西之前会先问你。',
@@ -84,6 +92,9 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   flushSync();
   expect(text('.hero p')).toBe(
     'Each computer runs a small program called a node. Your AI coding assistant installs it, verifies it, and connects it. You only copy and paste.',
+  );
+  expect(text('.sys-asks .lead')).toBe(
+    "They appear on the computer's own screen while the AI installs the node.",
   );
   expect(texts('.howto li b')[2]).toBe('Your AI installs the node');
 });
