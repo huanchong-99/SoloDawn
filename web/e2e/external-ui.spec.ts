@@ -163,6 +163,7 @@ test.each(layouts)(
 
     await setup.getByRole('button', { name: label('close') }).click();
     const card = page.locator('.members .member', { hasText: 'Scout' });
+    await card.locator('.toggle').click();
     expect(await card.getByText(`${label('external')} · ZCode`).count()).toBe(1);
     expect(await card.getByText(label('unset'), { exact: true }).count()).toBe(2);
     expect(await card.getByRole('meter').getAttribute('aria-valuenow')).toBe('40');

@@ -82,7 +82,7 @@ function command(env: Envelope) {
 
 const save = () => one<HTMLButtonElement>('form button[type="submit"]');
 const accessValues = () =>
-  all('.member > .kv dt')
+  all('.member .inside > .kv dt')
     .filter((dt) => ['Allow list', 'Approval delegates'].includes(read(dt)))
     .map((dt) => read(dt.nextElementSibling!));
 
@@ -208,9 +208,9 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       showPanel(observer.group);
     });
     Then('a different member sees the access lists without edit controls', () => {
-      expect(all('.member > dl')).toHaveLength(2);
+      expect(all('.member .inside > dl')).toHaveLength(2);
       expect(texts('.member .work dt')).toEqual(['Work share', 'Work share']);
-      expect(texts('.member > dl dt')).toEqual([
+      expect(texts('.member .inside > dl dt')).toEqual([
         'Computer',
         'Folder',
         'Account',
@@ -232,7 +232,7 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
       ]);
       expect(accessValues()).toEqual(['Requester', 'None', 'Requester', 'None']);
       // The group's admin, who may remove the AI and edit nothing of it.
-      expect(texts('.member button')).toEqual(['Remove AI', 'Remove AI']);
+      expect(texts('.member .inside button')).toEqual(['Remove AI', 'Remove AI']);
     });
     When('the owner changes both lists on the team AI', async () => {
       const { group, connect } = ownerView;

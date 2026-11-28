@@ -102,7 +102,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     flushSync();
   };
   const openAdd = async () => {
-    one<HTMLButtonElement>('.members .head button').click();
+    one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
     await vi.waitFor(() => {
       flushSync();
       expect(all('dialog .choice')).toHaveLength(2);

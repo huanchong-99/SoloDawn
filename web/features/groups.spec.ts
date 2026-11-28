@@ -332,7 +332,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(text('.chat-head p')).toBe('Members 1 · workstation');
           expect(field().disabled).toBe(false);
           expect(field().placeholder).toBe('Message the people of this group');
-          expect(texts('.members button')).toEqual(['Add AI', 'Invite']);
+          expect(texts('.members button')).toEqual(['Group details', 'Add AI', 'Invite']);
           expect(texts('.members > .hint')).toEqual(['No AI in this group yet.']);
           expect(texts('.people .person-name')).toEqual(['Alex · You · Owner']);
           expect(all('.member, .nosec')).toEqual([]);

@@ -42,7 +42,7 @@ describeFeature(feature, ({ AfterEachScenario, Scenario }) => {
             'Message the people of this group',
           );
           expect(document.querySelectorAll('.people li').length).toBe(2);
-          expect(texts('.members .head button')).toEqual(['Add AI']);
+          expect(texts('.members .head button')).toEqual(['Group details', 'Add AI']);
           expect(document.querySelector('.member')).toBeNull();
           expect(document.querySelector('.nosec')).toBeNull();
           expect(document.querySelector('.chat-head')!.textContent).not.toContain('Team');

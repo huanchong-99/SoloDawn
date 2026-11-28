@@ -1,7 +1,9 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
+import { chromium, type Browser, type Page } from 'playwright';
 import { flushSync, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { expect, vi } from 'vitest';
+import { createServer, type ViteDevServer } from 'vite';
+import { afterAll, beforeAll, expect, vi } from 'vitest';
 import { Home, homes } from '../src/lib/groups.svelte';
 import { goldens } from '../src/lib/mock';
 import type { Path, Source } from '../src/lib/net.svelte';
@@ -12,6 +14,38 @@ import { example, owner, TestHome, user } from './home';
 import { all, choose, closePage, fill, go, one, read, openPage, texts } from './page';
 
 const feature = await loadFeature('../features/web_member.feature');
+
+// The one scenario that needs layout runs the client in Chromium from a development server, with
+// the three AIs of the demo. The page is opened before the scenarios, where a busy machine has
+// more than the 5 s of a step for it.
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+
+beforeAll(async () => {
+  server = await createServer({
+    mode: 'development',
+    server: { host: '127.0.0.1', port: 0 },
+    logLevel: 'silent',
+  });
+  await server.listen();
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-US' });
+  await page.addInitScript(() => localStorage.setItem('sd-guide-state', 'done'));
+  await page.goto(`${server.resolvedUrls!.local[0]}?nomock#/groups`);
+  // The page loads the demo itself: as a string, since Vitest rewrites an import() in a function
+  // of this file.
+  await page.evaluate(
+    `import('/features/demo.ts').then(({ demo }) => demo())
+       .then(({ ids }) => (location.hash = '#/groups/' + ids.rebuild))`,
+  );
+  await page.locator('#chat-side .member').nth(2).waitFor();
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+}, 60_000);
 
 const paths = new SvelteMap<Home, Path | undefined>();
 
@@ -223,7 +257,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   /** Opens "Add AI" and chooses Codex on the laptop, confirming its pre-highlighted folder. */
   async function chooseLaptopCodex() {
-    one<HTMLButtonElement>('.members .head button').click();
+    one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
     flushSync();
     await vi.waitFor(() => expect(all('dialog .choice')).toHaveLength(4));
     flushSync();
@@ -657,6 +691,426 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     },
   );
 
+  const card = (name: string) =>
+    all('.member').find((each) => read(each.querySelector('h3')!) === name)!;
+  const toggle = (name: string) => card(name).querySelector<HTMLButtonElement>('.toggle')!;
+  const inside = (name: string) => card(name).querySelector<HTMLElement>('.inside')!;
+  const sum = (name: string) => read(card(name).querySelector('.sum')!);
+  const ai = (id: string, name: string, cli: string, changes: object) =>
+    workstation.home.write(
+      website,
+      example('row-member-ai', {
+        id,
+        g: website,
+        name,
+        cli,
+        host: workstationId,
+        host_name: 'workstation',
+        task: undefined,
+        path: 'local',
+        ...changes,
+      }),
+    );
+
+  Scenario('An AI card is its summary until its owner opens it', ({ Given, When, Then, And }) => {
+    Given(
+      'the group has "Claude Code" on the model "Opus" with 18 percent of its quota used, "Night Codex" on "gpt-5.4" with 3 turns today, and "Codex" on the default model of its CLI',
+      async () => {
+        await vi.waitFor(() => expect(nodes.infos.get(workstation.store)).toBeDefined());
+        const info = nodes.infos.get(workstation.store)!;
+        const opus = { model: 'opus', name: 'Opus', efforts: [], tier: 'strong' };
+        nodes.infos.set(workstation.store, {
+          ...info,
+          agents: info.agents.map((agent) =>
+            agent.agent === 'claude' ? { ...agent, models: [opus] } : agent,
+          ),
+        });
+        ai('claude-ws', 'Claude Code', 'claude', { model: 'opus', usage: { window_pct: 18 } });
+        ai('night', 'Night Codex', 'codex', {
+          model: 'gpt-5.4',
+          usage: { turns_today: 3 },
+          last_seen: Date.now(),
+        });
+        ai('codex-ws', 'Codex', 'codex', { model: '', usage: {} });
+        flushSync();
+      },
+    );
+    Then(
+      'each card has a button named for its details that is not expanded and controls details that are hidden',
+      () => {
+        for (const name of ['Claude Code', 'Night Codex', 'Codex']) {
+          const button = toggle(name);
+          expect(button.type).toBe('button');
+          expect(button.getAttribute('aria-label')).toBe(`Details of ${name}`);
+          expect(button.getAttribute('aria-expanded')).toBe('false');
+          expect(button.getAttribute('aria-controls')).toBe(inside(name).id);
+          expect(inside(name).hidden).toBe(true);
+          expect(inside(name).querySelector('.kv')).not.toBeNull();
+        }
+      },
+    );
+    And(
+      'the summaries read "Opus" with "Quota used 18%", "Codex · gpt-5.4" with "Turns today 3", and "Codex"',
+      () => {
+        // The CLI is left out where the AI's name says it; alone, it stands for both.
+        expect(sum('Claude Code')).toBe('Opus Quota used 18%');
+        expect(sum('Night Codex')).toBe('Codex · gpt-5.4 Turns today 3');
+        expect(sum('Codex')).toBe('Codex');
+        expect(all('.member .sum').map((each) => each.closest('[hidden]'))).toEqual([
+          null,
+          null,
+          null,
+        ]);
+        expect(all('.member .use i').map((track) => track.getAttribute('style'))).toEqual([
+          '--v: 0.18;',
+        ]);
+      },
+    );
+    When('the owner presses "Details of Claude Code"', async () => {
+      toggle('Claude Code').click();
+      await tick();
+    });
+    Then(
+      'the details of "Claude Code" are shown, its button is expanded and its summary leaves the quota to the details, and "Night Codex" stays closed',
+      () => {
+        expect(inside('Claude Code').hidden).toBe(false);
+        expect(toggle('Claude Code').getAttribute('aria-expanded')).toBe('true');
+        expect(sum('Claude Code')).toBe('Opus');
+        expect(read(inside('Claude Code').querySelector('[role=meter]')!)).toBe('Quota used18%');
+        expect(inside('Night Codex').hidden).toBe(true);
+        expect(toggle('Night Codex').getAttribute('aria-expanded')).toBe('false');
+        expect(sum('Night Codex')).toBe('Codex · gpt-5.4 Turns today 3');
+      },
+    );
+    When('the owner presses "Details of Claude Code" again', async () => {
+      toggle('Claude Code').click();
+      await tick();
+    });
+    Then(
+      'the details of "Claude Code" are hidden, its button is not expanded and its summary shows the quota again',
+      () => {
+        expect(inside('Claude Code').hidden).toBe(true);
+        expect(toggle('Claude Code').getAttribute('aria-expanded')).toBe('false');
+        expect(sum('Claude Code')).toBe('Opus Quota used 18%');
+      },
+    );
+  });
+
+  Scenario(
+    'The card of an AI that its owner drives is open, for the hand-back',
+    ({ Given, When, Then, And }) => {
+      Given('the owner drives "Claude Code", and Mina drives "Mina Claude"', () => {
+        workstation.home.write(
+          website,
+          example('row-member-human', { id: 'mina', g: website, user: 'mina-user', name: 'Mina' }),
+        );
+        ai('claude-ws', 'Claude Code', 'claude', { state: 'takeover' });
+        ai('mina-ai', 'Mina Claude', 'claude', { user: 'mina-user', state: 'takeover' });
+        flushSync();
+      });
+      Then(
+        'the card of "Claude Code" is open without a press, with "Hand back" and "Messages to it are queued until you hand back"',
+        () => {
+          expect(inside('Claude Code').hidden).toBe(false);
+          expect(toggle('Claude Code').getAttribute('aria-expanded')).toBe('true');
+          const foot = inside('Claude Code').querySelector('.card-foot')!;
+          expect(read(foot.querySelector('button')!)).toBe('Hand back');
+          expect(read(foot.querySelector('.hint')!)).toBe(
+            'Messages to it are queued until you hand back',
+          );
+        },
+      );
+      And('the card of "Mina Claude", which is not the owner\'s, is closed', () => {
+        expect(inside('Mina Claude · Mina').hidden).toBe(true);
+        expect(toggle('Mina Claude · Mina').getAttribute('aria-expanded')).toBe('false');
+      });
+      When('the owner presses "Details of Claude Code"', async () => {
+        toggle('Claude Code').click();
+        await tick();
+      });
+      Then('the card of "Claude Code" is closed, and stays closed while the owner drives', () => {
+        expect(inside('Claude Code').hidden).toBe(true);
+        expect(toggle('Claude Code').getAttribute('aria-expanded')).toBe('false');
+        ai('claude-ws', 'Claude Code', 'claude', { state: 'takeover', since: Date.now() });
+        flushSync();
+        expect(inside('Claude Code').hidden).toBe(true);
+      });
+    },
+  );
+
+  Scenario('A closed card says what needs its owner', ({ Given, Then, And }) => {
+    Given(
+      '"Codex" of "workstation" is limited with its sign-in expired, and "Claude Code" is limited with all of its quota used',
+      async () => {
+        await vi.waitFor(() => expect(nodes.infos.get(workstation.store)).toBeDefined());
+        ai('claude-ws', 'Claude Code', 'claude', { state: 'limited', usage: { window_pct: 100 } });
+        ai('codex-ws', 'Codex', 'codex', { state: 'limited', usage: {} });
+        flushSync();
+      },
+    );
+    Then('both cards are closed', () => {
+      expect(all('.member .inside').map((each) => each.hidden)).toEqual([true, true]);
+    });
+    And(
+      'the card of "Codex" reads "Limited · sign-in expired" and shows "Codex needs to sign in again." with the button "I signed in again — check"',
+      () => {
+        const note = card('Codex').querySelector('.note[data-tone="danger"]')!;
+        expect(read(card('Codex').querySelector('p.st')!)).toBe('Limited · sign-in expired');
+        expect(read(note)).toContain('Codex needs to sign in again.');
+        expect(read(note.querySelector('button')!)).toBe('I signed in again — check');
+        expect(note.closest('[hidden]')).toBeNull();
+      },
+    );
+    And(
+      'the card of "Claude Code" reads "Limited" and its summary shows "100%" in the danger tone',
+      () => {
+        const use = card('Claude Code').querySelector<HTMLElement>('.sum .use')!;
+        expect(read(card('Claude Code').querySelector('p.st')!)).toBe('Limited');
+        expect(read(use)).toBe('Quota used 100%');
+        expect(use.dataset.tone).toBe('danger');
+        expect(card('Claude Code').querySelector('.note')).toBeNull();
+      },
+    );
+  });
+
+  Scenario("The head of the AI section leads to the group's details", ({ When, Then }) => {
+    const scrolled: unknown[] = [];
+    const landed: unknown[][] = [];
+    Then('the head of the AI section offers "Group details" and then "Add AI"', () => {
+      expect(texts('.members .head button')).toEqual(['Group details', 'Add AI']);
+    });
+    When(
+      'the group\'s details lie 448 px under the top of the side panel and the owner presses "Group details"',
+      () => {
+        // The test DOM lays nothing out and reads no stylesheet: the places and the two tokens
+        // are given to it.
+        const at = (top: number) => () => ({ top }) as DOMRect;
+        one('.members').style.setProperty('--dur-4', '500ms');
+        one('.members').style.setProperty('--ease-in', 'cubic-bezier(0.4, 0, 1, 1)');
+        one('#chat-side').getBoundingClientRect = at(52);
+        one('.group-details').getBoundingClientRect = at(500);
+        one('#chat-side').scrollBy = (how?: unknown) => void scrolled.push(how);
+        one('.group-details').animate = (...how) => landed.push(how) as never;
+        one<HTMLButtonElement>('.members .jump').click();
+      },
+    );
+    Then(
+      "the side panel scrolls down by 448 px, smoothly, focus is on the group's details and a tint fades away over them",
+      () => {
+        expect(scrolled).toEqual([{ top: 448, behavior: 'smooth' }]);
+        expect(one('.group-details').tabIndex).toBe(-1);
+        expect(document.activeElement).toBe(one('.group-details'));
+        expect(landed).toEqual([
+          [
+            { opacity: [1, 0] },
+            { duration: 500, easing: 'cubic-bezier(0.4, 0, 1, 1)', pseudoElement: '::before' },
+          ],
+        ]);
+      },
+    );
+  });
+
+  Scenario(
+    'In a browser a card opens in place, from the keyboard too, and nothing moves under reduced motion',
+    ({ Given, When, Then, And }) => {
+      type Moved = { how: string; part: number; from: number; ms?: number };
+      type Recorded = { moved: Moved[]; scrolls: string[]; tops: number[] };
+      const recorded = () =>
+        page.evaluate(() => {
+          const { moved, scrolls, tops } = window as unknown as Recorded;
+          return { moved, scrolls, tops };
+        });
+      /** The label of the button that has focus, whether it is expanded, and whether focus is
+       *  inside the details of the first card. */
+      const focus = () =>
+        page.evaluate(() => {
+          const at = document.activeElement!;
+          const first = document.querySelector('#chat-side .member .inside')!;
+          return [
+            at.getAttribute('aria-label'),
+            at.getAttribute('aria-expanded'),
+            first.contains(at),
+          ];
+        });
+      /** What is animated has come to rest; the dot of an AI at work goes on. */
+      const rest = () =>
+        page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((each) => each.effect?.getComputedTiming().endTime !== Infinity)
+              .map((each) => each.finished.catch(() => undefined)),
+          ),
+        );
+
+      Given('the client runs in Chromium at 1440 by 900 px with a group of three AIs', async () => {
+        expect(await page.locator('#chat-side .member').count()).toBe(3);
+        // What script animates and scrolls, and the CSS animations that start in the panel,
+        // are written down as they happen: a slide is over in a third of a second.
+        await page.evaluate(() => {
+          const record = window as unknown as Recorded;
+          const parts = () => [
+            ...document.querySelectorAll('#chat-side .members > *, #chat-side > *'),
+          ];
+          record.moved = [];
+          record.scrolls = [];
+          record.tops = [];
+          const { animate } = Element.prototype;
+          const scrollBy = Element.prototype.scrollBy as (options: ScrollToOptions) => void;
+          Element.prototype.animate = function (keyframes, options) {
+            const animation = animate.call(this, keyframes, options);
+            record.moved.push({
+              how: Object.keys(keyframes!).join(),
+              part: parts().indexOf(this),
+              from: this.getBoundingClientRect().top,
+              ms: (options as KeyframeAnimationOptions).duration as number,
+            });
+            return animation;
+          };
+          Element.prototype.scrollBy = function (this: Element, options: ScrollToOptions) {
+            record.scrolls.push(options.behavior!);
+            scrollBy.call(this, options);
+          } as Element['scrollBy'];
+          const side = document.querySelector('#chat-side')!;
+          side.addEventListener('animationstart', (event) => {
+            if (!(event.target as Element).closest('.inside')) return;
+            record.moved.push({ how: (event as AnimationEvent).animationName, part: -1, from: 0 });
+          });
+          side.addEventListener(
+            'keydown',
+            () => (record.tops = parts().map((part) => part.getBoundingClientRect().top)),
+            true,
+          );
+        });
+      });
+      Then(
+        "the three cards are closed and the heading of the group's details is in view without scrolling",
+        async () => {
+          const seen = await page.evaluate(() => ({
+            expanded: [...document.querySelectorAll('#chat-side .toggle')].map((each) =>
+              each.getAttribute('aria-expanded'),
+            ),
+            heading: document.querySelector('.group-details h2')!.getBoundingClientRect().bottom,
+            scrolled: document.querySelector('#chat-side')!.scrollTop,
+            height: innerHeight,
+          }));
+          expect(seen.expanded).toEqual(['false', 'false', 'false']);
+          expect(seen.scrolled).toBe(0);
+          expect(seen.heading).toBeLessThan(seen.height);
+        },
+      );
+      When(
+        'the owner tabs from "Add AI" to the first card\'s button and presses Enter',
+        async () => {
+          await page.locator('[data-guide="add-ai"]').focus();
+          await page.keyboard.press('Tab');
+          expect(await focus()).toEqual(['Details of 秘书', 'false', false]);
+          await page.keyboard.press('Enter');
+        },
+      );
+      Then(
+        'the first card is open, and each part under it starts where it was and slides to its place by transform alone',
+        async () => {
+          await expect.poll(focus).toEqual(['Details of 秘书', 'true', false]);
+          const { moved, tops } = await recorded();
+          const slides = moved.filter((each) => each.part >= 0);
+          // The two cards under it and the head of the people, their list, and the sections
+          // after the panel: at least the group's details.
+          expect(slides.length).toBeGreaterThanOrEqual(5);
+          for (const slide of slides) {
+            expect(slide.how).toBe('transform');
+            expect(slide.ms).toBe(320);
+            expect(slide.from).toBeCloseTo(tops[slide.part], 0);
+          }
+          // Its own three parts come in with the one keyframe animation of the card, the last
+          // of them after a wait.
+          const parts = async () =>
+            (await recorded()).moved.filter((each) => each.part < 0).map((each) => each.how);
+          await expect.poll(parts).toHaveLength(3);
+          for (const name of await parts()) expect(name).toMatch(/unfold$/);
+        },
+      );
+      And('the next Tab stop is inside the open card', async () => {
+        await page.keyboard.press('Tab');
+        expect((await focus())[2]).toBe(true);
+      });
+      When("the owner goes back to the first card's button and presses Space", async () => {
+        await rest();
+        await page.keyboard.press('Shift+Tab');
+        expect(await focus()).toEqual(['Details of 秘书', 'true', false]);
+        await page.evaluate(() => ((window as unknown as Recorded).moved = []));
+        await page.keyboard.press('Space');
+      });
+      Then(
+        "the first card is closed, the parts under it slide up as what leaves does, and the next Tab stop is the second card's button",
+        async () => {
+          await expect.poll(focus).toEqual(['Details of 秘书', 'false', false]);
+          const { moved } = await recorded();
+          expect(moved.length).toBeGreaterThanOrEqual(5);
+          for (const slide of moved) expect([slide.how, slide.ms]).toEqual(['transform', 140]);
+          await page.keyboard.press('Tab');
+          expect(await focus()).toEqual(['Details of Claude Code', 'false', false]);
+        },
+      );
+      When(
+        'the system asks for reduced motion and the owner presses the first card\'s button and "Group details"',
+        async () => {
+          await rest();
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await page.evaluate(() => ((window as unknown as Recorded).moved = []));
+          await page.locator('#chat-side .toggle').first().click();
+          await page.locator('#chat-side .jump').click();
+        },
+      );
+      Then(
+        "the first card is open, nothing was animated, the side panel scrolled at once and focus is on the group's details",
+        async () => {
+          const open = page.locator('#chat-side .toggle').first();
+          expect(await open.getAttribute('aria-expanded')).toBe('true');
+          const { moved, scrolls } = await recorded();
+          expect(moved).toEqual([]);
+          expect(scrolls).toEqual(['instant']);
+          expect(await page.evaluate(() => document.activeElement!.className)).toContain(
+            'group-details',
+          );
+        },
+      );
+      And("the next Tab stop is inside the group's details", async () => {
+        await page.keyboard.press('Tab');
+        expect(
+          await page.evaluate(() => {
+            const details = document.querySelector('.group-details')!;
+            return details !== document.activeElement && details.contains(document.activeElement);
+          }),
+        ).toBe(true);
+      });
+      And(
+        'at 1920, 1440, 820 and 375 px no part of the side panel reaches past its edges',
+        async () => {
+          for (const width of [1920, 1440, 820, 375]) {
+            await page.setViewportSize({ width, height: 900 });
+            if (width === 820) await page.locator('.side-open').click();
+            await rest();
+            const past = await page.evaluate(() => {
+              const side = document.querySelector('#chat-side')!;
+              const box = side.getBoundingClientRect();
+              const wide = [...side.querySelectorAll('*')].filter((each) => {
+                const { left, right, width, height } = each.getBoundingClientRect();
+                return width * height && (left < box.left - 0.5 || right > box.right + 0.5);
+              });
+              return {
+                wide: wide.map((each) => `${each.tagName}.${each.className}`),
+                scrolls: side.scrollWidth > side.clientWidth,
+                shown: box.width > 0 && box.right <= innerWidth,
+              };
+            });
+            expect(past, `${width} px`).toEqual({ wide: [], scrolls: false, shown: true });
+          }
+        },
+      );
+    },
+  );
+
   Scenario(
     'The people list shows names and roles, and nothing about being online',
     ({ Given, Then, And }) => {
@@ -733,7 +1187,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(texts('#chat-side .people .person > .grow')).toEqual(['Alex · You · Owner']);
       });
       When('the owner opens "Add AI" and presses Escape in the dialog', async () => {
-        one<HTMLButtonElement>('.members .head button').click();
+        one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
         flushSync();
         const dlg = one<HTMLDialogElement>('.members ~ dialog, #chat-side dialog');
         expect(dlg.open).toBe(true);
@@ -773,7 +1227,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       );
       When('the owner opens "Add AI"', async () => {
         nodes.infos.clear();
-        one<HTMLButtonElement>('.members .head button').click();
+        one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
         flushSync();
         expect(one('#chat-side dialog .hint').getAttribute('role')).toBe('status');
         expect(texts('#chat-side dialog .hint')).toEqual(['Reading your computers…']);
@@ -820,7 +1274,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           await tick();
           flushSync();
           laptop.agents = [laptop.agents[0], { ...laptop.agents[1], login_ok: true }];
-          one<HTMLButtonElement>('.members .head button').click();
+          one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
           flushSync();
           expect(all('dialog .choice')).toHaveLength(4);
           expect(texts('dialog .choice .sub')[3]).toBe('API key · Not signed in');
@@ -1002,7 +1456,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       When('the owner opens "Add AI" with "Claude Code · workstation" chosen', async () => {
-        one<HTMLButtonElement>('.members .head button').click();
+        one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
         flushSync();
         await vi.waitFor(() => expect(all('dialog .choice')).toHaveLength(2));
         await vi.waitFor(() => {
@@ -1550,7 +2004,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario('A lost AI computer and disabled Add AI states explain why', ({ Given, When, Then }) => {
     Given('a second computer "laptop" is connected', addLaptop);
     When('the owner opens "Add AI" and "laptop" disconnects before the owner submits', async () => {
-      one<HTMLButtonElement>('.members .head button').click();
+      one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
       flushSync();
       await vi.waitFor(() => expect(all('dialog .choice')).toHaveLength(4));
       all<HTMLInputElement>('dialog .choice input')[2].click();
@@ -1589,7 +2043,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       await syncNode(laptop);
     });
     Then('the member adds an AI from their connected computer', async () => {
-      const add = one<HTMLButtonElement>('.members .head button');
+      const add = one<HTMLButtonElement>('.members [data-guide="add-ai"]');
       expect(add.disabled).toBe(false);
       expect(texts('.members .add-why')).toEqual([]);
       add.click();
@@ -1623,7 +2077,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       flushSync();
     });
     Then('the "Add AI" button is disabled with reason "Cannot reach the group home."', () => {
-      expect(one<HTMLButtonElement>('.members .head button').disabled).toBe(true);
+      expect(one<HTMLButtonElement>('.members [data-guide="add-ai"]').disabled).toBe(true);
       expect(texts('.members .add-why')).toEqual(['Cannot reach the group home.']);
     });
   });
@@ -1642,7 +2096,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   }
 
   async function pickWorkstationClaude() {
-    one<HTMLButtonElement>('.members .head button').click();
+    one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
     flushSync();
     await vi.waitFor(() => expect(all('dialog .choice')).toHaveLength(2));
     flushSync();
@@ -1747,7 +2201,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           caps: {},
           groups: [],
         });
-        one<HTMLButtonElement>('.members .head button').click();
+        one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
         flushSync();
         await vi.waitFor(() => expect(all('dialog .choice')).toHaveLength(5));
         flushSync();

@@ -10,7 +10,8 @@
   import { homeOwner, secretaryCandidates } from './trust';
 
   /** The group's name and secretary, which an admin changes where they are shown (commands.md
-   *  1.1 `group set`), its home, and the dialog of the rest of its settings. */
+   *  1.1 `group set`), its home, and the dialog of the rest of its settings. "Group details" of
+   *  the member panel moves focus here. */
   let { group }: { group: Group } = $props();
   const uid = $props.id();
   const nameId = `${uid}-name`;
@@ -33,7 +34,7 @@
   const close = () => void editing.close();
 </script>
 
-<section class="group-details field" aria-labelledby={`${uid}-title`}>
+<section class="group-details field" aria-labelledby={`${uid}-title`} tabindex="-1">
   <h2 class="sec-title" id={`${uid}-title`}>{t('groupinfo.details')}</h2>
   <dl class="kv">
     {#if info}
@@ -120,11 +121,26 @@
 
 <style>
   .group-details {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
     padding: var(--sp-4) var(--sp-4) 14px;
     border-top: 1px solid var(--line);
+  }
+  /* The ring of keyboard focus stays inside the column, which cuts what is past its edges. */
+  .group-details:focus-visible {
+    outline-offset: -2px;
+  }
+  /* A tint that the member panel lets fade away when it has brought the reader here. */
+  .group-details::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--sky-soft);
+    opacity: 0;
   }
   /* A value and the button that changes it share the line. */
   .value {

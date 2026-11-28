@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { homes, type Group, type Home } from '../../lib/groups.svelte';
   import {
     addDisabledReason,
@@ -8,13 +10,14 @@
     pathLabel,
     personTags,
     terminalDisabledReason,
+    usageMeter,
     watchDisabledReason,
   } from '../../lib/members';
   import type { Points } from '../../lib/mounts.svelte';
   import type { Net } from '../../lib/net.svelte';
   import { nodes } from '../../lib/nodes.svelte';
   import { accountLabel, cliName } from '../../lib/onboard.svelte';
-  import { t } from '../../lib/prefs.svelte';
+  import { prefs, t } from '../../lib/prefs.svelte';
   import type { AIMemberRow } from '../../lib/proto';
   import { href } from '../../lib/route.svelte';
   import { isLoginInvalid, isOffline, statusIn } from '../../lib/stop';
@@ -25,6 +28,7 @@
   import AllowEditor from '../allow/AllowEditor.svelte';
   import Mount from '../Mount.svelte';
   import { offersTerminal } from '../driver/driver';
+  import { listedModels } from '../model/model';
   import InvitationDialog from '../people/InvitationDialog.svelte';
   import PersonActions from '../people/PersonActions.svelte';
   import Profile from '../profile/Profile.svelte';
@@ -34,10 +38,17 @@
   import AddAI from './AddAI.svelte';
   import RemoveAI from './RemoveAI.svelte';
 
-  /** The member column of a group's chat: AI member cards, people, and the add-AI dialog. */
+  /** The member column of a group's chat: AI member cards, people, and the add-AI dialog. A card
+   *  is its summary (name, state, CLI and model, quota, and what needs its owner) until it is
+   *  opened, and is open from the start while its owner drives the AI and has it to hand back;
+   *  the head stays in view over the cards, with the way to the group's details. */
   let { group, net }: { group: Group; net: Net } = $props();
   const uid = $props.id();
 
+  let panel = $state<HTMLElement>();
+  let opened = $state<Record<string, boolean>>({});
+  let slides: Animation[] = [];
+  let details = $state<HTMLElement | null>();
   let adding = $state(false);
   let joined = $state.raw<Points['member.joined']>();
   let inviting = $state(false);
@@ -59,12 +70,75 @@
     if (answer.err) recheckFailed[key] = answer.err.code;
     rechecking[key] = false;
   }
+
+  // The group's details are the section that comes after this panel in the side column.
+  onMount(() => {
+    details = panel!.parentElement!.querySelector<HTMLElement>('.group-details');
+  });
+
+  /** Whether anything may move: script asks, since the styles cannot still what it starts. */
+  const moves = () => !prefersReducedMotion.current;
+  /** A duration and an easing of tokens.css, for what script moves. */
+  function timing(duration: string, easing: string) {
+    const css = getComputedStyle(panel!);
+    return {
+      duration: parseFloat(css.getPropertyValue(duration)),
+      easing: css.getPropertyValue(easing),
+    };
+  }
+  /** What runs the AI, for its summary: its CLI, unless its name says that already, and its
+   *  model by the name its computer lists, else as stored; the CLI when there is neither. */
+  function runs(host: Home | undefined, ai: AIMemberRow) {
+    const cli = cliName(ai.cli);
+    const model =
+      listedModels(host, ai.cli)?.find((each) => each.model === ai.model)?.name ?? ai.model;
+    return [ai.name !== cli && cli, model].filter(Boolean).join(' · ') || cli;
+  }
+
+  /** Opens or closes a card. Its body is laid out or gone at once, and every part of the column
+   *  whose place that changed (the parts of this panel and the sections beside it) slides there
+   *  from where it was: transforms alone move, and nothing does under reduced motion. The gap
+   *  of a closed card closes as what leaves does, faster than it opened. */
+  async function toggle(id: string, open: boolean) {
+    for (const slide of slides.splice(0)) slide.cancel();
+    const parts = [...panel!.children, ...panel!.parentElement!.children].filter(
+      (part) => part !== panel,
+    );
+    const tops = parts.map((part) => part.getBoundingClientRect().top);
+    opened[id] = !open;
+    await tick();
+    if (!moves()) return;
+    const pace = open ? timing('--dur-out', '--ease-in') : timing('--dur-3', '--ease-out');
+    parts.forEach((part, i) => {
+      const by = tops[i] - part.getBoundingClientRect().top;
+      if (by) slides.push(part.animate({ transform: [`translateY(${by}px)`, 'none'] }, pace));
+    });
+  }
+
+  /** Brings the group's details to the top of the column and moves focus to them, so that Tab
+   *  goes on from there and a screen reader says where it is. A tint over them fades away
+   *  (`::before` of the section, in GroupDetails.svelte): when they were in view already and
+   *  cannot come higher, it alone shows where they are. */
+  function toDetails() {
+    const side = panel!.parentElement!;
+    const top = details!.getBoundingClientRect().top - side.getBoundingClientRect().top;
+    side.scrollBy({ top, behavior: moves() ? 'smooth' : 'instant' });
+    details!.focus({ preventScroll: true });
+    if (!moves()) return;
+    const fade = { ...timing('--dur-4', '--ease-in'), pseudoElement: '::before' };
+    details!.animate({ opacity: [1, 0] }, fade);
+  }
 </script>
 
-<div class="members">
+<div class="members" bind:this={panel}>
   <div class="head">
     <div class="row">
       <h2 class="sec-title grow">{t('member.ai')} · {ais.length}</h2>
+      {#if details}
+        <button type="button" class="btn btn-sm btn-ghost jump" onclick={toDetails}>
+          <span>{t('groupinfo.details')}</span><Icon name="arrow" sm />
+        </button>
+      {/if}
       <button
         class="btn btn-sm"
         data-guide="add-ai"
@@ -88,6 +162,8 @@
     {@const termWhy = mine ? terminalDisabledReason(net, ai) : undefined}
     {@const terminal = offersTerminal(host, ai.cli)}
     {@const watchWhy = watchDisabledReason(net, ai)}
+    {@const open = opened[ai.id] ?? (mine && ai.state === 'takeover')}
+    {@const use = usageMeter(ai, prefs.lang)}
     <section class="card member">
       <header class="row">
         <span
@@ -104,7 +180,27 @@
             {ai.name}{#if owner}{' '}<span class="owner">· {owner}</span>{/if}
           </h3>
           <p class="st" data-st={status.st}><i></i><span>{status.text}</span></p>
+          <p class="sum">
+            <span class="cut grow">{runs(host, ai)}</span>
+            {#if use && !open}
+              <span class="use" data-tone={use.tone}>
+                <span class:sr={use.fill !== undefined}>{use.label}</span>
+                {#if use.fill !== undefined}<i style={`--v: ${use.fill / 100}`}></i>{/if}
+                <b>{use.value}</b>
+              </span>
+            {/if}
+          </p>
         </div>
+        <button
+          type="button"
+          class="toggle"
+          aria-expanded={open}
+          aria-controls={`${uid}-inside-${ai.id}`}
+          aria-label={t('member.details').replace('{name}', () => ai.name)}
+          onclick={() => toggle(ai.id, open)}
+        >
+          <Icon name="down" sm />
+        </button>
       </header>
       {#if mine && ai.state === 'limited' && !isOffline(host) && isLoginInvalid(host, ai.cli)}
         {@const recheckKey = `${ai.host}:${ai.cli}`}
@@ -130,104 +226,111 @@
           </div>
         </div>
       {/if}
-      <Profile {group} {ai} suggested={suggestedTier(host, ai)}>
-        {#snippet children(share, skillsRow, editProfile)}
-          <div
-            class="work"
-            role="group"
-            aria-label={t(ai.secretary ? 'profile.quota' : 'profile.work')}
-          >
-            {#if !ai.secretary}<dl class="share">{@render share()}</dl>{/if}
-            <Quota {ai} />
-          </div>
-          <AllowEditor {group} {ai} {humans}>
-            {#snippet children(accessRows, editAccess)}
-              <dl class="kv">
-                <dt>{t('member.computer')}</dt>
-                <dd>{ai.host_name} <span class="muted">· {pathLabel(ai)}</span></dd>
-                <dt>{t('member.folder')}</dt>
-                <dd class="ws">
-                  <Icon name="folder" sm />
-                  <code>{ai.workspace}</code>
-                </dd>
-                <dt>{t('member.account')}</dt>
-                <dd>
-                  {accountLabel(ai.account)}{#if ai.account === 'personal'}{' '}<span class="muted">
-                      · {t('member.account.personal.note')}
-                    </span>{/if}
-                </dd>
-                <Mount at="member.ai" props={{ group, ai }} />
-                {@render skillsRow()}
-                {@render accessRows()}
-              </dl>
-              {#if mine}
-                <footer class="card-foot">
-                  {#if ai.state === 'takeover'}
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-dawn"
-                      onclick={() =>
-                        endTakeover(hostHomeOf(net.homes, ai.host), ai.host, group.g, ai.id)}
-                    >
-                      {t('member.handback')}
-                    </button>
-                  {:else if terminal && !termWhy}
-                    <a
-                      class="btn btn-sm"
-                      href={href('terminal', {
-                        g: group.g,
-                        member: ai.id,
-                        task: terminalTask(group, ai),
-                      })}
-                    >
-                      <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
-                    </a>
-                  {:else if terminal}
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      disabled
-                      aria-describedby={`${uid}-term-${ai.id}`}
-                    >
-                      <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
-                    </button>
-                  {/if}
-                  {@render editProfile()}
-                  {@render editAccess()}
-                  {#if ai.state === 'takeover'}
-                    <span class="hint">{t('member.handback.queued')}</span>
-                  {:else if terminal && termWhy}
-                    <span id={`${uid}-term-${ai.id}`} class="hint">{termWhy}</span>
-                  {/if}
-                  <RemoveAI {group} {ai} />
-                </footer>
-              {:else if ai.state === 'takeover' || admin}
-                <footer class="card-foot">
-                  {#if ai.state === 'takeover'}
-                    <AskToWatch {group} {ai} />
-                    {#if watchWhy}
+      <div id={`${uid}-inside-${ai.id}`} class="inside" hidden={!open}>
+        <Profile {group} {ai} suggested={suggestedTier(host, ai)}>
+          {#snippet children(share, skillsRow, editProfile)}
+            <div
+              class="work"
+              role="group"
+              aria-label={t(ai.secretary ? 'profile.quota' : 'profile.work')}
+            >
+              {#if !ai.secretary}<dl class="share">{@render share()}</dl>{/if}
+              <Quota {ai} />
+            </div>
+            <AllowEditor {group} {ai} {humans}>
+              {#snippet children(accessRows, editAccess)}
+                <dl class="kv">
+                  <dt>{t('member.computer')}</dt>
+                  <dd>{ai.host_name} <span class="muted">· {pathLabel(ai)}</span></dd>
+                  <dt>{t('member.folder')}</dt>
+                  <dd class="ws">
+                    <Icon name="folder" sm />
+                    <code>{ai.workspace}</code>
+                  </dd>
+                  <dt>{t('member.account')}</dt>
+                  <dd>
+                    {accountLabel(ai.account)}{#if ai.account === 'personal'}{' '}<span
+                        class="muted"
+                      >
+                        · {t('member.account.personal.note')}
+                      </span>{/if}
+                  </dd>
+                  <Mount at="member.ai" props={{ group, ai }} />
+                  {@render skillsRow()}
+                  {@render accessRows()}
+                </dl>
+                {#if mine}
+                  <footer class="card-foot">
+                    {#if ai.state === 'takeover'}
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-dawn"
+                        onclick={() =>
+                          endTakeover(hostHomeOf(net.homes, ai.host), ai.host, group.g, ai.id)}
+                      >
+                        {t('member.handback')}
+                      </button>
+                    {:else if terminal && !termWhy}
+                      <a
+                        class="btn btn-sm"
+                        href={href('terminal', {
+                          g: group.g,
+                          member: ai.id,
+                          task: terminalTask(group, ai),
+                        })}
+                      >
+                        <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
+                      </a>
+                    {:else if terminal}
                       <button
                         type="button"
                         class="btn btn-sm"
                         disabled
-                        aria-describedby={`${uid}-watch-${ai.id}`}
+                        aria-describedby={`${uid}-term-${ai.id}`}
                       >
-                        {t('watch.open')}
+                        <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
                       </button>
-                      <span id={`${uid}-watch-${ai.id}`} class="hint">{watchWhy}</span>
-                    {:else}
-                      <a class="btn btn-sm" href={href('terminal', { g: group.g, member: ai.id })}>
-                        {t('watch.open')}
-                      </a>
                     {/if}
-                  {/if}
-                  {#if admin}<RemoveAI {group} {ai} />{/if}
-                </footer>
-              {/if}
-            {/snippet}
-          </AllowEditor>
-        {/snippet}
-      </Profile>
+                    {@render editProfile()}
+                    {@render editAccess()}
+                    {#if ai.state === 'takeover'}
+                      <span class="hint">{t('member.handback.queued')}</span>
+                    {:else if terminal && termWhy}
+                      <span id={`${uid}-term-${ai.id}`} class="hint">{termWhy}</span>
+                    {/if}
+                    <RemoveAI {group} {ai} />
+                  </footer>
+                {:else if ai.state === 'takeover' || admin}
+                  <footer class="card-foot">
+                    {#if ai.state === 'takeover'}
+                      <AskToWatch {group} {ai} />
+                      {#if watchWhy}
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          disabled
+                          aria-describedby={`${uid}-watch-${ai.id}`}
+                        >
+                          {t('watch.open')}
+                        </button>
+                        <span id={`${uid}-watch-${ai.id}`} class="hint">{watchWhy}</span>
+                      {:else}
+                        <a
+                          class="btn btn-sm"
+                          href={href('terminal', { g: group.g, member: ai.id })}
+                        >
+                          {t('watch.open')}
+                        </a>
+                      {/if}
+                    {/if}
+                    {#if admin}<RemoveAI {group} {ai} />{/if}
+                  </footer>
+                {/if}
+              {/snippet}
+            </AllowEditor>
+          {/snippet}
+        </Profile>
+      </div>
     </section>
   {:else}
     <p class="hint">{t('member.ai.empty')}</p>
@@ -290,28 +393,53 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  /* Sections, not boxed cards: a head with its count and one small action, then the AIs one
+  /* Sections, not boxed cards: a head with its count and its small actions, then the AIs one
      under another with a hairline between them. */
   .members {
     display: flex;
     flex-direction: column;
-    padding: var(--sp-2) var(--sp-4) var(--sp-4);
+    padding: 0 var(--sp-4) var(--sp-4);
   }
+  /* The head stays at the top of the column while the cards pass under it, as high as the head
+     of the chat beside it and on the same line: the count, the way to the group's details and
+     "Add AI" are always at hand. */
   .head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     display: grid;
     gap: 4px;
-    padding-block: var(--sp-2) var(--sp-1);
+    margin-inline: calc(-1 * var(--sp-4));
+    padding: 10px var(--sp-4) 9px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
   }
   .head .row,
   .people-head {
     min-height: 36px;
+  }
+  .jump {
+    gap: 2px;
+    padding-inline: 8px 4px;
+    color: var(--text-2);
+  }
+  /* Its arrow points down the column, and leans that way under the pointer. */
+  .jump :global(.i) {
+    color: var(--text-3);
+    transform: rotate(90deg);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .jump:hover :global(.i) {
+      transform: rotate(90deg) translateX(2px);
+    }
   }
   .add-why {
     text-align: right;
   }
   .member {
     gap: var(--sp-3);
-    padding: var(--sp-4) 0;
+    padding: var(--sp-3) 0;
     border: 0;
     border-radius: 0;
     background: none;
@@ -321,8 +449,10 @@
     border-top: 1px solid var(--line);
   }
   .member header {
+    position: relative;
+    isolation: isolate;
     flex-wrap: nowrap;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--sp-3);
   }
   .member h3 {
@@ -335,6 +465,119 @@
   }
   .member p.st i {
     align-self: center;
+  }
+  /* Under the state, what runs the AI and how much of its quota is used: the card's summary.
+     An open card has its quota in full below, so the summary leaves it out. */
+  .sum {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-top: 3px;
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+  }
+  .use {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .use b {
+    color: var(--tone-text, var(--text-2));
+    font-weight: 500;
+  }
+  /* The 4px track of a meter, short; its fill is scaled, so a change of the share moves. */
+  .use i {
+    width: 40px;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--surface-3);
+  }
+  .use i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--tone-text, var(--sky));
+    transform: scaleX(var(--v));
+    transform-origin: left;
+    transition: transform var(--dur-3) var(--ease);
+  }
+  /* The button that opens a card is its chevron, and takes a press anywhere on the card's head:
+     one layer over the head is the button's, and one under it fades in under the pointer. */
+  .toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    background: none;
+    color: var(--text-3);
+    cursor: pointer;
+  }
+  .toggle::before,
+  .toggle::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--sp-2));
+    border-radius: var(--r-md);
+  }
+  .toggle::before {
+    z-index: -1;
+    background: var(--surface-2);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .toggle::after {
+    z-index: 1;
+  }
+  .toggle:active::before {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .toggle:hover::before {
+      opacity: 1;
+    }
+  }
+  .toggle:focus-visible {
+    outline-color: transparent;
+  }
+  .toggle:focus-visible::after {
+    outline: var(--focus);
+  }
+  .toggle :global(.i) {
+    transition: transform var(--dur-2) var(--ease);
+  }
+  .toggle[aria-expanded='true'] :global(.i) {
+    transform: rotate(180deg);
+  }
+  /* What an open card adds. Its three parts come down from under the head one after another,
+     the lower ones later, as what lay there slides away. */
+  .inside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+  .inside[hidden] {
+    display: none;
+  }
+  .inside > :is(.work, .kv, .card-foot) {
+    animation: unfold var(--dur-3) var(--ease-out) backwards;
+  }
+  .inside > .kv {
+    animation-delay: calc(2 * var(--stagger));
+  }
+  .inside > .card-foot {
+    animation-delay: calc(4 * var(--stagger));
+  }
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--rise)));
+    }
   }
   .reauth {
     display: grid;

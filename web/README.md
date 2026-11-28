@@ -421,7 +421,15 @@ file in `src/routes/`. It edits neither the shell nor another area:
 - **Motion.** No animation library is bundled: CSS transitions and keyframes move the parts, the
   browser's View Transitions cross-fade the page, and `svelte/motion` reads the system setting.
   `svelte/animate`'s `flip`, part of Svelte, moves a group to its new place in the list; it runs
-  in script, which the styles cannot still, so its duration is 0 under reduced motion. What
+  in script, which the styles cannot still, so its duration is 0 under reduced motion. A member
+  card that opens or closes changes the layout at once, and every part of the side column whose
+  place that changed slides there from where it was, by `transform` (`toggle` in
+  `MemberPanel.svelte`: the Web Animations API, with tokens read from the styles: `--dur-3` and
+  `--ease-out` when it opens, `--dur-out` and `--ease-in` when it closes). It also runs in
+  script, so it asks `prefersReducedMotion` itself, as "Group details" does before it scrolls
+  smoothly and lets a `--sky-soft` tint over the details fade away (`--dur-4`, `--ease-in`). The
+  three parts of an opened card come down `--rise` from under its head, twice `--stagger` apart
+  (`unfold`). What
   arrives rises from `--rise` below its place (`rise` in `base.css`): the rows of the group list
   one after another, a pill over the composer, a question asked in a task card. A message drawn
   within 3 s of being written comes in from its own side (`live` in `Message.svelte`); what a chat
@@ -565,8 +573,24 @@ file in `src/routes/`. It edits neither the shell nor another area:
     or who confirmed it when it is a brief, and the task in place of a person when it is the `task`
     message of a task without a brief. Only a reader named in `body.to` sees the pending card's
     Confirm and Deny actions; everyone sees whether it is pending, confirmed, denied or expired.
-  - The member panel (`src/components/member/`) mounts at `chat.side` (`order: 10`). It lists the
-    group's AI members, placing the secretary first with its corner mark, with each AI's state
+  - The member panel (`src/components/member/`) mounts at `chat.side` (`order: 10`). Each AI is
+    a card that shows its summary until it is opened: its name, its state, what runs it (its
+    CLI, left out when the AI's name says it, with its model by the name its computer lists,
+    else the stored one) and its quota (a short track with the share, or the turns of today),
+    which an open card leaves to its details. What needs the owner is in the summary, so a
+    closed card says it: the state line, the note of an expired sign-in with its re-check
+    button, a full quota in the danger tone. The card of an AI that its owner drives is open
+    until the owner closes it, so "Hand back" and the note that messages wait are in view. The
+    chevron of the card's head is a button (`aria-expanded`, `aria-controls` its details, named
+    "Details of" and the AI's name) that takes a press anywhere on the head. The details stay
+    mounted while closed (`hidden`): an edit left open is there when the card opens again, and
+    nothing in them takes focus. Each card opens and closes on its own, and all but those
+    are closed when a chat opens. The head of the section stays at the top of the column while the
+    cards pass under it, as high as the chat's head beside it, with "Group details" and
+    "Add AI". "Group details" scrolls the column to the group's details (the section under the
+    panel, `GroupDetails.svelte`) and moves focus to that section, so Tab goes on inside it. It
+    lists the group's AI members, placing the secretary first with its corner mark, with each
+    AI's state
     (`working`, `waiting` on the reader in dawn or on another member, `dormant` as sleeping,
     `takeover`, `limited`, `offline`), computer with path (`local`, `direct`, `relay`, `offline`),
     account type, a usage bar (`.meter` in `src/styles/base.css`, from `usageMeter` in
