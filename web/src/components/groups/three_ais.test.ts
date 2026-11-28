@@ -201,6 +201,7 @@ it('shares chosen folders within the same computer in CreateGroup and explains d
   const nameInputOf = (row: Element) =>
     row.querySelector<HTMLInputElement>('.ai-fields label.field input.input')!;
   const submit = () => one<HTMLButtonElement>('dialog > form > footer .btn-primary');
+  const whyEl = () => document.querySelector<HTMLElement>('dialog > form > footer p.hint');
   const whyText = () => {
     const id = submit().getAttribute('aria-describedby');
     return id ? document.getElementById(id)?.textContent?.trim() : undefined;
@@ -220,7 +221,13 @@ it('shares chosen folders within the same computer in CreateGroup and explains d
     ]),
   );
   expect(submit().disabled).toBe(true);
+  expect(whyEl()).not.toBeNull();
+  expect(whyEl()!.id).toBe(submit().getAttribute('aria-describedby'));
+  expect(whyEl()!.textContent?.trim()).toBe('Choose a folder for Claude Code first');
   expect(whyText()).toBe('Choose a folder for Claude Code first');
+  // R6: the disabled reason sits inside the sticky footer next to the buttons.
+  expect(whyEl()!.classList.contains('grow')).toBe(true);
+  expect(whyEl()!.classList.contains('hint')).toBe(true);
 
   // Choosing the first AI's folder fills the empty AI on comp 1, leaves comp 2 empty.
   await pickFolder(wsClaude, '/proj/one');
@@ -230,6 +237,7 @@ it('shares chosen folders within the same computer in CreateGroup and explains d
   expect(folderText(lapClaude)).toBe('No folder chosen');
   expect(folderBtn(lapClaude)).toBe('Choose');
   expect(submit().disabled).toBe(true);
+  expect(whyEl()?.textContent?.trim()).toBe('Choose a folder for Claude Code 2 first');
   expect(whyText()).toBe('Choose a folder for Claude Code 2 first');
 
   // A non-empty folder on comp 1 is never overwritten when another AI on comp 1 changes folder.
@@ -249,17 +257,19 @@ it('shares chosen folders within the same computer in CreateGroup and explains d
   await pickFolder(lapClaude, '/proj/lap');
   expect(submit().disabled).toBe(false);
   expect(submit().hasAttribute('aria-describedby')).toBe(false);
-  expect(document.querySelector('dialog > form > p.hint')).toBeNull();
+  expect(whyEl()).toBeNull();
 
   // Clearing an AI's name disables submit and explains which AI needs a name.
   fill(nameInputOf(wsCodex), '   ');
   flushSync();
   expect(submit().disabled).toBe(true);
+  expect(whyEl()?.id).toBe(submit().getAttribute('aria-describedby'));
   expect(whyText()).toBe('Enter a name for Codex first');
   fill(nameInputOf(wsCodex), 'Codex');
   flushSync();
   expect(submit().disabled).toBe(false);
   expect(submit().hasAttribute('aria-describedby')).toBe(false);
+  expect(whyEl()).toBeNull();
 
   // While busy submitting, the button is disabled without showing any why hint.
   let resolveCreate!: (value: unknown) => void;
