@@ -264,10 +264,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       },
     );
 
-    And('Claude Code shows "Opus · high · Work share More · Go backend"', () => {
+    And('Claude Code shows "Model: Opus · Thinking: high · Work share More · Go backend"', () => {
       const row = aiRow('Claude Code');
       expect(row.querySelector('.def-head .badge')).toBeNull();
-      expect(read(row.querySelector('.sum')!)).toBe('Opus · high · Work share More · Go backend');
+      expect(read(row.querySelector('.sum')!)).toBe(
+        'Model: Opus · Thinking: high · Work share More · Go backend',
+      );
     });
 
     And('focus is on Claude Code\'s "Edit" button', () => {

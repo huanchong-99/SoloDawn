@@ -16,5 +16,8 @@
   "defaults.edit.note": "保存后，这个群用自己的设置，不再跟随默认。",
   "defaults.switch": "使用这台电脑上的默认设置",
   "defaults.switch.second": "群里已经有一个 {ai}，第二个通常用不同的模型。",
-  "defaults.setting": "设置"
+  "defaults.setting": "设置",
+  "defaults.sum.model": "模型 {model}",
+  "defaults.sum.effort": "思考 {effort}",
+  "defaults.sum.default": "CLI 默认"
 }

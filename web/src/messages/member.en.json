@@ -95,5 +95,7 @@
   "member.remove.busy": "{name} is on {tasks}. Reassign or cancel that work first.",
   "member.remove.confirm": "Confirm removal",
   "member.remove.secretary": "The group will have no secretary until you choose another one.",
-  "member.usage.turns": "Turns today"
+  "member.usage.turns": "All {cli} turns today",
+  "member.usage.turns.short": "Turns today: {n}",
+  "member.model.default": "CLI default model"
 }

@@ -6,6 +6,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-11-29 · limitation · After a node restart an AI card shows its CLI's turns of today until the CLI reports its rate-limit window again (R20)
+
+- Symptom: clean-machine test of v3.0.0-rc.3 (`rc3实测-1129`, R20): after the node restarted, the cards of Claude Code and Claude Code 2 lost their quota bar (「本周额度已用」) and read 「今天的轮数 20」 until the next turn.
+- Cause: the host keeps each CLI's latest rate-limit window in memory only (`lp.windows`, filled by `recordWindow` from the CLI's `Used` events, `internal/host/limits.go:315,379`); `loadLimits` (`internal/host/limits.go:84`) loads the offline switch and the turns of today from the store, not the window. Until the CLI's next turn reports a window, `member status` carries `turns_today` alone (`memberUsage`, `internal/host/limits.go:277`) and the card falls back to the turns (`usageMeter`, `web/src/lib/members.ts`). Keeping the window across a restart needs a place in the store that `planning/contracts/storage.md` section 2 does not have (the `setting` keys are listed there; `usage` holds per-day counts), and a window read back after a restart may be stale: its share and reset are the CLI's account's at the last turn.
+- Status: open, accepted. The window comes back with the CLI's next turn. The turns label now names the CLI (see the resolved entry "Each AI card showed its CLI's turns of today as its own (R20)").
+
 ### 2026-11-28 · deviation · `login_ok` is shown as 「已登录」, and nothing checks the sign-in before the first turn
 
 - Symptom: at pairing the Computers page listed Claude Code as 「已登录」 (`nodes.ai.signedIn`, `web/src/messages/nodes.zh-CN.json:31`, `web/src/routes/Nodes.svelte:259`), while its OAuth session had expired long before; the first turn failed with "Failed to authenticate: OAuth session expired and could not be refreshed" and the member became 「受限 · 登录已失效」.
@@ -815,6 +821,35 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: CI run 46174124081 (`Backend/unit (windows-latest)`, PR #448, code as on `rebuild` `04eea8ac2`) failed `TestPTYWindowsSelfExitDeliversLastOutput` with `WARNING: DATA RACE`: its write of `ptyStopTimeout` (`internal/host/pty_windows_test.go:24`) against a read in `ptyCloseConsoleAndWait` (`internal/host/pty_windows.go:67`) by the `waitLoop` goroutine (`internal/host/pty.go:315`) of a PTY that `TestPTYEnvTermAndInheritance` had started and closed (`runPTYEnvCase`, `internal/host/pty_test.go:923`). The failing test was only the next writer.
 - Cause: `waitLoop` (`internal/host/pty.go:312-317` before the fix) closed `p.procDone` and then ran `ptyBeforeExitStop`. When the stop comes from `Close` (the terminal closed), `runStop` waits for `p.procDone`, then closes `p.done` and returns, so `Close` and the test returned while `waitLoop` still went on to `ptyBeforeExitStop`, which reads `ptyStopTimeout` (`pty_windows.go:67`, and `pty_unix.go:73` in the Unix twin) with nothing ordering it before the next test's write. Only tests write `ptyStopTimeout`; in the product the late work finds the console closed and `p.closing` closed and does nothing, so nothing a user sees changes.
 - Status: resolved in the commit "Host: a PTY's wait loop finishes its exit work before Close returns": `waitLoop` closes `p.procDone` after `ptyBeforeExitStop` (`internal/host/pty.go:314-317`). `runStop` closes `p.closing` before it waits for `p.procDone`, so `ptyBeforeExitStop` returns at once on that path. `TestPTYCloseReturnsAfterTheExitWork` (`internal/host/pty_test.go`) closes an attached PTY from the terminal and then writes `ptyStopTimeout`: under `-race` on a Mac it failed in 20 of 20 processes on the old code (read at `pty_unix.go:73`) and in 0 of 20 with the fix. Lesson: [a race report that blames the next test](docs/solutions/test-failures/race-report-blames-the-next-test.md).
+### 2026-11-29 · deviation · The browsers list named every browser "Browser" (R4)
+
+- Symptom: clean-machine test of v3.0.0-rc.3 (`rc3实测-1129`, R4): 「浏览器和手机」 on the Computers page named each browser 「Browser」, so the owner could not tell which browser or device it was.
+- Cause: a browser pairs under the fixed name `browserName = 'Browser'` (`web/src/lib/onboard.svelte.ts:32` before the fix); that name is what the device-log entry signs and what `net.devices` lists. Nothing else about the browser (no user agent) is stored.
+- Status: resolved on `fix/member-nodes`. The name is derived once from the user agent when the client loads, so a browser pairs as 「Chrome · macOS」 (`browserLabel`, `web/src/lib/browserlabel.ts`; `web/src/lib/onboard.svelte.ts:33`); the contract leaves the name to the browser (`planning/contracts/envelope.md` section 2). A browser it does not name is 「Browser」, with the system when known. A browser paired before this keeps its signed name 「Browser」. An iPad in desktop mode is named "Safari · macOS" (its user agent says Macintosh), and browsers built on Chrome's engine that do not say Edge read as "Chrome"; the fingerprint beside the name tells devices apart. Checked by `web/src/lib/browserlabel.test.ts`.
+
+### 2026-11-29 · deviation · The defaults summary read 「CLI 默认 · CLI 默认 · 派活 适中」 (R5)
+
+- Symptom: same test, R5: the defaults of Codex on the Computers page read 「CLI 默认 · CLI 默认 · 派活 适中 · …」, two equal labels with no word for which is the model and which the thinking level.
+- Cause: `summaryParts` (`web/src/components/defaults/defaults.ts`) gave the model and the effort as bare values, each 「CLI 默认」 when empty, and `AgentDefaults.svelte` and `FollowSwitch.svelte` drew both.
+- Status: resolved on `fix/member-nodes`. When both are the CLI's, the summary says 「CLI 默认」 once ("The CLI's default"); otherwise each is named: 「模型 Opus · 思考 high」 ("Model: Opus · Thinking: high"), the unset one as 「CLI 默认」 ("CLI default", `defaults.sum.default`) (`summaryParts`, `defaults.sum.model`, `defaults.sum.effort`; the effort part is drawn only when it is there). Checked by `web/src/components/defaults/defaults.test.ts`, `features/web_defaults.feature` and `features/web_member.feature`.
+
+### 2026-11-29 · deviation · A member card's summary read 「Codex」 under the name 「Codex」 (R9)
+
+- Symptom: same test, R9: the card of an AI named as its CLI, on its CLI's default model, read 「Codex」 under the name 「Codex」.
+- Cause: `runs` (`web/src/components/member/MemberPanel.svelte`) left the CLI out because the name says it, found no model, and fell back to the CLI's name.
+- Status: resolved on `fix/member-nodes`. An AI with no model reads 「CLI 默认模型」 ("CLI default model"), beside its CLI when its name does not say it (`runs`, `web/src/components/member/MemberPanel.svelte:92`). Checked by the scenario "An AI card is its summary until its owner opens it" of `features/web_member.feature`.
+
+### 2026-11-29 · bug · The Computers page kept an AI 「干活中 · T-4」 after its turn ended (R19)
+
+- Symptom: same test, R19: Claude Code 2 finished T-4 at 02:03 and its process exited; at 02:08 the Computers page still said 「干活中 · T-4」, while the group's member panel was right. After a reload the page said 「休眠」.
+- Cause: the page drew the state and task of an AI in a group from `host.info` (`entry.state`, `entry.task` of `agents[].groups[]`, `web/src/routes/Nodes.svelte:365-366` before the fix). `host.info` is read when a connection opens and after some commands, and pushed only for watchers and sign-in changes (`web/src/lib/nodes.svelte.ts`; the open entry "`host.info` is pushed for `watchers` and explicit refresh only"), so a member's state change never reached it. The member panel reads the group's member row, which the home sends on every change.
+- Status: resolved on `fix/member-nodes`. The page takes the state and task from the group's member row when this browser holds it, else from `host.info` (`web/src/routes/Nodes.svelte:366-368`). Checked by "follows each AI's member row live, not the state of the last host.info read" in `web/src/routes/nodes.test.ts`.
+
+### 2026-11-29 · deviation · Each AI card showed its CLI's turns of today as its own (R20)
+
+- Symptom: same test, R20: Claude Code (the secretary) and Claude Code 2 (a worker) in one group both read 「今天的轮数 20」; Codex read 5.
+- Cause: the host counts turns per CLI and day on its computer, across all AIs and groups of that CLI (`usage` primary key `(agent, day)`, `planning/contracts/storage.md`; `countTurn`, `internal/host/limits.go:324`), and sends that count as `turns_today` in every member status of that CLI (`memberUsage`, `internal/host/limits.go:277-289`), as `planning/contracts/rows.md` section 2 says. The card labelled it 「今天的轮数」, as if it were the member's own.
+- Status: resolved on `fix/member-nodes` for the label: 「Claude Code 今天的总轮数」 ("All Claude Code turns today", `member.usage.turns`; `turnsToday`, `web/src/lib/members.ts`) in the open card. A closed card's summary says 「今日 20 轮」 ("Turns today: 20", `member.usage.turns.short`) with the whole label as its `title`, and goes to a second line rather than cut what runs the AI (`.sum` wraps, `web/src/components/member/MemberPanel.svelte`): measured in Chromium at 1440, 820, 380 and 320 px in both languages with "Claude Code 2 · CLI default model", nothing was cut. The count stays per CLI and computer, as the contract defines it. Checked by `web/src/lib/members.test.ts`, `web/src/components/member/member.test.ts` and `features/web_member.feature`. Why the bar was lost after the restart is the open entry "After a node restart an AI card shows its CLI's turns of today …".
 
 ### 2026-11-28 · deviation · Tasks had no fixed place in the chat: a task card was only in the stream (T18)
 

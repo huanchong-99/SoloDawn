@@ -11,7 +11,7 @@ Feature: Defaults on the Computers page
     Then the hint says saving also updates 2 group members that follow these
     When the owner saves the defaults
     Then exactly one agent.defaults is sent with "opus", "high", "strong" and "Go backend"
-    And Claude Code shows "Opus · high · Work share More · Go backend"
+    And Claude Code shows "Model: Opus · Thinking: high · Work share More · Go backend"
     And focus is on Claude Code's "Edit" button
 
   Scenario: Each group line says whether it follows

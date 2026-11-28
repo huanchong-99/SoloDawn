@@ -578,8 +578,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
   - The member panel (`src/components/member/`) mounts at `chat.side` (`order: 10`). Each AI is
     a card that shows its summary until it is opened: its name, its state, what runs it (its
     CLI, left out when the AI's name says it, with its model by the name its computer lists,
-    else the stored one) and its quota (a short track with the share, or the turns of today),
-    which an open card leaves to its details. What needs the owner is in the summary, so a
+    else the stored one, else "CLI default model") and its quota (a short track with the share,
+    or the turns of today, whose details and `title` name the CLI: the host counts them for the
+    CLI on its computer, not for one AI), which an open card leaves to its details. The summary
+    wraps rather than cut what runs the AI. What needs the owner is in the summary, so a
     closed card says it: the state line, the note of an expired sign-in with its re-check
     button, a full quota in the danger tone. The card of an AI that its owner drives is open
     until the owner closes it, so "Hand back" and the note that messages wait are in view. The
@@ -704,15 +706,19 @@ file in `src/routes/`. It edits neither the shell nor another area:
   connected, `some` (`Some computers unreachable`) when only some are, `linking` while any connected target has no selected pair yet, `limited` when any
   uses a relay, and `ok` with the first measured `rtt` when all are direct). `routes/Nodes.svelte`
   calls `nodes.sync(net.homes)` to read `host.info` once per online owner connection, lists owned
-  computers with their link path, hosted groups and registered AIs, sends `agent.set` followed by
+  computers with their link path, hosted groups and registered AIs (the state and task of an AI
+  in a group from the group's member row when this browser holds it, which follows every change,
+  else from `host.info`, which the node does not push for them), sends `agent.set` followed by
   a fresh `host.info` read when the owner chooses an unset AI account type, offering only the
   types in the AI's `driver.accounts` (`offeredAccounts`, as the pairing cards do), and opens
   `PairBrowserDialog` (`pair.browser`). The dialog says of a `localhost` link that it opens only
   on the computer that created it. Once a browser that the link's computer added, and that was
   not among the owner's when the link was made, appears in `net.devices`, the dialog marks the
   link used and shows that browser's fingerprint. Under the computers the page lists the owner's
-  browsers ("Browsers and phones") from `net.devices`, each with its fingerprint and when it was
-  added; the list is read-only.
+  browsers ("Browsers and phones") from `net.devices`, each with its name, its fingerprint and when
+  it was added; the list is read-only. A browser pairs under the name of its browser and system
+  ("Chrome · macOS", `browserLabel` in `src/lib/browserlabel.ts`, from its user agent; "Browser"
+  for one it does not name).
 - **Emergency stop (R-64).** `src/components/stop/` and `src/lib/stop.ts`. "Stop AIs" is in the top
   bar (`bar`, `order: 20`) and, below 768 px, in a chat's head (`chat.head`). It shows while there
   is something to stop: for an admin, the open group while it is not paused; for an owner,
