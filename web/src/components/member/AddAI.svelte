@@ -329,9 +329,12 @@
         <Failure code={failed.code} />
       {/if}
     {/if}
-    {#if why}<p id={`${uid}-why`} class="hint">{why}</p>{/if}
     <footer class="row">
-      <span class="grow"></span>
+      {#if why}
+        <p id={`${uid}-why`} class="hint grow">{why}</p>
+      {:else}
+        <span class="grow"></span>
+      {/if}
       <button type="button" class="btn btn-ghost" onclick={() => dialog.close()}>
         {t('member.join.cancel')}
       </button>
@@ -425,5 +428,9 @@
     display: grid;
     gap: var(--sp-4);
     animation: -global-appear var(--dur-2) var(--ease-out);
+  }
+  footer .hint {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
   }
 </style>

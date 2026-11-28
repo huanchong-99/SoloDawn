@@ -440,7 +440,7 @@ it('fills AddAI folder when nodes.infos arrives after opening unless user chose 
 
   show(AddAI, { group, open: true });
   const submitBtn = () => one<HTMLButtonElement>('dialog > form > footer .btn-primary');
-  const whyEl = () => document.querySelector('dialog > form > p.hint');
+  const whyEl = () => document.querySelector<HTMLElement>('dialog > form > footer p.hint');
   const whyText = () => {
     const id = submitBtn().getAttribute('aria-describedby');
     return id ? document.getElementById(id)?.textContent?.trim() : undefined;
@@ -449,10 +449,14 @@ it('fills AddAI folder when nodes.infos arrives after opening unless user chose 
     expect(one<HTMLInputElement>('dialog input[name="candidate"]').checked).toBe(true),
   );
 
-  // Missing folder reason.
+  // Missing folder reason sits in the sticky footer beside the buttons.
   expect(submitBtn().disabled).toBe(true);
+  expect(whyEl()).not.toBeNull();
+  expect(whyEl()!.id).toBe(submitBtn().getAttribute('aria-describedby'));
+  expect(whyEl()!.classList.contains('grow')).toBe(true);
   expect(whyText()).toBe('Choose a folder for Claude Code first');
-  expect(whyEl()?.textContent?.trim()).toBe('Choose a folder for Claude Code first');
+  expect(whyEl()!.textContent?.trim()).toBe('Choose a folder for Claude Code first');
+  expect(document.querySelector('dialog > form > p.hint')).toBeNull();
 
   // Delayed nodes.infos arrival fills the group's folder automatically.
   nodes.infos.set(home, {
@@ -485,6 +489,7 @@ it('fills AddAI folder when nodes.infos arrives after opening unless user chose 
   fill(nameInput, '   ');
   flushSync();
   expect(submitBtn().disabled).toBe(true);
+  expect(whyEl()?.id).toBe(submitBtn().getAttribute('aria-describedby'));
   expect(whyText()).toBe('Enter a name for Claude Code first');
 
   // Skills too long reason (when follow switch is off).
