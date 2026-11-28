@@ -19,6 +19,7 @@
   );
 
   const duration = $derived.by(() => {
+    if (msg.body.minutes < 1) return t('summary.under_minute');
     const h = Math.floor(msg.body.minutes / 60);
     const m = msg.body.minutes % 60;
     if (h === 0) return t('summary.minutes').replace('{m}', String(m));
