@@ -15,7 +15,7 @@
   let brandNew = $state(false);
 
   $effect(() => {
-    if (route.page !== 'groups' || guideState.value !== 'new') {
+    if (net.otherTab || route.page !== 'groups' || guideState.value !== 'new') {
       brandNew = false;
       return;
     }
@@ -29,7 +29,8 @@
   });
 
   const shown = $derived(
-    guideState.value === 'new' &&
+    !net.otherTab &&
+      guideState.value === 'new' &&
       route.page === 'groups' &&
       brandNew &&
       nodes.list(net).length === 0 &&
