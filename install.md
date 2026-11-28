@@ -114,19 +114,9 @@ terminal and keep that terminal open:
 solodawn node
 ```
 
-On macOS, run these two commands in a terminal instead of `solodawn node`:
-
-```text
-solodawn service install
-open -a "$HOME/Applications/SoloDawn.app"
-```
-
-`solodawn service install` writes the login agent with this terminal's `PATH`,
-and `open -a "$HOME/Applications/SoloDawn.app"` starts the node through
-`launchd` (so macOS asks for permissions in SoloDawn's name) and opens
-`http://localhost:47800`. This order matters because opening `SoloDawn.app`
-before any login agent exists writes one with LaunchServices' system-only
-`PATH`, and the node then finds no AI CLI.
+On macOS, run `open -a "$HOME/Applications/SoloDawn.app"` in a terminal instead
+of `solodawn node`. It starts the node through `launchd` (so macOS asks for
+permissions in SoloDawn's name) and opens `http://localhost:47800`.
 
 The node serves the web client and its built-in `/rv` signalling endpoint at
 `http://localhost:47800` (falling back to another free port if `47800` is in
