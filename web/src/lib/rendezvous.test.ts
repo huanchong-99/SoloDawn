@@ -19,7 +19,7 @@ class FakeSocket {
   /** Everything the client handed to send, in order. */
   sent: string[] = [];
   onmessage!: (event: { data: string }) => unknown;
-  onclose!: () => void;
+  onclose!: (event: { code: number }) => void;
   constructor(readonly url: string) {
     // A browser throws here for a URL it refuses (SecurityError, SyntaxError).
     if (url === refused) throw new DOMException('insecure', 'SecurityError');
@@ -32,9 +32,10 @@ class FakeSocket {
   close() {
     this.readyState = FakeSocket.CLOSING;
   }
-  disconnected() {
+  /** The connection ended; 1006 is an end without a close frame, as when a server stops. */
+  disconnected(code = 1006) {
     this.readyState = 3;
-    this.onclose();
+    this.onclose({ code });
   }
   deliver(frame: unknown) {
     return this.onmessage({ data: JSON.stringify(frame) });
@@ -533,6 +534,21 @@ it('delivers nothing after close(), and sends nothing more on that path', async 
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(receive.mock.calls).toStrictEqual([[remote, ready]]);
   expect(rv.frames().map(({ t }) => t)).toStrictEqual(['auth']);
+});
+
+it('says a path was replaced when its server closed it with status 4000', async () => {
+  const { receive, rv } = connect([local, remote]);
+  const lan = sockets.get(local)!;
+  await rv.authenticate();
+  rv.disconnected(4000);
+  await vi.waitFor(() =>
+    expect(receive.mock.calls).toStrictEqual([
+      [remote, ready],
+      [remote, { t: 'closed', replaced: true }],
+    ]),
+  );
+  lan.disconnected(1000);
+  await vi.waitFor(() => expect(receive.mock.calls.at(-1)).toStrictEqual([local, { t: 'closed' }]));
 });
 
 it('sends nothing on a path the server closed, before or after ready', async () => {

@@ -124,7 +124,12 @@ answering node; RV, any signalling path.
     - A browser opens a signalling path that closed again by the same
       rule: 1, 2, 4 … 60 seconds, from 1 second again after a path that
       stayed signed in for 60 seconds, and at once when its own network
-      changes (step 16). It sends its `watch` list on the new path.
+      changes (step 16). It sends its `watch` list on the new path. A path
+      its server closed with status 4000 was replaced by another path of
+      this browser on the same server, as when one node is reached at
+      `localhost` and at its network address (`contracts/rendezvous.md`
+      2.1): it opens again after 60 seconds, and the series does not move
+      on.
 16. Back-off is skipped, and C retries at once, when a signalling path
     reports the target present (`presence` from rendezvous) or when C's own
     network changes. For a browser, its network has changed when its window

@@ -60,7 +60,7 @@ server -> {"t":"ready","ice":[ … ],"ttl":3600,"hosts":true}
   text as in the `challenge` frame, held to check 1 of `contracts/envelope.md`
   section 3 with this prefix. A connection not authenticated within 10 seconds
   of its `challenge` is closed; a new connection for a device id replaces the
-  previous one.
+  previous one, which the server closes with status 4000.
 - `ice` is a list in the shape of `RTCIceServer`; a node's own handler answers
   `ready` with `"ice":[]`. `username` and `credential` are present on TURN
   entries (`turn:` and `turns:` URLs) and absent on STUN entries:

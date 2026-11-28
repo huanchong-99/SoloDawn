@@ -226,6 +226,11 @@ func (c *client) authenticate(wait time.Duration) bool {
 	return kind == "auth" && identity.VerifyChallenge(c.id, nonce, m.text("s"))
 }
 
+// statusReplaced closes a connection that a newer one of the same device
+// replaced, so that the device does not count it as lost
+// (contracts/rendezvous.md 2.1).
+const statusReplaced websocket.StatusCode = 4000
+
 func (s *server) connect(c *client) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -235,7 +240,8 @@ func (s *server) connect(c *client) {
 	if old != nil {
 		s.leaveRooms(old)
 		s.unwatch(old)
-		old.conn.CloseNow()
+		// The close handshake waits for the peer, so it does not hold the lock.
+		go old.conn.Close(statusReplaced, "replaced")
 	} else {
 		s.notify(c.id, true)
 	}

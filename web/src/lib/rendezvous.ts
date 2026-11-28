@@ -19,7 +19,7 @@ import {
 
 type Outgoing = RVTo | RVWatch | RVJoin | RVRoom | RVICERequest;
 const incoming = v.variant('t', [RVFrom, RVOffline, RVPresence, RVJoined, RVRoom, RVICEAnswer]);
-type Incoming = v.InferOutput<typeof incoming> | RVReady | { t: 'closed' };
+type Incoming = v.InferOutput<typeof incoming> | RVReady | { t: 'closed'; replaced?: true };
 type Receive = (url: string, frame: Incoming) => void;
 type ICEServer = RVReady['ice'][number];
 
@@ -33,6 +33,9 @@ const burst = 90;
 const period = 11_000;
 
 const closed = { t: 'closed' } as const;
+/** A newer connection of this device signed in on the path's server, which closed this one with
+ *  status 4000 (contracts/rendezvous.md section 2.1). */
+const replaced = { t: 'closed', replaced: true } as const;
 
 // An ICE URL as pion's stun.ParseURI takes it (internal/peer/path.go, usable): a host, an
 // optional port, and for TURN at most the transport udp or tcp. Schemes are lower case.
@@ -179,9 +182,9 @@ function path(url: string, device: Device, known: Known, receive: Receive) {
     'header' in (await openSignal(crypto, env, device.id, known, Date.now())) &&
     v.is(SignalConn, JSON.parse(env.p));
 
-  socket.onclose = () => {
+  socket.onclose = ({ code }) => {
     end();
-    deliver(closed);
+    deliver(code === 4000 ? replaced : closed);
   };
 
   return {
@@ -201,7 +204,8 @@ function path(url: string, device: Device, known: Known, receive: Receive) {
 /** Signs in on each signalling URL (rendezvous and local node; contracts/rendezvous.md 2) and
  *  sends every frame on each of them, at most 90 frames in 11 seconds per path. receive gets
  *  each path's frames with its URL, in the order they arrived, and `closed` when the path ends,
- *  including a URL the browser refuses to open. A `from` reaches it only when its `k` is the
+ *  including a URL the browser refuses to open; `replaced` is set on it when a newer connection of
+ *  this device took the path's place on its server. A `from` reaches it only when its `k` is the
  *  envelope's signer, its envelope passes the receiver's checks for a signal and its `conn` is
  *  a random id. `ready` and `ice` carry only the ICE entries the browser can use; a `ready` with
  *  a ttl below 1 closes its path, and such an `ice` is dropped. Room data still needs the

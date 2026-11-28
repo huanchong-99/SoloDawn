@@ -344,6 +344,59 @@ describe('signalling paths', () => {
     reopensAfter(2000);
   });
 
+  it('opens a path that another of its paths replaced after 60 seconds, its series unmoved', () => {
+    start();
+    for (let i = 0; i < 2; i += 1) {
+      const made = clients.length;
+      clients.at(-1)!.hear({ t: 'closed', replaced: true });
+      vi.advanceTimersByTime(59_999);
+      expect(clients).toHaveLength(made);
+      vi.advanceTimersByTime(1);
+      expect(clients).toHaveLength(made + 1);
+    }
+    const made = clients.length;
+    clients.at(-1)!.hear({ t: 'closed' });
+    vi.advanceTimersByTime(1000);
+    expect(clients).toHaveLength(made + 1);
+  });
+
+  it('reaches a restarted node within seconds through its two addresses (R28)', async () => {
+    start([lan, 'ws://192.0.2.10:47800/rv']);
+    // Both addresses reach one node handler, which keeps the newest connection of the browser.
+    let online: FakeClient | undefined;
+    let up = true;
+    const signIn = (client: FakeClient) => {
+      if (client.closed) return;
+      if (!up) return client.hear({ t: 'closed' });
+      const before = online;
+      online = client;
+      client.ready();
+      client.hear({ t: 'presence', k: node, on: true });
+      if (before && !before.closed) before.hear({ t: 'closed', replaced: true });
+    };
+    let seen = 0;
+    const run = async (ms: number) => {
+      for (let t = 0; t < ms; t += 100) {
+        while (seen < clients.length) signIn(clients[seen++]);
+        await wait(100);
+      }
+    };
+    session.peer(node, hearing().listen);
+    await run(100);
+    await serve(last(), online);
+    await run(155_000);
+    const offers = () => clients.flatMap((client) => client.signals('offer')).length;
+    const before = offers();
+    // The node restarts: its connections end, and it listens again 400 ms later.
+    up = false;
+    online!.hear({ t: 'closed' });
+    last().ctl.onclose();
+    await run(400);
+    up = true;
+    await run(2000);
+    expect(offers()).toBeGreaterThan(before);
+  });
+
   it('drops the refresh and the ICE servers of a path that closed', async () => {
     start([rv, lan]);
     clients[0].ready([turn], 100);
