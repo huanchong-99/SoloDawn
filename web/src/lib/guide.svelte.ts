@@ -5,7 +5,7 @@ import { workingAis } from './members';
 import type { Computer } from './nodes.svelte';
 import { cliName } from './onboard.svelte';
 import { loadJoined, loadOwner } from './owner';
-import { preference, t } from './prefs.svelte';
+import { preference, prefs, t } from './prefs.svelte';
 import type { HostInfoPush } from './proto';
 import { href, type Page } from './route.svelte';
 
@@ -443,6 +443,64 @@ export function stepActionLabel(step: GuideStep[number]): string {
     return step.g ? t('guide.step.group.add') : t('guide.step.group.go');
   }
   return t(`guide.step.${step.id}.go`);
+}
+
+/** The title of a step in the list. Once the first group exists, step 4 no longer says to
+ *  create one: it says what the group still lacks. */
+export function stepTitle(step: GuideStep[number]): string {
+  return step.id === 'group' && step.g && !step.done
+    ? t('guide.step.group.fill')
+    : t(`guide.step.${step.id}`);
+}
+
+/** "Still to set: Claude Code, Codex", the AIs of step 3 that have no defaults yet. */
+export function defaultsLeft(step: DefaultsStep): string {
+  const list = step.left.join(prefs.lang === 'zh-CN' ? '、' : ', ');
+  return t('guide.step.defaults.left').replace('{list}', list);
+}
+
+/** What the collapsed pill says: where the person stands, in plain words (`say`), and the action
+ *  that moves them on (`go`), which a press of the pill takes. Without `go` a press opens the
+ *  list: nothing can be done from here. */
+export interface PillText {
+  say: string;
+  go?: string;
+}
+
+function aisPill(step: AisStep): PillText {
+  if (step.offline) return { say: t('guide.pill.ais.offline').replace('{name}', step.offline) };
+  const say = step.none ? t('guide.pill.ais.none') : t('guide.step.ais');
+  return { say, go: stepActionLabel(step) };
+}
+
+function groupNeed(need: number): string {
+  return need === 1
+    ? t('guide.pill.group.need.one')
+    : t('guide.pill.group.need').replace('{n}', String(need));
+}
+
+function pillSay(step: Exclude<GuideStep[number], AisStep>): string {
+  if (step.id === 'defaults' && step.left.length > 0) return defaultsLeft(step);
+  if (step.id === 'group' && step.need > 0) return groupNeed(step.need);
+  return t(`guide.step.${step.id}`);
+}
+
+/** Words of the collapsed pill for the current step; with none left, that all is set. */
+export function pillText(step: GuideStep[number] | undefined): PillText {
+  if (!step) return { say: t('guide.done.title') };
+  if (step.id === 'ais') return aisPill(step);
+  return { say: pillSay(step), go: stepActionLabel(step) };
+}
+
+/** The pill's name for a screen reader: "Step 4 of 5: 1 more working AI needed · Add AI". */
+export function pillLabel(steps: GuideStep, pill: PillText): string {
+  const at = steps.findIndex((step) => !step.done);
+  const text = [pill.say, pill.go].filter(Boolean).join(t('guide.pill.sep'));
+  return at < 0
+    ? text
+    : t('guide.pill.label')
+        .replace('{n}', String(at + 1))
+        .replace('{text}', () => text);
 }
 
 function syncSeen(seen: Set<object>, computers: readonly Computer[]): boolean {

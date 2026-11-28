@@ -451,8 +451,13 @@ func listenNodeHTTP(port string) (net.Listener, error) {
 }
 
 // freePicks bounds the picks of a free port: a port free on 127.0.0.1 can
-// still be held on another address (::1 on Linux) or taken before the listen.
+// still be taken before the listen.
 const freePicks = 3
+
+// wildcardExclusive is true where a listen on every address fails while any
+// socket holds the port on one address, and port 0 picks a port free on all
+// of them (Linux), so that listen alone finds an unshadowed port.
+var wildcardExclusive = runtime.GOOS == "linux"
 
 func listenFree(picks int) (net.Listener, error) {
 	ln, err := listenUnshadowed("0")
@@ -466,8 +471,12 @@ func listenFree(picks int) (net.Listener, error) {
 // 127.0.0.1 only: macOS and Windows still grant the wildcard bind, and the
 // node's own dial to 127.0.0.1 would then reach that process. Port 0 is
 // picked on 127.0.0.1 too, because macOS hands a wildcard bind on port 0 such
-// a port.
+// a port. On Linux a port free on 127.0.0.1 can still be held on another
+// address, as the sockets of pion's ICE-TCP dials are (issues.md).
 func listenUnshadowed(port string) (net.Listener, error) {
+	if wildcardExclusive {
+		return tcpListen("tcp", ":"+port)
+	}
 	probe, err := tcpListen("tcp", "127.0.0.1:"+port)
 	if err != nil {
 		return nil, err
