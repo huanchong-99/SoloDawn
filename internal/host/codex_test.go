@@ -426,6 +426,7 @@ func drainCodexUntilTurnEnd(t *testing.T, ch <-chan Event) Event {
 	for {
 		ev, _ := nextNonActiveEvent(t, ch)
 		if ev.Kind == Used {
+			codexEqual(t, ev.Usage.Window, "5h")
 			sawUsed = true
 			continue
 		}
@@ -827,9 +828,15 @@ func exerciseCodexRateLimitNotifications(t *testing.T, proc Process, peer *codex
 	peer.writeLine(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"secondary":{"usedPercent":40}}}}`)
 	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Used, Usage: Usage{WindowPct: new(40.0)}})
 
-	peer.writeLine(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":50,"resetsAt":100},"secondary":{"usedPercent":75,"resetsAt":200},"rateLimitReachedType":"tokens"}}}`)
-	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Used, Usage: Usage{WindowPct: new(75.0), WindowResets: new(int64(200000))}})
+	peer.writeLine(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":80,"windowDurationMins":300,"resetsAt":150},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":250}}}}`)
+	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Used, Usage: Usage{Window: "5h", WindowPct: new(80.0), WindowResets: new(int64(150000))}})
+
+	peer.writeLine(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":50,"windowDurationMins":300,"resetsAt":100},"secondary":{"usedPercent":75,"windowDurationMins":10080,"resetsAt":200},"rateLimitReachedType":"tokens"}}}`)
+	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Used, Usage: Usage{Window: "week", WindowPct: new(75.0), WindowResets: new(int64(200000))}})
 	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: RateLimited, Resets: 200000})
+
+	peer.writeLine(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":60,"windowDurationMins":60,"resetsAt":220}}}}`)
+	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Used, Usage: Usage{WindowPct: new(60.0), WindowResets: new(int64(220000))}})
 
 	peer.writeLine(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":100,"resetsAt":300},"secondary":{"usedPercent":60,"resetsAt":200}}}}`)
 	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Used, Usage: Usage{WindowPct: new(100.0), WindowResets: new(int64(300000))}})

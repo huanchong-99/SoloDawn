@@ -426,7 +426,21 @@ func claudeRateUsage(info claudeRateLimitInfo) (Usage, int64) {
 		resetsMS = *resets * 1000
 		u.WindowResets = &resetsMS
 	}
+	if pct != nil || resets != nil {
+		u.Window = claudeWindowKind(info.RateLimitType)
+	}
 	return u, resetsMS
+}
+
+func claudeWindowKind(rateLimitType string) string {
+	switch {
+	case rateLimitType == "five_hour":
+		return "5h"
+	case rateLimitType == "seven_day" || strings.HasPrefix(rateLimitType, "seven_day_"):
+		return "week"
+	default:
+		return ""
+	}
 }
 
 func isClaudeRateLimited(status string) bool {

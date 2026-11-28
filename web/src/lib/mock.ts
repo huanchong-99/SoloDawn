@@ -31,6 +31,7 @@ export const schemaOf: Record<string, GenericSchema> = {
   'act-deny': p.Act,
   'act-revise': p.Act,
   'agent-defaults': p.AgentDefaults,
+  'agent-recheck': p.AgentRecheck,
   'agent-set': p.AgentSet,
   answer: p.Answer,
   beacon: p.Beacon,

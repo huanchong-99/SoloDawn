@@ -86,7 +86,9 @@ claude -p --verbose
 - A user turn is one line on stdin:
   `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"…"}]}}`.
 - A turn ends with an event of `type` `result`; usage is read from it, and
-  the rate-limit window from the `rate_limit_event` of each turn. An
+  the rate-limit window from the `rate_limit_event` of each turn (mapping
+  `rateLimitType` `"five_hour"` `[unverified]`, `"seven_day"`, and
+  `"seven_day_*"` `[unverified]` to `window`). An
   unresumable session or unusable sign-in reported in an error `result` or
   on `stderr` of a non-zero exit becomes `NoSession` or `LoginInvalid`
   instead of `TurnEnded`.
@@ -178,7 +180,8 @@ JSON-RPC over stdio, one JSON object per line `[verified]`:
    4) and `config`; no `model` (section 1). Codex creates the thread id.
 3. `turn/start` with the turn text. The turn ends with `turn/completed`;
    usage arrives in `thread/tokenUsage/updated` and the rate-limit windows
-   in `account/rateLimits/updated`. A `thread/resume` for a missing rollout
+   in `account/rateLimits/updated` (mapping `windowDurationMins` `300` and
+   `10080` to `window`). A `thread/resume` for a missing rollout
    fails with a JSON-RPC error (`no rollout found for thread id …`) and is
    reported as `no_session` `[verified]`; an unauthenticated turn ends with
    `turn/completed` status `failed` and `turn.error.codexErrorInfo`

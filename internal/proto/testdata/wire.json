@@ -7,6 +7,7 @@
   "act-deny": {"optional":[],"nullable":[],"fraction":[],"id":["g","msg","n"],"opaque":[]},
   "act-revise": {"optional":["text"],"nullable":[],"fraction":[],"id":["g","msg","n"],"opaque":[]},
   "agent-defaults": {"optional":[],"nullable":[],"fraction":[],"id":["n"],"opaque":[]},
+  "agent-recheck": {"optional":[],"nullable":[],"fraction":[],"id":["n"],"opaque":[]},
   "agent-set": {"optional":[],"nullable":[],"fraction":[],"id":["n"],"opaque":[]},
   "answer": {"optional":["to"],"nullable":[],"fraction":[],"id":["n"],"opaque":[]},
   "beacon": {"optional":[],"nullable":[],"fraction":[],"id":["n"],"opaque":[]},

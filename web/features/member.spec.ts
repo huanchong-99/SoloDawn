@@ -580,11 +580,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           true,
           false,
         ]);
-        expect(texts('.member .meter span')).toEqual([
-          'Quota used this window',
-          'Quota used this window',
-          'Quota used this window',
-        ]);
+        expect(texts('.member .meter span')).toEqual(['Quota used', 'Quota used', 'Quota used']);
         expect(texts('.member .meter b')).toEqual(['18%', '62%', '100%']);
         expect(all('.member .meter').map((m) => m.getAttribute('style'))).toEqual([
           '--v: 18%;',

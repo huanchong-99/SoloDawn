@@ -527,6 +527,7 @@ type Event struct {
 
 // Usage holds the figures a CLI reported; one it did not report is nil.
 type Usage struct {
+	Window       string   // rate-limit window kind: "5h", "week", or "" when unknown
 	Tokens       *int64   // tokens of the turn
 	USD          *float64 // cost of the turn
 	WindowPct    *float64 // share of the vendor's rate-limit window that is used

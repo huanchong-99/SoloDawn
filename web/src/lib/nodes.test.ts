@@ -477,6 +477,50 @@ describe('Nodes', () => {
     expect(asked).toHaveLength(3);
   });
 
+  it('sends agent.recheck without re-reading host.info, and surfaces errors or lost', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1763600000000);
+    const store = new Nodes();
+    const home = new Home(me);
+    const { asked, link } = connectHome(home, { owner: true });
+
+    const call = store.recheck(home, deviceId, 'claude');
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0].req).toStrictEqual({
+      t: 'cmd',
+      env: { p: signed[0], k: 'this-browser', s: 'signature' },
+    });
+    const payload = JSON.parse(signed[0]) as Record<string, unknown>;
+    expect(p.decode(p.AgentRecheck, signed[0])).toStrictEqual(payload);
+    expect(payload).toStrictEqual({
+      t: 'agent.recheck',
+      n: expect.stringMatching(/^[A-Za-z0-9_-]{21}[AQgw]$/),
+      ts: 1763600000000,
+      to: deviceId,
+      agent: 'claude',
+    });
+    asked[0].answer({ re: 1, ok: true });
+    expect(await call).toStrictEqual({ re: 1, ok: true });
+    expect(asked).toHaveLength(1);
+
+    // Refused agent.recheck returns the error frame.
+    const errFrame = { re: 2, err: { code: 'busy', msg: 'busy' } };
+    const busy = store.recheck(home, deviceId, 'claude');
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    asked[1].answer(errFrame);
+    expect(await busy).toStrictEqual(errFrame);
+
+    // Disconnected request failure returns lost().
+    const dropped = store.recheck(home, deviceId, 'claude');
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    asked[2].fail();
+    expect(await dropped).toStrictEqual(lost());
+
+    // Offline home returns lost() without sending.
+    link.offline();
+    expect(await store.recheck(home, deviceId, 'claude')).toStrictEqual(lost());
+    expect(asked).toHaveLength(3);
+  });
+
   it('sends agent.defaults and refreshes host.info on success, without refreshing on failure or disconnect', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(1763600000000);
     const store = new Nodes();

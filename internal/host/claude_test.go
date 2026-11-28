@@ -242,8 +242,22 @@ func TestClaudeStreamLineAndRateEvents(t *testing.T) {
 		},
 		{
 			`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"seven_day","unifiedWindows":{"seven_day":{"utilization":0.25,"resetsAt":1800000}}}}`,
-			[]Event{{Kind: Used, Usage: Usage{WindowPct: new(25.0), WindowResets: new(int64(1800000000))}}},
+			[]Event{{Kind: Used, Usage: Usage{Window: "week", WindowPct: new(25.0), WindowResets: new(int64(1800000000))}}},
 		},
+		{
+			`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":0.5,"resetsAt":1800001}}`,
+			[]Event{{Kind: Used, Usage: Usage{Window: "5h", WindowPct: new(50.0), WindowResets: new(int64(1800001000))}}},
+		},
+		{
+			`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"seven_day_opus","utilization":0.3,"resetsAt":1800002}}`,
+			[]Event{{Kind: Used, Usage: Usage{Window: "week", WindowPct: new(30.0), WindowResets: new(int64(1800002000))}}},
+		},
+		{
+			`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"overage","utilization":0.1,"resetsAt":1800003}}`,
+			[]Event{{Kind: Used, Usage: Usage{WindowPct: new(10.0), WindowResets: new(int64(1800003000))}}},
+		},
+		{`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"seven_day"}}`, []Event{{Kind: Active}}},
+		{`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"seven_day"}}`, []Event{{Kind: RateLimited, Resets: 0}}},
 		{`{"type":"result","is_error":"bad"}`, []Event{{Kind: Active}}},
 	}
 	for _, tc := range cases {
@@ -392,7 +406,7 @@ func testClaudeApprovalAndResume(t *testing.T) {
 func checkFirstApprovalTurnEvents(t *testing.T, events []Event) {
 	t.Helper()
 	claudeTrue(t, slices.Contains(events, Event{Kind: Active}), "missing Active event")
-	wantUsed := Event{Kind: Used, Usage: Usage{WindowPct: new(44.0), WindowResets: new(int64(1795615200000))}}
+	wantUsed := Event{Kind: Used, Usage: Usage{Window: "week", WindowPct: new(44.0), WindowResets: new(int64(1795615200000))}}
 	claudeTrue(t, slices.ContainsFunc(events, func(e Event) bool { return reflect.DeepEqual(e, wantUsed) }), "missing rate_limit_event Used")
 	claudeEqual(t, "first turn end", events[len(events)-1], Event{Kind: TurnEnded, Status: "completed"})
 }
@@ -416,6 +430,8 @@ func runClaudeResumeCheck(t *testing.T, session, logFile string) {
 	events := drainUntilTurnEnded(t, proc.Events())
 	claudeNoErr(t, <-mcpDone)
 	claudeEqual(t, "resumed Ready", events[0], Event{Kind: Ready, Session: session})
+	wantUsed := Event{Kind: Used, Usage: Usage{Window: "week", WindowPct: new(44.0), WindowResets: new(int64(1795615200000))}}
+	claudeTrue(t, slices.ContainsFunc(events, func(e Event) bool { return reflect.DeepEqual(e, wantUsed) }), "missing resumed rate_limit_event Used")
 	claudeEqual(t, "resumed end", events[len(events)-1], Event{Kind: TurnEnded, Status: "completed"})
 	claudeNoErr(t, proc.Close())
 	for range proc.Events() {

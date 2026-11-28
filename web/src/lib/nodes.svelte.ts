@@ -141,6 +141,15 @@ export class Nodes {
     return answer;
   }
 
+  /** Tells the node that the owner signed `agent` in again (`agent.recheck`, commands.md section 2).
+   *  The node pushes `host.info` when `login_ok` flips (`LoginChanged`), so no `host.info` read follows. */
+  async recheck(home: Home, to: string, agent: string): Promise<p.CmdResult | p.ErrorResponse> {
+    const payload: p.AgentRecheck = { t: 'agent.recheck', n: newId(), ts: Date.now(), to, agent };
+    const env = await home.me.sign(JSON.stringify(payload));
+    const ctl = home.ctl;
+    return ctl ? ctl.request({ t: 'cmd', env }).catch(lost) : lost();
+  }
+
   /** Sets the defaults of `agent` on `to` with `agent.defaults`, then refreshes `host.info`. */
   async setDefaults(
     home: Home,

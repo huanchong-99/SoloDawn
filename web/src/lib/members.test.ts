@@ -652,8 +652,14 @@ describe('AI status and path projections', () => {
     vi.useFakeTimers({ now: new Date(2026, 10, 20, 23, 59) });
     const meter = (usage: p.AIMemberRow['usage'], lang = 'en', last_seen = at) =>
       usageMeter(row<p.AIMemberRow>('row-member-ai', { usage, last_seen }), lang);
-    const bar = (value: string, fill: number, tone?: 'danger', note?: string) => ({
-      label: 'Quota used this window',
+    const bar = (
+      value: string,
+      fill: number,
+      tone?: 'danger',
+      note?: string,
+      label = 'Quota used',
+    ) => ({
+      label,
       value,
       fill,
       tone,
@@ -663,6 +669,13 @@ describe('AI status and path projections', () => {
     expect(meter({})).toBeUndefined();
     expect(meter({ window_resets: resetAt })).toBeUndefined();
     expect(meter({ window_pct: 18, turns_today: 14 })).toEqual(bar('18%', 18));
+    expect(meter({ window: 'week', window_pct: 44, window_resets: resetAt })).toEqual(
+      bar('44%', 44, undefined, 'Resets 15:00', "This week's quota used"),
+    );
+    expect(meter({ window: '5h', window_pct: 80 })).toEqual(
+      bar('80%', 80, undefined, undefined, '5-hour quota used'),
+    );
+    expect(meter({ window: 'other', window_pct: 25 })).toEqual(bar('25%', 25));
     expect(meter({ window_pct: -4 })).toEqual(bar('-4%', 0));
     expect(meter({ window_pct: 62.5, window_resets: resetAt })).toEqual(
       bar('63%', 63, undefined, 'Resets 15:00'),
@@ -684,12 +697,15 @@ describe('AI status and path projections', () => {
     vi.setSystemTime(new Date(2026, 10, 20, 23, 59));
     prefs.lang = 'zh-CN';
     expect(meter({ window_pct: 62, window_resets: resetAt }, 'zh-CN')).toEqual({
-      label: '这一轮额度已用',
+      label: '额度已用',
       value: '62%',
       fill: 62,
       tone: undefined,
       note: '15:00 重置',
     });
+    expect(meter({ window: 'week', window_pct: 44 }, 'zh-CN')?.label).toBe('本周额度已用');
+    expect(meter({ window: '5h', window_pct: 80 }, 'zh-CN')?.label).toBe('5 小时额度已用');
+    expect(meter({ window: 'other', window_pct: 25 }, 'zh-CN')?.label).toBe('额度已用');
     expect(meter({ window_pct: 62, window_resets: later }, 'zh-CN')?.note).toBe(
       '11月23日 03:00 重置',
     );

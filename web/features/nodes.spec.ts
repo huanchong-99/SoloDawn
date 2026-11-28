@@ -217,12 +217,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         );
       });
       And(
-        '"workstation" lists "Claude Code" as "Personal subscription" and "Signed in", working in "Website" in the folder "/home/dev/website"',
+        '"workstation" lists "Claude Code" as "Personal subscription" and "No sign-in problem seen", working in "Website" in the folder "/home/dev/website"',
         () => {
           const ai = all('.card.node')[0].querySelectorAll('.ai-row')[0];
           expect(ai.textContent).toContain('Claude Code');
           expect(ai.textContent).toContain('Personal subscription');
-          expect(ai.textContent).toContain('Signed in');
+          expect(ai.textContent).toContain('No sign-in problem seen');
+          expect(ai.querySelector('.st')!.hasAttribute('data-st')).toBe(false);
           expect(ai.querySelector('.acct')).toBeNull();
           expect(ai.querySelector('.perm')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
             'Website Working · T-12 Folder: /home/dev/website',
@@ -555,6 +556,104 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           'macOS 15.2 · Node v0.3.1 · 3 of 4 AIs open',
         );
       });
+    },
+  );
+
+  Scenario(
+    'An expired AI sign-in can be re-checked in place and clears when the node reports it signed in',
+    ({ Given, And, When, Then }) => {
+      const claudeRow = () =>
+        all('.card.node .ai-row').find((el) => el.textContent?.includes('Claude Code'))!;
+      const recheckBtn = () => claudeRow().querySelector<HTMLButtonElement>('.note button')!;
+      const receivedRechecks: Record<string, unknown>[] = [];
+
+      Given(
+        'an owned computer "workstation" on "macOS 15.2" running "v0.3.1" with direct path 4 ms and group "Website"',
+        async () => {
+          receivedRechecks.length = 0;
+          workstation = ownedNode('workstation', 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q');
+          workstation.home.add(website, 'Website');
+          homes.push(workstation.store);
+          await workstation.connect();
+          paths.set(workstation.store, { kind: 'direct', rtt: 4, since: Date.now() });
+        },
+      );
+      And('"Claude Code" on "workstation" has an expired sign-in', () => {
+        workstation.info.agents = workstation.info.agents.map((a) =>
+          a.agent === 'claude' ? { ...a, login_ok: false } : a,
+        );
+      });
+      When('the browser opens "#/nodes"', async () => {
+        openPage('#/nodes');
+        await vi.waitFor(() => {
+          flushSync();
+          expect(all('.card.node .ai-row')).toHaveLength(2);
+        });
+      });
+      Then(
+        '"Claude Code" shows "Sign-in expired" with an "I signed in again — check" button',
+        () => {
+          expect(claudeRow().querySelector('.st')!.textContent!.trim()).toBe('Sign-in expired');
+          expect(claudeRow().querySelector('.note[data-tone="danger"]')?.textContent).toContain(
+            'Claude Code needs to sign in again.',
+          );
+          expect(recheckBtn().textContent!.trim()).toBe('I signed in again — check');
+          expect(recheckBtn().disabled).toBe(false);
+        },
+      );
+      When(
+        'the node rejects re-check with "bad_request" and the person presses "I signed in again — check"',
+        () => {
+          workstation.home.reply = (payload) => {
+            receivedRechecks.push(payload);
+            return { err: { code: 'bad_request', msg: 'bad' } };
+          };
+          recheckBtn().click();
+        },
+      );
+      Then('the card shows "Not sent: the home refused it as too long or malformed."', async () => {
+        await vi.waitFor(() => {
+          flushSync();
+          expect(claudeRow().querySelector('.note [role=alert]')?.textContent?.trim()).toBe(
+            'Not sent: the home refused it as too long or malformed.',
+          );
+        });
+      });
+      When(
+        'the person presses "I signed in again — check" and the node accepts it and pushes updated info',
+        async () => {
+          workstation.home.reply = (payload) => {
+            receivedRechecks.push(payload);
+            return { ok: true };
+          };
+          recheckBtn().click();
+          flushSync();
+          expect(recheckBtn().disabled).toBe(true);
+          expect(claudeRow().querySelector('.note [role=alert]')).toBeNull();
+          await vi.waitFor(() => expect(receivedRechecks).toHaveLength(2));
+          const { re: _re, ok: _ok, ...base } = workstation.info;
+          nodes.receive(workstation.store, {
+            ...base,
+            agents: base.agents.map((a) => (a.agent === 'claude' ? { ...a, login_ok: true } : a)),
+          });
+          flushSync();
+        },
+      );
+      Then(
+        '"workstation" receives a signed "agent.recheck" for "claude" and "Claude Code" shows "No sign-in problem seen" without the warning',
+        () => {
+          expect(receivedRechecks[1]).toMatchObject({
+            t: 'agent.recheck',
+            to: workstation.device,
+            agent: 'claude',
+          });
+          expect(claudeRow().querySelector('.st')!.textContent!.trim()).toBe(
+            'No sign-in problem seen',
+          );
+          expect(claudeRow().querySelector('.st')!.hasAttribute('data-st')).toBe(false);
+          expect(claudeRow().querySelector('.note[data-tone="danger"]')).toBeNull();
+        },
+      );
     },
   );
 });

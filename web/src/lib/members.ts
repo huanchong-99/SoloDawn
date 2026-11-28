@@ -214,14 +214,20 @@ function turnsToday({ usage, last_seen }: AIMemberRow): UsageMeter | undefined {
   return { label: t('member.usage.turns'), value: String(turns) };
 }
 
+function windowLabel(kind: string | undefined) {
+  if (kind === 'week') return t('member.usage.window.week');
+  if (kind === '5h') return t('member.usage.window.5h');
+  return t('member.usage.window');
+}
+
 /** Projects the AI's usage into the card's `.meter`: the rate-limit window the CLI reported, or
  *  the turns of today for a CLI that reports none; undefined when there is neither. */
 export function usageMeter(ai: AIMemberRow, lang: string): UsageMeter | undefined {
-  const { window_pct: pct, window_resets: resets } = ai.usage;
+  const { window: kind, window_pct: pct, window_resets: resets } = ai.usage;
   if (pct === undefined) return turnsToday(ai);
   const shown = Math.round(pct);
   return {
-    label: t('member.usage.window'),
+    label: windowLabel(kind),
     value: `${shown}%`,
     fill: Math.min(100, Math.max(0, shown)),
     tone: pct >= 100 ? 'danger' : undefined,

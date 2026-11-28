@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { homes, type Group } from '../../lib/groups.svelte';
+  import { homes, type Group, type Home } from '../../lib/groups.svelte';
   import {
     addDisabledReason,
     aiMembers,
@@ -15,10 +15,12 @@
   import { nodes } from '../../lib/nodes.svelte';
   import { accountLabel, cliName } from '../../lib/onboard.svelte';
   import { t } from '../../lib/prefs.svelte';
+  import type { AIMemberRow } from '../../lib/proto';
   import { href } from '../../lib/route.svelte';
   import { isLoginInvalid, isOffline, statusIn } from '../../lib/stop';
   import { endTakeover, hostHomeOf, terminalTask } from '../../lib/terminal.svelte';
   import Avatar from '../Avatar.svelte';
+  import Failure from '../Failure.svelte';
   import Icon from '../Icon.svelte';
   import AllowEditor from '../allow/AllowEditor.svelte';
   import Mount from '../Mount.svelte';
@@ -39,6 +41,8 @@
   let adding = $state(false);
   let joined = $state.raw<Points['member.joined']>();
   let inviting = $state(false);
+  let rechecking = $state<Record<string, boolean>>({});
+  let recheckFailed = $state<Record<string, string>>({});
 
   const ais = $derived(aiMembers(group));
   const humans = $derived(humanMembers(group));
@@ -46,6 +50,15 @@
   const addReason = $derived(addDisabledReason(group, homes));
 
   $effect(() => nodes.sync(net.homes));
+
+  async function recheckAI(host: Home, ai: AIMemberRow) {
+    const key = `${ai.host}:${ai.cli}`;
+    rechecking[key] = true;
+    recheckFailed[key] = '';
+    const answer = await nodes.recheck(host, ai.host, ai.cli);
+    if (answer.err) recheckFailed[key] = answer.err.code;
+    rechecking[key] = false;
+  }
 </script>
 
 <div class="members">
@@ -94,15 +107,26 @@
         </div>
       </header>
       {#if mine && ai.state === 'limited' && !isOffline(host) && isLoginInvalid(host, ai.cli)}
+        {@const recheckKey = `${ai.host}:${ai.cli}`}
+        {@const recheckErr = recheckFailed[recheckKey]}
         <div class="note" data-tone="danger" role="status">
           <Icon name="alert" sm />
-          <div class="grow">
-            <b>{t('member.reauth.title').replace('{cli}', cliName(ai.cli))}</b>
-            {' '}{t('member.reauth.body').replace('{computer}', ai.host_name)}<a
-              href={href('nodes')}
+          <div class="grow reauth">
+            <p>
+              <b>{t('member.reauth.title').replace('{cli}', cliName(ai.cli))}</b>
+              {' '}{t('member.reauth.body').replace('{computer}', ai.host_name)}
+            </p>
+            <button
+              type="button"
+              class="btn btn-sm"
+              disabled={Boolean(rechecking[recheckKey])}
+              onclick={() => void recheckAI(host!, ai)}
             >
-              {t('member.reauth.link')}
-            </a>
+              {t('member.reauth.check')}
+            </button>
+            {#if recheckErr}
+              <Failure code={recheckErr} />
+            {/if}
           </div>
         </div>
       {/if}
@@ -311,6 +335,11 @@
   }
   .member p.st i {
     align-self: center;
+  }
+  .reauth {
+    display: grid;
+    gap: var(--sp-2);
+    justify-items: start;
   }
   .owner {
     color: var(--text-3);

@@ -101,6 +101,7 @@ type ProfileSet struct {
 }
 
 type Usage struct {
+	Window       string   `json:"window,omitempty"`
 	WindowPct    *float64 `json:"window_pct,omitempty"`
 	WindowResets *int64   `json:"window_resets,omitempty"`
 	DayCapPct    *float64 `json:"day_cap_pct,omitempty"`

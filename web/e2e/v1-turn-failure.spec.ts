@@ -179,17 +179,28 @@ describe('V1: turn failures and OAuth expiration surface visibly', () => {
       );
       const memberAlert = claudeCard.locator('.note[data-tone="danger"]');
       await poll(() => memberAlert.textContent()).toContain('Claude Code needs to sign in again.');
-      await poll(() => memberAlert.textContent()).toContain('Run it directly on studio');
+      await poll(() => memberAlert.textContent()).toContain(
+        'Run it on studio to sign in again, then press “I signed in again — check” below.',
+      );
+      await poll(() =>
+        memberAlert.getByRole('button', { name: 'I signed in again — check' }).count(),
+      ).toBe(1);
       await saveShot(page, 'v1-reauth-member.png');
 
-      // Navigate via the alert link to #/nodes and verify the live host.info update shows Sign-in expired.
-      await memberAlert.getByRole('link', { name: 'Computers' }).click();
+      // Navigate via the Computers tab to #/nodes and verify the live host.info update shows Sign-in expired.
+      await page.locator('.rail a[href="#/nodes"]').click();
       const claudeRow = page.locator('.card.node .ai-row', { hasText: 'Claude Code' });
       await poll(() => claudeRow.locator('.st').first().textContent()).toContain('Sign-in expired');
       const nodeAlert = claudeRow.locator('.note[data-tone="danger"]');
       await poll(() => nodeAlert.textContent()).toContain('Claude Code needs to sign in again.');
       await poll(() => nodeAlert.textContent()).toContain('Run it directly on studio');
       await saveShot(page, 'v1-reauth-nodes.png');
+
+      await nodeAlert.getByRole('button', { name: 'I signed in again — check' }).click();
+      await poll(() => claudeRow.locator('.st').first().textContent()).toContain(
+        'No sign-in problem seen',
+      );
+      await poll(() => nodeAlert.count()).toBe(0);
     },
   );
 });

@@ -31,6 +31,7 @@ func init() {
 }
 
 type windowState struct {
+	window string
 	pct    *float64
 	resets *int64
 }
@@ -283,7 +284,7 @@ func memberUsage(h *Host, group, member string) proto.Usage {
 	lp.mu.Lock()
 	defer lp.mu.Unlock()
 	win := lp.windows[agent]
-	u := proto.Usage{WindowPct: win.pct, WindowResets: win.resets}
+	u := proto.Usage{Window: win.window, WindowPct: win.pct, WindowResets: win.resets}
 	if n := lp.turns[today+" "+agent]; n > 0 {
 		u.TurnsToday = &n
 	}
@@ -384,6 +385,9 @@ func (lp *limitsPart) recordWindow(agent string, u Usage) {
 	}
 	if u.WindowResets != nil {
 		cur.resets = new(*u.WindowResets)
+	}
+	if u.WindowPct != nil || u.WindowResets != nil {
+		cur.window = u.Window
 	}
 	lp.windows[agent] = cur
 }

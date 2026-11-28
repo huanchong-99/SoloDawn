@@ -8,7 +8,7 @@
   import PairBrowserDialog from '../components/nodes/PairBrowserDialog.svelte';
   import Permit from '../components/permit/Permit.svelte';
   import NodeOffline from '../components/stop/NodeOffline.svelte';
-  import { find } from '../lib/groups.svelte';
+  import { find, type Home } from '../lib/groups.svelte';
   import type { Net } from '../lib/net.svelte';
   import { nodes, outdated, type Computer } from '../lib/nodes.svelte';
   import { accountLabel, cliName, fingerprintOf, type AccountKind } from '../lib/onboard.svelte';
@@ -28,6 +28,8 @@
   let choosing = $state<Record<string, boolean>>({});
   let busyAcct = $state<Record<string, boolean>>({});
   let acctFailed = $state<Record<string, string>>({});
+  let busyRecheck = $state<Record<string, boolean>>({});
+  let recheckFailed = $state<Record<string, string>>({});
 
   // What `host.info` says of the homes is as old as its last read: a group this browser has since
   // followed to another computer is no longer this one's.
@@ -105,6 +107,15 @@
     busyAcct[key] = true;
     acctFailed[key] = (await nodes.correct(device, agent, account))?.code ?? '';
     busyAcct[key] = false;
+  }
+
+  async function recheckAgent(home: Home, device: string, agent: string) {
+    const key = `${device}:${agent}`;
+    busyRecheck[key] = true;
+    recheckFailed[key] = '';
+    const answer = await nodes.recheck(home, device, agent);
+    if (answer.err) recheckFailed[key] = answer.err.code;
+    busyRecheck[key] = false;
   }
 </script>
 
@@ -257,7 +268,7 @@
                       )}
                     </p>
                   {:else}
-                    <p class="st" data-st="ok"><i></i>{t('nodes.ai.signedIn')}</p>
+                    <p class="st"><i></i>{t('nodes.ai.signedIn')}</p>
                   {/if}
                 </div>
                 {#if agent.account !== null}
@@ -274,11 +285,26 @@
               </div>
 
               {#if comp.online && !stopped && agent.account !== null && !agent.login_ok}
+                {@const device = comp.info.device}
+                {@const recheckErr = recheckFailed[acctKey]}
                 <div class="note" data-tone="danger" role="status">
                   <Icon name="alert" sm />
-                  <div class="grow">
-                    <b>{t('nodes.ai.reauth.title').replace('{cli}', label)}</b>
-                    {' '}{t('nodes.ai.reauth.body').replace('{name}', comp.info.name)}
+                  <div class="grow reauth">
+                    <p>
+                      <b>{t('nodes.ai.reauth.title').replace('{cli}', label)}</b>
+                      {' '}{t('nodes.ai.reauth.body').replace('{name}', comp.info.name)}
+                    </p>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      disabled={Boolean(busyRecheck[acctKey])}
+                      onclick={() => void recheckAgent(comp.home, device, agent.agent)}
+                    >
+                      {t('nodes.ai.reauth.check')}
+                    </button>
+                    {#if recheckErr}
+                      <Failure code={recheckErr} />
+                    {/if}
                   </div>
                 </div>
               {/if}
@@ -519,6 +545,11 @@
   }
   .behind {
     align-items: center;
+  }
+  .reauth {
+    display: grid;
+    gap: var(--sp-2);
+    justify-items: start;
   }
   .turn {
     margin-right: -6px;

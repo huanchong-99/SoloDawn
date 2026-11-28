@@ -222,7 +222,7 @@ it('words the work share with its hint, shows the quota with an AI and can leave
 it('shows the window used in the work block, and no quota without an AI', async () => {
   const draft = $state(newDraft());
   show(ProfileFields, { draft, ai: { ...ai, usage: { window_pct: 40 } } });
-  expect(texts('fieldset [role=meter]')).toEqual(['Quota used this window40%']);
+  expect(texts('fieldset [role=meter]')).toEqual(['Quota used40%']);
   expect(all('input.input')).toHaveLength(1);
   await closePage();
   show(ProfileFields, { draft });
