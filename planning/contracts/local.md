@@ -330,8 +330,9 @@ behaves as on any other system and reports no permissions.
   `path`, at `host.join` and before a CLI starts. A child is judged anew by macOS, as the CLIs
   will be. `host.permit` waits for the person; the other two wait 2 seconds and then refuse.
 - **The drag panel** is a second executable of the app, `Contents/MacOS/SoloDawnPermissions`,
-  built from `macos/` with the library PermissionFlow. The node starts it as a child and writes
-  one line to its standard input when `full_disk` turns `true`.
+  built from `macos/` with the library PermissionFlow. The node starts it as a child, writes one
+  line to its standard input when `full_disk` turns `true`, and reports it while it runs as
+  `permissions.helper` (`contracts/datachannel.md` section 7).
 - The node asks for nothing else: not Accessibility, Screen Recording, Input Monitoring or
   Automation.
 - **Signing.** The app is signed ad hoc. macOS ties each permission to the exact build, so after

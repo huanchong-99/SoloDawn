@@ -1037,6 +1037,7 @@ const HostState = {
       local_network: bool,
       incoming: bool,
       full_disk: bool,
+      helper: v.optional(v.literal(true)),
     }),
   ),
   agents: v.array(

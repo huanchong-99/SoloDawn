@@ -61,7 +61,7 @@
     }
     untrack(() => {
       if (!prev) {
-        if (open && !next.local_network) opened = { local_network: 'ask' };
+        if (open && !next.local_network) opened = { ...opened, local_network: 'ask' };
         if (needs(next)) expanded = true;
         prev = next;
         return;
@@ -72,6 +72,9 @@
           announcement.text = t('permit.done').replace('{what}', () => t(TITLE_KEY[key]));
         }
       }
+      if (prev.helper && !next.helper && opened.full_disk) {
+        opened = { ...opened, full_disk: false };
+      }
       if (needs(next)) expanded = true;
       prev = next;
     });
@@ -79,6 +82,13 @@
 
   function probe(body: Omit<HostPermitRequest, 't' | 'id'> = {}) {
     void ask(body);
+  }
+
+  async function openFullDisk() {
+    opened = { ...opened, full_disk: true };
+    if ((await ask({ open: 'full_disk', lang: prefs.lang })).err) {
+      opened = { ...opened, full_disk: false };
+    }
   }
 
   function act(row: PermitRow) {
@@ -89,8 +99,7 @@
       opened = { ...opened, incoming: true };
       probe({ open: 'incoming' });
     } else {
-      opened = { ...opened, full_disk: true };
-      probe({ open: 'full_disk', lang: prefs.lang });
+      void openFullDisk();
     }
   }
 

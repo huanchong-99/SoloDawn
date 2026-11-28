@@ -37,6 +37,7 @@ type Permissions struct {
 	LocalNetwork bool `json:"local_network"`
 	Incoming     bool `json:"incoming"`
 	FullDisk     bool `json:"full_disk"`
+	Helper       True `json:"helper,omitempty"`
 }
 
 // HostInfoRequest asks for host.info; Refresh skips what was kept of the

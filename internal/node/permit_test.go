@@ -51,13 +51,19 @@ func newFakeHelper(lang string) *fakePermitHelper {
 func (h *fakePermitHelper) Grant() error {
 	h.mu.Lock()
 	h.granted++
+	h.mu.Unlock()
+	h.close()
+	return nil
+}
+
+func (h *fakePermitHelper) close() {
+	h.mu.Lock()
 	closed := h.closed
 	h.closed = true
 	h.mu.Unlock()
 	if !closed {
 		close(h.done)
 	}
-	return nil
 }
 
 func (h *fakePermitHelper) Done() <-chan struct{} { return h.done }
@@ -184,10 +190,14 @@ func TestPermitWatchTransitionsHelperAndTimeout(t *testing.T) {
 	rig.tick(t)
 	waitCond(t, rig.ticker.isStopped)
 
-	// Start helper (full_disk) in zh-CN; second call starts no second helper.
+	// Start helper (full_disk) in zh-CN; pushes Helper:true, and second call starts no second helper.
 	rig.ticker = newFakeTicker()
 	if err := rig.mgr.Handle(ctx, proto.HostPermit{Open: "full_disk", Lang: "zh-CN"}); err != nil {
 		t.Fatalf("open full_disk = %v", err)
+	}
+	gotPush = <-rig.pushes
+	if !bool(gotPush.Helper) || gotPush.FullDisk {
+		t.Fatalf("helper start push = %+v", gotPush)
 	}
 	if err := rig.mgr.Handle(ctx, proto.HostPermit{Open: "full_disk", Lang: "en"}); err != nil {
 		t.Fatalf("second open full_disk = %v", err)
@@ -209,13 +219,13 @@ func TestPermitWatchTransitionsHelperAndTimeout(t *testing.T) {
 		t.Fatalf("watch stopped=%v pushes=%d while helper still open", rig.ticker.isStopped(), len(rig.pushes))
 	}
 
-	// When full_disk turns true, node pushes host.info, grants helper, and watch stops once helper closes.
+	// When full_disk turns true, node pushes host.info with Helper cleared, grants helper, and watch stops once helper closes.
 	rig.mu.Lock()
 	rig.perms.FullDisk = true
 	rig.mu.Unlock()
 	rig.tick(t)
 	gotPush = <-rig.pushes
-	if !gotPush.FullDisk {
+	if !gotPush.FullDisk || bool(gotPush.Helper) {
 		t.Fatalf("full_disk push = %+v", gotPush)
 	}
 	rig.helpers[0].mu.Lock()
@@ -231,6 +241,9 @@ func TestPermitWatchTransitionsHelperAndTimeout(t *testing.T) {
 		}
 		return rig.ticker.isStopped()
 	})
+	if len(rig.pushes) != 0 {
+		t.Fatalf("unexpected duplicate push after grant: %d", len(rig.pushes))
+	}
 
 	// Cancelling node ctx stops an active watch cleanly.
 	rig.ticker = newFakeTicker()
@@ -277,4 +290,100 @@ func TestPermitErrorsAndFolderTimeout(t *testing.T) {
 	if err := rig.mgr.CheckFolderTimeout("/Users/me/Documents"); !errors.Is(err, wantErr) {
 		t.Fatalf("CheckFolderTimeout error = %v", err)
 	}
+}
+
+func TestPermitHelperExitClearsHelperAndShutdownDoesNotPush(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	rig := newPermitRig(t, ctx)
+
+	if err := rig.mgr.Handle(ctx, proto.HostPermit{Open: "full_disk", Lang: "en"}); err != nil {
+		t.Fatalf("open full_disk = %v", err)
+	}
+	gotPush := <-rig.pushes
+	if !bool(gotPush.Helper) || gotPush.FullDisk {
+		t.Fatalf("start push = %+v", gotPush)
+	}
+	if !rig.mgr.State().Helper {
+		t.Fatalf("State().Helper = false, want true")
+	}
+
+	// Closing the drag panel without granting Full Disk Access immediately clears Helper and pushes.
+	rig.helpers[0].close()
+	gotPush = <-rig.pushes
+	if bool(gotPush.Helper) || gotPush.FullDisk {
+		t.Fatalf("exit push = %+v, want Helper=false FullDisk=false", gotPush)
+	}
+	if rig.mgr.State().Helper {
+		t.Fatalf("State().Helper after exit = true, want false")
+	}
+
+	// Watch can now stop after the 3-minute window because p.helper was cleared.
+	rig.mu.Lock()
+	rig.now = rig.now.Add(4 * time.Minute)
+	rig.mu.Unlock()
+	rig.tick(t)
+	waitCond(t, rig.ticker.isStopped)
+
+	// Reopening starts a fresh helper; cancelling ctx before helper exits suppresses probes and pushes.
+	rig.ticker = newFakeTicker()
+	if err := rig.mgr.Handle(ctx, proto.HostPermit{Open: "full_disk", Lang: "zh-CN"}); err != nil {
+		t.Fatalf("reopen full_disk = %v", err)
+	}
+	gotPush = <-rig.pushes
+	if !gotPush.Helper {
+		t.Fatalf("reopen push = %+v", gotPush)
+	}
+	rig.mu.Lock()
+	helperCount := len(rig.helpers)
+	rig.mu.Unlock()
+	if helperCount != 2 {
+		t.Fatalf("helpers = %d, want 2", helperCount)
+	}
+
+	cancel()
+	waitCond(t, rig.ticker.isStopped)
+	rig.helpers[1].close()
+	waitCond(t, func() bool {
+		rig.mgr.mu.Lock()
+		defer rig.mgr.mu.Unlock()
+		return rig.mgr.helper == nil
+	})
+	if len(rig.pushes) != 0 {
+		t.Fatalf("unexpected pushes after cancel: %d", len(rig.pushes))
+	}
+}
+
+func TestPermitHelperAlreadyFullDiskDoesNotExposeHelper(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	rig := newPermitRig(t, ctx)
+	rig.mu.Lock()
+	rig.perms.FullDisk = true
+	rig.mu.Unlock()
+	rig.mgr.Probe()
+
+	if err := rig.mgr.Handle(ctx, proto.HostPermit{Open: "full_disk", Lang: "en"}); err != nil {
+		t.Fatalf("open full_disk = %v", err)
+	}
+	<-rig.helpers[0].Done()
+	rig.helpers[0].mu.Lock()
+	granted := rig.helpers[0].granted
+	rig.helpers[0].mu.Unlock()
+	if granted != 1 {
+		t.Fatalf("granted = %d, want 1", granted)
+	}
+	waitCond(t, func() bool {
+		rig.mgr.mu.Lock()
+		defer rig.mgr.mu.Unlock()
+		return rig.mgr.helper == nil
+	})
+	if got := *rig.mgr.State(); !got.FullDisk || bool(got.Helper) {
+		t.Fatalf("state = %+v, want FullDisk=true Helper=false", got)
+	}
+	if len(rig.pushes) != 0 {
+		t.Fatalf("unexpected pushes = %d, want 0", len(rig.pushes))
+	}
+	cancel()
+	waitCond(t, rig.ticker.isStopped)
 }
