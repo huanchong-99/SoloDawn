@@ -513,7 +513,7 @@ func (c *turnCtx) reviewerName(id string) string {
 
 func (c *turnCtx) taskSpecLines(task proto.TaskRow) ([]string, string, error) {
 	if task.Origin == "brief" {
-		return c.briefSpecLines(task.Brief)
+		return c.briefSpecLines(task)
 	}
 	if task.Plan != "" {
 		return []string{"Plan: " + task.Plan}, "", nil
@@ -521,12 +521,29 @@ func (c *turnCtx) taskSpecLines(task proto.TaskRow) ([]string, string, error) {
 	return nil, "", nil
 }
 
-func (c *turnCtx) briefSpecLines(briefID string) ([]string, string, error) {
-	brief, err := c.fetchBrief(briefID)
+func (c *turnCtx) briefSpecLines(task proto.TaskRow) ([]string, string, error) {
+	brief, err := c.fetchBrief(task.Brief)
 	if err != nil {
 		return nil, "", err
 	}
-	return briefLines(brief), brief.Preset, nil
+	return append(briefLines(brief), briefPartLines(task, brief.Tasks)...), brief.Preset, nil
+}
+
+// briefPartLines tell the session of one of a brief's several tasks that the
+// brief's criteria are shared among its tasks, so that neither the assignee
+// nor the reviewer holds this task to the criteria another task covers.
+func briefPartLines(task proto.TaskRow, tasks []proto.BriefTask) []string {
+	if len(tasks) < 2 {
+		return nil
+	}
+	titles := make([]string, len(tasks))
+	for i, t := range tasks {
+		titles[i] = fmt.Sprintf("%d. %q", i+1, t.Title)
+	}
+	return []string{
+		fmt.Sprintf("This task is one of the brief's %d tasks: %s.", len(tasks), strings.Join(titles, "; ")),
+		fmt.Sprintf("The criteria above are shared among these tasks. T-%d %q is worked on and scored for its own part only: a criterion that another of these tasks will meet is not unmet here, even if that task is not done yet.", task.Num, task.Title),
+	}
 }
 
 func briefLines(brief proto.BriefBody) []string {

@@ -406,6 +406,15 @@ Path events are sent on every switch. Ran go test ./...: 42 passed. Commit 9f2c1
 - `In scope:` and `Out of scope:` are the brief's `scope.in` and `scope.out` as
   the person confirmed them, in the task's first turn and in a review turn; an
   empty list leaves its line out.
+- A task of a brief with more than one task gets two more lines after the
+  brief's lines (after `Out of scope:` when there is one), in its first turn
+  and in a review turn, so that neither its assignee nor its reviewer holds
+  it to the criteria another task covers:
+  `This task is one of the brief's <n> tasks: 1. "<title>"; 2. "<title>".`
+  and `The criteria above are shared among these tasks. T-<num> "<title>" is
+  worked on and scored for its own part only: a criterion that another of
+  these tasks will meet is not unmet here, even if that task is not done
+  yet.` A brief with one task has neither line.
 - A message without a fixed text is given by what its body holds. A `brief`:
   `Brief "<title>" (id <id>): <status>`, then `Goal:` to `Out of scope:` as
   above, `Tasks:` and the numbered titles. A `decision` that is not decided:
