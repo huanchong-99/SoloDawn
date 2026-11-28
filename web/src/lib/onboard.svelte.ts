@@ -27,6 +27,9 @@ import { hello } from './version';
 
 const windowSeconds = 600;
 const second = 1000;
+/** How long role b waits after reaching the rendezvous for a node's `pair` frame
+ *  (planning/flows/pairing.md section C step 2). */
+const linkPatience = 10 * second;
 
 /** Default device display name used by browser pairing and live sessions. */
 export const browserName = 'Browser';
@@ -137,7 +140,14 @@ async function openMock(onpush: (push: Push) => void) {
 
 export type Stage = 'waiting' | 'linking' | 'accounts' | 'ready' | 'expired' | 'failed';
 export type ErrorKey =
-  'bad_secret' | 'unadopted' | 'not_owner' | 'lost' | 'refused' | 'storage' | 'unreached';
+  | 'bad_secret'
+  | 'link_expired'
+  | 'unadopted'
+  | 'not_owner'
+  | 'lost'
+  | 'refused'
+  | 'storage'
+  | 'unreached';
 
 export interface NodeSummary {
   id: string;
@@ -167,6 +177,7 @@ export class PairingSession {
   agents = $state<HostInfo['agents'] | undefined>();
   permissions = $state<HostInfo['permissions']>();
   busy = $state<boolean>()!;
+  alreadyPaired = $state(false);
   error = $state<FailureInfo | undefined>();
 
   #source: Source;
@@ -181,6 +192,7 @@ export class PairingSession {
   #peer: Peer | undefined;
   #ctl: Ctl | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
+  #roomTimer: ReturnType<typeof setTimeout> | undefined;
   #expiresAt = 0;
   #runId = Symbol();
 
@@ -259,6 +271,7 @@ export class PairingSession {
     this.agents = undefined;
     this.permissions = undefined;
     this.busy = false;
+    this.alreadyPaired = false;
     this.error = undefined;
     this.#candidateLog = undefined;
   }
@@ -282,6 +295,8 @@ export class PairingSession {
     this.code = '';
     clearInterval(this.#timer);
     this.#timer = undefined;
+    clearTimeout(this.#roomTimer);
+    this.#roomTimer = undefined;
   }
 
   #stop() {
@@ -329,6 +344,15 @@ export class PairingSession {
     });
   }
 
+  #expireLink(run: symbol) {
+    if (!this.#active(run) || this.node) return;
+    const paired = Boolean(this.#device && this.#ownerLog?.valid(this.#device.id));
+    this.#stop();
+    this.alreadyPaired = paired;
+    this.error = { step: 1, key: 'link_expired' };
+    this.stage = 'expired';
+  }
+
   #prepareSecret(run: symbol, linkSecret: string | undefined): boolean {
     if (linkSecret === undefined) {
       this.#secret = newSecret(crypto);
@@ -370,9 +394,13 @@ export class PairingSession {
   }
 
   async #onHeard(run: symbol, url: string, frame: Heard) {
+    if (!this.#active(run)) return;
     this.#noteRelay(frame);
     switch (frame.t) {
       case 'ready':
+        if (this.role === 'b') {
+          this.#roomTimer ??= setTimeout(() => this.#expireLink(run), linkPatience);
+        }
         return this.#joinRoom(url);
       case 'joined':
         return this.#sendPair(url, frame.room);
@@ -413,6 +441,8 @@ export class PairingSession {
     const nodeFp = await fingerprintOf(data.k);
     if (!this.#active(run) || this.node) return;
     this.node = { id: data.k, name: data.name, fingerprint: nodeFp };
+    clearTimeout(this.#roomTimer);
+    this.#roomTimer = undefined;
     this.stage = 'linking';
     this.#peer = this.#session!.peer(
       data.k,
