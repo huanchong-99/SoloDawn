@@ -3,7 +3,9 @@ Feature: Task card in the chat main line
   A message of kind "task" is written by the group home and drawn whole by the task card from the
   live task row in the group cache: its number, title and status badge, the three-step progress
   bar (work, review, done), the assignee and the folder it works in, what the task waits for, the
-  review verdict or named reviewer, and the folded thread preview. One folder takes one task at a
+  review verdict or named reviewer, and the folded thread preview. The tasks that are not final
+  also have a fixed place: a strip above the main line, under the waiting bar, one chip a task,
+  whose press opens the task's card over the top of the main line. One folder takes one task at a
   time: a task whose folder is busy waits, queued, and says which task has it
   (planning/contracts/rows.md section 4; planning/contracts/task-machine.md sections 1 and 2;
   acceptance tests A5.1 and A5.20).
@@ -82,6 +84,27 @@ Feature: Task card in the chat main line
     Then the card of T-12 shows paused badge "Group paused" and steps "done, -, -" with "Review · 2 / 3"
     When the home resumes the group
     Then the card of T-12 shows working badge "In progress" and steps "done, now, -" with "Review · 2 / 3"
+
+  Scenario: Tasks in flight have a fixed place above the main line, with their menu and thread one press away
+    Then no task strip is shown
+    When the home writes T-12 at work with Codex on it, T-15 queued and T-9 done, each with its task message
+    Then the strip "Tasks in flight" stands between the head of the chat and the main line, outside what scrolls
+    And it counts 2 and holds the chips "T-12 Show connection path" and "T-15 Add path badge"
+    And the chip of T-12 breathes and is named "T-12 Show connection path: In progress, Codex is working", and the chip of T-15 waits, named "T-15 Add path badge: Queued"
+    When the reader presses the chip of T-12
+    Then a tray under the strip shows the card of T-12 with the menu "Actions on T-12" and its thread open
+    And the tray has the focus, so the menu is the keyboard's next stop
+    And the three task cards of the main line are still there
+    When the reader presses the chip of T-15
+    Then the tray shows the card of T-15 in its place
+    When the reader presses Escape
+    Then the tray is closed and focus is on the chip of T-15
+    When the reader opens the tasks with the button at the end of the strip
+    Then the tray shows the card of T-12, the one being worked on
+    When T-12 is done while its card is open
+    Then the tray still shows T-12 with "Done" and the strip keeps its chip
+    When the reader presses the main line
+    Then the tray is closed and the strip counts 1 and holds only "T-15 Add path badge"
 
   Scenario: The development states sheet mounts the task card for the wire example
     Given a development server

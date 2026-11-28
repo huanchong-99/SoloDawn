@@ -110,3 +110,14 @@ Feature: Chat main line of the web client
     Given the reader is scrolled up after "Codex" wrote "Earlier update"
     When the person focuses the composer, writes "On my way" and sends it
     Then the main line scrolls immediately to the latest, clears the new-messages state and keeps focus in the composer
+
+  Scenario: The main line shows that an AI is replying, from the member rows alone
+    When the home reports "Codex" working on no task
+    Then the main line ends with "Codex is replying" under Codex's picture, as a status
+    And nothing was asked of the home for it
+    When the home reports "Claude Code" working on no task since 2 minutes
+    Then the main line ends with "Claude Code and Codex are replying · 2 min"
+    When the home reports "Claude Code" working on a task
+    Then the main line ends with "Codex is replying"
+    When "Codex" writes "Done." and its turn ends
+    Then the message "Done." is the last of the main line and no AI is shown replying

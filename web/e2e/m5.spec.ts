@@ -842,6 +842,28 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
         'Waits for its folder, which T-1 is using.',
       );
 
+      // Both tasks have their fixed place above the main line: the strip stays where it is when
+      // the line scrolls to its start, and a press of a chip opens the task's card, with its menu
+      // and its thread, over the line.
+      const strip = page.locator('.chat nav.flight');
+      await poll(() => strip.locator('.chip .mono').allTextContents()).toEqual(['T-1', 'T-2']);
+      const placed = await strip.boundingBox();
+      await page
+        .locator('.chat .scroller')
+        .evaluate((el) => el.scrollTo({ top: -el.scrollHeight, behavior: 'instant' }));
+      expect(await strip.boundingBox()).toEqual(placed);
+      expect(await strip.locator('.chip').first().isVisible()).toBe(true);
+      await strip.locator('.chip', { hasText: 'T-2' }).click();
+      const tray = strip.locator('.tray');
+      await poll(() => tray.locator('.card-head').textContent()).toContain('Queued');
+      expect(await tray.getByRole('button', { name: 'Actions on T-2' }).isVisible()).toBe(true);
+      expect(await tray.getByRole('combobox', { name: "Message in T-2's thread" }).count()).toBe(1);
+      await page.keyboard.press('Escape');
+      await poll(() => tray.count()).toBe(0);
+      await page
+        .locator('.chat .scroller')
+        .evaluate((el) => el.scrollTo({ top: 0, behavior: 'instant' }));
+
       const more = card.getByRole('button', { name: 'Actions on T-1' });
       const item = (name: string) => card.locator('.menu .item', { hasText: name });
       await more.click();

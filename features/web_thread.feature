@@ -2,7 +2,7 @@
 Feature: Task thread, review block and system notices
   A task's thread pages from its newest messages back, renders every message kind with its badge,
   mentions, code spans and body block, links cards raised to the main line instead of drawing them
-  twice, shows when the task's assignee AI is working on it, draws scored review blocks with pass
+  twice, shows which AIs are working on the task now, draws scored review blocks with pass
   thresholds and veto items, and words the home's system notices in the reader's language, showing
   done tasks under the secretary's name. A report is the assignee's own account, as written.
 
@@ -35,6 +35,7 @@ Feature: Task thread, review block and system notices
     And the question marks the mention "@Secretary" and the code span "path"
     And the report shows the assignee's own account and no line of figures
     And the bottom of the thread shows "Codex is working · 6 min"
+    And while the reviewer "Claude Code" works on task 12 too, the thread shows both, each under its picture
     When "Codex" works on another task or is waiting
     Then the working indicator is gone
 

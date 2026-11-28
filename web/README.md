@@ -432,7 +432,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   whose state changes while it is in view (`components/changed.ts` marks the card
   `data-changed`). What leaves through a Svelte block leaves at once, except a notice and a
   confirm card over the terminal, which fade out in 140 ms: the test DOM never ends an exit
-  transition. Nothing loops but the dot of an AI at work and the spinner of a pairing step.
+  transition. Nothing loops but the dots of an AI at work (its state glyph, the three of a turn
+  that is running) and the spinner of a pairing step.
   The tokens are in `tokens.css` beside the others: five durations (`--dur-1` 120 ms hover and
   press, `--dur-2` 200 ms a change of state, `--dur-3` 320 ms arrival and cross-fade, `--dur-4`
   500 ms spring, `--dur-out` 140 ms what leaves), `--ease` for a change of state, `--ease-out` for
@@ -697,7 +698,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   and the line goes; any other refusal shows while the message waits. After a jump the line says that
   the AI takes the message next, then that the task is paused, until it continues.
 - **What a person does with a task.** `src/lib/taskops.ts`, `TaskMenu.svelte` and
-  `TaskActions.svelte`. The menu in the head of a task card (a `popover`) holds what the reader may
+  `TaskActions.svelte`. The menu in the head of a task card (a `popover`), in the main line and in
+  the tray of the task strip alike, holds what the reader may
   do: for an admin pause, resume, reassign and cancel as `contracts/task-machine.md` allows them in
   the task's state, and for an owner the terminals of their own AIs on the task, with the task in
   the address. Without either there is no menu. Pause and resume are sent at once; a cancel asks on
@@ -709,6 +711,36 @@ file in `src/routes/`. It edits neither the shell nor another area:
   thread; it offers the task's own AIs first and says when a message wakes nobody, waits for a
   paused task, or carries on one that the round limit paused (`replyNote`). A thread once opened is
   kept while it is folded, with its draft.
+- **Work in flight.** `src/lib/presence.ts` reads from the cached rows alone what is going on in
+  a group now; nothing is asked of the node for it, and no message type carries it.
+  - A task is in flight while its state is not final (`queued`, `active`, `paused`, `failed`).
+    `TaskStrip.svelte` is mounted at `chat.top` (order 30, below the waiting bar) and draws one
+    chip a task, by number: a state glyph of the design, the number, the title and the three steps
+    in small. It is outside the scroller, so it stays while the main line scrolls; with no task
+    in flight it draws nothing. More chips than the row holds scroll sideways with no scrollbar:
+    a wheel that goes up and down moves them, and an edge that hides chips fades
+    (`src/lib/sideways.ts`). A chip's glyph says, in this order, paused or taken over, waiting
+    for the reader, a turn running on it, stopped, else waiting; its name says the same in words,
+    with who is at work on it.
+  - A press of a chip opens the task's card (`TaskView.svelte`, the card the main line draws
+    under the task message) in a tray under the strip, with its menu and its thread open, over
+    the top of the main line: nothing under it moves and the composer stays in view. It stands
+    in the column of the main line's cards and covers the card under it from side to side. The
+    tray takes the focus when it opens, so the next Tab is the card's menu, not the next chip.
+    The button at the end of the strip opens the task that needs the person most (`firstToOpen`)
+    and brings its chip into view. Another
+    chip swaps the card; the same chip, the button, Escape (focus returns to the chip), a press
+    outside the strip, and focus that goes elsewhere close it: a link from the card to a card of
+    the main line takes the focus there. An Escape a part of the card used, or that closes its
+    open menu, leaves the tray open. A task that
+    becomes final while its card is shown keeps its chip until the tray closes.
+  - An AI's turn runs while its member row has `state: "working"`. With no `task` it is a turn of
+    its group session, which ends in what it posts to the main line: `Replying.svelte` draws one
+    row under the newest message, the secretary first and then the longest at it, with the
+    AI's picture, a bubble of three dots and "… is replying", and the minutes once the longest of
+    them has been at it a minute (`role="status"`). With a `task`, the turn is shown where the task
+    is: its chip breathes, and its thread ends with a row for each AI at work on it, the assignee
+    before the reviewer.
 - **In-page notifications.** `src/components/notify/` mounts `Notifications.svelte` at `layer`
   (`order: 10`), backed by `Notifier` in `src/lib/notify.svelte.ts`. After a group's first sync it
   shows the live events for the reader: `approval`, `decision`, `brief` and `confirm` waiting on the
@@ -758,7 +790,13 @@ file in `src/routes/`. It edits neither the shell nor another area:
   and step 4 uses shared `creating` state on `groups.svelte.ts` to open the Create Group dialog on
   `#/groups`. `src/components/guide/beacon.ts` highlights step targets (`[data-guide="defaults"]`,
   `.ai-row fieldset.acct`, `.composer:not(.in-thread)`) inside the guide layer without modifying
-  target pages.
+  target pages. Folded, the dock is a pill of two buttons. The larger one says the next action in
+  plain words (`pillText`: what is missing, then the action, as "1 more working AI needed · Add
+  AI") beside the number the list gives the current step, and a press takes that action as the
+  step's own button does: it opens the page, brings the control into view and puts the beacon on
+  it. With no action to take (the computer is offline, or all is done) a press opens the list.
+  The small one opens the list. The head of the open dock says the same step ("Step 4 of 5"), and
+  step 4 is titled by what the first group still lacks once that group exists (`stepTitle`).
 - **Where code goes.** Logic lives in `.ts` and `.svelte.ts` modules, which the gates measure
   (CRAP and mutation); components stay thin. A module that only holds an `import.meta.glob` is
   named `*.glob.ts` and is not mutated; it holds no logic. Stryker would wrap the glob's
@@ -809,6 +847,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/lib/compose.ts`           | mention being typed, mentions and parts of a text, row size                         |
 | `src/lib/when.ts`              | times in the reader's language; messages by day                                     |
 | `src/lib/task.ts`              | task card derivations: badge, three-step bar, review and thread                     |
+| `src/lib/presence.ts`          | tasks in flight, who is replying or at work on a task, what a strip chip says       |
+| `src/lib/sideways.ts`          | a row that scrolls sideways: a vertical wheel moves it; which edges hide more       |
 | `src/lib/taskops.ts`           | what a person may do to a task, why it stands still, replies in its thread          |
 | `src/lib/call.ts`              | AI-to-AI call derivations: elapsed time, route, question and inline reply           |
 | `src/lib/terminal.svelte.ts`   | terminal takeover: commands, `pty` channel, `Takeover`, what the page shows         |
@@ -821,8 +861,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/routes/dev/`              | `States.svelte`: the message examples, for a development server                     |
 | `src/components/`              | shared parts: `Icon` (line icons), `Avatar`, `Failure`, `Mount`, `Rich` (a text)    |
 | `src/components/groups/`       | the group list, the cards that wait, the create-group dialog                        |
-| `src/components/chat/`         | the chat of a group: main line, message, composer                                   |
-| `src/components/task/`         | `TaskCard.svelte`, mounted for kind `task`, with its menu and actions               |
+| `src/components/chat/`         | the chat of a group: main line, message, composer, the row of a replying AI         |
+| `src/components/task/`         | `TaskCard.svelte` (kind `task`), `TaskView.svelte` (the card), `TaskStrip.svelte`   |
 | `src/components/thread/`       | a task's thread and its composer, scored review block and system notices            |
 | `src/components/call/`         | `CallBlock.svelte`, mounted for kind `call` in threads and the main line            |
 | `src/components/confirm/`      | `ConfirmCard.svelte`, mounted for kind `confirm`                                    |

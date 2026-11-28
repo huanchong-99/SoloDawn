@@ -10,21 +10,25 @@
     collapseGuide,
     createAnnouncer,
     createOverlapTracker,
+    defaultsLeft,
     expandGuide,
     finishGuide,
     guideState,
     guideSteps,
     guideUi,
     modal,
+    pillLabel,
+    pillText,
     stepActionLabel,
     stepBodyText,
     stepDoneText,
     stepIntent,
+    stepTitle,
     type GuideStep,
   } from '../../lib/guide.svelte';
   import type { Net } from '../../lib/net.svelte';
   import { nodes } from '../../lib/nodes.svelte';
-  import { announcement, prefs, t } from '../../lib/prefs.svelte';
+  import { announcement, t } from '../../lib/prefs.svelte';
   import { route } from '../../lib/route.svelte';
   import Icon from '../Icon.svelte';
   import { beacon, clearBeacon, setBeaconHost } from './beacon';
@@ -40,6 +44,8 @@
   const doneCount = $derived(steps.filter((s) => s.done).length);
   const allDone = $derived(doneCount === steps.length);
   const current = $derived(steps.find((s) => !s.done));
+  // The number the list gives the current step, which the pill and the head of the dock say too.
+  const at = $derived(current ? steps.indexOf(current) + 1 : steps.length);
   const visible = $derived(
     guideState.value === 'open' && route.page !== 'join' && route.page !== 'onboarding',
   );
@@ -48,6 +54,7 @@
   let beaconLayer = $state<HTMLElement>();
   let dock = $state<HTMLElement>();
   let dockHeading = $state<HTMLElement>();
+  // The pill's button that opens the list: where focus returns when the list folds.
   let pillEl = $state<HTMLButtonElement>();
   let finishTimer: ReturnType<typeof setTimeout> | undefined;
   let toggleAnimated = $state(false);
@@ -188,8 +195,13 @@
     };
   }
 
-  const pillStepTitle = $derived(current ? t(`guide.step.${current.id}`) : t('guide.done.title'));
-  const pillLabel = $derived(`${t('guide.expand')}: ${doneCount}/5 · ${pillStepTitle}`);
+  const pillSays = $derived(pillText(current));
+
+  /** A press of the pill takes the action it names; with none to take, it opens the list. */
+  function go() {
+    if (current && pillSays.go) act(current);
+    else expand();
+  }
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -206,7 +218,11 @@
     <h2 id={headingId} tabindex="-1" bind:this={dockHeading}>
       {t(allDone ? 'guide.done.title' : 'guide.title')}
     </h2>
-    <span class="count">{t('guide.count').replace('{done}', String(doneCount))}</span>
+    <span class="count">
+      {allDone
+        ? t('guide.count').replace('{done}', String(doneCount))
+        : t('guide.at').replace('{n}', String(at))}
+    </span>
     {#if !allDone && !inSheet}
       <button type="button" class="icon-btn" aria-label={t('guide.collapse')} onclick={collapse}>
         <Icon name="down" sm />
@@ -255,9 +271,7 @@
             {/if}
           </span>
           <b>
-            {#if step.done}<span class="sr">{t('guide.done')} </span>{/if}{t(
-              `guide.step.${step.id}`,
-            )}
+            {#if step.done}<span class="sr">{t('guide.done')} </span>{/if}{stepTitle(step)}
           </b>
           <span class="right">{step.done ? stepDoneText(step) : ''}</span>
           {#if isCurrent}
@@ -272,12 +286,7 @@
               {:else}
                 <p>{stepBodyText(step)}</p>
                 {#if step.id === 'defaults' && step.left.length > 0}
-                  <span class="left">
-                    {t('guide.step.defaults.left').replace(
-                      '{list}',
-                      step.left.join(prefs.lang === 'zh-CN' ? '、' : ', '),
-                    )}
-                  </span>
+                  <span class="left">{defaultsLeft(step)}</span>
                 {/if}
                 {#if step.id === 'group' && step.need === 0}
                   <p class="tip">{t('guide.step.group.tip')}</p>
@@ -295,45 +304,57 @@
 {/snippet}
 
 {#snippet pill(phone: boolean)}
-  <button
-    bind:this={pillEl}
-    type="button"
+  <div
     class="guide-pill"
     class:phone
     class:over-chat={!phone && route.page === 'chat'}
-    aria-label={pillLabel}
-    onclick={expand}
+    role="group"
+    aria-label={t('guide.pill')}
   >
-    <span class="ring" aria-hidden="true">
-      <svg viewBox="0 0 26 26">
-        <circle cx="13" cy="13" r="11" fill="none" stroke="var(--surface-3)" stroke-width="2.5" />
-        {#each steps as step, i (step.id)}
-          {#if step.done}
-            <circle
-              cx="13"
-              cy="13"
-              r="11"
-              fill="none"
-              stroke="var(--ok)"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-dasharray={`${ringDash.toFixed(2)} ${(ringCirc - ringDash).toFixed(2)}`}
-              stroke-dashoffset={(-i * ringStep).toFixed(2)}
-            />
-          {/if}
-        {/each}
-      </svg>
-      {#key doneCount}<span class="ring-num">{doneCount}</span>{/key}
-    </span>
-    <span class="t-wrap">
-      {#key current?.id}
-        <span class="t" out:fade={{ duration: prefersReducedMotion.current ? 0 : 140 }}>
-          {pillStepTitle}
-        </span>
-      {/key}
-    </span>
-    <span class="chev" aria-hidden="true"><Icon name="down" sm /></span>
-  </button>
+    <button type="button" class="guide-go" aria-label={pillLabel(steps, pillSays)} onclick={go}>
+      <span class="ring" aria-hidden="true">
+        <svg viewBox="0 0 26 26">
+          <circle cx="13" cy="13" r="11" fill="none" stroke="var(--surface-3)" stroke-width="2.5" />
+          {#each steps as step, i (step.id)}
+            {#if step.done}
+              <circle
+                cx="13"
+                cy="13"
+                r="11"
+                fill="none"
+                stroke="var(--ok)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-dasharray={`${ringDash.toFixed(2)} ${(ringCirc - ringDash).toFixed(2)}`}
+                stroke-dashoffset={(-i * ringStep).toFixed(2)}
+              />
+            {/if}
+          {/each}
+        </svg>
+        {#key at}<span class="ring-num">{at}</span>{/key}
+      </span>
+      <span class="t-wrap">
+        {#key `${pillSays.say}\n${pillSays.go}`}
+          <span class="t" out:fade={{ duration: prefersReducedMotion.current ? 0 : 140 }}>
+            <span class="say">{pillSays.say}</span>
+            {#if pillSays.go}
+              <span class="go">{pillSays.go}<Icon name="arrow" sm /></span>
+            {/if}
+          </span>
+        {/key}
+      </span>
+    </button>
+    <button
+      bind:this={pillEl}
+      type="button"
+      class="guide-more"
+      aria-label={t('guide.expand')}
+      aria-expanded="false"
+      onclick={expand}
+    >
+      <Icon name="down" sm />
+    </button>
+  </div>
 {/snippet}
 
 {#if visible}
@@ -584,6 +605,8 @@
   .finish .btn {
     justify-self: end;
   }
+  /* The pill is two buttons on one raised capsule: the larger says the next action and takes it,
+     the small one after the hairline opens the list of steps. */
   .guide-pill {
     position: fixed;
     right: 24px;
@@ -591,16 +614,13 @@
     z-index: 4;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
     height: 40px;
-    padding: 0 12px 0 8px;
-    border: 0;
+    padding-right: 4px;
     border-radius: var(--r-full);
     background: var(--raised);
     box-shadow: var(--shadow-pop);
     color: var(--text);
-    cursor: pointer;
-    max-width: min(340px, calc(100vw - 32px));
+    max-width: min(400px, calc(100vw - 32px));
     transform-origin: bottom right;
     animation: g-dock-toggle 160ms var(--ease-out) both;
   }
@@ -608,6 +628,71 @@
     right: 16px;
     bottom: calc(var(--tab-h) + 12px + env(safe-area-inset-bottom));
     max-width: calc(100vw - 32px);
+  }
+  .guide-go,
+  .guide-more {
+    position: relative;
+    isolation: isolate;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  /* Hover and press are a layer whose opacity changes. */
+  .guide-go::before,
+  .guide-more::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--surface-3);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .guide-go:active::before,
+  .guide-more:active::before {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .guide-go:hover::before,
+    .guide-more:hover::before {
+      opacity: 1;
+    }
+    .guide-go:hover .go :global(.i) {
+      transform: translateX(2px);
+    }
+  }
+  .guide-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    height: 100%;
+    padding: 0 10px 0 8px;
+    border-radius: var(--r-full) var(--r-md) var(--r-md) var(--r-full);
+  }
+  .guide-more {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-left: 5px;
+    border-radius: 50%;
+    color: var(--text-3);
+  }
+  /* The hairline between the two. */
+  .guide-more::after {
+    content: '';
+    position: absolute;
+    inset: 6px auto 6px -3px;
+    width: 1px;
+    background: var(--line);
+  }
+  /* The list opens upward from the pill. */
+  .guide-more :global(.i) {
+    transform: rotate(180deg);
   }
   @media (min-width: 768px) and (max-width: 1279px) {
     .guide-pill.over-chat {
@@ -617,6 +702,10 @@
   @media (pointer: coarse) {
     .guide-pill {
       height: 44px;
+    }
+    .guide-more {
+      width: 36px;
+      height: 36px;
     }
   }
   @media (min-width: 1024px) {
@@ -664,24 +753,39 @@
     display: grid;
     min-width: 0;
   }
+  /* What is still to do, then the action in the accent: the words that can be acted on. */
   .guide-pill .t {
     grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     font-size: var(--fs-sm);
     font-weight: 500;
-    max-width: 260px;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
     animation: g-body var(--dur-2) var(--ease-out) both;
   }
-  .guide-pill.phone .t {
-    max-width: 220px;
+  .say {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .guide-pill .chev {
-    display: grid;
-    place-items: center;
+  .go {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 2px;
+    color: var(--sky);
+  }
+  .go::before {
+    content: '·';
+    margin-right: 4px;
     color: var(--text-3);
-    transform: rotate(-90deg);
+  }
+  .go :global(.i) {
+    width: 14px;
+    height: 14px;
+    transition: transform var(--dur-1) var(--ease);
   }
   .guide-sheet {
     padding: 8px 0 calc(var(--sp-5) + env(safe-area-inset-bottom));

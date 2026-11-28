@@ -14,6 +14,7 @@
   import Mount from '../Mount.svelte';
   import Composer from './Composer.svelte';
   import Message from './Message.svelte';
+  import Replying from './Replying.svelte';
 
   /** The chat of one group: its main line, newest at the bottom, and the composer, with what the
    *  areas mount in its head, above its main line and beside it (lib/mounts.svelte.ts). */
@@ -189,6 +190,7 @@
           </div>
         {/if}
       {/each}
+      <Replying {group} />
       {#if group.info && hasAI(group) && !group.info.secretary}
         <p class="nosec"><Icon name="alert" sm />{t('chat.nosecretary')}</p>
       {/if}
