@@ -810,6 +810,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Resolved
 
+### 2026-11-29 · bug · A closed PTY's wait loop went on reading `ptyStopTimeout` after `Close` had returned
+
+- Symptom: CI run 46174124081 (`Backend/unit (windows-latest)`, PR #448, code as on `rebuild` `04eea8ac2`) failed `TestPTYWindowsSelfExitDeliversLastOutput` with `WARNING: DATA RACE`: its write of `ptyStopTimeout` (`internal/host/pty_windows_test.go:24`) against a read in `ptyCloseConsoleAndWait` (`internal/host/pty_windows.go:67`) by the `waitLoop` goroutine (`internal/host/pty.go:315`) of a PTY that `TestPTYEnvTermAndInheritance` had started and closed (`runPTYEnvCase`, `internal/host/pty_test.go:923`). The failing test was only the next writer.
+- Cause: `waitLoop` (`internal/host/pty.go:312-317` before the fix) closed `p.procDone` and then ran `ptyBeforeExitStop`. When the stop comes from `Close` (the terminal closed), `runStop` waits for `p.procDone`, then closes `p.done` and returns, so `Close` and the test returned while `waitLoop` still went on to `ptyBeforeExitStop`, which reads `ptyStopTimeout` (`pty_windows.go:67`, and `pty_unix.go:73` in the Unix twin) with nothing ordering it before the next test's write. Only tests write `ptyStopTimeout`; in the product the late work finds the console closed and `p.closing` closed and does nothing, so nothing a user sees changes.
+- Status: resolved in the commit "Host: a PTY's wait loop finishes its exit work before Close returns": `waitLoop` closes `p.procDone` after `ptyBeforeExitStop` (`internal/host/pty.go:314-317`). `runStop` closes `p.closing` before it waits for `p.procDone`, so `ptyBeforeExitStop` returns at once on that path. `TestPTYCloseReturnsAfterTheExitWork` (`internal/host/pty_test.go`) closes an attached PTY from the terminal and then writes `ptyStopTimeout`: under `-race` on a Mac it failed in 20 of 20 processes on the old code (read at `pty_unix.go:73`) and in 0 of 20 with the fix. Lesson: [a race report that blames the next test](docs/solutions/test-failures/race-report-blames-the-next-test.md).
+
 ### 2026-11-28 · deviation · Tasks had no fixed place in the chat: a task card was only in the stream (T18)
 
 - Symptom: single-machine test of v3.0.0-rc.2 (`单机实测-1128`, T18): the card of a running task, with its menu (open terminal, pause, reassign, cancel), its steps and its thread, stood only in the main line under its task message. New messages moved it out of view; the owner could not find it and took task cards for something that appears when a task is done.
