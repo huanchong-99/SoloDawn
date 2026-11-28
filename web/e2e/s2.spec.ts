@@ -116,6 +116,10 @@ describe('step 2 in the browser', () => {
     const q = await open('Q', '#/groups/{g}');
     for (const name of ['Q-team', 'Q-personal']) {
       const card = q.locator('.member', { hasText: name });
+      // Q drives Q-team, so that card is open already.
+      await card.locator('.toggle').waitFor();
+      const closed = card.locator('.toggle[aria-expanded="false"]');
+      if (await closed.count()) await closed.click();
       await card.getByRole('button', { name: 'Edit access' }).click();
       for (const box of await card.getByRole('checkbox', { name: 'Alex' }).all()) await box.check();
       await card.getByRole('button', { name: 'Save access' }).click();
@@ -130,6 +134,8 @@ describe('step 2 in the browser', () => {
     const p = await open('P', '#/groups/{g}');
     for (const id of ['qTeam', 'qPersonal'] as const)
       await update(p, 'member', id, { allow: [user], approvers: [user] });
+    await p.locator('.member .toggle').nth(1).waitFor();
+    for (const toggle of await p.locator('.member .toggle').all()) await toggle.click();
     for (const list of ['Allow list', 'Approval delegates'])
       await texts(p, `.member dt:text-is("${list}") + dd`).toEqual(['Alex', 'Alex']);
     expect(await p.getByRole('button', { name: 'Edit access' }).count()).toBe(0);
@@ -263,12 +269,14 @@ describe('watching a terminal, with real nodes', () => {
       await add.locator('.choice', { hasText: 'Claude Code' }).locator('input').check();
       await chooseFolder(add, await makeFolder(active.dir, 'website'));
       await add.locator('button.btn-primary', { hasText: 'Add AI' }).click();
+      await q.locator('.member .toggle').click();
       await q.locator('.member').getByRole('link', { name: 'Open terminal' }).click();
       await bar(q).toBe('Owner is driving');
       await screen(q).toContain('terminal ready');
       await watching(q).toContain('Nobody is watching.');
 
       await q.locator('.xterm-helper-textarea').focus();
+      await p.locator('.member .toggle').click();
       await p.locator('.member').getByRole('button', { name: 'Ask to watch' }).click();
       await p.locator('.member').getByRole('link', { name: 'Watch', exact: true }).click();
       await bar(p).toBe('Waiting for Quinn');

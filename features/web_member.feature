@@ -1,8 +1,9 @@
 @web
 Feature: Member panel and adding an AI to a group
-  The side panel of a group's chat shows its AI members, its human members, and a dialog for
-  adding a registered AI from one of the owner's connected computers, each AI in a folder of its
-  computer; the dialog that creates a group adds people and AIs the same way
+  The side panel of a group's chat shows its AI members, each as a summary that opens in place,
+  its human members, and a dialog for adding a registered AI from one of the owner's connected
+  computers, each AI in a folder of its computer; the dialog that creates a group adds people
+  and AIs the same way
   (planning/contracts/rows.md section 2, planning/contracts/commands.md sections 1.1 and 2;
   acceptance tests A2.1, A2.10, A3.1 and A3.4 as seen in the client).
 
@@ -19,6 +20,46 @@ Feature: Member panel and adding an AI to a group
     And the cards show a window usage bar where reported
     When the dormant AI wakes to work and two other AIs go offline and hit a limit
     Then those cards update to "Working", "Offline" with "offline" and "Limited"
+
+  Scenario: An AI card is its summary until its owner opens it
+    Given the group has "Claude Code" on the model "Opus" with 18 percent of its quota used, "Night Codex" on "gpt-5.4" with 3 turns today, and "Codex" on the default model of its CLI
+    Then each card has a button named for its details that is not expanded and controls details that are hidden
+    And the summaries read "Opus" with "Quota used 18%", "Codex · gpt-5.4" with "Turns today 3", and "Codex"
+    When the owner presses "Details of Claude Code"
+    Then the details of "Claude Code" are shown, its button is expanded and its summary leaves the quota to the details, and "Night Codex" stays closed
+    When the owner presses "Details of Claude Code" again
+    Then the details of "Claude Code" are hidden, its button is not expanded and its summary shows the quota again
+
+  Scenario: The card of an AI that its owner drives is open, for the hand-back
+    Given the owner drives "Claude Code", and Mina drives "Mina Claude"
+    Then the card of "Claude Code" is open without a press, with "Hand back" and "Messages to it are queued until you hand back"
+    And the card of "Mina Claude", which is not the owner's, is closed
+    When the owner presses "Details of Claude Code"
+    Then the card of "Claude Code" is closed, and stays closed while the owner drives
+
+  Scenario: A closed card says what needs its owner
+    Given "Codex" of "workstation" is limited with its sign-in expired, and "Claude Code" is limited with all of its quota used
+    Then both cards are closed
+    And the card of "Codex" reads "Limited · sign-in expired" and shows "Codex needs to sign in again." with the button "I signed in again — check"
+    And the card of "Claude Code" reads "Limited" and its summary shows "100%" in the danger tone
+
+  Scenario: The head of the AI section leads to the group's details
+    Then the head of the AI section offers "Group details" and then "Add AI"
+    When the group's details lie 448 px under the top of the side panel and the owner presses "Group details"
+    Then the side panel scrolls down by 448 px, smoothly, focus is on the group's details and a tint fades away over them
+
+  Scenario: In a browser a card opens in place, from the keyboard too, and nothing moves under reduced motion
+    Given the client runs in Chromium at 1440 by 900 px with a group of three AIs
+    Then the three cards are closed and the heading of the group's details is in view without scrolling
+    When the owner tabs from "Add AI" to the first card's button and presses Enter
+    Then the first card is open, and each part under it starts where it was and slides to its place by transform alone
+    And the next Tab stop is inside the open card
+    When the owner goes back to the first card's button and presses Space
+    Then the first card is closed, the parts under it slide up as what leaves does, and the next Tab stop is the second card's button
+    When the system asks for reduced motion and the owner presses the first card's button and "Group details"
+    Then the first card is open, nothing was animated, the side panel scrolled at once and focus is on the group's details
+    And the next Tab stop is inside the group's details
+    And at 1920, 1440, 820 and 375 px no part of the side panel reaches past its edges
 
   Scenario: The people list shows names and roles, and nothing about being online
     Given the group also has "Mina" as an admin and "Sam" as a member

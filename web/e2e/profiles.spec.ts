@@ -192,6 +192,7 @@ describe('AI profiles with fake CLIs', () => {
     const member = page
       .locator('.member')
       .filter({ has: page.getByRole('heading', { name: 'Opus', exact: true }) });
+    await member.getByRole('button', { name: 'Details of Opus', exact: true }).click();
     await poll(() => member.locator('.skills').textContent()).toBe('Go backend');
     await poll(() => member.locator('.tier-row').innerText()).toBe('More');
     await member.getByRole('button', { name: 'Edit profile', exact: true }).click();
@@ -300,6 +301,7 @@ describe('AI profiles with fake CLIs', () => {
     );
     await poll(() => page.locator('.bar a.conn').getAttribute('data-st'), 30_000).toBe('ok');
     await page.reload();
+    await member.getByRole('button', { name: 'Details of Opus', exact: true }).click();
     await poll(() => member.locator('.what .badge').textContent()).toBe('Not listed');
     await poll(() => member.locator('.suggest').count()).toBe(0);
     await poll(() => member.locator('.tier-row').innerText()).toBe('Less');
@@ -330,6 +332,7 @@ describe('AI profiles with fake CLIs', () => {
     const otherCard = other
       .locator('.member')
       .filter({ has: other.getByRole('heading', { name: 'Q-personal', exact: false }) });
+    await otherCard.locator('.toggle').click();
     await poll(() => otherCard.locator('.skills').textContent()).toBe('Go backend');
     await poll(() =>
       otherCard.getByRole('button', { name: 'Edit profile', exact: true }).count(),
@@ -341,6 +344,7 @@ describe('AI profiles with fake CLIs', () => {
     const ownCard = owner
       .locator('.member')
       .filter({ has: owner.getByRole('heading', { name: 'Q-personal', exact: true }) });
+    await ownCard.locator('.toggle').click();
     await poll(() => ownCard.locator('.skills').textContent()).toBe('Go backend');
     await poll(() =>
       ownCard.getByRole('button', { name: 'Edit profile', exact: true }).count(),

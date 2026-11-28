@@ -131,7 +131,11 @@ test('external setup, usage and removal (A10.17, A10.18, A10.20, A10.25, A10.27)
 
     const card = page.locator('#chat-side .member', { hasText: 'Scout' });
     await poll(() => card.textContent()).toMatch(/external.*ZCode/is);
-    expect(await card.getByRole('button', { name: /terminal/i }).count()).toBe(0);
+    // The card is closed, and the setup dialog over the page keeps it so: its details are read
+    // where they are.
+    expect(await card.getByRole('button', { name: /terminal/i, includeHidden: true }).count()).toBe(
+      0,
+    );
     const panel = page.getByRole('dialog', { name: /external AI setup/i });
     const setup = await panel.getByRole('textbox', { name: 'Self-setup prompt' }).inputValue();
     const exe = join(inject('e2e').bin, 'solodawn');
@@ -158,6 +162,7 @@ test('external setup, usage and removal (A10.17, A10.18, A10.20, A10.25, A10.27)
     );
     await panel.getByRole('button', { name: 'Close setup' }).click();
     await poll(() => card.textContent()).toContain('40%');
+    await card.locator('.toggle').click();
     await card.getByRole('button', { name: 'Remove AI' }).click();
     await card.getByRole('button', { name: 'Confirm removal' }).click();
     await poll(() => card.count()).toBe(0);

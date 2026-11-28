@@ -321,7 +321,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario('Adding an AI sends the chosen profile with CLI defaults', ({ When, And, Then }) => {
     When('the owner opens Add AI and chooses Light with skills Documentation', async () => {
       node.info.agents.push({ ...structuredClone(agent), agent: 'codex', models: [] });
-      one<HTMLButtonElement>('.members .head button').click();
+      one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
       await vi.waitFor(() => {
         flushSync();
         expect(all('dialog .choice')).toHaveLength(2);

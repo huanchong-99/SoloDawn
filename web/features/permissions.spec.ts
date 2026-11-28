@@ -333,7 +333,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       openPage(`#/groups/${website}`);
       await vi.waitFor(() => expect(find(website)?.info).toBeDefined());
-      one<HTMLButtonElement>('.members .head button').click();
+      one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
       await vi.waitFor(() => expect(all('dialog .choice').length).toBeGreaterThan(0));
       one<HTMLButtonElement>('dialog .folder .change').click();
       await tick();
@@ -441,9 +441,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       await vi.waitFor(() => {
         flushSync();
         expect(find(website)?.info).toBeDefined();
-        expect(one('.members .head button')).toBeDefined();
+        expect(one('.members [data-guide="add-ai"]')).toBeDefined();
       });
-      one<HTMLButtonElement>('.members .head button').click();
+      one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
       await vi.waitFor(() =>
         expect(all<HTMLInputElement>('dialog input[name="candidate"]').length).toBeGreaterThan(1),
       );
@@ -817,7 +817,7 @@ describe('permission wiring guards', () => {
 
     openPage(`#/groups/${website}`);
     await vi.waitFor(() => expect(find(website)?.info).toBeDefined());
-    one<HTMLButtonElement>('.members .head button').click();
+    one<HTMLButtonElement>('.members [data-guide="add-ai"]').click();
     await vi.waitFor(() => expect(all('dialog .choice').length).toBeGreaterThan(0));
     one<HTMLButtonElement>('dialog .folder .change').click();
     await tick();

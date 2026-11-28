@@ -375,6 +375,7 @@ describe('E-M3: AI member panel, add-AI dialog, mentions, dormancy, and resume',
       await poll(() => codexCard.textContent()).toContain('Team plan');
 
       // Remove an AI that is not external, in two presses (R-11).
+      await codexCard.locator('.toggle').click();
       await codexCard.getByRole('button', { name: 'Remove AI' }).click();
       await codexCard.getByRole('button', { name: 'Confirm removal' }).click();
       await poll(() => members.locator('.member').count()).toBe(1);
