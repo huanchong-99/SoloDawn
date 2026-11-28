@@ -92,7 +92,7 @@ What each of the failures of 2026-11-23 would have shown (`issues.md`):
 | --- | --- |
 | A10.3, the pause read (FLAKY-27) | `inbox.take` with the newer item in `took` and the older in `left` |
 | Host teardown | any line of that node, a `bg.stop` too, after `settle.end` |
-| A7.9 on Windows | `ice.pair` and `ice.state` of the takeover connection on the next failing run |
+| A7.9 on Windows | `ice.pair` and `ice.state` of the takeover connection on the next failing run. The run of 2026-11-29 showed that these are not enough: the node only follows, so the fixture's browser now logs its ICE agent (section 4, `nodes.log`) |
 
 ## 3. Levels and the switch
 
@@ -125,7 +125,11 @@ What each of the failures of 2026-11-23 would have shown (`issues.md`):
      pion's own lines from the test process: the debug lines of the test
      TURN server (`turn`), of the TURN clients (`turnc`) and of the ICE
      agents (`ice`) of every `peer.Listen` there, and pion's errors
-     (`peer.PionLog`).
+     (`peer.PionLog`). The pion browser of A7.9 and A9.21
+     (`buildPeerConnection`, `features/m7_test.go`) logs there too: it is
+     the end that renominates, and each of its checks is a line
+     `Evaluating automatic renomination` with the round trip of the
+     selected pair and of the best one.
    - `goroutines.txt`: the goroutines of the test process
      (`pprof.Lookup("goroutine")`, with stacks).
    - for each node run as a child process: its `logs` folder, and what it
