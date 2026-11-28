@@ -1298,11 +1298,24 @@ func TestNodeWatchChannelWithoutGrant(t *testing.T) {
 
 func seedWatchGrant(t *testing.T, h *host.Host, group, member, user, device string, item int64) {
 	t.Helper()
+	seedWatchSession(t, h, group, member, user, device)
+	addWatchGrant(t, h, group, member, user, item)
+}
+
+// seedWatchSession writes the rows of a person and their device, and opens
+// the session of the AI they are to watch: it is taken over.
+func seedWatchSession(t *testing.T, h *host.Host, group, member, user, device string) {
+	t.Helper()
 	h.Rows.Put(group, "member", "by", json.RawMessage(dvlMustEncode(proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: "by"}, Kind: "human", User: user})))
 	h.Rows.Put(group, "device", user+":1", json.RawMessage(dvlMustEncode(proto.DeviceRow{RowHeader: proto.RowHeader{Type: "device", ID: user + ":1"}, DeviceChange: proto.DeviceChange{User: user, Device: device, Version: 1, Op: "add"}})))
 	key := host.SessionKey{Group: group, Member: member}
 	mustNoErr(t, h.Sessions.Create(host.Session{SessionKey: key, Kind: host.GroupSession, Agent: "external"}))
 	mustNoErr(t, h.Sessions.Move(key, host.Dormant, host.Takeover))
+}
+
+// addWatchGrant gives the person of seedWatchSession a watch grant for the AI.
+func addWatchGrant(t *testing.T, h *host.Host, group, member, user string, item int64) {
+	t.Helper()
 	card := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: "card"}, By: "by", Kind: "confirm", Mentions: []string{}}
 	h.Push("watch-home", json.RawMessage(dvlMustEncode(proto.Inbox{Type: "inbox", Group: proto.ID(group), Items: []proto.InboxItem{{Item: proto.Item{Item: item, AI: proto.ID(member), Why: "watch"}, Msg: json.RawMessage(dvlMustEncode(card))}}})))
 	mustEqual(t, h.Watchers(group, member), []string{user})
@@ -1317,7 +1330,14 @@ func TestNodePushesWatchers(t *testing.T) {
 	conn := startAdoptedConn(t, n, owner.ID())
 	defer conn.Close()
 	group, member := string(sesID("push-group")), string(sesID("push-member"))
-	seedWatchGrant(t, n.host, group, member, "watcher", "dev", 1)
+	// The session of the AI opens before the grant is added: that is one
+	// push, of the number of open sessions, and the grant's is the next.
+	seedWatchSession(t, n.host, group, member, "watcher", "dev")
+	var opened proto.HostInfoPush
+	mustNoErr(t, proto.Decode(conn.next(t), &opened))
+	mustEqual(t, opened.Type, "host.info")
+	mustEqual(t, opened.Open, 1)
+	addWatchGrant(t, n.host, group, member, "watcher", 1)
 	checkWatchersPush(t, conn, []string{"watcher"})
 	endWatchGrant(t, n.host, group, member, "watcher")
 	checkWatchersPush(t, conn, []string{})
@@ -1337,6 +1357,35 @@ func checkWatchersPush(t *testing.T, conn *fakeCtl, want []string) {
 	mustEqual(t, push.Type, "host.info")
 	external := push.Agents[len(push.Agents)-1]
 	mustEqual(t, external.Groups[0].Watchers, want)
+}
+
+// host.info is pushed when one of its fields changes, and open is one of them
+// (contracts/datachannel.md section 7). Before, nothing told the node that a
+// session had opened or closed, and the owner's page kept the number of open
+// AIs it had read first.
+func TestNodePushesTheNumberOfOpenSessions(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	n, err := openNode(t.Context(), socketRoot(t))
+	mustNoErr(t, err)
+	t.Cleanup(n.Close)
+	owner := adoptTestBrowser(t, n)
+	conn := startAdoptedConn(t, n, owner.ID())
+	defer conn.Close()
+	key := host.SessionKey{Group: string(sesID("open-group")), Member: string(sesID("open-member"))}
+	mustNoErr(t, n.host.Sessions.Create(host.Session{SessionKey: key, Kind: host.GroupSession, Agent: "external"}))
+	for _, step := range []struct {
+		from, to host.State
+		open     int
+	}{{host.Dormant, host.Working, 1}, {host.Working, host.Waiting, 1}, {host.Waiting, host.Dormant, 0}} {
+		mustNoErr(t, n.host.Sessions.Move(key, step.from, step.to))
+		if step.from != host.Dormant && step.to != host.Dormant {
+			continue // the number is as it was: nothing is pushed, and the next push is the close
+		}
+		var push proto.HostInfoPush
+		mustNoErr(t, proto.Decode(conn.next(t), &push))
+		mustEqual(t, push.Type, "host.info")
+		mustEqual(t, push.Open, step.open)
+	}
 }
 
 func TestNodeWatchGrantAdmission(t *testing.T) {
