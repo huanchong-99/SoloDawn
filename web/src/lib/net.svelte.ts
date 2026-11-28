@@ -14,6 +14,7 @@ import { nodes } from './nodes.svelte';
 import { connect, type Peer, type Session } from './peer';
 import type { Devlog, Welcome } from './proto';
 import { parse } from './route.svelte';
+import { tab } from './tab.svelte';
 import { runTab } from './tablock';
 import { hello } from './version';
 
@@ -348,6 +349,7 @@ export function start(source: Source) {
   const added = new Map<string, Home>();
   const stopAbort = new AbortController();
   let otherTab = $state(false);
+  const setOtherTab = (other: boolean) => (tab.other = otherTab = other);
   let chooseHere: (() => void) | undefined;
   let join: Join | undefined;
   let watchHost = $state.raw<WatchHost>();
@@ -373,10 +375,10 @@ export function start(source: Source) {
   };
   const waitForUseHere = () =>
     new Promise<void>((resolve) => {
-      otherTab = true;
+      setOtherTab(true);
       chooseHere = () => {
         chooseHere = undefined;
-        otherTab = false;
+        setOtherTab(false);
         resolve();
       };
     });
@@ -406,7 +408,7 @@ export function start(source: Source) {
   const stop = () => {
     stopAbort.abort();
     chooseHere = undefined;
-    otherTab = false;
+    setOtherTab(false);
     for (const home of added.values()) homes.splice(homes.indexOf(home), 1);
     paths.clear();
   };

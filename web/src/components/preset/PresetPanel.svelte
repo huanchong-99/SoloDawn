@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awayText } from '../../lib/tab.svelte';
   import { addNote, authorOf, editNote, Editing } from '../../lib/groupinfo.svelte';
   import type { Group } from '../../lib/groups.svelte';
   import { isAdmin } from '../../lib/members';
@@ -63,7 +64,7 @@
     </summary>
     {#if open}
       <div class="fold-body mem-body">
-        {#if offline}<p class="hint">{t('preset.offline')}</p>{/if}
+        {#if offline}<p class="hint">{awayText('preset.offline')}</p>{/if}
         {#if view.failed}<Failure code={view.failed} />{/if}
         {#if view.busy}<p class="hint" role="status">{t('preset.loading')}</p>{/if}
         <ul class="mem-list" aria-labelledby={`${uid}-head`}>

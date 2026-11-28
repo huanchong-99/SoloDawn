@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awayText } from '../../lib/tab.svelte';
   import { tick } from 'svelte';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -157,7 +158,7 @@
         {t('approval.deny')}
       </button>
       <span class="hint" id={`${uid}-hint`}>
-        {t(readonly ? 'approval.hint.offline' : 'approval.hint.once')}
+        {readonly ? awayText('approval.hint.offline') : t('approval.hint.once')}
       </span>
     </footer>
     {#if failed}<Failure code={failed} />{/if}

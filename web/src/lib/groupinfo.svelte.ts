@@ -1,6 +1,7 @@
 // Project-memory projections, paging, and the commands that write, edit and forget what group
 // info shows (planning/contracts/rows.md sections 5 and 6; planning/contracts/commands.md sections
 // 1.1 and 1.6; planning/contracts/datachannel.md section 4).
+import { awayText } from './tab.svelte';
 import { tick, untrack } from 'svelte';
 import { lost, newId, Paging, type Group } from './groups.svelte';
 import { isAdmin } from './members';
@@ -42,7 +43,7 @@ export const authorOf = (group: Group, by: string): string => group.nameOf(by);
 
 /** Reason why deleting project memory is unavailable right now, or undefined when allowed. */
 export function forgetDisabledReason(group: Group): string | undefined {
-  if (!group.home.ctl) return t('groupinfo.forget.offline');
+  if (!group.home.ctl) return awayText('groupinfo.forget.offline');
   if (!group.info) return undefined;
   return isAdmin(group) ? undefined : t('groupinfo.forget.forbidden');
 }
