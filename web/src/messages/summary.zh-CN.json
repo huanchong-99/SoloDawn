@@ -6,7 +6,8 @@
   "summary.rounds.one": "{n} 轮",
   "summary.rounds.many": "{n} 轮",
   "summary.time": "用时",
-  "summary.minutes": "{m} 分",
+  "summary.under_minute": "不到 1 分钟",
+  "summary.minutes": "{m} 分钟",
   "summary.hours": "{h} 小时",
-  "summary.hours_minutes": "{h} 小时 {m} 分"
+  "summary.hours_minutes": "{h} 小时 {m} 分钟"
 }
