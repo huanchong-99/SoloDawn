@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awayText } from '../../lib/tab.svelte';
   import { tick, type Snippet } from 'svelte';
   import type { Group } from '../../lib/groups.svelte';
   import { t } from '../../lib/prefs.svelte';
@@ -122,7 +123,7 @@
       </fieldset>
     {/each}
     {#if ai.account === 'personal'}<p class="hint">{t('allow.personal')}</p>{/if}
-    {#if offline}<p class="hint">{t('allow.offline')}</p>{/if}
+    {#if offline}<p class="hint">{awayText('allow.offline')}</p>{/if}
     {#if failed}<Failure code={failed} />{/if}
     <div class="card-foot">
       <button type="submit" class="btn btn-sm" disabled={busy || offline || !changed.length}>

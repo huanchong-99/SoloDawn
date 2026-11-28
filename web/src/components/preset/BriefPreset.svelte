@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awayText } from '../../lib/tab.svelte';
   import type { Group } from '../../lib/groups.svelte';
   import { t } from '../../lib/prefs.svelte';
   import Failure from '../Failure.svelte';
@@ -21,7 +22,7 @@
     {:else if view.failed}<Failure code={view.failed} />
     {:else if view.busy}<p class="hint" role="status">{t('preset.loading')}</p>
     {:else if view.loaded}<p class="hint">{t('preset.deleted')}</p>
-    {:else}<p class="hint">{t('preset.offline')}</p>{/if}
+    {:else}<p class="hint">{awayText('preset.offline')}</p>{/if}
   {/if}
 </details>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awayText } from '../lib/tab.svelte';
   import { untrack } from 'svelte';
   import Chat from '../components/chat/Chat.svelte';
   import CreateGroup from '../components/groups/CreateGroup.svelte';
@@ -34,7 +35,7 @@
       <a class="icon-btn back" href={href('groups')} aria-label={t('chat.back')}>
         <Icon name="back" />
       </a>
-      <p>{t('groups.missing')}</p>
+      <p>{awayText('groups.missing')}</p>
     </div>
   {:else}
     <div class="rest"><Waiting /></div>

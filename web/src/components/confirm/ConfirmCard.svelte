@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awayText } from '../../lib/tab.svelte';
   import { confirmSentence, confirmStatus } from '../../lib/confirm';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { t } from '../../lib/prefs.svelte';
@@ -68,7 +69,7 @@
       >
         {t('confirm.no')}
       </button>
-      {#if !group.home.ctl}<span class="hint">{t('confirm.offline')}</span>{/if}
+      {#if !group.home.ctl}<span class="hint">{awayText('confirm.offline')}</span>{/if}
     </footer>
     {#if failed}<Failure code={failed} />{/if}
   {/if}

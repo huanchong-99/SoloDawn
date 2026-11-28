@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awayText } from '../../lib/tab.svelte';
   import { addNote, authorOf, editNote, Editing } from '../../lib/groupinfo.svelte';
   import type { Group } from '../../lib/groups.svelte';
   import { isAdmin } from '../../lib/members';
@@ -62,7 +63,7 @@
     </summary>
     {#if open}
       <div class="fold-body mem-body">
-        {#if offline}<p class="hint">{t('kb.offline')}</p>{/if}
+        {#if offline}<p class="hint">{awayText('kb.offline')}</p>{/if}
         <form class="row" onsubmit={search}>
           <label class="field grow">
             <span class="sr">{t('kb.query')}</span>

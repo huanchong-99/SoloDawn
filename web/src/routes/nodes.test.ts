@@ -1,12 +1,13 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { all, closePage, show } from '../../features/page';
+import { all, closePage, one, show } from '../../features/page';
 import { Group, Home, homes } from '../lib/groups.svelte';
 import { goldens } from '../lib/mock';
 import type { Net } from '../lib/net.svelte';
 import { fingerprintOf } from '../lib/onboard.svelte';
 import { nodes } from '../lib/nodes.svelte';
 import { prefs } from '../lib/prefs.svelte';
+import { tab } from '../lib/tab.svelte';
 import * as p from '../lib/proto';
 import { clockOn } from '../lib/when';
 import Nodes from './Nodes.svelte';
@@ -18,6 +19,7 @@ afterEach(async () => {
   await closePage();
   homes.length = 0;
   nodes.infos.clear();
+  tab.other = false;
 });
 
 const me = { user: 'alex', sign: async (payload: string) => ({ p: payload, k: 'k', s: 's' }) };
@@ -259,4 +261,19 @@ it("lists the owner's browsers, each with its fingerprint and when it was added"
 it('shows no list of browsers before the owner has devices', () => {
   show(Nodes, { net: { source: 'live', homes, path: () => undefined, devices: [] } });
   expect(all('.browsers')).toEqual([]);
+});
+
+// R27: an inactive tab reaches no computer, which says nothing of whether there is one.
+it('says that SoloDawn is open in another tab, not that there is no computer or that it is offline, in an inactive tab', () => {
+  tab.other = true;
+  const box = computer('node-1', 'Workstation');
+  homes.push(box);
+  show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
+  expect(one('section.node header .st').textContent!.trim()).toBe(
+    'This group is in use in another tab.',
+  );
+  closePage();
+  homes.length = 0;
+  show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
+  expect(one('.empty p').textContent).toBe('SoloDawn is open in another tab.');
 });

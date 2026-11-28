@@ -1,6 +1,7 @@
 // Terminal takeover: the commands, the byte channel, the takeover of one page and what it shows
 // (planning/flows/takeover.md, planning/contracts/datachannel.md sections 1 and 7,
 // planning/contracts/commands.md section 2).
+import { awayText, tab } from './tab.svelte';
 import { find, lost, newId, type Group, type Home } from './groups.svelte';
 import type { Path } from './net.svelte';
 import { t } from './prefs.svelte';
@@ -118,7 +119,7 @@ export function linkBadgeOf(
   online: boolean,
   path: Path | undefined,
 ): { st: 'ok' | 'limited' | 'linking' | 'down'; text: string } {
-  if (!online) return { st: 'down', text: t('terminal.link.down') };
+  if (!online) return { st: 'down', text: awayText('terminal.link.down') };
   if (!path) return { st: 'linking', text: t('terminal.link.linking') };
   if (path.kind === 'relay') return { st: 'limited', text: t('terminal.link.relay') };
   const base = t('terminal.link.direct');
@@ -156,10 +157,12 @@ const staticBars = {
     detail: 'terminal.bar.connecting.body',
     handback: false,
   },
+  otherTab: { title: 'chat.otherTab', detail: 'app.otherTab', handback: false },
   missing: { title: 'terminal.bar.missing', detail: 'terminal.bar.missing.body', handback: false },
 } as const;
 
 function idleBar(ai: p.AIMemberRow | undefined, online: boolean, path: Path | undefined) {
+  if (tab.other && (!ai || !online)) return staticBars.otherTab;
   if (!ai) return staticBars.missing;
   if (!online || ai.state === 'offline') return staticBars.offline;
   if (!path) return staticBars.connecting;
