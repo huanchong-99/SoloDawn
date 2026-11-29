@@ -283,6 +283,8 @@ func (w *joinScenarioWorld) initHostOnDisk(a1, a2, remote string, cleanup func(f
 	if err != nil {
 		return err
 	}
+	// The host settles its background home syncs before the store closes.
+	cleanup(h.Settle)
 	w.root, w.db, w.h, w.key = realRoot, db, h, key
 	w.remoteDevice, w.remoteHome = remote, newJoinScenarioHome(h)
 	w.homes = map[string]*joinScenarioHome{remote: w.remoteHome}

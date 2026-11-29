@@ -148,7 +148,6 @@ func (w *choiceWorld) setup(f fixtures, cleanup func(func()), first, second stri
 	if err := w.initHostOnDisk(first, second, "home-remote", cleanup); err != nil {
 		return err
 	}
-	cleanup(w.h.Settle)
 	if err := w.createRemoteGroup("home-remote", "Website"); err != nil {
 		return err
 	}

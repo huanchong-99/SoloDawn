@@ -82,7 +82,6 @@ func (w *a10LiveWorld) setup() error {
 	if err := w.initHostOnDisk(w.agent, other, "home-remote", w.cleanup); err != nil {
 		return err
 	}
-	w.cleanup(w.h.Settle)
 	if err := w.db.Write(func(tx *store.Tx) error {
 		_, err := tx.Exec("UPDATE agent SET account=? WHERE agent=?", caps[w.agent].Accounts[0], w.agent)
 		return err
