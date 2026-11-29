@@ -9,5 +9,11 @@
   "summary.under_minute": "不到 1 分钟",
   "summary.minutes": "{m} 分钟",
   "summary.hours": "{h} 小时",
-  "summary.hours_minutes": "{h} 小时 {m} 分钟"
+  "summary.hours_minutes": "{h} 小时 {m} 分钟",
+  "summary.tasks": "完成任务",
+  "summary.wakes": "唤醒次数",
+  "summary.req.accepted": "REQ-{num} 已验收",
+  "summary.req.minutes": "{m} 分钟",
+  "summary.req.hours": "{h} 小时",
+  "summary.req.hours_minutes": "{h} 小时 {m} 分钟"
 }

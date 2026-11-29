@@ -41,3 +41,27 @@ it.each<{ lang: Lang; minutes: number; expected: string }>([
   show(SummaryCard, { group: makeGroup(), msg });
   expect(all('.card .stats li b')[2].textContent).toBe(expected);
 });
+
+it.each<{ lang: Lang; minutes: number; expected: string }>([
+  { lang: 'en', minutes: 0, expected: 'Under a minute' },
+  { lang: 'zh-CN', minutes: 0, expected: '不到 1 分钟' },
+  { lang: 'en', minutes: 15, expected: '15 min' },
+  { lang: 'zh-CN', minutes: 15, expected: '15 分钟' },
+  { lang: 'en', minutes: 120, expected: '2 h' },
+  { lang: 'zh-CN', minutes: 120, expected: '2 小时' },
+  { lang: 'en', minutes: 212, expected: '3 h 32 min' },
+  { lang: 'zh-CN', minutes: 212, expected: '3 小时 32 分钟' },
+])(
+  'formats requirement summary $minutes minutes in $lang as "$expected"',
+  ({ lang, minutes, expected }) => {
+    prefs.lang = lang;
+    const reqSummary = p.decode(p.MsgRow, goldens['row-msg-summary-req']) as SummaryMsg;
+    const msg: SummaryMsg = { ...reqSummary, body: { ...reqSummary.body, minutes } };
+    show(SummaryCard, { group: makeGroup(), msg });
+    expect(all('.card .card-head .mono')[0].textContent).toBe('REQ-3');
+    expect(all('.card .card-head .badge')[0].textContent?.trim()).toBe(
+      lang === 'zh-CN' ? 'REQ-3 已验收' : 'REQ-3 accepted',
+    );
+    expect(all('.card .stats li b').map((el) => el.textContent)).toEqual(['4', '57', expected]);
+  },
+);

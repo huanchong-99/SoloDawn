@@ -3,8 +3,8 @@ import { flushSync } from 'svelte';
 import { expect, vi } from 'vitest';
 import { homes } from '../src/lib/groups.svelte';
 import * as p from '../src/lib/proto';
-import { ActHome, browser, example, user } from './home';
-import { all, closePage, fill, one, openPage, texts } from './page';
+import { ActHome, browser, example, TestHome, user } from './home';
+import { all, closePage, fill, go, one, openPage, read, texts } from './page';
 
 const feature = await loadFeature('../features/web_cards.feature');
 
@@ -13,6 +13,13 @@ const secretary = 'qBSFMsr2hHYKOMblEA_kdA';
 const codex = '1PC8WineBrUQ-apCjx7tug';
 const claude = 'LXCZmuGAXkvO-bSrOkuCfw';
 const taskId = 'DrtCn6htSBwmMPrFPbHJHA';
+const req3Id = 'w_e99TfEZyQ5LEQo5H4EwQ';
+const atlasId = codex;
+const birchId = claude;
+const cedarId = 'ceDar111111111111111AA';
+const meetingCardId = 'D9kkNiEX0DZi8OhuWAqwHA';
+const bobMemberId = 'bob-member-id';
+const bobUserId = 'bob-user-id';
 
 describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   let home: ActHome;
@@ -642,6 +649,459 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(third.querySelectorAll('.stats li b')[2].textContent).toBe('2h');
         },
       );
+    },
+  );
+
+  Scenario(
+    'The requester ticks attendees and starts the meeting; another member only reads the card (A12.66)',
+    ({ Given, And, Then, When }) => {
+      const card = () => one(`#m-${meetingCardId} .card`);
+      const meetingBody = () => ({
+        req: req3Id,
+        title: 'Show the connection path',
+        topic: 'Where the path is read',
+        attendees: [atlasId, birchId],
+        requester: '4xq2Q8RPeg7IJLWdEZTWDQ',
+      });
+
+      Given(
+        'a group "Website" open in a browser of Alex in English, with the secretary and working AIs "Atlas", "Birch" and "Cedar"',
+        async () => {
+          await closePage();
+          const rawHome = new TestHome();
+          rawHome.reply = (payload) =>
+            payload.t === 'act'
+              ? { ok: true }
+              : { err: { code: 'bad_request', msg: 'unexpected' } };
+          home = rawHome as unknown as ActHome;
+          home.add(website, 'Website', { secretary });
+          home.write(
+            website,
+            example('row-member-human', {
+              id: bobMemberId,
+              user: bobUserId,
+              name: 'Bob',
+              role: 'member',
+            }),
+          );
+          home.write(
+            website,
+            example('row-member-ai', {
+              id: secretary,
+              name: 'Secretary',
+              cli: 'claude',
+              secretary: true,
+            }),
+          );
+          home.write(
+            website,
+            example('row-member-ai', { id: atlasId, name: 'Atlas', cli: 'codex' }),
+          );
+          home.write(
+            website,
+            example('row-member-ai', { id: birchId, name: 'Birch', cli: 'claude' }),
+          );
+          home.write(
+            website,
+            example('row-member-ai', { id: cedarId, name: 'Cedar', cli: 'codex' }),
+          );
+          reader = browser(home);
+          homes.push(reader.store);
+          const target = home.synced + home.groups.size;
+          await reader.connect();
+          await vi.waitFor(() => expect(home.synced).toBe(target));
+          await new Promise((applied) => setTimeout(applied));
+          openPage(`#/groups/${website}`);
+        },
+      );
+      And(
+        'a pending meeting card for REQ-3 "Show the connection path" with topic "Where the path is read" that proposes "Atlas" and "Birch"',
+        () => {
+          home.write(
+            website,
+            example('row-req', {
+              id: req3Id,
+              num: 3,
+              title: 'Show the connection path',
+              stage: 'offered',
+              cards: [meetingCardId],
+              meeting: null,
+            }),
+          );
+          home.write(
+            website,
+            example('row-msg-meeting-pending', {
+              id: meetingCardId,
+              by: secretary,
+              body: meetingBody(),
+            }),
+          );
+          flushSync();
+        },
+      );
+      Then(
+        'the card reads "Design meeting", "REQ-3", "Waiting for you", the topic and "at most 3"',
+        () => {
+          const el = card();
+          expect(el.classList.contains('need')).toBe(true);
+          expect(el.querySelector('.card-head .kind')!.textContent).toBe('Design meeting');
+          expect(el.querySelector('.card-head .mono')!.textContent).toBe('REQ-3');
+          expect(el.querySelector('.card-head .badge')!.textContent!.trim()).toBe(
+            'Waiting for you',
+          );
+          expect(el.querySelector('h3')!.textContent).toBe('Show the connection path');
+          expect(el.textContent).toContain('Where the path is read');
+          expect(el.textContent).toContain('at most 3');
+        },
+      );
+      And(
+        'the attendees are "Secretary" marked "host" and not a button, "Atlas" and "Birch" pressed, "Cedar" not pressed',
+        () => {
+          const el = card();
+          const host = el.querySelector('.attendee.host')!;
+          expect(host.tagName).not.toBe('BUTTON');
+          expect(read(host)).toContain('Secretary');
+          expect(read(host)).toContain('host');
+          const pick = (name: string) =>
+            [...el.querySelectorAll<HTMLButtonElement>('button.attendee.pick')].find((b) =>
+              read(b).includes(name),
+            )!;
+          expect(pick('Atlas').getAttribute('aria-pressed')).toBe('true');
+          expect(pick('Birch').getAttribute('aria-pressed')).toBe('true');
+          expect(pick('Cedar').getAttribute('aria-pressed')).toBe('false');
+        },
+      );
+      When('Alex presses "Cedar" and "Birch"', () => {
+        buttonNamed(card(), 'Cedar').click();
+        flushSync();
+        buttonNamed(card(), 'Birch').click();
+        flushSync();
+      });
+      And('Alex presses "Start the meeting"', async () => {
+        buttonNamed(card(), 'Start the meeting').click();
+        flushSync();
+        await settled(1);
+      });
+      Then(
+        'the home receives a signed "act" "start" on the card with arg naming "Atlas" and "Cedar"',
+        () => {
+          expect(acts()[0]).toEqual({
+            t: 'act',
+            n: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
+            ts: expect.any(Number),
+            g: website,
+            msg: meetingCardId,
+            action: 'start',
+            arg: `${atlasId},${cedarId}`,
+          });
+        },
+      );
+      When(
+        'the home writes the card started with those attendees and REQ-3 in round 2 with "Cedar" speaking',
+        () => {
+          home.write(
+            website,
+            example('row-req-meeting', {
+              id: req3Id,
+              num: 3,
+              title: 'Show the connection path',
+              stage: 'meeting',
+              cards: [meetingCardId],
+              meeting: {
+                card: meetingCardId,
+                attendees: [atlasId, cedarId],
+                round: 2,
+                at: cedarId,
+                ready: [],
+                since: 1763700300000,
+              },
+            }),
+          );
+          home.write(
+            website,
+            example('row-msg-meeting-started', {
+              id: meetingCardId,
+              by: secretary,
+              body: meetingBody(),
+              state: {
+                ...(example('row-msg-meeting-started').state as Record<string, unknown>),
+                attendees: [atlasId, cedarId],
+              },
+            }),
+          );
+          flushSync();
+        },
+      );
+      Then(
+        'the card reads "Round 2 of 3" and "Speaking: Cedar" and offers "End the meeting" and the link "Open board"',
+        () => {
+          const el = card();
+          expect(el.querySelector('.card-head .badge')!.textContent!.trim()).toBe('Round 2 of 3');
+          expect(read(el.querySelector('.st[data-st="working"]')!)).toBe('Speaking: Cedar');
+          expect(buttonNamed(el, 'End the meeting')).toBeDefined();
+          const link = el.querySelector<HTMLAnchorElement>('a')!;
+          expect(read(link)).toBe('Open board');
+          expect(link.getAttribute('href')).toBe(`#/groups/${website}/board/3`);
+        },
+      );
+      When(
+        'the same card is open in a browser of Bob, who is neither requester nor admin',
+        async () => {
+          await closePage();
+          reader = browser(home, bobUserId);
+          homes.push(reader.store);
+          const target = home.synced + home.groups.size;
+          await reader.connect();
+          await vi.waitFor(() => expect(home.synced).toBe(target));
+          await new Promise((applied) => setTimeout(applied));
+          openPage(`#/groups/${website}`);
+          const startedBob = card();
+          expect(read(startedBob.querySelector<HTMLAnchorElement>('a')!)).toBe('Open board');
+          expect(buttonNamed(startedBob, 'End the meeting')).toBeUndefined();
+          expect(startedBob.querySelectorAll('button')).toHaveLength(0);
+
+          home.write(
+            website,
+            example('row-req', {
+              id: req3Id,
+              num: 3,
+              title: 'Show the connection path',
+              stage: 'offered',
+              cards: [meetingCardId],
+              meeting: null,
+            }),
+          );
+          home.write(
+            website,
+            example('row-msg-meeting-pending', {
+              id: meetingCardId,
+              by: secretary,
+              body: meetingBody(),
+            }),
+          );
+          flushSync();
+        },
+      );
+      Then('it reads "Waiting for Alex" and has no button', () => {
+        const el = card();
+        expect(el.querySelector('.card-head .badge')!.textContent!.trim()).toBe('Waiting for Alex');
+        expect(el.querySelectorAll('button')).toHaveLength(0);
+      });
+      When('the home writes the card ended with end "ready" and rounds 2', () => {
+        home.write(
+          website,
+          example('row-req', {
+            id: req3Id,
+            num: 3,
+            title: 'Show the connection path',
+            stage: 'planning',
+            cards: [meetingCardId],
+            meeting: null,
+          }),
+        );
+        home.write(
+          website,
+          example('row-msg-meeting-ended', {
+            id: meetingCardId,
+            by: secretary,
+            body: meetingBody(),
+            state: {
+              ...(example('row-msg-meeting-ended').state as Record<string, unknown>),
+              attendees: [atlasId, cedarId],
+              end: 'ready',
+              rounds: 2,
+            },
+          }),
+        );
+        flushSync();
+      });
+      Then('the card reads "2 rounds · the plan follows" and has no button', () => {
+        const el = card();
+        expect(el.querySelector('.card-head .badge')!.textContent!.trim()).toBe(
+          '2 rounds · the plan follows',
+        );
+        expect(el.querySelectorAll('button')).toHaveLength(0);
+      });
+      And('a skipped card reads "Not held"', () => {
+        home.write(
+          website,
+          example('row-msg-meeting-skipped', {
+            id: 'skippedMeetingCard000A',
+            by: secretary,
+            body: meetingBody(),
+          }),
+        );
+        flushSync();
+        const skipped = one('#m-skippedMeetingCard000A .card');
+        expect(skipped.querySelector('.card-head .badge')!.textContent!.trim()).toBe('Not held');
+        expect(skipped.querySelectorAll('button')).toHaveLength(0);
+      });
+    },
+  );
+
+  Scenario(
+    'A brief of a requirement shows its agreements, its order and its acceptance (A12.67)',
+    ({ Given, Then, And }) => {
+      Given(
+        'a pending brief for REQ-3 with the agreement "Path events use fields path, rtt_ms." that binds "Atlas", a task after T-12 and a last task with accept',
+        () => {
+          home.write(
+            website,
+            example('row-member-ai', { id: atlasId, name: 'Atlas', cli: 'codex' }),
+          );
+          home.write(website, example('row-req', { id: req3Id, num: 3 }));
+          home.write(website, example('row-msg-brief-req', { id: 'reqBriefCard000000000A' }));
+          home.write(website, example('row-msg-brief-pending', { id: 'plainBriefCard0000000A' }));
+          flushSync();
+        },
+      );
+      Then('the brief card\'s head reads "REQ-3"', () => {
+        expect(one('#m-reqBriefCard000000000A .card .card-head .mono').textContent).toBe('REQ-3');
+      });
+      And('its part "Agreements" lists that text with the picture of "Atlas"', () => {
+        const el = one('#m-reqBriefCard000000000A .card');
+        expect(texts('#m-reqBriefCard000000000A .card dt')).toContain('Agreements');
+        const agreements = el.querySelector('.agreements')!;
+        expect(read(agreements)).toContain('Path events use fields path, rtt_ms, since, limited.');
+        expect(agreements.querySelector('.av')).not.toBeNull();
+        expect(agreements.textContent).toContain('Atlas');
+      });
+      And(
+        'the task after T-12 reads "after T-12" and the last task has the badge "Acceptance"',
+        () => {
+          const items = texts('#m-reqBriefCard000000000A .card .split li');
+          expect(items[0]).toContain('after T-12');
+          const lastBadges = all('#m-reqBriefCard000000000A .card .split li')[2].querySelectorAll(
+            '.badge',
+          );
+          expect([...lastBadges].map((b) => read(b))).toContain('Acceptance');
+        },
+      );
+      And('a brief without a requirement shows none of the three', () => {
+        const plain = one('#m-plainBriefCard0000000A .card');
+        expect(plain.querySelectorAll('.card-head .mono')).toHaveLength(0);
+        expect(plain.querySelectorAll('.agreements')).toHaveLength(0);
+        expect([...plain.querySelectorAll('.split .badge')].map((b) => read(b))).not.toContain(
+          'Acceptance',
+        );
+        expect(plain.querySelector('.split')?.textContent).not.toContain('after T-');
+      });
+    },
+  );
+
+  Scenario(
+    'The summary of a requirement, the cost reminder and the shared repository (A12.68)',
+    ({ Given, Then, When, And }) => {
+      const groupSets = () =>
+        home.asked
+          .filter((req) => req.t === 'cmd')
+          .map((req) => JSON.parse((req.env as p.Envelope).p) as Record<string, unknown>)
+          .filter((payload) => payload.t === 'group' && payload.op === 'set');
+
+      Given('a summary message of REQ-3 with tasks 4, wakes 57 and minutes 212', () => {
+        home.write(
+          website,
+          example('row-msg-summary-req', {
+            id: 'reqSummaryCard0000000A',
+            body: {
+              req: req3Id,
+              num: 3,
+              title: 'Show the connection path; warn when relayed',
+              tasks: 4,
+              wakes: 57,
+              minutes: 212,
+            },
+          }),
+        );
+        flushSync();
+      });
+      Then('its card reads "REQ-3 accepted" with the figures "4", "57" and "3 h 32 min"', () => {
+        const el = one('#m-reqSummaryCard0000000A .card');
+        expect(read(el.querySelector('.card-head .badge')!)).toBe('REQ-3 accepted');
+        expect(texts('#m-reqSummaryCard0000000A .card .stats li b')).toEqual([
+          '4',
+          '57',
+          '3 h 32 min',
+        ]);
+      });
+      Given('a system row "req_over" for REQ-3 with n 200 and cap 200 that mentions Alex', () => {
+        home.write(website, example('row-req', { id: req3Id, num: 3 }));
+        home.write(website, example('row-msg-system-req_over', { id: 'reqOverSysRow0000000A' }));
+        flushSync();
+      });
+      Then(
+        'it reads "REQ-3 has used 200 of 200 wake-ups" with a link to the board section of REQ-3',
+        () => {
+          const rowEl = one('#m-reqOverSysRow0000000A .sys-row');
+          expect(read(rowEl)).toContain('REQ-3 has used 200 of 200 wake-ups');
+          expect(rowEl.querySelector('a')!.getAttribute('href')).toBe(
+            `#/groups/${website}/board/3`,
+          );
+        },
+      );
+      When("Alex, an admin, opens the group's details", () => {
+        home.reply = (payload) => {
+          if (payload.t === 'group' && payload.op === 'set') {
+            const info = home.groups.get(website)!.rows.get(`group ${website}`) as p.GroupRow;
+            home.write(website, { ...info, repo: payload.repo as string });
+            return { ok: true };
+          }
+          return { err: { code: 'bad_request', msg: 'unexpected' } };
+        };
+      });
+      Then('"Shared repository" reads "Not set" with "Change"', () => {
+        const dts = texts('.group-details dl dt');
+        const idx = dts.indexOf('Shared repository');
+        expect(idx).toBeGreaterThanOrEqual(0);
+        const dd = all('.group-details dl dd')[idx];
+        expect(read(dd)).toBe('Not set Change');
+      });
+      When('Alex saves "git@example.com:team/site.git"', async () => {
+        one<HTMLButtonElement>('button[aria-label="Change shared repository"]').click();
+        flushSync();
+        fill(
+          one<HTMLInputElement>('input[aria-label="Shared repository"]'),
+          'git@example.com:team/site.git',
+        );
+        flushSync();
+        one<HTMLFormElement>('.group-details .edit-field').requestSubmit();
+        await vi.waitFor(() => expect(groupSets()).toHaveLength(1));
+        flushSync();
+      });
+      Then(
+        'the home receives a signed "group set" with repo "git@example.com:team/site.git"',
+        () => {
+          expect(groupSets()[0]).toEqual({
+            t: 'group',
+            n: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
+            ts: expect.any(Number),
+            g: website,
+            op: 'set',
+            repo: 'git@example.com:team/site.git',
+          });
+        },
+      );
+      And('a member who is no admin sees the line without "Change"', () => {
+        home.write(
+          website,
+          example('row-member-human', {
+            id: '4xq2Q8RPeg7IJLWdEZTWDQ',
+            g: website,
+            user,
+            name: 'Alex',
+            role: 'member',
+          }),
+        );
+        flushSync();
+        const dts = texts('.group-details dl dt');
+        const dd = all('.group-details dl dd')[dts.indexOf('Shared repository')];
+        expect(read(dd)).toBe('git@example.com:team/site.git');
+        expect(document.querySelector('button[aria-label="Change shared repository"]')).toBeNull();
+      });
+      And('the notification settings list "Design meeting" among the kinds', () => {
+        go('#/settings');
+        expect(texts('[aria-labelledby="s-noti"] .check')).toContain('Design meeting');
+      });
     },
   );
 });

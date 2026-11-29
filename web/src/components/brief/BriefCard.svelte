@@ -3,12 +3,14 @@
   import { actTextLimit, jsonBytes } from '../../lib/compose';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
+  import { reqTag } from '../../lib/system';
   import { clock } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
   import Failure from '../Failure.svelte';
   import { changed } from '../changed';
   import Icon from '../Icon.svelte';
   import BriefPreset from '../preset/BriefPreset.svelte';
+  import { agreementItem, taskDeps } from './agreements';
 
   /** A secretary's task brief in all four states (contracts/messages.md 2.1, 3.1). */
   let { group, msg }: CardProps<'brief'> = $props();
@@ -35,6 +37,7 @@
   const revisionNote = $derived('note' in msg.state ? msg.state.note : undefined);
 
   const nameOf = (id: string) => group.nameOf(id);
+
   const passText = $derived.by(() => {
     const hasFoundation = msg.body.tasks.some((item) => item.foundation);
     const foundationPass = group.info?.pass_foundation;
@@ -130,17 +133,16 @@
       <ul class="split">
         {#each msg.body.tasks as item, i (i)}
           {@const assignee = group.member(item.assignee)}
+          {@const deps = taskDeps(group, msg.body.req, item)}
           <li>
             <span class="mono">#{i + 1}</span>
             <span class="grow">
               {item.title}
               {#if item.foundation}<span class="badge">{t('brief.foundation')}</span>{/if}
-              {#if item.depends.length}
+              {#if msg.body.req && item.accept}<span class="badge">{t('brief.accept')}</span>{/if}
+              {#if deps.length}
                 <span class="muted">
-                  ({t('brief.after').replace(
-                    '{tasks}',
-                    item.depends.map((d) => `#${d + 1}`).join(', '),
-                  )})
+                  ({t('brief.after').replace('{tasks}', deps.join(', '))})
                 </span>
               {/if}
             </span>
@@ -164,6 +166,38 @@
         </li>
       </ul>
     </dd>
+    {#if msg.body.req && msg.body.agreements?.length}
+      <dt>{t('brief.agreements')}</dt>
+      <dd>
+        <ul class="agreements">
+          {#each msg.body.agreements as ag, i (i)}
+            {@const item = agreementItem(group, ag)}
+            <li>
+              <span class="grow" class:muted={item.missing}>
+                {#if item.tag}<span class="mono">{item.tag}</span>{' '}{/if}
+                {item.missing ? t('brief.agreement.missing') : item.text}
+              </span>
+              {#if item.to.length}
+                <span class="ag-who">
+                  {#each item.to as id (id)}
+                    {@const member = group.member(id)}
+                    <span class="ag-ai" title={nameOf(id)}>
+                      <Avatar
+                        {id}
+                        name={nameOf(id)}
+                        cli={member?.kind === 'ai' ? member.cli : undefined}
+                        size="sm"
+                      />
+                      <span class="sr">{nameOf(id)}</span>
+                    </span>
+                  {/each}
+                </span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </dd>
+    {/if}
     {#if msg.body.preset}
       <dt>{t('preset.label')}</dt>
       <dd><BriefPreset {group} name={msg.body.preset} /></dd>
@@ -182,6 +216,7 @@
   <header class="card-head">
     <Icon name="doc" />
     <span class="kind">{t('brief.kind')}</span>
+    {#if msg.body.req}<span class="mono">{reqTag(group, msg.body.req)}</span>{/if}
     {#if msg.state.status === 'pending'}
       {#if isRequester}
         <span class="badge solid" data-tone="dawn">{t('brief.needs_you')}</span>
@@ -358,6 +393,33 @@
   }
   .who :global(.av) {
     align-self: center;
+  }
+  .agreements li {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 5px 0;
+
+    & + li {
+      border-top: 1px solid var(--line);
+    }
+    &:first-child {
+      padding-top: 0;
+    }
+  }
+  .agreements .mono {
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+  }
+  .ag-who {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+  .ag-ai {
+    display: inline-flex;
+    align-items: center;
   }
   @media (max-width: 640px) {
     .split li {
