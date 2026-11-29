@@ -143,6 +143,7 @@ func TestBreqConfirmWritesTheAgreementsAndJoinsTheCards(t *testing.T) {
 	}
 	req := breqRow(breqReq, 1, "working")
 	req.Seq, req.Cards = 21, []string{breqMeeting, card.ID}
+	req.Cost = []proto.ReqCost{{AI: briefA, Work: 1}} // the foundation task assigned to briefA
 	equal(t, briefRows(res), append(want, made, madeVersion, approved, approvedVersion, req))
 
 	one := briefTaskID(50, 0)
