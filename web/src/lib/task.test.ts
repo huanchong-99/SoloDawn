@@ -3,7 +3,15 @@ import { Group, Home } from './groups.svelte';
 import { goldens } from './mock';
 import { prefs } from './prefs.svelte';
 import { decode, Row, type TaskRow } from './proto';
-import { reviewLine, taskBadge, taskSteps, threadPreview, waitBadge } from './task';
+import {
+  reviewLine,
+  taskArtifact,
+  taskBadge,
+  taskKindBadges,
+  taskSteps,
+  threadPreview,
+  waitBadge,
+} from './task';
 
 const row = <T extends Row = Row>(name: string, changes: object = {}) =>
   ({ ...decode(Row, goldens[name]), ...changes }) as T;
@@ -599,5 +607,61 @@ describe('task helpers', () => {
       dot: 'working',
     });
     expect(marks(active)).toEqual(['now', undefined, undefined]);
+  });
+
+  it('handles meeting thread previews and board-era task badges and labels', () => {
+    const { group } = makeGroup();
+    const base = row<TaskRow>('row-task');
+    group.apply([row('row-req', { id: 'w_e99TfEZyQ5LEQo5H4EwQ', num: 3 })]);
+
+    const meetingLast: TaskRow = {
+      ...base,
+      thread: {
+        count: 1,
+        rounds: 0,
+        last: { by: base.assignee, kind: 'meeting', text: '', ts: 1 },
+      },
+    };
+    expect(threadPreview(group, meetingLast)).toBe('Latest: Codex · Design meeting');
+    prefs.lang = 'zh-CN';
+    expect(threadPreview(group, meetingLast)).toBe('最新：Codex · 设计会议');
+    prefs.lang = 'en';
+
+    const acceptTask = row<TaskRow>('row-task-accept');
+    expect(taskKindBadges(group, acceptTask)).toEqual([{ kind: 'accept', text: 'Acceptance' }]);
+    expect(taskKindBadges(group, { ...acceptTask, origin: 'added' })).toEqual([
+      { kind: 'accept', text: 'Acceptance' },
+    ]);
+
+    const reworkTask = row<TaskRow>('row-task-added', { fixes: base.id });
+    expect(taskKindBadges(group, reworkTask)).toEqual([
+      { kind: 'fixes', text: 'Rework of DrtCn6h' },
+    ]);
+    group.apply([base]);
+    expect(taskKindBadges(group, reworkTask)).toEqual([{ kind: 'fixes', text: 'Rework of T-12' }]);
+
+    const addedTask = row<TaskRow>('row-task-added', { fixes: undefined });
+    expect(taskKindBadges(group, addedTask)).toEqual([
+      { kind: 'added', text: 'Added by the secretary' },
+    ]);
+
+    prefs.lang = 'zh-CN';
+    expect(taskKindBadges(group, acceptTask)).toEqual([{ kind: 'accept', text: '整体验收' }]);
+    expect(taskKindBadges(group, reworkTask)).toEqual([{ kind: 'fixes', text: '返工 T-12' }]);
+    expect(taskKindBadges(group, addedTask)).toEqual([{ kind: 'added', text: '秘书加单' }]);
+    prefs.lang = 'en';
+
+    const doneReq = row<TaskRow>('row-task-req');
+    expect(taskArtifact(doneReq)).toEqual({
+      branch: 't11-proto',
+      commit: '9f2c1ab',
+      text: 't11-proto · 9f2c1ab',
+    });
+    expect(taskArtifact({ ...doneReq, commit: undefined })).toEqual({
+      branch: 't11-proto',
+      commit: undefined,
+      text: 't11-proto',
+    });
+    expect(taskArtifact(base)).toBeUndefined();
   });
 });

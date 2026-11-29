@@ -3,7 +3,7 @@ import { Group, Home } from './groups.svelte';
 import { goldens } from './mock';
 import { prefs } from './prefs.svelte';
 import * as p from './proto';
-import { secretaryName, systemText, taskTag } from './system';
+import { secretaryName, systemLink, systemText, taskTag } from './system';
 
 const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 const task: string = JSON.parse(goldens['row-task']).id;
@@ -215,5 +215,37 @@ describe('secretaryName', () => {
     expect(secretaryName(group)).toBe('Secretary AI');
     group.apply([row('row-group', { id: g, secretary: codex })]);
     expect(secretaryName(group)).toBe("Codex $& $'");
+  });
+});
+
+describe('req_over system notice and link target', () => {
+  const reqId = 'w_e99TfEZyQ5LEQo5H4EwQ';
+
+  it('formats req_over and resolves its board section link when held or absent', () => {
+    const notice = row('row-msg-system-req_over', { ts }) as Extract<p.MsgRow, { kind: 'system' }>;
+    expect(systemText(group, notice)).toBe('w_e99Tf has used 200 of 200 wake-ups');
+    expect(systemLink(group, notice)).toEqual({
+      href: `#/groups/${g}/board`,
+      req: reqId,
+      num: undefined,
+    });
+
+    group.apply([row('row-req', { id: reqId, num: 3 })]);
+    expect(systemText(group, notice)).toBe('REQ-3 has used 200 of 200 wake-ups');
+    expect(systemLink(group, notice)).toEqual({
+      href: `#/groups/${g}/board/3`,
+      req: reqId,
+      num: 3,
+    });
+
+    prefs.lang = 'zh-CN';
+    expect(systemText(group, notice)).toBe('REQ-3 已用 200 / 200 次唤醒');
+    prefs.lang = 'en';
+
+    const otherNotice = row('row-msg-system', { ts, body: { code: 'no_secretary' } }) as Extract<
+      p.MsgRow,
+      { kind: 'system' }
+    >;
+    expect(systemLink(group, otherNotice)).toBeUndefined();
   });
 });
