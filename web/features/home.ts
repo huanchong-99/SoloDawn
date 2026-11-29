@@ -6,6 +6,7 @@ import { Home } from '../src/lib/groups.svelte';
 import { goldens } from '../src/lib/mock';
 import type { AccountKind } from '../src/lib/onboard.svelte';
 import * as p from '../src/lib/proto';
+import { wireVersion } from '../src/lib/version';
 
 /** The person of the wire examples, and their member id there. */
 export const user: string = JSON.parse(goldens['row-member-human']).user;
@@ -326,7 +327,7 @@ export function browser(home: TestHome, me = user, Store = Home) {
       };
       const welcome = await connection.ctl.request({
         t: 'hello',
-        v: 3,
+        v: wireVersion,
         kind: 'browser',
         name: 'test',
         addrs: [],
@@ -413,7 +414,7 @@ export function ownedNode(
       };
       const welcome = (await base.ctl.request({
         t: 'hello',
-        v: 3,
+        v: wireVersion,
         kind: 'browser',
         name: 'test',
         addrs: [],

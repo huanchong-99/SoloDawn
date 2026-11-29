@@ -6,6 +6,7 @@ import { addHome, joinGroup, presentLog, readCode, readInvitation, type Invitati
 import { mac, parseSecret, room } from './pairing';
 import type { Listener, Session } from './peer';
 import type { Ctl, Devlog, Envelope, Welcome } from './proto';
+import { wireVersion } from './version';
 
 const g = encode(new Uint8Array(16));
 const secret = parseSecret('7K2M-9QXD-4F8T-WB3N');
@@ -79,7 +80,7 @@ const welcome: Welcome = {
   t: 'welcome',
   re: 1,
   ok: true,
-  v: 3,
+  v: wireVersion,
   name: 'Home',
   version: 'test',
   time: 1,
@@ -183,9 +184,9 @@ it('does not contact rendezvous after cancellation', async () => {
 });
 
 it.each([
-  [2, { re: 2, ok: true }, { step: 'hello', code: 'version' }],
+  [3, { re: 2, ok: true }, { step: 'hello', code: 'version' }],
   [
-    3,
+    wireVersion,
     { re: 2, err: { code: 'forbidden', msg: 'invalid log' } },
     { step: 'join', code: 'forbidden' },
   ],

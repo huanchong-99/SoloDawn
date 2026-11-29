@@ -110,7 +110,7 @@ func (w *a10ModelsWorld) connect() error {
 	go func() { defer close(done); w.sessions.Serve(ctx, w.cluster.Owner.ID(), false, w.ctl) }()
 	w.disconnect = func() { cancel(); <-done }
 	w.cleanup(w.disconnect)
-	w.ctl.in <- turnMustJSON(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 3, Kind: "browser", Name: "Owner", Addrs: []string{}})
+	w.ctl.in <- turnMustJSON(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "Owner", Addrs: []string{}})
 	_, err = w.nextFrame("welcome")
 	return err
 }

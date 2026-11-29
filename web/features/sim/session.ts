@@ -8,6 +8,7 @@
 import { mac, room } from '../../src/lib/pairing';
 import type { Heard, Listener, Options, Path, Peer, Session } from '../../src/lib/peer';
 import * as p from '../../src/lib/proto';
+import { wireVersion } from '../../src/lib/version';
 import type { Line, SimNode } from './node';
 import type { World } from './world';
 
@@ -76,7 +77,7 @@ class FakePeer {
     const line = node!.open((frame) => this.#push(frame));
     const hello = {
       t: 'hello',
-      v: 3,
+      v: wireVersion,
       kind: 'browser',
       name: 'Browser',
       addrs: [],

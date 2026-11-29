@@ -3,18 +3,20 @@
   import { t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
 
-  /** The secretary's summary card after a task is done (contracts/messages.md 2.5). */
+  /** The secretary's summary card after a task is done (contracts/messages.md 2.5). The summary of
+   *  a requirement (contracts/board.md 4.2) has no task and is not drawn here. */
   let { group, msg }: CardProps<'summary'> = $props();
 
-  const taskRow = $derived(group.task(msg.body.task));
+  const body = $derived('task' in msg.body ? msg.body : undefined);
+  const taskRow = $derived(body && group.task(body.task));
   const cardLabel = $derived(
     taskRow ? `${t('summary.kind')} · T-${taskRow.num} · ${taskRow.title}` : t('summary.kind'),
   );
 
   const rounds = $derived(
-    t(msg.body.rounds === 1 ? 'summary.rounds.one' : 'summary.rounds.many').replace(
+    t(body?.rounds === 1 ? 'summary.rounds.one' : 'summary.rounds.many').replace(
       '{n}',
-      String(msg.body.rounds),
+      String(body?.rounds),
     ),
   );
 
@@ -28,20 +30,22 @@
   });
 </script>
 
-<section class="card" aria-label={cardLabel}>
-  <header class="card-head">
-    <span class="done-icon"><Icon name="check" /></span>
-    <span class="kind">{t('summary.kind')}</span>
-    {#if taskRow}<span class="mono">T-{taskRow.num}</span>{/if}
-    <span class="badge" data-tone="ok">{t('summary.done')}</span>
-  </header>
-  {#if taskRow}<h3>{taskRow.title}</h3>{/if}
-  <ul class="stats">
-    <li><b>{msg.body.score}</b><span>{t('summary.score')}</span></li>
-    <li><b>{rounds}</b><span>{t('summary.rounds')}</span></li>
-    <li><b>{duration}</b><span>{t('summary.time')}</span></li>
-  </ul>
-</section>
+{#if body}
+  <section class="card" aria-label={cardLabel}>
+    <header class="card-head">
+      <span class="done-icon"><Icon name="check" /></span>
+      <span class="kind">{t('summary.kind')}</span>
+      {#if taskRow}<span class="mono">T-{taskRow.num}</span>{/if}
+      <span class="badge" data-tone="ok">{t('summary.done')}</span>
+    </header>
+    {#if taskRow}<h3>{taskRow.title}</h3>{/if}
+    <ul class="stats">
+      <li><b>{body.score}</b><span>{t('summary.score')}</span></li>
+      <li><b>{rounds}</b><span>{t('summary.rounds')}</span></li>
+      <li><b>{duration}</b><span>{t('summary.time')}</span></li>
+    </ul>
+  </section>
+{/if}
 
 <style>
   .done-icon {

@@ -1,0 +1,27 @@
+{
+  "t": "post",
+  "n": "eTadooOD_dvolMJGrZ8h9w",
+  "ts": 1763701500000,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "as": "LXCZmuGAXkvO-bSrOkuCfw",
+  "kind": "review",
+  "thread": "XBInwmfkoTUGORUC9N3Lag",
+  "main": false,
+  "text": "",
+  "mentions": [],
+  "re": null,
+  "body": {
+    "task": "XBInwmfkoTUGORUC9N3Lag",
+    "report": "2S7XCSRMmCoV14NmJXlLcg",
+    "score": 60,
+    "items": [
+      {
+        "text": "No event after switching back to direct",
+        "veto": false,
+        "file": "conn/switch.go",
+        "line": 88,
+        "task": "DrtCn6htSBwmMPrFPbHJHA"
+      }
+    ]
+  }
+}

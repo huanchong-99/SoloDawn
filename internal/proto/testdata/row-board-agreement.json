@@ -1,0 +1,25 @@
+{
+  "r": "board",
+  "id": "0dCNuUaePpCdy5onb6L8QQ",
+  "seq": 941,
+  "pos": 825,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "kind": "agreement",
+  "status": "open",
+  "rev": 3,
+  "text": "Path events use fields path, rtt_ms, since.",
+  "by": "1PC8WineBrUQ-apCjx7tug",
+  "ts": 1763700120000,
+  "ed": "4xq2Q8RPeg7IJLWdEZTWDQ",
+  "at": 1763700400000,
+  "refs": [],
+  "to": [
+    "1PC8WineBrUQ-apCjx7tug",
+    "LXCZmuGAXkvO-bSrOkuCfw"
+  ],
+  "ok": {
+    "by": "4xq2Q8RPeg7IJLWdEZTWDQ",
+    "at": 1763700400000
+  }
+}

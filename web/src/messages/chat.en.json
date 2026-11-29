@@ -50,5 +50,6 @@
   "chat.kind.report": "Report",
   "chat.kind.review": "Review",
   "chat.kind.handback": "Hand-back",
+  "chat.kind.meeting": "Design meeting",
   "chat.kind.system": "Notice"
 }

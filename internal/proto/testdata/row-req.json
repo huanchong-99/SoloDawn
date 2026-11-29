@@ -1,0 +1,27 @@
+{
+  "r": "req",
+  "id": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "seq": 905,
+  "pos": 870,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "num": 3,
+  "title": "Show the connection path; warn when relayed",
+  "stage": "working",
+  "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
+  "cards": [
+    "m-2icqxy1EMchksRjAcs6A",
+    "KaiCW9JC8UOG7lKNduDo8Q"
+  ],
+  "meeting": null,
+  "cost": [
+    {
+      "ai": "1PC8WineBrUQ-apCjx7tug",
+      "meet": 3,
+      "work": 14
+    }
+  ],
+  "cap": 200,
+  "over": false,
+  "created": 1763700000000,
+  "archived": null
+}

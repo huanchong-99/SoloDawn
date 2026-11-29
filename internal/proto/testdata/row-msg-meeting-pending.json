@@ -1,0 +1,35 @@
+{
+  "r": "msg",
+  "id": "D9kkNiEX0DZi8OhuWAqwHA",
+  "seq": 960,
+  "pos": 790,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "thread": null,
+  "main": false,
+  "by": "qBSFMsr2hHYKOMblEA_kdA",
+  "kind": "meeting",
+  "ts": 1763700250000,
+  "text": "",
+  "mentions": [
+    "4xq2Q8RPeg7IJLWdEZTWDQ"
+  ],
+  "re": null,
+  "body": {
+    "req": "kPU732GUjZ710T7aQ6PQ_g",
+    "title": "Export as CSV",
+    "topic": "Which columns, which encoding, where the button goes.",
+    "attendees": [
+      "1PC8WineBrUQ-apCjx7tug",
+      "LXCZmuGAXkvO-bSrOkuCfw"
+    ],
+    "requester": "4xq2Q8RPeg7IJLWdEZTWDQ"
+  },
+  "state": {
+    "status": "pending"
+  },
+  "env": {
+    "p": "{\"t\":\"post\",\"n\":\"D9kkNiEX0DZi8OhuWAqwHA\",\"ts\":1763700250000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"meeting\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[\"4xq2Q8RPeg7IJLWdEZTWDQ\"],\"re\":null,\"body\":{\"title\":\"Export as CSV\",\"topic\":\"Which columns, which encoding, where the button goes.\",\"attendees\":[\"1PC8WineBrUQ-apCjx7tug\",\"LXCZmuGAXkvO-bSrOkuCfw\"],\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\"}}",
+    "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+    "s": "sCOylGtojnVS1lkSZX7mz-_4WnowTiSB3AuZamEF1CFxsLTbOyIlVF8C4GEUQvTCsJFwVMoMcuj4CQVYLA2XAw"
+  }
+}

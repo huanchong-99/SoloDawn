@@ -24,6 +24,11 @@ type TaskRow struct {
 	Thread     ThreadSummary `json:"thread"`
 	Stats      TaskStats     `json:"stats"`
 	Created    int64         `json:"created"`
+	Req        string        `json:"req,omitempty"`
+	Accept     True          `json:"accept,omitempty"`
+	Fixes      string        `json:"fixes,omitempty"`
+	Branch     string        `json:"branch,omitempty"`
+	Commit     string        `json:"commit,omitempty"`
 }
 
 // Stuck counts the failures of one kind in a row; while Ask is true the home

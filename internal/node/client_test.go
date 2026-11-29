@@ -345,7 +345,7 @@ func startPairedSession(t *testing.T, homeNode, hostNode *clientNodeRig) *ctlPai
 func checkLiveDevlogBothWays(t *testing.T, owner identity.Key, homeNode, hostNode *clientNodeRig, e4 proto.Envelope) {
 	t.Helper()
 	browser := serveConn(t, hostNode.sessions, owner.ID(), false)
-	browser.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 3, Kind: "browser", Name: "b", Addrs: []string{}})
+	browser.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 4, Kind: "browser", Name: "b", Addrs: []string{}})
 	browser.next(t)
 	browser.next(t)
 
@@ -503,7 +503,7 @@ func checkPreAttachPushHeldUntilAttachReturns(t *testing.T, hostNode *clientNode
 
 	pair := newCtlPair()
 	pair.client.intercept = func(id int64, _ json.RawMessage) ([]json.RawMessage, bool) {
-		w := fmt.Sprintf(`{"t":"welcome","re":%d,"ok":true,"v":3,"device":%q,"name":"h","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, id, homeID)
+		w := fmt.Sprintf(`{"t":"welcome","re":%d,"ok":true,"v":4,"device":%q,"name":"h","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, id, homeID)
 		return []json.RawMessage{dlRaw, json.RawMessage(w), json.RawMessage(`{"t":"inbox","g":"g1","items":[]}`)}, true
 	}
 	done := make(chan struct{}) // single reader: checkPreAttachPushHeldUntilAttachReturns
@@ -540,7 +540,7 @@ func checkClientInboundFraming(t *testing.T, hostNode *clientNodeRig, homeID str
 			return nil, false
 		}
 		proto.Decode(raw, &gotHello)
-		w := fmt.Sprintf(`{"t":"welcome","re":%d,"ok":true,"v":3,"device":%q,"name":"h","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, id, homeID)
+		w := fmt.Sprintf(`{"t":"welcome","re":%d,"ok":true,"v":4,"device":%q,"name":"h","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, id, homeID)
 		return []json.RawMessage{json.RawMessage(w)}, true
 	}
 	done := make(chan struct{}) // single reader: checkClientInboundFraming cleanup
@@ -757,8 +757,8 @@ func checkWelcomeErrorResponseCase(t *testing.T, hostNode *clientNodeRig, homeID
 	hostNode.sessions.cfg.Report = func(err error) { reported = append(reported, err.Error()) }
 	t.Cleanup(func() { hostNode.sessions.cfg.Report = func(error) {} })
 	hostNode.sessions.serveClient(t.Context(), homeID, p.client)
-	if !slices.Equal(versions, []int{3}) {
-		t.Fatalf("attempted hello versions = %v, want [3]", versions)
+	if !slices.Equal(versions, []int{4}) {
+		t.Fatalf("attempted hello versions = %v, want [4]", versions)
 	}
 	if want := "the home " + homeID + " speaks another protocol version: update this node and that computer together"; !slices.Equal(reported, []string{want}) {
 		t.Fatalf("reported %q, want %q", reported, want)
@@ -781,6 +781,7 @@ func checkWelcomeVersionCases(t *testing.T, hostNode *clientNodeRig, homeID stri
 		reported    bool
 	}{
 		{"welcome of version 2", `{"t":"welcome","re":%d,"ok":true,"v":2,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, true},
+		{"welcome of version 3", `{"t":"welcome","re":%d,"ok":true,"v":3,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, true},
 		{"another error", `{"re":%d,"err":{"code":"forbidden","msg":"no"}}`, false},
 	}
 	for _, tc := range cases {
@@ -813,7 +814,7 @@ func checkDevlogSendErrorCase(t *testing.T, hostNode *clientNodeRig, homeID stri
 	p := newCtlPair()
 	p.client.failAt = 2
 	p.client.intercept = func(id int64, _ json.RawMessage) ([]json.RawMessage, bool) {
-		w := fmt.Sprintf(`{"t":"welcome","re":%d,"ok":true,"v":3,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, id)
+		w := fmt.Sprintf(`{"t":"welcome","re":%d,"ok":true,"v":4,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, id)
 		return []json.RawMessage{json.RawMessage(w), json.RawMessage(`{"t":"inbox","g":"g1","items":[]}`)}, true
 	}
 	hostNode.sessions.serveClient(t.Context(), homeID, p.client)

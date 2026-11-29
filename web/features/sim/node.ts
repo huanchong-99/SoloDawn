@@ -3,6 +3,7 @@
 // commands as planning/flows/sync.md says) and the host of the AIs that run on it, which answers
 // `hello`, `host.info`, `host.workspaces`, `watch.start` and the host commands. What its AIs do is the director's.
 import type * as p from '../../src/lib/proto';
+import { wireVersion } from '../../src/lib/version';
 import { ActHome } from '../home';
 import { fetchKind } from './memory';
 import type { Fields } from './rows';
@@ -145,7 +146,7 @@ export class SimNode extends ActHome {
   #welcome(answer: unknown, join: string | undefined) {
     const owner = this.owner === this.#world.me;
     const groups = this.listed();
-    return { ...(answer as Fields), v: 3, device: this.device, owner, groups, join };
+    return { ...(answer as Fields), v: wireVersion, device: this.device, owner, groups, join };
   }
 
   async #command(base: Base, req: Request) {

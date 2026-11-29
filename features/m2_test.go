@@ -89,7 +89,7 @@ func (b *m2Browser) connect(loop *home.Loop, homeID string, now int64) error {
 	re := b.re
 	build := func(gs []proto.GroupSummary) any {
 		return proto.Welcome{
-			Type: "welcome", Success: proto.Success{Re: re, OK: true}, V: 3,
+			Type: "welcome", Success: proto.Success{Re: re, OK: true}, V: wireVersion,
 			Device: homeID, Time: now, Addrs: []string{}, Groups: gs, Owner: true,
 		}
 	}

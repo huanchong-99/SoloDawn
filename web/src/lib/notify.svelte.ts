@@ -74,7 +74,7 @@ export const whoOf = (group: Group, msg: MsgRow): string => group.nameOf(aboutOf
 /** Single-line summary shown beside the notification's kind label. */
 export function titleOf(group: Group, msg: MsgRow): string {
   if (msg.kind === 'summary' || msg.kind === 'task') {
-    const task = group.task(msg.body.task);
+    const task = 'task' in msg.body ? group.task(msg.body.task) : undefined;
     return task ? `T-${task.num} ${task.title}` : firstLine(msg.text);
   }
   return firstLine(msg.kind === 'system' ? systemText(group, msg) : subject(group, msg));

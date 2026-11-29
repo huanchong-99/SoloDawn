@@ -1,0 +1,21 @@
+{
+  "r": "board",
+  "id": "4YuzcPL24dPeYI3-P46eQA",
+  "seq": 930,
+  "pos": 812,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "kind": "claim",
+  "status": "open",
+  "rev": 2,
+  "text": "Emit a path event on every switch, also back to direct.",
+  "by": "1PC8WineBrUQ-apCjx7tug",
+  "ts": 1763700100000,
+  "ed": "1PC8WineBrUQ-apCjx7tug",
+  "at": 1763700200000,
+  "refs": [],
+  "to": [],
+  "ok": null,
+  "task": "DrtCn6htSBwmMPrFPbHJHA",
+  "what": "internal/conn/switch.go"
+}

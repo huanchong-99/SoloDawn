@@ -50,5 +50,6 @@
   "chat.kind.report": "完成报告",
   "chat.kind.review": "评审",
   "chat.kind.handback": "交还",
+  "chat.kind.meeting": "设计会议",
   "chat.kind.system": "通知"
 }

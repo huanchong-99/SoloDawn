@@ -868,7 +868,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/lib/pairing.ts`           | pairing secret, room id, mac, pair message check                                    |
 | `src/lib/owner.ts`             | owner device log and node signalling URLs in IndexedDB                              |
 | `src/lib/join.ts`              | invitation reader, room pairing, log presentation, `join` and `home.add`            |
-| `src/lib/version.ts`           | hello protocol version 3                                                            |
+| `src/lib/version.ts`           | hello protocol version 4, the shared `wireVersion`                                  |
 | `src/lib/onboard.svelte.ts`    | onboarding pairing session, `#pair=` capture, `agent.set`, CLI and account labels   |
 | `src/lib/payload.ts`           | the payload fields the envelope and log checks read                                 |
 | `src/lib/prefs.svelte.ts`      | theme, language and `preference`, their persistence, `t`                            |

@@ -247,16 +247,25 @@ describe('Id', () => {
 
 const messageFiles = examples.filter((name) => name.startsWith('row-msg-'));
 
+/** The variants of a kind that a field of the body marks, each with the suffix of its example. */
+const variants: [string, (row: p.MsgRow) => boolean][] = [
+  ['preset', (row) => row.kind === 'brief' && row.body.preset !== undefined],
+  ['req', (row) => row.kind === 'brief' && row.body.req !== undefined],
+  ['req', (row) => row.kind === 'summary' && 'req' in row.body],
+  ['req_over', (row) => row.kind === 'system' && row.body.code === 'req_over'],
+];
+
+/** The part of a message example's name after its kind: its variant, else its card status. */
+function suffixOf(row: p.MsgRow): string[] {
+  const variant = variants.find(([, holds]) => holds(row));
+  if (variant) return [variant[0]];
+  return row.state ? [row.state.status] : [];
+}
+
 describe('message contracts', () => {
   it.each(messageFiles)('%s names its kind and card status', (name) => {
     const row = p.decode(p.MsgRow, goldens[name]);
-    const suffix =
-      row.kind === 'brief' && row.body.preset !== undefined
-        ? ['preset']
-        : row.state
-          ? [row.state.status]
-          : [];
-    expect(name).toBe(['row-msg', row.kind, ...suffix].join('-'));
+    expect(name).toBe(['row-msg', row.kind, ...suffixOf(row)].join('-'));
   });
 
   it.each(messageFiles)('%s permits null only where the contract names it', (name) => {
@@ -319,6 +328,7 @@ describe('message contracts', () => {
     { code: 'session_replaced', ai: 'a', task: 't' },
     { code: 'member_joined', member: 'm2', by: 'm1' },
     { code: 'member_removed', user: 'u2', name: 'Mina', by: 'm1' },
+    { code: 'req_over', req: 'r', n: 200, cap: 200 },
   ])('reads the fields of system code $code', (body) => {
     const row = { ...JSON.parse(goldens['row-msg-system']), body };
     expect(v.parse(p.MsgRow, row)).toStrictEqual(row);
@@ -535,30 +545,61 @@ describe('objects and errors as Go reads them', () => {
 });
 
 describe('commands', () => {
-  const posts = examples.filter((name) => name.startsWith('post-'));
+  // The posts of the board's examples (contracts/board.md 4.2), which no message row of their
+  // kind's other examples carries.
+  const boardPosts = ['post-report-branch', 'post-review-task', 'post-summary-req'];
+  const posts = examples.filter((name) => name.startsWith('post-') && !boardPosts.includes(name));
+
+  /** The row is the message the post made: it carries the post, signed, and its fields. */
+  function expectCarries(row: p.MsgRow, post: p.Post) {
+    const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
+    expect(JSON.parse(row.env!.p)).toStrictEqual(post);
+    expect([
+      post.n,
+      post.as ?? person.id,
+      post.text,
+      post.thread,
+      post.main,
+      post.mentions,
+      post.re,
+    ]).toEqual([row.id, row.by, row.text, row.thread, row.main, row.mentions, row.re]);
+  }
+
+  it('post-report-branch gives the branch and the commit of a report', () => {
+    const post = p.decode(p.Post, goldens['post-report-branch']);
+    expect(post.kind).toBe('report');
+    expect(post.body).toStrictEqual({ branch: 't12-path', commit: '9f2c1ab' });
+  });
+
+  it('post-review-task names the task whose part an item faults', () => {
+    const post = p.decode(p.Post, goldens['post-review-task']);
+    const task = p.decode(p.TaskRow, goldens['row-task']);
+    expect(post.kind === 'review' && post.body.items[0].task).toBe(task.id);
+  });
+
+  it('post-summary-req is the post row-msg-summary-req carries, signed', () => {
+    const post = p.decode(p.Post, goldens['post-summary-req']);
+    const row = p.decode(p.MsgRow, goldens['row-msg-summary-req']);
+    expect(post.kind === 'summary' && post.body.req).toBe(
+      row.kind === 'summary' && 'req' in row.body ? row.body.req : '',
+    );
+    expectCarries(row, post);
+  });
 
   it.each(posts)('%s is the post its message row carries, signed', (name) => {
     const post = p.decode(p.Post, goldens[name]);
-    const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
     expect(name).toBe(`post-${post.kind}`);
     const rows = examples
       .filter((row) => row.startsWith(`row-msg-${post.kind}`))
       .map((row) => p.decode(p.MsgRow, goldens[row]))
       .filter((row) => row.by !== 'system')
-      .filter((row) => row.kind !== 'brief' || row.body.preset === undefined);
+      .filter(
+        (row) =>
+          row.kind !== 'brief' || (row.body.preset === undefined && row.body.req === undefined),
+      )
+      .filter((row) => row.kind !== 'summary' || 'task' in row.body);
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) {
-      expect(JSON.parse(row.env!.p)).toStrictEqual(post);
-      expect([
-        post.n,
-        post.as ?? person.id,
-        post.text,
-        post.thread,
-        post.main,
-        post.mentions,
-        post.re,
-      ]).toEqual([row.id, row.by, row.text, row.thread, row.main, row.mentions, row.re]);
-    }
+    for (const row of rows) expectCarries(row, post);
   });
 
   it.each(['task', 'checks', 'bulletin', 'system', 'unknown'])(
@@ -582,7 +623,9 @@ describe('commands', () => {
     expect(name).toBe(`act-${act.action}`);
     expect(Object.values(act)).not.toContain('');
     const has = Object.keys(act).filter((key) => key === 'arg' || key === 'text');
-    expect(has).toEqual({ choose: ['arg', 'text'], revise: ['text'] }[act.action] ?? []);
+    expect(has).toEqual(
+      { choose: ['arg', 'text'], revise: ['text'], start: ['arg'] }[act.action] ?? [],
+    );
   });
 
   // A host event is the body of a system message without ai, which the home adds.
@@ -613,7 +656,7 @@ describe('commands', () => {
     expect(accepts('push-off', { ...on, off: true })).toBe(true);
   });
 
-  it.each(examples.filter((name) => /^(group|member|task)-/.test(name)))(
+  it.each(examples.filter((name) => /^(group|member|task|board|req)-/.test(name)))(
     '%s is named by its op, which selects its schema',
     (name) => {
       const command = JSON.parse(goldens[name]);
@@ -874,6 +917,77 @@ describe('host surface', () => {
       re: 1,
       ok: true,
     });
+  });
+});
+
+describe('blackboard shapes', () => {
+  it('reads requirement, board, revision, group repo, and task extension rows', () => {
+    const req = p.decode(p.Row, goldens['row-req']);
+    const reqMeeting = p.decode(p.Row, goldens['row-req-meeting']);
+    expect(!('gone' in req) && req.r === 'req' && req.meeting).toBe(null);
+    expect(
+      !('gone' in reqMeeting) && reqMeeting.r === 'req' ? reqMeeting.meeting?.round : undefined,
+    ).toBe(1);
+
+    const rowRev = p.decode(p.Row, goldens['row-rev']);
+    const rev = p.decode(p.RevRow, goldens['row-rev']);
+    expect(rowRev).toStrictEqual(rev);
+    expect(rev.id).toBe(`${rev.entry}:${rev.n}`);
+
+    const group = p.decode(p.GroupRow, goldens['row-group-repo']);
+    expect([group.reqs, group.repo]).toEqual([3, 'git@example.com:team/website.git']);
+
+    const acceptTask = JSON.parse(goldens['row-task-accept']);
+    expect(p.decode(p.TaskRow, goldens['row-task-accept']).accept).toBe(true);
+    expect(v.safeParse(p.TaskRow, { ...acceptTask, accept: false }).success).toBe(false);
+    expect(p.decode(p.TaskRow, goldens['row-task-added']).fixes).toBeTruthy();
+    expect(p.decode(p.TaskRow, goldens['row-task-req']).branch).toBe('t11-proto');
+  });
+
+  it('reads requirement brief/summary envelopes, records, and board/req commands', () => {
+    const briefReq = p.decode(p.MsgRow, goldens['row-msg-brief-req']);
+    const briefPost = p.decode(p.Post, briefReq.env!.p);
+    expect(briefPost.kind === 'brief' && briefPost.body.req).toBe(
+      briefReq.kind === 'brief' ? briefReq.body.req : '',
+    );
+    expect(
+      v.safeParse(p.Post, {
+        ...JSON.parse(briefReq.env!.p),
+        body: { ...JSON.parse(briefReq.env!.p).body, agreements: [[]] },
+      }).success,
+    ).toBe(false);
+
+    const summaryReq = p.decode(p.MsgRow, goldens['row-msg-summary-req']);
+    const summaryPost = p.decode(p.Post, summaryReq.env!.p);
+    expect(summaryPost.kind === 'summary' && summaryPost.body.req).toBe(
+      summaryReq.kind === 'summary' && 'req' in summaryReq.body ? summaryReq.body.req : '',
+    );
+    expect(v.safeParse(p.Post, { ...JSON.parse(goldens['post-summary']), body: [] }).success).toBe(
+      false,
+    );
+    expect(
+      v.safeParse(p.Post, { ...JSON.parse(goldens['post-summary']), body: { req: 'not-an-id' } })
+        .success,
+    ).toBe(false);
+    expect(v.safeParse(p.Post, { ...JSON.parse(goldens['post-report']), body: [] }).success).toBe(
+      false,
+    );
+
+    const put = p.decode(p.BoardPut, goldens['board-put']);
+    const reqMeeting = p.decode(p.ReqRow, goldens['row-req-meeting']);
+    expect(put.op).toBe('put');
+    expect(
+      v.safeParse(p.BoardPut, { ...JSON.parse(goldens['board-put']), req: 'bad' }).success,
+    ).toBe(false);
+    expect(p.decode(p.ReqArchive, goldens['req-archive']).keep.length).toBe(1);
+    expect(p.decode(p.ReqPass, goldens['req-pass']).ready).toBe(true);
+    expect(p.decode(p.GroupSet, goldens['group-set-repo']).repo).toBe(
+      'git@example.com:team/website.git',
+    );
+    expect(p.decode(p.FetchKind, goldens['fetch-board']).req).toBe(put.req);
+    expect(p.decode(p.FetchKind, goldens['fetch-rev']).entry).toBe(put.id);
+    expect(p.decode(p.Item, goldens['item-board']).entry).toBeTruthy();
+    expect(p.decode(p.Item, goldens['item-meet']).req).toBe(reqMeeting.id);
   });
 });
 

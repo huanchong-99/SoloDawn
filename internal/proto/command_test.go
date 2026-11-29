@@ -27,7 +27,10 @@ func TestGroupCommandGoldens(t *testing.T) {
 	create := GroupCommand{HomeCommand{Type: "group", Nonce: ID(group), Timestamp: ts - 5000, Group: ID(group)}, "create"}
 	golden(t, "group-create", GroupCreate{create, "Website", "owner"})
 	golden(t, "group-set", GroupSet{GroupCommand{command("group", "group set"), "set"},
-		new("Website"), new(90), new(70), &limits, ID(secretary)})
+		new("Website"), new(90), new(70), &limits, ID(secretary), nil})
+	setRepo := command("group", "group set repo")
+	setRepo.Timestamp = boardTS
+	golden(t, "group-set-repo", GroupSet{GroupCommand: GroupCommand{setRepo, "set"}, Repo: new("git@example.com:team/website.git")})
 	golden(t, "group-pause", GroupCommand{command("group", "group pause"), "pause"})
 	golden(t, "group-resume", GroupCommand{command("group", "group resume"), "resume"})
 }
@@ -139,6 +142,14 @@ func TestTaskCommandGoldens(t *testing.T) {
 	golden(t, "task-pause", task("pause"))
 	golden(t, "task-resume", task("resume"))
 	golden(t, "task-cancel", task("cancel"))
+	addCmd := command("task", "task add")
+	addCmd.Timestamp = boardTS + 900000
+	addCmd.As = ID(secretary)
+	add := TaskCommand{addCmd, "add", ID(task19ID)}
+	golden(t, "task-add", TaskAdd{
+		TaskCommand: add, Req: ID(reqID), Title: "Fix the event order", Plan: "Order the path events by since.",
+		Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{}, Foundation: false, Fixes: ID(taskID),
+	})
 }
 
 // An assign may name one role only, and a set sends what it changes, an empty value included.
@@ -150,6 +161,7 @@ func TestCommandsLeaveOutWhatDoesNotApply(t *testing.T) {
 		{TaskAssign{TaskCommand: task("assign"), Reviewer: ID(reviewer)}, `"id":"` + taskID + `","reviewer":"` + reviewer + `"}`},
 		{TaskAssign{TaskCommand: task("assign"), Assignee: ID(agent)}, `"id":"` + taskID + `","assignee":"` + agent + `"}`},
 		{GroupSet{GroupCommand: GroupCommand{command("group", "group set"), "set"}, Pass: new(0)}, `"op":"set","pass":0}`},
+		{GroupSet{GroupCommand: GroupCommand{command("group", "group set clear repo"), "set"}, Repo: new("")}, `"op":"set","repo":""}`},
 		{MemberSet{MemberCommand: member("set"), Approvers: &[]string{}}, `"id":"` + agent + `","approvers":[]}`},
 		{MemberSet{MemberCommand: member("set"), Role: new("admin")}, `"id":"` + agent + `","role":"admin"}`},
 	} {
@@ -233,60 +245,83 @@ func TestHostCommandGoldens(t *testing.T) {
 	golden(t, "host-leave", HostLeave{to("host.leave"), ID(group), "codex", ID(agent)})
 }
 
+// selectorOf names, for post and act, the field beside t that selects the type of the command.
+var selectorOf = map[string]string{"post": "kind", "act": "action"}
+
+func wantCommandName(name string, fields map[string]any) (string, bool) {
+	kind, _ := fields["t"].(string)
+	switch kind {
+	case "group", "member", "task", "code", "board", "req":
+		return opCommandName(kind, fields), true
+	case "post", "act":
+		return kind + "-" + fields[selectorOf[kind]].(string), true
+	case "note":
+		return noteCommandName(kind, fields), true
+	case "jump", "note_edit", "forget", "ack", "inbox", "invite":
+		return kind, true
+	case "join":
+		_, homeCmd := fields["g"]
+		return kind, homeCmd
+	default:
+		return hostCommandName(name, kind, fields)
+	}
+}
+
+func opCommandName(kind string, fields map[string]any) string {
+	want := kind + "-" + fields["op"].(string)
+	if event, there := fields["event"].(map[string]any); there {
+		want += "-" + event["code"].(string)
+	}
+	if _, there := fields["role"]; there {
+		want += "-role"
+	}
+	if _, there := fields["follow"]; there {
+		return want + "-follow"
+	}
+	if _, there := fields["tier"]; there {
+		return want + "-profile"
+	}
+	return want
+}
+
+func noteCommandName(kind string, fields map[string]any) string {
+	if noteType, there := fields["type"].(string); there {
+		return kind + "-" + noteType
+	}
+	return kind
+}
+
+func hostCommandName(name, kind string, fields map[string]any) (string, bool) {
+	switch kind {
+	case "home.add", "host.join", "host.leave", "host.offline", "host.online", "settings.set", "pair.browser", "agent.set", "agent.defaults", "perm.set",
+		"takeover.start", "takeover.end", "pty.resize", "watch.start", "watch.end":
+		want := strings.ReplaceAll(kind, ".", "-")
+		if _, there := fields["follow"]; there && kind == "host.join" {
+			want += "-follow"
+		}
+		return want, true
+	case "groups", "beacon":
+		return kind, true
+	case "host.info", "host.workspaces":
+		return "", !strings.HasPrefix(name, strings.ReplaceAll(kind, ".", "-")+"-")
+	}
+	return "", false
+}
+
 // The example of each command names what a receiver reads to choose its type:
 // t, and the op, kind or action beside it.
 func TestCommandExamplesAreNamedByWhatSelectsThem(t *testing.T) {
 	for _, name := range exampleNames(t) {
 		fields, _ := jsonValue(t, example(t, name)).(map[string]any)
-		kind, _ := fields["t"].(string)
-		var want string
-		switch kind {
-		case "group", "member", "task", "code":
-			want = kind + "-" + fields["op"].(string)
-			if event, there := fields["event"].(map[string]any); there {
-				want += "-" + event["code"].(string)
-			}
-			if _, there := fields["role"]; there {
-				want += "-role"
-			}
-			if _, there := fields["follow"]; there {
-				want += "-follow"
-			} else if _, there := fields["tier"]; there {
-				want += "-profile"
-			}
-		case "post":
-			want = "post-" + fields["kind"].(string)
-		case "act":
-			want = "act-" + fields["action"].(string)
-		case "note":
-			want = kind
-			if noteType, there := fields["type"].(string); there {
-				want += "-" + noteType
-			}
-		case "jump", "note_edit", "forget", "ack", "inbox", "invite":
-			want = kind
-		case "join":
-			if _, homeCmd := fields["g"]; !homeCmd {
-				continue
-			}
-			want = kind
-		case "home.add", "host.join", "host.leave", "host.offline", "host.online", "settings.set", "pair.browser", "agent.set", "agent.defaults", "perm.set",
-			"takeover.start", "takeover.end", "pty.resize", "watch.start", "watch.end":
-			want = strings.ReplaceAll(kind, ".", "-")
-			if _, there := fields["follow"]; there && kind == "host.join" {
-				want += "-follow"
-			}
-		case "groups", "beacon":
-			want = kind
-		case "host.info", "host.workspaces": // a request, its answer, a push
-			if want = strings.ReplaceAll(kind, ".", "-") + "-"; strings.HasPrefix(name, want) {
-				continue
-			}
-		default:
+		want, check := wantCommandName(name, fields)
+		if !check {
 			continue
 		}
-		name = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(name, "-external"), "-tool"), "-host")
-		if name != want {
+		trimmed := name
+		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req"} {
+			trimmed = strings.TrimSuffix(trimmed, suffix)
+		}
+		if trimmed != want {
 			t.Errorf("%s holds the example of %s", name, want)
 		}
 	}

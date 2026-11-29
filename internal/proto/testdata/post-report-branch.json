@@ -1,0 +1,17 @@
+{
+  "t": "post",
+  "n": "MybVc5G6k6rad-E7F9U2_g",
+  "ts": 1763700580000,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "as": "1PC8WineBrUQ-apCjx7tug",
+  "kind": "report",
+  "thread": "DrtCn6htSBwmMPrFPbHJHA",
+  "main": false,
+  "text": "Path events are sent on every switch. Ran go test ./...: 42 passed.",
+  "mentions": [],
+  "re": null,
+  "body": {
+    "branch": "t12-path",
+    "commit": "9f2c1ab"
+  }
+}

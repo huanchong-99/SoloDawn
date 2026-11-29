@@ -414,7 +414,7 @@ func openS2PeopleCtl(ctx context.Context, cleanup func(func()), b *peerBrowser, 
 
 func verifyJoiningWelcome(ctx context.Context, conn *peer.Connection) error {
 	raw, err := requestWait(ctx, conn, nil, func(id int64) any {
-		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 3, Kind: "browser", Name: "Joiner", Addrs: []string{}}
+		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: wireVersion, Kind: "browser", Name: "Joiner", Addrs: []string{}}
 	})
 	if err != nil {
 		return err
@@ -423,8 +423,8 @@ func verifyJoiningWelcome(ctx context.Context, conn *peer.Connection) error {
 	if err := proto.Decode(raw, &welc); err != nil {
 		return err
 	}
-	if welc.V != 3 || welc.Owner || len(welc.Groups) != 0 {
-		return fmt.Errorf("joining welcome = %+v, want v=3, owner=false and empty groups", welc)
+	if welc.V != wireVersion || welc.Owner || len(welc.Groups) != 0 {
+		return fmt.Errorf("joining welcome = %+v, want v=%d, owner=false and empty groups", welc, wireVersion)
 	}
 	return nil
 }

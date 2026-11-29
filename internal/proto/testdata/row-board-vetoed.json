@@ -1,0 +1,24 @@
+{
+  "r": "board",
+  "id": "SVsOZubHNd4_SZxIlhYB4w",
+  "seq": 948,
+  "pos": 832,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "kind": "decision",
+  "status": "vetoed",
+  "rev": 2,
+  "text": "The indicator hides on small screens.",
+  "by": "1PC8WineBrUQ-apCjx7tug",
+  "ts": 1763700140000,
+  "ed": "4xq2Q8RPeg7IJLWdEZTWDQ",
+  "at": 1763700450000,
+  "refs": [],
+  "to": [],
+  "ok": null,
+  "veto": {
+    "by": "4xq2Q8RPeg7IJLWdEZTWDQ",
+    "at": 1763700450000,
+    "text": "Too hidden"
+  }
+}

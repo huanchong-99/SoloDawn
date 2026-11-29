@@ -649,7 +649,7 @@ func (b *m7Browser) awaitReqReply(ctx context.Context, ch <-chan json.RawMessage
 
 func (b *m7Browser) hello() error {
 	build := func(id int64) any {
-		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 3, Kind: "browser", Name: "Owner Browser", Addrs: []string{}}
+		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: wireVersion, Kind: "browser", Name: "Owner Browser", Addrs: []string{}}
 	}
 	raw, err := b.request(b.ctx, build)
 	if err != nil {

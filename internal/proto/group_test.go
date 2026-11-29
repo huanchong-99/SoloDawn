@@ -30,6 +30,12 @@ func TestGroupGoldens(t *testing.T) {
 	project.Seq = 816
 	project.Paused = &GroupPause{By: human, At: ts}
 	golden(t, "row-group-paused", project)
+	repoGroup := GroupRow{
+		RowHeader: RowHeader{"group", group, 940}, Name: "Website", Home: host, Secretary: id("secretary"),
+		Pass: 90, PassFoundation: 70, Limits: Limits{10, 20, 60, 3, 5, 4, 45, 600, 30}, Created: boardTS - 200000000,
+		Reqs: 3, Repo: "git@example.com:team/website.git",
+	}
+	golden(t, "row-group-repo", repoGroup)
 	golden(t, "row-member-human", HumanMemberRow{
 		MemberRow: MemberRow{RowHeader{"member", human, 3}, group, "human", user, "owner", ts},
 		Role:      "owner", Online: true,
@@ -88,6 +94,30 @@ func TestGroupGoldens(t *testing.T) {
 		Stats: TaskStats{Started: ts}, Created: ts,
 	}
 	golden(t, "row-task-confirm", confirmWait)
+	report11 := id("report 11")
+	golden(t, "row-task-req", TaskRow{
+		RowHeader: RowHeader{"task", task11ID, 921}, Group: group, Num: 11, Title: "Proto: the path event",
+		Origin: "brief", Brief: briefID, State: "done", Step: "review",
+		Report: report11, Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
+		Review: &Review{1, 0, 94, true, reviewer, report11, boardTS + 600000},
+		Thread: ThreadSummary{Count: 5, Rounds: 0, Last: &ThreadMessage{"system", "system", "", boardTS + 600000}},
+		Stats:  TaskStats{boardTS + 50000, new(boardTS + 600000)}, Created: boardTS + 50000,
+		Req: reqID, Branch: "t11-proto", Commit: "9f2c1ab",
+	})
+	golden(t, "row-task-accept", TaskRow{
+		RowHeader: RowHeader{"task", task15ID, 915}, Group: group, Num: 15, Title: "Accept: the connection path, whole",
+		Origin: "brief", Brief: briefID, State: "queued", Step: "work",
+		Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
+		Wait: &TaskWait{Kind: "depends", Since: boardTS + 50000}, Stats: TaskStats{boardTS + 50000, nil}, Created: boardTS + 50000,
+		Req: reqID, Accept: true,
+	})
+	golden(t, "row-task-added", TaskRow{
+		RowHeader: RowHeader{"task", task19ID, 980}, Group: group, Num: 19, Title: "Fix the event order",
+		Origin: "added", Brief: briefID, Plan: "Order the path events by since.",
+		State: "active", Step: "work", Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
+		Stats: TaskStats{boardTS + 900000, nil}, Created: boardTS + 900000,
+		Req: reqID, Fixes: taskID,
+	})
 
 	msg := decidedExample(t)
 	note := NoteRow{
@@ -121,6 +151,8 @@ func TestGroupGoldens(t *testing.T) {
 	golden(t, "fetch-kind", FetchKind{FetchPage: page, Kind: "note"})
 	golden(t, "fetch-preset", FetchKind{FetchPage: FetchPage{Request{"fetch", 7}, group, 0, 50}, Kind: "preset"})
 	golden(t, "fetch-kb", FetchKind{FetchPage: FetchPage{Request{"fetch", 9}, group, 0, 5}, Kind: "kb", Query: "single writer 路径"})
+	golden(t, "fetch-board", FetchKind{FetchPage: FetchPage{Request{"fetch", 11}, group, 0, 50}, Kind: "board", Req: reqID})
+	golden(t, "fetch-rev", FetchKind{FetchPage: FetchPage{Request{"fetch", 12}, group, 0, 50}, Kind: "rev", Entry: claimID})
 	golden(t, "fetch-row", FetchRow{FetchPage{Request{"fetch", 3}, group, 0, 1}, "task", task})
 	golden(t, "fetched", Fetched{"fetched", Success{3, true}, []json.RawMessage{wireJSON(t, msg)}, false})
 

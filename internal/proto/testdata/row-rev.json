@@ -1,0 +1,19 @@
+{
+  "r": "rev",
+  "id": "4YuzcPL24dPeYI3-P46eQA:2",
+  "seq": 931,
+  "pos": 931,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "entry": "4YuzcPL24dPeYI3-P46eQA",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "n": 2,
+  "kind": "claim",
+  "status": "open",
+  "text": "Emit a path event on every switch, also back to direct.",
+  "by": "1PC8WineBrUQ-apCjx7tug",
+  "ts": 1763700200000,
+  "refs": [],
+  "to": [],
+  "ok": null,
+  "what": "internal/conn/switch.go"
+}

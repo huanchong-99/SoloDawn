@@ -36,6 +36,7 @@ type GroupSet struct {
 	PassFoundation *int    `json:"pass_foundation,omitempty"`
 	Limits         *Limits `json:"limits,omitempty"`
 	Secretary      ID      `json:"secretary,omitempty"`
+	Repo           *string `json:"repo,omitempty"`
 }
 
 // MemberCommand names the member a member command is about; alone it is
@@ -179,6 +180,22 @@ type ConfirmSigned struct {
 	AI   ID     `json:"ai"`
 }
 
+// MeetingSigned is what the secretary signs to propose a design meeting; the
+// home adds Req for a new requirement.
+type MeetingSigned struct {
+	Title     string `json:"title"`
+	Topic     string `json:"topic"`
+	Attendees []ID   `json:"attendees"`
+	Requester ID     `json:"requester"`
+	Req       ID     `json:"req,omitempty"`
+}
+
+// SummarySigned is what the secretary signs for a summary post: empty for a
+// task summary, or naming Req for a requirement summary.
+type SummarySigned struct {
+	Req ID `json:"req,omitempty"`
+}
+
 // Act decides a card. Which action has arg and text is in
 // contracts/commands.md 1.4.
 type Act struct {
@@ -227,6 +244,20 @@ type TaskAssign struct {
 	TaskCommand
 	Assignee ID `json:"assignee,omitempty"`
 	Reviewer ID `json:"reviewer,omitempty"`
+}
+
+// TaskAdd adds a task to an existing confirmed requirement.
+type TaskAdd struct {
+	TaskCommand
+	Req        ID     `json:"req"`
+	Title      string `json:"title"`
+	Plan       string `json:"plan"`
+	Assignee   ID     `json:"assignee"`
+	Reviewer   ID     `json:"reviewer"`
+	After      []ID   `json:"after"`
+	Foundation bool   `json:"foundation"`
+	Accept     True   `json:"accept,omitempty"`
+	Fixes      ID     `json:"fixes,omitempty"`
 }
 
 type Note struct {
