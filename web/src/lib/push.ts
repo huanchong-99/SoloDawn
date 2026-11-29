@@ -6,8 +6,8 @@ import { decode, encode, keep, type KeyStore } from './identity';
 import { preference, prefs, type Lang, type Preference } from './prefs.svelte';
 import type * as p from './proto';
 
-/** The six reminder event kinds of `commands.md` section 1.7 and `step-2/confirm.md` section 5, in
- *  wire-example order. */
+/** The seven reminder event kinds of `commands.md` section 1.7 and `step-2/confirm.md` section 5,
+ *  in wire-example order. */
 export const reminderKinds = [
   'mention',
   'approval',
@@ -15,6 +15,7 @@ export const reminderKinds = [
   'brief',
   'confirm',
   'done',
+  'meeting',
 ] as const;
 export type ReminderKind = (typeof reminderKinds)[number];
 
@@ -174,6 +175,7 @@ export class Reminders {
       brief: preference('reminder-brief', ['on', 'off'] as const, 'on'),
       confirm: preference('reminder-confirm', ['on', 'off'] as const, 'on'),
       done: preference('reminder-done', ['on', 'off'] as const, 'on'),
+      meeting: preference('reminder-meeting', ['on', 'off'] as const, 'on'),
     };
   }
 

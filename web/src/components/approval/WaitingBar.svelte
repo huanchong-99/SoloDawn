@@ -7,7 +7,7 @@
   /** Pinned above a group's main line while cards in this group wait on the reader. */
   let { group }: { group: Group } = $props();
 
-  type Asked = 'brief' | 'approval' | 'decision' | 'confirm';
+  type Asked = 'brief' | 'approval' | 'decision' | 'confirm' | 'meeting';
 </script>
 
 {#if group.waiting.length}

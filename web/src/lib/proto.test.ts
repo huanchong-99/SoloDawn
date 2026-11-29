@@ -1036,6 +1036,9 @@ describe('MCP tool lists', () => {
         'board_put',
         'board_read',
         'meeting_pass',
+        'offer_meeting',
+        'add_task',
+        'archive_requirement',
       ]),
     );
     expect(names('group')).toContain('meeting_pass');
@@ -1090,6 +1093,41 @@ describe('MCP tool lists', () => {
     expect(tools.report_usage.required).toEqual(['window_pct']);
     expect(secretaryTools.board_put.required).toEqual(['text', 'req']);
     expect(secretaryTools.board_read.required).toEqual(['req']);
+  });
+
+  it('lists the secretary and task schemas of unit HS', () => {
+    const byName = (kind: keyof p.ToolLists) =>
+      Object.fromEntries(lists[kind].tools.map((tool) => [tool.name, tool.inputSchema]));
+    const secretaryTools = byName('secretary');
+    const groupTools = byName('group');
+    const taskTools = byName('task');
+    const reviewTools = byName('review');
+
+    expect(secretaryTools.post.properties).toHaveProperty('task');
+    expect(secretaryTools.post.properties).toHaveProperty('req');
+    expect(groupTools.post.properties).not.toHaveProperty('task');
+    expect(groupTools.post.properties).not.toHaveProperty('req');
+    expect(secretaryTools.propose_brief.properties).toHaveProperty('req');
+    expect(secretaryTools.propose_brief.properties).toHaveProperty('agreements');
+    expect(
+      secretaryTools.propose_brief.properties.tasks.items!.properties!.after.default,
+    ).toBeUndefined();
+    expect(secretaryTools.propose_brief.properties.tasks.items!.properties!.accept.default).toBe(
+      false,
+    );
+    expect(secretaryTools.offer_meeting.required).toEqual(['topic', 'attendees']);
+    expect(secretaryTools.add_task.required).toEqual([
+      'req',
+      'title',
+      'plan',
+      'assignee',
+      'reviewer',
+    ]);
+    expect(secretaryTools.add_task.properties.after.default).toEqual([]);
+    expect(secretaryTools.archive_requirement.required).toEqual(['req', 'keep']);
+    expect(taskTools.submit_task.properties).toHaveProperty('branch');
+    expect(taskTools.submit_task.properties).toHaveProperty('commit');
+    expect(reviewTools.submit_review.properties.items.items!.properties).toHaveProperty('task');
   });
 });
 

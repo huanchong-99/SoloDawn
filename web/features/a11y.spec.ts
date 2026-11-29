@@ -11,6 +11,7 @@ import type { Path, Source } from '../src/lib/net.svelte';
 import { nodes } from '../src/lib/nodes.svelte';
 import { accents, prefs } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
+import { reminderKinds } from '../src/lib/push';
 import { ActHome, browser, example, ownedNode, owner, user } from './home';
 import { all, closePage, field, fill, go, one, openPage, read, text, texts, type } from './page';
 import { FakePC } from './peer-fakes';
@@ -412,7 +413,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(named(one('[role="switch"]'))).toBe('Browser notifications');
           const choices = one('[aria-labelledby="s-noti"] [role="group"]');
           expect(named(choices)).toBe('Notify me when');
-          expect(choices.querySelectorAll('input[type="checkbox"]')).toHaveLength(6);
+          expect(choices.querySelectorAll('input[type="checkbox"]')).toHaveLength(
+            reminderKinds.length,
+          );
         },
       );
     },

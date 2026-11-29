@@ -671,6 +671,7 @@ func TestReviewCmdAcceptance(t *testing.T) {
 		// The stage follows the tasks: an earlier acceptance of the requirement passed.
 		wantReq := boardReq(revReq, "accepted")
 		wantReq.Seq, wantReq.Pos = 15, 15
+		wantReq.Cost = []proto.ReqCost{{AI: aiID, Work: 1}}
 		equal(t, briefRows(res), []any{wantMsg, wantTask, wantCard, started, wantReq})
 		equal(t, res.Items, []home.Item{
 			{AI: aiID, Why: "notice", Task: revTaskID, Msg: id(113), Code: "accept_failed", Req: revReq},
@@ -684,9 +685,10 @@ func TestReviewCmdAcceptance(t *testing.T) {
 		res := revApply(t, s, d, revReviewBox, revReviewPayload(113, revReviewer, revReport, 62, []proto.ReviewItem{}))
 		equal(t, res.Answer, store.Outcome{OK: true, Passed: revBool(false), Round: 1})
 		rows := briefRows(res)
-		equal(t, len(rows), 3)
+		equal(t, len(rows), 4)
 		sysID := revDerivedID("task_failed", 113)
-		sys, task := rows[1].(proto.MsgRow), rows[2].(proto.TaskRow)
+		sys, task, req := rows[1].(proto.MsgRow), rows[2].(proto.TaskRow), rows[3].(proto.ReqRow)
+		equal(t, []any{req.ID, req.Cost}, []any{revReq, []proto.ReqCost{{AI: aiID, Work: 1}}})
 		equal(t, []any{sys.ID, sys.Mentions}, []any{sysID, []string{ownerID}})
 		equal(t, sys.Body, briefRaw(t, proto.TaskFailedBody{
 			SystemCode: proto.SystemCode{Code: "task_failed"}, Task: revTaskID, Reason: "accept_rounds",

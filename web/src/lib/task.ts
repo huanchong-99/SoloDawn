@@ -5,7 +5,7 @@ import { aiMembers, stalled } from './members';
 import type { Kind } from './mounts.svelte';
 import { t } from './prefs.svelte';
 import type { MsgRow, TaskRow } from './proto';
-import { systemText } from './system';
+import { systemText, taskTag } from './system';
 
 /** Highlight state of one segment in the three-step task bar. */
 export type StepMark = 'done' | 'now' | 'wait' | 'fail' | undefined;
@@ -176,14 +176,56 @@ function systemPreview(group: Group, taskId: string, ts: number): string | undef
   return msg ? systemText(group, msg).split('\n')[0] : undefined;
 }
 
+function threadLastText(
+  group: Group,
+  taskId: string,
+  last: NonNullable<TaskRow['thread']['last']>,
+): string {
+  if (last.kind === 'system') {
+    const sys = systemPreview(group, taskId, last.ts);
+    if (sys !== undefined) return sys;
+  }
+  return last.text || t(`chat.kind.${last.kind as Kind}`);
+}
+
 /** Formats the collapsed thread preview line from `task.thread`. */
 export function threadPreview(group: Group, task: TaskRow): string {
   const last = task.thread.last;
   if (!last) return task.thread.count === 0 ? t('task.thread.empty') : '';
   const who = last.by === 'system' ? t('chat.system') : group.nameOf(last.by);
-  const sys = last.kind === 'system' ? systemPreview(group, task.id, last.ts) : undefined;
-  const said = sys ?? (last.text || t(`chat.kind.${last.kind as Kind}`));
+  const said = threadLastText(group, task.id, last);
   return t('task.thread.last')
     .replace('{who}', () => who)
     .replace('{text}', () => said);
+}
+
+/** Role badge shown on acceptance, rework, and secretary-added tasks. */
+export interface TaskRoleBadge {
+  kind: 'accept' | 'fixes' | 'added';
+  text: string;
+}
+
+const isAddedOnly = (task: TaskRow) => task.origin === 'added' && !task.accept && !task.fixes;
+
+/** Role badges for a task (`accept`, `fixes`, `origin === 'added'`). */
+export function taskKindBadges(group: Group, task: TaskRow): TaskRoleBadge[] {
+  const badges: TaskRoleBadge[] = [];
+  if (task.accept) badges.push({ kind: 'accept', text: t('task.badge.accept') });
+  if (task.fixes) {
+    badges.push({
+      kind: 'fixes',
+      text: t('task.badge.fixes').replace('{task}', taskTag(group, task.fixes)),
+    });
+  }
+  if (isAddedOnly(task)) badges.push({ kind: 'added', text: t('task.badge.added') });
+  return badges;
+}
+
+/** Branch and commit summary from a task's latest report, or undefined when neither is set. */
+export function taskArtifact(
+  task: TaskRow,
+): { branch?: string; commit?: string; text: string } | undefined {
+  const parts = [task.branch, task.commit].filter(Boolean);
+  if (parts.length === 0) return undefined;
+  return { branch: task.branch, commit: task.commit, text: parts.join(' · ') };
 }

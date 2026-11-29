@@ -58,6 +58,7 @@ type turnCtx struct {
 	itemTasks       map[string]proto.TaskRow
 	confirmations   []proto.MsgRow
 	confirmsFetched bool
+	noted           map[string]boardSeen
 }
 
 type parsedItem struct {
@@ -85,6 +86,8 @@ var itemBuilders = map[string]itemBuilder{
 	"decided":   (*turnCtx).buildDecided,
 	"confirmed": (*turnCtx).buildConfirmed,
 	"notice":    (*turnCtx).buildNotice,
+	"board":     (*turnCtx).buildBoard,
+	"meet":      (*turnCtx).buildMeet,
 }
 
 var msgFormatters = map[string]func(proto.MsgRow) (string, error){
@@ -100,13 +103,21 @@ func composeTurn(h *Host, s Session, kind TurnKind, items []json.RawMessage) (st
 	if err != nil {
 		return "", Turn{}, err
 	}
-	switch kind {
+	text, turn, err := c.compose(items)
+	if err == nil {
+		c.keepSeen()
+	}
+	return text, turn, err
+}
+
+func (c *turnCtx) compose(items []json.RawMessage) (string, Turn, error) {
+	switch c.kind {
 	case ContinueTurn, ResumedTurn, OnlineTurn, HandbackTurn, ReplacedTurn, TakeoverTurn:
 		return c.composeNoItemsTurn(items)
 	case ItemsTurn:
 		return c.composeItemsTurn(items)
 	default:
-		return "", Turn{}, &Error{"bad_request", "unknown turn kind: " + string(kind)}
+		return "", Turn{}, &Error{"bad_request", "unknown turn kind: " + string(c.kind)}
 	}
 }
 
@@ -121,6 +132,7 @@ func newTurnCtx(h *Host, s Session, kind TurnKind) (*turnCtx, error) {
 		kind:      kind,
 		owner:     owner,
 		itemTasks: map[string]proto.TaskRow{},
+		noted:     map[string]boardSeen{},
 	}, nil
 }
 
@@ -141,7 +153,7 @@ func (c *turnCtx) composeNoItemsTurn(items []json.RawMessage) (string, Turn, err
 		return c.composeReplaced()
 	}
 	block := itemBlock{why: string(c.kind), authority: "instruction", body: c.ownTurnBody()}
-	text := c.sessionHeader() + "\n" + renderBlock(1, 1, block)
+	text := c.header(nil) + "\n" + renderBlock(1, 1, block)
 	return text, Turn{Kind: c.kind, Thread: c.s.Task}, nil
 }
 
@@ -175,7 +187,7 @@ func (c *turnCtx) composeReplaced() (string, Turn, error) {
 	if err != nil {
 		return "", Turn{}, err
 	}
-	return c.sessionHeader() + "\n" + ctx, Turn{Kind: ReplacedTurn, Thread: c.s.Task}, nil
+	return c.header(nil) + "\n" + ctx, Turn{Kind: ReplacedTurn, Thread: c.s.Task}, nil
 }
 
 func (c *turnCtx) composeItemsTurn(rawItems []json.RawMessage) (string, Turn, error) {
@@ -189,8 +201,11 @@ func (c *turnCtx) composeItemsTurn(rawItems []json.RawMessage) (string, Turn, er
 	return c.renderItems(parsed)
 }
 
+// renderItems builds the items before the header: the first turn of a
+// session carries the board's section in its first item, and the header the
+// changes since then.
 func (c *turnCtx) renderItems(parsed []parsedItem) (string, Turn, error) {
-	lines := []string{c.sessionHeader()}
+	var lines []string
 	turn := Turn{Kind: ItemsTurn}
 	for i, p := range parsed {
 		block, depth, err := c.buildItem(p, i == 0)
@@ -202,6 +217,7 @@ func (c *turnCtx) renderItems(parsed []parsedItem) (string, Turn, error) {
 		turn.Jump = turn.Jump || bool(p.item.Jump)
 		turn.Thread = itemThread(string(p.item.Task), p.msg)
 	}
+	lines = append([]string{c.header(itemReqs(parsed))}, lines...)
 	return strings.Join(lines, "\n"), turn, nil
 }
 
@@ -473,7 +489,7 @@ func (c *turnCtx) firstAssignBody(task proto.TaskRow, msg *proto.MsgRow) (string
 	if msg != nil && msg.Kind == "task" {
 		msg = nil
 	}
-	return c.appendCarriedMsg(lines, msg)
+	return c.appendCarriedMsg(lines, reworkRemarks(task, msg))
 }
 
 func (c *turnCtx) taskStartLines(task proto.TaskRow) ([]string, error) {
@@ -491,6 +507,7 @@ func (c *turnCtx) taskStartLines(task proto.TaskRow) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	lines = append(lines, c.taskSection(task)...)
 	notes, err := c.fetchNotes()
 	if err != nil {
 		return nil, err
@@ -519,22 +536,42 @@ func (c *turnCtx) reviewerName(id string) string {
 	return id
 }
 
+// taskSpecLines are what a task is asked to do: for a task of a brief, and
+// one the secretary added to a requirement, the brief's lines; then the plan
+// of a task without a brief or an added one, and the rework line.
 func (c *turnCtx) taskSpecLines(task proto.TaskRow) ([]string, string, error) {
-	if task.Origin == "brief" {
-		return c.briefSpecLines(task)
+	var lines []string
+	var preset string
+	if task.Origin == "brief" || task.Origin == "added" {
+		brief, err := c.briefSpecLines(task)
+		if err != nil {
+			return nil, "", err
+		}
+		lines, preset = brief.lines, brief.preset
 	}
 	if task.Plan != "" {
-		return []string{"Plan: " + task.Plan}, "", nil
+		lines = append(lines, "Plan: "+task.Plan)
 	}
-	return nil, "", nil
+	return append(lines, c.reworkLine(task)...), preset, nil
 }
 
-func (c *turnCtx) briefSpecLines(task proto.TaskRow) ([]string, string, error) {
+type briefSpec struct {
+	lines  []string
+	preset string
+}
+
+// briefSpecLines are the brief's lines and the part lines of one of its
+// tasks; an acceptance task has the lines of the whole requirement instead.
+func (c *turnCtx) briefSpecLines(task proto.TaskRow) (briefSpec, error) {
 	brief, err := c.fetchBrief(task.Brief)
 	if err != nil {
-		return nil, "", err
+		return briefSpec{}, err
 	}
-	return append(briefLines(brief), briefPartLines(task, brief.Tasks)...), brief.Preset, nil
+	parts := briefPartLines(task, brief.Tasks)
+	if task.Accept {
+		parts, err = c.acceptLines(task)
+	}
+	return briefSpec{append(briefLines(brief), parts...), brief.Preset}, err
 }
 
 // briefPartLines tell the session of one of a brief's several tasks that the
@@ -606,6 +643,7 @@ func (c *turnCtx) reviewLines(task proto.TaskRow, author string) ([]string, erro
 	}
 	lines = append(lines, spec...)
 	lines = append(lines, "Pass score: "+strconv.Itoa(task.Pass))
+	lines = append(lines, c.reviewSection(task)...)
 	return append(appendReviewPreset(lines, preset), c.workLines(author)...), nil
 }
 
@@ -707,12 +745,19 @@ func (c *turnCtx) buildConfirmed(p parsedItem, _ bool) (itemBlock, int, error) {
 	if p.msg == nil {
 		return itemBlock{why: "confirmed", authority: "information"}, 0, nil
 	}
-	content, err := formatConfirmedBrief(*p.msg)
+	content, err := c.confirmedContent(*p.msg)
 	if err != nil {
 		return itemBlock{}, 0, err
 	}
 	auth := authorityLabel(p.msg.By == c.s.Member)
 	return itemBlock{why: "confirmed", authority: auth, body: c.formatCarriedDecision(*p.msg, content)}, 0, nil
+}
+
+func (c *turnCtx) confirmedContent(msg proto.MsgRow) (string, error) {
+	if msg.Kind == "meeting" {
+		return c.skippedMeeting(msg)
+	}
+	return formatConfirmedBrief(msg)
 }
 
 func formatConfirmedBrief(msg proto.MsgRow) (string, error) {
@@ -732,22 +777,31 @@ func formatConfirmedBrief(msg proto.MsgRow) (string, error) {
 
 func (c *turnCtx) buildNotice(p parsedItem, _ bool) (itemBlock, int, error) {
 	thread := itemThread(string(p.item.Task), p.msg)
-	body, err := c.noticeBody(p.item.Code, p.item.Detail, thread, p.msg)
+	body, err := c.noticeBody(p.item, thread, p.msg)
 	if err != nil {
 		return itemBlock{}, 0, err
 	}
 	return itemBlock{why: "notice", authority: "information", body: body}, 0, nil
 }
 
-func (c *turnCtx) noticeBody(code, detail, thread string, msg *proto.MsgRow) (string, error) {
-	lines := []string{c.noticeHeadline(code, thread)}
-	if detail != "" {
-		lines = append(lines, detail)
+func (c *turnCtx) noticeBody(it proto.Item, thread string, msg *proto.MsgRow) (string, error) {
+	lines := c.noticeHeadline(it, thread)
+	if it.Detail != "" {
+		lines = append(lines, it.Detail)
 	}
 	return c.appendCarriedMsg(lines, msg)
 }
 
-func (c *turnCtx) noticeHeadline(code, thread string) string {
+// noticeHeadline is the headline of a notice: about a requirement, with the
+// entry it names; about a task; or about the group.
+func (c *turnCtx) noticeHeadline(it proto.Item, thread string) []string {
+	if it.Req != "" {
+		return c.reqNotice(it)
+	}
+	return []string{c.taskNoticeHeadline(it.Code, thread)}
+}
+
+func (c *turnCtx) taskNoticeHeadline(code, thread string) string {
 	if thread == "" {
 		return fmt.Sprintf("Notice (%s)", code)
 	}

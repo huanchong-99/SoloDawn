@@ -73,10 +73,15 @@ function makeRig(): MemoryRig {
     return { re: (seq += 1), ok: true as const };
   }
 
-  // `note` and `note_edit` reach the home's own handler: it writes the note as a home does.
+  // `note`, `note_edit`, and `group set` reach the home's own handler.
   home.reply = (payload) => {
     writes.push(payload);
     if (rig.refuseWrite) return { err: { code: rig.refuseWrite, msg: 'refused' } };
+    if (payload.t === 'group' && payload.op === 'set') {
+      const row = home.groups.get(website)!.rows.get(`group ${website}`) as p.GroupRow;
+      home.write(website, { ...row, repo: payload.repo as string });
+      return { ok: true };
+    }
     const { id, task, text } = payload as { id: string; task?: string | null; text: string };
     const old = home.groups.get(website)!.rows.get(`note ${id}`) as p.NoteRow | undefined;
     const note = { ...(example('row-note') as p.NoteRow), ...old };
@@ -668,6 +673,81 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       Then('the change and add buttons are disabled', () => {
         const buttons = all<HTMLButtonElement>('.groupinfo .edit, .groupinfo .add');
         expect(buttons.map((each) => each.disabled)).toEqual([true, true, true]);
+      });
+    },
+  );
+
+  Scenario(
+    'Shared repository in group details is set by an admin and read-only for other members',
+    ({ Then, When }) => {
+      const repoValue = () => {
+        const idx = texts('.group-details dl dt').indexOf('Shared repository');
+        return all('.group-details dl dd')[idx];
+      };
+      Then('"Shared repository" reads "Not set" with "Change"', () => {
+        expect(repoValue().textContent!.replace(/\s+/g, ' ').trim()).toBe('Not set Change');
+      });
+      When('the owner saves "git@example.com:team/site.git" as the shared repository', async () => {
+        buttonByLabel('Change shared repository').click();
+        flushSync();
+        const field = one<HTMLInputElement>('input[aria-label="Shared repository"]');
+        field.value = 'git@example.com:team/site.git';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        one<HTMLFormElement>('.group-details .edit-field').requestSubmit();
+        await vi.waitFor(() => expect(rig.writes).toHaveLength(1));
+        flushSync();
+      });
+      Then(
+        'the home receives a signed "group" "set" with repo "git@example.com:team/site.git"',
+        () => {
+          expect(rig.writes[0]).toMatchObject({
+            t: 'group',
+            g: website,
+            op: 'set',
+            repo: 'git@example.com:team/site.git',
+          });
+        },
+      );
+      When('the home refuses the next repository edit with "bad_request"', async () => {
+        rig.refuseWrite = 'bad_request';
+        buttonByLabel('Change shared repository').click();
+        flushSync();
+        const field = one<HTMLInputElement>('input[aria-label="Shared repository"]');
+        field.value = 'broken';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        one<HTMLFormElement>('.group-details .edit-field').requestSubmit();
+        await vi.waitFor(() => expect(rig.writes).toHaveLength(2));
+        flushSync();
+      });
+      Then('the repository field stays open with its text and shows an alert', () => {
+        expect(one<HTMLInputElement>('input[aria-label="Shared repository"]').value).toBe('broken');
+        expect(texts('.group-details .edit-field [role=alert]')).toEqual([
+          'Not sent: the home refused it as too long or malformed.',
+        ]);
+        one<HTMLButtonElement>('.group-details .edit-field .btn-ghost').click();
+        flushSync();
+      });
+      When('the reader becomes a non-admin member', () => {
+        rig.home.write(
+          website,
+          example('row-member-human', {
+            id: owner,
+            g: website,
+            user,
+            name: 'Alex',
+            role: 'member',
+            online: true,
+          }),
+        );
+        flushSync();
+      });
+      Then('"Shared repository" reads "git@example.com:team/site.git" without "Change"', () => {
+        expect(repoValue().textContent!.replace(/\s+/g, ' ').trim()).toBe(
+          'git@example.com:team/site.git',
+        );
+        expect(document.querySelector('button[aria-label="Change shared repository"]')).toBeNull();
       });
     },
   );
