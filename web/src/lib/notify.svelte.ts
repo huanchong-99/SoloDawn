@@ -5,7 +5,7 @@ import { isWatch, type Confirm } from './confirm';
 import { subject, type Group, type Home } from './groups.svelte';
 import { jumpToMessage } from './jump';
 import type { MsgRow, Row } from './proto';
-import { href, route } from './route.svelte';
+import { groupOnPage, href, route } from './route.svelte';
 import { systemText } from './system';
 
 export type NotifyKind =
@@ -181,11 +181,12 @@ export class Notifier {
     this.items = [];
   }
 
-  /** Opens the notification's group chat, dismisses it, and focuses its target message. */
+  /** Opens the notification's group chat, unless its board is open, dismisses it, and focuses its
+   *  target message. */
   async open(event: Event, item: Notice): Promise<void> {
     event.preventDefault();
     this.dismiss(item.key);
-    if (route.page !== 'chat' || route.params.g !== item.group.g) {
+    if (groupOnPage() !== item.group.g) {
       const moved = new Promise((resolve) =>
         addEventListener('hashchange', resolve, { once: true }),
       );

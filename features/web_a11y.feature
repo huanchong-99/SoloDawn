@@ -67,6 +67,17 @@ Feature: Accessibility across the pages and design widths
     And at 390 and 820 px the open side panel makes the parts behind it and the notifications inert and Escape returns focus to "People and details"
     And at 1024 and 1440 px the side panel stands beside the main line and nothing is inert, the notifications included
 
+  Scenario: The group board exposes landmarks, live announcements, focus return and phone inertness
+    Given a group "Website" with requirements REQ-3 and REQ-4, a task of REQ-3 and written board entries
+    When the person opens the board of "Website" on a 1280 px desktop
+    Then the view switcher, board, overview, requirement section, entry groups and controls expose localized accessible names in English and Chinese
+    When a pending decision card for the reader arrives on REQ-3's task
+    Then the live status region announces "REQ-3: a decision waits for you"
+    When the person opens "Write on the board", types into its field and cancels, then opens "Edit" on an entry and cancels
+    Then the byte counter stands outside any live region without changing the live status, and cancelling returns focus to "Write on the board" and to the entry row
+    When the person opens the board of "Website" on a 390 px phone, opens "People and details" and presses Escape
+    Then the open side panel makes the board, chat head and top area inert and Escape returns focus to "People and details"
+
   Scenario: Design tokens meet WCAG 2.1 AA contrast in both themes and reduced motion stills scripted scrolling and transitions
     When the colour tokens of "src/styles/tokens.css" are evaluated in light and dark themes with each theme colour of "src/styles/accents.css"
     Then every text and badge colour pair meets at least 4.5 to 1 contrast and every control border and focus ring meets at least 3 to 1 contrast
