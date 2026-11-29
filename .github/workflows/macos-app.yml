@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        n: [1, 2, 3, 4, 5, 6]
     timeout-minutes: 30
     env:
       TAG: v3.0.0
@@ -123,11 +123,15 @@ jobs:
               return r.stdout.strip() or "(not running)"
           def sampler(pid, at, label):
               time.sleep(at)
-              r = subprocess.run(["sample", str(pid), "1", "-mayDie"], capture_output=True, text=True)
-              out = r.stdout
-              i = out.find("Call graph:")
-              j = out.find("Total number in stack")
-              print(f"--- sample {label} at {at}s rc={r.returncode}\n" + (out[i:j] if i >= 0 else out[:3000] + r.stderr[:500])[:12000], flush=True)
+              f = f"/tmp/helper-{label}-{at}.txt"
+              t = time.time()
+              r = subprocess.run(["sample", str(pid), "1", "-mayDie", "-file", f], capture_output=True, text=True)
+              try:
+                  text = open(f).read()
+              except OSError:
+                  text = r.stdout + r.stderr
+              i = text.find("Call graph:")
+              print(f"--- sample {label} at {at}s (took {time.time() - t:.1f}s) rc={r.returncode}\n" + text[i:i + 9000], flush=True)
           for n in (1, 2):
               if n == 3:
                   subprocess.run(["osascript", "-e", 'quit app "System Settings"'])
@@ -135,7 +139,7 @@ jobs:
               print(f"=== run {n}: System Settings before: {settings()}", flush=True)
               t0 = time.time()
               proc = subprocess.Popen([sys.argv[1], "--lang", "en"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-              for at in (1, 3, 6, 12):
+              for at in (2, 8):
                   threading.Thread(target=sampler, args=(proc.pid, at, f"run{n}"), daemon=True).start()
               try:
                   out, err = proc.communicate(input=b"a line\n", timeout=90)
