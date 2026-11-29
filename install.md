@@ -168,6 +168,21 @@ things in this order: stop the node, replace the installation with the commands 
 "Verify and install" above (set `asset` to the new filename in that block),
 and start the node. Confirm the new tag with `solodawn version`.
 
+### Across protocol `v` 4 (the group board)
+
+`v3.0.0-rc.2` to `v3.0.0-rc.7` speak protocol `v` 3; `v3.0.0-rc.8` is the
+first release on `v` 4. A `v` 3 browser refuses the rows of the board (`req`,
+`board`, `rev`), and a `v` 3 host cannot compose a turn from the `board` and
+`meet` inbox items. A node answers `version` to a `hello` of another protocol
+version, so update **every node and every browser** of a group together, and
+a self-hosted rendezvous server too, which serves the web client.
+
+Unlike the update from `v3.0.0-rc.1` below, this one needs no migration and
+loses nothing: groups, messages, tasks, cards, notes, knowledge-base
+documents, pairings, devices, account types and files made by `solodawn group
+export` on `v` 3 are kept. [The release notes](https://github.com/huanchong-99/SoloDawn/blob/main/docs/cookbook/release-notes-group-board.md)
+list what is new.
+
 ### From `v3.0.0-rc.1`
 
 A node of `v3.0.0-rc.1` cannot talk to one of a later release candidate:
@@ -179,6 +194,8 @@ forgotten and must be invited again by code or by link. A file made by
 `solodawn group export` on rc.1 cannot be imported. The old `projects/`
 folder in the data directory is not touched: it may hold task branches and
 worktrees that were never pushed, so copy what you need, then delete it.
+
+### Stop, replace and start the node
 
 If the node runs in a terminal (Linux or Windows), press Ctrl+C there first,
 replace the binary, then start `solodawn node` again. If it runs as the login
