@@ -2,6 +2,11 @@ import AppKit
 import Foundation
 import PermissionFlow
 
+func trace(_ what: String) {
+    FileHandle.standardError.write(Data("TRACE \(Date().timeIntervalSince1970) \(what)\n".utf8))
+}
+trace("main")
+
 if HelperArguments.shouldVerifyResources(arguments: CommandLine.arguments) {
     if let problem = HelperArguments.verifyPackagedResources() {
         FileHandle.standardError.write(Data((problem + "\n").utf8))
@@ -20,6 +25,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        trace("didFinishLaunching")
         let controller = PermissionFlow.makeController(
             configuration: .init(
                 requiredAppURLs: [Bundle.main.bundleURL],
@@ -27,6 +33,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
             )
         )
         self.controller = controller
+        trace("controller made")
 
         // Defer exit to the next main-queue turn so closePanel(returnToPreviousApp: true)
         // finishes reactivatePreviousFrontmostApplication() after panel.close() posts willClose.
@@ -36,26 +43,33 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { note in
             guard note.object is NSPanel else { return }
+            trace("panel willClose")
             DispatchQueue.main.async {
                 Foundation.exit(0)
             }
         }
 
         let pointer = NSEvent.mouseLocation
+        trace("authorize begin")
         controller.authorize(
             pane: .fullDiskAccess,
             sourceFrameInScreen: CGRect(x: pointer.x, y: pointer.y, width: 1, height: 1)
         )
 
+        trace("authorize end")
         Thread.detachNewThread { [weak self] in
             let gotLine = readLine(strippingNewline: false) != nil
+            trace("line read \(gotLine)")
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    trace("main got line")
                     if gotLine {
                         self?.controller?.closePanel(returnToPreviousApp: true)
                     }
+                    trace("closePanel returned")
                 }
                 DispatchQueue.main.async {
+                    trace("exit")
                     Foundation.exit(0)
                 }
             }

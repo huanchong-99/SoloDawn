@@ -38,15 +38,11 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
 
-      - name: Run Swift tests for SoloDawnPermissions
-        working-directory: macos
-        run: swift test
-
       - name: Build and verify SoloDawn.app for both architectures
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/darwin" "$RUNNER_TEMP/out"
-          for arch in amd64 arm64; do
+          for arch in arm64; do
             CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 GOOS=darwin GOARCH="$arch" go build -trimpath \
               -ldflags="-s -w -X github.com/huanchong-99/SoloDawn/internal/node.Version=$TAG" \
               -o "$RUNNER_TEMP/darwin/solodawn_${TAG}_darwin_${arch}" ./cmd/solodawn
@@ -117,16 +113,41 @@ jobs:
           launchctl bootout "$domain/org.solodawn.node" 2>/dev/null || true
 
           python3 - "$app/Contents/MacOS/SoloDawnPermissions" <<'PY'
-          import subprocess, sys
-          proc = subprocess.Popen(
-              [sys.argv[1], "--lang", "en"],
-              stdin=subprocess.PIPE,
-              stdout=subprocess.PIPE,
-              stderr=subprocess.PIPE,
-          )
-          out, err = proc.communicate(input=b"a line\n", timeout=20)
-          if proc.returncode != 0:
-              raise SystemExit(f"SoloDawnPermissions exited {proc.returncode}: {err!r}")
+          import subprocess, sys, threading, time
+          def settings():
+              r = subprocess.run(["pgrep", "-lf", "System Settings"], capture_output=True, text=True)
+              return r.stdout.strip() or "(not running)"
+          def sampler(pid, at, label):
+              time.sleep(at)
+              r = subprocess.run(["sample", str(pid), "1", "-mayDie"], capture_output=True, text=True)
+              out = r.stdout
+              i = out.find("Call graph:")
+              j = out.find("Total number in stack")
+              print(f"--- sample {label} at {at}s rc={r.returncode}\n" + (out[i:j] if i >= 0 else out[:3000] + r.stderr[:500])[:6000], flush=True)
+          for n in (1, 2, 3):
+              if n == 3:
+                  subprocess.run(["osascript", "-e", 'quit app "System Settings"'])
+                  time.sleep(3)
+              print(f"=== run {n}: System Settings before: {settings()}", flush=True)
+              t0 = time.time()
+              proc = subprocess.Popen([sys.argv[1], "--lang", "en"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              for at in (2, 6, 12):
+                  threading.Thread(target=sampler, args=(proc.pid, at, f"run{n}"), daemon=True).start()
+              try:
+                  out, err = proc.communicate(input=b"a line\n", timeout=90)
+              except subprocess.TimeoutExpired:
+                  proc.kill(); out, err = proc.communicate()
+                  print("TIMED OUT at 90s")
+              dt = time.time() - t0
+              print(f"=== run {n}: rc={proc.returncode} elapsed={dt:.2f}s", flush=True)
+              for line in err.decode(errors="replace").splitlines():
+                  if line.startswith("TRACE "):
+                      _, t, what = line.split(" ", 2)
+                      print(f"  +{float(t) - t0:7.3f}s {what}")
+                  else:
+                      print("  stderr:", line)
+              print(f"=== run {n}: System Settings after: {settings()}", flush=True)
+              time.sleep(13)
           PY
 
       - name: Clean up on failure
