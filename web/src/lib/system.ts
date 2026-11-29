@@ -3,6 +3,7 @@
 import type { Group } from './groups.svelte';
 import { prefs, t } from './prefs.svelte';
 import type { MsgRow } from './proto';
+import { href } from './route.svelte';
 import { clockOn } from './when';
 
 type SystemMsg = Extract<MsgRow, { kind: 'system' }>;
@@ -15,6 +16,30 @@ const join = (...items: (string | undefined)[]) => items.filter(Boolean).join(' 
 /** The secretary's name, or the word for one while the group has none. */
 export const secretaryName = (group: Group) =>
   group.member(group.info?.secretary)?.name ?? t('chat.secretary');
+
+/** A requirement's number; of one that is not held, the start of its id. */
+export function reqTag(group: Group, id: string) {
+  const row = group.reqs.find((each) => each.id === id);
+  return row ? `REQ-${row.num}` : id.slice(0, 7);
+}
+
+/** Board section link target for a system notice that names a requirement. */
+export interface SystemLink {
+  href: string;
+  req: string;
+  num?: number;
+}
+
+/** Board section link target for a system notice, when the notice names a requirement. */
+export function systemLink(group: Group, { body }: SystemMsg): SystemLink | undefined {
+  if (body.code !== 'req_over') return undefined;
+  const row = group.reqs.find((each) => each.id === body.req);
+  const target =
+    row && row.num > 0
+      ? href('board', { g: group.g, num: String(row.num) })
+      : href('board', { g: group.g });
+  return { href: target, req: body.req, num: row?.num };
+}
 
 /** A task's number; of one that is not held, the start of its id. */
 export function taskTag(group: Group, id: string) {
@@ -97,6 +122,11 @@ const words: { [B in Body as B['code']]?: Wording<B> } = {
   member_removed: (group, { name, by }) => removed(group, name, by),
   no_secretary: () => t('thread.sys.no_secretary'),
   task_done: (group, { task }) => t('thread.sys.task_done').replace('{task}', taskTag(group, task)),
+  req_over: (group, { req, n, cap }) =>
+    t('thread.sys.req_over')
+      .replace('{req}', reqTag(group, req))
+      .replace('{n}', String(n))
+      .replace('{cap}', String(cap)),
 };
 
 /** A notice in the reader's language. */

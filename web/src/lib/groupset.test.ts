@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { changesOf, draftOf, limitFields } from './groupset';
+import { Group, Home } from './groups.svelte';
+import { changesOf, draftOf, groupSet, limitFields } from './groupset';
 import { goldens } from './mock';
 import * as p from './proto';
 
@@ -40,16 +41,19 @@ it('shows every limit of the row once, the wait for an approval in minutes', () 
 });
 
 it('drafts the row as it is, in a copy', () => {
-  const draft = draftOf({ ...info, name: 'Website', secretary: 'm7' });
+  const draft = draftOf({ ...info, name: 'Website', secretary: 'm7', repo: 'git@example.com:a/b' });
   expect(draft).toStrictEqual({
     name: 'Website',
     pass: info.pass,
     pass_foundation: info.pass_foundation,
     limits: { ...info.limits, approval_wait_s: info.limits.approval_wait_s / 60 },
     secretary: 'm7',
+    repo: 'git@example.com:a/b',
   });
   expect(draft.limits).not.toBe(info.limits);
-  expect(draftOf({ ...info, secretary: undefined }).secretary).toBe('');
+  const blank = draftOf({ ...info, secretary: undefined, repo: undefined });
+  expect(blank.secretary).toBe('');
+  expect(blank.repo).toBe('');
 });
 
 it('sends only what changed', () => {
@@ -72,4 +76,48 @@ it('sends the limits whole, with those of the row now where the person left them
   expect(after((draft) => (draft.limits.approval_wait_s = 2.51))).toStrictEqual({
     limits: { ...limits, approval_wait_s: 151 },
   });
+});
+
+it('supports repo in draftOf, changesOf and groupSet', async () => {
+  const unset = draftOf({ ...info, repo: undefined });
+  expect(changesOf(unset, { ...unset, repo: '  ' }, limits)).toStrictEqual({});
+  const withRepo = (repo: string) => ({ ...draftOf(info), repo });
+  expect(changesOf(withRepo(''), withRepo('  '), limits)).toStrictEqual({});
+  expect(
+    changesOf(withRepo(''), withRepo(' git@example.com:team/site.git '), limits),
+  ).toStrictEqual({
+    repo: 'git@example.com:team/site.git',
+  });
+  expect(changesOf(withRepo('git@example.com:team/site.git'), withRepo(''), limits)).toStrictEqual({
+    repo: '',
+  });
+
+  const sent: string[] = [];
+  let nextErr: { code: string; msg: string } | undefined;
+  const home = new Home({
+    user: 'u1',
+    sign: async (payload: string) => {
+      sent.push(payload);
+      return { p: payload, k: 'dev', s: 'sig' };
+    },
+  });
+  const link = home.connect();
+  link.online(
+    {
+      request: async () => (nextErr ? { re: 1, err: nextErr } : { re: 1, ok: true }),
+    } as unknown as p.Ctl,
+    p.decode(p.Welcome, goldens.welcome),
+  );
+  const group = new Group(home, info.id);
+
+  expect(await groupSet(group, { repo: 'git@example.com:team/website.git' })).toBe('');
+  expect(p.decode(p.GroupSet, sent[0])).toMatchObject({
+    t: 'group',
+    g: info.id,
+    op: 'set',
+    repo: 'git@example.com:team/website.git',
+  });
+
+  nextErr = { code: 'bad_request', msg: 'too long' };
+  expect(await groupSet(group, { repo: 'x'.repeat(301) })).toBe('bad_request');
 });

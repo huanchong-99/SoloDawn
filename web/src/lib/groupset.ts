@@ -1,5 +1,6 @@
 // The settings of a group that an admin can change (planning/contracts/commands.md 1.1 `group set`,
-// planning/contracts/rows.md section 1).
+// planning/contracts/rows.md section 1, planning/contracts/board.md section 4.1).
+import type { Group } from './groups.svelte';
 import type { GroupRow, GroupSet } from './proto';
 
 type Limits = GroupRow['limits'];
@@ -40,14 +41,19 @@ export const draftOf = (info: GroupRow) => ({
   pass_foundation: info.pass_foundation,
   limits: scaled(info.limits, (value, per) => value / per),
   secretary: info.secretary ?? '',
+  repo: info.repo ?? '',
 });
 
 type Draft = ReturnType<typeof draftOf>;
+
+/** Fields that `group set` may change. */
+export type GroupSetFields = Partial<Omit<GroupSet, 't' | 'n' | 'ts' | 'g' | 'op'>>;
 
 const fieldsOf = (draft: Draft) => ({
   ...draft,
   name: draft.name.trim(),
   limits: scaled(draft.limits, (value, per) => Math.round(value * per)),
+  repo: draft.repo.trim(),
 });
 
 function changed<T extends object>(before: T, after: T) {
@@ -59,14 +65,16 @@ function changed<T extends object>(before: T, after: T) {
 
 /** The fields of `group set` that the draft changes. Limits are sent whole, so those the person
  *  left alone are the ones the group has `now`. */
-export function changesOf(
-  before: Draft,
-  draft: Draft,
-  now: Limits,
-): Partial<Omit<GroupSet, 't' | 'n' | 'ts' | 'g' | 'op'>> {
+export function changesOf(before: Draft, draft: Draft, now: Limits): GroupSetFields {
   const was = fieldsOf(before);
   const is = fieldsOf(draft);
   const fields = changed(was, is);
   if (!fields.limits) return fields;
   return { ...fields, limits: { ...now, ...changed(was.limits, is.limits) } };
+}
+
+/** Signs and sends `group set`, returning the refusal code or an empty string on success. */
+export async function groupSet(group: Group, fields: GroupSetFields): Promise<string> {
+  const answer = await group.home.command({ t: 'group', g: group.g, op: 'set', ...fields });
+  return answer.err ? answer.err.code : '';
 }

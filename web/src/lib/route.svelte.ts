@@ -25,6 +25,7 @@ export const routes = {
   onboarding: { path: 'onboarding', view: 'Onboarding', full: 'always' },
   join: { path: 'join/:link?', view: 'Join', full: 'always' },
   groups: { path: 'groups', view: 'Groups', tab: 'groups' },
+  board: { path: 'groups/:g/board/:num?', view: 'Groups', tab: 'groups', full: 'phone' },
   chat: { path: 'groups/:g', view: 'Groups', tab: 'groups', full: 'phone' },
   terminal: { path: 'terminal/:g/:member/:task?', view: 'Terminal', tab: 'groups', full: 'phone' },
   nodes: { path: 'nodes', view: 'Nodes', tab: 'nodes' },

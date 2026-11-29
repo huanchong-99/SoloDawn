@@ -7,12 +7,13 @@
    *  with a line for each. */
   let { bar = false }: { bar?: boolean } = $props();
 
-  type Asked = 'brief' | 'approval' | 'decision' | 'confirm';
+  type Asked = 'brief' | 'approval' | 'decision' | 'confirm' | 'meeting';
   const icons: Record<Asked, IconName> = {
     brief: 'doc',
     approval: 'shield',
     decision: 'fork',
     confirm: 'shield',
+    meeting: 'users',
   };
 
   // Every card that waits for this person, in every group, the group written to last first.
