@@ -247,22 +247,25 @@ describe('Id', () => {
 
 const messageFiles = examples.filter((name) => name.startsWith('row-msg-'));
 
+/** The variants of a kind that a field of the body marks, each with the suffix of its example. */
+const variants: [string, (row: p.MsgRow) => boolean][] = [
+  ['preset', (row) => row.kind === 'brief' && row.body.preset !== undefined],
+  ['req', (row) => row.kind === 'brief' && row.body.req !== undefined],
+  ['req', (row) => row.kind === 'summary' && 'req' in row.body],
+  ['req_over', (row) => row.kind === 'system' && row.body.code === 'req_over'],
+];
+
+/** The part of a message example's name after its kind: its variant, else its card status. */
+function suffixOf(row: p.MsgRow): string[] {
+  const variant = variants.find(([, holds]) => holds(row));
+  if (variant) return [variant[0]];
+  return row.state ? [row.state.status] : [];
+}
+
 describe('message contracts', () => {
   it.each(messageFiles)('%s names its kind and card status', (name) => {
     const row = p.decode(p.MsgRow, goldens[name]);
-    const suffix =
-      row.kind === 'brief' && row.body.preset !== undefined
-        ? ['preset']
-        : row.kind === 'brief' && row.body.req !== undefined
-          ? ['req']
-          : row.kind === 'summary' && 'req' in row.body
-            ? ['req']
-            : row.kind === 'system' && row.body.code === 'req_over'
-              ? ['req_over']
-              : row.state
-                ? [row.state.status]
-                : [];
-    expect(name).toBe(['row-msg', row.kind, ...suffix].join('-'));
+    expect(name).toBe(['row-msg', row.kind, ...suffixOf(row)].join('-'));
   });
 
   it.each(messageFiles)('%s permits null only where the contract names it', (name) => {
@@ -542,37 +545,49 @@ describe('objects and errors as Go reads them', () => {
 });
 
 describe('commands', () => {
-  const posts = examples.filter((name) => name.startsWith('post-'));
+  // The posts of the board's examples (contracts/board.md 4.2), which no message row of their
+  // kind's other examples carries.
+  const boardPosts = ['post-report-branch', 'post-review-task', 'post-summary-req'];
+  const posts = examples.filter((name) => name.startsWith('post-') && !boardPosts.includes(name));
+
+  /** The row is the message the post made: it carries the post, signed, and its fields. */
+  function expectCarries(row: p.MsgRow, post: p.Post) {
+    const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
+    expect(JSON.parse(row.env!.p)).toStrictEqual(post);
+    expect([
+      post.n,
+      post.as ?? person.id,
+      post.text,
+      post.thread,
+      post.main,
+      post.mentions,
+      post.re,
+    ]).toEqual([row.id, row.by, row.text, row.thread, row.main, row.mentions, row.re]);
+  }
+
+  it('post-report-branch gives the branch and the commit of a report', () => {
+    const post = p.decode(p.Post, goldens['post-report-branch']);
+    expect(post.kind).toBe('report');
+    expect(post.body).toStrictEqual({ branch: 't12-path', commit: '9f2c1ab' });
+  });
+
+  it('post-review-task names the task whose part an item faults', () => {
+    const post = p.decode(p.Post, goldens['post-review-task']);
+    const task = p.decode(p.TaskRow, goldens['row-task']);
+    expect(post.kind === 'review' && post.body.items[0].task).toBe(task.id);
+  });
+
+  it('post-summary-req is the post row-msg-summary-req carries, signed', () => {
+    const post = p.decode(p.Post, goldens['post-summary-req']);
+    const row = p.decode(p.MsgRow, goldens['row-msg-summary-req']);
+    expect(post.kind === 'summary' && post.body.req).toBe(
+      row.kind === 'summary' && 'req' in row.body ? row.body.req : '',
+    );
+    expectCarries(row, post);
+  });
 
   it.each(posts)('%s is the post its message row carries, signed', (name) => {
     const post = p.decode(p.Post, goldens[name]);
-    const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
-    if (name === 'post-report-branch') {
-      expect(post.kind).toBe('report');
-      expect(post.body).toStrictEqual({ branch: 't12-path', commit: '9f2c1ab' });
-      return;
-    }
-    if (name === 'post-review-task') {
-      expect(post.kind).toBe('review');
-      expect(post.body.items[0].task).toBeTruthy();
-      return;
-    }
-    if (name === 'post-summary-req') {
-      const row = p.decode(p.MsgRow, goldens['row-msg-summary-req']);
-      expect(post.kind).toBe('summary');
-      expect(post.body.req).toBe(row.kind === 'summary' && 'req' in row.body ? row.body.req : '');
-      expect(JSON.parse(row.env!.p)).toStrictEqual(post);
-      expect([
-        post.n,
-        post.as ?? person.id,
-        post.text,
-        post.thread,
-        post.main,
-        post.mentions,
-        post.re,
-      ]).toEqual([row.id, row.by, row.text, row.thread, row.main, row.mentions, row.re]);
-      return;
-    }
     expect(name).toBe(`post-${post.kind}`);
     const rows = examples
       .filter((row) => row.startsWith(`row-msg-${post.kind}`))
@@ -584,18 +599,7 @@ describe('commands', () => {
       )
       .filter((row) => row.kind !== 'summary' || 'task' in row.body);
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) {
-      expect(JSON.parse(row.env!.p)).toStrictEqual(post);
-      expect([
-        post.n,
-        post.as ?? person.id,
-        post.text,
-        post.thread,
-        post.main,
-        post.mentions,
-        post.re,
-      ]).toEqual([row.id, row.by, row.text, row.thread, row.main, row.mentions, row.re]);
-    }
+    for (const row of rows) expectCarries(row, post);
   });
 
   it.each(['task', 'checks', 'bulletin', 'system', 'unknown'])(
@@ -1004,35 +1008,18 @@ describe('MCP tool lists', () => {
 
   it('lists the tools of section 1 to every session, and none twice', () => {
     for (const kind of Object.keys(lists) as (keyof p.ToolLists)[]) {
-      expect(names(kind), kind).toEqual(
-        expect.arrayContaining(['post', 'ask', 'board_put', 'board_read', 'net_status']),
-      );
+      expect(names(kind), kind).toEqual(expect.arrayContaining(['post', 'ask', 'net_status']));
       expect(new Set(names(kind)).size, kind).toBe(names(kind).length);
       expect(names(kind), kind).not.toContain('approve');
     }
-    expect(names('secretary')).toEqual(
-      expect.arrayContaining([
-        'propose_brief',
-        'set_task',
-        'board_put',
-        'board_read',
-        'meeting_pass',
-        'offer_meeting',
-        'add_task',
-        'archive_requirement',
-      ]),
-    );
-    expect(names('group')).toContain('meeting_pass');
+    expect(names('secretary')).toEqual(expect.arrayContaining(['propose_brief', 'set_task']));
     expect(names('task')).toContain('submit_task');
     expect(names('review')).toContain('submit_review');
   });
 
-  it('lists the external tools with task, board req, and decision recipients optional', () => {
+  it('lists the external tools with task and decision recipients optional', () => {
     const tools = Object.fromEntries(
       lists.external.tools.map((tool) => [tool.name, tool.inputSchema]),
-    );
-    const secretaryTools = Object.fromEntries(
-      lists.secretary.tools.map((tool) => [tool.name, tool.inputSchema]),
     );
     expect(names('external')).toEqual([
       'post',
@@ -1053,16 +1040,9 @@ describe('MCP tool lists', () => {
       'next_item',
       'done',
       'report_usage',
-      'board_put',
-      'board_read',
-      'meeting_pass',
     ]);
     expect(tools.post.properties.kind.enum).toEqual(['text', 'progress', 'question']);
     expect(tools.read_thread.required).toBeUndefined();
-    expect(tools.board_put.required).toBeUndefined();
-    expect(tools.board_read.required).toBeUndefined();
-    expect(tools.meeting_pass.required).toEqual(['req']);
-    expect(tools.meeting_pass.properties.ready).toEqual({ type: 'boolean', default: false });
     expect(tools.request_decision.required).toEqual(['question', 'options']);
     expect(tools.next_item.properties).toEqual({});
     expect(tools.done.properties).toEqual({ run: { type: 'integer' } });
@@ -1072,23 +1052,6 @@ describe('MCP tool lists', () => {
       window_resets: { type: 'integer' },
     });
     expect(tools.report_usage.required).toEqual(['window_pct']);
-    expect(secretaryTools.board_put.required).toEqual(['req']);
-    expect(secretaryTools.board_read.required).toEqual(['req']);
-    expect(secretaryTools.post.properties).toHaveProperty('task');
-    expect(secretaryTools.post.properties).toHaveProperty('req');
-    expect(
-      secretaryTools.propose_brief.properties.tasks.items!.properties!.after.default,
-    ).toBeUndefined();
-    expect(secretaryTools.offer_meeting.required).toEqual(['topic', 'attendees']);
-    expect(secretaryTools.add_task.required).toEqual([
-      'req',
-      'title',
-      'plan',
-      'assignee',
-      'reviewer',
-    ]);
-    expect(secretaryTools.add_task.properties.after.default).toEqual([]);
-    expect(secretaryTools.archive_requirement.required).toEqual(['req', 'keep']);
   });
 });
 

@@ -1006,9 +1006,12 @@ func (c *peerBrowserConn) nextPush(ctx context.Context) (json.RawMessage, error)
 	return msg, nil
 }
 
+// wireVersion is the one protocol version this release speaks (contracts/board.md section 2.8).
+const wireVersion = 4
+
 func requestBrowserHello(ctx context.Context, conn *peer.Connection) (proto.Welcome, error) {
 	raw, err := requestWait(ctx, conn, nil, func(id int64) any {
-		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 3, Kind: "browser", Name: "Owner Browser", Addrs: []string{}}
+		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: wireVersion, Kind: "browser", Name: "Owner Browser", Addrs: []string{}}
 	})
 	if err != nil {
 		return proto.Welcome{}, err

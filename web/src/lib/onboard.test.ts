@@ -30,6 +30,7 @@ import { mac, newSecret, parseSecret, room, shown, verifyPair } from './pairing'
 import type { Listener, Options, Path } from './peer';
 import { choose, textIn } from './prefs.svelte';
 import type { Ctl, Devlog, HostInfo, Pair, Push, Welcome } from './proto';
+import { wireVersion } from './version';
 
 interface FakePeer {
   target: string;
@@ -807,7 +808,7 @@ describe('PairingSession live role a and role b flows', () => {
     expect(session.enrolled).toBe(true);
 
     const hello = { t: 'hello', kind: 'browser', name: browserName, addrs: [] };
-    expect(requests[0]).toEqual({ ...hello, v: 3 });
+    expect(requests[0]).toEqual({ ...hello, v: wireVersion });
     expect(requests[1]).not.toMatchObject({ t: 'hello' });
 
     // Late signalling frames after enrolment are ignored; non-onboarding pushes and devlog in role a are ignored.

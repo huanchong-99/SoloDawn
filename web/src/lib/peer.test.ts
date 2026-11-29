@@ -5,6 +5,7 @@ import type { Link } from './groups.svelte';
 import { connect, simulate, type Listener, type Options, type Session } from './peer';
 import { goldens } from './mock';
 import type { Ctl, RequestType, Welcome } from './proto';
+import { wireVersion } from './version';
 
 /** The signalling clients made, oldest first, in place of rendezvous.ts. */
 const { clients, FakeClient } = vi.hoisted(() => {
@@ -70,7 +71,7 @@ const turn = {
 const welcome: Omit<Welcome, 're'> = {
   t: 'welcome',
   ok: true,
-  v: 3,
+  v: wireVersion,
   device: node,
   name: 'workstation',
   version: 'v0.3.1',
@@ -890,7 +891,7 @@ describe('hello', () => {
   it('says who the browser is and hands the welcome to a new listener', async () => {
     const { peer, pc, listen, listeners } = await served();
     expect(pc.ctl.frames()).toStrictEqual([
-      { t: 'hello', v: 3, kind: 'browser', name: 'phone browser', addrs: [], id: 1 },
+      { t: 'hello', v: wireVersion, kind: 'browser', name: 'phone browser', addrs: [], id: 1 },
     ]);
     expect(listen).toHaveBeenCalledTimes(1);
     expect(listeners[0].online.mock.calls).toStrictEqual([[peer, { ...welcome, re: 1 }]]);
@@ -914,7 +915,7 @@ describe('hello', () => {
     const greeted = conn.hello();
     pc.ctl.deliver({ re: 1, err: { code: 'version', msg: 'unsupported' } });
     await expect(greeted).rejects.toThrow(new Error('hello refused: version'));
-    expect(pc.ctl.frames().map((frame) => [frame.t, frame.v])).toEqual([['hello', 3]]);
+    expect(pc.ctl.frames().map((frame) => [frame.t, frame.v])).toEqual([['hello', wireVersion]]);
     expect(pc.closes).toBe(1);
     expect(conn.refused).toBe('version');
   });

@@ -5,6 +5,10 @@ import (
 	"testing"
 )
 
+// boardTS is the time base of the board examples in contracts/board.md: their
+// times are written out as that file gives them.
+const boardTS int64 = 1763700000000
+
 var (
 	reqID          = id("req")
 	meetingID      = id("meeting")
@@ -29,7 +33,7 @@ func boardEntry(entryID, kind, status, text, by, ed string, rev int) BoardRow {
 	return BoardRow{
 		RowHeader: RowHeader{"board", entryID, 930}, Pos: 812, Group: group, Req: reqID,
 		Kind: kind, Status: status, Rev: rev, Text: text,
-		By: by, Timestamp: ts + 100000, Ed: ed, At: ts + 100000,
+		By: by, Timestamp: boardTS + 100000, Ed: ed, At: boardTS + 100000,
 		Refs: []string{}, To: []string{},
 	}
 }
@@ -39,7 +43,7 @@ func TestReqAndBoardGoldens(t *testing.T) {
 		RowHeader: RowHeader{"req", reqID, 905}, Pos: 870, Group: group, Num: 3,
 		Title: "Show the connection path; warn when relayed", Stage: "working",
 		Requester: person, Cards: []string{req3MeetingID, briefID},
-		Cost: []ReqCost{{AI: agent, Meet: 3, Work: 14}}, Cap: 200, Over: false, Created: ts,
+		Cost: []ReqCost{{AI: agent, Meet: 3, Work: 14}}, Cap: 200, Over: false, Created: boardTS,
 	})
 	golden(t, "row-req-meeting", ReqRow{
 		RowHeader: RowHeader{"req", reqMeetingID, 960}, Pos: 955, Group: group, Num: 4,
@@ -47,58 +51,58 @@ func TestReqAndBoardGoldens(t *testing.T) {
 		Requester: person, Cards: []string{meetingID},
 		Meeting: &ReqMeeting{
 			Card: meetingID, Attendees: []string{agent, reviewer},
-			Round: 1, At: agent, Ready: []string{}, Since: ts + 300000,
+			Round: 1, At: agent, Ready: []string{}, Since: boardTS + 300000,
 		},
-		Cost: []ReqCost{{AI: agent, Meet: 1, Work: 0}}, Cap: 200, Over: false, Created: ts + 250000,
+		Cost: []ReqCost{{AI: agent, Meet: 1, Work: 0}}, Cap: 200, Over: false, Created: boardTS + 250000,
 	})
 
 	claim := boardEntry(claimID, "claim", "open", "Emit a path event on every switch, also back to direct.", agent, agent, 2)
-	claim.At = ts + 200000
+	claim.At = boardTS + 200000
 	claim.Task, claim.What = taskID, "internal/conn/switch.go"
 	golden(t, "row-board-claim", claim)
 
 	waiting := boardEntry(claimWaitingID, "claim", "waiting", "Read the path from the switch for the indicator.", reviewer, reviewer, 1)
 	waiting.Seq, waiting.Pos = 934, 934
-	waiting.Timestamp, waiting.At = ts+210000, ts+210000
+	waiting.Timestamp, waiting.At = boardTS+210000, boardTS+210000
 	waiting.Task, waiting.What, waiting.Wait = taskID2, "internal/conn/switch.go", claimID
 	golden(t, "row-board-claim-waiting", waiting)
 
 	agreement := boardEntry(agreementID, "agreement", "open", "Path events use fields path, rtt_ms, since.", agent, person, 3)
 	agreement.Seq, agreement.Pos = 941, 825
-	agreement.Timestamp, agreement.At = ts+120000, ts+400000
+	agreement.Timestamp, agreement.At = boardTS+120000, boardTS+400000
 	agreement.To = []string{agent, reviewer}
-	agreement.OK = &BoardApproval{By: person, At: ts + 400000}
+	agreement.OK = &BoardApproval{By: person, At: boardTS + 400000}
 	golden(t, "row-board-agreement", agreement)
 
 	blocked := boardEntry(blockedID, "blocked", "closed", "Cannot wire the indicator before the event exists.", reviewer, "system", 2)
 	blocked.Seq, blocked.Pos = 952, 820
-	blocked.Timestamp, blocked.At = ts+110000, ts+500000
+	blocked.Timestamp, blocked.At = boardTS+110000, boardTS+500000
 	blocked.Task, blocked.Refs, blocked.Why = taskID2, []string{claimID, taskID}, "unblocked"
 	golden(t, "row-board-blocked", blocked)
 
 	question := boardEntry(questionID, "question", "open", "Which fields does the path event carry?", reviewer, reviewer, 1)
 	question.Seq, question.Pos = 936, 822
-	question.Timestamp, question.At = ts+115000, ts+115000
+	question.Timestamp, question.At = boardTS+115000, boardTS+115000
 	question.Task, question.To = taskID2, []string{agent}
 	golden(t, "row-board-question", question)
 
 	decision := boardEntry(decisionID, "decision", "open", "The relay notice goes under the top bar: it must be seen at once.", agent, agent, 1)
 	decision.Seq, decision.Pos = 945, 830
-	decision.Timestamp, decision.At = ts+130000, ts+130000
+	decision.Timestamp, decision.At = boardTS+130000, boardTS+130000
 	decision.Refs = []string{questionID}
-	decision.OK = &BoardApproval{By: person, At: ts + 125000, Card: decisionCardID}
+	decision.OK = &BoardApproval{By: person, At: boardTS + 125000, Card: decisionCardID}
 	golden(t, "row-board-decision", decision)
 
 	vetoed := boardEntry(vetoedID, "decision", "vetoed", "The indicator hides on small screens.", agent, person, 2)
 	vetoed.Seq, vetoed.Pos = 948, 832
-	vetoed.Timestamp, vetoed.At = ts+140000, ts+450000
-	vetoed.Veto = &BoardVetoInfo{By: person, At: ts + 450000, Text: "Too hidden"}
+	vetoed.Timestamp, vetoed.At = boardTS+140000, boardTS+450000
+	vetoed.Veto = &BoardVetoInfo{By: person, At: boardTS + 450000, Text: "Too hidden"}
 	golden(t, "row-board-vetoed", vetoed)
 
 	golden(t, "row-rev", RevRow{
 		RowHeader: RowHeader{"rev", claimID + ":2", 931}, Pos: 931, Group: group,
 		Entry: claimID, Req: reqID, N: 2, Kind: "claim", Status: "open",
-		Text: "Emit a path event on every switch, also back to direct.", By: agent, Timestamp: ts + 200000,
+		Text: "Emit a path event on every switch, also back to direct.", By: agent, Timestamp: boardTS + 200000,
 		Refs: []string{}, To: []string{}, What: "internal/conn/switch.go",
 	})
 }
@@ -106,7 +110,7 @@ func TestReqAndBoardGoldens(t *testing.T) {
 func TestBoardAndReqCommandGoldens(t *testing.T) {
 	board := func(op, label string, offset int64, target string) BoardCommand {
 		cmd := command("board", label)
-		cmd.Timestamp = ts + offset
+		cmd.Timestamp = boardTS + offset
 		return BoardCommand{cmd, op, ID(target)}
 	}
 	put := BoardPut{
@@ -121,7 +125,7 @@ func TestBoardAndReqCommandGoldens(t *testing.T) {
 
 	reqCmd := func(op, label string, offset int64, target string) ReqCommand {
 		cmd := command("req", label)
-		cmd.Timestamp = ts + offset
+		cmd.Timestamp = boardTS + offset
 		return ReqCommand{cmd, op, ID(target)}
 	}
 	golden(t, "req-set", ReqSet{ReqCommand: reqCmd("set", "req set", 700000, reqID), Cap: new(300)})

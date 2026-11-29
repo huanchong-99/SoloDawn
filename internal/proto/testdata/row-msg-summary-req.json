@@ -8,7 +8,7 @@
   "main": true,
   "by": "qBSFMsr2hHYKOMblEA_kdA",
   "kind": "summary",
-  "ts": 1763601800000,
+  "ts": 1763701800000,
   "text": "The connection path is shown and a relayed path warns. Open the site and look at the top bar.",
   "mentions": [],
   "re": null,
@@ -22,8 +22,8 @@
   },
   "state": null,
   "env": {
-    "p": "{\"t\":\"post\",\"n\":\"R9kAglHSnzyQixBrTM76cg\",\"ts\":1763601800000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"summary\",\"thread\":null,\"main\":true,\"text\":\"The connection path is shown and a relayed path warns. Open the site and look at the top bar.\",\"mentions\":[],\"re\":null,\"body\":{\"req\":\"w_e99TfEZyQ5LEQo5H4EwQ\"}}",
+    "p": "{\"t\":\"post\",\"n\":\"R9kAglHSnzyQixBrTM76cg\",\"ts\":1763701800000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"summary\",\"thread\":null,\"main\":true,\"text\":\"The connection path is shown and a relayed path warns. Open the site and look at the top bar.\",\"mentions\":[],\"re\":null,\"body\":{\"req\":\"w_e99TfEZyQ5LEQo5H4EwQ\"}}",
     "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
-    "s": "S3UH33qwPMEEoFNXEO_aU7nWglKbeaXhPwhq8N_Am2C40SRX3zD3YAkRFYAyQEJ_Lk0mpcLbvGiR5v_cS8XTCg"
+    "s": "68pXheR68SvDCOs2jEAzSMMng8ZaSvGRxnCKAJsAUG2AIKxihDhAvNjKMxSxMwCoahR6UmCk_3OyFKhyDNjDAw"
   }
 }

@@ -13,6 +13,7 @@ import {
   type Pair,
   type Welcome,
 } from './proto';
+import { wireVersion } from './version';
 
 /** What a person was given to join a group. A link names the group and its home
  *  (contracts/step-2/people.md section 4); a code is the secret alone, and the home's `pair`
@@ -303,7 +304,7 @@ async function admit(
   { device, log }: JoinOptions,
   next: (step: JoinError['step']) => void,
 ) {
-  if (welcome.v !== 3) throw new JoinError('hello', 'version');
+  if (welcome.v !== wireVersion) throw new JoinError('hello', 'version');
   next('devlog');
   presentLog(ctl, log);
   next('join');

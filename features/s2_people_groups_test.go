@@ -96,7 +96,7 @@ func (w *s2PeopleWorld) laterBrowserLists(name string) error {
 		return err
 	}
 	raw, err := requestWait(w.cast.Ctx, bc.conn, nil, func(id int64) any {
-		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 3, Kind: "browser", Name: "Q later", Addrs: []string{}}
+		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: wireVersion, Kind: "browser", Name: "Q later", Addrs: []string{}}
 	})
 	if err != nil {
 		return err

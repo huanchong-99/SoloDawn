@@ -115,7 +115,7 @@ func (w *homeRunWorld) start(cleanup func(func())) error {
 		p := &homeRunPeer{frames: make(chan any, 64)}
 		p.conn = loop.Attach(key.ID(), p)
 		loop.Welcome(p.conn, func(groups []proto.GroupSummary) any {
-			return proto.Welcome{Type: "welcome", Success: proto.Success{Re: 1, OK: true}, V: 3, Device: node.ID(), Time: w.now.UnixMilli(), Addrs: []string{}, Groups: groups}
+			return proto.Welcome{Type: "welcome", Success: proto.Success{Re: 1, OK: true}, V: wireVersion, Device: node.ID(), Time: w.now.UnixMilli(), Addrs: []string{}, Groups: groups}
 		})
 		if p.welcome, err = p.next(); err != nil {
 			return err

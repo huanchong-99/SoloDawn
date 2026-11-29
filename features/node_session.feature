@@ -14,7 +14,7 @@ Feature: Node ctl session and device-log adoption
     Then welcome reports owner true
     And host.info and a host command succeed with a stored receipt
 
-  Scenario: A hello of protocol version 1 or 2 is answered version, and version 3 is welcomed (A8.7 node half)
+  Scenario: A hello of protocol version 1 or 2 is answered version, and version 4 is welcomed (A8.7 node half)
     Given an unowned node and a pairing browser connected over ctl
     When the browser sends hello with protocol version 1, then 2
     Then both were answered "version"
@@ -24,7 +24,7 @@ Feature: Node ctl session and device-log adoption
   Scenario Outline: A node of this version that reaches a home of v3.0.0-rc.1 stops at version and does not retry with an older one (A8.7 node half)
     Given a node of this version that remembers a home which answers its hello with <answer>
     When the node has connected to that home twice
-    Then each connection carried one hello, of protocol version 3, and nothing after it
+    Then each connection carried one hello, of protocol version 4, and nothing after it
     And the node's log says that the home speaks another protocol version
 
     Examples:

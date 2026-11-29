@@ -1,7 +1,7 @@
 package proto
 
 // Group board wire types: rows (req, board, rev) and home commands (board,
-// req) (plan.md sections 2.2-2.4 and 4.1).
+// req) (contracts/board.md sections 2.2 to 2.4 and 4.1).
 
 // ReqRow is one requirement section of a group's board.
 type ReqRow struct {

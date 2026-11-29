@@ -28,8 +28,9 @@ func TestGroupCommandGoldens(t *testing.T) {
 	golden(t, "group-create", GroupCreate{create, "Website", "owner"})
 	golden(t, "group-set", GroupSet{GroupCommand{command("group", "group set"), "set"},
 		new("Website"), new(90), new(70), &limits, ID(secretary), nil})
-	golden(t, "group-set-repo", GroupSet{GroupCommand: GroupCommand{command("group", "group set repo"), "set"},
-		Repo: new("git@example.com:team/website.git")})
+	setRepo := command("group", "group set repo")
+	setRepo.Timestamp = boardTS
+	golden(t, "group-set-repo", GroupSet{GroupCommand: GroupCommand{setRepo, "set"}, Repo: new("git@example.com:team/website.git")})
 	golden(t, "group-pause", GroupCommand{command("group", "group pause"), "pause"})
 	golden(t, "group-resume", GroupCommand{command("group", "group resume"), "resume"})
 }
@@ -142,7 +143,7 @@ func TestTaskCommandGoldens(t *testing.T) {
 	golden(t, "task-resume", task("resume"))
 	golden(t, "task-cancel", task("cancel"))
 	addCmd := command("task", "task add")
-	addCmd.Timestamp = ts + 900000
+	addCmd.Timestamp = boardTS + 900000
 	addCmd.As = ID(secretary)
 	add := TaskCommand{addCmd, "add", ID(task19ID)}
 	golden(t, "task-add", TaskAdd{
@@ -244,15 +245,16 @@ func TestHostCommandGoldens(t *testing.T) {
 	golden(t, "host-leave", HostLeave{to("host.leave"), ID(group), "codex", ID(agent)})
 }
 
+// selectorOf names, for post and act, the field beside t that selects the type of the command.
+var selectorOf = map[string]string{"post": "kind", "act": "action"}
+
 func wantCommandName(name string, fields map[string]any) (string, bool) {
 	kind, _ := fields["t"].(string)
 	switch kind {
 	case "group", "member", "task", "code", "board", "req":
 		return opCommandName(kind, fields), true
-	case "post":
-		return "post-" + fields["kind"].(string), true
-	case "act":
-		return "act-" + fields["action"].(string), true
+	case "post", "act":
+		return kind + "-" + fields[selectorOf[kind]].(string), true
 	case "note":
 		return noteCommandName(kind, fields), true
 	case "jump", "note_edit", "forget", "ack", "inbox", "invite":

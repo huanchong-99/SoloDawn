@@ -111,7 +111,7 @@ func (w *s2ExportWorld) dialQ(home string) (*peerBrowserConn, error) {
 		return nil, err
 	}
 	raw, err := bc.request(c.Ctx, func(id int64) any {
-		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 3, Kind: "browser", Name: q.Name, Addrs: []string{}}
+		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: wireVersion, Kind: "browser", Name: q.Name, Addrs: []string{}}
 	})
 	if err != nil {
 		return nil, err

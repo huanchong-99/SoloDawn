@@ -32,7 +32,7 @@ func TestGroupGoldens(t *testing.T) {
 	golden(t, "row-group-paused", project)
 	repoGroup := GroupRow{
 		RowHeader: RowHeader{"group", group, 940}, Name: "Website", Home: host, Secretary: id("secretary"),
-		Pass: 90, PassFoundation: 70, Limits: Limits{10, 20, 60, 3, 5, 4, 45, 600, 30}, Created: ts - 100000,
+		Pass: 90, PassFoundation: 70, Limits: Limits{10, 20, 60, 3, 5, 4, 45, 600, 30}, Created: boardTS - 200000000,
 		Reqs: 3, Repo: "git@example.com:team/website.git",
 	}
 	golden(t, "row-group-repo", repoGroup)
@@ -99,23 +99,23 @@ func TestGroupGoldens(t *testing.T) {
 		RowHeader: RowHeader{"task", task11ID, 921}, Group: group, Num: 11, Title: "Proto: the path event",
 		Origin: "brief", Brief: briefID, State: "done", Step: "review",
 		Report: report11, Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
-		Review: &Review{1, 0, 94, true, reviewer, report11, ts + 600000},
-		Thread: ThreadSummary{Count: 5, Rounds: 0, Last: &ThreadMessage{"system", "system", "", ts + 600000}},
-		Stats:  TaskStats{ts + 50000, new(ts + 600000)}, Created: ts + 50000,
+		Review: &Review{1, 0, 94, true, reviewer, report11, boardTS + 600000},
+		Thread: ThreadSummary{Count: 5, Rounds: 0, Last: &ThreadMessage{"system", "system", "", boardTS + 600000}},
+		Stats:  TaskStats{boardTS + 50000, new(boardTS + 600000)}, Created: boardTS + 50000,
 		Req: reqID, Branch: "t11-proto", Commit: "9f2c1ab",
 	})
 	golden(t, "row-task-accept", TaskRow{
 		RowHeader: RowHeader{"task", task15ID, 915}, Group: group, Num: 15, Title: "Accept: the connection path, whole",
 		Origin: "brief", Brief: briefID, State: "queued", Step: "work",
 		Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
-		Wait: &TaskWait{Kind: "depends", Since: ts + 50000}, Stats: TaskStats{ts + 50000, nil}, Created: ts + 50000,
+		Wait: &TaskWait{Kind: "depends", Since: boardTS + 50000}, Stats: TaskStats{boardTS + 50000, nil}, Created: boardTS + 50000,
 		Req: reqID, Accept: true,
 	})
 	golden(t, "row-task-added", TaskRow{
 		RowHeader: RowHeader{"task", task19ID, 980}, Group: group, Num: 19, Title: "Fix the event order",
 		Origin: "added", Brief: briefID, Plan: "Order the path events by since.",
 		State: "active", Step: "work", Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
-		Stats: TaskStats{ts + 900000, nil}, Created: ts + 900000,
+		Stats: TaskStats{boardTS + 900000, nil}, Created: boardTS + 900000,
 		Req: reqID, Fixes: taskID,
 	})
 

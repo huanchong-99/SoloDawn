@@ -54,7 +54,7 @@
   }
 
   function lineText(msg: MsgRow): string {
-    if (msg.kind === 'summary' && !msg.text) {
+    if (msg.kind === 'summary' && 'task' in msg.body && !msg.text) {
       const score = t('thread.summary.score').replace('{n}', String(msg.body.score));
       const num = group.task(msg.body.task)?.num;
       return num !== undefined ? `T-${num} · ${score}` : score;

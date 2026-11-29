@@ -19,7 +19,7 @@
     "idle_notice_minutes": 30
   },
   "paused": null,
-  "created": 1763599900000,
+  "created": 1763500000000,
   "reqs": 3,
   "repo": "git@example.com:team/website.git"
 }

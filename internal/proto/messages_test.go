@@ -21,7 +21,8 @@ type messageExample struct {
 	thread, replyTo    *string
 	main               bool
 	mentions           []string
-	signedBody         any // when the home adds fields to the posted body
+	signedBody         any   // when the home adds fields to the posted body
+	at                 int64 // the row's time, when it is not ts - 500
 }
 
 func ids(texts []string) []ID {
@@ -39,10 +40,13 @@ func exampleRow[B, S any](t *testing.T, m messageExample, body B, state S, seq i
 	if m.mentions == nil {
 		m.mentions = []string{}
 	}
+	if m.at == 0 {
+		m.at = ts - 500
+	}
 	r := MessageRow[B, S]{
 		RowHeader: RowHeader{"msg", id(m.kind), seq}, Pos: 790, Group: group,
 		Thread: m.thread, Main: m.main, By: m.author, Kind: m.kind,
-		Timestamp: ts - 500, Text: m.text, Mentions: m.mentions, Re: m.replyTo, Body: body, State: state,
+		Timestamp: m.at, Text: m.text, Mentions: m.mentions, Re: m.replyTo, Body: body, State: state,
 	}
 	if m.author != "system" {
 		if m.signedBody == nil {
@@ -61,12 +65,18 @@ func exampleRow[B, S any](t *testing.T, m messageExample, body B, state S, seq i
 // actExample is the act that decides the example card of that kind, signed by the person's browser.
 func actExample(t *testing.T, kind, action, arg, text string) Envelope {
 	t.Helper()
+	return actExampleAt(t, kind, action, arg, text, ts)
+}
+
+// actExampleAt is actExample sent at the time at.
+func actExampleAt(t *testing.T, kind, action, arg, text string, at int64) Envelope {
+	t.Helper()
 	nonce := id("act " + kind + " " + action)
 	// Preserve the nonce of the original decided-decision vector.
 	if action == "choose" {
 		nonce = id("act")
 	}
-	act := Act{HomeCommand{Type: "act", Nonce: ID(nonce), Timestamp: ts, Group: ID(group)}, ID(id(kind)), action, arg, text}
+	act := Act{HomeCommand{Type: "act", Nonce: ID(nonce), Timestamp: at, Group: ID(group)}, ID(id(kind)), action, arg, text}
 	golden(t, "act-"+action, act)
 	return signed(browser, string(wireJSON(t, act)))
 }
@@ -125,7 +135,7 @@ func TestBriefGoldens(t *testing.T) {
 	})
 
 	reqBrief := BriefBody{
-		Title: "Show connection paths", Goal: "People can see how a peer is connected.", Criteria: []string{"Indicator follows a path change within 1 s"},
+		Title: "Show the connection path; warn when relayed", Goal: "People can see how a peer is connected.", Criteria: []string{"Indicator follows a path change within 1 s"},
 		Scope: BriefScope{[]string{"node events", "web indicator"}, []string{"the relay itself"}},
 		Tasks: []BriefTask{
 			{Title: "Node: report path changes", Assignee: agent, Reviewer: reviewer, Foundation: false, Depends: []int{}, After: []string{taskID}},
@@ -140,12 +150,12 @@ func TestBriefGoldens(t *testing.T) {
 	}
 	reqBriefID := id("brief req")
 	reqBriefPost := wireJSON(t, Post[BriefBody]{
-		HomeCommand{"post", ID(reqBriefID), ts - 500, ID(group), ID(secretary)},
+		HomeCommand{"post", ID(reqBriefID), boardTS + 40000, ID(group), ID(secretary)},
 		"brief", nil, false, "", []ID{}, nil, reqBrief,
 	})
 	golden(t, "row-msg-brief-req", MessageRow[BriefBody, StatusOnly]{
 		RowHeader: RowHeader{"msg", reqBriefID, 907}, Pos: 907, Group: group,
-		By: secretary, Kind: "brief", Timestamp: ts - 500, Mentions: []string{},
+		By: secretary, Kind: "brief", Timestamp: boardTS + 40000, Mentions: []string{},
 		Body: reqBrief, State: StatusOnly{"pending"}, Env: new(signed(node, string(reqBriefPost))),
 	})
 }
@@ -157,25 +167,25 @@ func TestMeetingGoldens(t *testing.T) {
 		Attendees: []string{agent, reviewer}, Requester: person,
 	}
 	m := messageExample{
-		kind: "meeting", author: secretary, main: false, mentions: []string{person},
+		kind: "meeting", author: secretary, main: false, mentions: []string{person}, at: boardTS + 250000,
 		signedBody: MeetingSigned{
 			Title: body.Title, Topic: body.Topic,
 			Attendees: []ID{ID(agent), ID(reviewer)}, Requester: ID(person),
 		},
 	}
 	golden(t, "row-msg-meeting-pending", exampleRow(t, m, body, StatusOnly{"pending"}, 960))
-	startAct := actExample(t, "meeting", "start", agent+","+reviewer, "")
+	startAct := actExampleAt(t, "meeting", "start", agent+","+reviewer, "", boardTS+300000)
 	golden(t, "row-msg-meeting-started", exampleRow(t, m, body, MeetingStartedState{
-		Status: "started", By: person, At: ts, Act: startAct, Attendees: []string{agent, reviewer},
+		Status: "started", By: person, At: boardTS + 300000, Act: startAct, Attendees: []string{agent, reviewer},
 	}, 961))
 	golden(t, "row-msg-meeting-skipped", exampleRow(t, m, body, ActedState{
-		Status: "skipped", By: person, At: ts, Act: actExample(t, "meeting", "skip", "", ""),
+		Status: "skipped", By: person, At: boardTS + 300000, Act: actExampleAt(t, "meeting", "skip", "", "", boardTS+300000),
 	}, 962))
 	golden(t, "row-msg-meeting-ended", exampleRow(t, m, body, MeetingEndedState{
-		Status: "ended", By: person, At: ts, Act: startAct, Attendees: []string{agent, reviewer},
+		Status: "ended", By: person, At: boardTS + 300000, Act: startAct, Attendees: []string{agent, reviewer},
 		End: "ready", Rounds: 2,
 	}, 963))
-	actExample(t, "meeting", "stop", "", "")
+	actExampleAt(t, "meeting", "stop", "", "", boardTS+800000)
 }
 
 func TestApprovalGoldens(t *testing.T) {
@@ -300,13 +310,13 @@ func TestNonCardGoldens(t *testing.T) {
 
 	reqSummaryID := id("summary req")
 	reqSummaryPost := wireJSON(t, Post[SummarySigned]{
-		HomeCommand{"post", ID(reqSummaryID), ts + 1800000, ID(group), ID(secretary)},
+		HomeCommand{"post", ID(reqSummaryID), boardTS + 1800000, ID(group), ID(secretary)},
 		"summary", nil, true, "The connection path is shown and a relayed path warns. Open the site and look at the top bar.", []ID{}, nil, SummarySigned{Req: ID(reqID)},
 	})
 	goldenJSON(t, "post-summary-req", reqSummaryPost)
 	golden(t, "row-msg-summary-req", MessageRow[ReqSummaryBody, NoCard]{
 		RowHeader: RowHeader{"msg", reqSummaryID, 912}, Pos: 912, Group: group, Main: true,
-		By: secretary, Kind: "summary", Timestamp: ts + 1800000,
+		By: secretary, Kind: "summary", Timestamp: boardTS + 1800000,
 		Text:     "The connection path is shown and a relayed path warns. Open the site and look at the top bar.",
 		Mentions: []string{},
 		Body:     ReqSummaryBody{Req: reqID, Num: 3, Title: "Show the connection path; warn when relayed", Tasks: 4, Wakes: 57, Minutes: 212},
@@ -314,18 +324,18 @@ func TestNonCardGoldens(t *testing.T) {
 	})
 	golden(t, "row-msg-system-req_over", MessageRow[ReqOverBody, NoCard]{
 		RowHeader: RowHeader{"msg", id("system req_over"), 913}, Pos: 913, Group: group,
-		By: "system", Kind: "system", Timestamp: ts - 500, Mentions: []string{person},
+		By: "system", Kind: "system", Timestamp: boardTS + 1000000, Mentions: []string{person},
 		Body: ReqOverBody{SystemCode{"req_over"}, reqID, 200, 200},
 	})
 	taskRef := ID(taskID)
 	golden(t, "post-report-branch", Post[ReportBody]{
-		HomeCommand{"post", ID(id("report branch")), ts + 580000, ID(group), ID(agent)},
+		HomeCommand{"post", ID(id("report branch")), boardTS + 580000, ID(group), ID(agent)},
 		"report", &taskRef, false, "Path events are sent on every switch. Ran go test ./...: 42 passed.", []ID{}, nil,
 		ReportBody{Branch: "t12-path", Commit: "9f2c1ab"},
 	})
 	task15Ref := ID(task15ID)
 	golden(t, "post-review-task", Post[ReviewSigned]{
-		HomeCommand{"post", ID(id("review task")), ts + 1500000, ID(group), ID(reviewer)},
+		HomeCommand{"post", ID(id("review task")), boardTS + 1500000, ID(group), ID(reviewer)},
 		"review", &task15Ref, false, "", []ID{}, nil,
 		ReviewSigned{
 			Task: task15Ref, Report: ID(id("accept report")), Score: 60,

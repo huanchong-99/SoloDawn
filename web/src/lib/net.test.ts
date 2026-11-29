@@ -18,6 +18,7 @@ import { mac, newSecret, parseSecret, room, shown } from './pairing';
 import { Peer } from './peer';
 import { prefs } from './prefs.svelte';
 import * as p from './proto';
+import { wireVersion } from './version';
 
 // The real shell connection, with its wait for the tab lock (features/setup.ts stands it in).
 vi.unmock('./net.svelte');
@@ -240,7 +241,7 @@ function welcomeFrame(
     t: 'welcome',
     re,
     ok: true,
-    v: 3,
+    v: wireVersion,
     device,
     name,
     version: 'v0.5.0',
@@ -551,7 +552,7 @@ describe('the homes that an own computer knows', () => {
     ]);
     expect(pc.closes).toBe(0);
     const groups = [{ g: websiteId, name: 'Website', seq: 3 }];
-    pc.ctl.deliver({ ...welcomeFrame(1, restored.id, 'P2', groups), owner: false, v: 3 });
+    pc.ctl.deliver({ ...welcomeFrame(1, restored.id, 'P2', groups), owner: false, v: wireVersion });
     await vi.waitFor(() => expect(pc.ctl.frames().at(-1)?.t).toBe('cmd'));
     pc.ctl.deliver({ t: 'cmd', re: pc.ctl.frames().at(-1)!.id, ok: true });
     const home = homeOf(restored.id)!;
@@ -715,7 +716,7 @@ it('joins by code on every path, at the home that answers on one of them, and re
   pc.ctl.deliver({
     ...welcomeFrame(1, home.id, 'Foreign home'),
     owner: false,
-    v: 3,
+    v: wireVersion,
     join: websiteId,
   });
   await vi.waitFor(() => expect(pc.ctl.frames().at(-1)?.t).toBe('cmd'));
@@ -797,10 +798,10 @@ it('joins an invitation without adopting the home and reconnects to it after rel
   });
   const pc = await answerNode(rv, home, browser.id, 1);
   expect(rv.known(home.id)).toBe(true);
-  pc.ctl.deliver({ ...welcomeFrame(1, home.id, 'Foreign home'), owner: false, v: 3 });
+  pc.ctl.deliver({ ...welcomeFrame(1, home.id, 'Foreign home'), owner: false, v: wireVersion });
   await vi.waitFor(() => expect(pc.ctl.frames().at(-1)?.t).toBe('cmd'));
   const [hello, devlog, command] = pc.ctl.frames();
-  expect(hello).toMatchObject({ t: 'hello', v: 3 });
+  expect(hello).toMatchObject({ t: 'hello', v: wireVersion });
   expect(devlog).toEqual({ t: 'devlog', user: browser.id, entries: log.entries });
   expect(JSON.parse(command.env.p)).toMatchObject({ t: 'join', g: websiteId, name: 'Joiner' });
   expect(command.env.k).toBe(browser.id);
@@ -864,7 +865,7 @@ it('joins an invitation without adopting the home and reconnects to it after rel
   reconnected.ctl.deliver({
     ...welcomeFrame(1, home.id, 'Foreign home', groups),
     owner: false,
-    v: 3,
+    v: wireVersion,
   });
   await vi.waitFor(() =>
     expect(reconnected.ctl.frames()).toContainEqual({
@@ -929,7 +930,11 @@ it('joins an invitation without adopting the home and reconnects to it after rel
   expect(rv.closed).toBe(false);
   await vi.waitFor(() => expect(rv.offersFor(home.id)).toHaveLength(4));
   const restored = await answerNode(rv, home, browser.id, undefined);
-  restored.ctl.deliver({ ...welcomeFrame(1, home.id, 'Foreign home', groups), owner: false, v: 3 });
+  restored.ctl.deliver({
+    ...welcomeFrame(1, home.id, 'Foreign home', groups),
+    owner: false,
+    v: wireVersion,
+  });
   await vi.waitFor(() => expect(sharedHome.groups.map(({ g }) => g)).toEqual([websiteId]));
 
   const pending = client.net.join!(invitation, 'Joiner', new AbortController().signal);
@@ -989,7 +994,7 @@ describe('mockHome', () => {
     const { home, online } = await mockHome();
     expect(home.me.user).toBe(person);
     expect(asked).toStrictEqual([
-      { t: 'hello', v: 3, kind: 'browser', name: 'development', addrs: [] },
+      { t: 'hello', v: wireVersion, kind: 'browser', name: 'development', addrs: [] },
     ]);
     const env = await home.me.sign('{"t":"cmd"}');
     expect(env.p).toBe('{"t":"cmd"}');
