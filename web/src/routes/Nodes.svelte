@@ -159,7 +159,7 @@
               ? t('stop.node.status')
               : comp.online
                 ? t('nodes.status.online')
-                : awayText('nodes.status.offline')}
+                : awayText('nodes.status.offline', 'app.otherTab')}
           </span>
         </header>
 
@@ -257,7 +257,9 @@
                     </span>
                   </div>
                   {#if !comp.online}
-                    <p class="st" data-st="offline"><i></i>{awayText('nodes.ai.offline')}</p>
+                    <p class="st" data-st="offline">
+                      <i></i>{awayText('nodes.ai.offline', 'app.otherTab')}
+                    </p>
                   {:else if stopped}
                     <p class="st" data-st="offline"><i></i>{t('stop.ai.offline')}</p>
                   {:else if !agent.login_ok}
@@ -374,7 +376,9 @@
                       {/if}
                     </span>
                     <span class="st" data-st={stateTone(state)}>
-                      <i></i>{stateLabel(state)}{#if taskRow}
+                      <i></i>{state === 'offline'
+                        ? awayText('nodes.ai.state.offline', 'app.otherTab')
+                        : stateLabel(state)}{#if taskRow}
                         {' '}· T-{taskRow.num}{/if}
                     </span>
                     {#if member?.kind === 'ai'}

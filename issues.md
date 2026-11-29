@@ -2771,3 +2771,15 @@ No Safari release runs in CI, and Safari 17.5, the baseline, was not run at all.
 - Cause: `pathLabel` returned `member.path.offline` for any AI whose `state` is `offline` (`web/src/lib/members.ts:227` before the fix). That state is set both when the owner takes the AIs offline and when a host connection closes (`hevHostOffline`, `internal/home/cmd_hostev.go:178`), so the row could not tell a computer that is gone from one that is only without its AIs.
 - Status: resolved on branch `fix/r25-computer-row`: `pathLabel(ai, reached)` says offline only when this browser does not hold the computer's control connection (`web/src/components/member/MemberPanel.svelte:255`, `!!host?.ctl`, the test `terminalDisabledReason` uses); otherwise it shows the path. `members.test.ts` ("computes pathLabel …") fails on the old code.
 - Known limit: for a computer this browser holds no control connection to, the page cannot tell "its AIs were taken offline" from "the computer is gone" (`hevHostOffline`, `internal/home/cmd_hostev.go:178-184`, sets the same state and leaves `path`), so it still says offline. Likewise, if the computer has lost the group's home (`internal/home/cmd_hostev.go:178-184`) while this browser still reaches it, the card can show the last known path. In an inactive tab (R27) the row says that the tab is in use elsewhere, through `awayText` (`web/src/lib/members.ts:229`), not that the computer is offline.
+
+### 2026-11-29 · deviation · The guide's first step said the AI installs the node although it already runs (R30)
+
+- Symptom: rc.5 retest, R30: on a fresh install served by the running local node, step 1 of the 「开始使用」 panel said 「…它会装好节点并完成配对」, while the onboarding page says the node is installed and the AI only runs the pairing command.
+- Root cause: `stepBodyText` read `guide.step.connect.body` for every page (`web/src/lib/guide.svelte.ts:434`, before the fix); only the onboarding page chose the `_local` wording through `isLocal` (`web/src/routes/Onboarding.svelte:24`).
+- Status: resolved on `fix/r30-r32-copy`. `stepBodyText` uses `guide.step.connect.body_local` when `isLocal(location.origin)` (zh-CN and en). Test: `web/src/lib/guide.test.ts` (formats localized completion summaries and action labels).
+
+### 2026-11-29 · bug · An inactive tab's Computers page said 「离线」 per AI and 「这个群…」 (R32)
+
+- Symptom: rc.5 retest, R32 (tail of R27): in a tab that another tab holds, each per-group AI row said 「离线」, and the computer badge and the CLI sign-in line said 「这个群正在另一个标签页中使用。」, which reads wrong on a computer page.
+- Root cause: the per-group row used `stateLabel(state)` with state `offline` without the inactive-tab handling (`web/src/routes/Nodes.svelte:365-380`, before the fix); the badge and sign-in line used `awayText`, whose only sentence is the group's `chat.otherTab` (`web/src/lib/tab.svelte.ts:8`, `web/src/routes/Nodes.svelte:162`, `:260`).
+- Status: resolved on `fix/r30-r32-copy`. `awayText` takes the sentence for the page (`other`, default the group's); `Nodes.svelte` passes `app.otherTab` at the three places, the AI row included. Tests: `web/src/routes/nodes.test.ts` (both inactive-tab cases).

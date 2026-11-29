@@ -289,6 +289,12 @@ describe('modal action', () => {
 });
 
 describe('step intents, Escape guard, labels, and announcements', () => {
+  afterEach(() => {
+    (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL(
+      'http://localhost:3000/',
+    );
+  });
+
   it('maps each step to its navigation or refresh intent', () => {
     expect(stepIntent({ id: 'connect', done: false, name: '' }, undefined)).toEqual({
       kind: 'go',
@@ -463,7 +469,12 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     );
     expect(stepActionLabel({ id: 'ask', done: false })).toBe('Open the group');
 
-    expect(stepBodyText({ id: 'connect', done: false, name: '' })).toContain('Copy a prompt');
+    // R30: a page of a remote address says the AI installs the node; a local node's, that it runs.
+    const page = (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM;
+    page.setURL('https://rv.example/');
+    expect(stepBodyText({ id: 'connect', done: false, name: '' })).toContain('installs the node');
+    page.setURL('http://127.0.0.1:47800/');
+    expect(stepBodyText({ id: 'connect', done: false, name: '' })).toContain('already running');
     expect(
       stepBodyText({ id: 'group', done: false, name: undefined, g: undefined, need: 0 }),
     ).toContain('Pick a computer');

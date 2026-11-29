@@ -3,7 +3,7 @@
 import type { Group } from './groups.svelte';
 import { workingAis } from './members';
 import type { Computer } from './nodes.svelte';
-import { cliName } from './onboard.svelte';
+import { cliName, isLocal } from './onboard.svelte';
 import { loadJoined, loadOwner } from './owner';
 import { preference, prefs, t } from './prefs.svelte';
 import type { HostInfoPush } from './proto';
@@ -431,6 +431,7 @@ export function stepBodyText(step: GuideStep[number]): string {
   if (step.id === 'group') {
     return step.need > 0 ? groupAddBody(step.need) : t('guide.step.group.body');
   }
+  if (step.id === 'connect' && isLocal(location.origin)) return t('guide.step.connect.body_local');
   return t(`guide.step.${step.id}.body`);
 }
 
