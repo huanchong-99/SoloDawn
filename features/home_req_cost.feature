@@ -13,6 +13,14 @@ Feature: Cost and archive of a requirement in the home
     And a result with an item "meet" for "ai-three" and requirement REQ-1 makes the cost "ai-one work 2, ai-two work 2, ai-three meet 1"
     And an item of a task without a requirement changes no cost
 
+  Scenario: The secretary's wake-up for a card of a requirement counts for it (A12.44)
+    Given a board home
+    And requirement REQ-1 at stage "offered" with a pending meeting card
+    When Alex skips the meeting of REQ-1
+    Then the board home answers ok
+    And the board home has queued "confirmed secretary"
+    And the cost of REQ-1 is "secretary work 1"
+
   Scenario: At the cap the requester is reminded once, and again when a raised cap is reached (A12.45)
     Given a board home with requirement REQ-1 in work whose cap is 3 and whose cost is "ai-one work 2"
     When Alex mentions "ai-one" in the thread of task 1

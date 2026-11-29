@@ -194,7 +194,7 @@ type taskRule struct {
 var taskRules = map[EventKind][]taskRule{
 	OnConfirm:  {{by: ByAdmin | ByPerson, states: statesNew, do: (*taskMove).create}},
 	OnStart:    {{by: ByAI, states: statesNew, do: (*taskMove).start}},
-	OnAdd:      {{by: BySecretary, states: statesNew, do: (*taskMove).create}},
+	OnAdd:      {{by: BySecretary | ByHome, states: statesNew, do: (*taskMove).create}}, // ByHome: an acceptance task in the place of one that started (board.md 7.4)
 	OnReport:   {{by: byAssignee, states: statesRunning, do: (*taskMove).submitted}},
 	OnReview:   {{by: byReviewer, states: statesActive, steps: []string{stepReview}, also: (*taskMove).reviewable, do: (*taskMove).reviewed, orPaused: true}},
 	OnReleased: {{by: ByHome, states: []string{taskQueued}, do: (*taskMove).judge}},
@@ -209,7 +209,7 @@ var taskRules = map[EventKind][]taskRule{
 		{by: ByAdmin, states: []string{taskPaused, taskFailed}, do: (*taskMove).resume},
 		{by: ByHost, states: []string{taskPaused}, also: (*taskMove).preempted, do: (*taskMove).activate},
 	},
-	OnCancel:      {{by: BySecretary | ByAdmin, states: statesOpen, do: (*taskMove).cancel}},
+	OnCancel:      {{by: BySecretary | ByAdmin | ByHome, states: statesOpen, do: (*taskMove).cancel}}, // ByHome: board.md 7.4
 	OnOrphaned:    {{by: ByHome, states: []string{taskQueued}, do: (*taskMove).orphaned}},
 	OnPreempted:   {{by: ByHost, states: statesActive, do: (*taskMove).preempt, orPaused: true}},
 	OnApproval:    {{by: byAssignee | byReviewer, states: statesActive, do: (*taskMove).approval, orPaused: true}},

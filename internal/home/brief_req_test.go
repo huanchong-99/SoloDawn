@@ -143,7 +143,7 @@ func TestBreqConfirmWritesTheAgreementsAndJoinsTheCards(t *testing.T) {
 	}
 	req := breqRow(breqReq, 1, "working")
 	req.Seq, req.Cards = 21, []string{breqMeeting, card.ID}
-	req.Cost = []proto.ReqCost{{AI: briefA, Work: 1}} // the foundation task assigned to briefA
+	req.Cost = []proto.ReqCost{{AI: briefA, Work: 1}, {AI: aiID, Work: 1}} // the foundation task assigned to briefA, and the secretary told of its brief
 	equal(t, briefRows(res), append(want, made, madeVersion, approved, approvedVersion, req))
 
 	one := briefTaskID(50, 0)
@@ -257,6 +257,33 @@ func TestBreqAnAcceptanceEntryWaitsForTheOtherTasksOfItsRequirement(t *testing.T
 		_, _, res := breqConfirm(t, s, breqBody())
 		equal(t, mcState(breqTasks(res)[0]), "active")
 	})
+}
+
+// rc.8 F-14, row 1: the parts of a confirmed brief come into a requirement
+// whose acceptance task has started. That task would check the whole without
+// them: it ends as row 15 ends a task, and a new acceptance task with its
+// title, plan, roles and pass takes its place, waiting for the other tasks.
+func TestBreqConfirmPutsANewAcceptanceTaskInThePlaceOfOneThatStarted(t *testing.T) {
+	s := breqState(t)
+	s.Tasks[breqEarlier] = breqTask(breqReq, "active", true)
+	_, _, res := breqConfirm(t, s, breqBody())
+	equal(t, res.Answer, store.Outcome{OK: true})
+	tasks := breqTasks(res)
+	equal(t, len(tasks), 4)
+	again := tasks[3]
+	equal(t, []string{mcState(tasks[0]), mcState(tasks[1]), mcState(tasks[2]), mcState(again)},
+		[]string{"active", "queued depends", "cancelled", "queued depends"})
+	equal(t, tasks[2].ID, breqEarlier)
+	sum := sha256.Sum256([]byte("SoloDawn acceptance again " + id(50)))
+	equal(t, []any{again.ID, again.Num, again.Title, again.Assignee, again.Reviewer, again.Pass, again.Req, again.Accept, again.Origin, again.Brief, again.Depends},
+		[]any{base64.RawURLEncoding.EncodeToString(sum[:16]), 7, "Earlier", briefC, briefA, 85, breqReq, proto.True(true), "added", id(40), []string{}})
+	kinds := map[string]string{}
+	for _, row := range briefRows(res) {
+		if m, ok := row.(proto.MsgRow); ok {
+			kinds[m.ID] = m.Kind
+		}
+	}
+	equal(t, kinds[again.ID], "task")
 }
 
 // breqMany are n AIs that the state gains, and their ids.

@@ -1,6 +1,8 @@
 package home
 
 import (
+	"cmp"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
@@ -23,22 +25,22 @@ const (
 // rcostFinish counts every queued item that belongs to a requirement or a task
 // of one, writes the updated requirement rows, and emits one req_over
 // reminder when a requirement reaches its wake-up cap.
-func rcostFinish(s *State, c *Command, _ Disk, now int64, res Result) Result {
+func rcostFinish(s *State, c *Command, d Disk, now int64, res Result) Result {
 	if len(res.Items) == 0 {
 		return res
 	}
 	view := stateAfter(s, res.Rows)
-	touched := rcostCount(view, res.Items)
+	touched := rcostCount(view, d, res.Items)
 	if len(touched) == 0 {
 		return res
 	}
 	return rcostApply(s, c, touched, now, res)
 }
 
-func rcostCount(view *State, items []Item) map[string]proto.ReqRow {
+func rcostCount(view *State, d Disk, items []Item) map[string]proto.ReqRow {
 	touched := map[string]proto.ReqRow{}
 	for _, it := range items {
-		req, ok := rcostReq(view, touched, it)
+		req, ok := rcostReq(view, d, touched, it)
 		if !ok {
 			continue
 		}
@@ -48,10 +50,12 @@ func rcostCount(view *State, items []Item) map[string]proto.ReqRow {
 	return touched
 }
 
-func rcostReq(view *State, touched map[string]proto.ReqRow, it Item) (proto.ReqRow, bool) {
-	id := it.Req
+// rcostReq is the requirement an item counts for: its req, else that of its
+// task, else that of the card it names (rcostCardReq).
+func rcostReq(view *State, d Disk, touched map[string]proto.ReqRow, it Item) (proto.ReqRow, bool) {
+	id := cmp.Or(it.Req, view.Tasks[it.Task].Req)
 	if id == "" {
-		id = view.Tasks[it.Task].Req
+		id = rcostCardReq(d, it.Msg)
 	}
 	if id == view.ID {
 		return proto.ReqRow{}, false // General is no requirement and has no cost
@@ -61,6 +65,24 @@ func rcostReq(view *State, touched map[string]proto.ReqRow, it Item) (proto.ReqR
 	}
 	req, ok := view.Reqs[id]
 	return req, ok
+}
+
+// rcostCardReq is the requirement of the card a message is, or "": a meeting
+// card and a brief hold it in their bodies, and a confirm card is about the
+// card it answers. So the secretary's confirmed item of a meeting card or a
+// brief of a requirement counts for it, and so does its notice of a confirm
+// card for a meeting. A brief without req is General's, and a message the
+// disk does not hold has no body.
+func rcostCardReq(d Disk, id string) string {
+	msg, _ := d.Msg(id)
+	if msg.Kind == cfmKind && msg.Re != nil {
+		msg, _ = d.Msg(*msg.Re)
+	}
+	var body struct {
+		Req string `json:"req"`
+	}
+	json.Unmarshal(msg.Body, &body) // a body without req, or no body, is no card of a requirement
+	return body.Req
 }
 
 func rcostAdd(req *proto.ReqRow, ai, why string) {

@@ -1,6 +1,8 @@
 package home_test
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -541,6 +543,62 @@ func TestTaddReleaseStartsAnAcceptanceTaskAfterTheOtherTasksOfItsRequirement(t *
 	s.Tasks[other] = taddTask(other, 2, taddOther, "paused", func(t *proto.TaskRow) { t.Assignee, t.Reviewer = taddGuestAI, tskB })
 	res = taddSend(t, s, tskDisk{}, laptop, taddCancel(26, part))
 	equal(t, taddWait(taddTaskRows(res)[accept]), "active")
+}
+
+// rc.8 F-14, row 2b: a part added to a requirement whose acceptance task has
+// started, and not failed. That task ends as row 15 ends a task: its queued
+// items are retired and its folder is free, so the part starts there. A new
+// acceptance task with its title, plan, roles and pass takes its place under
+// the newest confirmed brief and waits for the other tasks.
+func TestTaddPutsANewAcceptanceTaskInThePlaceOfOneThatStarted(t *testing.T) {
+	part, accept := id(70), id(72)
+	sum := sha256.Sum256([]byte("SoloDawn acceptance again " + id(130)))
+	again := base64.RawURLEncoding.EncodeToString(sum[:16])
+	for _, state := range []string{"active", "paused"} {
+		t.Run(state, func(t *testing.T) {
+			s, d := taddState(t)
+			s.Tasks[part] = taddTask(part, 1, taddReq, "done", nil)
+			s.Tasks[accept] = taddTask(accept, 3, taddReq, state, func(t *proto.TaskRow) {
+				t.Accept, t.Assignee, t.Reviewer, t.Title, t.Plan, t.Pass, t.Brief = true, tskC, tskB, "Accept the whole", "Check it all.", 60, taddOld
+			})
+			held := accept
+			d.queued = []store.Item{{ID: 9, AI: tskC, Why: "assign", Task: &held}}
+			res := taddSend(t, s, d, laptop, taddCmd(130, nil))
+			equal(t, res.Answer, store.Outcome{OK: true, Num: 5})
+			rows := taddTaskRows(res)
+			got := rows[again]
+			equal(t, []string{taddWait(rows[accept]), taddWait(rows[taddNew]), taddWait(got)}, []string{"cancelled", "active", "queued depends"})
+			equal(t, []any{got.Num, got.Title, got.Plan, got.Assignee, got.Reviewer, got.Pass, got.Req, got.Accept, got.Origin, got.Brief, got.Depends},
+				[]any{6, "Accept the whole", "Check it all.", tskC, tskB, 60, taddReq, proto.True(true), "added", taddPlan, []string{}})
+			equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taddNew, Msg: taddNew}})
+			equal(t, res.Retire, []int64{9})
+		})
+	}
+}
+
+// A part added while the acceptance task waits for the folder: the
+// acceptance task waits for the part now, and says so. One that failed
+// waits for a person and keeps its folder, and a done one is left alone.
+func TestTaddAddedPartHoldsAnAcceptanceTaskThatHasNotStarted(t *testing.T) {
+	accept, holder := id(72), id(73)
+	for state, want := range map[string]string{"queued": "queued depends", "failed": "", "done": ""} {
+		t.Run(state, func(t *testing.T) {
+			s, d := taddState(t)
+			s.Tasks[holder] = taddTask(holder, 4, "", "active", func(t *proto.TaskRow) { t.Assignee, t.Reviewer = tskC, tskB })
+			s.Tasks[accept] = taddTask(accept, 3, taddReq, state, func(t *proto.TaskRow) {
+				t.Accept, t.Assignee, t.Reviewer = true, tskC, tskB
+				t.Wait = map[bool]*proto.TaskWait{true: {Kind: "busy", Since: clock - 100}}[state == "queued"]
+			})
+			res := taddSend(t, s, d, laptop, taddCmd(130, nil))
+			equal(t, res.Answer, store.Outcome{OK: true, Num: 5})
+			rows := taddTaskRows(res)
+			moved := ""
+			if task, ok := rows[accept]; ok {
+				moved = taddWait(task)
+			}
+			equal(t, []any{moved, taddWait(rows[taddNew]), len(rows)}, []any{want, "queued busy", map[bool]int{true: 2, false: 1}[want != ""]})
+		})
+	}
 }
 
 // A rework task that starts later gets the failed acceptance review as well.

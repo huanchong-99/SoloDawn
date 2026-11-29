@@ -58,7 +58,8 @@ to a requirement, whose rules are in `contracts/board.md` section 7.
   `busy`. An **acceptance task** (`accept`, `contracts/board.md` 7.4) stores
   no `depends`: it waits for every other task of its requirement, `queued`
   with wait `depends` while one of them is neither `done` nor `cancelled`.
-  So a part that is cancelled, or added later, needs no bookkeeping.
+  So a part that is cancelled, or added later, needs no bookkeeping while
+  it is queued; one that has started is replaced (`contracts/board.md` 7.4).
   The home looks at the queued tasks of the group whenever a row
   may have changed that: a task became `done` or `cancelled` (rows 7, 15),
   or a task got another assignee (row 11). It goes through them in the

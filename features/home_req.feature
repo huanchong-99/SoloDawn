@@ -60,6 +60,26 @@ Feature: Tasks in a requirement
     Then T-4 is "done"
     And T-3 is "active"
 
+  Scenario: A part added once the acceptance task started puts a new acceptance task in its place (A12.31)
+    Given a board home with requirement REQ-1 in work
+    And task 1 and task 2 are done
+    When the secretary adds T-3 "Accept the whole" to REQ-1 for "ai-three" reviewed by "ai-one" as the acceptance task
+    Then T-3 is "active"
+    And REQ-1 is at stage "accepting"
+    When the secretary adds T-4 "Add the echo file" to REQ-1 for "ai-three" reviewed by "ai-two"
+    Then the board home answers ok
+    And T-3 is "cancelled"
+    And T-4 is "active"
+    And T-5 takes the place of T-3 as the acceptance task
+    And T-5 is "queued" with wait "depends"
+    And REQ-1 is at stage "working"
+    And the board home has queued "assign ai-three"
+    When "ai-three" submits T-4
+    And "ai-two" reviews T-4 with score 95
+    Then T-4 is "done"
+    And T-5 is "active"
+    And REQ-1 is at stage "accepting"
+
   Scenario: A passed acceptance accepts the requirement (A12.32)
     Given a board home with requirement REQ-1 in work
     And task 1 and task 2 are done

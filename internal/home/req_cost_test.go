@@ -103,6 +103,38 @@ func TestRcostLeavesGeneralWithoutCost(t *testing.T) {
 	equal(t, got.Items, items)
 }
 
+// An item with neither req nor a task of one counts for the requirement of
+// the card it names (rc.8 F-4): the secretary's confirmed item of a skipped
+// meeting, of a confirmed or a revised brief, and its notice of a colleague's
+// confirm card for a meeting. Other messages, a brief without a requirement
+// and a message the disk does not hold count for none.
+func TestRcostCountsAnItemForTheRequirementOfItsCard(t *testing.T) {
+	s := rcostState(t)
+	meeting, brief, general, confirm, text := id(202), id(203), id(204), id(205), id(206)
+	d := disk{
+		meeting: {RowHeader: proto.RowHeader{Type: "msg", ID: meeting}, Kind: "meeting", Body: json.RawMessage(`{"req":"` + rcostReq1 + `"}`)},
+		brief:   {RowHeader: proto.RowHeader{Type: "msg", ID: brief}, Kind: "brief", Body: json.RawMessage(`{"req":"` + rcostReq2 + `"}`)},
+		general: {RowHeader: proto.RowHeader{Type: "msg", ID: general}, Kind: "brief", Body: json.RawMessage(`{"title":"Step 1"}`)},
+		confirm: {RowHeader: proto.RowHeader{Type: "msg", ID: confirm}, Kind: "confirm", Re: &meeting, Body: json.RawMessage(`{"what":"direct"}`)},
+		text:    {RowHeader: proto.RowHeader{Type: "msg", ID: text}, Kind: "text", Body: json.RawMessage(`{}`)},
+	}
+	items := []home.Item{
+		{AI: aiID, Why: "confirmed", Msg: meeting},
+		{AI: aiID, Why: "confirmed", Msg: brief},
+		{AI: aiID, Why: "confirmed", Msg: general},
+		{AI: aiID, Why: "notice", Code: "confirm_denied", Msg: confirm},
+		{AI: aiID, Why: "mention", Msg: text},
+		{AI: aiID, Why: "confirmed", Msg: id(207)},
+	}
+	out := home.Finishers["cost"](s, nil, d, clock, home.Result{Items: items})
+	got1, _ := rcostFindReq(out.Rows, rcostReq1)
+	got2, _ := rcostFindReq(out.Rows, rcostReq2)
+	equal(t, len(out.Rows), 2)
+	equal(t, got1.Cost, []proto.ReqCost{{AI: aiID, Work: 2}})
+	equal(t, got2.Cost, []proto.ReqCost{{AI: aiID, Work: 1}})
+	equal(t, out.Items, items)
+}
+
 func TestRcostCountsMeetAndWorkPerAIAndRequirement(t *testing.T) {
 	s := rcostState(t)
 	newTask := proto.TaskRow{

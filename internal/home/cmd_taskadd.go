@@ -24,6 +24,10 @@ const (
 	taddLimit = 3
 )
 
+// taddWaiting are the states of an acceptance task that a part added later
+// holds: queued, or started and not failed.
+var taddWaiting = []string{taskQueued, taskActive, taskPaused}
+
 // taddAdd is a task add for a requirement that takes one: the command and
 // the newest confirmed brief of its requirement.
 type taddAdd struct {
@@ -49,7 +53,11 @@ func taddTask(s *State, c Command) (Result, *Refusal) {
 	if refusal := s.taddChecks(c, a); refusal != nil {
 		return Result{}, refusal
 	}
-	return s.taddCreate(c, a)
+	res, refusal := s.taddCreate(c, a)
+	if refusal != nil {
+		return Result{}, refusal
+	}
+	return s.taddParts(c, string(a.Req), a.brief.ID, res), nil
 }
 
 // taddOpen finds the requirement of a task add and its newest confirmed
@@ -192,6 +200,60 @@ func (s *State) taddCreate(c Command, a taddAdd) (Result, *Refusal) {
 	}
 	items := tskItemCtx{taskID: id, assignMsg: tskFirstMsg(c.Disk, s.Tasks, task)}.items(fx.Items)
 	return Result{Rows: []Row{RowOf(task), RowOf(briefTaskMsg(s, c, id))}, Items: items, Answer: store.Outcome{Num: task.Num}}, nil
+}
+
+// taddParts is what the parts that a result adds to a requirement, by a
+// confirmed brief (row 1) or by task add (row 2b), do to its acceptance task
+// that is not final (planning/contracts/board.md 7.4). It waits for them by
+// its own rule. One that has started and not failed would check the whole
+// without them: it ends as row 15 ends a task, and a new acceptance task
+// takes its place (taddReplace). Then the queued tasks are looked at, so that
+// a queued acceptance task's wait says that it waits for the parts, and a
+// part starts in the folder that an ended one freed. brief is the newest
+// confirmed brief of the requirement. An acceptance task that the result
+// adds is no part: none is added while another one is not final.
+func (s *State) taddParts(c Command, req, brief string, res Result) Result {
+	accept, ok := taddWaitingAccept(s.Tasks, req)
+	if !ok {
+		return res
+	}
+	if accept.State != taskQueued {
+		res = s.taddReplace(c, accept, brief, res)
+	}
+	return s.tskRelease(c, res)
+}
+
+// taddWaitingAccept is the acceptance task of a requirement that is queued,
+// active or paused: not final, and not failed, which waits for a person. A
+// requirement has at most one that is not final.
+func taddWaitingAccept(tasks map[string]proto.TaskRow, req string) (proto.TaskRow, bool) {
+	for _, task := range tasks {
+		if bool(task.Accept) && task.Req == req && slices.Contains(taddWaiting, task.State) {
+			return task, true
+		}
+	}
+	return proto.TaskRow{}, false
+}
+
+// taddReplace ends an acceptance task that started as row 15 ends a task,
+// and adds to res a new acceptance task with its title, plan, roles and pass,
+// under the newest confirmed brief and with its task message. It is queued
+// for the other tasks of its requirement, the parts res adds among them. Its
+// id follows from the nonce of the command.
+func (s *State) taddReplace(c Command, started proto.TaskRow, brief string, res Result) Result {
+	ended, fx, _ := Step(started, Event{Kind: OnCancel, By: ByHome, Now: c.Now})
+	retire, _ := tskSettleQueue(c.Disk.Queued(), started.ID, fx.Retire)
+	id := revDerivedID("SoloDawn acceptance again ", c.Nonce)
+	again, _, _ := Step(proto.TaskRow{
+		RowHeader: proto.RowHeader{Type: "task", ID: id}, Group: s.ID, Num: max(s.Num, runNum(res.Rows)) + 1, Title: started.Title,
+		Origin: taddOrigin, Brief: brief, Plan: started.Plan, Assignee: started.Assignee, Reviewer: started.Reviewer,
+		Foundation: started.Foundation, Pass: started.Pass, Depends: []string{}, Created: c.Now,
+		Stats: proto.TaskStats{Started: c.Now}, Req: started.Req, Accept: true,
+	}, Event{Kind: OnAdd, By: ByHome, Now: c.Now, Blocked: true})
+	res.Rows = append(append(res.Rows, RowOf(ended)), tskCardRows(c, started.ID, fx.Cards)...)
+	res.Rows = append(res.Rows, RowOf(again), RowOf(briefTaskMsg(s, c, id)))
+	res.Retire = append(res.Retire, retire...)
+	return res
 }
 
 // taddPass is the pass score of an added task, as a task of its brief gets

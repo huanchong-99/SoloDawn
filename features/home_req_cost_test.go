@@ -38,6 +38,7 @@ func homeRcostCostSteps(sc *godog.ScenarioContext, w *homeRcostWorld) {
 	sc.Step(`^a result with an item "([^"]*)" for "([^"]*)" and requirement (REQ-\d+) makes the cost "([^"]*)"$`, w.resultMeetCost)
 	sc.Step(`^an item of a task without a requirement changes no cost$`, w.generalTaskNoCost)
 	sc.Step(`^the cost of (REQ-\d+) is "([^"]*)"$`, w.checkCost)
+	sc.Step(`^Alex skips the meeting of (REQ-\d+)$`, w.skipMeeting)
 	sc.Step(`^(REQ-\d+) is (over|not over)$`, func(req, state string) error { return w.checkOver(req, state == "over") })
 	sc.Step(`^the main line holds (one|two) "req_over" messages?(?: with n (\d+) and cap (\d+) that mentions (\S+))?$`, w.checkReqOverMsgs)
 	sc.Step(`^(REQ-\d+) is over and the main line holds (one|two) "req_over" messages?$`, func(req, count string) error {
@@ -217,6 +218,16 @@ func (w *homeRcostWorld) generalTaskNoCost() error {
 		return fmt.Errorf("REQ-1 cost changed to %+v", reqAfter.Cost)
 	}
 	return nil
+}
+
+// skipMeeting is Alex's skip of the meeting card that seedOfferedWithCard
+// seeded for the requirement.
+func (w *homeRcostWorld) skipMeeting(label string) error {
+	if _, err := w.b.items(); err != nil {
+		return err
+	}
+	h := w.b.header("act", "Alex")
+	return w.b.send("Alex", proto.Act{HomeCommand: h, Msg: proto.ID(w.b.id("meeting " + label)), Action: "skip"})
 }
 
 func (w *homeRcostWorld) checkCost(label, want string) error {
