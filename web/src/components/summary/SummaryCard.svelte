@@ -3,15 +3,19 @@
   import { t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
 
-  /** The secretary's summary card after a task is done (contracts/messages.md 2.5). The summary of
-   *  a requirement (contracts/board.md 4.2) has no task and is not drawn here. */
+  /** The secretary's summary card after a task or requirement is done (contracts/messages.md 2.5,
+   *  contracts/board.md 4.2). */
   let { group, msg }: CardProps<'summary'> = $props();
 
   const body = $derived('task' in msg.body ? msg.body : undefined);
+  const reqBody = $derived('req' in msg.body ? msg.body : undefined);
   const taskRow = $derived(body && group.task(body.task));
-  const cardLabel = $derived(
-    taskRow ? `${t('summary.kind')} · T-${taskRow.num} · ${taskRow.title}` : t('summary.kind'),
-  );
+  const cardLabel = $derived.by(() => {
+    if (reqBody) return `${t('summary.kind')} · REQ-${reqBody.num} · ${reqBody.title}`;
+    return taskRow
+      ? `${t('summary.kind')} · T-${taskRow.num} · ${taskRow.title}`
+      : t('summary.kind');
+  });
 
   const rounds = $derived(
     t(body?.rounds === 1 ? 'summary.rounds.one' : 'summary.rounds.many').replace(
@@ -20,14 +24,18 @@
     ),
   );
 
-  const duration = $derived.by(() => {
-    if (msg.body.minutes < 1) return t('summary.under_minute');
-    const h = Math.floor(msg.body.minutes / 60);
-    const m = msg.body.minutes % 60;
-    if (h === 0) return t('summary.minutes').replace('{m}', String(m));
-    if (m === 0) return t('summary.hours').replace('{h}', String(h));
-    return t('summary.hours_minutes').replace('{h}', String(h)).replace('{m}', String(m));
-  });
+  function formatDuration(minutes: number, spaced: boolean) {
+    if (minutes < 1) return t('summary.under_minute');
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    const prefix = spaced ? 'summary.req.' : 'summary.';
+    if (h === 0) return t(`${prefix}minutes`).replace('{m}', String(m));
+    if (m === 0) return t(`${prefix}hours`).replace('{h}', String(h));
+    return t(`${prefix}hours_minutes`).replace('{h}', String(h)).replace('{m}', String(m));
+  }
+
+  const duration = $derived(formatDuration(msg.body.minutes, false));
+  const reqDuration = $derived(formatDuration(msg.body.minutes, true));
 </script>
 
 {#if body}
@@ -43,6 +51,23 @@
       <li><b>{body.score}</b><span>{t('summary.score')}</span></li>
       <li><b>{rounds}</b><span>{t('summary.rounds')}</span></li>
       <li><b>{duration}</b><span>{t('summary.time')}</span></li>
+    </ul>
+  </section>
+{:else if reqBody}
+  <section class="card" aria-label={cardLabel}>
+    <header class="card-head">
+      <span class="done-icon"><Icon name="check" /></span>
+      <span class="kind">{t('summary.kind')}</span>
+      <span class="mono">REQ-{reqBody.num}</span>
+      <span class="badge" data-tone="ok">
+        {t('summary.req.accepted').replace('{num}', String(reqBody.num))}
+      </span>
+    </header>
+    <h3>{reqBody.title}</h3>
+    <ul class="stats">
+      <li><b>{reqBody.tasks}</b><span>{t('summary.tasks')}</span></li>
+      <li><b>{reqBody.wakes}</b><span>{t('summary.wakes')}</span></li>
+      <li><b>{reqDuration}</b><span>{t('summary.time')}</span></li>
     </ul>
   </section>
 {/if}

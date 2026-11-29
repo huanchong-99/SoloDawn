@@ -252,10 +252,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(all('[aria-labelledby="s-noti"] .note.ios')).toEqual([]);
       });
       And(
-        'the choices read "I am @mentioned, A decision is needed, An approval is needed, A brief awaits confirmation, Someone wants to use my AI, A task is done"',
+        'the choices read "I am @mentioned, A decision is needed, An approval is needed, A brief awaits confirmation, Someone wants to use my AI, A task is done, Design meeting"',
         () => {
           expect(texts('[aria-labelledby="s-noti"] .check').join(', ')).toBe(
-            'I am @mentioned, A decision is needed, An approval is needed, A brief awaits confirmation, Someone wants to use my AI, A task is done',
+            'I am @mentioned, A decision is needed, An approval is needed, A brief awaits confirmation, Someone wants to use my AI, A task is done, Design meeting',
           );
         },
       );
@@ -280,10 +280,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And(
-        'the home "workstation" received a push subscription for "mention, approval, decision, brief, confirm, done"',
+        'the home "workstation" received a push subscription for "mention, approval, decision, brief, confirm, done, meeting"',
         () => {
           const first = workstation.pushes[0] as p.PushOn;
-          expect(first.on.join(', ')).toBe('mention, approval, decision, brief, confirm, done');
+          expect(first.on.join(', ')).toBe(
+            'mention, approval, decision, brief, confirm, done, meeting',
+          );
         },
       );
       When(
@@ -317,13 +319,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       });
       Then(
-        'both homes received a push subscription for "mention, approval, decision, brief, confirm"',
+        'both homes received a push subscription for "mention, approval, decision, brief, confirm, meeting"',
         () => {
           expect((workstation.pushes[1] as p.PushOn).on.join(', ')).toBe(
-            'mention, approval, decision, brief, confirm',
+            'mention, approval, decision, brief, confirm, meeting',
           );
           expect((mini.pushes[1] as p.PushOn).on.join(', ')).toBe(
-            'mention, approval, decision, brief, confirm',
+            'mention, approval, decision, brief, confirm, meeting',
           );
         },
       );

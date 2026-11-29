@@ -126,6 +126,18 @@ describe('classify, whoOf, titleOf and targetIdOf', () => {
     expect(classify(group, decisionOther)).toBeUndefined();
     expect(classify(group, briefMine)).toBe('brief');
     expect(classify(group, briefOther)).toBeUndefined();
+
+    const meetingMine = row<p.MsgRow>('row-msg-meeting-pending', { seq: 13, pos: 13 });
+    const meetingStarted = row<p.MsgRow>('row-msg-meeting-started', {
+      id: 'mt-started',
+      seq: 14,
+      pos: 14,
+    });
+    pushLive(group, [meetingMine, meetingStarted]);
+    expect(classify(group, meetingMine)).toBe('meeting');
+    expect(classify(group, meetingStarted)).toBeUndefined();
+    expect(whoOf(group, meetingMine)).toBe('Secretary');
+    expect(titleOf(group, meetingMine)).toBe('Export as CSV');
   });
 
   it('classifies a confirmation put to the reader, whoever wrote it, and names its AI', () => {
@@ -258,6 +270,13 @@ describe('classify, whoOf, titleOf and targetIdOf', () => {
     expect(titleOf(group, approvalFromSecretary)).toBe('pnpm install');
     expect(titleOf(group, summaryWithTask)).toBe('T-12 Show connection path');
     expect(titleOf(group, summaryFallback)).toBe('Merged cleanly');
+    const reqSummary = row<p.MsgRow>('row-msg-summary-req', {
+      id: 'sum-req',
+      seq: 10,
+      pos: 10,
+      text: '',
+    });
+    expect(titleOf(group, reqSummary)).toBe('REQ-3 Show the connection path; warn when relayed');
     expect(titleOf(group, row<p.MsgRow>('row-msg-task'))).toBe('T-12 Show connection path');
 
     const leadText = row<p.MsgRow>('row-msg-text', { id: 'lead-txt', seq: 8, pos: 8 });

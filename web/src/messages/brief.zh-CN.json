@@ -27,5 +27,8 @@
   "brief.note.hint": "告诉秘书要怎么改…",
   "brief.send_changes": "发回修改",
   "brief.cancel": "取消",
-  "brief.too_long": "说明太长：请缩短到 1 KB 以内。"
+  "brief.too_long": "说明太长：请缩短到 1 KB 以内。",
+  "brief.agreements": "约定",
+  "brief.agreement.missing": "黑板上的一条",
+  "brief.accept": "整体验收"
 }

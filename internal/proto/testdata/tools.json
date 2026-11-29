@@ -23,6 +23,9 @@
                 "type": "string"
               }
             },
+            "req": {
+              "type": "string"
+            },
             "task": {
               "type": "string"
             },
@@ -276,6 +279,27 @@
         "inputSchema": {
           "type": "object",
           "properties": {
+            "agreements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "entry": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
             "criteria": {
               "type": "array",
               "items": {
@@ -289,6 +313,9 @@
               "type": "string"
             },
             "replaces": {
+              "type": "string"
+            },
+            "req": {
               "type": "string"
             },
             "requester": {
@@ -311,6 +338,16 @@
               "items": {
                 "type": "object",
                 "properties": {
+                  "accept": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "after": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "assignee": {
                     "type": "string"
                   },
@@ -480,6 +517,108 @@
           },
           "required": [
             "req"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "offer_meeting",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "attendees": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "req": {
+              "type": "string"
+            },
+            "requester": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "topic": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "topic",
+            "attendees"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "add_task",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "accept": {
+              "type": "boolean",
+              "default": false
+            },
+            "after": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            },
+            "assignee": {
+              "type": "string"
+            },
+            "fixes": {
+              "type": "string"
+            },
+            "foundation": {
+              "type": "boolean",
+              "default": false
+            },
+            "plan": {
+              "type": "string"
+            },
+            "req": {
+              "type": "string"
+            },
+            "reviewer": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "req",
+            "title",
+            "plan",
+            "assignee",
+            "reviewer"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "archive_requirement",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "keep": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "req",
+            "keep"
           ],
           "additionalProperties": false
         }
@@ -1099,6 +1238,9 @@
                     "type": "integer",
                     "minimum": 1
                   },
+                  "task": {
+                    "type": "string"
+                  },
                   "text": {
                     "type": "string"
                   },
@@ -1473,6 +1615,12 @@
         "inputSchema": {
           "type": "object",
           "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "commit": {
+              "type": "string"
+            },
             "summary": {
               "type": "string"
             }
@@ -1829,6 +1977,12 @@
         "inputSchema": {
           "type": "object",
           "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "commit": {
+              "type": "string"
+            },
             "summary": {
               "type": "string"
             }
@@ -1874,6 +2028,9 @@
                   "line": {
                     "type": "integer",
                     "minimum": 1
+                  },
+                  "task": {
+                    "type": "string"
                   },
                   "text": {
                     "type": "string"

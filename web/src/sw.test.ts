@@ -86,6 +86,7 @@ describe('formatReminder', () => {
       ['confirm', 'Request for your AI', '有人想用你的 AI'],
       ['mention', 'Task stopped', '任务已停下'],
       ['done', 'Task done', '任务完成'],
+      ['meeting', 'Design meeting', '设计会议'],
       ['custom', 'custom', 'custom'],
     ] as const;
     for (const [kind, enLabel, zhLabel] of cases) {

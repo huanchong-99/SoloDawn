@@ -241,20 +241,6 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
   its 36 px picture, a 36 px bubble on `--surface-2` with three 6 px dots in the accent that
   breathe in turn, and one quiet line in 12 px ("Secretary is replying · 2 min"). A second AI is a
   20 px picture before the line. The answer takes its place.
-- **The task strip** is the fixed home of the tasks in flight: one 40 px row above the main
-  line (44 px under a coarse pointer), below the waiting strip, which stays the first line under
-  the head because it is the most urgent; on the canvas colour with a hairline. A quiet label
-  with the count, then one chip a task (28 px, `--surface-2`): the state glyph, the number in
-  mono, the title, and the three steps as 8 by 3 px marks in the colours of the card's segments.
-  A chip is as wide as its words, up to 320 px (200 px on a phone); a task alone has the row for
-  its title; on a phone the label is its count alone. More chips than the row holds scroll
-  sideways, also by a wheel that goes up and down, and an edge that hides chips fades out over
-  24 px. The chip whose card is open is lifted off the row (`--raised`, a hairline,
-  `--shadow-1`), neutral as a selected row is. A chevron at the end opens and closes. The card
-  opens in a tray under the strip, on `--raised` with `--shadow-pop` and radius 14: an overlay,
-  so the main line does not move, never taller than leaves the composer in view. The tray stands
-  in the column of the main line's cards, 8 px wider than a card on each side, so the card under
-  it is covered whole; on a phone it spans the chat.
 - **The guide pill** (the folded guide, bottom right) is one raised capsule with two buttons. The
   first holds the ring of the five steps with the number of the current step, what is missing in
   `--text` and the action in the accent with an arrow: the words that can be acted on. A hairline,
@@ -303,8 +289,7 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | A card whose state changes in view                       | the new pill lands with the spring (`data-changed`)                                                                                                                                      |
 | A count                                                  | lands with the spring each time it changes                                                                                                                                               |
 | The group list reorders                                  | `flip`, 240 ms                                                                                                                                                                           |
-| A chip of the waiting strip or of the task strip         | fade and scale from 0.96                                                                                                                                                                 |
-| The tray of the task strip                               | fade and scale from 0.96 from its top edge, 160 ms; its chevron turns                                                                                                                    |
+| A chip of the waiting strip                              | fade and scale from 0.96                                                                                                                                                                 |
 | An AI is replying                                        | its row comes as a message does (fade, rise 8 px, scale from 0.98); the three dots breathe in turn (opacity 0.3 → 1, up 2 px, 1.4 s, 180 ms apart)                                       |
 | An AI at work                                            | a dot that breathes; with the dots of a running turn, the one motion that loops                                                                                                          |
 | The panel over the chat below 1024 px                    | slides in over a scrim in 320 ms, out in 140 ms                                                                                                                                          |
@@ -329,6 +314,79 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 What leaves the page through a Svelte block (a menu, a list, a pill) leaves at once: the test
 DOM never ends an exit transition, so only the notices and the confirm cards over the terminal,
 which had one before, fade out.
+
+### 3.8 The board
+
+The board is the second view of a group (`#/groups/<g>/board/<num>`): its project dashboard, where
+the tasks, what was written and the cards that wait are seen and acted on. It stands where the main
+line and the composer stand; the head, the waiting strip and the side column stay. The chat has no
+task strip: a task is an entry of the board.
+
+- **Chat and Board** are two links after the group's name, drawn as the segmented control (a
+  `--surface-2` track, a raised thumb that slides with the spring). The current one has
+  `aria-current="page"`. Board carries a dawn dot and the count of the cards on the board that wait
+  for the person. On a phone the two links take a row of their own under the name.
+- **One column**, at most 880 px, centred, 24 px aside (16 on a phone). From 768 px a section's
+  head stays at the top while the section is read; on a phone it scrolls away.
+- **The overview**, with more than one requirement: one row of 52 px each on a card, hairlines
+  inset 16 px: the number in mono, the title in 15/500, the stage track with the stage in words,
+  tasks done of all, the pictures of the AIs at work, a neutral pill "Waits for Bob" for each
+  other person who must act, a dawn pill "n needs you", the wake-ups in mono. What is 0 is not
+  drawn. In a narrow column the title keeps its line and the rest goes under it; on a phone a row
+  is a card of three lines.
+- **A section** is named by its head: the number in mono, the title in 16/600, the stage as a pill
+  (the accent while something runs, ok when accepted), the wake-ups as a ghost button in mono
+  (dawn-soft with a dot once over the reminder), the menu of the requester and admins, and the
+  chevron. Inside, in this order: the stage track, the plan, the six groups, and "Write on the
+  board". On a phone the head is two lines: number, title and chevron; then the rest.
+- **The stage track** is the segment row of the task card with five steps: Meeting, Plan, Work,
+  Acceptance, Archive. Done is `--ok`, current the accent, later `--surface-3`; a meeting that was
+  not held is a hollow segment with "not held". The words stand under the segments in a section,
+  the current stage beside them in the overview and on a phone.
+- **The plan** mounts the cards of the requirement as the chat does: a card that waits, and a
+  running meeting, open; the newest confirmed brief folded to one inset line on `--surface-2`
+  ("Plan · confirmed by Alex · 5 tasks · …") that opens to the card; older cards under "Earlier".
+- **The six groups**, in the order a person must see them: Blocked, Questions, Decisions, Claims,
+  Agreements, Done (卡住、待定问题、决定、认领、约定、完成). Each has a 16 px glyph, a `.sec-title`
+  and its count; a group is a list with hairlines between its lines. Decisions names the entries
+  without a person in a neutral pill. Done shows its newest three; what is closed is folded.
+- **A task line** is a 44 px button: the state glyph, `T-12` in mono, the title in 14/500, the
+  badges (Acceptance, Rework of T-12, Added by the secretary), the pictures of the assignee and
+  the reviewer, and the words of the task in a pill: neutral with a hairline for a wait, dawn
+  when the person must act, ok for passed, danger for stopped. In English the words are those of
+  `board.md` 3.1 word for word ("passed 94 of 90", `paused by "Alex"`); in Chinese a score reads
+  "62 / 90". A done task's branch and commit are a mono chip that copies. Open, it shows the task
+  card in place.
+- **A written line** is flat: a 20 px picture, the text in 14/1.6 (four lines, then "More"), a
+  meta line in 12 px `--text-3` (author, task in mono, time, `v3` that opens the history), and to
+  the right, under the text on a phone, what its kind adds: the claimed part as a mono chip
+  shortened in the middle, the `refs` of a blocked entry as chips in the accent that lead to their
+  line, whom a question asks, and the approval (an ok pill "Approved by Alex", or a neutral pill
+  with "Approve" in the accent and "Veto" ghost). A veto is a neutral pill with a cross and the
+  reason under the text, set off by a 2 px rule.
+- **Menus of actions** (`.pop-menu`, `.pop-item`) show on hover and on focus under a fine
+  pointer and grow from their button's corner; under a coarse pointer and on a phone the same
+  items are a bottom sheet (`.pop-sheet`) with 44 px rows and a Cancel button.
+- **Writing** opens in place on `--raised` with radius 14 (a sheet on a phone): the segmented
+  control of the kind, the text with the room left, whom to ask, what is claimed, and the primary
+  "Write". A refusal stands under the field in `--danger` with the alert glyph; the text stays.
+- **The cost table** is a popover from the head (a sheet on a phone): one row per AI with its
+  picture, Meeting, Work and the sum, the total in 600, and the reminder with an edit button.
+- **The history** is a dialog (a sheet on a phone): the versions newest first, "v3 · Atlas ·
+  14:02"; between two neighbours what went is struck through on `--danger-soft`, then what came
+  is underlined on `--ok-soft` and starts with "+".
+- **States**: "Loading the board…" in 13 px `--text-3`, nothing pulses; the failure block with
+  "Try again"; without the connection one line under the section head with the alert glyph in
+  `--dawn-text`, and every action disabled; an empty board is the `.blank` of 3.4.
+
+Motion: the thumb of Chat and Board slides with `--spring`; the view that comes in arrives as a
+page does (fade and `--travel`); the parts of a section that opens come one after another,
+`--stagger` apart, eight at most, and its chevron turns; a task card opens as a layer does, fading
+and growing from 0.96 from its top edge in 160 ms; a line that arrives while the board is open
+comes as a message does, lines on open do not move; lines within a group reorder by `flip` in 240
+ms (0 under reduced motion), and a pill or a count that changes lands with the spring; a stage's
+segment fills from the left; a line a chip led to flashes `--sky-soft` once. A closed entry leaves
+its group at once, as everything that leaves through a Svelte block does (3.7).
 
 ## 4. Components and their states
 
