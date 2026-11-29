@@ -454,13 +454,20 @@ func classifyActiveTask(snap boardSnapshot, task proto.TaskRow) (group, kind, st
 	if task.Wait != nil {
 		return taskActiveWaitEntry(snap, task)
 	}
-	if task.Step == "review" {
+	if task.Step == "review" && task.Reviewer != "" {
 		return boardGroupClaims, "claim", "open", "submitted · in review by " + quoteBoard(snap.memberName(task.Reviewer)), false
 	}
-	if task.Review != nil && !task.Review.OK {
-		return boardGroupClaims, "claim", "open", fmt.Sprintf("sent back · %d of %d · round %d of %d", task.Review.Score, task.Pass, task.Review.Failed, snap.limits.ReviewRounds), false
+	if task.Step == "work" {
+		return boardGroupClaims, "claim", "open", activeWorkWords(snap, task), false
 	}
-	return boardGroupClaims, "claim", "open", "working", false
+	return fallbackTask(boardGroupClaims, "claim", "open", task.State)
+}
+
+func activeWorkWords(snap boardSnapshot, task proto.TaskRow) string {
+	if task.Review != nil && !task.Review.OK {
+		return fmt.Sprintf("sent back · %d of %d · round %d of %d", task.Review.Score, task.Pass, task.Review.Failed, snap.limits.ReviewRounds)
+	}
+	return "working"
 }
 
 func taskDoneEntry(snap boardSnapshot, task proto.TaskRow) (string, string, string, string, bool) {
@@ -579,6 +586,9 @@ func (s boardSnapshot) sameTaskFolder(a, b string) bool {
 func taskPausedEntry(snap boardSnapshot, task proto.TaskRow) (string, string, string, string, bool) {
 	switch taskWaitKind(task) {
 	case "manual":
+		if task.Wait.By == "" {
+			return fallbackTask(boardGroupBlocked, "blocked", "open", task.State)
+		}
 		return boardGroupBlocked, "blocked", "open", "paused by " + quoteBoard(snap.memberName(task.Wait.By)), false
 	case "rounds":
 		return boardGroupBlocked, "blocked", "open", fmt.Sprintf("paused after %d rounds", snap.limits.Rounds), false
