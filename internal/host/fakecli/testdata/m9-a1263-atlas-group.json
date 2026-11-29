@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"dir":"stdin","msg":{"message":{"role":"user"},"type":"user"}},
+    {"dir":"mcp<-cli","msg":{"id":0,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"clientInfo":{"name":"claude-code","version":"2.1.311"},"protocolVersion":"2025-11-25"}}},
+    {"dir":"mcp->cli","msg":{"id":0,"jsonrpc":"2.0","result":{}}},
+    {"dir":"mcp<-cli","msg":{"jsonrpc":"2.0","method":"notifications/initialized"}},
+    {"dir":"mcp<-cli","msg":{"id":1,"jsonrpc":"2.0","method":"tools/list"}},
+    {"dir":"mcp->cli","msg":{"id":1,"jsonrpc":"2.0","result":{}}},
+    {"dir":"stdout","msg":{"session_id":"$session","subtype":"init","type":"system"}},
+    {"dir":"mcp<-cli","msg":{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"kind":"agreement","req":"REQ-1","text":"Path events use fields path and rtt_ms."},"name":"board_put"}}},
+    {"dir":"mcp->cli","msg":{"id":2,"jsonrpc":"2.0","result":{"isError":false}}},
+    {"dir":"mcp<-cli","msg":{"id":3,"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"ready":true,"req":"REQ-1"},"name":"meeting_pass"}}},
+    {"dir":"mcp->cli","msg":{"id":3,"jsonrpc":"2.0","result":{"isError":false}}},
+    {"dir":"stdout","msg":{"is_error":false,"session_id":"$session","subtype":"success","type":"result"}},
+    {"dir":"stdin","msg":{"message":{"role":"user"},"type":"user"}},
+    {"dir":"stdout","msg":{"session_id":"$session","type":"assistant"}},
+    {"dir":"mcp<-cli","msg":{"id":4,"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"plan":"Verify group notes are carried.","title":"Document connection path"},"name":"start_task"}}},
+    {"dir":"mcp->cli","msg":{"id":4,"jsonrpc":"2.0","result":{"isError":false}}},
+    {"dir":"stdout","msg":{"is_error":false,"session_id":"$session","subtype":"success","type":"result"}}
+  ]
+}

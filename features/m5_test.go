@@ -48,7 +48,7 @@ func init() {
 	host.Compose = func(h *host.Host, s host.Session, kind host.TurnKind, items []json.RawMessage) (string, host.Turn, error) {
 		text, turn, err := compose(h, s, kind, items)
 		if w := m5CurrentWorld.Load(); w != nil && err == nil {
-			w.recordComposedTurn(s, kind, items)
+			w.recordComposedTurn(s, kind, text, items)
 		}
 		return text, turn, err
 	}
@@ -70,26 +70,31 @@ func m5OnHostEvent(_ *host.Host, key host.SessionKey, e host.Event) {
 }
 
 type m5TurnTrace struct {
-	Vendor string
-	Key    host.SessionKey
-	Kind   host.TurnKind
-	Items  []m5ItemTrace
+	Vendor      string
+	Key         host.SessionKey
+	SessionKind host.Kind
+	Kind        host.TurnKind
+	Text        string
+	Items       []m5ItemTrace
 }
 
 type m5ItemTrace struct {
-	ID   int64
-	Why  string
-	Task proto.ID
-	Msg  proto.ID
+	ID    int64
+	Why   string
+	Code  string
+	Task  proto.ID
+	Req   proto.ID
+	Entry proto.ID
+	Msg   proto.ID
 }
 
-func (w *m5World) recordComposedTurn(s host.Session, kind host.TurnKind, items []json.RawMessage) {
-	trace := m5TurnTrace{Vendor: s.Agent, Key: s.SessionKey, Kind: kind}
+func (w *m5World) recordComposedTurn(s host.Session, kind host.TurnKind, text string, items []json.RawMessage) {
+	trace := m5TurnTrace{Vendor: s.Agent, Key: s.SessionKey, SessionKind: s.Kind, Kind: kind, Text: text}
 	for _, raw := range items {
 		var item proto.InboxItem
 		if proto.Decode(raw, &item) == nil {
 			i := item.Item
-			trace.Items = append(trace.Items, m5ItemTrace{ID: i.Item, Why: i.Why, Task: i.Task, Msg: i.Msg})
+			trace.Items = append(trace.Items, m5ItemTrace{ID: i.Item, Why: i.Why, Code: i.Code, Task: i.Task, Req: i.Req, Entry: i.Entry, Msg: i.Msg})
 		}
 	}
 	w.mu.Lock()
@@ -235,6 +240,12 @@ type m5ToolRecord struct {
 
 type m5HookFunc func(caller host.Caller) error
 
+// m5Hook is a hook before a tool call, of one member or of anyone.
+type m5Hook struct {
+	member string
+	fn     m5HookFunc
+}
+
 type m5Browser struct {
 	mu      sync.Mutex
 	conn    *home.Conn
@@ -343,10 +354,15 @@ type m5World struct {
 	sawRevDir     map[int]string
 	tools         []m5ToolRecord
 	listedTools   map[host.SessionKey][]string
-	beforeHooks   map[string][]m5HookFunc
+	beforeHooks   map[string][]m5Hook
 	heldMembers   map[string]bool
 	closing       bool
 	hookErr       error
+
+	// settling is closed when the scenario starts to settle.
+	settling chan struct{}
+	// rewriteMCP, when set, rewrites each MCP request line before the host reads it.
+	rewriteMCP func(line []byte) []byte
 
 	confirmAns1 proto.CmdResult
 	confirmAns2 proto.CmdResult
@@ -371,8 +387,9 @@ func newM5World(sc *godog.ScenarioContext, f fixtures) *m5World {
 		sawRevSess:    map[int]host.SessionKey{},
 		sawRevDir:     map[int]string{},
 		listedTools:   map[host.SessionKey][]string{},
-		beforeHooks:   map[string][]m5HookFunc{},
+		beforeHooks:   map[string][]m5Hook{},
 		heldMembers:   map[string]bool{},
+		settling:      make(chan struct{}),
 	}
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		w.settleBeforeAfterHooks()
@@ -418,20 +435,28 @@ func (w *m5World) checkHookErr() error {
 }
 
 func (w *m5World) addBeforeHook(tool string, fn m5HookFunc) {
+	w.addMemberBeforeHook("", tool, fn)
+}
+
+// addMemberBeforeHook runs fn before the next call of tool by member, or by
+// anyone when member is empty.
+func (w *m5World) addMemberBeforeHook(member, tool string, fn m5HookFunc) {
 	w.mu.Lock()
-	w.beforeHooks[tool] = append(w.beforeHooks[tool], fn)
+	w.beforeHooks[tool] = append(w.beforeHooks[tool], m5Hook{member: member, fn: fn})
 	w.mu.Unlock()
 }
 
-func (w *m5World) popBeforeHook(tool string) m5HookFunc {
+func (w *m5World) popBeforeHook(caller host.Caller, tool string) m5HookFunc {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	list := w.beforeHooks[tool]
-	if len(list) == 0 {
+	i := slices.IndexFunc(list, func(h m5Hook) bool { return h.member == "" || h.member == caller.Member })
+	if i < 0 {
 		return nil
 	}
-	w.beforeHooks[tool] = list[1:]
-	return list[0]
+	fn := list[i].fn
+	w.beforeHooks[tool] = slices.Delete(list, i, i+1)
+	return fn
 }
 
 func (w *m5World) setMemberHeld(member string, held bool) {
@@ -445,16 +470,22 @@ func (w *m5World) setMemberHeld(member string, held bool) {
 }
 
 func (w *m5World) setupCluster(level2 bool) error {
+	if err := w.startCluster(1); err != nil {
+		return err
+	}
+	return w.createGroupAndJoinAIs(level2)
+}
+
+// startCluster starts that many nodes, whose hosts start the CLIs through
+// the MCP bridge of this world.
+func (w *m5World) startCluster(nodes int) error {
 	if err := w.prepareHelperBinaries(); err != nil {
 		return err
 	}
 	w.registerHostHooks()
 	tb := scenarioTB{TB: w.f.t, cleanup: w.cleanup}
-	w.cluster = nodetest.Start(tb, nodetest.Config{BinDir: w.binDir, Nodes: 1, Tables: w.homeTables()})
-	if err := w.startMCPBridge(); err != nil {
-		return err
-	}
-	return w.createGroupAndJoinAIs(level2)
+	w.cluster = nodetest.Start(tb, nodetest.Config{BinDir: w.binDir, Nodes: nodes, Tables: w.homeTables()})
+	return w.startMCPBridge()
 }
 
 // homeTables are the home's tables with a hook that notes when it wrote
@@ -511,12 +542,15 @@ func (w *m5World) settleBeforeAfterHooks() {
 	if already {
 		return
 	}
-	n0 := w.cluster.Nodes[0]
-	m5ClosedHosts.Store(n0.Host, true)
-	n0.Link.Close()
-	n0.Home.Close()
-	w.recordHookErr(w.waitEndedTasksCleaned(n0.Host))
-	w.recordHookErr(m5WaitAllDormant(n0.Host))
+	close(w.settling)
+	for _, n := range w.cluster.Nodes {
+		m5ClosedHosts.Store(n.Host, true)
+		n.StopHome()
+	}
+	for _, n := range w.cluster.Nodes {
+		w.recordHookErr(w.waitEndedTasksCleaned(n.Host))
+		w.recordHookErr(m5WaitAllDormant(n.Host))
+	}
 }
 
 func (w *m5World) waitEndedTasksCleaned(h *host.Host) error {
@@ -574,14 +608,25 @@ func (w *m5World) startMCPBridge() error {
 	if err != nil {
 		return err
 	}
-	n0 := w.cluster.Nodes[0]
-	n0.Host.Shim = []string{exe, "m5-mcp-shim", ln.Addr().String()}
+	for _, n := range w.cluster.Nodes {
+		n.Host.Shim = []string{exe, "m5-mcp-shim", ln.Addr().String()}
+	}
 	wg.Add(1)
-	go w.acceptMCPLoop(ctx, ln, n0.Host, &wg)
+	go w.acceptMCPLoop(ctx, ln, &wg)
 	return nil
 }
 
-func (w *m5World) acceptMCPLoop(ctx context.Context, ln net.Listener, h *host.Host, wg *sync.WaitGroup) {
+// hostForToken is the host whose session holds that MCP token.
+func (w *m5World) hostForToken(token string) *host.Host {
+	for _, n := range w.cluster.Nodes {
+		if _, ok := n.Host.Sessions.Caller(token); ok {
+			return n.Host
+		}
+	}
+	return w.cluster.Nodes[0].Host
+}
+
+func (w *m5World) acceptMCPLoop(ctx context.Context, ln net.Listener, wg *sync.WaitGroup) {
 	defer wg.Done()
 	for {
 		conn, err := ln.Accept()
@@ -596,16 +641,17 @@ func (w *m5World) acceptMCPLoop(ctx context.Context, ln net.Listener, h *host.Ho
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			w.serveOneMCPConn(ctx, conn, h)
+			w.serveOneMCPConn(ctx, conn)
 		}()
 	}
 }
 
-func (w *m5World) serveOneMCPConn(ctx context.Context, conn net.Conn, h *host.Host) {
+func (w *m5World) serveOneMCPConn(ctx context.Context, conn net.Conn) {
 	open, _, reader, err := node.AcceptOpening(conn)
 	if err != nil {
 		return
 	}
+	h := w.hostForToken(open.MCP)
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
@@ -623,6 +669,9 @@ func (w *m5World) pumpMCPRequests(h *host.Host, token string, r *bufio.Reader, d
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 {
 			w.inspectMCPRequest(h, token, bytes.TrimSpace(line), mu, methods, tools)
+			if w.rewriteMCP != nil {
+				line = w.rewriteMCP(line)
+			}
 			if _, werr := dst.Write(line); werr != nil {
 				return
 			}
@@ -657,7 +706,7 @@ func (w *m5World) inspectMCPRequest(h *host.Host, token string, line []byte, mu 
 
 func (w *m5World) onBeforeToolCall(h *host.Host, caller host.Caller, toolName string) {
 	w.noteSessionWorkspace(h, caller)
-	if fn := w.popBeforeHook(toolName); fn != nil {
+	if fn := w.popBeforeHook(caller, toolName); fn != nil {
 		w.recordHookErr(fn(caller))
 	}
 }
@@ -786,6 +835,15 @@ func m5Same[T comparable](what string, got, want T) error {
 }
 
 func (w *m5World) createGroupAndJoinAIs(level2 bool) error {
+	if err := w.createGroup(); err != nil {
+		return err
+	}
+	return w.joinGroupMembers(level2)
+}
+
+// createGroup attaches the browser to the first node's home and creates the
+// group there.
+func (w *m5World) createGroup() error {
 	n0 := w.cluster.Nodes[0]
 	w.browser.conn = n0.Home.Attach(w.cluster.Owner.ID(), w.browser)
 	w.cleanup(func() { n0.Home.Detach(w.browser.conn) })
@@ -797,36 +855,47 @@ func (w *m5World) createGroupAndJoinAIs(level2 bool) error {
 	if _, err := w.ownerCmd(createPayload); err != nil {
 		return err
 	}
-	if err := w.syncBrowser(); err != nil {
-		return err
-	}
-	return w.joinGroupMembers(level2)
+	return w.syncBrowser()
 }
 
 func (w *m5World) declareAndJoinWorkingAIs() error {
 	n0 := w.cluster.Nodes[0]
-	if _, err := n0.Host.Agents(context.Background(), false); err != nil {
+	if err := w.declareAgents(n0, n0.Link, "claude", "codex"); err != nil {
 		return err
-	}
-	for _, agent := range []string{"claude", "codex"} {
-		if err := w.sendHostCommand("agent.set", map[string]any{"agent": agent, "account": "personal"}); err != nil {
-			return err
-		}
 	}
 	return s3Run(func() error { return w.joinAI("claude", "Claude", false) },
 		func() error { return w.joinAI("codex", "Codex", false) },
 		func() error { return w.joinAI("claude", "Secretary", true) })
 }
 
-// joinAI adds an AI of the node to the group, in a workspace of its own.
+// declareAgents declares those CLIs on the node with the personal account.
+func (w *m5World) declareAgents(n *nodetest.Node, link host.Owner, agents ...string) error {
+	if _, err := n.Host.Agents(context.Background(), false); err != nil {
+		return err
+	}
+	for _, agent := range agents {
+		if err := w.sendHostCommandOn(n, link, "agent.set", map[string]any{"agent": agent, "account": "personal"}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// joinAI adds an AI of the first node to the group, in a workspace of its own.
 func (w *m5World) joinAI(agent, name string, secretary bool) error {
+	n0 := w.cluster.Nodes[0]
+	return w.joinAIOn(n0, n0.Link, agent, name, secretary)
+}
+
+// joinAIOn adds an AI of node n, reached through link, to the group.
+func (w *m5World) joinAIOn(n *nodetest.Node, link host.Owner, agent, name string, secretary bool) error {
 	workspace, err := aiWorkspace(w.cluster.Root, proto.ID(w.groupID), name)
 	if err != nil {
 		return err
 	}
 	w.workspaces[name] = workspace
 	join := map[string]any{"g": w.groupID, "home": w.cluster.Nodes[0].Key.ID(), "agent": agent, "name": name, "secretary": secretary, "workspace": workspace}
-	return w.sendHostCommand("host.join", join)
+	return w.sendHostCommandOn(n, link, "host.join", join)
 }
 
 func (w *m5World) joinGroupMembers(level2 bool) error {
@@ -841,11 +910,15 @@ func (w *m5World) joinGroupMembers(level2 bool) error {
 
 func (w *m5World) sendHostCommand(name string, fields map[string]any) error {
 	n0 := w.cluster.Nodes[0]
+	return w.sendHostCommandOn(n0, n0.Link, name, fields)
+}
+
+func (w *m5World) sendHostCommandOn(n *nodetest.Node, link host.Owner, name string, fields map[string]any) error {
 	fields["t"] = name
 	fields["n"] = w.nextID()
-	fields["ts"] = n0.Host.Now().UnixMilli()
-	fields["to"] = n0.Key.ID()
-	return callHostSurface(n0.Host, n0.Link, w.cluster.Owner.ID(), name, fields)
+	fields["ts"] = n.Host.Now().UnixMilli()
+	fields["to"] = n.Key.ID()
+	return callHostSurface(n.Host, link, w.cluster.Owner.ID(), name, fields)
 }
 
 func (w *m5World) configureLevels(level2 bool) error {
@@ -863,7 +936,12 @@ func (w *m5World) configureLevels(level2 bool) error {
 		_, err := tx.Exec(`INSERT OR REPLACE INTO perm(agent, g, level) VALUES('claude', ?, ?)`, w.groupID, claudeLvl)
 		return err
 	}
-	return w.cluster.Nodes[0].Store.Write(write)
+	for _, n := range w.cluster.Nodes {
+		if err := n.Store.Write(write); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (w *m5World) waitMembersSynced() error {
@@ -990,10 +1068,14 @@ func (w *m5World) ownerPost(text, thread string, mentions []string) error {
 }
 
 func (w *m5World) ownerConfirmBrief(briefID string) error {
-	n0 := w.cluster.Nodes[0]
+	return w.ownerAct(briefID, "confirm")
+}
+
+// ownerAct is the owner's action on a card.
+func (w *m5World) ownerAct(msgID, action string) error {
 	_, err := w.ownerCmd(map[string]any{
-		"t": "act", "n": w.nextID(), "ts": n0.Host.Now().UnixMilli(),
-		"g": w.groupID, "msg": briefID, "action": "confirm",
+		"t": "act", "n": w.nextID(), "ts": w.cluster.Nodes[0].Host.Now().UnixMilli(),
+		"g": w.groupID, "msg": msgID, "action": action,
 	})
 	return err
 }
