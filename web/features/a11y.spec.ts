@@ -262,8 +262,8 @@ function expectBoardLandmarksEn() {
   const boardLink = one('nav.views a[aria-current="page"]');
   expect(boardLink.getAttribute('href')).toBe(`#/groups/${website}/board`);
   expect(one('nav.views .need').getAttribute('aria-hidden')).toBe('true');
-  expect(text('nav.views .sr')).toBe('(1 need you)');
-  expect(named(boardLink)).toBe('Board (1 need you)');
+  expect(text('nav.views .sr')).toBe('(1 needs you)');
+  expect(named(boardLink)).toBe('Board (1 needs you)');
   expect(named(one('div.board[role="region"]'))).toBe('Board');
   expect(named(one('section.overview'))).toBe('Requirements');
   expect(named(one(`#req-${req3Id}`))).toBe('REQ-3 Show the connection path');

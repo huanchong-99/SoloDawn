@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  archivable,
   atWork,
   cardsOf,
   costOf,
@@ -1250,6 +1251,39 @@ function generalRowSample(group: Group): p.ReqRow {
   group.apply([taskRow({ id: 'g-t', num: 50, req: undefined, state: 'active' })]);
   return sections(group).general!;
 }
+
+describe('archivable (board.md section 7.6)', () => {
+  const req4 = (cards: string[] = []) =>
+    row('row-req', { id: req4Id, num: 4, pos: 4000, requester: alexId, cards });
+  const meeting = (status: 'pending' | 'skipped') =>
+    row(`row-msg-meeting-${status}`, {
+      id: 'meet-4',
+      pos: 920,
+      body: {
+        ...(p.decode(p.MsgRow, goldens[`row-msg-meeting-${status}`]).body as object),
+        req: req4Id,
+      },
+    });
+
+  it('offers the archive once every task is final and no meeting card waits', () => {
+    const task = (num: number, state: string) =>
+      taskRow({ id: `t${num}`, num, req: req4Id, state: state as p.TaskRow['state'] });
+    const of = (...rows: p.Row[]) => archivable(makeGroup(alexUser, rows).group, req4Id);
+    expect(of(req4(), task(1, 'done'), task(2, 'active'))).toBe(false);
+    expect(of(req4(), task(1, 'done'), task(2, 'queued'))).toBe(false);
+    expect(of(req4(['meet-4']), meeting('pending'), task(1, 'done'))).toBe(false);
+    expect(of(req4(['meet-4']), meeting('skipped'), task(1, 'done'), task(2, 'cancelled'))).toBe(
+      true,
+    );
+    expect(of(req4())).toBe(true);
+    const brief = row('row-msg-brief-req', {
+      id: 'brief-4',
+      pos: 921,
+      body: { ...(p.decode(p.MsgRow, goldens['row-msg-brief-req']).body as object), req: req4Id },
+    });
+    expect(of(req4(['brief-4']), brief, task(1, 'done'))).toBe(true);
+  });
+});
 
 describe('board and req command payload constructors', () => {
   const wrap = (payload: object) =>

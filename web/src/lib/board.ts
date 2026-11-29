@@ -614,6 +614,16 @@ export function taskCounts(group: Group, req: string | p.ReqRow): TaskCounts {
   return { done: tasks.filter((task) => task.state === 'done').length, total: tasks.length };
 }
 
+/** Whether a person may archive the requirement now (board.md 7.6): every task of it is final
+ *  and none of its meeting cards is pending. */
+export function archivable(group: Group, req: string | p.ReqRow): boolean {
+  const id = reqId(req);
+  const final = tasksOf(group, id).every(
+    (task) => task.state === 'done' || task.state === 'cancelled',
+  );
+  return final && !cardsOf(group, id).some((msg) => msg.kind === 'meeting');
+}
+
 /** Wake-up cost summary of one requirement. */
 export function costOf(req: p.ReqRow): ReqCost {
   const total = req.cost.reduce((sum, item) => sum + item.meet + item.work, 0);

@@ -5,7 +5,7 @@
   import { t } from '../../lib/prefs.svelte';
   import type { MsgRow, ReqRow } from '../../lib/proto';
   import Icon from '../Icon.svelte';
-  import { fill } from './view';
+  import { counted, fill } from './view';
 
   /** The top of a section: the cards of its requirement, mounted as the chat mounts them. A card
    *  that waits and a running meeting are open; the newest confirmed brief is one line that opens
@@ -48,9 +48,9 @@
       <span class="grow cut">
         {fill('board.plan.confirmed', {
           who: by(brief.state.by),
-          tasks: brief.body.tasks.length,
-          agreements: brief.body.agreements?.length ?? 0,
-          criteria: brief.body.criteria.length,
+          tasks: counted('board.plan.tasks', brief.body.tasks.length),
+          agreements: counted('board.plan.agreements', brief.body.agreements?.length ?? 0),
+          criteria: counted('board.plan.criteria', brief.body.criteria.length),
         })}
       </span>
       <Icon name="down" sm />

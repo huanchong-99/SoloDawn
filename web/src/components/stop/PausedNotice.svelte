@@ -22,7 +22,8 @@
     failed = '';
     failed = (await setPaused(group, false)).err?.code ?? '';
     busy = false;
-    if (!failed) document.querySelector<HTMLElement>('.dock textarea')?.focus();
+    // Focus goes where the person was: the composer of the chat, or the board, which has none.
+    if (!failed) document.querySelector<HTMLElement>('.dock textarea, .board')?.focus();
   }
 </script>
 

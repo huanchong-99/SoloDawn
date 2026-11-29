@@ -4,9 +4,10 @@
 import { needsYou, sections, type TaskItem } from '../../lib/board';
 import type { Group } from '../../lib/groups.svelte';
 import { prefs, t } from '../../lib/prefs.svelte';
-import { workingAis } from '../../lib/members';
+import { aiMembers, workingAis } from '../../lib/members';
 import type { AIMemberRow, MsgRow, ReqRow, Row, TaskRow } from '../../lib/proto';
 import { reqTag } from '../../lib/system';
+import { taskBadge } from '../../lib/task';
 import type { Key } from '../../messages/texts';
 
 /** A text with its `{name}` places filled. */
@@ -15,6 +16,14 @@ export const fill = (key: Key, values: Record<string, string | number>) =>
     (text, [name, value]) => text.replaceAll(`{${name}}`, () => String(value)),
     t(key),
   );
+
+/** The keys of the texts that have a form for one (`<key>.one`) and one for more (`<key>.many`). */
+type Counted<K = Key> = K extends `${infer Base}.one` ? Base : never;
+
+/** A text that counts `n`, in its form for one or for more, with `{n}` and its other places
+ *  filled. */
+export const counted = (key: Counted, n: number, values: Record<string, string | number> = {}) =>
+  fill(`${key}.${n === 1 ? 'one' : 'many'}` as Key, { n, ...values });
 
 type Review = NonNullable<TaskRow['review']>;
 const score = (review: Review, pass: number) => ({ score: review.score, pass });
@@ -93,13 +102,22 @@ const byState: Record<string, (group: Group, task: TaskRow, words: string) => st
   active,
 };
 
+// A task at work in a paused group runs no turn (board.md 13): its card's badge says the group
+// is paused, and so does its line, where 3.1 would say that it runs. A wait it has is still true.
+const held = (group: Group, task: TaskRow) =>
+  task.state === 'active' && !task.wait && taskBadge(group, task).dot === 'paused';
+
 /**
  * The words of a task line (board.md 3.1) in the reader's language. In English they are the data
  * layer's, which are the contract's (`passed 94 of 90`, `paused by "Alex"`), so the host and the
  * browser say one thing. Where the table has no line (the data layer then says the bare state) and
- * in Chinese, they are this view's own.
+ * in Chinese, they are this view's own; and so is the line of a task that the group's pause holds.
  */
-export function taskWords(group: Group, { task, view }: TaskItem): string {
+export function taskWords(group: Group, item: TaskItem): string {
+  return held(group, item.task) ? t('board.task.group_paused') : lineWords(group, item);
+}
+
+function lineWords(group: Group, { task, view }: TaskItem): string {
   if (prefs.lang === 'en' && view.words !== task.state) return view.words;
   return byState[task.state]?.(group, task, view.words) ?? task.state;
 }
@@ -211,6 +229,21 @@ export function roomLeft(kind: string, text: string) {
   return limit - bytesOf(text);
 }
 
+/** The lines an entry's text may have (board.md 13). */
+const maxLines = 6;
+
+/** What the counter of an entry's text says, and whether the text is over a limit: its lines
+ *  above 6 as the home counts them in what is sent (the trimmed text), else the bytes over or
+ *  left. */
+export function room(kind: string, text: string) {
+  const left = roomLeft(kind, text);
+  const lines = text.trim().split('\n').length;
+  if (lines > maxLines)
+    return { words: fill('board.form.lines', { n: lines, max: maxLines }), over: true };
+  if (left < 0) return { words: fill('board.form.over', { n: -left }), over: true };
+  return { words: fill('board.form.left', { n: left }), over: false };
+}
+
 /** A long path in the middle shortened, so that its start and its file stay in sight. */
 export function shorten(text: string, max = 32) {
   if (text.length <= max) return text;
@@ -228,9 +261,16 @@ export function liveReqs(group: Group): ReqRow[] {
 export const boardNeeds = (group: Group): MsgRow[] =>
   liveReqs(group).flatMap((req) => needsYou(group, req));
 
-/** What the home says when it refuses a command: its message, else its code. */
-export const refusalOf = (answer: { err?: { code: string; msg: string } }) =>
-  answer.err ? answer.err.msg || answer.err.code : '';
+const worded = ['bad_request', 'conflict', 'forbidden', 'not_found', 'limit', 'lost'] as const;
+
+/** A refusal of a change of the board in the reader's words, by its code: the home's own message
+ *  is English for the log. A code without words of its own is named. */
+export function refusalOf(answer: { err?: { code: string; msg: string } }) {
+  const code = answer.err?.code;
+  if (!code) return '';
+  const known = worded.find((each) => each === code);
+  return known ? t(`board.refused.${known}`) : `${t('chat.error.other')} ${code}`;
+}
 
 /** What the live region says of a card that newly waits for this person. */
 export function needWords(group: Group, req: ReqRow, msg: MsgRow) {
@@ -250,11 +290,13 @@ function partIds(group: Group, req: string) {
   return new Set([...tasks.flatMap((task) => [task.assignee, task.reviewer]), ...meeting]);
 }
 
-/** The AIs that take part in a requirement: the assignees and reviewers of its tasks and the
- *  attendees of its meeting; with none of them yet, the group's working AIs. */
+/** The AIs that take part in a requirement: the secretary, which takes part in every one
+ *  (board.md 5.4), then the assignees and reviewers of its tasks and the attendees of its meeting;
+ *  with none of them yet, the group's working AIs. */
 export function partAis(group: Group, req: string): AIMemberRow[] {
   const ids = partIds(group, req);
   const working = workingAis(group);
   const part = working.filter((ai) => ids.has(ai.id));
-  return part.length ? part : working;
+  const secretary = aiMembers(group).filter((ai) => !working.includes(ai));
+  return [...secretary, ...(part.length ? part : working)];
 }

@@ -4,6 +4,7 @@ import { tick } from 'svelte';
 import { isWatch, type Confirm } from './confirm';
 import { subject, type Group, type Home } from './groups.svelte';
 import { jumpToMessage } from './jump';
+import { t } from './prefs.svelte';
 import type { MsgRow, Row } from './proto';
 import { groupOnPage, href, route } from './route.svelte';
 import { systemText } from './system';
@@ -69,8 +70,12 @@ function aboutOf(group: Group, msg: MsgRow) {
   return msg.kind === 'system' ? namedIn(group, msg.body as object) : msg.by;
 }
 
-/** Display name of the member a notification is about. */
-export const whoOf = (group: Group, msg: MsgRow): string => group.nameOf(aboutOf(group, msg));
+/** Display name of the member a notification is about; a notice of the home that names no member
+ *  it holds, as of a requirement's wake-ups, is the system's. */
+export function whoOf(group: Group, msg: MsgRow): string {
+  const about = aboutOf(group, msg);
+  return about ? group.nameOf(about) : t('chat.system');
+}
 
 const reqTitle = (msg: MsgRow): string =>
   msg.kind === 'summary' && 'req' in msg.body

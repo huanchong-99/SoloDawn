@@ -5,7 +5,7 @@
   import type { ReqRow } from '../../lib/proto';
   import Avatar from '../Avatar.svelte';
   import StageTrack from './StageTrack.svelte';
-  import { fill } from './view';
+  import { counted, fill } from './view';
 
   /** The dashboard of the group's requirements: one row each, newest first, saying how far it
    *  is, who is at work, who must act, what waits for this person and what it cost. A row opens
@@ -29,7 +29,7 @@
           <span class="track"><StageTrack {group} {req} /></span>
           {#if counts.total}
             <span class="tasks">
-              {fill('board.tasks', { done: counts.done, total: counts.total })}
+              {counted('board.tasks', counts.total, { done: counts.done })}
             </span>
           {/if}
           <span class="people">
@@ -52,7 +52,7 @@
               </span>{/if}
             {#if mine}
               <span class="badge need" data-tone="dawn">
-                <i></i>{fill('board.you', { n: mine })}
+                <i></i>{counted('board.you', mine)}
               </span>
             {/if}
             {#if wakes}<span class="mono wakes">{wakes}</span>{/if}
