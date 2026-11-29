@@ -1,0 +1,29 @@
+{
+  "r": "msg",
+  "id": "R9kAglHSnzyQixBrTM76cg",
+  "seq": 912,
+  "pos": 912,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "thread": null,
+  "main": true,
+  "by": "qBSFMsr2hHYKOMblEA_kdA",
+  "kind": "summary",
+  "ts": 1763599999500,
+  "text": "Done.",
+  "mentions": [],
+  "re": null,
+  "body": {
+    "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+    "num": 3,
+    "title": "Show the connection path",
+    "tasks": 4,
+    "wakes": 17,
+    "minutes": 212
+  },
+  "state": null,
+  "env": {
+    "p": "{\"t\":\"post\",\"n\":\"R9kAglHSnzyQixBrTM76cg\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"summary\",\"thread\":null,\"main\":true,\"text\":\"Done.\",\"mentions\":[],\"re\":null,\"body\":{\"req\":\"w_e99TfEZyQ5LEQo5H4EwQ\"}}",
+    "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+    "s": "cxUETLkvibFLbbPt_DgSaTeTQHgqcTbvq7jo71LZkerO3cJkvlA4s0Pfg5op4ulnSEkOrEgAPRwQ-k_Wv4VlDQ"
+  }
+}

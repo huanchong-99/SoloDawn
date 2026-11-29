@@ -36,6 +36,12 @@ func TestItemGoldens(t *testing.T) {
 	notice := item("notice", 4410).about(taskID, "")
 	notice.AI, notice.Code, notice.Detail = ID(secretary), "timeout", "Turn deadline reached."
 	golden(t, "item-notice", notice)
+	boardItem := item("board", 4421).about(taskID, "")
+	boardItem.Req, boardItem.Entry, boardItem.Code = ID(reqID), ID(questionID), "asked"
+	golden(t, "item-board", boardItem)
+	meetItem := item("meet", 4422).about("", meetingID)
+	meetItem.Req = ID(reqID)
+	golden(t, "item-meet", meetItem)
 
 	for _, name := range exampleNames(t) {
 		if after, ok := strings.CutPrefix(name, "item-"); ok {

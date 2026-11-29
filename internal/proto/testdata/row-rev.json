@@ -1,0 +1,21 @@
+{
+  "r": "rev",
+  "id": "4YuzcPL24dPeYI3-P46eQA:2",
+  "seq": 937,
+  "pos": 937,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "entry": "4YuzcPL24dPeYI3-P46eQA",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "n": 2,
+  "kind": "claim",
+  "status": "closed",
+  "text": "Emit a path event on every switch.",
+  "by": "system",
+  "ts": 1763600004000,
+  "refs": [],
+  "to": [],
+  "ok": null,
+  "task": "DrtCn6htSBwmMPrFPbHJHA",
+  "what": "internal/conn/switch.go",
+  "why": "released"
+}

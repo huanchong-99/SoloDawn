@@ -25,6 +25,8 @@ type GroupRow struct {
 	Limits         Limits      `json:"limits"`
 	Paused         *GroupPause `json:"paused"`
 	Created        int64       `json:"created"`
+	Reqs           int         `json:"reqs,omitempty"`
+	Repo           string      `json:"repo,omitempty"`
 }
 
 type Limits struct {
@@ -140,15 +142,18 @@ type MessageRow[B, S any] struct {
 }
 
 type CardState struct {
-	Status string    `json:"status"`
-	By     *string   `json:"by,omitempty"`
-	At     *int64    `json:"at,omitempty"`
-	Note   *string   `json:"note,omitempty"`
-	Choice *string   `json:"choice,omitempty"`
-	Text   *string   `json:"text,omitempty"`
-	Reply  *string   `json:"reply,omitempty"`
-	MS     *int64    `json:"ms,omitempty"`
-	Act    *Envelope `json:"act,omitempty"`
+	Status    string    `json:"status"`
+	By        *string   `json:"by,omitempty"`
+	At        *int64    `json:"at,omitempty"`
+	Note      *string   `json:"note,omitempty"`
+	Choice    *string   `json:"choice,omitempty"`
+	Text      *string   `json:"text,omitempty"`
+	Reply     *string   `json:"reply,omitempty"`
+	MS        *int64    `json:"ms,omitempty"`
+	Attendees *[]string `json:"attendees,omitempty"`
+	End       *string   `json:"end,omitempty"`
+	Rounds    *int      `json:"rounds,omitempty"`
+	Act       *Envelope `json:"act,omitempty"`
 }
 
 type NoteRow struct {

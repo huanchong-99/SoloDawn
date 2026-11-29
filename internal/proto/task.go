@@ -6,15 +6,20 @@ type TaskRow struct {
 	Num        int           `json:"num"`
 	Title      string        `json:"title"`
 	Origin     string        `json:"origin"`
+	Req        string        `json:"req,omitempty"`
 	Brief      string        `json:"brief,omitempty"`
 	Plan       string        `json:"plan,omitempty"`
 	State      string        `json:"state"`
 	Step       string        `json:"step"`
 	Report     string        `json:"report,omitempty"`
+	Branch     string        `json:"branch,omitempty"`
+	Commit     string        `json:"commit,omitempty"`
 	Assignee   string        `json:"assignee"`
 	Reviewer   string        `json:"reviewer,omitempty"`
 	Asked      []string      `json:"asked,omitempty"`
 	Foundation bool          `json:"foundation"`
+	Accept     True          `json:"accept,omitempty"`
+	Fixes      string        `json:"fixes,omitempty"`
 	Pass       int           `json:"pass"`
 	Depends    []string      `json:"depends"`
 	Review     *Review       `json:"review,omitempty"`

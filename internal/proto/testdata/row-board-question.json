@@ -1,0 +1,22 @@
+{
+  "r": "board",
+  "id": "0fqjURCUikT1x7nPNaQYFQ",
+  "seq": 934,
+  "pos": 816,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "kind": "question",
+  "status": "open",
+  "rev": 1,
+  "text": "Which fields does the path event carry?",
+  "by": "LXCZmuGAXkvO-bSrOkuCfw",
+  "ts": 1763600001000,
+  "ed": "LXCZmuGAXkvO-bSrOkuCfw",
+  "at": 1763600001000,
+  "refs": [],
+  "to": [
+    "1PC8WineBrUQ-apCjx7tug"
+  ],
+  "ok": null,
+  "task": "BxRPD0u8yUrBYzzwrbRsyQ"
+}

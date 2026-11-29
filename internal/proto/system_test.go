@@ -26,6 +26,7 @@ func TestSystemBodies(t *testing.T) {
 		{MemberJoinedBody{SystemCode{"member_joined"}, "m2", "m1"}, `{"code":"member_joined","member":"m2","by":"m1"}`},
 		{MemberRemovedBody{SystemCode{"member_removed"}, "u2", "Mina", new("m1")}, `{"code":"member_removed","user":"u2","name":"Mina","by":"m1"}`},
 		{MemberRemovedBody{SystemCode{"member_removed"}, "u2", "Mina", nil}, `{"code":"member_removed","user":"u2","name":"Mina"}`},
+		{ReqOverBody{SystemCode{"req_over"}, "r", 200, 200}, `{"code":"req_over","req":"r","n":200,"cap":200}`},
 	} {
 		if got := jsonValue(t, wireJSON(t, tc.body)); !reflect.DeepEqual(got, jsonValue(t, []byte(tc.want))) {
 			t.Errorf("body = %v, want %s", got, tc.want)

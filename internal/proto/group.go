@@ -44,6 +44,8 @@ type FetchKind struct {
 	FetchPage
 	Kind  string `json:"kind"`
 	Query string `json:"q,omitempty"`
+	Req   string `json:"req,omitempty"`
+	Entry string `json:"entry,omitempty"`
 }
 
 // FetchRow asks for one row of the group by its type and id, with Before 0 and

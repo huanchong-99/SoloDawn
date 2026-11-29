@@ -1,0 +1,30 @@
+{
+  "r": "req",
+  "id": "Qg9Bkd2iIixovsvt75csUA",
+  "seq": 906,
+  "pos": 872,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "num": 4,
+  "title": "Export board as CSV",
+  "stage": "meeting",
+  "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
+  "cards": [
+    "CzQNjHugbndDip2AB8NONA"
+  ],
+  "meeting": {
+    "card": "CzQNjHugbndDip2AB8NONA",
+    "attendees": [
+      "1PC8WineBrUQ-apCjx7tug",
+      "LXCZmuGAXkvO-bSrOkuCfw"
+    ],
+    "round": 1,
+    "at": "1PC8WineBrUQ-apCjx7tug",
+    "ready": [],
+    "since": 1763600000500
+  },
+  "cost": [],
+  "cap": 200,
+  "over": false,
+  "created": 1763600000400,
+  "archived": null
+}

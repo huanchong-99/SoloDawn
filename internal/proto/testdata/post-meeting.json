@@ -1,0 +1,25 @@
+{
+  "t": "post",
+  "n": "D9kkNiEX0DZi8OhuWAqwHA",
+  "ts": 1763599999500,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "as": "qBSFMsr2hHYKOMblEA_kdA",
+  "kind": "meeting",
+  "thread": null,
+  "main": true,
+  "text": "",
+  "mentions": [
+    "4xq2Q8RPeg7IJLWdEZTWDQ"
+  ],
+  "re": null,
+  "body": {
+    "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+    "title": "Show the connection path; warn when relayed",
+    "topic": "Where the path is read, which event carries it, how the client learns of a change.",
+    "attendees": [
+      "1PC8WineBrUQ-apCjx7tug",
+      "LXCZmuGAXkvO-bSrOkuCfw"
+    ],
+    "requester": "4xq2Q8RPeg7IJLWdEZTWDQ"
+  }
+}

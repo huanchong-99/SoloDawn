@@ -1,0 +1,17 @@
+{
+  "t": "post",
+  "n": "MybVc5G6k6rad-E7F9U2_g",
+  "ts": 1763599999500,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "as": "1PC8WineBrUQ-apCjx7tug",
+  "kind": "report",
+  "thread": "DrtCn6htSBwmMPrFPbHJHA",
+  "main": false,
+  "text": "Path events are sent.",
+  "mentions": [],
+  "re": null,
+  "body": {
+    "branch": "t12-path",
+    "commit": "9f2c1ab"
+  }
+}

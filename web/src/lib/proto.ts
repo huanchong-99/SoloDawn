@@ -13,6 +13,8 @@ const num = v.pipe(v.number(), v.finite());
 const int = v.pipe(num, v.safeInteger());
 const bool = v.boolean();
 const strs = v.array(str);
+const optionalText = v.optional(str);
+const optionalInt = v.optional(int);
 
 /** An object with these fields. valibot's object also accepts an array, which Go refuses: with
  *  only optional fields, [] would pass. */
@@ -223,6 +225,8 @@ export const GroupRow = v.object({
   limits: Limits,
   paused: v.nullable(v.object({ by: str, at: int })),
   created: int,
+  reqs: optionalInt,
+  repo: optionalText,
 });
 export type GroupRow = v.InferOutput<typeof GroupRow>;
 
@@ -300,16 +304,21 @@ export const TaskRow = v.object({
   num: int,
   title: str,
   origin: str,
+  req: optionalText,
   brief: v.optional(str),
   plan: v.optional(str),
   state: str,
   step: str,
   /** The report message under review, from the first submission. */
   report: v.optional(str),
+  branch: optionalText,
+  commit: optionalText,
   assignee: str,
   reviewer: v.optional(str),
   asked: v.optional(strs),
   foundation: bool,
+  accept: v.optional(v.literal(true)),
+  fixes: optionalText,
   pass: int,
   depends: strs,
   review: v.optional(
@@ -339,9 +348,13 @@ export const TaskRow = v.object({
 });
 export type TaskRow = v.InferOutput<typeof TaskRow>;
 
-const optionalText = v.optional(str);
-const optionalInt = v.optional(int);
 const EmptyBody = record({});
+
+const BriefAgreement = record({
+  text: optionalText,
+  to: v.optional(strs),
+  entry: optionalText,
+});
 
 const BriefTask = v.object({
   title: str,
@@ -349,6 +362,8 @@ const BriefTask = v.object({
   reviewer: str,
   foundation: bool,
   depends: v.array(int),
+  after: v.optional(strs),
+  accept: v.optional(v.literal(true)),
 });
 
 const BriefBody = v.object({
@@ -361,7 +376,30 @@ const BriefBody = v.object({
   requester: str,
   replaces: v.nullable(str),
   preset: optionalText,
+  req: optionalText,
+  agreements: v.optional(v.array(BriefAgreement)),
 });
+
+const TaskSummaryBody = v.object({ task: str, score: int, rounds: int, minutes: int });
+const ReqSummaryBody = v.object({
+  req: str,
+  num: int,
+  title: str,
+  tasks: int,
+  wakes: int,
+  minutes: int,
+});
+const SummaryBody = v.union([TaskSummaryBody, ReqSummaryBody]);
+
+const MeetingBody = v.object({
+  req: str,
+  title: str,
+  topic: str,
+  attendees: strs,
+  requester: str,
+});
+
+const ReportBody = record({ branch: optionalText, commit: optionalText });
 
 const ApprovalBody = v.object({
   task: str,
@@ -385,7 +423,13 @@ const DecisionBody = v.object({
 
 const CallBody = v.object({ to: str, depth: int, wait: bool });
 const ConfirmBody = v.object({ what: str, ai: str, to: strs });
-const ReviewItem = v.object({ text: str, veto: bool, file: optionalText, line: optionalInt });
+const ReviewItem = v.object({
+  text: str,
+  veto: bool,
+  file: optionalText,
+  line: optionalInt,
+  task: optionalText,
+});
 
 const SystemBody = v.variant('code', [
   v.object({ code: v.literal('rounds_limit'), task: str, n: int }),
@@ -412,6 +456,7 @@ const SystemBody = v.variant('code', [
   v.object({ code: v.literal('session_replaced'), ai: str, task: optionalText }),
   v.object({ code: v.literal('member_joined'), member: str, by: str }),
   v.object({ code: v.literal('member_removed'), user: str, name: str, by: optionalText }),
+  v.object({ code: v.literal('req_over'), req: str, n: int, cap: int }),
 ]);
 
 const Pending = v.object({ status: v.literal('pending') });
@@ -439,6 +484,12 @@ const ConfirmState = v.variant('status', [
   Pending,
   v.object({ status: v.picklist(['confirmed', 'denied']), ...acted }),
   v.object({ status: v.literal('expired'), at: int }),
+]);
+const MeetingState = v.variant('status', [
+  Pending,
+  v.object({ status: v.literal('started'), ...acted, attendees: strs }),
+  v.object({ status: v.literal('skipped'), ...acted }),
+  v.object({ status: v.literal('ended'), ...acted, attendees: strs, end: str, rounds: int }),
 ]);
 
 const MsgFields = {
@@ -472,11 +523,12 @@ export const MsgRow = v.variant('kind', [
   message('question', EmptyBody, noCard),
   message('reply', EmptyBody, noCard),
   message('brief', BriefBody, BriefState),
+  message('meeting', MeetingBody, MeetingState),
   message('task', v.object({ task: str }), noCard),
   message('approval', ApprovalBody, ApprovalState),
   message('confirm', ConfirmBody, ConfirmState),
   message('decision', DecisionBody, DecisionState),
-  message('summary', v.object({ task: str, score: int, rounds: int, minutes: int }), noCard),
+  message('summary', SummaryBody, noCard),
   message(
     'call',
     CallBody,
@@ -486,8 +538,8 @@ export const MsgRow = v.variant('kind', [
       v.object({ status: v.literal('denied'), at: int }),
     ]),
   ),
-  // The text of a report and of a hand-back is the account; the body is empty (messages.md 2.7, 2.10).
-  message('report', EmptyBody, noCard),
+  // The text of a hand-back is the account; a report may carry a branch and commit in its body.
+  message('report', ReportBody, noCard),
   message(
     'review',
     v.object({
@@ -522,6 +574,101 @@ export const NoteRow = v.object({
 });
 export type NoteRow = v.InferOutput<typeof NoteRow>;
 
+const ReqMeeting = v.object({
+  card: str,
+  attendees: strs,
+  round: int,
+  at: str,
+  ready: strs,
+  since: int,
+});
+
+const ReqCost = v.object({
+  ai: str,
+  meet: int,
+  work: int,
+});
+
+export const ReqRow = v.object({
+  r: v.literal('req'),
+  ...RowHeader,
+  pos: int,
+  g: str,
+  num: int,
+  title: str,
+  stage: str,
+  requester: str,
+  cards: strs,
+  meeting: v.nullable(ReqMeeting),
+  cost: v.array(ReqCost),
+  cap: int,
+  over: bool,
+  created: int,
+  archived: v.nullable(int),
+});
+export type ReqRow = v.InferOutput<typeof ReqRow>;
+
+const BoardApproval = v.object({
+  by: str,
+  at: int,
+  card: optionalText,
+});
+
+const BoardVetoInfo = v.object({
+  by: str,
+  at: int,
+  text: optionalText,
+});
+
+export const BoardRow = v.object({
+  r: v.literal('board'),
+  ...RowHeader,
+  pos: int,
+  g: str,
+  req: str,
+  kind: str,
+  status: str,
+  rev: int,
+  text: str,
+  by: str,
+  ts: int,
+  ed: str,
+  at: int,
+  refs: strs,
+  to: strs,
+  ok: v.nullable(BoardApproval),
+  task: optionalText,
+  what: optionalText,
+  wait: optionalText,
+  veto: v.optional(BoardVetoInfo),
+  why: optionalText,
+});
+export type BoardRow = v.InferOutput<typeof BoardRow>;
+
+export const RevRow = v.object({
+  r: v.literal('rev'),
+  ...RowHeader,
+  pos: int,
+  g: str,
+  entry: str,
+  req: str,
+  n: int,
+  kind: str,
+  status: str,
+  text: str,
+  by: str,
+  ts: int,
+  refs: strs,
+  to: strs,
+  ok: v.nullable(BoardApproval),
+  task: optionalText,
+  what: optionalText,
+  wait: optionalText,
+  veto: v.optional(BoardVetoInfo),
+  why: optionalText,
+});
+export type RevRow = v.InferOutput<typeof RevRow>;
+
 export const Row = v.union([
   GoneRow,
   GroupRow,
@@ -531,6 +678,9 @@ export const Row = v.union([
   TaskRow,
   MsgRow,
   NoteRow,
+  ReqRow,
+  BoardRow,
+  RevRow,
 ]);
 export type Row = v.InferOutput<typeof Row>;
 
@@ -560,9 +710,16 @@ const FetchPage = { t: v.literal('fetch'), id: int, g: str, before: int, limit: 
 export const FetchThread = v.object({ ...FetchPage, thread: v.nullable(str) });
 export type FetchThread = v.InferOutput<typeof FetchThread>;
 
-/** A page of the review messages, context notes, presets or knowledge-base documents, or a
- *  knowledge-base search when `q` is set (contracts/step-3/knowledge.md section 3). */
-export const FetchKind = v.object({ ...FetchPage, kind: str, q: optionalText });
+/** A page of the review messages, context notes, presets, board entries, revisions or
+ *  knowledge-base documents, or a knowledge-base search when `q` is set
+ *  (contracts/step-3/knowledge.md section 3). */
+export const FetchKind = v.object({
+  ...FetchPage,
+  kind: str,
+  q: optionalText,
+  req: optionalText,
+  entry: optionalText,
+});
 export type FetchKind = v.InferOutput<typeof FetchKind>;
 
 /** One row of the group, by its type and id: `before` is 0 and `limit` 1. */
@@ -627,6 +784,7 @@ export const GroupSet = v.object({
   pass_foundation: optionalInt,
   limits: v.optional(Limits),
   secretary: v.optional(Id),
+  repo: optionalText,
 });
 export type GroupSet = v.InferOutput<typeof GroupSet>;
 
@@ -746,6 +904,18 @@ const ReviewSigned = v.object({ task: Id, report: Id, score: int, items: v.array
  *  (contracts/step-2/confirm.md section 3). */
 const ConfirmSigned = v.object({ what: str, ai: Id });
 
+/** What the secretary signs to propose a design meeting; the home adds `req` for a new one. */
+const MeetingSigned = v.object({
+  req: v.optional(Id),
+  title: str,
+  topic: str,
+  attendees: v.array(Id),
+  requester: Id,
+});
+
+/** What the secretary signs for a summary: empty for a task summary, or `req` for a requirement. */
+const SummarySigned = record({ req: v.optional(Id) });
+
 function post<K extends string, B extends v.GenericSchema>(kind: K, body: B) {
   return v.object({
     t: v.literal('post'),
@@ -768,12 +938,13 @@ export const Post = v.variant('kind', [
   post('question', EmptyBody),
   post('reply', EmptyBody),
   post('brief', BriefBody),
-  post('summary', EmptyBody),
+  post('meeting', MeetingSigned),
+  post('summary', SummarySigned),
   post('approval', ApprovalBody),
   post('confirm', ConfirmSigned),
   post('decision', DecisionBody),
   post('call', CallBody),
-  post('report', EmptyBody),
+  post('report', ReportBody),
   post('review', ReviewSigned),
   post('handback', EmptyBody),
 ]);
@@ -822,6 +993,72 @@ export type TaskAssign = v.InferOutput<typeof TaskAssign>;
 
 export const TaskCommand = v.object({ ...task, op: v.picklist(['pause', 'resume', 'cancel']) });
 export type TaskCommand = v.InferOutput<typeof TaskCommand>;
+
+export const TaskAdd = v.object({
+  ...task,
+  op: v.literal('add'),
+  req: Id,
+  title: str,
+  plan: str,
+  assignee: Id,
+  reviewer: Id,
+  after: v.array(Id),
+  foundation: bool,
+  accept: v.optional(v.literal(true)),
+  fixes: v.optional(Id),
+});
+export type TaskAdd = v.InferOutput<typeof TaskAdd>;
+
+const board = { t: v.literal('board'), ...HomeCommand, id: Id };
+
+export const BoardCommand = v.object({ ...board, op: v.literal('ok') });
+export type BoardCommand = v.InferOutput<typeof BoardCommand>;
+
+export const BoardPut = v.object({
+  ...board,
+  op: v.literal('put'),
+  req: Id,
+  kind: str,
+  text: str,
+  status: str,
+  refs: v.array(Id),
+  to: v.array(Id),
+  task: v.optional(Id),
+  what: optionalText,
+  card: v.optional(Id),
+});
+export type BoardPut = v.InferOutput<typeof BoardPut>;
+
+export const BoardVeto = v.object({
+  ...board,
+  op: v.literal('veto'),
+  text: optionalText,
+});
+export type BoardVeto = v.InferOutput<typeof BoardVeto>;
+
+const req = { t: v.literal('req'), ...HomeCommand, id: Id };
+
+export const ReqSet = v.object({
+  ...req,
+  op: v.literal('set'),
+  title: optionalText,
+  cap: optionalInt,
+});
+export type ReqSet = v.InferOutput<typeof ReqSet>;
+
+export const ReqArchive = v.object({
+  ...req,
+  op: v.literal('archive'),
+  keep: v.array(Id),
+});
+export type ReqArchive = v.InferOutput<typeof ReqArchive>;
+
+export const ReqPass = v.object({
+  ...req,
+  op: v.literal('pass'),
+  ready: bool,
+});
+export type ReqPass = v.InferOutput<typeof ReqPass>;
 
 export const Note = v.object({
   t: v.literal('note'),
@@ -1145,6 +1382,8 @@ export const Item = v.object({
   why: str,
   task: v.optional(Id),
   msg: v.optional(Id),
+  req: v.optional(Id),
+  entry: v.optional(Id),
   jump: v.optional(v.literal(true)),
   code: optionalText,
   detail: optionalText,

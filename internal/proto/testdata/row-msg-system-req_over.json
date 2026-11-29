@@ -1,0 +1,24 @@
+{
+  "r": "msg",
+  "id": "uLERkJGMp8lOBbyyL0QM7Q",
+  "seq": 913,
+  "pos": 913,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "thread": null,
+  "main": false,
+  "by": "system",
+  "kind": "system",
+  "ts": 1763599999500,
+  "text": "",
+  "mentions": [
+    "4xq2Q8RPeg7IJLWdEZTWDQ"
+  ],
+  "re": null,
+  "body": {
+    "code": "req_over",
+    "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+    "n": 200,
+    "cap": 200
+  },
+  "state": null
+}

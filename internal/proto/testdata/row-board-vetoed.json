@@ -1,0 +1,27 @@
+{
+  "r": "board",
+  "id": "SVsOZubHNd4_SZxIlhYB4w",
+  "seq": 936,
+  "pos": 818,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "kind": "decision",
+  "status": "vetoed",
+  "rev": 2,
+  "text": "Put the relay notice inside the tray.",
+  "by": "1PC8WineBrUQ-apCjx7tug",
+  "ts": 1763600001000,
+  "ed": "4xq2Q8RPeg7IJLWdEZTWDQ",
+  "at": 1763600003000,
+  "refs": [],
+  "to": [
+    "1PC8WineBrUQ-apCjx7tug"
+  ],
+  "ok": null,
+  "task": "DrtCn6htSBwmMPrFPbHJHA",
+  "veto": {
+    "by": "4xq2Q8RPeg7IJLWdEZTWDQ",
+    "at": 1763600003000,
+    "text": "Too hidden."
+  }
+}

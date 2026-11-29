@@ -1,0 +1,41 @@
+{
+  "r": "task",
+  "id": "GRpnriS103EI_D3qouk0Ag",
+  "seq": 820,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "num": 16,
+  "title": "Node: report path changes",
+  "origin": "brief",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "brief": "KaiCW9JC8UOG7lKNduDo8Q",
+  "state": "done",
+  "step": "review",
+  "report": "hF6RgxMZ6JxNZWvbgMJ4rA",
+  "branch": "t12-path",
+  "commit": "9f2c1ab",
+  "assignee": "1PC8WineBrUQ-apCjx7tug",
+  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
+  "foundation": false,
+  "pass": 90,
+  "depends": [],
+  "review": {
+    "round": 1,
+    "failed": 0,
+    "score": 94,
+    "ok": true,
+    "by": "LXCZmuGAXkvO-bSrOkuCfw",
+    "report": "hF6RgxMZ6JxNZWvbgMJ4rA",
+    "at": 1763599999000
+  },
+  "wait": null,
+  "failures": 0,
+  "thread": {
+    "count": 0,
+    "rounds": 0
+  },
+  "stats": {
+    "started": 1763599996000,
+    "ended": 1763599999500
+  },
+  "created": 1763599996000
+}

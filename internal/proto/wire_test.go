@@ -124,6 +124,11 @@ func wireCases() []wireCase {
 	add("follow that is false", "member-set-follow", false, false, "follow")
 	add("refresh that is false", "host-info-request", true, false, "refresh")
 	add("ask that is false", "row-task-stuck", true, false, "stuck", "ask")
+	add("accept that is false", "row-task-accept", false, false, "accept")
+	add("brief accept that is false", "row-msg-brief-req", false, false, "body", "tasks", "1", "accept")
+	add("ready that is false", "req-pass", true, false, "ready")
+	add("over that is true", "row-req", true, true, "over")
+	add("foundation that is true", "task-add", true, true, "foundation")
 
 	for _, c := range []struct {
 		file string

@@ -1,0 +1,22 @@
+{
+  "r": "board",
+  "id": "VA9Act9NE_SX4OZ0OoeXWQ",
+  "seq": 931,
+  "pos": 813,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "kind": "claim",
+  "status": "waiting",
+  "rev": 1,
+  "text": "Update switch tests.",
+  "by": "LXCZmuGAXkvO-bSrOkuCfw",
+  "ts": 1763600001000,
+  "ed": "LXCZmuGAXkvO-bSrOkuCfw",
+  "at": 1763600001000,
+  "refs": [],
+  "to": [],
+  "ok": null,
+  "task": "BxRPD0u8yUrBYzzwrbRsyQ",
+  "what": "internal/conn/switch.go",
+  "wait": "4YuzcPL24dPeYI3-P46eQA"
+}

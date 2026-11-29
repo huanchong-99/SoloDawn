@@ -152,11 +152,11 @@ func sendInviteCmd(c *fakeCtl, key identity.Key, re int64, payload any) {
 
 func checkInviteHello(t *testing.T, ctl *fakeCtl, id int64, owner bool, groups int) {
 	t.Helper()
-	ctl.push(proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 3, Kind: "browser", Name: "browser", Addrs: []string{}})
+	ctl.push(proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 4, Kind: "browser", Name: "browser", Addrs: []string{}})
 	var w proto.Welcome
 	mustNoErr(t, proto.Decode(ctl.next(t), &w))
-	if w.V != 3 || w.Re != id || w.Owner != owner || len(w.Groups) != groups {
-		t.Fatalf("welcome = %+v, want v3 re=%d owner=%t groups=%d", w, id, owner, groups)
+	if w.V != 4 || w.Re != id || w.Owner != owner || len(w.Groups) != groups {
+		t.Fatalf("welcome = %+v, want v4 re=%d owner=%t groups=%d", w, id, owner, groups)
 	}
 }
 
@@ -779,7 +779,7 @@ func codePairFrame(secret identity.Secret, room string, device identity.Key, rol
 // codeHello sends hello and returns the welcome.
 func codeHello(t *testing.T, ctl *fakeCtl) proto.Welcome {
 	t.Helper()
-	ctl.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 3, Kind: "browser", Name: "browser", Addrs: []string{}})
+	ctl.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 4, Kind: "browser", Name: "browser", Addrs: []string{}})
 	var w proto.Welcome
 	mustNoErr(t, proto.Decode(ctl.next(t), &w))
 	return w
@@ -809,7 +809,7 @@ func (r *codeRig) joins(t *testing.T, device identity.Key, name string) *fakeCtl
 // group; join is the group of a joining peer, or empty.
 func (r *codeRig) welcome(re int64, join string) proto.Welcome {
 	return proto.Welcome{
-		Type: "welcome", Success: proto.Success{Re: re, OK: true}, V: 3, Device: r.nodeKey.ID(), Name: "desk", Version: "v0.3.1",
+		Type: "welcome", Success: proto.Success{Re: re, OK: true}, V: 4, Device: r.nodeKey.ID(), Name: "desk", Version: "v0.3.1",
 		Time: r.clock.Now().UnixMilli(), Addrs: []string{r.rvURL}, Groups: []proto.GroupSummary{}, Join: join,
 	}
 }

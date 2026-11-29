@@ -1,0 +1,17 @@
+{
+  "t": "board",
+  "n": "otjIPyx1sPuVAPYRNdRq9w",
+  "ts": 1763600000000,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "as": "1PC8WineBrUQ-apCjx7tug",
+  "op": "put",
+  "id": "4YuzcPL24dPeYI3-P46eQA",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "kind": "claim",
+  "text": "Emit a path event on every switch.",
+  "status": "open",
+  "refs": [],
+  "to": [],
+  "task": "DrtCn6htSBwmMPrFPbHJHA",
+  "what": "internal/conn/switch.go"
+}
