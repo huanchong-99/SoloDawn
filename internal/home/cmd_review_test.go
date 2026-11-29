@@ -30,6 +30,7 @@ const revCmdTS = clock - 500
 
 type revDisk struct {
 	msgs    map[string]proto.MsgRow
+	notes   []proto.NoteRow
 	pending []proto.MsgRow
 	queued  []store.Item
 }
@@ -39,8 +40,16 @@ func (d revDisk) Msg(id string) (proto.MsgRow, bool) {
 	return m, ok
 }
 
-func (d revDisk) Note(string) (proto.NoteRow, bool)         { return proto.NoteRow{}, false }
-func (d revDisk) TypedNotes(string) []proto.NoteRow         { return nil }
+func (d revDisk) Note(string) (proto.NoteRow, bool) { return proto.NoteRow{}, false }
+func (d revDisk) TypedNotes(noteType string) []proto.NoteRow {
+	var out []proto.NoteRow
+	for _, n := range d.notes {
+		if n.NoteType == noteType {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 func (d revDisk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (d revDisk) Pending() []proto.MsgRow                   { return d.pending }
 func (d revDisk) Queued() []store.Item                      { return d.queued }

@@ -102,7 +102,8 @@ type Disk interface {
 	Msg(id string) (msg proto.MsgRow, ok bool)
 	// Note is Msg for a note.
 	Note(id string) (note proto.NoteRow, ok bool)
-	// TypedNotes returns the group's live notes of that type, sorted by name.
+	// TypedNotes returns the group's live notes of that type, sorted by name,
+	// or its live context notes (type "") in pos order.
 	TypedNotes(noteType string) []proto.NoteRow
 	// Thread returns a page of the thread of a task, or of the main line for
 	// nil: the messages below pos before, newest first, and the newest ones

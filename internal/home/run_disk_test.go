@@ -52,6 +52,9 @@ func TestRunADiskReadsWhatTheStoreHolds(t *testing.T) {
 		for _, n := range d.TypedNotes("preset") {
 			seen.add("preset %s: %s", n.Name, n.Text)
 		}
+		for _, n := range d.TypedNotes("") {
+			seen.add("context %s: %s", n.ID, n.Text)
+		}
 		seen.add("main %v, below 7 %v, one %v", ids(d.Thread(nil, 0, 10)), ids(d.Thread(nil, 7, 10)), ids(d.Thread(nil, 0, 1)))
 		seen.add("thread %v, below 8 %v, another %v", ids(d.Thread(&thread, 0, 10)), ids(d.Thread(&thread, 8, 10)), len(d.Thread(&one.ID, 0, 10)))
 		seen.add("pending %v", ids(d.Pending()))
@@ -69,6 +72,7 @@ func TestRunADiskReadsWhatTheStoreHolds(t *testing.T) {
 		"m2 false, m9 false, a message as a note false",
 		"n1: a note true",
 		"preset Calm: calm v1",
+		"context n1: a note",
 		"main [c2@8 c1@7 m1@4], below 7 [m1@4], one [c2@8]",
 		"thread [c2@8 m3@6], below 8 [m3@6], another 0",
 		"pending [c1@7 c2@8]",

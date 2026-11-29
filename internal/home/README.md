@@ -1263,7 +1263,8 @@ clears `over`. `req archive` is by the secretary, the requester or an admin: it 
 task of the requirement is not final or a meeting card is pending, and for the secretary when two
 or more done tasks that are no acceptance tasks have no done acceptance task. It sets the stage
 `archived` and `archived`, and writes a `note` row `REQ-<num>: <text>` for each entry of `keep`,
-which must be an entry of the requirement. The entries leave the state with the archive
+which must be an entry of the requirement, skipping any whose text is already in the group's live
+context notes or duplicated in `keep`. The entries leave the state with the archive
 ("What the seam does by itself").
 
 ## Retention
