@@ -72,3 +72,83 @@ Feature: Briefs and their confirmation in the home
     When the secretary posts a brief assigning "ai-one" and reviewing with "Ghost"
     Then the home answers "conflict" with "Add AI"
     And the home holds no task and has queued no item
+
+  # A brief in a requirement of the group board. These scenarios run on the board home: Alex owns
+  # the group and its AIs, and Bob is a member. The board brief of a scenario has two tasks: task 1
+  # for "ai-three", reviewed by "ai-one", and task 2 for "ai-one", reviewed by "ai-three", which
+  # depends on task 1.
+
+  Scenario: A confirmed brief of a requirement puts its agreements on the board (A12.26)
+    Given a board home
+    And the board home has the requirement REQ-1 at stage "planning"
+    And "ai-two" has an open agreement E1
+    When the secretary posts the board brief B1 for REQ-1 with the agreement "Path events use fields path and since." for "ai-one" and the entry E1
+    Then the board home answers ok
+    And the board home has queued no item
+    When Alex confirms the board brief B1
+    Then the board home answers ok
+    And the board brief B1 left the agreement "Path events use fields path and since." of the secretary for "ai-one", approved by Alex
+    And the board brief B1 approved E1 for Alex as its version 2, with its words as "ai-two" wrote them
+    And the tasks of the board brief B1 belong to REQ-1
+    And the board brief B1 is the newest card of REQ-1
+    And REQ-1 is at stage "working"
+    And the board home has queued "assign ai-three, confirmed secretary"
+
+  Scenario Outline: A requirement takes no brief before its meeting has ended (A12.27)
+    Given a board home
+    And the board home has the requirement REQ-1 at stage "<stage>"
+    When the secretary posts the board brief B1 for REQ-1
+    Then the board home answers "conflict"
+
+    Examples:
+      | stage   |
+      | offered |
+      | meeting |
+
+  Scenario: A brief without a requirement is the brief it was (A12.27)
+    Given a board home
+    When the secretary posts the board brief B1 for no requirement with the agreement "Path events use fields path and since." for "ai-one"
+    Then the board home answers "bad_request"
+    When the secretary posts the board brief B2 for no requirement whose last task is the acceptance task
+    Then the board home answers "bad_request"
+    When the secretary posts the board brief B3 for no requirement
+    And Alex confirms the board brief B3
+    Then the board home answers ok
+    And the tasks of the board brief B3 belong to no requirement
+    And the board home holds no requirement
+
+  Scenario: A task of a brief comes after a task of another brief (A12.28)
+    Given a board home with requirement REQ-1 in work
+    When the secretary posts the board brief B1 for REQ-1 whose first task comes after task 1
+    And Alex confirms the board brief B1
+    Then the board home answers ok
+    And task 1 of the board brief B1 is "queued" waiting for "depends" behind task 1
+    When the work of task 1 passes its review in the board home
+    Then task 1 of the board brief B1 is "active"
+    And task 2 of the board brief B1 is "queued" waiting for "depends"
+    Given task 2 is cancelled
+    When the secretary posts the board brief B2 for REQ-1 whose first task comes after task 2
+    Then the board home answers "conflict"
+    Given the board home has the acceptance task 5 of REQ-1, which waits
+    When the secretary posts the board brief B3 for REQ-1 whose first task comes after task 5
+    Then the board home answers "bad_request"
+
+  Scenario: A requirement that works on two computers needs the shared repository of the group (A12.29)
+    Given a board home
+    And the board home has the requirement REQ-1 at stage "planning"
+    And "ai-three" works on the computer "desktop"
+    When the secretary posts the board brief B1 for REQ-1
+    Then the board home answers "conflict"
+    And the board brief was refused with "this requirement would work on more than one computer and the group has no shared repository: an admin sets it in the group's details"
+    When the secretary posts the board brief B2 for no requirement
+    Then the board home answers ok
+    Given the group of the board home declares the repository "git@example.com:team/website.git"
+    When the secretary posts the board brief B3 for REQ-1
+    Then the board home answers ok
+    Given the group of the board home declares the repository ""
+    When Alex confirms the board brief B3
+    Then the board home answers "conflict"
+    Given the group of the board home declares the repository "git@example.com:team/website.git"
+    When Alex confirms the board brief B3
+    Then the board home answers ok
+    And REQ-1 is at stage "working"

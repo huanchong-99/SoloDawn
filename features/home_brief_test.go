@@ -3,7 +3,10 @@
 package features
 
 import (
+	"cmp"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +24,10 @@ import (
 )
 
 func init() {
-	stepSets["home_brief"] = func(sc *godog.ScenarioContext, _ fixtures) { homeBriefSteps(sc) }
+	stepSets["home_brief"] = func(sc *godog.ScenarioContext, _ fixtures) {
+		homeBriefSteps(sc)
+		homeBriefReqSteps(sc, &homeBriefReqWorld{homeBoardWorld: homeBoard(sc), briefs: map[string]proto.ID{}, acts: map[string]proto.ID{}})
+	}
 }
 
 // homeBriefWorld is a group home driven through the command table of the
@@ -416,4 +422,213 @@ func (w *homeBriefWorld) signed(by identity.Key, payload any) error {
 		return err
 	}
 	return w.send(by.Sign(string(raw)))
+}
+
+// homeBriefReqWorld is the board home (home_board_steps_test.go) with what a
+// scenario of a brief in a requirement remembers: the id of each brief it
+// posted, "B1", and the nonce of the act that confirmed it, which the ids of
+// its tasks and of its agreements follow from.
+type homeBriefReqWorld struct {
+	*homeBoardWorld
+	briefs map[string]proto.ID
+	acts   map[string]proto.ID
+}
+
+// homeBriefReqSteps are the steps of a brief in a requirement of the group
+// board. They say "the board brief" and "the board home": "the brief" and
+// "the home" are the steps above, of another home.
+func homeBriefReqSteps(sc *godog.ScenarioContext, w *homeBriefReqWorld) {
+	sc.Step(`^the board home has the requirement (REQ-\d+) at stage "([^"]*)"$`, func(label, stage string) error {
+		num, _ := strconv.Atoi(strings.TrimPrefix(label, "REQ-")) // the pattern gives digits
+		return w.putReq(num, "Show the connection path", stage, nil)
+	})
+	sc.Step(`^"([^"]*)" works on the computer "([^"]*)"$`, func(name, computer string) error {
+		var ai proto.AIMemberRow
+		if err := w.row("member", w.id(name), &ai); err != nil {
+			return err
+		}
+		ai.Host, ai.HostName = exampleKey("board "+computer).ID(), computer
+		return w.seed(home.RowOf(ai))
+	})
+	sc.Step(`^the group of the board home declares the repository "([^"]*)"$`, func(repo string) error {
+		var group proto.GroupRow
+		if err := w.row("group", w.group, &group); err != nil {
+			return err
+		}
+		group.Repo = repo
+		return w.seed(home.RowOf(group))
+	})
+	sc.Step(`^the board home has the acceptance task (\d+) of (REQ-\d+), which waits$`, func(n int, req string) error {
+		return w.putTask(n, req, "ai-two", "ai-one", "queued", func(t *proto.TaskRow) { t.Accept = true })
+	})
+	sc.Step(`^the secretary posts the board brief (B\d+) for (REQ-\d+|no requirement)(?: with the agreement "([^"]*)" for "([^"]*)")?(?: and the entry (E\d+))?(?: whose first task comes after task (\d+))?( whose last task is the acceptance task)?$`, w.post)
+	sc.Step(`^Alex confirms the board brief (B\d+)$`, func(label string) error {
+		h := w.header("act", "Alex")
+		w.acts[label] = h.Nonce
+		return w.send("Alex", proto.Act{HomeCommand: h, Msg: w.briefs[label], Action: "confirm"})
+	})
+	sc.Step(`^the work of task (\d+) passes its review in the board home$`, w.pass)
+	sc.Step(`^the board brief was refused with "([^"]*)"$`, func(sentence string) error {
+		if w.said != sentence {
+			return fmt.Errorf("the board home said %q", w.said)
+		}
+		return nil
+	})
+	sc.Step(`^the board brief (B\d+) left the agreement "([^"]*)" of the secretary for "([^"]*)", approved by Alex$`, w.left)
+	sc.Step(`^the board brief (B\d+) approved (E\d+) for Alex as its version (\d+), with its words as "([^"]*)" wrote them$`, w.approved)
+	sc.Step(`^the tasks of the board brief (B\d+) belong to (REQ-\d+|no requirement)$`, func(label, req string) error {
+		for entry := 1; entry <= 2; entry++ {
+			task, err := w.briefTask(label, entry)
+			if err == nil && task.Req != w.ids[req] {
+				err = fmt.Errorf("task %d of the board brief %s belongs to the requirement %q", entry, label, w.name(task.Req))
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	sc.Step(`^the board brief (B\d+) is the newest card of (REQ-\d+)$`, func(label, name string) error {
+		req, err := w.req(name)
+		if err == nil && (len(req.Cards) != 2 || req.Cards[1] != string(w.briefs[label])) {
+			err = fmt.Errorf("the cards of %s are %q", name, req.Cards)
+		}
+		return err
+	})
+	sc.Step(`^the board home holds no requirement$`, func() error {
+		_, got, err := w.read("Alex", 0, true)
+		if reqs := w.names(got.rows, "req"); err == nil && reqs != "" {
+			err = fmt.Errorf("the board home holds the requirements %s", reqs)
+		}
+		return err
+	})
+	sc.Step(`^task (\d+) of the board brief (B\d+) is "([^"]*)"(?: waiting for "([^"]*)")?(?: behind task (\d+))?$`, w.taskIs)
+}
+
+// post is the secretary's post of the board brief of the feature, for a
+// requirement or for none, with what the step adds to it.
+func (w *homeBriefReqWorld) post(label, req, agreement, to, entry, after, accept string) error {
+	three, one := w.id("ai-three"), w.id("ai-one")
+	body := proto.BriefBody{
+		Title: "Show the connection path", Goal: "People see how a peer is connected.",
+		Criteria: []string{"A path change shows within 1 s."}, Scope: proto.BriefScope{In: []string{"node events"}, Out: []string{}},
+		Tasks: []proto.BriefTask{
+			{Title: "Report path changes", Assignee: three, Reviewer: one, Depends: []int{}},
+			{Title: "Show the path", Assignee: one, Reviewer: three, Depends: []int{0}},
+		},
+		Pass: 90, Requester: w.id("Alex"), Req: w.ids[req],
+	}
+	if agreement != "" {
+		body.Agreements = append(body.Agreements, proto.BriefAgreement{Text: agreement, To: &[]string{w.id(to)}})
+	}
+	if entry != "" {
+		body.Agreements = append(body.Agreements, proto.BriefAgreement{Entry: w.id(entry)})
+	}
+	if after != "" {
+		body.Tasks[0].After = []string{w.id("task " + after)}
+	}
+	if accept != "" {
+		body.Tasks[1].Depends, body.Tasks[1].Accept = []int{}, true
+	}
+	h := w.header("post", "secretary")
+	w.briefs[label] = h.Nonce
+	return w.send("secretary", proto.Post[proto.BriefBody]{HomeCommand: h, Kind: "brief", Mentions: []proto.ID{}, Body: body})
+}
+
+// homeBriefReqID is the id that the home gives what a confirmed brief
+// makes, a task or an agreement: it follows from the nonce of the act.
+func homeBriefReqID(what string, act proto.ID, n int) string {
+	h := sha256.Sum256(fmt.Appendf(nil, "SoloDawn brief %s %s %d", what, act, n))
+	return base64.RawURLEncoding.EncodeToString(h[:16])
+}
+
+// briefTask reads the task of an entry of a confirmed board brief, counted
+// from 1.
+func (w *homeBriefReqWorld) briefTask(label string, entry int) (t proto.TaskRow, err error) {
+	return t, w.row("task", homeBriefReqID("task", w.acts[label], entry-1), &t)
+}
+
+func (w *homeBriefReqWorld) taskIs(entry int, label, state, wait, behind string) error {
+	task, err := w.briefTask(label, entry)
+	if err != nil {
+		return err
+	}
+	got := fmt.Sprintf("%s waiting for %s", task.State, briefWait(task.Wait))
+	if want := fmt.Sprintf("%s waiting for %s", state, cmp.Or(wait, "nothing")); got != want {
+		return fmt.Errorf("task %d of the board brief %s is %s", entry, label, got)
+	}
+	if behind != "" && !slices.Equal(task.Depends, []string{w.id("task " + behind)}) {
+		return fmt.Errorf("task %d of the board brief %s depends on %q", entry, label, task.Depends)
+	}
+	return nil
+}
+
+// pass is the report of a task's assignee and the review of its reviewer
+// that passes it, both sent to the board home.
+func (w *homeBriefReqWorld) pass(n int) error {
+	task, err := w.task(n)
+	if err != nil {
+		return err
+	}
+	thread, report := proto.ID(task.ID), w.header("post", w.name(task.Assignee))
+	submit := proto.Post[proto.EmptyBody]{HomeCommand: report, Kind: "report", Thread: &thread, Text: "Done.", Mentions: []proto.ID{}}
+	if err := errors.Join(w.send(w.name(task.Assignee), submit), w.answered("")); err != nil {
+		return err
+	}
+	review := proto.Post[proto.ReviewSigned]{
+		HomeCommand: w.header("post", w.name(task.Reviewer)), Kind: "review", Thread: &thread, Mentions: []proto.ID{},
+		Body: proto.ReviewSigned{Task: thread, Report: report.Nonce, Score: 95, Items: []proto.ReviewItem{}},
+	}
+	return errors.Join(w.send(w.name(task.Reviewer), review), w.answered(""))
+}
+
+// left checks the entry that the first agreement of a confirmed board brief
+// became, and its version: an open agreement of the brief's requirement,
+// which the secretary wrote and Alex approved when the brief was confirmed.
+func (w *homeBriefReqWorld) left(label, text, to string) error {
+	id := homeBriefReqID("agreement", w.acts[label], 0)
+	var brief proto.MsgRow
+	var entry proto.BoardRow
+	var version proto.RevRow
+	if err := errors.Join(w.row("msg", string(w.briefs[label]), &brief), w.row("board", id, &entry), w.row("rev", id+":1", &version)); err != nil {
+		return err
+	}
+	var body proto.BriefBody
+	json.Unmarshal(brief.Body, &body) // a body the home wrote
+	secretary, at := w.id("secretary"), *brief.State.At
+	ok := &proto.BoardApproval{By: w.id("Alex"), At: at}
+	want := proto.BoardRow{
+		RowHeader: proto.RowHeader{Type: "board", ID: id, Seq: entry.Seq}, Pos: entry.Pos, Group: w.group, Req: body.Req,
+		Kind: "agreement", Status: "open", Rev: 1, Text: text, By: secretary, Timestamp: at, Ed: secretary, At: at,
+		Refs: []string{}, To: []string{w.id(to)}, OK: ok,
+	}
+	got := []any{entry, version.N, version.Text, version.By, version.OK}
+	if !reflect.DeepEqual(got, []any{want, 1, text, secretary, ok}) {
+		return fmt.Errorf("the board brief %s left the entry %+v, approved %+v, with the version %+v", label, entry, entry.OK, version)
+	}
+	return nil
+}
+
+// approved checks that a confirmed board brief approved an entry as it
+// stood: the version is Alex's, who confirmed, and says what its author
+// wrote.
+func (w *homeBriefReqWorld) approved(label, name string, rev int, author string) error {
+	brief, err := w.msg(string(w.briefs[label]))
+	if err != nil {
+		return err
+	}
+	entry, err := w.entry(name)
+	if err != nil {
+		return err
+	}
+	version, err := w.rev(name, rev)
+	if err != nil {
+		return err
+	}
+	alex, ok := w.id("Alex"), proto.BoardApproval{By: w.id("Alex"), At: *brief.State.At}
+	got := []any{entry.Rev, entry.Status, entry.Text, entry.By, entry.Ed, entry.At, *entry.OK, version.By, *version.OK}
+	if want := []any{rev, "open", name, w.id(author), alex, ok.At, ok, alex, ok}; !reflect.DeepEqual(got, want) {
+		return fmt.Errorf("%s stands as %v; want %v", name, got, want)
+	}
+	return nil
 }
