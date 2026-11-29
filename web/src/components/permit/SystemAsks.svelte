@@ -21,6 +21,7 @@
           <li>{t('permit.sys.mac.1')}</li>
           <li>{t('permit.sys.mac.2')}</li>
           <li>{t('permit.sys.mac.3')}</li>
+          <li>{t('permit.sys.mac.4')}</li>
         </ul>
       {/if}
       {#if group === 'win' || group === 'both'}

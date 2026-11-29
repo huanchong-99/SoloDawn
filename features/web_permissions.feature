@@ -57,7 +57,7 @@ Feature: macOS permissions
     Then its card names Windows Security › Firewall & network protection
 
   Scenario: Before pairing, by the browser's system (WP.8)
-    Then the onboarding page of a Mac browser lists the three things macOS shows
+    Then the onboarding page of a Mac browser lists the four things macOS shows
     And that of a Windows browser lists the Windows Security window
     And that of a Linux browser shows no such note
 

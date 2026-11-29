@@ -25,7 +25,7 @@
   "permit.again": "Check again",
   "permit.hide": "Hide",
   "permit.done": "Allowed: {what}",
-  "permit.foot.login": "macOS also showed “Background Items Added”. That is SoloDawn starting when you log in; nothing to do.",
+  "permit.foot.login": "macOS also showed “Background Items Added”. That is SoloDawn starting when you log in; nothing to do. If macOS says “SoloDawn.app” was prevented from modifying apps on your Mac, a program an AI started (for example a browser it opened to test a page) tried to change an app and macOS stopped it; this does not affect SoloDawn, nothing to do, and no need to allow it in System Settings.",
   "permit.foot.update": "After you update SoloDawn, macOS asks these again.",
   "permit.folder.wait": "Look at the screen of “{name}”: macOS is asking whether SoloDawn may use this folder. Click Allow.",
   "permit.folder.no": "macOS has not allowed SoloDawn to use this folder.",
@@ -39,6 +39,7 @@
   "permit.sys.mac.1": "“Allow “SoloDawn” to find devices on local networks?”: click Allow.",
   "permit.sys.mac.2": "If the firewall is on, “Do you want the application “solodawn” to accept incoming network connections?”: click Allow.",
   "permit.sys.mac.3": "A notice “Background Items Added”: nothing to do.",
+  "permit.sys.mac.4": "“SoloDawn.app” was prevented from modifying apps on your Mac: a program an AI started (for example a browser it opened to test a page) tried to change an app and macOS stopped it; this does not affect SoloDawn, nothing to do, and no need to allow it in System Settings.",
   "permit.sys.win": "On Windows",
   "permit.sys.win.1": "A “Windows Security” window about the firewall: tick Private networks, then click Allow access. If it asks for an administrator password you do not have, click Cancel: SoloDawn then uses the relay.",
   "permit.win.relay": "If Windows asked about SoloDawn and you clicked Cancel, tick SoloDawn under Windows Security › Firewall & network protection › Allow an app through firewall."
