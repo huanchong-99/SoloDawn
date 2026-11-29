@@ -1562,9 +1562,9 @@ The rules R-51 to R-53 and R-115 are applied to the board; none is added.
   for a `meet` item, `work` for every other. The secretary's notices count
   for the secretary, and so do its `confirmed` items of a skipped meeting
   and of a confirmed or revised brief. The mention of a request in the main
-  line is queued before its requirement exists, and is General's. General is not a requirement and has no
-  cost: an item whose `req` is the group's id, or whose task has no `req`,
-  is not counted.
+  line is queued before its requirement exists, and is General's. General is
+  not a requirement and has no cost: an item whose `req` is the group's id,
+  or whose task has no `req` and no card of one, is not counted.
 - **Shown** in the section's head and in a table per AI, in the secretary's
   digest, and in the summary of a requirement (`wakes`).
 - **The reminder.** When the sum reaches `cap` and `over` is false: `over`

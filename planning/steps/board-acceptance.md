@@ -152,7 +152,8 @@ Additions to `features/home_brief.feature`.
 - **A12.31** An acceptance task stores no `depends` and is queued until
   every other task of its requirement is `done` or `cancelled`, also one
   added later; a cancelled part does not hold it; a second live acceptance
-  task is `conflict`.
+  task is `conflict`; a part added once it started ends it `cancelled` and
+  a new acceptance task takes its place (7.4).
 - **A12.32** A passed acceptance: the task is `done`, the stage `accepted`,
   the notice `req_accepted`.
 - **A12.33** A failed acceptance: the task is `cancelled` with its score
@@ -206,7 +207,8 @@ Additions to `features/home_brief.feature`.
 - **A12.44** Wake-ups of a requirement are counted per AI: an item of a
   task of the requirement adds 1 `work` for its AI and a `meet` item 1
   `meet`; a main-line mention and an item of a task without a requirement
-  change no cost.
+  change no cost; an item that names a card of a requirement counts for it
+  (a skipped meeting's or a brief's `confirmed`).
 - **A12.45** At the cap the requester is reminded once: the row is `over`,
   the main line holds one `req_over` message with `n` and `cap` that
   mentions the requester, and the secretary's `req_over` notice is counted.
