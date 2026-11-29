@@ -12,15 +12,25 @@ import (
 
 // Fetch is a fetch request on ctl (planning/contracts/datachannel.md section 4):
 // a page by kind (Kind), one live row (Row, RowID), or a page by thread or the
-// main line (Thread).
+// main line (Thread). Of the board, kind board with Req is a page of the
+// entries of that requirement, and kind rev with Entry one of the versions
+// of that entry (planning/contracts/board.md 2.6).
 type Fetch struct {
 	proto.FetchPage
 	Thread *string `json:"thread,omitempty"`
 	Kind   string  `json:"kind,omitempty"`
 	Query  *string `json:"q,omitempty"`
+	Req    string  `json:"req,omitempty"`
+	Entry  string  `json:"entry,omitempty"`
 	Row    string  `json:"r,omitempty"`
 	RowID  string  `json:"row,omitempty"`
 }
+
+// The two kinds of a fetch that read the board.
+const (
+	fetBoard = "board"
+	fetRev   = "rev"
+)
 
 // Fetch answers req on c (planning/contracts/datachannel.md section 4). On the
 // goroutine of the group it checks that the group exists and serves the device
@@ -34,7 +44,7 @@ func (l *Loop) Fetch(c *Conn, req Fetch) {
 	read, ok := fetSelectRead(req)
 	if !ok {
 		if !l.replyMoved(c, req.ID, req.Group) {
-			c.send(runErr(req.ID, "bad_request", "the fetch limit must be 1 to 100 and before at least 0"))
+			c.send(runErr(req.ID, "bad_request", "a fetch has a limit of 1 to 100 and a before of at least 0, req exactly with kind board and entry exactly with kind rev"))
 		}
 		return
 	}
@@ -46,7 +56,7 @@ func fetSelectRead(req Fetch) (func(Fetch, *store.Snapshot) (proto.Fetched, erro
 		return fetPageRead, kbSearchOK(req)
 	}
 	if fetIsRow(req) {
-		return fetOneRow, true
+		return fetOneRow, fetNamed(req)
 	}
 	return fetPageRead, fetPageOK(req)
 }
@@ -56,7 +66,13 @@ func fetIsRow(req Fetch) bool {
 }
 
 func fetPageOK(req Fetch) bool {
-	return 1 <= req.Limit && req.Limit <= 100 && req.Before >= 0
+	return 1 <= req.Limit && req.Limit <= 100 && req.Before >= 0 && fetNamed(req)
+}
+
+// fetNamed reports whether a fetch names a requirement exactly with kind
+// board, and an entry exactly with kind rev.
+func fetNamed(req Fetch) bool {
+	return (req.Kind == fetBoard) == (req.Req != "") && (req.Kind == fetRev) == (req.Entry != "")
 }
 
 func (g *runGroup) fetRun(c *Conn, req Fetch, read func(Fetch, *store.Snapshot) (proto.Fetched, error)) {
@@ -106,9 +122,19 @@ func fetQueryRows(req Fetch, snap *store.Snapshot) ([]json.RawMessage, error) {
 		return snap.SearchKB(*req.Query, req.Limit+1)
 	}
 	if req.Kind != "" {
-		return snap.PageKind(req.Kind, req.Before, req.Limit+1)
+		return fetKindRows(req, snap)
 	}
 	return snap.PageThread(req.Thread, req.Before, req.Limit+1)
+}
+
+func fetKindRows(req Fetch, snap *store.Snapshot) ([]json.RawMessage, error) {
+	switch req.Kind {
+	case fetBoard:
+		return snap.PageBoard(req.Req, req.Before, req.Limit+1)
+	case fetRev:
+		return snap.PageRev(req.Entry, req.Before, req.Limit+1)
+	}
+	return snap.PageKind(req.Kind, req.Before, req.Limit+1)
 }
 
 func fetOneRow(req Fetch, snap *store.Snapshot) (proto.Fetched, error) {

@@ -25,14 +25,31 @@ Allocate a sequence with `NextSeq` for each changed row. Use it as the new
 row's `seq` and, for a new message, its `pos`; keep the original `pos` and
 creation time on updates. Pass the resulting proto value to `Put`.
 
+`Put` takes every row type of [rows](../../planning/contracts/rows.md), the three of the group
+board included (`req`, `board`, `rev`; [board](../../planning/contracts/board.md) section 2). It
+derives the index columns from the row's JSON: `final` is 1 for a task that is `done` or
+`cancelled` and for a requirement whose `stage` is `archived`; the rows of the board leave
+`thread`, `in_main`, `pending` and `keep` at 0, and an entry that is written again keeps its `pos`
+and its first `ts`.
+
+**State rows.** The state rows of a group are its `group`, `member`, `device`, `task` and `req`
+rows and the `board` rows whose requirement is not archived (one condition, `stateRow` in
+`home_reads.go`, on the `req` row of the same group). `StateRows` returns them without markers,
+for a home that loads a group and for a first read; `Snapshot.StateAfter(after, upTo)` returns
+those of a range of sequence numbers with their markers, for a `state_only` read from a cursor.
+A `rev` row is never one.
+
 A `Snapshot` (`read.go`, `kb.go`) pins the group's sequence and purge mark in the
 writer's order. Read deltas (`AfterSeqUpTo`, `DeltaCount`), cold-sync sets
-(`StateRows` and `Pending`, delegating to `Tx`), pages (`PageThread`,
-`PageKind`), knowledge-base full-text search (`SearchKB`), or one live row
+(`StateRows` and `Pending`, delegating to `Tx`), the state rows after a cursor (`StateAfter`),
+pages (`PageThread`, `PageKind`, and for the board `PageBoard` and `PageRev`),
+knowledge-base full-text search (`SearchKB`), or one live row
 (`Row`, delegating to `Tx`) from it, then close
 it. A page holds the rows below `before` in `pos` order, newest first; `before`
 0 asks for the newest page. `PageKind` filters `"note"` to context notes without
-a `type` and `"preset"` / `"kb"` to notes of that type. `Put` maintains the FTS5
+a `type` and `"preset"` / `"kb"` to notes of that type. `PageBoard(req, …)` holds the written
+entries of one requirement, archived or not, and `PageRev(entry, …)` the stored versions of one
+entry. `Put` maintains the FTS5
 `kb` table (with CJK character spreading) in the same transaction as `row`;
 migration 3 creates it and fills it from `row`. `Row` returns `sql.ErrNoRows` when the row does not
 exist or is a `gone` marker. A file-backed WAL reader does not block new
@@ -61,5 +78,11 @@ what is older than `days` by the statements of [storage](../../planning/contract
 section 4, which includes the rows of `processed_offer` that expired and the `receipt` rows older
 than 24 hours, whatever `days` is. A pending card, a note, a `review` message, and a confirmed
 brief, its tasks and their `direct` confirm cards while a task is not final, stay.
+Of the board ([board](../../planning/contracts/board.md) 2.6): the `req`, `board` and `rev` rows
+of a requirement that is not archived stay whatever their age, and so does every message named in
+its `cards`; the `board` and `rev` rows of an archived requirement leave once its `archived` time
+is older than `days`, and its `req` row with or after them, once no task row names it in `req`;
+a closed entry of General (the entry's `req` is the group's id) leaves with its versions once its
+last change (`mt`) is older than `days`. None of these leaves a `gone` marker.
 See [storage](../../planning/contracts/storage.md) and
 [rows](../../planning/contracts/rows.md) for the schema and wire formats.

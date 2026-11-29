@@ -286,3 +286,48 @@ func TestConfirmRefusals(t *testing.T) {
 	equal(t, json.Unmarshal(cfmCard(t, made).Body, &body), nil)
 	equal(t, body.To, []string{guest.ID()})
 }
+
+// cfmMeeting puts a meeting card of the secretary on the disk, with the
+// confirm card that act start wrote for the AI of another person.
+func cfmMeeting(t *testing.T, d cardDisk, status string) (meeting, card proto.MsgRow) {
+	t.Helper()
+	meeting = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: id(140), Seq: 11}, Pos: 11, Group: groupID, Main: true,
+		By: aiID, Kind: "meeting", Timestamp: clock, Mentions: []string{ownerID}, Body: json.RawMessage(`{}`),
+		State: &proto.CardState{Status: status}}
+	re := meeting.ID
+	card = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: id(141), Seq: 12}, Pos: 12, Group: groupID, Main: true,
+		By: "system", Kind: "confirm", Timestamp: clock, Mentions: []string{}, Re: &re,
+		Body:  briefRaw(t, proto.ConfirmBody{What: "direct", AI: calB, To: []string{guest.ID()}}),
+		State: &proto.CardState{Status: "pending"}}
+	d[meeting.ID], d[card.ID] = meeting, card
+	return meeting, card
+}
+
+// A confirm card of a design meeting (planning/contracts/board.md 6.2):
+// confirming it queues nothing, and it can be decided until the meeting has
+// ended.
+func TestConfirmTheCardOfADesignMeeting(t *testing.T) {
+	s, d := cfmState(t), cardDisk{}
+	_, card := cfmMeeting(t, d, "started")
+	res := cardApply(t, s, d, receipts{}, guest, cfmAct(guest, 142, card.ID, "confirm", ""))
+	equal(t, []any{res.Answer, len(res.Rows), res.Items}, []any{store.Outcome{OK: true}, 1, []home.Item(nil)})
+	equal(t, res.Rows[0].Value().(proto.MsgRow).State.Status, "confirmed")
+
+	// A denial is told to the secretary, who posted the meeting card.
+	res = cardApply(t, s, d, receipts{}, guest, cfmAct(guest, 143, card.ID, "deny", ""))
+	equal(t, res.Rows[0].Value().(proto.MsgRow).State.Status, "denied")
+	equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Msg: card.ID, Code: "confirm_denied"}})
+
+	// While the meeting runs the timer leaves the card; once it has ended the card expires and takes no decision.
+	equal(t, home.Timers["confirm"](s, d, clock+1), home.Result{})
+	_, card = cfmMeeting(t, d, "ended")
+	expired := home.Timers["confirm"](s, d, clock+1)
+	equal(t, len(expired.Rows), 1)
+	at := int64(clock + 1)
+	equal(t, []any{expired.Rows[0].Value().(proto.MsgRow).ID, expired.Rows[0].Value().(proto.MsgRow).State},
+		[]any{card.ID, &proto.CardState{Status: "expired", At: &at}})
+	for i, action := range []string{"confirm", "deny"} {
+		late := cardApply(t, s, d, receipts{}, guest, cfmAct(guest, byte(144+i), card.ID, action, ""))
+		equal(t, late.Answer.Code, "conflict")
+	}
+}

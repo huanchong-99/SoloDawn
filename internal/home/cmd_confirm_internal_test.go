@@ -52,3 +52,83 @@ func TestConfirmAuthorityAndParticipation(t *testing.T) {
 	cardTestSame(t, inboxWake(wakes, it, 1, 20), it)
 	cardTestSame(t, wakes, map[string][]int64{"ai": {10}})
 }
+
+// The confirm cards of a design meeting and who gets a turn in it
+// (planning/contracts/board.md 6.2).
+func TestConfirmMeetingCardsAndTurns(t *testing.T) {
+	s := NewState("g", "h", "u-alex")
+	s.Group = proto.GroupRow{RowHeader: proto.RowHeader{Type: "group", ID: "g"}, Secretary: "sec"}
+	s.People["alex"] = proto.HumanMemberRow{MemberRow: proto.MemberRow{User: "u-alex"}}
+	s.People["bob"] = proto.HumanMemberRow{MemberRow: proto.MemberRow{User: "u-bob"}}
+	member := func(id, user, account string, allow ...string) {
+		s.AIs[id] = proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: id}, User: user}, Account: account, Allow: allow}
+	}
+	member("sec", "u-alex", "personal")
+	member("mine", "u-alex", "personal")
+	member("bobs", "u-bob", "personal", "u-alex")
+	member("listed", "u-bob", "team", "u-alex")
+	member("closed", "u-bob", "team")
+	meeting := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: "meet-1"}, Group: "g", Main: true, By: "sec", Kind: "meeting",
+		State: &proto.CardState{Status: cardStatusPending}}
+	c := Command{Who: Who{User: "u-alex", Human: "alex"}, Now: 99}
+
+	// One direct card for each attendee whose owner's word the starter does not have, in their order.
+	cards := s.cfmMeetCards(c, meeting, []string{"mine", "closed", "listed", "bobs"})
+	re := "meet-1"
+	card := func(ai string) proto.MsgRow {
+		return proto.MsgRow{
+			RowHeader: proto.RowHeader{Type: "msg", ID: cfmCardID("meet-1", ai)}, Group: "g", Main: true, By: "system", Kind: "confirm",
+			Timestamp: 99, Mentions: []string{}, Re: &re, Body: briefJSON(proto.ConfirmBody{What: "direct", AI: ai, To: []string{"u-bob"}}),
+			State: &proto.CardState{Status: cardStatusPending},
+		}
+	}
+	cardTestSame(t, len(cards), 2)
+	cardTestSame(t, []any{cards[0].Value(), cards[1].Value()}, []any{card("closed"), card("bobs")})
+	cardTestSame(t, s.cfmMeetCards(c, meeting, []string{"mine", "listed"}), []Row(nil))
+	cardTestSame(t, s.cfmMeetCards(c, meeting, nil), []Row(nil))
+
+	// A turn: the secretary always; a working AI with the starter's word, or with its card confirmed.
+	by := "alex"
+	meeting.State = &proto.CardState{Status: "started", By: &by}
+	with := func(status string) cardTestDisk {
+		held := card("bobs")
+		held.State = &proto.CardState{Status: status}
+		return cardTestDisk{held}
+	}
+	for _, tc := range []struct {
+		name string
+		d    Disk
+		ai   string
+		want bool
+	}{
+		{"the secretary", cardTestDisk{}, "sec", true},
+		{"the starter's own AI", cardTestDisk{}, "mine", true},
+		{"an AI that lists the starter", cardTestDisk{}, "listed", true},
+		{"a colleague's AI whose card is not written yet", cardTestDisk{}, "bobs", false},
+		{"a colleague's AI whose card is pending", with(cardStatusPending), "bobs", false},
+		{"a colleague's AI whose card is confirmed", with(briefConfirmed), "bobs", true},
+		{"a colleague's AI whose card is denied", with(cardStatusDenied), "bobs", false},
+		{"a colleague's AI whose card expired", with("expired"), "bobs", false},
+		{"another AI than the one whose card is confirmed", with(briefConfirmed), "closed", false},
+	} {
+		if got := s.cfmMeetAllowed(tc.d, meeting, tc.ai); got != tc.want {
+			t.Errorf("%s: allowed = %t", tc.name, got)
+		}
+	}
+	// Started by Bob: his AIs have his word, the secretary hosts, and Alex's AI needs a card.
+	by = "bob"
+	cardTestSame(t, []bool{s.cfmMeetAllowed(cardTestDisk{}, meeting, "sec"), s.cfmMeetAllowed(cardTestDisk{}, meeting, "bobs"),
+		s.cfmMeetAllowed(cardTestDisk{}, meeting, "mine")}, []bool{true, true, false})
+
+	// Only the card of a meeting that has ended is over.
+	for _, tc := range []struct {
+		kind, status string
+		want         bool
+	}{{"meeting", "ended", true}, {"meeting", "started", false}, {"meeting", "pending", false}, {"decision", "ended", false}, {"text", "", false}} {
+		req := proto.MsgRow{Kind: tc.kind}
+		if tc.status != "" {
+			req.State = &proto.CardState{Status: tc.status}
+		}
+		cardTestSame(t, cfmMeetOver(req), tc.want)
+	}
+}

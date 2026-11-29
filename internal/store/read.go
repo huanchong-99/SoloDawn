@@ -35,8 +35,9 @@ func (s *Store) Snapshot(group string) (*Snapshot, error) {
 
 func (v *Snapshot) Close() error { return v.tx.Rollback() }
 
-// StateRows returns the group, member, device and task rows of the group at
-// the snapshot in sequence order, without gone markers.
+// StateRows returns the state rows of the group at the snapshot in sequence
+// order, without gone markers: the group, member, device, task and req rows,
+// and the board rows whose requirement is not archived.
 func (v *Snapshot) StateRows() ([]json.RawMessage, error) {
 	return v.tx.StateRows(v.group)
 }
@@ -58,6 +59,12 @@ func (v *Snapshot) DeltaCount(after, upTo int64) (int, error) {
 // AfterSeqUpTo returns (after, upTo] in sequence order, including gone markers.
 func (v *Snapshot) AfterSeqUpTo(after, upTo int64) ([]json.RawMessage, error) {
 	return v.rows("SELECT data FROM row WHERE g=? AND seq>? AND seq<=? ORDER BY seq", v.group, after, upTo)
+}
+
+// StateAfter is AfterSeqUpTo for a reader of the state rows only: those of
+// (after, upTo] in sequence order, including their gone markers.
+func (v *Snapshot) StateAfter(after, upTo int64) ([]json.RawMessage, error) {
+	return v.rows("SELECT data FROM row WHERE g=? AND seq>? AND seq<=? AND "+stateRow+" ORDER BY seq", v.group, after, upTo)
 }
 
 // Row returns one live row of the snapshot's group, or sql.ErrNoRows when
@@ -91,6 +98,19 @@ func (v *Snapshot) PageKind(kind string, before int64, limit int) ([]json.RawMes
 		AND r=CASE ?2 WHEN 'review' THEN 'msg' WHEN 'note' THEN 'note' WHEN 'preset' THEN 'note' WHEN 'kb' THEN 'note' END
 		AND (?2='review' OR (?2='note' AND data->>'type' IS NULL) OR data->>'type'=?2)
 		AND pos<?3 ORDER BY pos DESC LIMIT ?4`, v.group, kind, below(before), limit)
+}
+
+// PageBoard reads the written entries of one requirement of the board,
+// archived or not, newest first.
+func (v *Snapshot) PageBoard(req string, before int64, limit int) ([]json.RawMessage, error) {
+	return v.rows(`SELECT data FROM row WHERE g=? AND r='board' AND data->>'req'=? AND pos<?
+		ORDER BY pos DESC LIMIT ?`, v.group, req, below(before), limit)
+}
+
+// PageRev reads the stored versions of one entry of the board, newest first.
+func (v *Snapshot) PageRev(entry string, before int64, limit int) ([]json.RawMessage, error) {
+	return v.rows(`SELECT data FROM row WHERE g=? AND r='rev' AND data->>'entry'=? AND pos<?
+		ORDER BY pos DESC LIMIT ?`, v.group, entry, below(before), limit)
 }
 
 func (v *Snapshot) rows(query string, args ...any) ([]json.RawMessage, error) {

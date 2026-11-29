@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/huanchong-99/SoloDawn/internal/home"
@@ -239,9 +240,25 @@ func TestGroupSetEachFieldIndividually(t *testing.T) {
 			want:      func(g *proto.GroupRow) { g.Secretary = grpWorkerA },
 			extraRows: 2,
 		},
+		"shared repository": {
+			by:   guest,
+			set:  func(p *proto.GroupSet) { v := "git@example.com:team/website.git"; p.Repo = &v },
+			want: func(g *proto.GroupRow) { g.Repo = "git@example.com:team/website.git" },
+		},
+		"shared repository of 300 characters": {
+			by:   browser,
+			set:  func(p *proto.GroupSet) { v := strings.Repeat("é", 300); p.Repo = &v },
+			want: func(g *proto.GroupRow) { g.Repo = strings.Repeat("é", 300) },
+		},
+		"no shared repository any more": {
+			by:   browser,
+			set:  func(p *proto.GroupSet) { v := ""; p.Repo = &v },
+			want: func(g *proto.GroupRow) { g.Repo = "" },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := grpState(t)
+			s.Group.Reqs, s.Group.Repo = 4, "file:///srv/old.git"
 			wantGroup := s.Group
 			wantGroup.Seq = 11
 			c.want(&wantGroup)
@@ -337,6 +354,18 @@ func TestGroupSetRefusals(t *testing.T) {
 		"with no optional fields": {set: func(*proto.GroupSet) {}, code: "bad_request"},
 		"with an empty name": {
 			set:  func(p *proto.GroupSet) { v := ""; p.Name = &v },
+			code: "bad_request",
+		},
+		"with a repo of 301 characters": {
+			set:  func(p *proto.GroupSet) { v := strings.Repeat("é", 301); p.Repo = &v },
+			code: "bad_request",
+		},
+		"with a repo of two lines": {
+			set:  func(p *proto.GroupSet) { v := "git@example.com:a.git\ngit@example.com:b.git"; p.Repo = &v },
+			code: "bad_request",
+		},
+		"with a repo that holds a carriage return": {
+			set:  func(p *proto.GroupSet) { v := "git@example.com:a.git\r"; p.Repo = &v },
 			code: "bad_request",
 		},
 		"secretary is not a member": {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,6 +97,7 @@ func homeFetchSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^an older fetch page of notes is taken before "([^"]*)" is forgotten$`, w.takeStaleThenForget)
 	sc.Step(`^the browser applies the pushed deletion marker and then the older fetch page$`, w.applyPushThenStalePage)
 	sc.Step(`^the browser's cache omits "([^"]*)" and keeps "([^"]*)"$`, w.assertCache)
+	homeFetchBoardSteps(sc, homeBoard(sc))
 }
 
 func (w *homeFetchWorld) boot(cleanup func(func())) error {
@@ -440,4 +442,53 @@ func (w *homeFetchWorld) assertCache(omitted, kept string) error {
 		return fmt.Errorf("expected live row cached for %s, got %+v (present=%v)", kept, live, hasLive)
 	}
 	return nil
+}
+
+// homeFetchBoardSteps are the steps of a fetch of the group board (A12.2),
+// on the world of the board fixture.
+func homeFetchBoardSteps(sc *godog.ScenarioContext, b *homeBoardWorld) {
+	var page proto.Fetched
+	var re int64
+	sc.Step(`^Alex's browser fetches the (entries of REQ-\d+|versions of E\d+) (from 0|below the last pos) with limit (\d+)$`, func(what, from string, limit int) error {
+		p, err := b.attach("Alex")
+		if err != nil {
+			return err
+		}
+		re++
+		req := home.Fetch{FetchPage: proto.FetchPage{Request: proto.Request{Type: "fetch", ID: re}, Group: b.group, Limit: limit}}
+		if from != "from 0" {
+			var lowest struct {
+				Pos int64 `json:"pos"`
+			}
+			if err := json.Unmarshal(page.Rows[len(page.Rows)-1], &lowest); err != nil {
+				return err
+			}
+			req.Before = lowest.Pos
+		}
+		if name, ok := strings.CutPrefix(what, "entries of "); ok {
+			req.Kind, req.Req = "board", b.id(name)
+		} else {
+			req.Kind, req.Entry = "rev", b.id(strings.TrimPrefix(what, "versions of "))
+		}
+		b.loop.Fetch(p.conn, req)
+		raw, err := p.next()
+		if err != nil {
+			return err
+		}
+		page = proto.Fetched{}
+		if err := proto.Decode(raw, &page); err != nil || page.Re != re {
+			return fmt.Errorf("the fetch was answered %s (%v)", raw, err)
+		}
+		return nil
+	})
+	sc.Step(`^the board fetch holds "([^"]*)" with more (true|false)$`, func(names string, more string) error {
+		got := b.names(page.Rows, "board")
+		if got == "" {
+			got = b.names(page.Rows, "rev")
+		}
+		if got != names || strconv.FormatBool(page.More) != more {
+			return fmt.Errorf("the fetch holds %q with more %t", got, page.More)
+		}
+		return nil
+	})
 }

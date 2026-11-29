@@ -3,13 +3,17 @@ package home
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
 
 // Group creation and settings: group create and group set
 // (planning/contracts/commands.md section 1.1; planning/contracts/rows.md
-// sections 1 and 2). group pause and resume live in cmd_pause.go.
+// sections 1 and 2). group pause and resume live in cmd_pause.go. The group
+// row's reqs, the last requirement number given out, is written by reqNew
+// and kept by group set.
 
 func init() {
 	Commands.Add("group/create", grpCreate)
@@ -84,6 +88,8 @@ func grpOwnerID(nonce proto.ID) string {
 
 // grpSet updates the settings of a group. Naming a secretary clears any
 // previous secretary's member flag and refuses an AI with an unfinished task.
+// repo says where the group's shared repository is, and "" that it has none
+// (planning/contracts/board.md section 10).
 func grpSet(s *State, c Command) (Result, *Refusal) {
 	if !s.Admin(c.Who) {
 		return Result{}, &Refusal{"forbidden", "only an admin changes the group"}
@@ -99,14 +105,21 @@ func grpSet(s *State, c Command) (Result, *Refusal) {
 }
 
 func grpSetValid(p proto.GroupSet) *Refusal {
-	present := [5]bool{p.Name != nil, p.Pass != nil, p.PassFoundation != nil, p.Limits != nil, p.Secretary != ""}
-	if present == [5]bool{} {
+	present := [6]bool{p.Name != nil, p.Pass != nil, p.PassFoundation != nil, p.Limits != nil, p.Secretary != "", p.Repo != nil}
+	if present == [6]bool{} {
 		return &Refusal{"bad_request", "group set carries no field to change"}
 	}
 	if p.Name != nil && *p.Name == "" {
 		return &Refusal{"bad_request", "group name must not be empty"}
 	}
+	if p.Repo != nil && !grpRepoFits(*p.Repo) {
+		return &Refusal{"bad_request", "repo must be one line of at most 300 characters"}
+	}
 	return nil
+}
+
+func grpRepoFits(repo string) bool {
+	return utf8.RuneCountInString(repo) <= 300 && !strings.ContainsAny(repo, "\r\n")
 }
 
 func (s *State) grpApplySet(p proto.GroupSet) (Result, *Refusal) {
@@ -129,6 +142,7 @@ func grpUpdated(group proto.GroupRow, p proto.GroupSet) proto.GroupRow {
 	grpSetOpt(&group.Pass, p.Pass)
 	grpSetOpt(&group.PassFoundation, p.PassFoundation)
 	grpSetOpt(&group.Limits, p.Limits)
+	grpSetOpt(&group.Repo, p.Repo)
 	return group
 }
 
