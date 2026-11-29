@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import {
     complete,
@@ -11,6 +11,7 @@
     typing,
     unsent,
   } from '../../lib/compose';
+  import { draftOf, keepDraft } from '../../lib/drafts';
   import type { Group, Member } from '../../lib/groups.svelte';
   import { release } from '../../lib/jump';
   import { hasAI } from '../../lib/members';
@@ -29,7 +30,8 @@
   const uid = $props.id();
 
   let field: HTMLTextAreaElement;
-  let text = $state('');
+  // A reply not yet sent outlives the card: the board mounts it again when the task moves.
+  let text = $state(untrack(() => (task ? draftOf(task.id, 'reply') : '')));
   let caret = $state(0);
   let busy = $state(false);
   let failed = $state('');
@@ -79,6 +81,9 @@
   $effect(() => {
     void found.length;
     active = 0;
+  });
+  $effect(() => {
+    if (task) keepDraft(task.id, 'reply', text);
   });
 
   const read = () => {
