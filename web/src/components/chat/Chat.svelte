@@ -8,8 +8,11 @@
   import type { Net } from '../../lib/net.svelte';
   import { card as cardOf, mounts, side } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
+  import { href } from '../../lib/route.svelte';
   import { dayLabel, days, now } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
+  import BoardView from '../board/BoardView.svelte';
+  import { boardNeeds, fill } from '../board/view';
   import Icon from '../Icon.svelte';
   import Mount from '../Mount.svelte';
   import Composer from './Composer.svelte';
@@ -17,8 +20,25 @@
   import Replying from './Replying.svelte';
 
   /** The chat of one group: its main line, newest at the bottom, and the composer, with what the
-   *  areas mount in its head, above its main line and beside it (lib/mounts.svelte.ts). */
-  let { group, net }: { group: Group; net: Net } = $props();
+   *  areas mount in its head, above its main line and beside it (lib/mounts.svelte.ts). With
+   *  `board` its board stands in place of the main line and the composer; `num` opens one of its
+   *  requirements there. */
+  let {
+    group,
+    net,
+    board = false,
+    num,
+  }: { group: Group; net: Net; board?: boolean; num?: string } = $props();
+  const needs = $derived(boardNeeds(group).length);
+  // Chat and board have changed places since the chat opened: the one that comes in arrives as a
+  // page does. What the chat opens with arrives with the chat.
+  let switched = $state(false);
+  let last = untrack(() => board);
+  $effect(() => {
+    if (board === last) return;
+    last = board;
+    switched = true;
+  });
 
   // The side panel has a column from 1024 px; below that it slides over, closed on each chat.
   // While it is over the chat, focus is in it and the chat behind it cannot be reached.
@@ -54,8 +74,9 @@
   let lastSeenId = untrack(() => newest?.id);
   // Older messages may exist and cannot be had now: the home refused a page, or is not reachable.
   const stuck = $derived(paging.failed || (paging.more && !group.home.ctl));
-  let scroller: HTMLElement;
-  let edge: HTMLElement;
+  // Bound while the main line is drawn, not while the board stands in its place.
+  let scroller = $state<HTMLElement>();
+  let edge = $state<HTMLElement>();
   // The top of what has been read is in view, or nearly.
   let atEdge = $state(false);
   // The reader has scrolled back from the newest message, and one arrived since.
@@ -69,6 +90,7 @@
   // The observer can look twice before it tells, oldest first: as when a jump scrolls to the top
   // in the frame after the line drew the newest messages.
   $effect(() => {
+    if (!scroller || !edge) return;
     const seen = new IntersectionObserver((looks) => (atEdge = looks.at(-1)!.isIntersecting), {
       root: scroller,
       rootMargin: '600px 0px 0px',
@@ -89,19 +111,19 @@
     else if (untrack(() => away)) unseen = true;
   });
   // Opening a group moves keyboard focus to its main line, which then scrolls with the keys.
-  $effect(() => scroller.focus({ preventScroll: true }));
+  $effect(() => scroller?.focus({ preventScroll: true }));
 
   // The scroller's start is its bottom, so its offset is 0 at the newest message.
   function scrolled() {
-    away = Math.abs(scroller.scrollTop) > 240;
+    away = Math.abs(scroller!.scrollTop) > 240;
     if (!away) unseen = false;
   }
   function toLatest(focus = true) {
     release();
     away = false;
     unseen = false;
-    scroller.scrollTo({ top: 0, behavior: 'auto' });
-    if (focus) scroller.focus({ preventScroll: true });
+    scroller?.scrollTo({ top: 0, behavior: 'auto' });
+    if (focus) scroller?.focus({ preventScroll: true });
   }
 </script>
 
@@ -127,6 +149,18 @@
         {:else}&nbsp;{/if}
       </p>
     </div>
+    <nav class="views" aria-label={t('board.views')} style:--at={board ? 1 : 0}>
+      <a href={href('chat', { g: group.g })} aria-current={board ? undefined : 'page'}>
+        {t('board.chat')}
+      </a>
+      <a href={href('board', { g: group.g })} aria-current={board ? 'page' : undefined}>
+        {t('board.board')}
+        {#if needs}
+          {#key needs}<span class="need" aria-hidden="true"><i></i>{needs}</span>{/key}
+          <span class="sr">({fill('board.needs', { n: needs })})</span>
+        {/if}
+      </a>
+    </nav>
     <Mount at="chat.head" props={{ group }} />
     {#if sided}
       <button
@@ -145,71 +179,78 @@
     <Mount at="chat.top" props={{ group }} />
   </div>
 
-  <!-- The scroller is reversed and holds one child: its start is the bottom, so the newest
+  {#if board}
+    <div class="board-place" class:turn={switched} inert={covered}>
+      <BoardView {group} {num} />
+    </div>
+  {:else}
+    <!-- The scroller is reversed and holds one child: its start is the bottom, so the newest
        message is in view when it opens and stays there, and a page added above moves nothing.
        Opening the chat puts focus on it, so that the keys scroll it. -->
-  <div
-    class="scroller"
-    bind:this={scroller}
-    inert={covered}
-    tabindex="-1"
-    role="region"
-    aria-label={t('chat.line')}
-    onscroll={scrolled}
-  >
-    <div class="line">
-      <p class="edge" bind:this={edge} role={paging.busy ? 'status' : undefined}>
-        {#if stuck}
-          {t('chat.older.offline')}
-        {:else if paging.more}
-          <span class="dots" class:busy={paging.busy} aria-hidden="true">
-            <i></i><i></i><i></i>
-          </span>
-          <span class="sr">{t(paging.busy ? 'chat.older.busy' : 'chat.older')}</span>
-        {:else if group.main.length}
-          {t('chat.start')}
+    <div
+      class="scroller"
+      class:turn={switched}
+      bind:this={scroller}
+      inert={covered}
+      tabindex="-1"
+      role="region"
+      aria-label={t('chat.line')}
+      onscroll={scrolled}
+    >
+      <div class="line">
+        <p class="edge" bind:this={edge} role={paging.busy ? 'status' : undefined}>
+          {#if stuck}
+            {t('chat.older.offline')}
+          {:else if paging.more}
+            <span class="dots" class:busy={paging.busy} aria-hidden="true">
+              <i></i><i></i><i></i>
+            </span>
+            <span class="sr">{t(paging.busy ? 'chat.older.busy' : 'chat.older')}</span>
+          {:else if group.main.length}
+            {t('chat.start')}
+          {/if}
+        </p>
+        {#each line as day (day.key)}
+          <section class="day" class:above={day.msgs.at(-1)!.msg.pos < group.gap}>
+            <p class="sep">
+              <time datetime={new Date(day.day).toISOString()}>
+                {dayLabel(day.day, now(), prefs.lang)}
+              </time>
+            </p>
+            {#each day.msgs as { msg, joined } (msg.id)}
+              <Message {group} {msg} {joined} above={msg.pos < group.gap} />
+            {/each}
+          </section>
+        {:else}
+          {#if !paging.more}
+            <div class="empty blank">
+              <span class="blank-mark"><Icon name="chat" /></span>
+              <h3>{t('chat.empty.title')}</h3>
+              <p>{t(emptyBody)}</p>
+            </div>
+          {/if}
+        {/each}
+        <Replying {group} />
+        {#if group.info && hasAI(group) && !group.info.secretary}
+          <p class="nosec"><Icon name="alert" sm />{t('chat.nosecretary')}</p>
         {/if}
-      </p>
-      {#each line as day (day.key)}
-        <section class="day" class:above={day.msgs.at(-1)!.msg.pos < group.gap}>
-          <p class="sep">
-            <time datetime={new Date(day.day).toISOString()}>
-              {dayLabel(day.day, now(), prefs.lang)}
-            </time>
-          </p>
-          {#each day.msgs as { msg, joined } (msg.id)}
-            <Message {group} {msg} {joined} above={msg.pos < group.gap} />
-          {/each}
-        </section>
-      {:else}
-        {#if !paging.more}
-          <div class="empty blank">
-            <span class="blank-mark"><Icon name="chat" /></span>
-            <h3>{t('chat.empty.title')}</h3>
-            <p>{t(emptyBody)}</p>
-          </div>
+        {#if group.info && hasAI(group) && workingCount < 2}
+          <p class="need-ais"><Icon name="alert" sm />{t('chat.need_working_ais')}</p>
         {/if}
-      {/each}
-      <Replying {group} />
-      {#if group.info && hasAI(group) && !group.info.secretary}
-        <p class="nosec"><Icon name="alert" sm />{t('chat.nosecretary')}</p>
-      {/if}
-      {#if group.info && hasAI(group) && workingCount < 2}
-        <p class="need-ais"><Icon name="alert" sm />{t('chat.need_working_ais')}</p>
-      {/if}
+      </div>
     </div>
-  </div>
 
-  <div class="dock" inert={covered}>
-    {#if away}
-      <button class="btn btn-sm latest" onclick={() => toLatest()}>
-        <Icon name="down" sm />{t(unseen ? 'chat.latest.new' : 'chat.latest')}
-        {#if unseen}<i class="dot"></i>{/if}
-      </button>
-    {/if}
-    <Mount at="chat.write" props={{ group }} />
-    <Composer {group} {net} />
-  </div>
+    <div class="dock" inert={covered}>
+      {#if away}
+        <button class="btn btn-sm latest" onclick={() => toLatest()}>
+          <Icon name="down" sm />{t(unseen ? 'chat.latest.new' : 'chat.latest')}
+          {#if unseen}<i class="dot"></i>{/if}
+        </button>
+      {/if}
+      <Mount at="chat.write" props={{ group }} />
+      <Composer {group} {net} />
+    </div>
+  {/if}
   {#if sided}
     <aside id="chat-side" class="side" class:open={side.open} aria-label={t('app.side')}>
       <button
@@ -237,6 +278,88 @@
   }
   .top {
     min-width: 0;
+  }
+  /* The board stands where the main line and the composer stand. */
+  .board-place {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+    grid-row: 3 / -1;
+  }
+  .turn {
+    animation:
+      arrive var(--dur-3) var(--ease-out) backwards,
+      appear var(--dur-2) var(--ease-out);
+  }
+  /* Chat and Board: two links drawn as the segmented control, a raised thumb that slides to the
+     current one. Board carries a dawn dot with a count when a card on it waits for the person. */
+  .views {
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    flex: none;
+    padding: 3px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+  }
+  .views::before {
+    content: '';
+    grid-area: 1 / 1;
+    border-radius: 7px;
+    background: var(--raised-2);
+    box-shadow: var(--shadow-1);
+    transform: translateX(calc(var(--at) * 100%));
+    transition: transform var(--dur-4) var(--spring);
+  }
+  .views a {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 12px;
+    border-radius: 7px;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .views a:first-of-type {
+    grid-area: 1 / 1;
+  }
+  .views a:hover {
+    color: var(--text);
+  }
+  .views a[aria-current='page'] {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .views a:focus-visible {
+    outline: var(--focus);
+    outline-offset: 1px;
+  }
+  .need {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--dawn-text);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    animation: land var(--dur-4) var(--spring);
+  }
+  .need i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dawn);
+  }
+  @media (pointer: coarse) {
+    .views a {
+      min-height: 38px;
+    }
   }
   /* The side panel: a column beside the line from 1024 px, which the head's button does not
      need; below that, a panel that slides in over the chat from the right edge. */
@@ -495,6 +618,22 @@
   @media (max-width: 640px) {
     .line {
       padding-inline: var(--sp-4);
+    }
+  }
+  /* On a phone the head has no room beside the group's name: the two links take a row of their
+     own under it, across the screen. */
+  @media (max-width: 767px) {
+    .chat-head {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 56px;
+      padding-block: 10px var(--sp-2);
+      row-gap: var(--sp-2);
+    }
+    .views {
+      order: 1;
+      flex: 1 0 100%;
+      margin-inline: var(--sp-1);
     }
   }
 </style>
