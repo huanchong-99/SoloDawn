@@ -63,7 +63,10 @@ both — otherwise direct connections fail and only the relay works. If either w
 refused or no window appeared, repair it from the Computers page in the browser
 (which opens the right place in System Settings; the firewall lists the
 executable `solodawn`). Because `SoloDawn.app` is signed ad hoc, macOS asks
-again after an update: allow it again.
+again after an update: allow it again. If macOS also says "SoloDawn.app" was
+prevented from modifying apps on your Mac, a program an AI started (for example
+a browser it opened to test a page) tried to change an app and macOS stopped it: this does
+not affect SoloDawn, nothing to do, and no need to allow it in System Settings.
 
 **Windows** (PowerShell)
 

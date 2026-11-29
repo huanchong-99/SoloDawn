@@ -2801,3 +2801,9 @@ No Safari release runs in CI, and Safari 17.5, the baseline, was not run at all.
 - Known limit: a system notification clicked while an inactive tab is the most recently focused window loses its jump target: the service worker posts it to that window (`web/src/sw.ts:139-143`), whose reminder listener is not mounted, so after 「在此使用」 the tab shows its old route.
 - Known limit: a tab that another tab takes over loses its unsent input, any open dialog and the in-page notifications on screen; the client is drawn anew after 「在此使用」.
 - Known limit (before R33 too): the notice does not go away by itself when the other tab closes (`web/src/lib/tablock.ts:42-45` waits only for 「在此使用」), so its sentence is then untrue until the person clicks.
+
+### 2026-11-29 · expectation mismatch · macOS said SoloDawn.app was blocked from modifying apps (R34)
+
+- Symptom: macOS showed 「隐私与安全：已阻止 "SoloDawn.app" 修改 Mac 上的 App。」 (App Management, `kTCCServiceSystemPolicyAppBundles`) at 08:20:44.
+- Cause (system log): at 08:20:44 the log shows Google Chrome (pid 98108) started directly by a process under the SoloDawn node (TCC responsible = `org.solodawn.node`). Within 10 ms of starting, Chrome asked sandboxd to modify an app bundle (`kTCCServiceSystemPolicyAppBundles`). tccd answered "does not allow prompting for unentitled binaries; returning denied", so macOS can only show the notice, it cannot ask. The log does not name the target bundle. Nothing broke; nothing needs granting.
+- Status: resolved by copy: one sentence in the onboarding box 「电脑会问你几件事」 (`permit.sys.mac.4`), in the macOS note (`permit.foot.login`), and in `install.md` "What macOS asks". Tests: `web/src/components/permit/permit.test.ts`.

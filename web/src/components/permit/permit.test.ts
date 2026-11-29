@@ -474,6 +474,7 @@ describe('permit components', () => {
     );
     expect(host.querySelector('.sk-alert')).not.toBeNull();
     expect(host.textContent).toContain('Background Items Added');
+    expect(host.textContent).toContain('prevented from modifying apps');
     expect(host.textContent).toContain('After you update SoloDawn');
     unmount(app);
   });
@@ -635,6 +636,8 @@ describe('permit components', () => {
 
       const items = host.querySelectorAll('.sys-asks li');
       expect(items[0]?.textContent).toBe(sysMac1);
+      expect(items).toHaveLength(4);
+      expect(items[3]?.textContent).toContain('SoloDawn.app');
       for (const bad of stalePermitTexts) {
         expect(items[0]?.textContent).not.toContain(bad);
       }

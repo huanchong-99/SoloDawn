@@ -484,14 +484,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario("Before pairing, by the browser's system (WP.8)", ({ Then, And }) => {
-    Then('the onboarding page of a Mac browser lists the three things macOS shows', async () => {
+    Then('the onboarding page of a Mac browser lists the four things macOS shows', async () => {
       stubBrowser('macOS', 'MacIntel', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)');
       openPage('#/onboarding');
       await tick();
       flushSync();
       const note = one('.sys-asks');
-      expect(texts('.sys-asks li')).toHaveLength(3);
+      expect(texts('.sys-asks li')).toHaveLength(4);
       expect(note.textContent).toContain('Background Items Added');
+      expect(note.textContent).toContain('prevented from modifying apps');
       expect(note.textContent).not.toContain('Windows Security');
     });
 
