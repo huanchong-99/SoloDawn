@@ -193,6 +193,12 @@ func registerSupersetTools(t *testing.T, lists proto.ToolLists) {
 		"net_status":       {Description: "network status", Schema: nil, Call: noop},
 		"propose_brief":    {Description: "propose a brief", Schema: find(lists.Secretary, "propose_brief"), For: func(c Caller) bool { return c.Secretary }, Call: noop},
 		"set_task":         {Description: "update a task", Schema: find(lists.Secretary, "set_task"), For: func(c Caller) bool { return c.Secretary }, Call: noop},
+		"board_put":        {Description: "put a board entry", Schema: find(lists.Secretary, "board_put"), Call: noop},
+		"board_read":       {Description: "read a board section", Schema: find(lists.Secretary, "board_read"), Call: noop},
+		"meeting_pass":     {Description: "pass meeting turn", Schema: find(lists.Secretary, "meeting_pass"), For: func(c Caller) bool { return c.Kind == GroupSession }, Call: noop},
+		"next_item":        {Description: "next external item", Schema: find(lists.External, "next_item"), For: onlyExternal, Call: noop},
+		"done":             {Description: "end external run", Schema: find(lists.External, "done"), For: onlyExternal, Call: noop},
+		"report_usage":     {Description: "report usage", Schema: find(lists.External, "report_usage"), For: onlyExternal, Call: noop},
 	})
 }
 
@@ -255,6 +261,18 @@ func TestToolListsMatchGoldenSchemas(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("external", func(t *testing.T) {
+		r := newExternalRig(t, false)
+		registerSupersetTools(t, lists)
+		extSock := startTestSocket(t, r.h)
+		got := decodeListedToolsByName(t, rawToolsListOverSocket(t, extSock, testAI1))
+		want := slices.Clone(lists.External.Tools)
+		slices.SortFunc(want, compareProtoTools)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got  %+v\nwant %+v", got, want)
+		}
+	})
 }
 
 func compareProtoTools(a, b proto.Tool) int {
