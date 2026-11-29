@@ -34,6 +34,7 @@
   "permit.folder.retry": "重试",
   "permit.sys.title": "电脑会问你几件事",
   "permit.sys.lead": "AI 安装节点的时候，它们会出现在那台电脑自己的屏幕上。",
+  "permit.sys.lead_local": "AI 运行配对命令、节点开始工作的时候，它们会出现在这台电脑的屏幕上。",
   "permit.sys.mac": "在 Mac 上",
   "permit.sys.mac.1": "「允许“SoloDawn”查找本地网络中的设备？」：点「允许」。",
   "permit.sys.mac.2": "如果开着防火墙，还会问「你要应用程序“solodawn”接受传入网络连接吗？」：点「允许」。",

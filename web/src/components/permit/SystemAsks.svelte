@@ -3,6 +3,7 @@
   import Icon from '../Icon.svelte';
   import { asks, browserPlatform } from './permit.svelte.ts';
 
+  let { local = false }: { local?: boolean } = $props();
   const uid = $props.id();
 
   const group = $derived(asks(browserPlatform(navigator)));
@@ -13,7 +14,7 @@
     <Icon name="info" sm />
     <div class="copy">
       <b id={uid}>{t('permit.sys.title')}</b>
-      <p class="lead">{t('permit.sys.lead')}</p>
+      <p class="lead">{t(local ? 'permit.sys.lead_local' : 'permit.sys.lead')}</p>
       {#if group === 'mac' || group === 'both'}
         {#if group === 'both'}<p class="grp">{t('permit.sys.mac')}</p>{/if}
         <ul>

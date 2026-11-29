@@ -558,7 +558,7 @@ func TestSetTaskCommandErrorsAndPartialSuccess(t *testing.T) {
 
 func TestSecToolDescriptionsSayHowTheyReachPeopleAndAIs(t *testing.T) {
 	secMustEq(t, Tools["set_task"].Description, "Assign a task's roles or pause, resume or cancel it. A new assignee or reviewer is given the task and its brief in the task's own session: do not also mention them about it.")
-	secMustEq(t, Tools["request_decision"].Description, "Raise a decision card for people in the group: a choice, an agreement, an approval, or a step only a person can take. Use it instead of asking in a message.")
+	secMustEq(t, Tools["request_decision"].Description, "Raise a decision card for people in the group: a choice, an agreement, an approval, or a step only a person can take. Use it instead of asking in a message. The card shows each option with its own letter, so a label starts with its content, not a letter.")
 }
 
 func TestSecretaryRaisesADecisionCardInTheMainLine(t *testing.T) {

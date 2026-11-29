@@ -487,8 +487,15 @@ describe('permit components', () => {
     const mac = mount(SystemAsks, { target: host });
     flushSync();
     expect(host.textContent).toContain('accept incoming network connections');
+    expect(host.textContent).toContain('installs the node');
     expect(host.textContent).not.toContain('Windows Security');
     unmount(mac);
+
+    const macLocal = mount(SystemAsks, { target: host, props: { local: true } });
+    flushSync();
+    expect(host.textContent).toContain('runs the pairing command');
+    expect(host.textContent).not.toContain('installs the node');
+    unmount(macLocal);
 
     vi.stubGlobal('navigator', {
       userAgentData: { platform: 'Linux' },
