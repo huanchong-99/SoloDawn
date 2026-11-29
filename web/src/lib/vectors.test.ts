@@ -1,5 +1,5 @@
 // The shared test vectors of planning/contracts/vectors.md, which internal/identity passes too.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { DeviceLog, Refused } from './devlog';
 import {
   Device,
@@ -76,6 +76,12 @@ async function device(seed: string, id: string): Promise<Device> {
 const devices = new Map<string, Device>();
 
 describe('the shared crypto vectors', () => {
+  // The envelope and rendezvous cases sign with the device of a key vector; each case needs it
+  // whatever order the cases run in, so it is made here and not by the key cases.
+  beforeAll(async () => {
+    for (const k of vectors.keys) devices.set(k.device, await device(k.seed, k.device));
+  });
+
   it('have every part, each with cases', () => {
     expect(Object.keys(vectors).sort()).toStrictEqual([
       'adopt',
@@ -97,7 +103,6 @@ describe('the shared crypto vectors', () => {
     expect(d.fingerprint).toBe(c.fingerprint);
     // The seed belongs to the device id: what the seed signs verifies under the id.
     expect(await verifyEnvelope(crypto, await d.sign('key vector'))).toBe(true);
-    devices.set(d.id, d);
   });
 
   it.each(vectors.envelopes)('envelope "$name": passes check 1 as ok says', async (c) => {

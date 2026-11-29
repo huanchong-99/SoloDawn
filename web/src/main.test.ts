@@ -1,5 +1,12 @@
 import 'fake-indexeddb/auto';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+// `import('./main')` runs main.ts once per module registry. The `load` below leaves its copy, made
+// with a faked `boot`, in the registry; without a fresh registry the first case would import that
+// copy, which starts nothing, whenever it runs after the second.
+beforeEach(() => {
+  vi.resetModules();
+});
 
 it('starts the client in the page body', async () => {
   await import('./main');
