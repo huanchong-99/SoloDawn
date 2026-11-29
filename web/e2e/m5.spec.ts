@@ -600,24 +600,16 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       await briefCard.locator('button.btn-dawn', { hasText: 'Confirm & start' }).click();
       await poll(() => briefCard.textContent()).toContain('Alex confirmed');
 
-      const task1Card = page.locator('.line section.card', { hasText: 'T-1' }).first();
-      const task2Card = page.locator('.line section.card', { hasText: 'T-2' }).first();
+      const task1Row = page.locator('.line .task-row', { hasText: 'T-1' }).first();
+      const task2Row = page.locator('.line .task-row', { hasText: 'T-2' }).first();
       const summaryCards = page.locator('.line section.card', { hasText: 'Review score' });
 
       // T-1 is done at Reviewer's passed review; T-2, which waits for it, at Checker's.
-      await poll(() => task1Card.textContent(), 30_000).toContain('Done · 96');
-      await poll(() => task2Card.textContent(), 30_000).toContain('Done · 94');
+      await poll(() => task1Row.textContent(), 30_000).toContain('passed 96 of 90');
+      await poll(() => task2Row.textContent(), 30_000).toContain('passed 94 of 90');
       await poll(() => summaryCards.count(), 20_000).toBe(2);
-
-      for (const [card, score, workspace] of [
-        [task1Card, 96, folders.checklist],
-        [task2Card, 94, folders.changelog],
-      ] as const) {
-        expect(await card.locator('.steps i').count()).toBe(3);
-        await poll(() => card.textContent()).toContain(`Round 1 · ${score}, passed`);
-        // Each task ran in its assignee's folder.
-        expect(await card.locator('.kv code').textContent()).toBe(workspace);
-      }
+      expect(await task1Row.locator('.steps i').count()).toBe(0);
+      expect(await task2Row.locator('.steps i').count()).toBe(0);
 
       // No approval cards appeared during A5.1, and no computer made a project folder of its own.
       expect(await page.locator('section.card[aria-label="Approval"]').count()).toBe(0);
@@ -631,9 +623,37 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       expect(summaryText).toContain('94');
       expect(summaryText).toContain('1 round');
 
-      // Open T-1's thread fold: progress, the report, the review, task_done under the secretary's
-      // name, and the summary jump link.
-      await task1Card.locator('details.fold > summary').click();
+      // Follow T-1 onto the board to check its full card, folder, review verdict, and thread.
+      await task1Row.getByRole('link', { name: 'Open board' }).click();
+      await poll(() => page.url()).toMatch(/#\/groups\/[^/]+\/board/);
+
+      const openEntry = async (num: string) => {
+        const entry = page
+          .locator('.board .task')
+          .filter({ has: page.locator('.row-btn .num', { hasText: new RegExp(`^${num}$`) }) });
+        await poll(() => entry.count()).toBe(1);
+        const btn = entry.locator('.row-btn');
+        if ((await btn.getAttribute('aria-expanded')) === 'false') await btn.click();
+        const card = entry.locator('.tray section.card');
+        await poll(() => card.count()).toBe(1);
+        return card;
+      };
+
+      const task2Card = await openEntry('T-2');
+      expect(await task2Card.locator('.steps i').count()).toBe(3);
+      await poll(() => task2Card.textContent()).toContain('Round 1 · 94, passed');
+      expect(await task2Card.locator('.kv code').textContent()).toBe(folders.changelog);
+
+      const task1Card = await openEntry('T-1');
+      expect(await task1Card.locator('.steps i').count()).toBe(3);
+      await poll(() => task1Card.textContent()).toContain('Round 1 · 96, passed');
+      // Each task ran in its assignee's folder.
+      expect(await task1Card.locator('.kv code').textContent()).toBe(folders.checklist);
+
+      const fold1 = task1Card.locator('details.fold');
+      if (!(await fold1.evaluate((el: HTMLDetailsElement) => el.open))) {
+        await fold1.locator('> summary').click();
+      }
       const thread1 = task1Card.locator('.thread');
       await poll(() => thread1.textContent()).toContain(
         'Drafted checklist rules and ran the project tests.',
@@ -812,13 +832,33 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       await writeFile(claudePath, JSON.stringify(askingTaskScript()));
       await sendChatMessage(page, '@Claude Code let the notice be dismissed');
 
-      const taskCard = (num: string) =>
+      const taskRow = (num: string) =>
+        page.locator('.line .task-row').filter({ has: page.locator('.mono', { hasText: num }) });
+      const entryOf = (num: string) =>
         page
-          .locator('.line section.card')
-          .filter({ has: page.locator('.card-head .mono', { hasText: num }) });
-      const card = taskCard('T-1');
+          .locator('.board .task')
+          .filter({ has: page.locator('.row-btn .num', { hasText: new RegExp(`^${num}$`) }) });
+      const openEntry = async (num: string) => {
+        const entry = entryOf(num);
+        await poll(() => entry.count()).toBe(1);
+        const btn = entry.locator('.row-btn');
+        if ((await btn.getAttribute('aria-expanded')) === 'false') await btn.click();
+        const card = entry.locator('.tray section.card');
+        await poll(() => card.count()).toBe(1);
+        return card;
+      };
+
+      const row1 = taskRow('T-1');
+      await poll(() => row1.textContent(), 30_000).toContain('working');
+      await row1.getByRole('link', { name: 'Open board' }).click();
+      await poll(() => page.url()).toMatch(/#\/groups\/[^/]+\/board/);
+
+      const card = await openEntry('T-1');
       await poll(() => card.locator('.card-head').textContent(), 30_000).toContain('In progress');
-      await card.locator('details.fold > summary').click();
+      const fold1 = card.locator('details.fold');
+      if (!(await fold1.evaluate((el: HTMLDetailsElement) => el.open))) {
+        await fold1.locator('> summary').click();
+      }
       const thread = card.locator('.thread');
       await poll(() => thread.textContent(), 30_000).toContain('@Alex keep the field?');
 
@@ -829,6 +869,10 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       await poll(() => thread.textContent(), 30_000).toContain('@Claude Code yes, keep it.');
       // The task's own session got the answer: it posts what it does with it.
       await poll(() => thread.textContent(), 30_000).toContain('Keeping the field.');
+
+      // Return to chat via the header link to verify the thread stayed off the main line.
+      await page.locator('.chat-head nav.views').getByRole('link', { name: 'Chat' }).click();
+      await poll(() => page.url()).toMatch(/#\/groups\/[^/]+$/);
       expect(await page.locator('.line .msg-body > .text').allTextContents()).not.toContain(
         '@Claude Code yes, keep it.',
       );
@@ -836,55 +880,62 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       // A second direct request while T-1 holds the folder: T-2 waits for the folder (A5.20).
       await writeFile(claudePath, JSON.stringify(queuedTaskScript()));
       await sendChatMessage(page, '@Claude Code also let the notice fade out');
-      const queued = taskCard('T-2');
+      const row2 = taskRow('T-2');
+      await poll(() => row2.textContent(), 30_000).toContain('waits for the folder: T-1');
+      expect(await page.locator('.chat nav.flight').count()).toBe(0);
+
+      await row2.getByRole('link', { name: 'Open board' }).click();
+      await poll(() => page.url()).toMatch(/#\/groups\/[^/]+\/board/);
+
+      const queued = await openEntry('T-2');
       await poll(() => queued.locator('.card-head').textContent(), 30_000).toContain('Queued');
       await poll(() => queued.locator('.hold').textContent()).toContain(
         'Waits for its folder, which T-1 is using.',
       );
 
-      // Both tasks have their fixed place above the main line: the strip stays where it is when
-      // the line scrolls to its start, and a press of a chip opens the task's card, with its menu
-      // and its thread, over the line.
-      const strip = page.locator('.chat nav.flight');
-      await poll(() => strip.locator('.chip .mono').allTextContents()).toEqual(['T-1', 'T-2']);
-      const placed = await strip.boundingBox();
-      await page
-        .locator('.chat .scroller')
-        .evaluate((el) => el.scrollTo({ top: -el.scrollHeight, behavior: 'instant' }));
-      expect(await strip.boundingBox()).toEqual(placed);
-      expect(await strip.locator('.chip').first().isVisible()).toBe(true);
-      await strip.locator('.chip', { hasText: 'T-2' }).click();
-      const tray = strip.locator('.tray');
-      await poll(() => tray.locator('.card-head').textContent()).toContain('Queued');
-      expect(await tray.getByRole('button', { name: 'Actions on T-2' }).isVisible()).toBe(true);
-      expect(await tray.getByRole('combobox', { name: "Message in T-2's thread" }).count()).toBe(1);
-      await page.keyboard.press('Escape');
-      await poll(() => tray.count()).toBe(0);
-      await page
-        .locator('.chat .scroller')
-        .evaluate((el) => el.scrollTo({ top: 0, behavior: 'instant' }));
+      const card1 = await openEntry('T-1');
+      await card1.getByRole('button', { name: 'Actions on T-1' }).click();
+      await card1.locator('.menu .item', { hasText: 'Pause' }).click();
 
-      const more = card.getByRole('button', { name: 'Actions on T-1' });
-      const item = (name: string) => card.locator('.menu .item', { hasText: name });
-      await more.click();
-      await item('Pause').click();
-      await poll(() => card.locator('.hold').textContent()).toContain('Alex paused the task.');
-      await poll(() => card.locator('.card-head').textContent()).toContain('Paused');
-      expect(await queued.locator('.card-head').textContent()).toContain('Queued');
+      // Pausing moves T-1 from Claims to Blocked, remounting its entry collapsed.
+      await poll(() => entryOf('T-1').locator('.row-btn .pill').textContent()).toContain(
+        'paused by "Alex"',
+      );
+      const paused = await openEntry('T-1');
+      await poll(() => paused.locator('.hold').textContent()).toContain('Alex paused the task.');
+      await poll(() => paused.locator('.card-head').textContent()).toContain('Paused');
+      expect(await entryOf('T-2').locator('.row-btn .pill').textContent()).toContain(
+        'waits for the folder: T-1',
+      );
 
-      await more.click();
-      await item('Cancel task').click();
-      const question = card.locator('.ask');
+      await paused.getByRole('button', { name: 'Actions on T-1' }).click();
+      await paused.locator('.menu .item', { hasText: 'Cancel task' }).click();
+      const question = paused.locator('.ask');
       await poll(() => question.textContent()).toContain('Cancel T-1 for good?');
-      expect(await card.locator('.card-head').textContent()).toContain('Paused');
+      expect(await paused.locator('.card-head').textContent()).toContain('Paused');
       await question.getByRole('button', { name: 'Cancel task' }).click();
-      await poll(() => card.locator('.card-head').textContent()).toContain('Cancelled');
-      await poll(() => more.count()).toBe(0);
 
-      // The folder is free: T-2 starts by itself, in a session of its own.
-      await poll(() => queued.locator('.card-head').textContent(), 30_000).toContain('In progress');
-      await queued.locator('details.fold > summary').click();
-      await poll(() => queued.locator('.thread').textContent(), 30_000).toContain(
+      // Cancelling moves T-1 under Claims -> Closed (N).
+      const closedBtn = page.locator('.part[data-part="claims"] .fold-btn');
+      await poll(() => closedBtn.count()).toBe(1);
+      if ((await closedBtn.getAttribute('aria-expanded')) === 'false') await closedBtn.click();
+      const cancelled = await openEntry('T-1');
+      await poll(() => cancelled.locator('.card-head').textContent()).toContain('Cancelled');
+      await poll(() => cancelled.getByRole('button', { name: 'Actions on T-1' }).count()).toBe(0);
+
+      // The folder is free: T-2 moves from Blocked to Claims and starts by itself.
+      await poll(() => entryOf('T-2').locator('.row-btn .pill').textContent(), 30_000).toContain(
+        'working',
+      );
+      const started = await openEntry('T-2');
+      await poll(() => started.locator('.card-head').textContent(), 30_000).toContain(
+        'In progress',
+      );
+      const fold2 = started.locator('details.fold');
+      if (!(await fold2.evaluate((el: HTMLDetailsElement) => el.open))) {
+        await fold2.locator('> summary').click();
+      }
+      await poll(() => started.locator('.thread').textContent(), 30_000).toContain(
         'Fading the notice out.',
       );
     },

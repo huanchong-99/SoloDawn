@@ -343,7 +343,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         one('.scroller').scrollTo = ((arg: ScrollToOptions) => {
           scrolled = arg;
         }) as Element['scrollTo'];
-        one<HTMLAnchorElement>('.thread a.tcard[href="#m-k-ap"]').click();
+        // A summary stays in the chat; an approval or a decision of a task opens the board.
+        one<HTMLAnchorElement>('.thread a.tcard[href="#m-k-sum"]').click();
         flushSync();
       });
       Then(
@@ -354,7 +355,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(route.params).toEqual({ g: website });
           expect(texts('.chat-head h2')).toEqual(['Website']);
           expect(scrolled).toEqual({ top: expect.any(Number), behavior: 'smooth' });
-          expect(one('#m-k-ap').contains(document.activeElement)).toBe(true);
+          expect(one('#m-k-sum').contains(document.activeElement)).toBe(true);
         },
       );
       And('the question marks the mention "@Secretary" and the code span "path"', () => {

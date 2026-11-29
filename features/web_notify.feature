@@ -22,6 +22,13 @@ Feature: In-page notifications of the web client
     When the person clicks "Open" on the brief notification
     Then the chat of "Website" opens with focus on the "Confirm & start" button and no notifications remain
 
+  Scenario: A blocking card posted while the person is on the board appears there and opens at its card
+    Given the person opens the board of "Website"
+    When "Codex" posts a pending approval for task 12 in "Website"
+    Then the notification layer shows one warm notification "Approval · Time the path change in a browser." for "Website · Codex"
+    When the person clicks "Open" on the approval notification
+    Then the board of "Website" shows the approval with focus on its "Approve" button, and no notifications remain
+
   Scenario: A confirmation the home asks of the AI's owner appears in dawn and opens on its Confirm button
     Given the person opens the client at "#/nodes"
     When the home asks in "Website" whether "Mina" may direct "Codex", and whether she may direct an AI of her own
@@ -34,7 +41,7 @@ Feature: In-page notifications of the web client
     When task 12, which "Codex" does, stops after repeated failures, and the sign-in of "Claude Code" fails
     Then the notification layer shows two red notifications: "Task T-12 stopped after repeated failures." for "Website · Codex" and "Claude Code's sign-in is no longer valid." for "Website · Claude Code"
     When the person clicks "Open" on the stopped task
-    Then the chat of "Website" opens with focus on task 12's card
+    Then the board of "Website" opens with focus on task 12's card
 
   Scenario: Mentions and completed tasks pause under focus or pointer, auto-dismiss after leaving, and yield to blocking cards
     Given the person opens the client at "#/settings"
@@ -58,7 +65,7 @@ Feature: In-page notifications of the web client
     When "Codex" mentions the owner inside task 12's thread in "Website" and "Mina" mentions the owner in "Docs"
     Then the notification layer shows the thread mention for "Website · Codex" and the mention for "Docs · Mina"
     When the person clicks "Open" on the thread mention notification
-    Then the chat stays on "Website" and focus moves to task 12's card
+    Then the board of "Website" opens with focus on task 12's card, and the other notification stays
 
   Scenario: A tab that another tab holds shows no notification until the person uses it here
     Given the client is open at "#/nodes" in a tab while another tab of this browser holds the connection

@@ -361,6 +361,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           pushRig = installBrowserPush({ permission: 'granted' });
           workstation = makePushHome('workstation', website, 'Website');
           workstation.home.write(website, example('row-member-ai', { g: website }));
+          workstation.home.write(website, example('row-task', { g: website }));
           approvalMsg = example('row-msg-approval-pending', {
             g: website,
             thread: null,
@@ -415,14 +416,14 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
       });
       Then(
-        'the client opens the chat of "Website" with focus on the approval card\'s "Approve" button',
+        'the client opens the board of "Website" with focus on the approval card\'s "Approve" button',
         async () => {
           await vi.waitFor(() => {
-            expect(texts('.chat-head h2')).toEqual(['Website']);
-            const cardEl = document.getElementById(`m-${approvalId}`)!;
+            expect(location.hash).toBe(`#/groups/${website}/board`);
+            const cardEl = document.getElementById(`b-${approvalId}`);
             expect(cardEl).not.toBeNull();
             expect(document.activeElement?.textContent?.trim()).toBe('Approve');
-            expect(cardEl.contains(document.activeElement)).toBe(true);
+            expect(cardEl!.contains(document.activeElement)).toBe(true);
           });
           expect(location.search).toBe('');
         },
@@ -440,6 +441,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           pushRig = installBrowserPush({ permission: 'granted' });
           workstation = makePushHome('workstation', website, 'Website');
           workstation.home.write(website, example('row-member-ai', { g: website }));
+          workstation.home.write(website, example('row-task', { g: website }));
           workstation.home.write(
             website,
             example('row-msg-approval-pending', { g: website, thread: null }),
@@ -482,13 +484,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And(
-        'the open window moves to the chat of "Website" with focus on the approval card\'s "批准" button',
+        'the open window moves to the board of "Website" with focus on the approval card\'s "批准" button',
         async () => {
           expect(focused).toBe(1);
           expect(swHarness.opened).toEqual([]);
           await vi.waitFor(() => {
-            expect(texts('.chat-head h2')).toEqual(['Website']);
+            expect(location.hash).toBe(`#/groups/${website}/board`);
+            const cardEl = document.getElementById(`b-${approvalId}`);
+            expect(cardEl).not.toBeNull();
             expect(document.activeElement?.textContent?.trim()).toBe('批准');
+            expect(cardEl!.contains(document.activeElement)).toBe(true);
           });
         },
       );
@@ -498,7 +503,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   /** The home with a task, without its message; the client opened by a reminder of that task. */
   const task = example('row-task', { g: website });
   const taskMsg = () => workstation.home.write(website, example('row-msg-task', { g: website }));
-  const line = () => one('.card .thread-fold > summary');
+  const line = () =>
+    document.querySelector<HTMLElement>(`#b-${task.id} .tray .card .thread-fold > summary`);
   const withTask = () => {
     pushRig = installBrowserPush({ permission: 'granted' });
     workstation = makePushHome('workstation', website, 'Website');
@@ -516,8 +522,11 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   const threadOpen = () =>
     vi.waitFor(() => {
       flushSync();
-      expect(document.activeElement).toBe(line());
-      expect(all('.card .thread')).toHaveLength(1);
+      expect(location.hash).toBe(`#/groups/${website}/board`);
+      const target = line();
+      expect(target).not.toBeNull();
+      expect(document.activeElement).toBe(target);
+      expect(all(`#b-${task.id} .tray .card .thread`)).toHaveLength(1);
     });
   const withOlderTask = () => {
     withTask();
@@ -583,14 +592,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And(
-        'the client opens the chat of "Website" with the task\'s thread open and focus on its line',
+        'the client opens the board of "Website" with the task\'s thread open and focus on its line',
         async () => {
-          await vi.waitFor(() => {
-            flushSync();
-            expect(texts('.chat-head h2')).toEqual(['Website']);
-            expect(document.activeElement).toBe(line());
-            expect(all('.card .thread')).toHaveLength(1);
-          });
+          await threadOpen();
           expect(workstation.home.asked.filter((req) => req.r === 'msg')).toEqual([]);
         },
       );
@@ -645,7 +649,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           taskMsg();
           await vi.waitFor(() => {
             flushSync();
-            expect(line()).not.toBeNull();
+            expect(all('.task-row')).toHaveLength(1);
           });
           workstation.drop();
           await workstation.connect();
@@ -654,6 +658,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then('focus stays in the composer and the thread is closed', () => {
+        expect(location.hash).toBe(`#/groups/${website}`);
         expect(document.activeElement).toBe(one('.dock textarea'));
         expect(all('.card .thread')).toEqual([]);
       });
@@ -710,6 +715,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       Then('the client has asked once, whatever else arrived, and the chat has no task', () => {
         expect(asked.filter((req) => req.t === 'fetch')).toHaveLength(1);
         expect(line()).toBeNull();
+        expect(all('.task-row')).toEqual([]);
       });
       When('the connection is back', async () => {
         workstation.drop();

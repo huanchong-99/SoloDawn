@@ -36,8 +36,8 @@ Feature: Terminal takeover page and handback summary
 
   Scenario: A task card opens the terminal on its own task
     Given "Claude Code" is working on task 12 "Fix path events" in its folder with a direct path of 4 ms
-    And "Claude Code" is also the assignee of task 15, whose card is in the main line
-    When the owner opens the chat of "Website" over a relayed path
+    And "Claude Code" is also the assignee of task 15, whose line is in the main line
+    When the owner opens the chat of "Website" over a relayed path and follows the line of T-15 to its card on the board
     Then the menu of T-15 says "Open Claude Code's terminal" and "Direct link only" without a link
     When the path is direct again and the owner follows "Open Claude Code's terminal" of T-15
     Then "workstation" receives a signed "takeover.start" for "Claude Code" on task 15

@@ -502,7 +502,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(described(decInput)).toBe('Too long: shorten your answer to fit 1 KB.');
           fill(decInput, '');
           flushSync();
-          expect(named(one('#m-msg-task-12 section.card'))).toBe('T-12 Show connection path');
+          // A task is one line in the chat; its link to the board is described by the task.
+          const toBoard = one('#m-msg-task-12 .task-row a');
+          expect(named(toBoard)).toBe('Open board');
+          expect(described(toBoard)).toBe('T-12 Show connection path');
           expect(named(one('#m-sum-1 section.card'))).toBe('Done · T-12 · Show connection path');
 
           prefs.lang = 'zh-CN';
@@ -512,6 +515,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(named(one('#m-sum-1 section.card'))).toBe(
             '完成总结 · T-12 · Show connection path',
           );
+          expect(named(one('#m-msg-task-12 .task-row a'))).toBe('打开黑板');
         },
       );
     },
@@ -635,7 +639,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       When(
-        'the person scrolls back, activates "Back to the latest", expands task 12\'s thread and loads the remaining earlier messages',
+        'the person scrolls back, activates "Back to the latest", follows task 12\'s line to its card on the board and loads the remaining earlier messages of its thread',
         async () => {
           const scroller = one('.scroller');
           scroller.scrollTo = ((opts?: ScrollToOptions) => {
@@ -651,20 +655,21 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           flushSync();
           expect(document.activeElement).toBe(scroller);
 
-          const fold = one<HTMLDetailsElement>('#m-msg-task-12 details.fold');
-          fold.open = true;
-          flushSync();
+          // The task's line leads to its card on the board, whose thread is open.
+          one<HTMLAnchorElement>('#m-msg-task-12 .task-row a').click();
           await vi.waitFor(() => {
             flushSync();
-            const btn = document.querySelector<HTMLButtonElement>('#m-msg-task-12 .tpage button');
+            const btn = document.querySelector<HTMLButtonElement>(
+              `#b-${taskId} .tray .tpage button`,
+            );
             expect(btn?.disabled).toBe(false);
           });
-          const olderBtn = one<HTMLButtonElement>('#m-msg-task-12 .tpage button');
+          const olderBtn = one<HTMLButtonElement>(`#b-${taskId} .tray .tpage button`);
           olderBtn.focus();
           olderBtn.click();
           await vi.waitFor(() => {
             flushSync();
-            expect(all('#m-msg-task-12 .tpage')).toEqual([]);
+            expect(all(`#b-${taskId} .tray .tpage`)).toEqual([]);
           });
           await tick();
           await tick();
@@ -674,7 +679,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       Then(
         '"Back to the latest" returns focus to the main line and finishing thread paging moves focus to the task\'s thread summary',
         () => {
-          expect(document.activeElement).toBe(one('#m-msg-task-12 details.fold > summary'));
+          expect(document.activeElement).toBe(one(`#b-${taskId} .tray details.fold > summary`));
           expect(document.activeElement).not.toBe(document.body);
         },
       );
@@ -758,7 +763,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         seedGroups,
       );
       And(
-        'a waiting call in task 12\'s thread and a note, with the chat of "Website" open on a 1280 px desktop',
+        'a waiting call in task 12\'s thread and a note, with the chat of "Website" open on a 1280 px desktop and task 12\'s line followed to its card on the board',
         async () => {
           home.write(
             website,
@@ -771,13 +776,14 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           home.write(website, example('row-msg-call-waiting', { id: 'call-1', ts: Date.now() }));
           home.write(website, example('row-note'));
           openPage(`#/groups/${website}`, 1280);
-          one<HTMLDetailsElement>('#m-msg-task-12 details.fold').open = true;
+          // The thread of a task is on the board: the task's line leads to its card there.
+          one<HTMLAnchorElement>('#m-msg-task-12 .task-row a').click();
           const memory = one<HTMLDetailsElement>('.groupinfo details.fold');
           memory.open = true;
           memory.dispatchEvent(new Event('toggle'));
           await vi.waitFor(() => {
             flushSync();
-            expect(all('.thread .call')).toHaveLength(1);
+            expect(all(`#b-${taskId} .tray .thread .call`)).toHaveLength(1);
           });
         },
       );
@@ -810,15 +816,23 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           'Delete note: Path events include the connection id.',
         ]);
       });
-      When("a decision and two mentions arrive in task 12's thread", () => {
-        home.write(
-          website,
-          example('row-msg-decision-pending', { id: 'dec-2', thread: taskId, main: false }),
-        );
-        mention('men-1');
-        mention('men-2');
-        flushSync();
-      });
+      When(
+        "the person goes back to the chat and a decision and two mentions arrive in task 12's thread",
+        async () => {
+          go(`#/groups/${website}`);
+          await vi.waitFor(() => {
+            flushSync();
+            expect(all('.dock textarea')).toHaveLength(1);
+          });
+          home.write(
+            website,
+            example('row-msg-decision-pending', { id: 'dec-2', thread: taskId, main: false }),
+          );
+          mention('men-1');
+          mention('men-2');
+          flushSync();
+        },
+      );
       Then(
         'the notifications hang under the chat\'s head in a polite region of their own, and "Open" and "Dismiss notification" are described by their notification',
         () => {

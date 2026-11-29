@@ -139,7 +139,6 @@ const shown = (row: p.Row) => !('gone' in row);
 const isTask = (row: p.Row): row is p.TaskRow => row.r === 'task' && shown(row);
 const isMsg = (row: p.Row): row is p.MsgRow => row.r === 'msg' && shown(row);
 const isBoard = (row: p.Row): row is p.BoardRow => row.r === 'board' && shown(row);
-const isFinal = (task: p.TaskRow) => task.state === 'done' || task.state === 'cancelled';
 const isOpenEntry = (entry: p.BoardRow) => entry.status === 'open' || entry.status === 'waiting';
 const isClosedEntry = (entry: p.BoardRow) => entry.status === 'closed' || entry.status === 'vetoed';
 const memberName = (group: Group, id: string | undefined): string =>
@@ -187,14 +186,15 @@ function generalRow(group: Group): p.ReqRow {
 const isNumberedOpen = (g: string) => (row: p.ReqRow) => row.id !== g && row.stage !== 'archived';
 const isNumberedArchived = (g: string) => (row: p.ReqRow) =>
   row.id !== g && row.stage === 'archived';
-const isOpenGeneralTask = (task: p.TaskRow) => !task.req && !isFinal(task);
 
-/** Open numbered requirements (newest first), General when active, and archived requirements. */
+/**
+ * Open numbered requirements (newest first), General while it holds any entry or any task (its
+ * finished tasks stay in its Done group until retention removes them), and archived requirements.
+ */
 export function sections(group: Group): BoardSections {
   const open = group.reqs.filter(isNumberedOpen(group.g));
   const archived = group.reqs.filter(isNumberedArchived(group.g));
-  const hasGeneral =
-    group.entries(group.g).some(isOpenEntry) || allTasks(group).some(isOpenGeneralTask);
+  const hasGeneral = group.entries(group.g).length > 0 || allTasks(group).some((task) => !task.req);
   return { open, general: hasGeneral ? generalRow(group) : undefined, archived };
 }
 

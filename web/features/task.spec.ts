@@ -1,12 +1,13 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { flushSync } from 'svelte';
-import { expect, vi } from 'vitest';
-import { homes } from '../src/lib/groups.svelte';
+import { describe, expect, it, vi } from 'vitest';
+import TaskView from '../src/components/task/TaskView.svelte';
+import { Group, Home, homes } from '../src/lib/groups.svelte';
 import { prefs } from '../src/lib/prefs.svelte';
 import type * as p from '../src/lib/proto';
 import { route } from '../src/lib/route.svelte';
 import { browser, example, TestHome } from './home';
-import { all, closePage, one, openPage, texts } from './page';
+import { all, closePage, one, openPage, show, texts } from './page';
 
 const feature = await loadFeature('../features/web_task.feature');
 
@@ -24,7 +25,7 @@ const stepMarks = () =>
     .join(', ');
 
 const kv = (label: string) => {
-  const dt = all('.card .kv dt').find((el) => el.textContent?.trim() === label);
+  const dt = all('body > section.card .kv dt').find((el) => el.textContent?.trim() === label);
   return dt?.nextElementSibling as HTMLElement | undefined;
 };
 
@@ -43,6 +44,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   function taskMsg(id: string, task: string) {
     return example('row-msg-task', { id, body: { task } });
+  }
+
+  function showTask(id: string) {
+    show(TaskView, {
+      group: group(),
+      get task() {
+        return group().task(id)!;
+      },
+    });
   }
 
   AfterEachScenario(async () => {
@@ -86,16 +96,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then('the main line shows a minimal task card naming "DrtCn6htSBwmMPrFPbHJHA"', () => {
-        expect(texts('.msg.sys .card-head')).toEqual(['Task DrtCn6htSBwmMPrFPbHJHA']);
-        expect(all('.card .steps')).toEqual([]);
+        expect(texts('.msg.sys .task-row')).toEqual(['DrtCn6htSBwmMPrFPbHJHA']);
+        expect(all('.task-row .steps')).toEqual([]);
       });
       When('the home writes the wire example "row-task"', () => {
         home.write(website, example('row-task'));
         flushSync();
       });
       Then('the task card shows "T-12" and "Show connection path"', () => {
-        expect(texts('.card-head .mono')).toEqual(['T-12']);
-        expect(texts('.card-head h3')).toEqual(['Show connection path']);
+        expect(texts('.msg.sys .task-row .mono')).toEqual(['T-12']);
+        expect(texts('.msg.sys .task-row .title')).toEqual(['Show connection path']);
       });
       When('the home removes the task row "DrtCn6htSBwmMPrFPbHJHA"', () => {
         home.remove(website, 'task', task12);
@@ -104,7 +114,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       Then(
         'the main line shows the minimal task card naming "DrtCn6htSBwmMPrFPbHJHA" again',
         () => {
-          expect(texts('.msg.sys .card-head')).toEqual(['Task DrtCn6htSBwmMPrFPbHJHA']);
+          expect(texts('.msg.sys .task-row')).toEqual(['DrtCn6htSBwmMPrFPbHJHA']);
         },
       );
     },
@@ -116,7 +126,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       When('the home writes the wire examples "row-task" and "row-msg-task"', () => {
         home.write(website, example('row-task'));
         home.write(website, example('row-msg-task'));
-        flushSync();
+        showTask(task12);
       });
       Then(
         'the task card shows "T-12", "Show connection path" and the danger badge "Sent back · round 1"',
@@ -197,13 +207,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         ...changes,
       } as p.Row & Record<string, unknown>;
     };
-    const holds = () => texts('#m-msg-t15 .hold p');
+    const holds = () => texts('.card .hold p');
 
     When('a queued task "T-15" "Add path badge" waits for T-12', () => {
       home.write(website, example('row-task'));
       home.write(website, baseTask());
       home.write(website, taskMsg('msg-t15', task15));
-      flushSync();
+      showTask(task15);
     });
     Then(
       'the task card shows badge "Queued", steps "-, -, -" with "Queued · 0 / 3", "Waits for T-12 to be done." and "Not started · Claude Code to review · pass 90"',
@@ -287,7 +297,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario(
     'A task waits for its folder and starts when the folder is free',
     ({ Given, When, Then }) => {
-      const card = () => one('#m-msg-t15');
+      const card = () =>
+        all('.card').find((el) => el.querySelector('.card-head .mono')?.textContent === 'T-15')!;
       const t15 = (changes: Record<string, unknown> = {}) =>
         ({
           ...example('row-task'),
@@ -315,7 +326,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         () => {
           home.write(website, t15());
           home.write(website, taskMsg('msg-t15', task15));
-          flushSync();
+          showTask(task15);
         },
       );
       Then(
@@ -346,21 +357,21 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     ({ When, Then }) => {
       const held = example('row-task-confirm') as p.TaskRow & Record<string, unknown>;
       const card = held.wait!.msg!;
-      const badge = () => one('.card-head .badge');
-      const mark = () => all('.card .steps i')[0].getAttribute('data-s');
+      const badge = () => one('body > section.card .card-head .badge');
+      const mark = () => all('body > section.card .steps i')[0].getAttribute('data-s');
       When(
         'the home writes "row-task-confirm", its pending confirmation and a task message for it',
         () => {
           home.write(website, held);
           home.write(website, example('row-msg-confirm-pending', { id: card }));
           home.write(website, taskMsg('msg-t15', held.id));
-          flushSync();
+          showTask(held.id);
         },
       );
       Then(
         'the task card shows solid dawn badge "Waiting for your confirmation", step "wait" and a link to the confirmation',
         () => {
-          const task = one('#m-msg-t15');
+          const task = one('body > section.card');
           const pill = task.querySelector<HTMLElement>('.card-head .badge')!;
           expect(pill.textContent?.trim()).toBe('Waiting for your confirmation');
           expect(pill.dataset.tone).toBe('dawn');
@@ -407,13 +418,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     'Waiting tasks distinguish waits on the reader from waits on another person or a reviewer',
     ({ When, Then }) => {
       const seen: Array<[string, string | null, boolean, string]> = [];
-      let scrolled: unknown;
       let windowClicks = 0;
 
       When('the home writes "row-task-waiting" and a task message for it', () => {
         home.write(website, example('row-task-waiting'));
         home.write(website, taskMsg('msg-t13', task13));
-        flushSync();
+        showTask(task13);
       });
       Then(
         'the task card shows solid dawn badge "Waiting for your decision", steps "wait, -, -" with "Work · 1 / 3", and a link to "#m-TDRDfXwvOO-iOegSUoyidg"',
@@ -444,12 +454,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
               }),
             );
             flushSync();
-            const badge = one('.card-head .badge');
+            const badge = one('body > section.card .card-head .badge');
             seen.push([
               badge.textContent?.trim() ?? '',
               badge.getAttribute('data-tone'),
               badge.classList.contains('solid'),
-              all('.card .steps i')[0].getAttribute('data-s') ?? '-',
+              all('body > section.card .steps i')[0].getAttribute('data-s') ?? '-',
             ]);
           }
         },
@@ -468,7 +478,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'the reader clicks "Waiting for your approval" on the task card for main-line card "ap-card-1"',
         () => {
           const viewer = JSON.parse(JSON.stringify(example('row-task-waiting').wait)).who[0];
-          home.write(website, example('row-msg-approval-pending', { id: 'ap-card-1', main: true }));
+          const apBase = example('row-msg-approval-pending') as Extract<
+            p.Row,
+            { kind: 'approval' }
+          >;
+          home.write(website, {
+            ...apBase,
+            id: 'ap-card-1',
+            main: true,
+            body: { ...apBase.body, task: task13 },
+          });
           home.write(
             website,
             example('row-task-waiting', {
@@ -476,16 +495,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             }),
           );
           flushSync();
-          scrolled = undefined;
           windowClicks = 0;
           const onWindowClick = () => {
             windowClicks += 1;
           };
           window.addEventListener('click', onWindowClick);
-          one('.scroller').scrollTo = ((arg: ScrollToOptions) => {
-            scrolled = arg;
-          }) as Element['scrollTo'];
-          const link = one<HTMLAnchorElement>('.card .kv a[href="#m-ap-card-1"]');
+          const link = one<HTMLAnchorElement>('body > section.card .kv a[href="#m-ap-card-1"]');
           expect(link.textContent?.trim()).toBe('Waiting for your approval');
           link.click();
           window.removeEventListener('click', onWindowClick);
@@ -493,15 +508,18 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then(
-        'the chat stays open at the group\'s address, the thread stays closed, and "#m-ap-card-1" scrolls into view',
-        () => {
-          expect(location.hash).toBe(`#/groups/${website}`);
-          expect(route.page).toBe('chat');
-          expect(route.params).toEqual({ g: website });
-          expect(texts('.chat-head h2')).toEqual(['Website']);
-          expect(one<HTMLDetailsElement>('.card details.fold').open).toBe(false);
+        'the board opens at the group\'s board address, the thread stays closed, and "ap-card-1" is targeted on the board',
+        async () => {
+          await vi.waitFor(() => {
+            expect(route.page).toBe('board');
+            expect(location.hash).toBe(`#/groups/${website}/board`);
+            expect(route.params).toEqual({ g: website });
+            const cardEl = document.getElementById('b-ap-card-1');
+            expect(cardEl).not.toBeNull();
+            expect(document.activeElement).toBe(cardEl!.querySelector('button.btn-dawn'));
+          });
+          expect(one<HTMLDetailsElement>('body > section.card details.fold').open).toBe(false);
           expect(windowClicks).toBe(0);
-          expect(scrolled).toEqual({ top: expect.any(Number), behavior: 'smooth' });
         },
       );
       When('the task waits for a reviewer', () => {
@@ -516,8 +534,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
       });
       Then('the task card shows "Waiting for a reviewer" at step "review"', () => {
-        expect(one('.card-head .badge').textContent?.trim()).toBe('Waiting for a reviewer');
-        expect(texts('.card .steps span')).toEqual(['Review · 2 / 3']);
+        expect(one('body > section.card .card-head .badge').textContent?.trim()).toBe(
+          'Waiting for a reviewer',
+        );
+        expect(texts('body > section.card .steps span')).toEqual(['Review · 2 / 3']);
       });
     },
   );
@@ -529,7 +549,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     When('the home writes "row-task-paused" and a task message for it', () => {
       home.write(website, example('row-task-paused'));
       home.write(website, taskMsg('msg-t14', task14));
-      flushSync();
+      showTask(task14);
     });
     Then(
       'the task card shows paused badge "Paused" and steps "done, -, -" with "Review · 2 / 3"',
@@ -606,7 +626,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario(
     'Pausing the group pauses active task cards while queued tasks stay queued, and system thread previews show their notice text',
     ({ When, Then, And }) => {
-      const card = (id: string) => one(`#m-${id}`);
+      const card = (id: string) =>
+        all('.card').find(
+          (el) =>
+            el.querySelector('.card-head .mono')?.textContent ===
+            (id === 'msg-t12' ? 'T-12' : 'T-15'),
+        )!;
       const cardMarks = (id: string) =>
         [...card(id).querySelectorAll('.steps i')]
           .map((el) => el.getAttribute('data-s') ?? '-')
@@ -648,7 +673,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           home.write(website, taskMsg('msg-t12', task12));
           home.write(website, t15());
           home.write(website, taskMsg('msg-t15', task15));
-          flushSync();
+          showTask(task12);
+          showTask(task15);
         },
       );
       Then('the card of T-12 shows "Latest: System · Notice"', () => {
@@ -732,7 +758,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario(
     "A turn that failed leaves its task stuck, and the task card, the thread preview and the AI's member card say so",
     ({ When, Then, And }) => {
-      const badge = () => one('#m-msg-t12 .card-head .badge');
+      const badge = () => one('.card-head .badge');
       const member = () =>
         all('.member').find((card) => card.querySelector('h3')?.textContent?.includes('Claude'))!;
       const claude = (state: string) =>
@@ -767,7 +793,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             }),
           );
           home.write(website, claude('waiting'));
-          flushSync();
+          showTask(task12);
         },
       );
       Then('the card of T-12 shows the danger badge "Stuck · Claude Code\'s turn failed"', () => {
@@ -775,7 +801,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(badge().dataset.tone).toBe('danger');
       });
       And("its thread preview names the model and what to do, without the provider's JSON", () => {
-        expect(texts('#m-msg-t12 .fold summary .grow')).toEqual([
+        expect(texts('.card .fold summary .grow')).toEqual([
           'Latest: System · Claude Code cannot use the model gpt-6-luna, so this turn did not run. Choose another model on its member card, then @ it again. · T-12',
         ]);
       });
@@ -805,177 +831,170 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'Tasks in flight have a fixed place above the main line, with their menu and thread one press away',
-    ({ When, Then, And }) => {
-      const task = (id: string, num: number, title: string, changes: object) =>
+    'A task message is one line in the main line and leads to the board (A12.69)',
+    ({ Given, When, Then, And }) => {
+      const taskRow = (changes: Record<string, unknown>) =>
         ({
           ...example('row-task'),
-          id,
-          num,
-          title,
-          step: 'work',
+          id: task12,
+          num: 12,
+          title: 'Show connection path',
+          req: 'req-3',
+          assignee: codexId,
+          reviewer: claudeId,
           wait: null,
           review: undefined,
           report: undefined,
-          thread: { count: 0, rounds: 0 },
+          branch: undefined,
+          commit: undefined,
           ...changes,
         }) as p.Row;
-      const codex = (changes: object) =>
+
+      Given('a group "Website" open in a browser of Alex in English', () => {
+        home.write(website, example('row-member-human', { name: 'Alex' }));
+        home.write(website, example('row-member-ai', { id: codexId, name: 'Atlas' }));
         home.write(
           website,
-          example('row-member-ai', { since: Date.now(), task: undefined, ...changes }),
+          example('row-member-ai', { id: claudeId, name: 'Birch', cli: 'claude' }),
         );
-      const chips = () => all<HTMLButtonElement>('.flight .chip');
-      const chip = (num: number) => chips().find((el) => el.textContent?.includes(`T-${num}`))!;
-      const chipTexts = () => chips().map((el) => el.textContent?.replace(/\s+/g, ' ').trim());
-      const tray = () => texts('.flight .tray .card-head :is(.mono, h3)');
-      const key = () =>
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
-
-      Then('no task strip is shown', () => {
-        expect(all('.flight')).toEqual([]);
+        flushSync();
       });
       When(
-        'the home writes T-12 at work with Codex on it, T-15 queued and T-9 done, each with its task message',
+        'the home writes T-12 "Show connection path" of REQ-3 at work with "Atlas" on it, with its task message',
         () => {
-          codex({ state: 'working', task: task12 });
-          codex({ id: claudeId, name: 'Claude Code', cli: 'claude', state: 'waiting' });
-          home.write(website, task(task12, 12, 'Show connection path', { state: 'active' }));
-          home.write(website, task(task15, 15, 'Add path badge', { state: 'queued' }));
-          home.write(website, task(task13, 9, 'Name the paths', { state: 'done' }));
+          home.write(website, example('row-req', { id: 'req-3', num: 3 }));
+          home.write(
+            website,
+            example('row-member-ai', {
+              id: codexId,
+              name: 'Atlas',
+              state: 'working',
+              task: task12,
+            }),
+          );
+          home.write(website, taskRow({ state: 'active', step: 'work' }));
           home.write(website, taskMsg('msg-t12', task12));
-          home.write(website, taskMsg('msg-t15', task15));
-          home.write(website, taskMsg('msg-t9', task13));
           flushSync();
         },
       );
       Then(
-        'the strip "Tasks in flight" stands between the head of the chat and the main line, outside what scrolls',
+        'the main line shows one row for the task that reads "T-12", "Show connection path", "Atlas" and "working"',
         () => {
-          const strip = one('.flight');
-          expect(strip.tagName).toBe('NAV');
-          expect(strip.getAttribute('aria-label')).toBe('Tasks in flight');
-          expect(one('.chat-head').nextElementSibling).toBe(strip.parentElement);
-          expect(strip.parentElement!.nextElementSibling).toBe(one('.scroller'));
-          expect(one('.scroller').contains(strip)).toBe(false);
+          const row = one('#m-msg-t12 .task-row');
+          const read = (selector: string) => row.querySelector(selector)?.textContent?.trim();
+          expect(row.querySelector('.st')?.getAttribute('data-st')).toBe('working');
+          expect(read('.mono')).toBe('T-12');
+          expect(read('.title')).toBe('Show connection path');
+          expect(read('.who .name')).toBe('Atlas');
+          expect(read('.words')).toBe('working');
+          prefs.lang = 'zh-CN';
+          flushSync();
+          expect(read('.words')).toBe('进行中');
+          expect(read('a')).toBe('打开黑板');
+          prefs.lang = 'en';
+          flushSync();
         },
       );
-      And(
-        'it counts 2 and holds the chips "T-12 Show connection path" and "T-15 Add path badge"',
-        () => {
-          expect(texts('.flight .lead')).toEqual(['Tasks 2']);
-          expect(chipTexts()).toEqual(['T-12 Show connection path', 'T-15 Add path badge']);
-          expect(chips().map((el) => el.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
-        },
-      );
-      And(
-        'the chip of T-12 breathes and is named "T-12 Show connection path: In progress, Codex is working", and the chip of T-15 waits, named "T-15 Add path badge: Queued"',
-        () => {
-          const state = (num: number) => [
-            chip(num).querySelector('.st')!.getAttribute('data-st'),
-            chip(num).getAttribute('aria-label'),
-            [...chip(num).querySelectorAll('.pips i')].map(
-              (el) => el.getAttribute('data-s') ?? '-',
-            ),
-          ];
-          expect(state(12)).toEqual([
-            'working',
-            'T-12 Show connection path: In progress, Codex is working',
-            ['now', '-', '-'],
-          ]);
-          expect(state(15)).toEqual(['waiting', 'T-15 Add path badge: Queued', ['-', '-', '-']]);
-          expect(chip(12).querySelector('.pips')!.getAttribute('aria-hidden')).toBe('true');
-        },
-      );
-      When('the reader presses the chip of T-12', () => {
-        chip(12).click();
+      And('the row has no menu, no steps and no thread', () => {
+        const row = one('#m-msg-t12 .task-row');
+        expect([
+          ...row.querySelectorAll('.more, .menu, .steps, .thread, .thread-fold, .card'),
+        ]).toEqual([]);
+      });
+      And('its link "Open board" has the address "#/groups/<g>/board/3"', () => {
+        const link = one<HTMLAnchorElement>('#m-msg-t12 .task-row a');
+        expect(link.textContent?.trim()).toBe('Open board');
+        expect(link.getAttribute('href')).toBe(`#/groups/${website}/board/3`);
+      });
+      When('the home writes T-12 at review', () => {
+        home.write(
+          website,
+          example('row-member-ai', {
+            id: codexId,
+            name: 'Atlas',
+            state: 'waiting',
+            task: undefined,
+          }),
+        );
+        home.write(website, taskRow({ state: 'active', step: 'review' }));
         flushSync();
       });
-      Then(
-        'a tray under the strip shows the card of T-12 with the menu "Actions on T-12" and its thread open',
-        () => {
-          expect(tray()).toEqual(['T-12', 'Show connection path']);
-          expect(chip(12).getAttribute('aria-expanded')).toBe('true');
-          expect(chip(12).getAttribute('aria-controls')).toBe(one('.flight .tray').id);
-          expect(chip(12).classList.contains('on')).toBe(true);
-          expect(one('.flight .tray .more').getAttribute('aria-label')).toBe('Actions on T-12');
-          expect(one<HTMLDetailsElement>('.flight .tray details').open).toBe(true);
-          expect(all('.flight .tray .thread .composer textarea')).toHaveLength(1);
-          expect(texts('.flight .tray .ti.working p')).toEqual(['Codex is working']);
-          expect(one('.flight .toggle').getAttribute('aria-label')).toBe('Close the tasks');
-        },
-      );
-      And("the tray has the focus, so the menu is the keyboard's next stop", async () => {
-        const tray = one<HTMLElement>('.flight .tray');
-        await vi.waitFor(() => expect(document.activeElement).toBe(tray));
-        const stops = [...tray.querySelectorAll<HTMLElement>('button, a[href], textarea')];
-        expect(stops[0]).toBe(one('.flight .tray .more'));
-      });
-      And('the three task cards of the main line are still there', () => {
-        expect(texts('.line .msg.sys .card-head .mono')).toEqual(['T-12', 'T-15', 'T-9']);
-        expect(all<HTMLDetailsElement>('.line details').map((el) => el.open)).toEqual([
-          false,
-          false,
-          false,
-        ]);
-        // No element id is given twice by the card that is drawn in both places.
-        const ids = all('.chat [id]').map((el) => el.id);
-        expect(new Set(ids).size).toBe(ids.length);
-      });
-      When('the reader presses the chip of T-15', () => {
-        chip(15).click();
+      Then('the row reads \'submitted · in review by "Birch"\'', () => {
+        const row = one('#m-msg-t12 .task-row');
+        expect(row.querySelector('.words')?.textContent?.trim()).toBe(
+          'submitted · in review by "Birch"',
+        );
+        prefs.lang = 'zh-CN';
+        flushSync();
+        expect(row.querySelector('.words')?.textContent?.trim()).toBe('已提交 · Birch 评审中');
+        prefs.lang = 'en';
         flushSync();
       });
-      Then('the tray shows the card of T-15 in its place', () => {
-        expect(tray()).toEqual(['T-15', 'Add path badge']);
-        expect(chips().map((el) => el.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
-      });
-      When('the reader presses Escape', () => {
-        key();
+      When('the home writes T-12 done with score 94 of 90', () => {
+        home.write(
+          website,
+          taskRow({
+            state: 'done',
+            step: 'done',
+            pass: 90,
+            review: { round: 2, ok: true, score: 94, summary: 'good' },
+          }),
+        );
         flushSync();
       });
-      Then('the tray is closed and focus is on the chip of T-15', async () => {
-        expect(all('.flight .tray')).toEqual([]);
-        await vi.waitFor(() => expect(document.activeElement).toBe(chip(15)));
-        // With the tray closed the key is nobody's here.
-        const unused = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
-        window.dispatchEvent(unused);
-        expect(unused.defaultPrevented).toBe(false);
-      });
-      When('the reader opens the tasks with the button at the end of the strip', () => {
-        expect(one('.flight .toggle').getAttribute('aria-label')).toBe('Open the tasks');
-        one<HTMLButtonElement>('.flight .toggle').click();
+      Then('the row reads "passed 94 of 90"', () => {
+        const row = one('#m-msg-t12 .task-row');
+        expect(row.querySelector('.words')?.textContent?.trim()).toBe('passed 94 of 90');
+        prefs.lang = 'zh-CN';
+        flushSync();
+        expect(row.querySelector('.words')?.textContent?.trim()).toBe('通过 94 / 90');
+        prefs.lang = 'en';
         flushSync();
       });
-      Then('the tray shows the card of T-12, the one being worked on', () => {
-        expect(tray()).toEqual(['T-12', 'Show connection path']);
-        expect(one('.flight .toggle').getAttribute('aria-expanded')).toBe('true');
-      });
-      When('T-12 is done while its card is open', () => {
-        home.write(website, task(task12, 12, 'Show connection path', { state: 'done' }));
-        codex({ state: 'waiting' });
+      And("a task message whose task row has not arrived reads the task's id alone", () => {
+        home.write(website, taskMsg('msg-missing', 'missing-row-id'));
         flushSync();
-      });
-      Then('the tray still shows T-12 with "Done" and the strip keeps its chip', () => {
-        expect(tray()).toEqual(['T-12', 'Show connection path']);
-        expect(texts('.flight .tray .card-head .badge')).toEqual(['Done']);
-        expect(chipTexts()).toEqual(['T-12 Show connection path', 'T-15 Add path badge']);
-        // A press inside the tray leaves it open.
-        one('.flight .tray .card-head').dispatchEvent(new Event('pointerdown', { bubbles: true }));
-        flushSync();
-        expect(tray()).toEqual(['T-12', 'Show connection path']);
-      });
-      When('the reader presses the main line', () => {
-        one('.scroller').dispatchEvent(new Event('pointerdown', { bubbles: true }));
-        flushSync();
-      });
-      Then('the tray is closed and the strip counts 1 and holds only "T-15 Add path badge"', () => {
-        expect(all('.flight .tray')).toEqual([]);
-        expect(texts('.flight .lead')).toEqual(['Tasks 1']);
-        expect(chipTexts()).toEqual(['T-15 Add path badge']);
+        expect(one('#m-msg-missing .task-row').textContent?.trim()).toBe('missing-row-id');
       });
     },
   );
+
+  Scenario('The chat has no task strip (A12.70)', ({ Given, When, Then, And }) => {
+    Given('a group "Website" open in a browser of Alex in English', () => {
+      home.write(website, example('row-member-human', { name: 'Alex' }));
+      flushSync();
+    });
+    When(
+      'the home writes T-12 at work, T-15 queued and T-9 done, each with its task message',
+      () => {
+        home.write(website, {
+          ...example('row-task'),
+          id: task12,
+          num: 12,
+          state: 'active',
+        } as p.Row);
+        home.write(website, {
+          ...example('row-task'),
+          id: task15,
+          num: 15,
+          state: 'queued',
+        } as p.Row);
+        home.write(website, { ...example('row-task'), id: task13, num: 9, state: 'done' } as p.Row);
+        home.write(website, taskMsg('msg-t12', task12));
+        home.write(website, taskMsg('msg-t15', task15));
+        home.write(website, taskMsg('msg-t9', task13));
+        flushSync();
+      },
+    );
+    Then('nothing stands between the waiting bar and the main line', () => {
+      expect(all('.flight')).toEqual([]);
+      expect(all('.chat > .top > :not(.needbar)')).toEqual([]);
+    });
+    And('the head of the chat offers "Board"', () => {
+      const items = all('.chat-head a, .chat-head button').map((el) => el.textContent?.trim());
+      expect(items).toContain('Board');
+    });
+  });
 
   Scenario(
     'The development states sheet mounts the task card for the wire example',
@@ -992,17 +1011,148 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       });
       Then(
-        'the "task" section is marked "Mounted by task" and renders "T-12" "Show connection path" with three steps',
+        'the "task" section is marked "Mounted by task" and renders "T-12" "Show connection path" as one row without steps',
         () => {
           const section = one('#states-task').closest('section')!;
           expect(section.querySelector('header .badge')?.textContent?.trim()).toBe(
             'Mounted by task',
           );
-          expect(section.querySelector('.card-head .mono')?.textContent).toBe('T-12');
-          expect(section.querySelector('.card-head h3')?.textContent).toBe('Show connection path');
-          expect(section.querySelectorAll('.steps i')).toHaveLength(3);
+          expect(section.querySelector('.task-row .mono')?.textContent).toBe('T-12');
+          expect(section.querySelector('.task-row .title')?.textContent).toBe(
+            'Show connection path',
+          );
+          expect(section.querySelectorAll('.steps i')).toHaveLength(0);
         },
       );
     },
   );
+});
+
+describe('TaskView role badges', () => {
+  it('renders role badges with .role-badge without altering .card-head .badge', async () => {
+    prefs.lang = 'en';
+    const owner = example('row-member-human') as p.HumanMemberRow;
+    const home = new Home({ user: owner.user, sign: () => new Promise(() => {}) });
+    const grp = new Group(home, owner.g);
+    const parentTask = example('row-task', { id: 't-parent', num: 12 }) as p.TaskRow;
+    const acceptTask = example('row-task', {
+      id: 't-acc',
+      num: 13,
+      accept: true,
+      origin: 'added',
+    }) as p.TaskRow;
+    const reworkTask = example('row-task', {
+      id: 't-fix',
+      num: 14,
+      fixes: 't-parent',
+      origin: 'added',
+    }) as p.TaskRow;
+    const addedTask = example('row-task', {
+      id: 't-add',
+      num: 15,
+      origin: 'added',
+    }) as p.TaskRow;
+    grp.apply([
+      example('row-group'),
+      owner,
+      example('row-member-ai'),
+      parentTask,
+      acceptTask,
+      reworkTask,
+      addedTask,
+    ]);
+
+    show(TaskView, { group: grp, task: acceptTask });
+    show(TaskView, { group: grp, task: reworkTask });
+    show(TaskView, { group: grp, task: addedTask });
+
+    const cards = all('.card');
+    expect(cards).toHaveLength(3);
+    expect(cards.map((c) => c.querySelectorAll('.card-head .badge').length)).toEqual([1, 1, 1]);
+    expect(texts('.card-head .role-badge')).toEqual([
+      'Acceptance',
+      'Rework of T-12',
+      'Added by the secretary',
+    ]);
+    await closePage();
+  });
+});
+
+describe('TaskView wait words (M7-M13)', () => {
+  it('shows translated section 3.1 wait words for M7, M8, M9, M11, M12, and M13', async () => {
+    prefs.lang = 'en';
+    const owner = example('row-member-human', { name: 'Alex' }) as p.HumanMemberRow;
+    const home = new Home({ user: owner.user, sign: () => new Promise(() => {}) });
+    const grp = new Group(home, owner.g);
+    const holder = example('row-task', {
+      id: 't-hold',
+      num: 12,
+      state: 'active',
+      step: 'work',
+      wait: null,
+    }) as p.TaskRow;
+    const seedTask = {
+      ...example('row-task'),
+      id: 't-test',
+      num: 20,
+      review: undefined,
+      report: undefined,
+    } as p.TaskRow;
+    grp.apply([example('row-group'), owner, example('row-member-ai'), holder, seedTask]);
+    show(TaskView, {
+      group: grp,
+      get task() {
+        return grp.task('t-test')!;
+      },
+    });
+
+    let seq = seedTask.seq;
+    const waitText = (changes: Partial<p.TaskRow>) => {
+      seq += 1;
+      grp.apply([{ ...seedTask, seq, ...changes }]);
+      flushSync();
+      const read = () => {
+        const dt = all('.card .kv dt').find(
+          (el) => el.textContent?.trim() === (prefs.lang === 'zh-CN' ? '在等' : 'Waiting'),
+        );
+        return dt?.nextElementSibling?.textContent?.trim();
+      };
+      const en = read();
+      prefs.lang = 'zh-CN';
+      flushSync();
+      const zh = read();
+      prefs.lang = 'en';
+      flushSync();
+      return [en, zh] as const;
+    };
+
+    expect(
+      waitText({ state: 'queued', depends: ['t-hold'], wait: { kind: 'depends', since: 1 } }),
+    ).toEqual(['waits for T-12', '等 T-12']);
+    expect(
+      waitText({
+        state: 'queued',
+        accept: true,
+        depends: ['t-hold'],
+        wait: { kind: 'depends', since: 1 },
+      }),
+    ).toEqual(['waits for the other tasks', '等其他任务完成']);
+    expect(waitText({ state: 'queued', wait: { kind: 'busy', since: 1 } })).toEqual([
+      'waits for the folder: T-12 ("Codex")',
+      '等文件夹：T-12 · Codex',
+    ]);
+    expect(waitText({ state: 'paused', wait: { kind: 'manual', by: owner.id, since: 1 } })).toEqual(
+      ['paused by "Alex"', 'Alex 暂停了'],
+    );
+    expect(waitText({ state: 'paused', wait: { kind: 'rounds', since: 1 } })).toEqual([
+      'paused after 10 rounds',
+      '满 10 轮后暂停',
+    ]);
+    expect(waitText({ state: 'paused', wait: { kind: 'preempted', since: 1 } })).toEqual([
+      'interrupted by its owner',
+      '被主人打断',
+    ]);
+
+    await closePage();
+  });
 });

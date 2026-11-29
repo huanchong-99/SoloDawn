@@ -5,7 +5,7 @@ import { find, homes } from '../src/lib/groups.svelte';
 import { nodes } from '../src/lib/nodes.svelte';
 import * as p from '../src/lib/proto';
 import { browser, example, ownedNode, type OwnedNode, type TestHome } from './home';
-import { all, closePage, one, openPage, read, text, texts } from './page';
+import { all, closePage, go, one, openPage, read, text, texts } from './page';
 
 const feature = await loadFeature('../features/web_stop.feature');
 const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';
@@ -160,15 +160,23 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(texts('.panel h3')).toEqual(['Take all my AIs offline']);
       },
     );
-    When('Alex opens the thread of a task and presses "Resume"', async () => {
-      home.write(g, example('row-task', { g }));
-      home.write(g, example('row-msg-task', { g }));
-      flushSync();
-      one<HTMLDetailsElement>('.card details').open = true;
-      one('.card details').dispatchEvent(new Event('toggle'));
-      await settled(() => expect(all('.composer textarea')).toHaveLength(2));
-      press('Resume');
-    });
+    When(
+      'Alex opens the thread of a task on the board, comes back to the chat and presses "Resume"',
+      async () => {
+        home.write(g, example('row-task', { g }));
+        home.write(g, example('row-msg-task', { g }));
+        await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
+        one<HTMLAnchorElement>('.line .task-row a').click();
+        // On the board the thread's composer stands alone, and has the focus's place.
+        await settled(() => expect(all('.tray .card .in-thread textarea')).toHaveLength(1));
+        expect(all('.composer textarea')).toHaveLength(1);
+        one<HTMLTextAreaElement>('.tray .card .in-thread textarea').focus();
+        go(`#/groups/${g}`);
+        await settled(() => expect(all('.dock textarea')).toHaveLength(1));
+        expect(all('.paused')).toHaveLength(1);
+        press('Resume');
+      },
+    );
     Then(
       'the home receives "group resume", the notice and the mark are gone and focus is in the main composer',
       async () => {

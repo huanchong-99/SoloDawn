@@ -284,21 +284,32 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario('A stuck task asks for a stronger AI', ({ When, Then }) => {
-    When('a task card arrives with stuck ask true', () => {
-      node.home.write(
-        g,
-        example('row-task', {
-          state: 'active',
-          wait: null,
-          review: undefined,
-          stuck: { kind: 'review', n: 2, ask: true },
-        }),
-      );
-      node.home.write(g, example('row-msg-task'));
-      flushSync();
-    });
+    When(
+      'a task card arrives with stuck ask true and is opened on the board from its line',
+      async () => {
+        node.home.write(
+          g,
+          example('row-task', {
+            state: 'active',
+            wait: null,
+            review: undefined,
+            stuck: { kind: 'review', n: 2, ask: true },
+          }),
+        );
+        node.home.write(g, example('row-msg-task'));
+        await vi.waitFor(() => {
+          flushSync();
+          expect(all('.line .task-row a')).toHaveLength(1);
+        });
+        one<HTMLAnchorElement>('.line .task-row a').click();
+        await vi.waitFor(() => {
+          flushSync();
+          expect(all('.tray .card-head')).toHaveLength(1);
+        });
+      },
+    );
     Then('its badge is Must ask a stronger AI', () =>
-      expect(texts('.msg.sys .card-head .badge')).toEqual(['Must ask a stronger AI']),
+      expect(texts('.tray .card-head .badge')).toEqual(['Must ask a stronger AI']),
     );
     When("the task's stuck ask becomes false", () => {
       node.home.write(
@@ -314,7 +325,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       flushSync();
     });
     Then('its badge is In progress', () =>
-      expect(texts('.msg.sys .card-head .badge')).toEqual(['In progress']),
+      expect(texts('.tray .card-head .badge')).toEqual(['In progress']),
     );
   });
 

@@ -5,6 +5,7 @@ import { Home, homes, type Group } from '../src/lib/groups.svelte';
 import { goldens } from '../src/lib/mock';
 import { prefs } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
+import { route } from '../src/lib/route.svelte';
 import { clock } from '../src/lib/when';
 import { example, owner, TestHome, user } from './home';
 import { all, closePage, one, openPage, texts } from './page';
@@ -152,6 +153,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             website,
             example('row-member-human', { id: 'mina-m', user: 'mina-u', name: 'Mina' }),
           );
+          home.write(website, example('row-task'));
           home.write(website, example('row-msg-brief-pending', { id: 'b-1', pos: 10 }));
           home.write(website, example('row-msg-approval-pending', { id: approvalId, pos: 20 }));
           home.write(website, example('row-msg-decision-pending', { id: 'd-1', pos: 30 }));
@@ -192,43 +194,58 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
       });
       Then(
-        'the chat stays open on "Website" and focus moves to the Approve button of that card',
-        () => {
-          expect(location.hash).toBe(`#/groups/${website}`);
-          const msgEl = document.getElementById(`m-${approvalId}`)!;
-          expect(scrolled.at(-1)).toBe(one('.scroller'));
-          expect(document.activeElement).toBe(msgEl.querySelector('button.btn-dawn'));
+        'the board opens on "Website" and focus moves to the Approve button of that card',
+        async () => {
+          await vi.waitFor(() => {
+            expect(route.page).toBe('board');
+            expect(location.hash).toBe(`#/groups/${website}/board`);
+            const cardEl = document.getElementById(`b-${approvalId}`);
+            expect(cardEl).not.toBeNull();
+            expect(document.activeElement).toBe(cardEl!.querySelector('button.btn-dawn'));
+          });
         },
       );
       When('the person clicks the brief chip in the waiting bar', () => {
         all<HTMLAnchorElement>('nav.needbar a:not(.lead)')[0].click();
         flushSync();
       });
-      Then('focus moves to the brief message in the main line', () => {
-        const briefEl = document.getElementById('m-b-1')!;
+      Then('focus moves to the brief message in the main line', async () => {
+        await vi.waitFor(() => {
+          expect(location.hash).toBe(`#/groups/${website}`);
+          const briefEl = document.getElementById('m-b-1');
+          expect(briefEl).not.toBeNull();
+          const target = briefEl!.querySelector('button:not([disabled])') ?? briefEl!;
+          expect(document.activeElement).toBe(target);
+        });
         expect(scrolled.at(-1)).toBe(one('.scroller'));
-        const target = briefEl.querySelector('button:not([disabled])') ?? briefEl;
-        expect(document.activeElement).toBe(target);
       });
       When('the person clicks the decision chip in the waiting bar', () => {
         all<HTMLAnchorElement>('nav.needbar a:not(.lead)')[2].click();
         flushSync();
       });
-      Then('focus moves to the decision message in the main line', () => {
-        const decisionEl = document.getElementById('m-d-1')!;
-        expect(scrolled.at(-1)).toBe(one('.scroller'));
-        const target =
-          decisionEl.querySelector('input:not([disabled]), textarea:not([disabled])') ?? decisionEl;
-        expect(document.activeElement).toBe(target);
+      Then('the board opens on "Website" and focus moves to the decision card', async () => {
+        await vi.waitFor(() => {
+          expect(route.page).toBe('board');
+          expect(location.hash).toBe(`#/groups/${website}/board`);
+          const cardEl = document.getElementById('b-d-1');
+          expect(cardEl).not.toBeNull();
+          const target =
+            cardEl!.querySelector('input:not([disabled]), textarea:not([disabled])') ?? cardEl!;
+          expect(document.activeElement).toBe(target);
+        });
       });
       When('the person clicks the confirmation chip in the waiting bar', () => {
         all<HTMLAnchorElement>('nav.needbar a:not(.lead)')[3].click();
         flushSync();
       });
-      Then('focus moves to the Confirm button of that card', () => {
-        const msgEl = document.getElementById('m-c-1')!;
+      Then('focus moves to the Confirm button of that card', async () => {
+        await vi.waitFor(() => {
+          expect(location.hash).toBe(`#/groups/${website}`);
+          const msgEl = document.getElementById('m-c-1');
+          expect(msgEl).not.toBeNull();
+          expect(document.activeElement).toBe(msgEl!.querySelector('button.btn-dawn'));
+        });
         expect(scrolled.at(-1)).toBe(one('.scroller'));
-        expect(document.activeElement).toBe(msgEl.querySelector('button.btn-dawn'));
       });
       When('the four cards waiting on the reader are no longer pending', () => {
         home.write(website, example('row-msg-brief-confirmed', { id: 'b-1' }));
@@ -239,10 +256,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
       Then('the chat has no waiting bar', () => {
         expect(all('nav.needbar')).toEqual([]);
-        // The bar leaves nothing behind: what stands there is the strip of the task in flight.
-        expect(
-          [...one('.chat > .top').children].map((el) => el.getAttribute('aria-label')),
-        ).toEqual(['Tasks in flight']);
+        expect([...one('.chat > .top').children]).toEqual([]);
       });
     },
   );

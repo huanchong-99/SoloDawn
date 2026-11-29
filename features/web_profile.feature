@@ -45,7 +45,7 @@ Feature: AI profiles and stronger-AI escalation
     Then 200 astral characters allow Save and 201 mark skills invalid and disable Save
 
   Scenario: A stuck task asks for a stronger AI
-    When a task card arrives with stuck ask true
+    When a task card arrives with stuck ask true and is opened on the board from its line
     Then its badge is Must ask a stronger AI
     When the task's stuck ask becomes false
     Then its badge is In progress
