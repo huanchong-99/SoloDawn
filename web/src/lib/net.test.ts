@@ -1510,6 +1510,24 @@ describe('start (live)', () => {
     tab1.stop();
   });
 
+  it('has nothing pending for a source that never waits on the tab lock', () => {
+    const mock = start('mock');
+    expect(mock.net.tabPending).toBe(false);
+    mock.stop();
+  });
+
+  it('stops being pending as soon as the tab lock is known to be held by another tab', async () => {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: createFakeLocks() });
+    const tab1 = start('live');
+    await vi.waitFor(() => expect(tab1.net.tabPending).toBe(false));
+    const tab2 = start('live');
+    expect(tab2.net.tabPending).toBe(true);
+    await vi.waitFor(() => expect(tab2.net.otherTab).toBe(true));
+    expect(tab2.net.tabPending).toBe(false);
+    tab2.stop();
+    tab1.stop();
+  });
+
   it('enforces one active tab with runTab and renders the other-tab notice with Use here in App', async () => {
     const fakeLocks = createFakeLocks();
     const steals = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
