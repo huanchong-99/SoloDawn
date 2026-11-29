@@ -14,7 +14,6 @@ import { nodes } from './nodes.svelte';
 import { connect, type Peer, type Session } from './peer';
 import type { Devlog, Welcome } from './proto';
 import { parse } from './route.svelte';
-import { tab } from './tab.svelte';
 import { runTab } from './tablock';
 import { hello } from './version';
 
@@ -57,6 +56,9 @@ export interface Net {
   readonly devices?: OwnerDevice[];
   /** True while another tab of this browser holds the device's connection lock. */
   readonly otherTab?: boolean;
+  /** True until this tab knows whether it holds that lock: the shell draws nothing meanwhile, so
+   *  that no page mounts, and does what it does on mount, in a tab that turns out inactive. */
+  readonly tabPending?: boolean;
   /** Steals the device's connection lock for this tab after the person chooses "Use here". */
   useHere?(): void;
   join?(invitation: Invitation, name: string, signal: AbortSignal): Promise<JoinResult>;
@@ -126,6 +128,7 @@ function startLive(
   paths: SvelteMap<Home, Path>,
   stopSignal: AbortSignal,
   waitForUseHere: () => Promise<void>,
+  known: () => void,
   setJoin: (join: Join | undefined) => void,
   setWatchHost: (watch: WatchHost | undefined) => void,
   setDevices: (devices: OwnerDevice[]) => void,
@@ -329,17 +332,15 @@ function startLive(
     );
   };
 
-  loadDevice({ crypto, idb: () => indexedDB }).then(
-    (device) => {
-      if (stopSignal.aborted) return;
-      const run = (sig: AbortSignal) => {
-        const both = AbortSignal.any([sig, stopSignal]);
-        return both.aborted ? Promise.resolve() : activeTab(device, both);
-      };
-      void runTab(device.id, run, waitForUseHere);
-    },
-    () => {},
-  );
+  loadDevice({ crypto, idb: () => indexedDB }).then((device) => {
+    if (stopSignal.aborted) return;
+    const run = (sig: AbortSignal) => {
+      known();
+      const both = AbortSignal.any([sig, stopSignal]);
+      return both.aborted ? Promise.resolve() : activeTab(device, both);
+    };
+    void runTab(device.id, run, waitForUseHere).finally(known);
+  }, known);
 }
 
 /** Starts reaching the homes from a source; `stop` takes back what it added. Only a development
@@ -349,7 +350,7 @@ export function start(source: Source) {
   const added = new Map<string, Home>();
   const stopAbort = new AbortController();
   let otherTab = $state(false);
-  const setOtherTab = (other: boolean) => (tab.other = otherTab = other);
+  let tabPending = $state(source === 'live');
   let chooseHere: (() => void) | undefined;
   let join: Join | undefined;
   let watchHost = $state.raw<WatchHost>();
@@ -367,6 +368,9 @@ export function start(source: Source) {
     get otherTab() {
       return otherTab;
     },
+    get tabPending() {
+      return tabPending;
+    },
     useHere: () => chooseHere?.(),
     join: (invitation, name, signal) => {
       if (!join) return Promise.reject(new JoinError('onboarding', 'unpaired'));
@@ -375,10 +379,11 @@ export function start(source: Source) {
   };
   const waitForUseHere = () =>
     new Promise<void>((resolve) => {
-      setOtherTab(true);
+      otherTab = true;
+      tabPending = false;
       chooseHere = () => {
         chooseHere = undefined;
-        setOtherTab(false);
+        otherTab = false;
         resolve();
       };
     });
@@ -400,6 +405,7 @@ export function start(source: Source) {
       paths,
       stopAbort.signal,
       waitForUseHere,
+      () => (tabPending = false),
       (run) => (join = run),
       (run) => (watchHost = run),
       (list) => (devices = list),
@@ -408,7 +414,7 @@ export function start(source: Source) {
   const stop = () => {
     stopAbort.abort();
     chooseHere = undefined;
-    setOtherTab(false);
+    otherTab = false;
     for (const home of added.values()) homes.splice(homes.indexOf(home), 1);
     paths.clear();
   };

@@ -70,8 +70,7 @@
   }
   @media (hover: hover) {
     .conn[data-st='ok']:hover,
-    .conn[data-st='linking']:hover,
-    .conn[data-st='offline']:hover {
+    .conn[data-st='linking']:hover {
       background: var(--surface-3);
     }
   }

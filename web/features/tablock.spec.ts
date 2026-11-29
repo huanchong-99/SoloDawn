@@ -1,17 +1,35 @@
 import { locks } from 'node:worker_threads';
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { expect, vi } from 'vitest';
-import GroupList from '../src/components/groups/GroupList.svelte';
-import TabBanner from '../src/components/status/TabBanner.svelte';
 import { homes } from '../src/lib/groups.svelte';
 import { isDevice } from '../src/lib/identity';
-import type { Net } from '../src/lib/net.svelte';
-import { prefs } from '../src/lib/prefs.svelte';
+import type { Source } from '../src/lib/net.svelte';
 import { runTab } from '../src/lib/tablock';
+import { all, closePage, one, openPage } from './page';
 
 const feature = await loadFeature('../features/web_tablock.feature');
+
+// The shell's connection, whose other-tab state follows a lock that the scenario's second tab
+// waits for with `runTab`.
+const tabState = new SvelteMap<'otherTab', boolean>();
+let chooseHere: (() => void) | undefined;
+vi.mock('../src/lib/net.svelte', async (actual) => ({
+  ...(await actual<typeof import('../src/lib/net.svelte')>()),
+  start: (source: Source) => ({
+    net: {
+      source,
+      homes,
+      path: () => undefined,
+      get otherTab() {
+        return tabState.get('otherTab') ?? false;
+      },
+      useHere: () => chooseHere?.(),
+    },
+    stop: () => {},
+  }),
+}));
 
 const opened = ['open signalling', 'open peer'];
 const closed = ['close signalling', 'close peer'];
@@ -43,7 +61,6 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   let second: ReturnType<typeof tab> | undefined;
   let endActive: (() => void) | undefined;
   let releaseWait: (() => void) | undefined;
-  const mounted: Record<string, never>[] = [];
 
   BeforeEachScenario(() => {
     Object.defineProperty(navigator, 'locks', {
@@ -53,9 +70,8 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   });
 
   AfterEachScenario(async () => {
-    for (const part of mounted.splice(0)) await unmount(part);
-    document.body.innerHTML = '';
-    homes.length = 0;
+    await closePage();
+    tabState.clear();
     first?.end.resolve();
     second?.end.resolve();
     endActive?.();
@@ -135,23 +151,10 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
   );
 
   Scenario(
-    'The inactive second tab shows only the other-tab placeholder in an empty group list',
+    'The inactive second tab shows only the other-tab page until "Use here"',
     ({ Given, When, Then }) => {
-      const tabState = new SvelteMap<'otherTab', boolean>();
-      let chooseHere: (() => void) | undefined;
-      const net: Net = {
-        source: 'live',
-        homes,
-        path: () => undefined,
-        get otherTab() {
-          return tabState.get('otherTab') ?? false;
-        },
-        useHere: () => chooseHere?.(),
-      };
-
       Given('the first tab has connected', connectFirst);
       When('a second tab opens its empty group list', async () => {
-        prefs.lang = 'en';
         const session = Promise.withResolvers<void>();
         endActive = () => session.resolve();
         void runTab(
@@ -168,37 +171,30 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
               releaseWait = chooseHere;
             }),
         );
-        const main = document.createElement('main');
-        main.tabIndex = -1;
-        document.body.appendChild(main);
-        mounted.push(mount(TabBanner, { target: document.body, props: { net } }) as never);
-        mounted.push(
-          mount(GroupList, { target: main, props: { net, oncreate: () => {} } }) as never,
-        );
+        openPage('#/groups');
         await vi.waitFor(() => {
           flushSync();
-          expect(net.otherTab).toBe(true);
+          expect(tabState.get('otherTab')).toBe(true);
         });
       });
       Then(
-        'the group list shows "SoloDawn is open in another tab." and hides the empty-state prompt',
+        'the second tab shows only "SoloDawn is open in another tab." and no group list or empty-state prompt',
         () => {
-          const empty = document.querySelector('.empty')!;
-          expect(empty.textContent).toContain('SoloDawn is open in another tab.');
-          expect(empty.querySelector('h3')).toBeNull();
-          expect(empty.textContent).not.toContain('No groups yet');
-          expect(empty.textContent).not.toContain(
+          expect(one('.tab-page h1').textContent).toBe('SoloDawn is open in another tab.');
+          expect(all('.app, .groups, .empty')).toEqual([]);
+          expect(document.body.textContent).not.toContain('No groups yet');
+          expect(document.body.textContent).not.toContain(
             'No computer of yours is connected yet. A group lives on one of them.',
           );
-          expect(empty.textContent).not.toContain('New group');
-          expect(empty.textContent).not.toContain('Open Computers');
+          expect(document.body.textContent).not.toContain('New group');
+          expect(document.body.textContent).not.toContain('Open Computers');
         },
       );
       When('the person chooses "Use here" in the second tab', async () => {
-        document.querySelector<HTMLButtonElement>('.tab-ban button')!.click();
+        one<HTMLButtonElement>('.tab-page button').click();
         await vi.waitFor(() => {
           flushSync();
-          expect(net.otherTab).toBe(false);
+          expect(tabState.get('otherTab')).toBe(false);
           expect(first!.log).toStrictEqual([...opened, ...closed, 'other-tab notice']);
         });
       });
@@ -209,7 +205,7 @@ describeFeature(feature, ({ Background, Scenario, BeforeEachScenario, AfterEachS
           'No computer of yours is connected yet. A group lives on one of them.',
         );
         expect(empty.textContent).toContain('Open Computers');
-        expect(empty.textContent).not.toContain('SoloDawn is open in another tab.');
+        expect(all('.tab-page')).toEqual([]);
       });
     },
   );

@@ -142,8 +142,8 @@
 
 <div class="composer" class:in-thread={task}>
   {#if readonly && net}
-    <p class={net.otherTab ? 'state away' : 'state down'} id={`${uid}-state`} role="status">
-      <i></i>{t(net.otherTab ? 'chat.otherTab' : 'chat.readonly')}
+    <p class="state down" id={`${uid}-state`} role="status">
+      <i></i>{t('chat.readonly')}
     </p>
   {:else if length !== 'ok'}
     <p class="state" id={`${uid}-state`} class:over={length === 'over'} role="status">
@@ -342,11 +342,7 @@
   .state.down {
     color: var(--danger);
   }
-  .state.away {
-    color: var(--text-2);
-  }
-  .down i,
-  .away i {
+  .down i {
     flex: none;
     width: 8px;
     height: 8px;

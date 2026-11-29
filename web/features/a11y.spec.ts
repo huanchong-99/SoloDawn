@@ -865,7 +865,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'The other-tab notice is named and can be left from the keyboard',
+    'The other-tab page is named and can be left from the keyboard',
     ({ Given, When, Then }) => {
       Given(
         'two groups "Website" and "Docs" with waiting brief, approval and decision cards, a locked approval, a task and a summary',
@@ -880,22 +880,26 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then(
-        'the notice is a status region, the connection indicator is named "Connection status: inactive", and no notification hangs under a chat\'s head',
+        'the other-tab page is the only main landmark, named by its heading and focused, with "Use here" and no navigation, connection indicator or notification',
         () => {
-          expect(one('.tab-ban').getAttribute('role')).toBe('status');
-          expect(named(one('.bar .conn'))).toBe('Connection status: inactive');
-          expect(one('.notify').classList.contains('chat')).toBe(false);
+          const page = one('main');
+          expect(all('main')).toEqual([page]);
+          expect(page.classList.contains('tab-page')).toBe(true);
+          expect(named(page)).toBe('SoloDawn is open in another tab.');
+          expect(document.activeElement).toBe(page);
+          expect(buttonNamed(page, 'Use here')).toBeInstanceOf(HTMLButtonElement);
+          expect(all('nav, .conn, .notify, .toast')).toEqual([]);
         },
       );
       When('the person chooses "Use here"', () => {
-        const use = buttonNamed(one('.tab-ban'), 'Use here');
+        const use = buttonNamed(one('.tab-page'), 'Use here');
         use.focus();
         use.click();
         flushSync();
       });
-      Then('focus moves to the main landmark', () => {
-        expect(all('.tab-ban')).toEqual([]);
-        expect(document.activeElement).toBe(one('main'));
+      Then('focus moves to the main landmark', async () => {
+        expect(all('.tab-page')).toEqual([]);
+        await vi.waitFor(() => expect(document.activeElement).toBe(one('main')));
       });
     },
   );

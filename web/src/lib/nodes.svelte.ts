@@ -10,7 +10,7 @@ import { setAccount, signalUrlOf, type AccountKind } from './onboard.svelte';
 import type * as p from './proto';
 
 /** Visual states of the connection indicator. */
-export type ConnKind = 'ok' | 'some' | 'limited' | 'linking' | 'down' | 'offline';
+export type ConnKind = 'ok' | 'some' | 'limited' | 'linking' | 'down';
 
 /** What the connection indicator shows: its state, and the round-trip latency when direct. */
 export interface ConnStatus {
@@ -52,11 +52,10 @@ function summary(paths: (Path | undefined)[]): ConnStatus {
   return { st: 'ok', rtt: measured?.rtt };
 }
 
-/** The connection state to show in the indicator: `offline` while another tab holds the device
- *  lock; for an open group chat, its home; otherwise the summary across `net.homes`, `some` while
- *  only part of them is connected, or `undefined` before any home is known. */
+/** The connection state to show in the indicator: for an open group chat, its home; otherwise
+ *  the summary across `net.homes`, `some` while only part of them is connected, or `undefined`
+ *  before any home is known. */
 export function indicator(net: Net, group?: Group): ConnStatus | undefined {
-  if (net.otherTab) return { st: 'offline' };
   const targets = group ? [group.home] : net.homes;
   if (targets.length === 0) return undefined;
   const online = targets.filter((home) => home.ctl);

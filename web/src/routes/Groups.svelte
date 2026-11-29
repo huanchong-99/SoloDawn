@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { awayText } from '../lib/tab.svelte';
   import { untrack } from 'svelte';
   import Chat from '../components/chat/Chat.svelte';
   import CreateGroup from '../components/groups/CreateGroup.svelte';
@@ -25,7 +24,7 @@
 <div class="groups" class:open={params.g !== undefined}>
   <section class="list" aria-label={t('groups.list')}>
     <Waiting bar />
-    <GroupList {open} {net} oncreate={() => (creating = true)} />
+    <GroupList {open} oncreate={() => (creating = true)} />
   </section>
   {#if open}
     {#key open}<Chat group={open} {net} />{/key}
@@ -35,7 +34,7 @@
       <a class="icon-btn back" href={href('groups')} aria-label={t('chat.back')}>
         <Icon name="back" />
       </a>
-      <p>{awayText('groups.missing')}</p>
+      <p>{t('groups.missing')}</p>
     </div>
   {:else}
     <div class="rest"><Waiting /></div>

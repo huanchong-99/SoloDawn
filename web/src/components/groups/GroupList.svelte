@@ -2,7 +2,6 @@
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
   import { homes, recent, type Group } from '../../lib/groups.svelte';
-  import type { Net } from '../../lib/net.svelte';
   import { titleOf } from '../../lib/notify.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
@@ -12,7 +11,7 @@
   import Icon from '../Icon.svelte';
 
   /** `open` is the group whose chat is shown; `oncreate` opens the create-group dialog. */
-  let { open, net, oncreate }: { open?: Group; net: Net; oncreate: () => void } = $props();
+  let { open, oncreate }: { open?: Group; oncreate: () => void } = $props();
 
   const groups = $derived(recent());
   // A group is created on a node of the person's own that can be reached.
@@ -61,10 +60,8 @@
             <b class="cut">{group.name}</b>
             <span class="gprev cut">{preview(group)}</span>
             {#if !group.home.ctl}
-              <span class="gdown cut" class:away={net.otherTab}>
-                <i></i>{net.otherTab
-                  ? t('groups.otherTab')
-                  : [group.home.name, t('groups.down')].filter(Boolean).join(' · ')}
+              <span class="gdown cut">
+                <i></i>{[group.home.name, t('groups.down')].filter(Boolean).join(' · ')}
               </span>
             {:else if group.info?.paused}
               <span class="st" data-st="paused"><i></i>{t('stop.list')}</span>
@@ -93,18 +90,14 @@
 {:else}
   <div class="empty blank">
     <span class="blank-mark"><Icon name="chat" /></span>
-    {#if net.otherTab}
-      <p>{t('app.otherTab')}</p>
+    <h3>{t('groups.empty.title')}</h3>
+    <p>{t(canCreate ? 'groups.empty.body' : 'groups.empty.offline')}</p>
+    {#if canCreate}
+      <button class="btn btn-primary" onclick={oncreate}>
+        <Icon name="plus" sm /><span>{t('groups.new')}</span>
+      </button>
     {:else}
-      <h3>{t('groups.empty.title')}</h3>
-      <p>{t(canCreate ? 'groups.empty.body' : 'groups.empty.offline')}</p>
-      {#if canCreate}
-        <button class="btn btn-primary" onclick={oncreate}>
-          <Icon name="plus" sm /><span>{t('groups.new')}</span>
-        </button>
-      {:else}
-        <a class="btn" href="#/nodes">{t('groups.empty.nodes')}</a>
-      {/if}
+      <a class="btn" href="#/nodes">{t('groups.empty.nodes')}</a>
     {/if}
   </div>
 {/if}
@@ -213,9 +206,6 @@
   .gbody .st {
     color: var(--text-3);
     font-size: var(--fs-xs);
-  }
-  .gdown.away {
-    color: var(--text-2);
   }
   /* Cannot reach the home: a hollow circle, told by its shape as well as its colour. */
   .gdown i {

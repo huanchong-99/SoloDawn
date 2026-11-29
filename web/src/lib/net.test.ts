@@ -14,10 +14,13 @@ import { browserName } from './onboard.svelte';
 import { nodes } from './nodes.svelte';
 import * as owner from './owner';
 import { loadJoined, loadOwner, saveJoined, saveOwner } from './owner';
-import { mac, parseSecret, room, shown } from './pairing';
+import { mac, newSecret, parseSecret, room, shown } from './pairing';
 import { Peer } from './peer';
 import { prefs } from './prefs.svelte';
 import * as p from './proto';
+
+// The real shell connection, with its wait for the tab lock (features/setup.ts stands it in).
+vi.unmock('./net.svelte');
 
 // The requests the mock connection was asked, as sent.
 const asked = vi.hoisted(() => [] as unknown[]);
@@ -1459,6 +1462,54 @@ describe('start (live)', () => {
     expect(nodes.infos.get(home)?.device).toBe(nodeA.id);
   });
 
+  it('draws nothing of the client, the welcome dialog included, in a second tab of a brand-new browser', async () => {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: createFakeLocks() });
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      () =>
+        ({
+          matches: true,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList,
+    );
+    const tab1 = start('live');
+    expect(tab1.net.tabPending).toBe(true);
+    await vi.waitFor(() => expect(tab1.net.tabPending).toBe(false));
+    expect(tab1.net.otherTab).toBe(false);
+
+    location.hash = '#/groups';
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const drawn = new Set<string>();
+    const seen = new MutationObserver(() => {
+      for (const part of ['.app', 'dialog.welcome', '.tab-page'])
+        if (host.querySelector(part)) drawn.add(part);
+    });
+    seen.observe(host, { childList: true, subtree: true });
+    const app = mount(App, { target: host });
+    flushSync();
+    expect(host.children).toHaveLength(0);
+    await vi.waitFor(() => {
+      flushSync();
+      expect(host.querySelector('.tab-page')).not.toBeNull();
+    });
+    await new Promise((settled) => setTimeout(settled, 30));
+    flushSync();
+    seen.disconnect();
+    expect([...drawn]).toStrictEqual(['.tab-page']);
+
+    await unmount(app);
+    host.remove();
+    tab1.stop();
+  });
+
   it('enforces one active tab with runTab and renders the other-tab notice with Use here in App', async () => {
     const fakeLocks = createFakeLocks();
     const steals = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
@@ -1506,36 +1557,42 @@ describe('start (live)', () => {
     const tab1Clients = [...clients];
     expect(tab1.net.otherTab).toBe(false);
 
-    // Second tab mounts full App at #/onboarding: shows the other-tab banner, suppresses Onboarding
-    // view, and opens zero new signalling clients until "Use here" is clicked.
-    location.hash = '#/onboarding';
+    // Second tab mounts full App at a pairing link: shows only the other-tab page, and never the
+    // shell or the Onboarding view, which would take the link's one-time secret (R33); it opens
+    // zero new signalling clients until "Use here" is clicked.
+    location.hash = `#pair=${shown(newSecret(crypto))}`;
     const host2 = document.createElement('div');
     document.body.appendChild(host2);
+    const drawn = new Set<string>();
+    const seen = new MutationObserver(() => {
+      for (const part of ['.app', '.onboarding', '.tab-page'])
+        if (host2.querySelector(part)) drawn.add(part);
+    });
+    seen.observe(host2, { childList: true, subtree: true });
     const app2 = mount(App, { target: host2 });
 
     await vi.waitFor(() => {
       flushSync();
-      expect(host2.querySelector('.tab-ban')?.textContent).toContain(
+      expect(host2.querySelector('.tab-page h1')?.textContent).toBe(
         'SoloDawn is open in another tab.',
       );
     });
-    expect(host2.querySelector('.onboarding')).toBeNull();
+    seen.disconnect();
+    expect([...drawn]).toStrictEqual(['.tab-page']);
     expect(clients).toHaveLength(tab1Clients.length);
 
-    // Navigate to #/groups and click "Use here" in the second tab: steals lock, closes tab1's
-    // signalling clients, puts tab1 into otherTab state, and connects tab2.
-    location.hash = '#/groups';
-    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
-    flushSync();
-
-    host2.querySelector<HTMLButtonElement>('.tab-ban button')!.click();
+    // "Use here" in the second tab steals the lock, closes tab1's signalling clients and puts tab1
+    // into otherTab state; tab2 opens the pairing link it was given.
+    host2.querySelector<HTMLButtonElement>('.tab-page button')!.click();
     steals[0].resolve();
     await vi.waitFor(() => {
       flushSync();
-      expect(host2.querySelector('.tab-ban')).toBeNull();
+      expect(host2.querySelector('.tab-page')).toBeNull();
+      expect(host2.querySelector('.onboarding h1')?.textContent).toBe(
+        'Pairing this browser with your computer',
+      );
       expect(tab1.net.otherTab).toBe(true);
       expect(tab1Clients.every((c) => c.closed)).toBe(true);
-      expect(clients.length).toBeGreaterThan(tab1Clients.length);
     });
 
     tab1.stop();

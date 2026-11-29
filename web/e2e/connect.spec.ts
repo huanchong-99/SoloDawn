@@ -871,7 +871,7 @@ describe('web client connections against real nodes (I-8)', () => {
 
     const tab2 = await ctx.newPage();
     await openTrackedAppTab(tab2, proxy.url, proxy.signal, nodeId);
-    await poll(() => tab2.locator('.tab-ban').textContent()).toContain(
+    await poll(() => tab2.locator('.tab-page').textContent()).toContain(
       'SoloDawn is open in another tab.',
     );
 
@@ -889,11 +889,11 @@ describe('web client connections against real nodes (I-8)', () => {
     );
 
     // Choose "Use here" in the second tab: it steals the lock and connects, while the first tab
-    // closes its signalling and peer connections and renders the other-tab banner.
-    await tab2.locator('.tab-ban button', { hasText: 'Use here' }).click();
+    // closes its signalling and peer connections and renders the other-tab page.
+    await tab2.locator('.tab-page button', { hasText: 'Use here' }).click();
     await poll(() => tab2.locator('.bar a.conn').getAttribute('data-st')).toBe('ok');
-    await poll(() => tab2.locator('.tab-ban').count()).toBe(0);
-    await poll(() => tab1.locator('.tab-ban').textContent()).toContain(
+    await poll(() => tab2.locator('.tab-page').count()).toBe(0);
+    await poll(() => tab1.locator('.tab-page').textContent()).toContain(
       'SoloDawn is open in another tab.',
     );
     await tab1.waitForFunction(
@@ -923,7 +923,7 @@ describe('web client connections against real nodes (I-8)', () => {
     expect(await tab1.evaluate(() => (window as Record<string, any>).__netTrack.pcCount())).toBe(
       pcBeforeTrigger,
     );
-    await poll(() => tab1.locator('.tab-ban').textContent()).toContain(
+    await poll(() => tab1.locator('.tab-page').textContent()).toContain(
       'SoloDawn is open in another tab.',
     );
     expect(await tab2.evaluate(() => (window as Record<string, any>).__netTrack.hostInfo())).toBe(

@@ -53,10 +53,10 @@ Feature: Accessibility across the pages and design widths
     When two more mentions arrive and the person closes the first with the pointer
     Then focus stays on the main landmark
 
-  Scenario: The other-tab notice is named and can be left from the keyboard
+  Scenario: The other-tab page is named and can be left from the keyboard
     Given two groups "Website" and "Docs" with waiting brief, approval and decision cards, a locked approval, a task and a summary
     When the person opens the group list on a 1280 px desktop and another tab takes the connection
-    Then the notice is a status region, the connection indicator is named "Connection status: inactive", and no notification hangs under a chat's head
+    Then the other-tab page is the only main landmark, named by its heading and focused, with "Use here" and no navigation, connection indicator or notification
     When the person chooses "Use here"
     Then focus moves to the main landmark
 

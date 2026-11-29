@@ -61,11 +61,11 @@ Feature: In-page notifications of the web client
     Then the chat stays on "Website" and focus moves to task 12's card
 
   Scenario: A tab that another tab holds shows no notification until the person uses it here
-    Given the notifications are drawn in a tab while another tab of this browser holds the connection
+    Given the client is open at "#/nodes" in a tab while another tab of this browser holds the connection
     When "Codex" posts a pending approval in "Website"
-    Then no notification is shown and the empty live region stays
-    When the person chooses "Use here"
-    Then the notification layer shows the approval for "Website · Codex"
+    Then no notification and no notification layer is drawn, only the other-tab page
+    When the person chooses "Use here" and "Codex" then posts another pending approval in "Website"
+    Then the notification layer shows that approval for "Website · Codex"
 
   Scenario: The states sheet lists notify at the shell's layer mounting point
     Given a development server

@@ -45,7 +45,6 @@ import {
 import { goldens } from './mock';
 import type { Net } from './net.svelte';
 import { prefs } from './prefs.svelte';
-import { tab } from './tab.svelte';
 import * as p from './proto';
 
 const gid = 'rZNvy-1jH6Z-BcPqA5U5BQ';
@@ -734,10 +733,6 @@ describe('AI status and path projections', () => {
     // R25: on a computer this browser reaches (whoever owns the AI) the path stays; else offline.
     expect(pathLabel(mk('offline', 'local'), true)).toBe('group home');
     expect(pathLabel(mk('offline', 'local'), false)).toBe('offline');
-    // An inactive tab reaches no computer: it says that it is inactive (R27).
-    tab.other = true;
-    expect(pathLabel(mk('offline', 'local'), false)).toBe('This group is in use in another tab.');
-    tab.other = false;
     expect(pathLabel(mk('working', 'local'))).toBe('group home');
     expect(pathLabel(mk('working', 'direct'))).toBe('direct');
     expect(pathLabel(mk('working', 'relay'))).toBe('relayed, limited');

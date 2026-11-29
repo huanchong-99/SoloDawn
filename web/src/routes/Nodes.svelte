@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { awayText, tab } from '../lib/tab.svelte';
   import { tick } from 'svelte';
   import Avatar from '../components/Avatar.svelte';
   import AgentDefaults from '../components/defaults/AgentDefaults.svelte';
@@ -155,11 +154,13 @@
             {/if}
           </div>
           <span class="st" data-st={comp.online && !stopped ? 'ok' : 'offline'}>
-            <i></i>{stopped
-              ? t('stop.node.status')
-              : comp.online
-                ? t('nodes.status.online')
-                : awayText('nodes.status.offline', 'app.otherTab')}
+            <i></i>{t(
+              stopped
+                ? 'stop.node.status'
+                : comp.online
+                  ? 'nodes.status.online'
+                  : 'nodes.status.offline',
+            )}
           </span>
         </header>
 
@@ -257,9 +258,7 @@
                     </span>
                   </div>
                   {#if !comp.online}
-                    <p class="st" data-st="offline">
-                      <i></i>{awayText('nodes.ai.offline', 'app.otherTab')}
-                    </p>
+                    <p class="st" data-st="offline"><i></i>{t('nodes.ai.offline')}</p>
                   {:else if stopped}
                     <p class="st" data-st="offline"><i></i>{t('stop.ai.offline')}</p>
                   {:else if !agent.login_ok}
@@ -376,9 +375,7 @@
                       {/if}
                     </span>
                     <span class="st" data-st={stateTone(state)}>
-                      <i></i>{state === 'offline'
-                        ? awayText('nodes.ai.state.offline', 'app.otherTab')
-                        : stateLabel(state)}{#if taskRow}
+                      <i></i>{stateLabel(state)}{#if taskRow}
                         {' '}· T-{taskRow.num}{/if}
                     </span>
                     {#if member?.kind === 'ai'}
@@ -408,12 +405,8 @@
   {:else}
     <div class="empty blank">
       <span class="blank-mark"><Icon name="pc" /></span>
-      {#if tab.other}
-        <p>{t('app.otherTab')}</p>
-      {:else}
-        <h3>{t('nodes.empty.title')}</h3>
-        <p>{t('nodes.empty.body')}</p>
-      {/if}
+      <h3>{t('nodes.empty.title')}</h3>
+      <p>{t('nodes.empty.body')}</p>
     </div>
   {/if}
 
