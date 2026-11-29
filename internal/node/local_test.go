@@ -266,16 +266,22 @@ func checkNotePush(t *testing.T, raw string, frame proto.Rows) {
 	mustEqual(t, note.Text, "hello <&>")
 }
 
-func TestLocalLinkInboxForGroupCreatedAfterAttach(t *testing.T) {
-	rig := newLocalRig(t, map[string]home.Func{
+// jumpTable has the command jump, which adds the AI aiID to the group and
+// queues one mention item for it.
+func jumpTable(aiID string) map[string]home.Func {
+	return map[string]home.Func{
 		"jump": func(s *home.State, _ home.Command) (home.Result, *home.Refusal) {
 			ai := proto.AIMemberRow{
-				MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: "m-ai"}, Group: s.ID, Kind: "ai", Name: "Coder", User: s.Owner},
+				MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: aiID}, Group: s.ID, Kind: "ai", Name: "Coder", User: s.Owner},
 				Host:      s.Home,
 			}
-			return home.Result{Rows: []home.Row{home.RowOf(ai)}, Items: []home.Item{{AI: "m-ai", Why: "mention"}}}, nil
+			return home.Result{Rows: []home.Row{home.RowOf(ai)}, Items: []home.Item{{AI: aiID, Why: "mention"}}}, nil
 		},
-	})
+	}
+}
+
+func TestLocalLinkInboxForGroupCreatedAfterAttach(t *testing.T) {
+	rig := newLocalRig(t, jumpTable("m-ai"))
 	link := AttachLocal(rig.host, rig.loop)
 
 	type pushedFrame struct {
@@ -309,15 +315,7 @@ func TestLocalLinkInboxForGroupCreatedAfterAttach(t *testing.T) {
 
 func TestLocalLinkAckDeletesQueuedItem(t *testing.T) {
 	aiID := testNonce(50)
-	rig := newLocalRig(t, map[string]home.Func{
-		"jump": func(s *home.State, _ home.Command) (home.Result, *home.Refusal) {
-			ai := proto.AIMemberRow{
-				MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: aiID}, Group: s.ID, Kind: "ai", Name: "Coder", User: s.Owner},
-				Host:      s.Home,
-			}
-			return home.Result{Rows: []home.Row{home.RowOf(ai)}, Items: []home.Item{{AI: aiID, Why: "mention"}}}, nil
-		},
-	})
+	rig := newLocalRig(t, jumpTable(aiID))
 	link := AttachLocal(rig.host, rig.loop)
 	// Single reader: this test.
 	pushed := make(chan json.RawMessage, 4)
@@ -338,6 +336,51 @@ func TestLocalLinkAckDeletesQueuedItem(t *testing.T) {
 	rig.loop.Inbox(link.conn)
 	syncLocalBarrier(t, ctx, link, 3)
 	mustEqual(t, len(pushed), 0)
+}
+
+// wrappedLocal is a host.Home that wraps a LocalLink, as tests that hold acks do.
+type wrappedLocal struct{ *LocalLink }
+
+// TestAttachLocalAsRegistersWrapperBeforeInbox resends a queued item on a new
+// link: the host's answer to that inbox push, which looks up the home by its
+// device as an ack does, finds the wrapper and not the link inside it.
+func TestAttachLocalAsRegistersWrapperBeforeInbox(t *testing.T) {
+	aiID := testNonce(51)
+	rig := newLocalRig(t, jumpTable(aiID))
+	// Single reader: this test.
+	answeredBy := make(chan host.Home, 4)
+	prevInbox := host.Pushes["inbox"]
+	host.Pushes["inbox"] = func(h *host.Host, from string, _ json.RawMessage) {
+		conn, _ := h.Home(from)
+		answeredBy <- conn
+	}
+	t.Cleanup(func() { host.Pushes["inbox"] = prevInbox })
+
+	first := AttachLocal(rig.host, rig.loop)
+	ctx := context.Background()
+	_, err := rig.host.Command(ctx, rig.device.ID(), rig.payload(`"t":"group","op":"create","name":"Resend"`))
+	mustNoErr(t, err)
+	_, err = rig.host.Command(ctx, rig.device.ID(), rig.payload(`"t":"jump"`))
+	mustNoErr(t, err)
+	mustEqual(t, recvFrame(t, answeredBy), host.Home(first))
+	mustNoErr(t, first.Close())
+
+	// While as runs, the home must not have been told to send its inbox: a
+	// push answered then would be answered through the link, not the wrapper.
+	// The wait gives such a push the time to arrive.
+	var wrapper *wrappedLocal
+	link := AttachLocalAs(rig.host, rig.loop, func(l *LocalLink) host.Home {
+		select {
+		case conn := <-answeredBy:
+			t.Errorf("inbox answered through %T before the wrapper was registered", conn)
+		case <-time.After(100 * time.Millisecond):
+		}
+		wrapper = &wrappedLocal{l}
+		return wrapper
+	})
+	t.Cleanup(func() { link.Close() })
+	mustEqual(t, wrapper.LocalLink, link)
+	mustEqual(t, recvFrame(t, answeredBy), host.Home(wrapper))
 }
 
 func syncLocalBarrier(t *testing.T, ctx context.Context, link *LocalLink, seq int64) {

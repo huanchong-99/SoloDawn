@@ -37,9 +37,17 @@ type LocalLink struct {
 // AttachLocal connects h to loop over a new LocalLink for this node's device,
 // registers the link on h, and marks it as the inbox taker on loop.
 func AttachLocal(h *host.Host, loop *home.Loop) *LocalLink {
+	return AttachLocalAs(h, loop, func(l *LocalLink) host.Home { return l })
+}
+
+// AttachLocalAs is AttachLocal for a host.Home that wraps the link: as(l) is
+// registered on h in place of l. It is registered before loop is told to send
+// its inbox, so the host answers every item of it, with its ack, through what
+// as returned.
+func AttachLocalAs(h *host.Host, loop *home.Loop, as func(*LocalLink) host.Home) *LocalLink {
 	l := &LocalLink{push: h.Push, loop: loop, device: h.Key.ID(), waiting: make(map[int64]chan json.RawMessage)}
 	l.conn = loop.Attach(l.device, localClient{l})
-	h.Attach(l.device, l)
+	h.Attach(l.device, as(l))
 	loop.Inbox(l.conn)
 	return l
 }

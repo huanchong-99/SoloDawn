@@ -969,14 +969,19 @@ type m3HoldLink struct {
 	acks  []proto.Ack
 }
 
+// wrapM3HoldLink registers the wrapper on h before the home sends its inbox
+// on the new link: the ack of an item that is resent at once must go through
+// it, not around it.
 func wrapM3HoldLink(h *host.Host, loop *home.Loop, holdAck bool) *m3HoldLink {
 	l := &m3HoldLink{
-		LocalLink: node.AttachLocal(h, loop),
-		holdAck:   holdAck,
+		holdAck: holdAck,
 		// Single reader: awaitAcks in m3HoldLink.
 		ackCh: make(chan proto.Ack, 32),
 	}
-	h.Attach(h.Key.ID(), l)
+	node.AttachLocalAs(h, loop, func(link *node.LocalLink) host.Home {
+		l.LocalLink = link
+		return l
+	})
 	return l
 }
 
