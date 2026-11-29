@@ -1,18 +1,34 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { taskLine } from '../../lib/board';
   import type { Group } from '../../lib/groups.svelte';
   import { jumpToMessage } from '../../lib/jump';
   import { t } from '../../lib/prefs.svelte';
   import type { TaskRow } from '../../lib/proto';
-  import { reviewLine, taskBadge, taskSteps, threadPreview, waitBadge } from '../../lib/task';
+  import {
+    reviewLine,
+    taskBadge,
+    taskKindBadges,
+    taskSteps,
+    threadPreview,
+    waitBadge,
+  } from '../../lib/task';
   import Avatar from '../Avatar.svelte';
+  import { taskWords } from '../board/view';
   import Icon from '../Icon.svelte';
   import Thread from '../thread/Thread.svelte';
   import TaskActions from './TaskActions.svelte';
   import TaskMenu from './TaskMenu.svelte';
 
-  /** The card of one task, drawn from its live row: in the main line under its task message, and
-   *  in the tray of the task strip, where its thread starts open (`unfold`). */
+  const plainWaits = new Set(['depends', 'busy', 'manual', 'rounds', 'preempted']);
+
+  function plainWaitWords(group: Group, task: TaskRow): string {
+    if (!task.wait || task.wait.msg || !plainWaits.has(task.wait.kind)) return '';
+    return taskWords(group, { task, view: taskLine(group, task) });
+  }
+
+  /** The card of one task, drawn from its live row: in a board task entry fold where its thread
+   *  starts open (`unfold`), or mounted standalone. */
   let { group, task, unfold = false }: { group: Group; task: TaskRow; unfold?: boolean } = $props();
   const uid = $props.id();
   let open = $state(untrack(() => unfold));
@@ -22,8 +38,10 @@
   let actions = $state<TaskActions>();
   const assignee = $derived(group.member(task.assignee));
   const badge = $derived(taskBadge(group, task));
+  const roleBadges = $derived(taskKindBadges(group, task));
   const steps = $derived(taskSteps(group, task, badge.text));
   const waiting = $derived(waitBadge(group, task.wait));
+  const waitWords = $derived(plainWaitWords(group, task));
   const review = $derived(reviewLine(group, task));
 
   $effect(() => {
@@ -41,6 +59,9 @@
   <header class="card-head">
     <span class="mono" id={`${uid}-num`}>T-{task.num}</span>
     <h3 id={`${uid}-title`}>{task.title}</h3>
+    {#each roleBadges as role (role.kind)}
+      <span class="role-badge" data-kind={role.kind}>{role.text}</span>
+    {/each}
     <span class="badge" class:solid={badge.solid} data-tone={badge.tone}>
       {#if badge.dot}<span class="st" data-st={badge.dot}><i></i></span>{/if}{badge.text}
     </span>
@@ -93,6 +114,9 @@
           {waiting.text}
         </a>
       </dd>
+    {:else if waitWords}
+      <dt>{t('task.kv.wait')}</dt>
+      <dd>{waitWords}</dd>
     {/if}
 
     <dt>{t('task.kv.review')}</dt>
@@ -119,6 +143,24 @@
 </section>
 
 <style>
+  .role-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .role-badge[data-kind='accept'] {
+    border-color: color-mix(in srgb, var(--dawn) 40%, var(--line));
+    color: var(--dawn-text, var(--dawn));
+  }
+
   .badge {
     margin-left: auto;
   }

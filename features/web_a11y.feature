@@ -35,18 +35,18 @@ Feature: Accessibility across the pages and design widths
     Then focus moves to the note field, returns to "Change it" on Escape and Cancel while marking Escape handled, and lands on the folded brief summary on confirm
     When the person approves the approval card and chooses an option on the decision card from the keyboard
     Then focus stays on each card instead of falling to the document body, and returns to the action button when the home refuses an action
-    When the person scrolls back, activates "Back to the latest", expands task 12's thread and loads the remaining earlier messages
+    When the person scrolls back, activates "Back to the latest", follows task 12's line to its card on the board and loads the remaining earlier messages of its thread
     Then "Back to the latest" returns focus to the main line and finishing thread paging moves focus to the task's thread summary
     When the person opens "#/nodes", declares an AI account type from the keyboard, copies the link of "Add a browser", closes the dialog and opens it again
     Then choosing the account keeps focus on the choice, copying the pairing link announces "Copied", and the dialog is open again
 
   Scenario: Usage bars, calls, project memory and notifications name their parts and keep the keyboard's place
     Given two groups "Website" and "Docs" with waiting brief, approval and decision cards, a locked approval, a task and a summary
-    And a waiting call in task 12's thread and a note, with the chat of "Website" open on a 1280 px desktop
+    And a waiting call in task 12's thread and a note, with the chat of "Website" open on a 1280 px desktop and task 12's line followed to its card on the board
     Then each usage bar is a meter named "Quota used" whose value text is its percentage, with its reset date and time when one is known
     And the call's waiting line stands in no live region and keeps "Depth 1" in one piece
     And each delete action of the project memory names its entry
-    When a decision and two mentions arrive in task 12's thread
+    When the person goes back to the chat and a decision and two mentions arrive in task 12's thread
     Then the notifications hang under the chat's head in a polite region of their own, and "Open" and "Dismiss notification" are described by their notification
     When the person closes the second notification from the keyboard, then the last, then the one that is left
     Then focus moves to the next close button, then to the one before, then to the main landmark

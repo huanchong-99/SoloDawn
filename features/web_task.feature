@@ -62,7 +62,7 @@ Feature: Task card in the chat main line
     When the task instead waits on an approval from the reader, then from "Mina", then from an unknown user
     Then the task card shows solid dawn "Waiting for your approval" with step "wait", then neutral "Waiting for Mina's approval" with step "now", then "Waiting for approval"
     When the reader clicks "Waiting for your approval" on the task card for main-line card "ap-card-1"
-    Then the chat stays open at the group's address, the thread stays closed, and "#m-ap-card-1" scrolls into view
+    Then the board opens at the group's board address, the thread stays closed, and "ap-card-1" is targeted on the board
     When the task waits for a reviewer
     Then the task card shows "Waiting for a reviewer" at step "review"
 
@@ -93,28 +93,25 @@ Feature: Task card in the chat main line
     When "Claude Code" works again
     Then the card of T-12 shows the danger badge "Sent back · round 1" and the member card has no such note
 
-  Scenario: Tasks in flight have a fixed place above the main line, with their menu and thread one press away
-    Then no task strip is shown
-    When the home writes T-12 at work with Codex on it, T-15 queued and T-9 done, each with its task message
-    Then the strip "Tasks in flight" stands between the head of the chat and the main line, outside what scrolls
-    And it counts 2 and holds the chips "T-12 Show connection path" and "T-15 Add path badge"
-    And the chip of T-12 breathes and is named "T-12 Show connection path: In progress, Codex is working", and the chip of T-15 waits, named "T-15 Add path badge: Queued"
-    When the reader presses the chip of T-12
-    Then a tray under the strip shows the card of T-12 with the menu "Actions on T-12" and its thread open
-    And the tray has the focus, so the menu is the keyboard's next stop
-    And the three task cards of the main line are still there
-    When the reader presses the chip of T-15
-    Then the tray shows the card of T-15 in its place
-    When the reader presses Escape
-    Then the tray is closed and focus is on the chip of T-15
-    When the reader opens the tasks with the button at the end of the strip
-    Then the tray shows the card of T-12, the one being worked on
-    When T-12 is done while its card is open
-    Then the tray still shows T-12 with "Done" and the strip keeps its chip
-    When the reader presses the main line
-    Then the tray is closed and the strip counts 1 and holds only "T-15 Add path badge"
-
   Scenario: The development states sheet mounts the task card for the wire example
     Given a development server
     When the person opens the client at "#/states"
-    Then the "task" section is marked "Mounted by task" and renders "T-12" "Show connection path" with three steps
+    Then the "task" section is marked "Mounted by task" and renders "T-12" "Show connection path" as one row without steps
+
+  Scenario: A task message is one line in the main line and leads to the board (A12.69)
+    Given a group "Website" open in a browser of Alex in English
+    When the home writes T-12 "Show connection path" of REQ-3 at work with "Atlas" on it, with its task message
+    Then the main line shows one row for the task that reads "T-12", "Show connection path", "Atlas" and "working"
+    And the row has no menu, no steps and no thread
+    And its link "Open board" has the address "#/groups/<g>/board/3"
+    When the home writes T-12 at review
+    Then the row reads 'submitted · in review by "Birch"'
+    When the home writes T-12 done with score 94 of 90
+    Then the row reads "passed 94 of 90"
+    And a task message whose task row has not arrived reads the task's id alone
+
+  Scenario: The chat has no task strip (A12.70)
+    Given a group "Website" open in a browser of Alex in English
+    When the home writes T-12 at work, T-15 queued and T-9 done, each with its task message
+    Then nothing stands between the waiting bar and the main line
+    And the head of the chat offers "Board"

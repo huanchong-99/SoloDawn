@@ -2,15 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Group, Home } from './groups.svelte';
 import { goldens } from './mock';
 import { prefs } from './prefs.svelte';
-import {
-  firstToOpen,
-  flightOf,
-  replying,
-  replyingText,
-  tasksInFlight,
-  workersOn,
-  workingText,
-} from './presence';
+import { replying, replyingText, workersOn, workingText } from './presence';
 import { decode, Row, type AIMemberRow, type TaskRow } from './proto';
 
 const row = <T extends Row = Row>(name: string, changes: object = {}) =>
@@ -42,26 +34,6 @@ const task = (changes: Partial<TaskRow> = {}) =>
 
 describe('what is going on in a group', () => {
   prefs.lang = 'en';
-
-  it('lists the tasks that are not final by number, and keeps the one being looked at (T18)', () => {
-    const { group } = makeGroup(
-      task({ id: 't-queued', num: 15, state: 'queued' }),
-      task({ id: 't-active', num: 12 }),
-      row('row-msg-text', { id: 't-active' }),
-      task({ id: 't-paused', num: 13, state: 'paused' }),
-      task({ id: 't-failed', num: 14, state: 'failed' }),
-      task({ id: 't-done', num: 10, state: 'done' }),
-      task({ id: 't-cancelled', num: 11, state: 'cancelled' }),
-    );
-    expect(tasksInFlight(group).map((t) => t.num)).toEqual([12, 13, 14, 15]);
-    expect(tasksInFlight(group, 't-done').map((t) => t.num)).toEqual([10, 12, 13, 14, 15]);
-    expect(tasksInFlight(group, 'gone').map((t) => t.num)).toEqual([12, 13, 14, 15]);
-    expect(tasksInFlight(makeGroup().group)).toEqual([]);
-    // A row the home removed is only its marker: it is no task any more, kept or not.
-    group.apply([{ r: 'task', id: 't-active', seq: 9_000_000, gone: true } as Row]);
-    expect(tasksInFlight(group).map((t) => t.num)).toEqual([13, 14, 15]);
-    expect(tasksInFlight(group, 't-active').map((t) => t.num)).toEqual([13, 14, 15]);
-  });
 
   it('finds who is replying in the main line: AIs at work on no task, the secretary first (T10)', () => {
     const { group } = makeGroup(
@@ -152,75 +124,5 @@ describe('what is going on in a group', () => {
     expect(workingText(ai({ name: 'Codex' }), at + 60_000)).toBe('Codex is working · 1 min');
     expect(workingText(ai({ name: 'Codex' }), at + 6 * 60_000)).toBe('Codex is working · 6 min');
     expect(workingText(ai({ name: '$&' }), at)).toBe('$& is working');
-  });
-
-  it('draws a task of the strip: its glyph, its steps and its state in words', () => {
-    const working = ai({ id: codex, name: 'Codex', state: 'working', task: 't-1' });
-    const { group, owner } = makeGroup(working, ai({ id: claude, name: 'Claude Code' }));
-    const flight = (changes: Partial<TaskRow>) =>
-      flightOf(group, task({ id: 't-2', title: 'Show path', ...changes }), at);
-
-    // A turn on it runs: it breathes, and says who is at it.
-    expect(flightOf(group, task({ id: 't-1', title: 'Show path' }), at + 120_000)).toMatchObject({
-      pulse: 'working',
-      steps: ['now', undefined, undefined],
-      label: 'T-12 Show path: In progress, Codex is working · 2 min',
-    });
-    // Active between two turns: nothing breathes.
-    expect(flight({})).toMatchObject({ pulse: 'waiting', label: 'T-12 Show path: In progress' });
-    expect(flight({ step: 'review' })).toMatchObject({ steps: ['done', 'now', undefined] });
-    expect(flight({ state: 'queued' })).toMatchObject({
-      pulse: 'waiting',
-      steps: [undefined, undefined, undefined],
-      label: 'T-12 Show path: Queued',
-    });
-    expect(flight({ state: 'paused' })).toMatchObject({ pulse: 'paused' });
-    expect(flight({ state: 'failed', failures: 3 })).toMatchObject({
-      pulse: 'down',
-      steps: ['fail', undefined, undefined],
-      label: 'T-12 Show path: Stopped after 3 failures',
-    });
-    // Waiting for the reader comes before the turn that runs meanwhile.
-    const mine = { kind: 'approval', who: [owner.user], since: at };
-    expect(flightOf(group, task({ id: 't-1', wait: mine }), at)).toMatchObject({
-      pulse: 'needyou',
-      steps: ['wait', undefined, undefined],
-    });
-    expect(flight({ wait: { kind: 'approval', who: ['other'], since: at } })).toMatchObject({
-      pulse: 'waiting',
-    });
-    // A title is taken as it is.
-    expect(flight({ title: '$& $1' }).label).toBe('T-12 $& $1: In progress');
-
-    group.apply([{ ...working, seq: working.seq + 1, state: 'takeover', task: 't-2' }]);
-    expect(flight({ assignee: codex })).toMatchObject({ pulse: 'takeover' });
-    const info = row('row-group');
-    group.apply([{ ...info, seq: info.seq + 1, paused: { by: owner.id, at } } as Row]);
-    expect(flightOf(group, task({ id: 't-1' }), at)).toMatchObject({ pulse: 'paused' });
-  });
-
-  it('opens first the task that needs the person, then one that stopped, then one at work', () => {
-    const flight = (id: string, pulse: ReturnType<typeof flightOf>['pulse']) => ({
-      task: task({ id }),
-      pulse,
-      steps: [],
-      label: id,
-    });
-    const all = [
-      flight('waiting', 'waiting'),
-      flight('paused', 'paused'),
-      flight('takeover', 'takeover'),
-      flight('working', 'working'),
-      flight('down', 'down'),
-      flight('needyou', 'needyou'),
-    ];
-    const order: string[] = [];
-    for (let rest = all; rest.length; rest = rest.filter((f) => f.task.id !== order.at(-1))) {
-      order.push(firstToOpen(rest)!.id);
-    }
-    expect(order).toEqual(['needyou', 'down', 'working', 'takeover', 'paused', 'waiting']);
-    // Among equals, the first.
-    expect(firstToOpen([flight('a', 'waiting'), flight('b', 'waiting')])!.id).toBe('a');
-    expect(firstToOpen([])).toBeUndefined();
   });
 });

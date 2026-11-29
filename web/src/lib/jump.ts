@@ -1,4 +1,9 @@
+import { tick } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
+import { cardsOf } from './board';
+import { homes, type Group } from './groups.svelte';
+import type { MsgRow, Row, TaskRow } from './proto';
+import { href, route } from './route.svelte';
 
 const controls = 'button:not([disabled])';
 const fields = 'input:not([disabled]), textarea:not([disabled])';
@@ -24,6 +29,15 @@ interface Held {
   stop: () => void;
 }
 
+interface BoardMatch {
+  group: Group;
+  g: string;
+  taskId: string;
+  reqId: string;
+  targetId: string;
+  kind?: string;
+}
+
 /** The message last jumped to, until the person scrolls the main line or jumps elsewhere. */
 let held: Held | undefined;
 
@@ -31,6 +45,14 @@ let held: Held | undefined;
 export function release() {
   held?.stop();
   held = undefined;
+}
+
+/** Address of a group's board, or one numbered requirement on it (`reqId === group.g` means General). */
+export function boardHash(group: Group, reqId?: string): string {
+  const req = reqId && reqId !== group.g ? group.reqs.find((row) => row.id === reqId) : undefined;
+  return req && req.num > 0
+    ? href('board', { g: group.g, num: String(req.num) })
+    : href('board', { g: group.g });
 }
 
 // How far the message's top is from the line's end. The scroller's offset counts from its bottom,
@@ -102,7 +124,10 @@ function hold(el: HTMLElement, scroller: HTMLElement) {
 function controlIn(el: HTMLElement, kind?: string) {
   const thread = el.querySelector<HTMLDetailsElement>('.thread-fold');
   if (!thread) return el.querySelector<HTMLElement>(kind === 'decision' ? fields : controls);
-  thread.open = true;
+  if (!thread.open) {
+    thread.open = true;
+    thread.dispatchEvent(new Event('toggle'));
+  }
   return thread.querySelector('summary');
 }
 
@@ -115,14 +140,7 @@ function show(el: HTMLElement, h: Held | undefined, behavior: ScrollBehavior) {
   if (h.top === 0) release();
 }
 
-/** Scrolls a message `#m-<id>` to the middle of the view, as far as the view reaches, without
- *  changing the hash route; in the main line it stays there until the person scrolls or sends a
- *  message (`release`). Moves focus to its first enabled control, or to the message element
- *  itself when it has none; of a task's card it opens the thread. */
-export function jumpToMessage(event: Event, id: string, kind?: string): void {
-  event.preventDefault();
-  const el = document.getElementById(`m-${id}`);
-  if (!el) return;
+function focusElement(el: HTMLElement, kind?: string): void {
   // At once where a thread opens: the card grows while a smooth scroll is under way, whose end
   // Firefox does not correct.
   const jump = prefersReducedMotion.current || el.querySelector('.thread-fold:not([open])');
@@ -136,4 +154,199 @@ export function jumpToMessage(event: Event, id: string, kind?: string): void {
   }
   el.tabIndex = -1;
   el.focus({ preventScroll: true });
+}
+
+function jumpInDom(id: string, kind?: string): void {
+  const el = document.getElementById(`m-${id}`);
+  if (!el) return;
+  focusElement(el, kind);
+}
+
+function msgRow(group: Group, id: string): MsgRow | undefined {
+  const row = group.rows.get(`msg ${id}`);
+  return row && row.r === 'msg' && !('gone' in row) ? row : undefined;
+}
+
+function isLiveTask(row: Row): row is TaskRow {
+  return row.r === 'task' && !('gone' in row);
+}
+
+function waitingTaskId(group: Group, msgId: string): string | undefined {
+  for (const row of group.rows.values()) {
+    if (isLiveTask(row) && row.wait?.msg === msgId) return row.id;
+  }
+  return undefined;
+}
+
+function confirmTaskId(
+  group: Group,
+  msg: Extract<MsgRow, { kind: 'confirm' }>,
+): string | undefined {
+  if (msg.body.what === 'watch') return undefined;
+  return msg.thread || waitingTaskId(group, msg.id);
+}
+
+function askedTaskId(group: Group, msg: MsgRow): string | undefined {
+  if (msg.kind === 'approval' || msg.kind === 'decision') {
+    return msg.body.task || msg.thread || undefined;
+  }
+  if (msg.kind === 'confirm') return confirmTaskId(group, msg);
+  return undefined;
+}
+
+function taskIdForMsg(group: Group, msg: MsgRow): string | undefined {
+  const asked = askedTaskId(group, msg);
+  if (asked) return asked;
+  if (msg.kind === 'task') return msg.body.task;
+  return msg.thread && !msg.main ? msg.thread : undefined;
+}
+
+function reqOfTask(group: Group, taskId: string): string {
+  const task = group.task(taskId);
+  return task && task.req ? task.req : group.g;
+}
+
+// The task a message belongs to, when this browser holds its row: else the board has no entry.
+function heldTaskId(group: Group, msg: MsgRow): string | undefined {
+  const taskId = taskIdForMsg(group, msg);
+  return taskId && group.task(taskId) ? taskId : undefined;
+}
+
+const cardKinds = new Set(['approval', 'decision', 'confirm']);
+
+// A card of the main line has its place on the board while it waits; an answered one is found in
+// the chat alone.
+const cardOnBoard = (group: Group, msg: MsgRow, reqId: string) =>
+  !msg.main || !cardKinds.has(msg.kind) || cardsOf(group, reqId).includes(msg);
+
+// The board shows a message only where it has a place for it: in the entry of a task this browser
+// holds, or as a waiting card of that entry's section.
+function boardMatchIn(group: Group, id: string, kind?: string): BoardMatch | undefined {
+  const msg = msgRow(group, id);
+  const taskId = msg && heldTaskId(group, msg);
+  if (!taskId) return undefined;
+  const reqId = reqOfTask(group, taskId);
+  if (!cardOnBoard(group, msg, reqId)) return undefined;
+  return { group, g: group.g, taskId, reqId, targetId: id, kind: kind ?? msg.kind };
+}
+
+function findBoardMatch(id: string, kind?: string): BoardMatch | undefined {
+  for (const home of homes) {
+    for (const group of home.groups) {
+      const match = boardMatchIn(group, id, kind);
+      if (match) return match;
+    }
+  }
+  return undefined;
+}
+
+function findChatGroup(id: string): Group | undefined {
+  for (const home of homes) {
+    for (const group of home.groups) {
+      if (msgRow(group, id)) return group;
+    }
+  }
+  return undefined;
+}
+
+async function navigateHash(targetHash: string): Promise<void> {
+  if (location.hash === targetHash) return;
+  const moved = new Promise<void>((resolve) =>
+    window.addEventListener('hashchange', () => resolve(), { once: true }),
+  );
+  location.hash = targetHash;
+  await moved;
+  await tick();
+}
+
+async function clickAndTick(el: HTMLElement | null | undefined): Promise<boolean> {
+  if (!el) return false;
+  el.click();
+  await tick();
+  return true;
+}
+
+async function openSection(reqId: string): Promise<HTMLElement | null> {
+  let sec = document.getElementById(`req-${reqId}`);
+  if (!sec) {
+    const archBtn = document.querySelector<HTMLButtonElement>(
+      '.board .archived[aria-expanded="false"]',
+    );
+    if (await clickAndTick(archBtn)) sec = document.getElementById(`req-${reqId}`);
+  }
+  if (!sec) return null;
+  await clickAndTick(
+    sec.querySelector<HTMLButtonElement>('.sec-head .chev[aria-expanded="false"]'),
+  );
+  return sec;
+}
+
+async function openFolds(sec: HTMLElement, selector: string): Promise<void> {
+  const folds = sec.querySelectorAll<HTMLButtonElement>(selector);
+  for (const btn of folds) btn.click();
+  if (folds.length) await tick();
+}
+
+async function revealFoldedTarget(sec: HTMLElement, match: BoardMatch): Promise<void> {
+  if (!document.getElementById(`b-${match.taskId}`)) {
+    await openFolds(sec, '.fold-btn[aria-expanded="false"]');
+  }
+}
+
+async function openTaskEntry(taskId: string): Promise<HTMLElement | null> {
+  const entry = document.getElementById(`b-${taskId}`);
+  if (!entry) return null;
+  const toggle = entry.querySelector<HTMLButtonElement>('.row-btn[aria-expanded="false"]');
+  if (await clickAndTick(toggle)) await tick();
+  return entry;
+}
+
+// The task's card in its open entry: `controlIn` opens its thread and takes its summary.
+function focusTaskTarget(entry: HTMLElement | null, kind?: string): void {
+  const targetEl = entry?.querySelector<HTMLElement>('.tray section.card') ?? entry;
+  if (targetEl) focusElement(targetEl, kind);
+}
+
+// A card the board mounts has its own `#b-<id>`. A message of a task's thread has none on the
+// board (only the main line's messages carry `#m-<id>`), so the jump lands on that thread, open.
+function focusBoardTarget(match: BoardMatch, entry: HTMLElement | null): void {
+  const cardEl =
+    match.targetId === match.taskId ? null : document.getElementById(`b-${match.targetId}`);
+  if (cardEl) return focusElement(cardEl, match.kind);
+  focusTaskTarget(entry, match.kind);
+}
+
+async function jumpToBoard(match: BoardMatch): Promise<void> {
+  release();
+  await navigateHash(boardHash(match.group, match.reqId));
+  await tick();
+  const sec = await openSection(match.reqId);
+  if (sec) await revealFoldedTarget(sec, match);
+  const entry = await openTaskEntry(match.taskId);
+  focusBoardTarget(match, entry);
+}
+
+async function jumpToChat(g: string, id: string, kind?: string): Promise<void> {
+  await navigateHash(href('chat', { g }));
+  await tick();
+  jumpInDom(id, kind);
+}
+
+/** Routes task cards, approvals, decisions, task-bound confirmations, and thread messages to the
+ *  board (`#/groups/<g>/board[/<num>]`), opens the requirement section and task entry, then scrolls
+ *  and focuses the target. Plain chat messages, briefs, watch confirmations, and unmounted DOM
+ *  tests keep chat behavior. */
+export function jumpToMessage(event: Event, id: string, kind?: string): void {
+  event.preventDefault();
+  const match = findBoardMatch(id, kind);
+  if (match) {
+    void jumpToBoard(match);
+    return;
+  }
+  const chatGroup = route.page === 'board' ? findChatGroup(id) : undefined;
+  if (chatGroup) {
+    void jumpToChat(chatGroup.g, id, kind);
+    return;
+  }
+  jumpInDom(id, kind);
 }

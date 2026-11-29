@@ -5,7 +5,7 @@ import { homes, type Group } from '../src/lib/groups.svelte';
 import { prefs } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
 import { browser, example, owner, TestHome } from './home';
-import { all, choose, closePage, one, openPage, read, texts } from './page';
+import { all, choose, closePage, go, one, openPage, read, texts } from './page';
 
 const feature = await loadFeature('../features/web_taskops.feature');
 const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';
@@ -36,26 +36,44 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     home.write(g, example('row-task', row));
     flushSync();
   };
-  const button = (name: string, within = '.card .acts') =>
+  // A task is operated from its entry on the board, which the chat's task line leads to. An entry
+  // that moves to another group of the board (paused, stopped, cancelled) comes back folded, and a
+  // closed one under its fold, so the person opens it again.
+  const openCard = async () => {
+    await settled(() => expect(all(`#b-${t12}, .fold-btn[aria-expanded="false"]`)).not.toEqual([]));
+    if (!document.getElementById(`b-${t12}`)) {
+      for (const fold of all<HTMLButtonElement>('.fold-btn[aria-expanded="false"]')) fold.click();
+    }
+    await settled(() => expect(all(`#b-${t12} .row-btn`)).toHaveLength(1));
+    const row = one<HTMLButtonElement>(`#b-${t12} .row-btn`);
+    if (row.getAttribute('aria-expanded') === 'false') row.click();
+    await settled(() => expect(all(`#b-${t12} .tray .card`)).toHaveLength(1));
+  };
+  /** The home writes T-12 anew, and the person finds its card again. */
+  const moved = async (changes: object = {}) => {
+    task(changes);
+    await openCard();
+  };
+  const button = (name: string, within = '.tray .card .acts') =>
     all<HTMLButtonElement>(`${within} button`).find((each) => read(each) === name)!;
   const press = (name: string, within?: string) => {
     button(name, within).click();
     flushSync();
   };
-  const menu = () => texts('.menu .item');
+  const menu = () => texts('.tray .menu .item');
   // The menu hides itself when an item is picked: the item may be gone before the browser would.
   const pick = async (name: string) => {
-    const panel = button(name, '.menu').closest<HTMLElement>('.menu')!;
+    const panel = button(name, '.tray .menu').closest<HTMLElement>('.menu')!;
     panel.hidePopover = vi.fn();
-    press(name, '.menu');
+    press(name, '.tray .menu');
     expect(panel.hidePopover).toHaveBeenCalledOnce();
     await new Promise((later) => setTimeout(later));
     flushSync();
   };
   const openThread = async () => {
-    one<HTMLDetailsElement>('.card details').open = true;
-    one('.card details').dispatchEvent(new Event('toggle'));
-    await settled(() => expect(all('.card .in-thread')).toHaveLength(1));
+    one<HTMLDetailsElement>('.tray .card details').open = true;
+    one('.tray .card details').dispatchEvent(new Event('toggle'));
+    await settled(() => expect(all('.tray .card .in-thread')).toHaveLength(1));
   };
   const field = () => one<HTMLTextAreaElement>('.in-thread textarea');
   const write = (text: string) => {
@@ -68,7 +86,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   const hold = () => [texts('.hold p')[0], ...texts('.hold button')];
   const received = (op: string, roles: object = {}) =>
     settled(() => expect(sent.at(-1)).toMatchObject({ op, id: t12, g, ...roles }));
-  const onMenu = () => settled(() => expect(document.activeElement).toBe(one('.more')));
+  const onMenu = () => settled(() => expect(document.activeElement).toBe(one('.tray .more')));
   const withMina = () => {
     const person = { id: mina, g, name: 'Mina', user: 'mina', role: 'member' };
     home.write(g, example('row-member-human', person));
@@ -86,7 +104,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   Background(({ Given }) => {
     Given(
-      'the chat of "Website" open in a browser of Alex, its owner, with Codex on T-12 and Claude Code as its reviewer',
+      'the chat of "Website" open in a browser of Alex, its owner, with Codex on T-12 and Claude Code as its reviewer, and T-12 followed from its line to its card on the board',
       async () => {
         answer = { ok: true };
         sent = [];
@@ -121,6 +139,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         group = alex.store.groups[0];
         await vi.waitFor(() => expect(group.task(t12)).toBeDefined());
         openPage(`#/groups/${g}`);
+        const line = await vi.waitFor(() => one<HTMLAnchorElement>('.line .task-row a'));
+        line.click();
+        await settled(() => expect(location.hash).toBe(`#/groups/${g}/board`));
+        await openCard();
       },
     );
   });
@@ -141,9 +163,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       async () => {
         expect(field().getAttribute('aria-label')).toBe("Message in T-12's thread");
         expect(field().placeholder).toBe("Write in T-12's thread, @ an AI to reach it");
-        expect(one<HTMLTextAreaElement>('.dock textarea').getAttribute('aria-label')).toBe(
-          'Message',
-        );
+        // The board stands in place of the main line and its composer: the thread's is the only one.
+        expect(all('.composer textarea')).toEqual([field()]);
         await settled(() => expect(texts('.tlist .text')).toEqual(['@Alex keep the field?']));
       },
     );
@@ -165,7 +186,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       ]),
     );
     When('Alex folds the thread and opens it again', async () => {
-      const fold = one<HTMLDetailsElement>('.card details');
+      const fold = one<HTMLDetailsElement>('.tray .card details');
       fold.open = false;
       fold.dispatchEvent(new Event('toggle'));
       flushSync();
@@ -195,7 +216,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         await settled(() =>
           expect(texts('.tlist .text')).toEqual(['@Alex keep the field?', '@Codex yes, keep it.']),
         );
+        go(`#/groups/${g}`);
+        await settled(() => expect(all('.line .task-row')).toHaveLength(1));
         expect(texts('.msg-body > .text')).toEqual([]);
+        expect(one<HTMLTextAreaElement>('.dock textarea').getAttribute('aria-label')).toBe(
+          'Message',
+        );
         expect(one<HTMLTextAreaElement>('.dock textarea').value).toBe('');
       },
     );
@@ -203,7 +229,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   Scenario('A reply carries on a task that the round limit paused', ({ Given, When, Then }) => {
     Given('T-12 is paused after 10 rounds', () =>
-      task({ state: 'paused', wait: wait('rounds'), thread: { count: 12, rounds: 10 } }),
+      moved({ state: 'paused', wait: wait('rounds'), thread: { count: 12, rounds: 10 } }),
     );
     Then(
       'its card says "The AIs went 10 rounds without a person. Reply in its thread to carry on." with "Reply" and "Resume"',
@@ -219,7 +245,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     When('Alex presses "Reply"', () => press('Reply'));
     Then('the thread of T-12 is open and focus is in its composer', async () => {
       await settled(() => expect(document.activeElement).toBe(field()));
-      expect(one<HTMLDetailsElement>('.card details').open).toBe(true);
+      expect(one<HTMLDetailsElement>('.tray .card details').open).toBe(true);
     });
     When('Alex types "Carry on." there', () => write('Carry on.'));
     Then('it says "Sending this carries the task on."', () =>
@@ -236,14 +262,25 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         alex.drop();
         flushSync();
       });
-      Then('both composers take no text and one notice says why', () => {
+      // The board stands in place of the main line and its composer, so the thread's composer is
+      // checked there, where the board says why, and the main composer in the chat.
+      Then('both composers take no text and one notice says why', async () => {
+        expect(all<HTMLTextAreaElement>('.composer textarea')).toEqual([field()]);
+        expect(field().disabled).toBe(true);
+        expect(field().hasAttribute('aria-describedby')).toBe(false);
+        expect(texts('.composer [role=status], .sec-body .offline')).toEqual([
+          "Not connected to this group's computer. You can read; changes wait until it is back.",
+        ]);
+        go(`#/groups/${g}`);
+        await settled(() => expect(all('.dock textarea')).toHaveLength(1));
         expect(all<HTMLTextAreaElement>('.composer textarea').map((each) => each.disabled)).toEqual(
-          [true, true],
+          [true],
         );
         expect(texts('.composer [role=status]')).toEqual([
           'Cannot reach the group home. What is already here can still be read.',
         ]);
-        expect(field().hasAttribute('aria-describedby')).toBe(false);
+        go(`#/groups/${g}/board`);
+        await openCard();
       });
       And('the menu of T-12 offers nothing that can be pressed', () =>
         expect(all<HTMLButtonElement>('.menu button').map((each) => each.disabled)).toEqual([
@@ -297,7 +334,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       await onMenu();
     });
     When('the home holds T-12 as paused by Alex', () =>
-      task({ state: 'paused', wait: { ...wait('manual'), by: owner } }),
+      moved({ state: 'paused', wait: { ...wait('manual'), by: owner } }),
     );
     Then(
       'its card says "Alex paused the task. Its AIs stay stopped until it is resumed." with "Resume"',
@@ -317,7 +354,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario(
     "A task paused by the secretary, or by a person who has left, names who paused it in the reader's language",
     ({ Given, When, Then, And }) => {
-      const pausedBy = (by: string) => task({ state: 'paused', wait: { ...wait('manual'), by } });
+      const pausedBy = (by: string) => moved({ state: 'paused', wait: { ...wait('manual'), by } });
       Given('the secretary paused T-12', () => pausedBy(secretary));
       Then(
         'its card says "Secretary paused the task. Its AIs stay stopped until it is resumed." with "Resume"',
@@ -329,7 +366,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       );
       When('Mina, an admin, pauses it again and then leaves the group', async () => {
         withMina();
-        pausedBy(mina);
+        await pausedBy(mina);
         home.remove(g, 'member', mina);
         await settled(() => expect(group.member(mina)).toBeUndefined());
       });
@@ -371,11 +408,11 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     And('Alex presses "Cancel task"', () => press('Cancel task'));
     Then('the home receives "cancel" for T-12 and focus is on its thread', async () => {
       await received('cancel');
-      await settled(() => expect(document.activeElement).toBe(one('.card summary')));
+      await settled(() => expect(document.activeElement).toBe(one('.tray .card summary')));
     });
-    When('T-12 is cancelled', () => task({ state: 'cancelled', wait: null }));
+    When('T-12 is cancelled', () => moved({ state: 'cancelled', wait: null }));
     Then('its card has no menu', () =>
-      expect(all('.card :is(.more, .menu, .ask, .hold)')).toEqual([]),
+      expect(all('.tray .card :is(.more, .menu, .ask, .hold)')).toEqual([]),
     );
   });
 
@@ -460,7 +497,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario('A task without a reviewer is given one', ({ Given, Then, When, And }) => {
-    Given('T-12 waits for a reviewer', () => task({ reviewer: undefined, wait: wait('reviewer') }));
+    Given('T-12 waits for a reviewer', () =>
+      moved({ reviewer: undefined, wait: wait('reviewer') }),
+    );
     Then(
       'its card says "Ready for review, and nobody is named to do it. The secretary or an admin names a reviewer." with "Name a reviewer"',
       () =>
@@ -492,7 +531,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario('A stopped task is resumed, and a refusal is shown', ({ Given, Then, When }) => {
-    const stopped = () => task({ state: 'failed', failures: 3, wait: null });
+    const stopped = () => moved({ state: 'failed', failures: 3, wait: null });
     const refused = async (code: string) => {
       answer = { err: { code, msg: 'refused by the test' } };
       press('Resume');
@@ -542,7 +581,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'Nothing changed: the task or its AIs moved on in the meantime.',
       ]),
     );
-    When('T-12 is carried on', () => task());
+    When('T-12 is carried on', () => moved());
     Then('the refusal is gone', () => expect(all('.acts .fail')).toEqual([]));
   });
 
@@ -552,14 +591,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       expect(all('.ask')).toHaveLength(1);
     });
     And('another admin cancels T-12', () => task({ state: 'cancelled', wait: null }));
-    Then('the form is gone and the card of T-12 has no menu', () => {
+    Then('the form is gone and the card of T-12 has no menu', async () => {
       expect(all('.ask')).toEqual([]);
-      expect(all('.card .more')).toEqual([]);
+      await openCard();
+      expect(all('.tray .card :is(.more, .ask)')).toEqual([]);
     });
   });
 
   Scenario('A pre-empted task carries on by itself', ({ Given, Then }) => {
-    Given('T-12 is pre-empted', () => task({ state: 'paused', wait: wait('preempted') }));
+    Given('T-12 is pre-empted', () => moved({ state: 'paused', wait: wait('preempted') }));
     Then(
       'its card says "A message jumped the queue. It carries on by itself afterwards." without a button',
       () =>
@@ -576,7 +616,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       const body = { what: 'direct', ai: qwen, to: ['mina'] };
       const re = example('row-task').brief;
       home.write(g, example('row-msg-confirm-denied', { thread: null, re, body }));
-      flushSync();
+      return openCard();
     });
     Then(`its card says "${line}" with "Reassign"`, () => {
       expect(hold()).toEqual([line, 'Reassign']);
@@ -593,7 +633,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     ({ Given, Then, And, When }) => {
       Given('Alex is a member and T-12 stopped after 3 failures', () => {
         home.write(g, example('row-member-human', { g, name: 'Alex', role: 'member' }));
-        task({ state: 'failed', failures: 3, wait: null });
+        return moved({ state: 'failed', failures: 3, wait: null });
       });
       Then(
         'its card says "Its AIs stay stopped until an admin resumes it or gives it to another AI." without a button',
@@ -602,7 +642,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             'Its AIs stay stopped until an admin resumes it or gives it to another AI.',
           ]),
       );
-      And('the card of T-12 has no menu', () => expect(all('.card .more')).toEqual([]));
+      And('the card of T-12 has no menu', () => expect(all('.tray .card .more')).toEqual([]));
       When('Alex opens the thread of T-12', openThread);
       Then('its composer takes text', () => expect(field().disabled).toBe(false));
     },

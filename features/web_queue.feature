@@ -36,7 +36,7 @@ Feature: A message that waits for a busy AI, and letting it go first
     Then the message says that T-12 is paused and that Claude takes it next
 
   Scenario: A message in the thread of the task that the AI works on
-    Given T-12's card in the main line, its thread open
+    Given T-12's card on the board, reached from its line in the main line, its thread open
     When Alex writes to Codex in the thread
     Then the message offers "Go first, interrupting what Codex is doing"
     When Alex presses "Go first, interrupting what Codex is doing"

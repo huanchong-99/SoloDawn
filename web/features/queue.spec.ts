@@ -177,13 +177,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   Scenario('A message in the thread of the task that the AI works on', ({ Given, When, Then }) => {
     let id: string;
-    Given("T-12's card in the main line, its thread open", async () => {
-      home.write(g, example('row-msg-task', { g, id: task, body: { task } }));
-      await settled(() => expect(all('.card details')).toHaveLength(1));
-      one<HTMLDetailsElement>('.card details').open = true;
-      one('.card details').dispatchEvent(new Event('toggle'));
-      await settled(() => expect(all('.card .in-thread')).toHaveLength(1));
-    });
+    Given(
+      "T-12's card on the board, reached from its line in the main line, its thread open",
+      async () => {
+        home.write(g, example('row-msg-task', { g, id: task, body: { task } }));
+        await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
+        one<HTMLAnchorElement>('.line .task-row a').click();
+        await settled(() => expect(all(`#b-${task} .tray .card .in-thread`)).toHaveLength(1));
+        expect(one<HTMLDetailsElement>(`#b-${task} .tray .card details`).open).toBe(true);
+      },
+    );
     When('Alex writes to Codex in the thread', () => {
       id = newId();
       home.say(g, owner, '@Codex and the docs', { id, mentions: [codex], thread: task });

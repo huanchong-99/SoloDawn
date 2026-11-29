@@ -13,11 +13,11 @@ Feature: Approval card and waiting bar of the web client
     Given the group holds a pending brief, approval, decision and confirmation for the reader, and an approval for "Mina"
     Then the chat waiting bar reads "Waiting on you · 4" with chips for the brief, the approval, the decision and the confirmation
     When the person clicks the approval chip in the waiting bar
-    Then the chat stays open on "Website" and focus moves to the Approve button of that card
+    Then the board opens on "Website" and focus moves to the Approve button of that card
     When the person clicks the brief chip in the waiting bar
     Then focus moves to the brief message in the main line
     When the person clicks the decision chip in the waiting bar
-    Then focus moves to the decision message in the main line
+    Then the board opens on "Website" and focus moves to the decision card
     When the person clicks the confirmation chip in the waiting bar
     Then focus moves to the Confirm button of that card
     When the four cards waiting on the reader are no longer pending

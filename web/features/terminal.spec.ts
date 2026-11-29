@@ -560,7 +560,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario('A task card opens the terminal on its own task', ({ Given, And, When, Then }) => {
-    const items = () => texts('.card .menu > .item');
+    const items = () => texts(`#b-${task15Id} .tray .card .menu > .item`);
     const settled = (check: () => void) =>
       vi.waitFor(() => {
         flushSync();
@@ -573,16 +573,21 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         workstation.home.write(website, example('row-task', row));
       },
     );
-    And('"Claude Code" is also the assignee of task 15, whose card is in the main line', () => {
+    And('"Claude Code" is also the assignee of task 15, whose line is in the main line', () => {
       const row = { id: task15Id, g: website, num: 15, assignee: claudeId, reviewer: secId };
       workstation.home.write(website, example('row-task', row));
       workstation.home.write(website, example('row-msg-task', { body: { task: task15Id } }));
     });
-    When('the owner opens the chat of "Website" over a relayed path', async () => {
-      paths.set(workstation.store, { kind: 'relay', rtt: 90, since: Date.now() });
-      openPage(`#/groups/${website}`, 1440);
-      await settled(() => expect(items()).toHaveLength(4));
-    });
+    When(
+      'the owner opens the chat of "Website" over a relayed path and follows the line of T-15 to its card on the board',
+      async () => {
+        paths.set(workstation.store, { kind: 'relay', rtt: 90, since: Date.now() });
+        openPage(`#/groups/${website}`, 1440);
+        await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
+        one<HTMLAnchorElement>('.line .task-row a').click();
+        await settled(() => expect(items()).toHaveLength(4));
+      },
+    );
     Then(
       'the menu of T-15 says "Open Claude Code\'s terminal" and "Direct link only" without a link',
       () => {
@@ -595,7 +600,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       async () => {
         paths.set(workstation.store, { kind: 'direct', rtt: 4, since: Date.now() });
         await settled(() => expect(items()[0]).toBe("Open Claude Code's terminal"));
-        go(one<HTMLAnchorElement>('.card .menu a').getAttribute('href')!);
+        go(one<HTMLAnchorElement>(`#b-${task15Id} .tray .card .menu a`).getAttribute('href')!);
         await settled(() => expect(workstation.starts).toHaveLength(1));
       },
     );

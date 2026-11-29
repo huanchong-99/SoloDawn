@@ -875,7 +875,7 @@ describe('may permissions (board.md section 5.2 and 4.1)', () => {
 });
 
 describe('sections, groupsOf, cardsOf, needsYou, waitsFor, atWork, label, find', () => {
-  it('orders open and archived requirements and activates General only when needed', () => {
+  it('orders open and archived requirements and shows General while it holds anything', () => {
     const { group } = makeGroup(alexUser, [
       row('row-req', { id: req4Id, num: 4, pos: 955, stage: 'offered', title: 'Export CSV' }),
       row('row-req', {
@@ -901,11 +901,24 @@ describe('sections, groupsOf, cardsOf, needsYou, waitsFor, atWork, label, find',
     expect(s.archived.map((r) => r.num)).toEqual([2, 1]);
     expect(s.general).toBeUndefined();
 
-    // Closed entry and done task in General do not show General.
-    group.apply([
-      row('row-board-claim', { id: 'g-closed', req: g, pos: 960, status: 'closed' }),
+    // A finished task alone keeps General, so its card, report and thread stay reachable.
+    const { group: doneOnly } = makeGroup(alexUser, [
       taskRow({ id: 'g-done', num: 20, req: undefined, state: 'done', review: reviewObj() }),
     ]);
+    expect(sections(doneOnly).general).toMatchObject({ id: g, num: 0, title: 'General' });
+    const { group: cancelledOnly } = makeGroup(alexUser, [
+      taskRow({ id: 'g-cancel', num: 22, req: undefined, state: 'cancelled' }),
+    ]);
+    expect(sections(cancelledOnly).general).toMatchObject({ id: g, num: 0 });
+
+    // A closed entry alone keeps General as well.
+    const { group: closedOnly } = makeGroup(alexUser, [
+      row('row-board-claim', { id: 'g-closed', req: g, pos: 960, status: 'closed' }),
+    ]);
+    expect(sections(closedOnly).general).toMatchObject({ id: g, num: 0 });
+
+    // A finished task of a numbered requirement does not show General.
+    group.apply([taskRow({ id: 'r-done', num: 23, req: req4Id, state: 'done' })]);
     expect(sections(group).general).toBeUndefined();
 
     // An open entry alone (or a waiting entry alone), with no open task, activates General.

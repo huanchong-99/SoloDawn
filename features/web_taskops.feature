@@ -7,7 +7,7 @@ Feature: What a person does with a task: answer in its thread, stop it, carry it
   A refusal is shown and changes nothing.
 
   Background:
-    Given the chat of "Website" open in a browser of Alex, its owner, with Codex on T-12 and Claude Code as its reviewer
+    Given the chat of "Website" open in a browser of Alex, its owner, with Codex on T-12 and Claude Code as its reviewer, and T-12 followed from its line to its card on the board
 
   Scenario: A person answers an AI's question in the thread
     Given Codex asked "@Alex keep the field?" in the thread of T-12

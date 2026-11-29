@@ -47,6 +47,17 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   let reader: ReturnType<typeof browser>;
   let scrolled: Element[];
 
+  // A message of a task's thread is reached on the board: the task's entry opens, its card is
+  // brought into view, and its thread's summary takes the focus.
+  const onTaskCard = () =>
+    vi.waitFor(() => {
+      flushSync();
+      expect(location.hash).toBe(`#/groups/${website}/board`);
+      const card = one(`#b-${taskId} .tray section.card`);
+      expect(scrolled.at(-1)).toBe(card);
+      expect(document.activeElement).toBe(card.querySelector('.thread-fold > summary'));
+    });
+
   AfterEachScenario(async () => {
     vi.useRealTimers();
     await closePage();
@@ -60,6 +71,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       async () => {
         scrolled = [];
         Element.prototype.scrollTo = function () {
+          scrolled.push(this);
+        };
+        // Off the main line, as on the board, a message is brought into view by itself.
+        Element.prototype.scrollIntoView = function () {
           scrolled.push(this);
         };
         home = new TestHome('workstation');
@@ -186,6 +201,59 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
+    'A blocking card posted while the person is on the board appears there and opens at its card',
+    ({ Given, When, Then }) => {
+      Given('the person opens the board of "Website"', async () => {
+        openPage(`#/groups/${website}/board`);
+        await vi.waitFor(() => {
+          flushSync();
+          expect(all(`#b-${taskId}`)).toHaveLength(1);
+        });
+      });
+      When('"Codex" posts a pending approval for task 12 in "Website"', () => {
+        const pending = example('row-msg-approval-pending') as { body: object };
+        home.write(
+          website,
+          example('row-msg-approval-pending', {
+            id: 'ap-board',
+            by: codex,
+            thread: taskId,
+            body: { ...pending.body, task: taskId },
+          }),
+        );
+        flushSync();
+      });
+      Then(
+        'the notification layer shows one warm notification "Approval · Time the path change in a browser." for "Website · Codex"',
+        () => {
+          expect(location.hash).toBe(`#/groups/${website}/board`);
+          expect(toastTexts('b')).toEqual(['Approval · Time the path change in a browser.']);
+          expect(toastTexts('p')).toEqual(['Website · Codex']);
+          expect(one('.toast:not([inert])').classList.contains('need')).toBe(true);
+        },
+      );
+      When('the person clicks "Open" on the approval notification', () => {
+        one<HTMLAnchorElement>('.toast:not([inert]) a.btn').click();
+        flushSync();
+      });
+      Then(
+        'the board of "Website" shows the approval with focus on its "Approve" button, and no notifications remain',
+        async () => {
+          await vi.waitFor(() => {
+            flushSync();
+            expect(location.hash).toBe(`#/groups/${website}/board`);
+            const approve = one('#b-ap-board button.btn-dawn');
+            expect(approve?.textContent?.trim()).toBe('Approve');
+            expect(document.activeElement).toBe(approve);
+          });
+          expect(scrolled.at(-1)).toBe(one('#b-ap-board'));
+          expect(activeToasts()).toEqual([]);
+        },
+      );
+    },
+  );
+
+  Scenario(
     "A confirmation the home asks of the AI's owner appears in dawn and opens on its Confirm button",
     ({ Given, When, Then }) => {
       Given('the person opens the client at "#/nodes"', () => openPage('#/nodes'));
@@ -267,12 +335,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         one<HTMLAnchorElement>('.toast:not([inert]) a.btn').click();
         flushSync();
       });
-      Then('the chat of "Website" opens with focus on task 12\'s card', async () => {
-        await vi.waitFor(() => {
-          flushSync();
-          expect(document.activeElement?.closest('.msg')?.id).toBe(`m-${taskId}`);
-        });
-      });
+      Then('the board of "Website" opens with focus on task 12\'s card', () => onTaskCard());
     },
   );
 
@@ -423,13 +486,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         all<HTMLAnchorElement>('.toast:not([inert]) a.btn')[0].click();
         flushSync();
       });
-      Then('the chat stays on "Website" and focus moves to task 12\'s card', () => {
-        expect(location.hash).toBe(`#/groups/${website}`);
-        const taskEl = document.getElementById(`m-${taskId}`)!;
-        expect(scrolled.at(-1)).toBe(one('.scroller'));
-        expect(taskEl.contains(document.activeElement)).toBe(true);
-        expect(toastTexts('p')).toEqual(['Docs · Mina']);
-      });
+      Then(
+        'the board of "Website" opens with focus on task 12\'s card, and the other notification stays',
+        async () => {
+          await onTaskCard();
+          expect(toastTexts('p')).toEqual(['Docs · Mina']);
+        },
+      );
     },
   );
 

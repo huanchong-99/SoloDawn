@@ -381,8 +381,11 @@ describe('AI profiles with fake CLIs', () => {
       },
       { task, notice },
     );
-    const badge = page.getByText('Must ask a stronger AI', { exact: true });
-    await poll(() => page.locator('.card .steps i').count()).toBe(3);
+    // The chat keeps the task's line; its card, and the badge, are on the board.
+    await page.locator('.line .task-row a').click();
+    const card = page.locator('.tray .card');
+    const badge = card.getByText('Must ask a stronger AI', { exact: true });
+    await poll(() => card.locator('.steps i').count()).toBe(3);
     await poll(() => badge.count()).toBe(0);
     for (const stuck of [
       { kind: 'review', n: 2, ask: true },

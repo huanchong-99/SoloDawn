@@ -35,20 +35,20 @@ Feature: Browser push reminders and iOS Home Screen hint
     Then the pushed payload holds neither message text nor approval command
     And the browser notification reads "Website · Approval" and "Codex: Time the path change in a browser."
     When the person clicks the notification to open the closed client
-    Then the client opens the chat of "Website" with focus on the approval card's "Approve" button
+    Then the client opens the board of "Website" with focus on the approval card's "Approve" button
 
   Scenario: Clicking a reminder while SoloDawn is open in Chinese focuses the tab and jumps to the card
     Given the home "workstation" holds the group "Website" with a pending approval card
     And the person opens the client at "#/settings" in Chinese
     When the service worker receives the wire approval reminder in Chinese and the person clicks it
     Then the browser notification reads "Website · 审批申请" and "Codex: Time the path change in a browser."
-    And the open window moves to the chat of "Website" with focus on the approval card's "批准" button
+    And the open window moves to the board of "Website" with focus on the approval card's "批准" button
 
   Scenario: Clicking the reminder of a task that stopped opens its thread
     Given the home "workstation" holds the group "Website" with a task
     When the service worker receives the reminder that the task stopped and the person clicks it
     Then the browser notification reads "Website · Task stopped" and "Codex: Login page"
-    And the client opens the chat of "Website" with the task's thread open and focus on its line
+    And the client opens the board of "Website" with the task's thread open and focus on its line
 
   Scenario: A reminder opens the closed client at a task older than what the client reads at first
     Given the home "workstation" holds the group "Website" with a task and 60 newer messages
