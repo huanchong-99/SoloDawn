@@ -1,23 +1,24 @@
 {
   "r": "board",
   "id": "UfFX5VbvC-5-Wqm1YmWbFg",
-  "seq": 933,
-  "pos": 815,
+  "seq": 952,
+  "pos": 820,
   "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
   "req": "w_e99TfEZyQ5LEQo5H4EwQ",
   "kind": "blocked",
-  "status": "open",
-  "rev": 1,
+  "status": "closed",
+  "rev": 2,
   "text": "Cannot wire the indicator before the event exists.",
   "by": "LXCZmuGAXkvO-bSrOkuCfw",
-  "ts": 1763600001000,
-  "ed": "LXCZmuGAXkvO-bSrOkuCfw",
-  "at": 1763600001000,
+  "ts": 1763600110000,
+  "ed": "system",
+  "at": 1763600500000,
   "refs": [
     "4YuzcPL24dPeYI3-P46eQA",
     "DrtCn6htSBwmMPrFPbHJHA"
   ],
   "to": [],
   "ok": null,
-  "task": "BxRPD0u8yUrBYzzwrbRsyQ"
+  "task": "BxRPD0u8yUrBYzzwrbRsyQ",
+  "why": "unblocked"
 }

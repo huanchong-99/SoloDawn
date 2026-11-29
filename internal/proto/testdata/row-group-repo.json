@@ -1,7 +1,7 @@
 {
   "r": "group",
   "id": "rZNvy-1jH6Z-BcPqA5U5BQ",
-  "seq": 904,
+  "seq": 940,
   "name": "Website",
   "home": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
   "secretary": "qBSFMsr2hHYKOMblEA_kdA",
@@ -19,7 +19,7 @@
     "idle_notice_minutes": 30
   },
   "paused": null,
-  "created": 1763599995000,
+  "created": 1763599900000,
   "reqs": 3,
   "repo": "git@example.com:team/website.git"
 }

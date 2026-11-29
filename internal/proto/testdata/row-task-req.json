@@ -1,18 +1,15 @@
 {
   "r": "task",
-  "id": "GRpnriS103EI_D3qouk0Ag",
-  "seq": 820,
+  "id": "L9B9YjOaMg_DDo33YLJPkA",
+  "seq": 921,
   "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
-  "num": 16,
-  "title": "Node: report path changes",
+  "num": 11,
+  "title": "Proto: the path event",
   "origin": "brief",
-  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
   "brief": "KaiCW9JC8UOG7lKNduDo8Q",
   "state": "done",
   "step": "review",
-  "report": "hF6RgxMZ6JxNZWvbgMJ4rA",
-  "branch": "t12-path",
-  "commit": "9f2c1ab",
+  "report": "jJWGX4xOmElA_ikF6E5mYA",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
   "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
   "foundation": false,
@@ -24,18 +21,27 @@
     "score": 94,
     "ok": true,
     "by": "LXCZmuGAXkvO-bSrOkuCfw",
-    "report": "hF6RgxMZ6JxNZWvbgMJ4rA",
-    "at": 1763599999000
+    "report": "jJWGX4xOmElA_ikF6E5mYA",
+    "at": 1763600600000
   },
   "wait": null,
   "failures": 0,
   "thread": {
-    "count": 0,
-    "rounds": 0
+    "count": 5,
+    "rounds": 0,
+    "last": {
+      "by": "system",
+      "kind": "system",
+      "text": "",
+      "ts": 1763600600000
+    }
   },
   "stats": {
-    "started": 1763599996000,
-    "ended": 1763599999500
+    "started": 1763600050000,
+    "ended": 1763600600000
   },
-  "created": 1763599996000
+  "created": 1763600050000,
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "branch": "t11-proto",
+  "commit": "9f2c1ab"
 }

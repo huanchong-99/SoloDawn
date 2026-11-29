@@ -183,11 +183,11 @@ type ConfirmSigned struct {
 // MeetingSigned is what the secretary signs to propose a design meeting; the
 // home adds Req for a new requirement.
 type MeetingSigned struct {
-	Req       ID     `json:"req,omitempty"`
 	Title     string `json:"title"`
 	Topic     string `json:"topic"`
 	Attendees []ID   `json:"attendees"`
 	Requester ID     `json:"requester"`
+	Req       ID     `json:"req,omitempty"`
 }
 
 // SummarySigned is what the secretary signs for a summary post: empty for a

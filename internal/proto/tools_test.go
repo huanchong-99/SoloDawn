@@ -69,22 +69,6 @@ func everyAI(s session, secretary bool) []Tool {
 	limit.Default = 30
 	kbLimit := integer(1, 20)
 	kbLimit.Default = 3
-	boardPut := tool("board_put", map[string]ToolArg{
-		"kind":   choice("claim", "agreement", "blocked", "question", "decision"),
-		"text":   text(),
-		"entry":  text(),
-		"status": {Type: "string", Enum: []string{"open", "closed"}, Default: "open"},
-		"what":   text(),
-		"refs":   texts(),
-		"to":     texts(),
-		"card":   text(),
-		"req":    text(),
-	}, s.unless("req")...)
-	boardRead := tool("board_read", map[string]ToolArg{
-		"req":    text(),
-		"closed": boolean(false),
-		"entry":  text(),
-	}, s.unless("req")...)
 	return []Tool{
 		tool("post", post, "text"),
 		tool("ask", map[string]ToolArg{"to": text(), "text": text(), "wait": boolean(true)}, "to", "text"),
@@ -96,9 +80,29 @@ func everyAI(s session, secretary bool) []Tool {
 		tool("note_list", map[string]ToolArg{"task": text(), "type": choice("preset")}),
 		tool("kb_put", map[string]ToolArg{"name": text(), "text": text()}, "name", "text"),
 		tool("kb_search", map[string]ToolArg{"query": text(), "limit": kbLimit}, "query"),
-		boardPut,
-		boardRead,
 	}
+}
+
+func boardPutTool(s session) Tool {
+	return tool("board_put", map[string]ToolArg{
+		"kind":   choice("claim", "agreement", "blocked", "question", "decision"),
+		"text":   text(),
+		"entry":  text(),
+		"status": {Type: "string", Enum: []string{"open", "closed"}, Default: "open"},
+		"what":   text(),
+		"refs":   texts(),
+		"to":     texts(),
+		"card":   text(),
+		"req":    text(),
+	}, s.unless("req")...)
+}
+
+func boardReadTool(s session) Tool {
+	return tool("board_read", map[string]ToolArg{
+		"req":    text(),
+		"closed": boolean(false),
+		"entry":  text(),
+	}, s.unless("req")...)
 }
 
 func requestDecision(s session) Tool {
@@ -120,7 +124,7 @@ func boardTools() (brief, setTask, startTask, review, submit, meetingPass, offer
 		"title": text(), "goal": text(), "criteria": texts(), "scope_in": texts(), "scope_out": texts(),
 		"tasks": list(map[string]ToolArg{
 			"title": text(), "assignee": text(), "reviewer": text(),
-			"foundation": boolean(false), "depends": depends, "after": strList, "accept": boolean(false),
+			"foundation": boolean(false), "depends": depends, "after": texts(), "accept": boolean(false),
 		}, "title", "assignee", "reviewer"),
 		"requester":  text(),
 		"replaces":   text(),
@@ -158,18 +162,19 @@ func toolLists() ToolLists {
 	brief, setTask, startTask, review, submit, meetingPass, offerMeeting, addTask, archiveReq := boardTools()
 	external := session{posts: []string{"text", "progress", "question"}}
 	return ToolLists{
-		Secretary: ToolList{slices.Concat(everyAI(secretary, true), []Tool{requestDecision(secretary), netStatus, brief, setTask, meetingPass, offerMeeting, addTask, archiveReq})},
-		Group:     ToolList{slices.Concat(everyAI(group, false), []Tool{startTask, meetingPass, requestDecision(group), netStatus})},
-		Review:    ToolList{slices.Concat(everyAI(task, false), []Tool{review, requestDecision(task), netStatus})},
-		Task:      ToolList{slices.Concat(everyAI(task, false), []Tool{submit, requestDecision(task), netStatus})},
+		Secretary: ToolList{slices.Concat(everyAI(secretary, true), []Tool{requestDecision(secretary), netStatus, brief, setTask, boardPutTool(secretary), boardReadTool(secretary), meetingPass, offerMeeting, addTask, archiveReq})},
+		Group:     ToolList{slices.Concat(everyAI(group, false), []Tool{startTask, requestDecision(group), netStatus, boardPutTool(group), boardReadTool(group), meetingPass})},
+		Review:    ToolList{slices.Concat(everyAI(task, false), []Tool{review, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
+		Task:      ToolList{slices.Concat(everyAI(task, false), []Tool{submit, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
 		External: ToolList{slices.Concat(everyAI(external, false), []Tool{submit,
-			startTask, review, meetingPass, requestDecision(external), netStatus,
+			startTask, review, requestDecision(external), netStatus,
 			tool("next_item", nil),
 			tool("done", map[string]ToolArg{"run": {Type: "integer"}}, "run"),
 			tool("report_usage", map[string]ToolArg{
 				"window_pct":    {Type: "number", Minimum: new(0), Maximum: new(100)},
 				"window_resets": {Type: "integer"},
 			}, "window_pct"),
+			boardPutTool(external), boardReadTool(external), meetingPass,
 		})},
 	}
 }

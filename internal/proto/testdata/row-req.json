@@ -9,15 +9,15 @@
   "stage": "working",
   "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
   "cards": [
-    "D9kkNiEX0DZi8OhuWAqwHA",
+    "m-2icqxy1EMchksRjAcs6A",
     "KaiCW9JC8UOG7lKNduDo8Q"
   ],
   "meeting": null,
   "cost": [
     {
       "ai": "1PC8WineBrUQ-apCjx7tug",
-      "meet": 1,
-      "work": 4
+      "meet": 3,
+      "work": 14
     }
   ],
   "cap": 200,

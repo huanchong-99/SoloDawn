@@ -16,7 +16,7 @@
     "title": "Show connection paths",
     "goal": "People can see how a peer is connected.",
     "criteria": [
-      "Show a path change within 1 s."
+      "Indicator follows a path change within 1 s"
     ],
     "scope": {
       "in": [
@@ -24,14 +24,14 @@
         "web indicator"
       ],
       "out": [
-        "relay service"
+        "the relay itself"
       ]
     },
     "tasks": [
       {
-        "title": "Web: indicator and notice",
-        "assignee": "LXCZmuGAXkvO-bSrOkuCfw",
-        "reviewer": "1PC8WineBrUQ-apCjx7tug",
+        "title": "Node: report path changes",
+        "assignee": "1PC8WineBrUQ-apCjx7tug",
+        "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
         "foundation": false,
         "depends": [],
         "after": [
@@ -39,7 +39,16 @@
         ]
       },
       {
-        "title": "Accept the requirement",
+        "title": "Web: indicator and notice",
+        "assignee": "LXCZmuGAXkvO-bSrOkuCfw",
+        "reviewer": "1PC8WineBrUQ-apCjx7tug",
+        "foundation": false,
+        "depends": [
+          0
+        ]
+      },
+      {
+        "title": "Accept: the connection path, whole",
         "assignee": "1PC8WineBrUQ-apCjx7tug",
         "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
         "foundation": false,
@@ -53,10 +62,9 @@
     "req": "w_e99TfEZyQ5LEQo5H4EwQ",
     "agreements": [
       {
-        "text": "Path events use fields path, rtt_ms, since.",
+        "text": "Path events use fields path, rtt_ms, since, limited.",
         "to": [
-          "1PC8WineBrUQ-apCjx7tug",
-          "LXCZmuGAXkvO-bSrOkuCfw"
+          "1PC8WineBrUQ-apCjx7tug"
         ]
       },
       {
@@ -68,8 +76,8 @@
     "status": "pending"
   },
   "env": {
-    "p": "{\"t\":\"post\",\"n\":\"pf8paJnO-nNtojHd8Zgphw\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show connection paths\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Show a path change within 1 s.\"],\"scope\":{\"in\":[\"node events\",\"web indicator\"],\"out\":[\"relay service\"]},\"tasks\":[{\"title\":\"Web: indicator and notice\",\"assignee\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"reviewer\":\"1PC8WineBrUQ-apCjx7tug\",\"foundation\":false,\"depends\":[],\"after\":[\"DrtCn6htSBwmMPrFPbHJHA\"]},{\"title\":\"Accept the requirement\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"reviewer\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"foundation\":false,\"depends\":[],\"accept\":true}],\"pass\":90,\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"replaces\":null,\"req\":\"w_e99TfEZyQ5LEQo5H4EwQ\",\"agreements\":[{\"text\":\"Path events use fields path, rtt_ms, since.\",\"to\":[\"1PC8WineBrUQ-apCjx7tug\",\"LXCZmuGAXkvO-bSrOkuCfw\"]},{\"entry\":\"0dCNuUaePpCdy5onb6L8QQ\"}]}}",
+    "p": "{\"t\":\"post\",\"n\":\"pf8paJnO-nNtojHd8Zgphw\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show connection paths\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Indicator follows a path change within 1 s\"],\"scope\":{\"in\":[\"node events\",\"web indicator\"],\"out\":[\"the relay itself\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"reviewer\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"foundation\":false,\"depends\":[],\"after\":[\"DrtCn6htSBwmMPrFPbHJHA\"]},{\"title\":\"Web: indicator and notice\",\"assignee\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"reviewer\":\"1PC8WineBrUQ-apCjx7tug\",\"foundation\":false,\"depends\":[0]},{\"title\":\"Accept: the connection path, whole\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"reviewer\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"foundation\":false,\"depends\":[],\"accept\":true}],\"pass\":90,\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"replaces\":null,\"req\":\"w_e99TfEZyQ5LEQo5H4EwQ\",\"agreements\":[{\"text\":\"Path events use fields path, rtt_ms, since, limited.\",\"to\":[\"1PC8WineBrUQ-apCjx7tug\"]},{\"entry\":\"0dCNuUaePpCdy5onb6L8QQ\"}]}}",
     "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
-    "s": "R7WeHzpliRuGOWAUf88TakmMkyO7a8ZFCKvlbg0R0v0aEZgdtk2k3AwDE8d6bZ67z93LDblTmLokKrMQgaMbCg"
+    "s": "-7_e--eSC6wNPw2hQt4MueXOALAIdQwQYhLMdNuVXHp_Rokc1SGnWqalieBm_ZvyPfHmtkuuvTNVWdSMrcDADg"
   }
 }

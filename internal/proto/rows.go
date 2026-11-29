@@ -150,10 +150,10 @@ type CardState struct {
 	Text      *string   `json:"text,omitempty"`
 	Reply     *string   `json:"reply,omitempty"`
 	MS        *int64    `json:"ms,omitempty"`
+	Act       *Envelope `json:"act,omitempty"`
 	Attendees *[]string `json:"attendees,omitempty"`
 	End       *string   `json:"end,omitempty"`
 	Rounds    *int      `json:"rounds,omitempty"`
-	Act       *Envelope `json:"act,omitempty"`
 }
 
 type NoteRow struct {

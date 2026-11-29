@@ -304,21 +304,16 @@ export const TaskRow = v.object({
   num: int,
   title: str,
   origin: str,
-  req: optionalText,
   brief: v.optional(str),
   plan: v.optional(str),
   state: str,
   step: str,
   /** The report message under review, from the first submission. */
   report: v.optional(str),
-  branch: optionalText,
-  commit: optionalText,
   assignee: str,
   reviewer: v.optional(str),
   asked: v.optional(strs),
   foundation: bool,
-  accept: v.optional(v.literal(true)),
-  fixes: optionalText,
   pass: int,
   depends: strs,
   review: v.optional(
@@ -345,6 +340,11 @@ export const TaskRow = v.object({
   }),
   stats: v.object({ started: int, ended: v.nullable(int) }),
   created: int,
+  req: optionalText,
+  accept: v.optional(v.literal(true)),
+  fixes: optionalText,
+  branch: optionalText,
+  commit: optionalText,
 });
 export type TaskRow = v.InferOutput<typeof TaskRow>;
 
@@ -661,7 +661,6 @@ export const RevRow = v.object({
   refs: strs,
   to: strs,
   ok: v.nullable(BoardApproval),
-  task: optionalText,
   what: optionalText,
   wait: optionalText,
   veto: v.optional(BoardVetoInfo),
@@ -906,11 +905,11 @@ const ConfirmSigned = v.object({ what: str, ai: Id });
 
 /** What the secretary signs to propose a design meeting; the home adds `req` for a new one. */
 const MeetingSigned = v.object({
-  req: v.optional(Id),
   title: str,
   topic: str,
   attendees: v.array(Id),
   requester: Id,
+  req: v.optional(Id),
 });
 
 /** What the secretary signs for a summary: empty for a task summary, or `req` for a requirement. */
@@ -1382,11 +1381,11 @@ export const Item = v.object({
   why: str,
   task: v.optional(Id),
   msg: v.optional(Id),
-  req: v.optional(Id),
-  entry: v.optional(Id),
   jump: v.optional(v.literal(true)),
   code: optionalText,
   detail: optionalText,
+  req: v.optional(Id),
+  entry: v.optional(Id),
 });
 export type Item = v.InferOutput<typeof Item>;
 

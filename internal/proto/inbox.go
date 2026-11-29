@@ -30,11 +30,11 @@ type Item struct {
 	Why    string `json:"why"`
 	Task   ID     `json:"task,omitempty"`
 	Msg    ID     `json:"msg,omitempty"`
-	Req    ID     `json:"req,omitempty"`
-	Entry  ID     `json:"entry,omitempty"`
 	Jump   True   `json:"jump,omitempty"`
 	Code   string `json:"code,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	Req    ID     `json:"req,omitempty"`
+	Entry  ID     `json:"entry,omitempty"`
 }
 
 // Ack is a host's push for an item it delivered to a session or refused.

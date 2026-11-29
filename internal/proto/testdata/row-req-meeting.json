@@ -1,18 +1,18 @@
 {
   "r": "req",
-  "id": "Qg9Bkd2iIixovsvt75csUA",
-  "seq": 906,
-  "pos": 872,
+  "id": "kPU732GUjZ710T7aQ6PQ_g",
+  "seq": 960,
+  "pos": 955,
   "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
   "num": 4,
-  "title": "Export board as CSV",
+  "title": "Export as CSV",
   "stage": "meeting",
   "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
   "cards": [
-    "CzQNjHugbndDip2AB8NONA"
+    "D9kkNiEX0DZi8OhuWAqwHA"
   ],
   "meeting": {
-    "card": "CzQNjHugbndDip2AB8NONA",
+    "card": "D9kkNiEX0DZi8OhuWAqwHA",
     "attendees": [
       "1PC8WineBrUQ-apCjx7tug",
       "LXCZmuGAXkvO-bSrOkuCfw"
@@ -20,11 +20,17 @@
     "round": 1,
     "at": "1PC8WineBrUQ-apCjx7tug",
     "ready": [],
-    "since": 1763600000500
+    "since": 1763600300000
   },
-  "cost": [],
+  "cost": [
+    {
+      "ai": "1PC8WineBrUQ-apCjx7tug",
+      "meet": 1,
+      "work": 0
+    }
+  ],
   "cap": 200,
   "over": false,
-  "created": 1763600000400,
+  "created": 1763600250000,
   "archived": null
 }

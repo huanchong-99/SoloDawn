@@ -1,23 +1,25 @@
 {
   "r": "board",
   "id": "Qqma4ORmx2x8hsnZpGmJiA",
-  "seq": 935,
-  "pos": 817,
+  "seq": 945,
+  "pos": 830,
   "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
   "req": "w_e99TfEZyQ5LEQo5H4EwQ",
   "kind": "decision",
   "status": "open",
   "rev": 1,
-  "text": "The relay notice goes under the top bar.",
-  "by": "qBSFMsr2hHYKOMblEA_kdA",
-  "ts": 1763600001000,
-  "ed": "qBSFMsr2hHYKOMblEA_kdA",
-  "at": 1763600001000,
+  "text": "The relay notice goes under the top bar: it must be seen at once.",
+  "by": "1PC8WineBrUQ-apCjx7tug",
+  "ts": 1763600130000,
+  "ed": "1PC8WineBrUQ-apCjx7tug",
+  "at": 1763600130000,
   "refs": [
     "0fqjURCUikT1x7nPNaQYFQ"
   ],
-  "to": [
-    "1PC8WineBrUQ-apCjx7tug"
-  ],
-  "ok": null
+  "to": [],
+  "ok": {
+    "by": "4xq2Q8RPeg7IJLWdEZTWDQ",
+    "at": 1763600125000,
+    "card": "hq411Ypqo7V0LflO-dcWIg"
+  }
 }

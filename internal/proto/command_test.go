@@ -141,10 +141,12 @@ func TestTaskCommandGoldens(t *testing.T) {
 	golden(t, "task-pause", task("pause"))
 	golden(t, "task-resume", task("resume"))
 	golden(t, "task-cancel", task("cancel"))
-	add := TaskCommand{command("task", "task add"), "add", ID(id("added task"))}
-	add.As = ID(secretary)
+	addCmd := command("task", "task add")
+	addCmd.Timestamp = ts + 900000
+	addCmd.As = ID(secretary)
+	add := TaskCommand{addCmd, "add", ID(task19ID)}
 	golden(t, "task-add", TaskAdd{
-		TaskCommand: add, Req: ID(reqID), Title: "Fix the event order", Plan: "Order by since.",
+		TaskCommand: add, Req: ID(reqID), Title: "Fix the event order", Plan: "Order the path events by since.",
 		Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{}, Foundation: false, Fixes: ID(taskID),
 	})
 }
@@ -314,7 +316,7 @@ func TestCommandExamplesAreNamedByWhatSelectsThem(t *testing.T) {
 			continue
 		}
 		trimmed := name
-		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch"} {
+		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req"} {
 			trimmed = strings.TrimSuffix(trimmed, suffix)
 		}
 		if trimmed != want {

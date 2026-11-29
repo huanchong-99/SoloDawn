@@ -125,15 +125,16 @@ func TestBriefGoldens(t *testing.T) {
 	})
 
 	reqBrief := BriefBody{
-		Title: "Show connection paths", Goal: "People can see how a peer is connected.", Criteria: []string{"Show a path change within 1 s."},
-		Scope: BriefScope{[]string{"node events", "web indicator"}, []string{"relay service"}},
+		Title: "Show connection paths", Goal: "People can see how a peer is connected.", Criteria: []string{"Indicator follows a path change within 1 s"},
+		Scope: BriefScope{[]string{"node events", "web indicator"}, []string{"the relay itself"}},
 		Tasks: []BriefTask{
-			{Title: "Web: indicator and notice", Assignee: reviewer, Reviewer: agent, Foundation: false, Depends: []int{}, After: []string{taskID}},
-			{Title: "Accept the requirement", Assignee: agent, Reviewer: reviewer, Foundation: false, Depends: []int{}, Accept: true},
+			{Title: "Node: report path changes", Assignee: agent, Reviewer: reviewer, Foundation: false, Depends: []int{}, After: []string{taskID}},
+			{Title: "Web: indicator and notice", Assignee: reviewer, Reviewer: agent, Foundation: false, Depends: []int{0}},
+			{Title: "Accept: the connection path, whole", Assignee: agent, Reviewer: reviewer, Foundation: false, Depends: []int{}, Accept: true},
 		},
 		Pass: 90, Requester: person, Replaces: nil, Req: reqID,
 		Agreements: []BriefAgreement{
-			{Text: "Path events use fields path, rtt_ms, since.", To: &[]string{agent, reviewer}},
+			{Text: "Path events use fields path, rtt_ms, since, limited.", To: &[]string{agent}},
 			{Entry: agreementID},
 		},
 	}
@@ -151,29 +152,29 @@ func TestBriefGoldens(t *testing.T) {
 
 func TestMeetingGoldens(t *testing.T) {
 	body := MeetingBody{
-		Req: reqID, Title: "Show the connection path; warn when relayed",
-		Topic:     "Where the path is read, which event carries it, how the client learns of a change.",
+		Req: reqMeetingID, Title: "Export as CSV",
+		Topic:     "Which columns, which encoding, where the button goes.",
 		Attendees: []string{agent, reviewer}, Requester: person,
 	}
 	m := messageExample{
-		kind: "meeting", author: secretary, main: true, mentions: []string{person},
+		kind: "meeting", author: secretary, main: false, mentions: []string{person},
 		signedBody: MeetingSigned{
-			Req: ID(reqID), Title: body.Title, Topic: body.Topic,
+			Title: body.Title, Topic: body.Topic,
 			Attendees: []ID{ID(agent), ID(reviewer)}, Requester: ID(person),
 		},
 	}
-	golden(t, "row-msg-meeting-pending", exampleRow(t, m, body, StatusOnly{"pending"}, 908))
+	golden(t, "row-msg-meeting-pending", exampleRow(t, m, body, StatusOnly{"pending"}, 960))
 	startAct := actExample(t, "meeting", "start", agent+","+reviewer, "")
 	golden(t, "row-msg-meeting-started", exampleRow(t, m, body, MeetingStartedState{
-		Status: "started", By: person, At: ts, Attendees: []string{agent, reviewer}, Act: startAct,
-	}, 909))
+		Status: "started", By: person, At: ts, Act: startAct, Attendees: []string{agent, reviewer},
+	}, 961))
 	golden(t, "row-msg-meeting-skipped", exampleRow(t, m, body, ActedState{
 		Status: "skipped", By: person, At: ts, Act: actExample(t, "meeting", "skip", "", ""),
-	}, 910))
+	}, 962))
 	golden(t, "row-msg-meeting-ended", exampleRow(t, m, body, MeetingEndedState{
-		Status: "ended", By: person, At: ts, Attendees: []string{agent, reviewer},
-		End: "ready", Rounds: 2, Act: startAct,
-	}, 911))
+		Status: "ended", By: person, At: ts, Act: startAct, Attendees: []string{agent, reviewer},
+		End: "ready", Rounds: 2,
+	}, 963))
 	actExample(t, "meeting", "stop", "", "")
 }
 
@@ -260,7 +261,7 @@ func TestCardStateRetainsPresentZeroValues(t *testing.T) {
 		`{"status":"expired","at":0}`,
 		`{"status":"answered","reply":"m","ms":0}`,
 		`{"status":"decided","by":"m","at":0,"text":"","act":{"p":"act","k":"key","s":"signature"}}`,
-		`{"status":"ended","by":"m","at":0,"attendees":[],"end":"","rounds":0,"act":{"p":"act","k":"key","s":"signature"}}`,
+		`{"status":"ended","by":"m","at":0,"act":{"p":"act","k":"key","s":"signature"},"attendees":[],"end":"","rounds":0}`,
 	} {
 		var state CardState
 		if err := Decode([]byte(wire), &state); err != nil {
@@ -299,14 +300,17 @@ func TestNonCardGoldens(t *testing.T) {
 
 	reqSummaryID := id("summary req")
 	reqSummaryPost := wireJSON(t, Post[SummarySigned]{
-		HomeCommand{"post", ID(reqSummaryID), ts - 500, ID(group), ID(secretary)},
-		"summary", nil, true, "Done.", []ID{}, nil, SummarySigned{Req: ID(reqID)},
+		HomeCommand{"post", ID(reqSummaryID), ts + 1800000, ID(group), ID(secretary)},
+		"summary", nil, true, "The connection path is shown and a relayed path warns. Open the site and look at the top bar.", []ID{}, nil, SummarySigned{Req: ID(reqID)},
 	})
+	goldenJSON(t, "post-summary-req", reqSummaryPost)
 	golden(t, "row-msg-summary-req", MessageRow[ReqSummaryBody, NoCard]{
 		RowHeader: RowHeader{"msg", reqSummaryID, 912}, Pos: 912, Group: group, Main: true,
-		By: secretary, Kind: "summary", Timestamp: ts - 500, Text: "Done.", Mentions: []string{},
-		Body: ReqSummaryBody{Req: reqID, Num: 3, Title: "Show the connection path", Tasks: 4, Wakes: 17, Minutes: 212},
-		Env:  new(signed(node, string(reqSummaryPost))),
+		By: secretary, Kind: "summary", Timestamp: ts + 1800000,
+		Text:     "The connection path is shown and a relayed path warns. Open the site and look at the top bar.",
+		Mentions: []string{},
+		Body:     ReqSummaryBody{Req: reqID, Num: 3, Title: "Show the connection path; warn when relayed", Tasks: 4, Wakes: 57, Minutes: 212},
+		Env:      new(signed(node, string(reqSummaryPost))),
 	})
 	golden(t, "row-msg-system-req_over", MessageRow[ReqOverBody, NoCard]{
 		RowHeader: RowHeader{"msg", id("system req_over"), 913}, Pos: 913, Group: group,
@@ -315,10 +319,27 @@ func TestNonCardGoldens(t *testing.T) {
 	})
 	taskRef := ID(taskID)
 	golden(t, "post-report-branch", Post[ReportBody]{
-		HomeCommand{"post", ID(id("report branch")), ts - 500, ID(group), ID(agent)},
-		"report", &taskRef, false, "Path events are sent.", []ID{}, nil,
+		HomeCommand{"post", ID(id("report branch")), ts + 580000, ID(group), ID(agent)},
+		"report", &taskRef, false, "Path events are sent on every switch. Ran go test ./...: 42 passed.", []ID{}, nil,
 		ReportBody{Branch: "t12-path", Commit: "9f2c1ab"},
 	})
+	task15Ref := ID(task15ID)
+	golden(t, "post-review-task", Post[ReviewSigned]{
+		HomeCommand{"post", ID(id("review task")), ts + 1500000, ID(group), ID(reviewer)},
+		"review", &task15Ref, false, "", []ID{}, nil,
+		ReviewSigned{
+			Task: task15Ref, Report: ID(id("accept report")), Score: 60,
+			Items: []ReviewItem{{Text: "No event after switching back to direct", Veto: false, File: new("conn/switch.go"), Line: new(88), Task: taskID}},
+		},
+	})
+}
+
+func checkBoardRoundTrip[T any](t *testing.T, want T) {
+	t.Helper()
+	var got T
+	if err := Decode(wireJSON(t, want), &got); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%T = %+v, %v, want %+v", want, got, err, want)
+	}
 }
 
 func TestBoardMessageVariants(t *testing.T) {
@@ -329,6 +350,12 @@ func TestBoardMessageVariants(t *testing.T) {
 	if got := string(wireJSON(t, SummarySigned{})); got != `{}` {
 		t.Errorf("zero SummarySigned = %s", got)
 	}
+	checkBoardRoundTrip(t, MeetingSigned{Title: "Export", Topic: "Columns", Attendees: []ID{ID(agent)}, Requester: ID(person), Req: ID(reqID)})
+	checkBoardRoundTrip(t, TaskAdd{
+		TaskCommand: TaskCommand{command("task", "task add accept"), "add", ID(task15ID)},
+		Req:         ID(reqID), Title: "Accept", Plan: "Check all", Assignee: ID(agent), Reviewer: ID(reviewer),
+		After: []ID{ID(taskID)}, Foundation: false, Accept: true,
+	})
 	var badSigned MeetingSigned
 	if err := Decode([]byte(`{"title":"t","topic":"p","attendees":["`+agent+`"],"requester":"bad"}`), &badSigned); err != errID {
 		t.Errorf("bad MeetingSigned requester: %v, want %v", err, errID)

@@ -93,7 +93,6 @@ type RevRow struct {
 	Refs      []string       `json:"refs"`
 	To        []string       `json:"to"`
 	OK        *BoardApproval `json:"ok"`
-	Task      string         `json:"task,omitempty"`
 	What      string         `json:"what,omitempty"`
 	Wait      string         `json:"wait,omitempty"`
 	Veto      *BoardVetoInfo `json:"veto,omitempty"`

@@ -552,6 +552,27 @@ describe('commands', () => {
       expect(post.body).toStrictEqual({ branch: 't12-path', commit: '9f2c1ab' });
       return;
     }
+    if (name === 'post-review-task') {
+      expect(post.kind).toBe('review');
+      expect(post.body.items[0].task).toBeTruthy();
+      return;
+    }
+    if (name === 'post-summary-req') {
+      const row = p.decode(p.MsgRow, goldens['row-msg-summary-req']);
+      expect(post.kind).toBe('summary');
+      expect(post.body.req).toBe(row.kind === 'summary' && 'req' in row.body ? row.body.req : '');
+      expect(JSON.parse(row.env!.p)).toStrictEqual(post);
+      expect([
+        post.n,
+        post.as ?? person.id,
+        post.text,
+        post.thread,
+        post.main,
+        post.mentions,
+        post.re,
+      ]).toEqual([row.id, row.by, row.text, row.thread, row.main, row.mentions, row.re]);
+      return;
+    }
     expect(name).toBe(`post-${post.kind}`);
     const rows = examples
       .filter((row) => row.startsWith(`row-msg-${post.kind}`))
@@ -916,7 +937,7 @@ describe('blackboard shapes', () => {
     expect(p.decode(p.TaskRow, goldens['row-task-accept']).accept).toBe(true);
     expect(v.safeParse(p.TaskRow, { ...acceptTask, accept: false }).success).toBe(false);
     expect(p.decode(p.TaskRow, goldens['row-task-added']).fixes).toBeTruthy();
-    expect(p.decode(p.TaskRow, goldens['row-task-req']).branch).toBe('t12-path');
+    expect(p.decode(p.TaskRow, goldens['row-task-req']).branch).toBe('t11-proto');
   });
 
   it('reads requirement brief/summary envelopes, records, and board/req commands', () => {
@@ -949,6 +970,7 @@ describe('blackboard shapes', () => {
     );
 
     const put = p.decode(p.BoardPut, goldens['board-put']);
+    const reqMeeting = p.decode(p.ReqRow, goldens['row-req-meeting']);
     expect(put.op).toBe('put');
     expect(
       v.safeParse(p.BoardPut, { ...JSON.parse(goldens['board-put']), req: 'bad' }).success,
@@ -961,7 +983,7 @@ describe('blackboard shapes', () => {
     expect(p.decode(p.FetchKind, goldens['fetch-board']).req).toBe(put.req);
     expect(p.decode(p.FetchKind, goldens['fetch-rev']).entry).toBe(put.id);
     expect(p.decode(p.Item, goldens['item-board']).entry).toBeTruthy();
-    expect(p.decode(p.Item, goldens['item-meet']).req).toBe(put.req);
+    expect(p.decode(p.Item, goldens['item-meet']).req).toBe(reqMeeting.id);
   });
 });
 
@@ -992,6 +1014,8 @@ describe('MCP tool lists', () => {
       expect.arrayContaining([
         'propose_brief',
         'set_task',
+        'board_put',
+        'board_read',
         'meeting_pass',
         'offer_meeting',
         'add_task',
@@ -1021,17 +1045,17 @@ describe('MCP tool lists', () => {
       'note_list',
       'kb_put',
       'kb_search',
-      'board_put',
-      'board_read',
       'submit_task',
       'start_task',
       'submit_review',
-      'meeting_pass',
       'request_decision',
       'net_status',
       'next_item',
       'done',
       'report_usage',
+      'board_put',
+      'board_read',
+      'meeting_pass',
     ]);
     expect(tools.post.properties.kind.enum).toEqual(['text', 'progress', 'question']);
     expect(tools.read_thread.required).toBeUndefined();
@@ -1052,6 +1076,9 @@ describe('MCP tool lists', () => {
     expect(secretaryTools.board_read.required).toEqual(['req']);
     expect(secretaryTools.post.properties).toHaveProperty('task');
     expect(secretaryTools.post.properties).toHaveProperty('req');
+    expect(
+      secretaryTools.propose_brief.properties.tasks.items!.properties!.after.default,
+    ).toBeUndefined();
     expect(secretaryTools.offer_meeting.required).toEqual(['topic', 'attendees']);
     expect(secretaryTools.add_task.required).toEqual([
       'req',
@@ -1060,6 +1087,7 @@ describe('MCP tool lists', () => {
       'assignee',
       'reviewer',
     ]);
+    expect(secretaryTools.add_task.properties.after.default).toEqual([]);
     expect(secretaryTools.archive_requirement.required).toEqual(['req', 'keep']);
   });
 });

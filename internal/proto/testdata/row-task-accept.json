@@ -1,24 +1,22 @@
 {
   "r": "task",
   "id": "XBInwmfkoTUGORUC9N3Lag",
-  "seq": 821,
+  "seq": 915,
   "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
-  "num": 17,
-  "title": "Accept the requirement",
+  "num": 15,
+  "title": "Accept: the connection path, whole",
   "origin": "brief",
-  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
   "brief": "KaiCW9JC8UOG7lKNduDo8Q",
   "state": "queued",
   "step": "work",
-  "assignee": "LXCZmuGAXkvO-bSrOkuCfw",
-  "reviewer": "1PC8WineBrUQ-apCjx7tug",
+  "assignee": "1PC8WineBrUQ-apCjx7tug",
+  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
   "foundation": false,
-  "accept": true,
   "pass": 90,
   "depends": [],
   "wait": {
     "kind": "depends",
-    "since": 1763600000000
+    "since": 1763600050000
   },
   "failures": 0,
   "thread": {
@@ -26,8 +24,10 @@
     "rounds": 0
   },
   "stats": {
-    "started": 0,
+    "started": 1763600050000,
     "ended": null
   },
-  "created": 1763600000000
+  "created": 1763600050000,
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "accept": true
 }
