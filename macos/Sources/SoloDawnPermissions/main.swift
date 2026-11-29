@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Foundation
 import PermissionFlow
 
@@ -53,6 +54,24 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         trace("NSWorkspace.open begin")
         let opened = NSWorkspace.shared.open(url)
         trace("NSWorkspace.open end \(opened)")
+        trace("AXIsProcessTrusted \(AXIsProcessTrusted())")
+        var found: NSRunningApplication?
+        for _ in 0..<100 {
+            found = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first
+            if found != nil { break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if let app = found {
+            trace("settings pid \(app.processIdentifier) finishedLaunching \(app.isFinishedLaunching)")
+            let el = AXUIElementCreateApplication(app.processIdentifier)
+            for key in [kAXMainWindowAttribute, kAXFocusedWindowAttribute, kAXWindowsAttribute] {
+                var value: CFTypeRef?
+                let r = AXUIElementCopyAttributeValue(el, key as CFString, &value)
+                trace("AX \(key) -> \(r.rawValue)")
+            }
+        } else {
+            trace("settings not running yet")
+        }
         let pointer = NSEvent.mouseLocation
         trace("authorize begin")
         controller.authorize(
