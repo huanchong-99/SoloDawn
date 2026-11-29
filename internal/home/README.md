@@ -88,6 +88,9 @@ clears the counter; crashes do not count.
 | expire old store data in a transaction | `Retain(tx, now)` |
 | mark a disconnected host's AIs offline | `HostOfflineEvent`, fired by `Loop` when a device's last `Inbox` connection ends |
 | move a task | `Step(task, event)`: one task row and one `Event` in, the row and its `Effects` out ("The task machine" below) |
+| read the group board in a function | `s.Reqs` and `s.Board`: the requirements, and the written entries of those that are not archived ("The group board" below) |
+| add a rule that follows from what any result changed | a function `func(s *State, c *Command, d Disk, now int64, res Result) Result` and `Finishers.Add(name, f)` in its file's `init`, under one of the four names of "The group board" |
+| write an entry, a requirement or a notice about one | the helpers of "The group board": `boardNew`, `boardNext`, `boardClose`, `reqNew`, `reqGeneral`, `reqPut`, `reqNotice` |
 | push to a client | the `Client` interface |
 
 Joining an existing person writes no rows and does not consume the invitation. Removing a
@@ -97,10 +100,10 @@ last local membership deletes the node-wide device log and push subscriptions.
 ## Contract
 
 **Keys.** The table holds one function per key: the payload's `t`, followed by `/` and its `op` for
-`group`, `member`, `task` and `code`, its `kind` for `post`, its `action` for `act`. `note`, `note_edit`, `forget`,
+`group`, `member`, `task`, `code`, `board` and `req`, its `kind` for `post`, its `action` for `act`. `note`, `note_edit`, `forget`,
 `jump` and `push` are keys by themselves. The `/` of a key is made by the seam and by nothing in
 a payload: a `t`, or an `op`, `kind` or `action`, that holds a `/` names no command, and neither
-does one of those five types without its field. `Add` panics when a key is given twice.
+does one of those eight types without its field. `Add` panics when a key is given twice.
 
 **Order of checks.** `Apply` answers with the first check that fails
 ([datachannel](../../planning/contracts/datachannel.md), section 5):
@@ -124,7 +127,7 @@ does one of those five types without its field. `Add` panics when a key is given
    `host` is the signer, else `forbidden`;
 7. the signer's person is a member of the group, or, for `group/create` on a group that does not
    exist, this node's owner, else `forbidden`;
-8. the function;
+8. the function, then `cftFinish` and the finishers ("The group board" below) on what it returned;
 9. no row of its result is above the size limit of a row, else `bad_request`.
 
 Checks 1 and 2 leave no receipt. From check 4 on, the outcome is written as the receipt, a refusal
@@ -177,14 +180,16 @@ JSON without HTML escaping, with its `seq` and `pos` set. A card is a message wh
 `null`; it is being created when its `pos` is its `seq`.
 
 **State.** A `State` holds the group row, the member rows of people and of AIs, the task rows, the
-last sequence number and the last task number, and beside them this node's device id, its owner's
-user id and the device logs by user id. `Wakes` is the place for the count of the wake-up cap:
+requirement rows (`Reqs`) and the written entries of every requirement that is not archived
+(`Board`), the last sequence number and the last task number, and beside them this node's device
+id, its owner's user id and the device logs by user id. `Wakes` is the place for the count of the wake-up cap:
 by AI, when each item of the last hour was sent. `Online` is the set of devices that have a
 connection to this home now, for a hook to read. The seam only keeps these two places: whoever
 sends the items keeps `Wakes`, whoever runs the home keeps `Online`, and the goroutine of the
-group owns both, like the rest of the state. `Commit` takes the group, member and task rows of
-a result, drops a member whose row became a `gone` marker, raises `Num` to the highest task number
-and moves `Seq` past the rows. It does not hold messages or notes. `Commit` is called once per
+group owns both, like the rest of the state. `Commit` takes the group, member, task, `req` and
+`board` rows of a result, drops a member whose row became a `gone` marker, drops the entries of a
+requirement whose row arrives archived, raises `Num` to the highest task number and moves `Seq`
+past the rows. It does not hold messages, notes or the versions of the board (`rev`). `Commit` is called once per
 result, after its transaction is committed and before the next `Apply` or `Seal`: a `State` is
 used by one goroutine, the group's.
 
@@ -201,6 +206,11 @@ belongs to one transaction of the store and to one call: it is an argument of `A
 it into the `Command`, and of a timer or a handler. `Apply` runs on the store's writer, where a
 read outside that transaction would wait for it. Its methods return no error. An implementation
 that fails to read must make the call fail.
+
+**Finishers.** `Finishers` holds the rules that follow from what any result changed, under the
+four names `board`, `meeting`, `stage` and `cost`. `State.finish` runs them, in that order, on
+every result before it is sealed: `Apply` after the function of a command and `cftFinish`, and
+whoever runs a timer or a handler on what it returned. "The group board" below has the contract.
 
 **Timers and events.** `Timers` and `Events` hold the rules that no command selects, under names
 their files choose. A `Timer` gets the state, a `Disk` and the home's time; a `Handler` also gets
@@ -219,7 +229,8 @@ returns it; the caller of `Apply` calls its `Put` in the command's transaction, 
 result is committed.
 
 **Items.** An `Item` is an inbox item before the home numbers it: the AI, the `why`, and the fields
-[datachannel](../../planning/contracts/datachannel.md) section 6 gives that `why`. `NotBefore`
+[datachannel](../../planning/contracts/datachannel.md) section 6 gives that `why`, `Req` and
+`Entry` for an item of the board among them. `NotBefore`
 holds an item back until that time. `Retire` lists queued items, by id, that the change made
 pointless, and `Jump` those that jump the queue.
 
@@ -231,7 +242,14 @@ drops the transaction and answers `internal`.
 
 **One package, many files.** Every unit of the home adds files to this package, so an unexported
 name is taken for all of them. The seam takes `wireRow`, `typedRow`, `rowLimit`, `cardLimit`,
-`rowFits`, `sizeLimit`, `refused`, `repeated`, `addOnce`, `keyCreate` and `keySelector`. Its tests
+`rowFits`, `sizeLimit`, `refused`, `repeated`, `addOnce`, `keyCreate`, `keySelector` and
+`finishOrder`. The seam of the group board (`req.go`, `req_stage.go`, `board_rows.go`) takes the
+names that start with `req` and `board`, and `settled`, `takesPart`, `acceptBlocked`, `repoOK`,
+`activity`, `stateAfter` and `holdBoard`, and its test functions start with `TestReq`,
+`TestBoard`, `TestStateAfter`, `TestSettled`, `TestActivity`, `TestTakesPart`,
+`TestAcceptBlocked`, `TestRepoOK` and `TestFinishers`. That set is closed: no other file adds a
+name that starts with `req` or `board`, and each file of the units that build on the seam has a
+prefix of its own ("The group board" below). Its tests
 are in package `home_test` and use only what is exported. The task machine takes the names that
 start with `task`, `step`, `wait`, `item` and `states`, and `workItems`, `byAssignee` and
 `byReviewer`; its tests take the names that start with `mc` and `machine`. The run loop takes the
@@ -290,7 +308,9 @@ group's `State`. Everything that changes a group is a job of its goroutine, done
 order it was handed in; two groups run side by side.
 
 **Loading.** A group is one that has a `group` row. Its state is the owner's device log as
-`LoopConfig.Logs` gives it, then the group's state rows in the order of their sequence numbers,
+`LoopConfig.Logs` gives it, then the group's state rows (`store.Tx.StateRows`: the `group`,
+`member`, `device`, `task` and `req` rows, and the `board` rows whose requirement is not
+archived) in the order of their sequence numbers,
 then its device rows in the order of their versions, then the two counters of `grp`. The device
 rows go by version because that is the order in which `Commit` applied their entries: a row that
 was written again has a later sequence number than the entry after it, and by sequence number a
@@ -300,7 +320,7 @@ store that cannot be read, or a state row that does not decode, starts no loop.
 **One result, one transaction.** A command, a timer and an event go the same way:
 
 1. In one `Write` of the store: `Commands.Apply`, or `State.Seal` of what a timer or a handler
-   returned, with a `Disk` of that transaction; then the rows, each under the next `NextSeq`,
+   returned after `State.finish` ran the finishers on it, with a `Disk` of that transaction; then the rows, each under the next `NextSeq`,
    which must be the number `Seal` gave it; the task counter (`RaiseNum`, to the highest `num`
    among the rows); the items; the retirements; the other writes.
 2. If anything failed, a read of the `Disk` included, the transaction is dropped, the failure
@@ -327,7 +347,9 @@ an empty result for a group the event does not concern.
 the answer, in this order:
 
 1. `rows`, to each connection that watches the group (`Sync`): all rows of the result, or with
-   `state_only` the `group`, `member`, `device` and `task` rows, markers of those types included.
+   `state_only` the `group`, `member`, `device`, `task`, `req` and `board` rows, markers of those
+   types included, and never a `rev` row (`runStateRows`; a home writes no entry of an archived
+   requirement, so the type says it).
    A frame takes rows up to 61,376 bytes; the rest follows in further frames. A connection that
    would get no row gets no frame. A connection whose device the group no longer serves
    (`State.Serves`, on the state that holds the result) stops watching with that result and is
@@ -365,7 +387,13 @@ once for each connection until its next `Inbox`, and the other items are sent.
 **Fetch.** `Fetch(conn, req)` answers a `fetch` request
 ([datachannel](../../planning/contracts/datachannel.md), section 4): a page by `kind` (`note`,
 `preset`, `kb` or `review`) when `Kind` is set, one live row when `Row` or `RowID` is set, or a page of a task's
-thread or of the main line (`Thread` nil) otherwise. Paged reads require `Limit` in 1..100 and
+thread or of the main line (`Thread` nil) otherwise. Of the board
+([board](../../planning/contracts/board.md) 2.6), `kind: board` with `Req` is a page of the
+entries of that requirement, archived or not, and `kind: rev` with `Entry` one of the versions of
+that entry, both by `pos`, newest first (`store.Snapshot.PageBoard`, `PageRev`); `Req` is there
+exactly with `kind: board` and `Entry` exactly with `kind: rev`, in a request for one row too
+(`fetNamed`, `bad_request` otherwise). The home does not ask whether the requirement or the entry
+exists: a page of nothing is empty. Paged reads require `Limit` in 1..100 and
 `Before >= 0` (`bad_request` otherwise). With `kind: kb`, a non-nil `Query` turns the page into a search: it requires `Before` 0 and a non-blank query (`bad_request` otherwise) and returns the matching documents best first (`kbSearchOK`, `store.SearchKB`). On the goroutine of the group (`ask`), it checks that the
 connection is still seated, that the group exists (`not_found` otherwise) and serves the
 connection's device (`forbidden` otherwise), opens and closes a `store.Snapshot`, packs page rows
@@ -521,7 +549,11 @@ function that moves a task calls it and adds nothing to its rules.
   the SHA-256 of `SoloDawn group owner <n>` in base64url, so the function stays pure
   ([issues](../../issues.md)).
 - **`group/set`.** By an admin, else `forbidden`. Sending none of `name`, `pass`,
-  `pass_foundation`, `limits` and `secretary`, or an empty `name`, is `bad_request`. `secretary`,
+  `pass_foundation`, `limits`, `secretary` and `repo`, or an empty `name`, is `bad_request`.
+  `repo` is where the group's shared repository is ([board](../../planning/contracts/board.md)
+  section 10): one line (no line break) of at most 300 characters, else `bad_request`; `""`
+  removes it from the row. The home stores it and reads it for one rule, `repoOK`. The row's
+  `reqs`, the last requirement number given out, is written by `reqNew` and kept by `set`. `secretary`,
   when sent, must name an AI in `State.AIs` that is neither assignee nor reviewer of an open task
   (`queued`, `active`, `paused`, `failed`), else `conflict`; any previous secretary's member row
   loses `secretary`, and the named AI gains it when not already set. `GroupsChanged` is set when
@@ -859,12 +891,15 @@ and `Events` key `HostOfflineEvent`. Where the contracts are silent, it does thi
 - **Delta or reset.** Where the contract does not state what happens when `since > S` (for example
   a client cursor from before a store rebuild), `sync` resets so stale higher-numbered rows are
   dropped. A delta is sent when `0 < since <= S`, `since >= purged` and `DeltaCount(since, S) <= 1000`:
-  all rows in `(since, S]` in increasing `seq` order, `gone` markers included, or those whose `r`
-  is in `runStateRows` (`group`, `member`, `device`, `task`, markers included) when `state_only` is
-  true, sharing one rule with live pushes. Otherwise `sync` first queues `reset` (including for
+  all rows in `(since, S]` in increasing `seq` order, `gone` markers included, or with
+  `state_only` the state rows of that range with their markers (`store.Snapshot.StateAfter`): the
+  `group`, `member`, `device`, `task` and `req` rows and the `board` rows whose requirement is
+  not archived at `S`, so an entry written before its requirement was archived is not in a later
+  read. A full reader's delta holds every row, `rev` rows and such entries included
+  ([board](../../planning/contracts/board.md) 2.6). Otherwise `sync` first queues `reset` (including for
   `since <= 0`), then for `state_only` sends `StateRows`, and for a full reader merges `StateRows`,
   `Pending` and the newest 50 main-line messages (`PageThread(nil, 0, 50)`) without duplicates in
-  increasing `seq` order.
+  increasing `seq` order. Neither holds a `rev` row or an entry of an archived requirement.
 
 ## Group pause and resume
 
@@ -941,6 +976,102 @@ Where the contracts are silent, it does this:
   produces a negative duration, followed by the reply `MsgRow` and, in a thread, the updated
   `TaskRow`. When `call.By` is still in `State.AIs`, one `reply` item is queued for it (A6.3).
 
+## The group board
+
+The board of a group ([board](../../planning/contracts/board.md)) is built by several units on one
+seam, which this section describes; a unit's own section below is a stub until that unit merges,
+and the last pass over this file follows the last of them. Rows: `req` is a requirement (a
+section of the board), `board` a written entry as it stands, `rev` one stored version of an
+entry. `req` and `board` are state rows; `rev` is read from the store.
+
+**What the seam does by itself** (`home.go`, `board_rows.go`, `req.go`, `req_stage.go`, and the
+files of the loop):
+
+- `State.Reqs` and `State.Board` hold the requirements by id (General under the group's id, once
+  its row is written) and the written entries of every requirement that is not archived, by entry
+  id. `Commit` holds a `req` and a `board` row of a result, and drops the entries of a requirement
+  whose row arrives with the stage `archived`: archiving rewrites no entry, and `fetch` reads
+  them from the store.
+- The keys `board/<op>` and `req/<op>`; `Item.Req` and `Item.Entry`, which `inboxSeal` stores; the
+  state rows in a load, a push and a read; `fetch` of kind `board` and `rev`; `repo` in `group
+  set`; retention ("Retention" below).
+- **Finishers.** A `Finisher` is `func(s *State, c *Command, d Disk, now int64, res Result)
+  Result`: pure as a `Func` is, it gets the state as it was before the result and returns the
+  result with what it adds. `c` is the command, and nil for a timer and an event; `d` and `now`
+  are those of the result's transaction. A file registers one with `Finishers.Add(name, f)` in its
+  `init`. The names are fixed and so is their order, `board`, `meeting`, `stage`, `cost`: the
+  wake-ups of the board, the meeting, the stage of a requirement, and last the cost, which counts
+  the items the others queued. A name nobody registered is passed over, and a function under any
+  other name never runs. They run on every result before `Seal`: for a command after `cftFinish`,
+  which is unchanged and still runs for commands only, and not for a refusal; for a timer and an
+  event in `runGroup.rule`, also on a result that holds nothing. So a finisher returns such a
+  result as it is, and is cheap on it.
+- **The stage** (`req_stage.go`, the finisher `stage`). For each requirement that a task row of a
+  result belongs to, the stage is the first that holds of `working` (a task that is no acceptance
+  task is not final), `accepting` (an acceptance task is not final), `accepted` (one is `done`)
+  and `ready`, judged by the tasks as the result leaves them (`reqStage`). A changed stage is
+  written into the requirement's row, in place of a row of it that the result already has. From
+  `working` to `ready` the secretary gets `notice` `req_ready` with `req`. An archived requirement
+  keeps its stage. `offered` and `meeting` are written with the meeting card, by its unit.
+
+**What the units after it call.** These names are the seam's contract with the files below.
+
+| Name | What it is |
+| --- | --- |
+| `State.Reqs`, `State.Board` | the requirements and the entries, as above |
+| `Finishers.Add(name, f)` | registers the finisher `board`, `meeting` or `cost` (`stage` is taken) |
+| `stateAfter(s, rows) *State` | the state as the rows of a result leave its `Tasks`, `Reqs` and `Board`, an archive included; everything else in it is the state's own, to read only. A finisher judges on it: `stateAfter(s, res.Rows).settled(ref)` |
+| `reqsAfter(s, rows)`, `boardAfter(s, rows)` | the two maps of that view by themselves, as `tskAfter(s.Tasks, rows)` is for tasks |
+| `reqNew(s, c, title, requester, card) (proto.ReqRow, proto.GroupRow)` | the two rows that create a requirement: its row (id from the command's nonce, the next number, stage `offered`, `cards` with the meeting card, `cap` 200) and the group row with `reqs` raised |
+| `reqGeneral(s, now) proto.ReqRow` | the row of General, written with the first entry that needs it: when `s.Reqs` has none under `s.ID` |
+| `reqOf(task) string` | the section a task belongs to: its `req`, or the group's id for General |
+| `reqLabel(req) string` | `REQ-3` |
+| `reqPut(res *Result, req)` | puts a requirement row into a result, in place of the one it has |
+| `s.reqNotice(Item{Code, Req, …}) []Item` | the notice of a case about a requirement for the secretary, none in a group without one. The caller gives `Code`, `Req` and, where the case has them, `Entry`, `Task` and `Msg` |
+| `boardNew(entry, by, at) (proto.BoardRow, proto.RevRow)` | the two rows of a new entry: the caller gives what it says (`ID`, `Group`, `Req`, `Kind`, `Status`, `Text`, `Refs` and `To` as lists that are not nil, `OK`, and the optional fields); it comes back as version 1 by that member at that time, with that version's row |
+| `boardNext(entry, by, at)` | the two rows of a change: the entry as the caller changed it comes back as its next version, by that member or `boardSystem` |
+| `boardClose(entry, why, at)` | the two rows of the version in which the home closes an entry: `closed`, no `wait`, `why` one of `boardAnswered`, `boardUnblocked`, `boardReleased`, written by `boardSystem` |
+| `s.settled(ref) bool` | a task that is `done` or `cancelled`; an entry that is `closed`, that is a decision, or that the state does not hold |
+| `s.takesPart(d, req, ai) bool` | the secretary; or an AI that takes part (`cfmInTask`: its role started, and no card of that role holds its work back) in a task of that requirement that is not final. `req` is the group's id for General |
+| `acceptBlocked(tasks, task) bool` | another task of the acceptance task's requirement is neither `done` nor `cancelled`: its `Blocked` in rows 1 and 2b of the task machine and when a queued task is judged |
+| `s.repoOK(tasks, req, ais…) *Refusal` | nil, or the `conflict` of [board](../../planning/contracts/board.md) section 10 with its sentence: the assignees and reviewers of the requirement's tasks that are not final (`tasks`, as the command leaves the ones that exist) and `ais` (those of the tasks it adds) are on more than one `host` and the group has no `repo`. Nil for `req` `""` |
+| `s.activity(task) int64` | when a task was last active: the later of its last thread message and of what its assignee wrote of the entries whose `task` it is |
+| `s.cfmMeetCards(c, meeting, attendees) []Row` | what `act start` writes for a meeting: a `direct` confirm card, with the meeting card as its request, for each working AI whose owner's word the starter does not have |
+| `s.cfmMeetAllowed(d, meeting, ai) bool` | whether an AI gets its turn: the secretary always; a working AI when the word of who started the card (`meeting.State.By`) is enough for it, or its card of `cfmMeetCards` is `confirmed` |
+| `boardWhy`, `boardMeetWhy` | the two values of `why` of an item of the board, `board` and `meet`: defined here once, for the units that queue such an item (B, M) and for the one that counts them (X) |
+| `State.stale` | by entry id, the version of an open blocked entry or question whose `board_stale` the secretary was told: the memory of unit T's timer, which reads it and whose `After` hook writes it once the notice is committed, as `rounds.go` keeps `quiet`. The seam only makes the map |
+| the constants | the stages `reqOffered` to `reqArchived` and `reqOpen`; the kinds `boardClaim` to `boardDecision`; the statuses `boardOpen`, `boardWaiting`, `boardClosed`, `boardVetoed`; `reqCap` |
+
+`settled`, `takesPart` and `activity` read the `Tasks` and `Board` of the state they are called
+on: on `s` they judge the group before the result, on `stateAfter(s, res.Rows)` as the result
+leaves it. `activity` reads the entry rows, which hold the first and the current version of an
+entry: a version of the assignee between the two is in the store only and is not counted.
+
+**The meeting's part of the confirm gate** (`cmd_confirm.go`;
+[confirm](../../planning/contracts/step-2/confirm.md) sections 1 and 4). The request of a `direct`
+card may be a meeting card. Confirming such a card queues nothing: the attendee joins at its next
+turn. The card is dead, and the timer `confirm` expires it, once its meeting card has the status
+`ended`.
+
+**The files of the units.** Six units build in this package at the same time, so each file has a
+prefix of its own for every name it declares: its functions, types, constants and variables, the
+helpers of its test file, and its test functions (`Test` and the prefix with a capital). The
+seam's names (`req…`, `board…` and the ones of the table above) are called and never added to.
+A file that a unit changes and that exists already keeps the prefix it has. A step file under
+`features/` takes its names from the last column, and registers its steps under its file's name;
+`homeBoard…` and the step set `home_board_fixture` are the fixture's.
+
+| File | Unit | Prefix | Tests | Feature steps | Holds |
+| --- | --- | --- | --- | --- | --- |
+| `cmd_board.go` | B | `bput` | `TestBput…` | `homeBput…` (`features/home_board_test.go`) | `board put`, `ok` and `veto`: the checks of an entry and who may write what. Stub: not merged yet |
+| `board_wake.go` | B | `bwake` | `TestBwake…` | the same file | the finisher `board`: the six wake-ups, claims that wait, the rounds of a task. Stub: not merged yet |
+| `brief_req.go` | R1 | `breq` | `TestBreq…` | `homeBrief…`, as `features/home_brief_test.go` has | a brief in a requirement: `req`, `agreements`, `after`, `accept`, `cards`; `cmd_brief.go` keeps `brief`. Stub: not merged yet |
+| `cmd_taskadd.go` | R2 | `tadd` | `TestTadd…` | `homeTadd…` (`features/home_req_test.go`) | `task add`, acceptance and rework tasks; what R2 changes in `machine.go`, `cmd_task.go`, `cmd_review.go`, `cmd_summary.go` and `rounds.go` (`branch` and `commit` of a submission, the summary of a requirement, activity in the quiet-task timer) keeps the prefixes of those files. Stub: not merged yet |
+| `cmd_meeting.go`, `meeting_timer.go` | M | `meet` | `TestMeet…` | `homeMeet…` (`features/home_meeting_test.go`) | `post meeting`, `act start`, `skip` and `stop`, `req pass`, the finisher `meeting`, the timer `meeting`, the reminder of a meeting card. Stub: not merged yet |
+| `board_timers.go` | T | `btimer` | `TestBtimer…` | `homeBtimer…` (`features/home_board_timers_test.go`) | the timers `claims` and `board_stale`, with `State.stale`. Stub: not merged yet |
+| `req_cost.go` | X | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost`: the wake-ups of a requirement per AI, and the reminder at its cap. Stub: not merged yet |
+| `cmd_req.go` | X | `rcmd` | `TestRcmd…` | the same file | `req set` and `req archive`, with the notes an archive keeps. Stub: not merged yet |
+
 ## Retention
 
 `retention.go` exports `Retain(tx, now)`, which reads `retention_days` from SQLite `setting`
@@ -955,6 +1086,14 @@ Where the contracts are silent, it does this:
 - **In-memory tasks.** After retention deletes rows from the store, finished tasks stay in the
   in-memory state (`State.Tasks`) until restart ([issues](../../issues.md)). `grp.num` keeps the
   highest task number given out, so task numbers are not reused after restart.
+- **The board** ([board](../../planning/contracts/board.md) 2.6;
+  [store](../store/README.md)). A requirement that is not archived keeps its row, its entries,
+  their versions and the messages in its `cards`, whatever their age. The entries and versions of
+  an archived requirement leave once it has been archived for `retention_days`, its row once no
+  task names it, and the closed entries of General with their versions `retention_days` after
+  their last change. As with tasks, an archived requirement's row and a closed entry of General
+  that retention deleted stay in `State.Reqs` and `State.Board` until a restart; `settled` reads
+  a closed entry and one the home does not hold alike.
 
 ## Web Push
 
@@ -992,6 +1131,8 @@ shutdown hooks ([commands](../../planning/contracts/commands.md) 1.7;
   `forbidden` ([issues](../../issues.md)).
 - A device held by the logs of two people is read as the device of the one with the lower user id
   ([issues](../../issues.md)).
+- `activity` counts the first and the current version of an entry, not a version of the assignee
+  that another version followed ("The group board" above).
 
 ## Verification and sources
 
@@ -1134,3 +1275,22 @@ drain, RFC 8291 decryption, per-browser eligibility and revocation, and `404`/`4
 memory and `push_sub`. `features/home_webpush.feature` holds the backend half of acceptance test
 A8.3 against a local HTTP push endpoint, verifying that wire payloads are ciphertext only and
 decrypted reminders hold neither message text nor commands.
+
+The seam of the group board is covered by `req_test.go`, `req_stage_test.go` and
+`board_rows_test.go` (the helpers, each condition at its bound), `board_seam_test.go` (the keys,
+`Commit`, the finishers on a command, a timer and an event, the rows in a push, a read and a
+restart, `fetch` of kind `board` and `rev`), `inbox_test.go` (the items `board` and `meet` against
+their golden files), `cmd_group_test.go` (`repo`) and the confirm tests (the cards and turns of a
+meeting). `features/home_sync.feature`, `home_fetch.feature` and `home_retention.feature` hold
+A12.1 to A12.3 ([board acceptance](../../planning/steps/board-acceptance.md)).
+
+`features/home_board_steps_test.go` is the fixture that every home feature of the board shares:
+a home with the tables of a node over a store in memory, with Alex, Bob, a secretary and three
+working AIs, and on request REQ-1 in work. A step file gets the world of its scenario with
+`homeBoard(sc)`. A `Given` writes rows straight into the store (`seed`, `putReq`, `putTask`,
+`putEntry`, `nextEntry`, `setTask`, `setMember`), so no feature needs the commands of another
+unit; `send` signs and sends a command, `result` runs rows and items through the running home as
+an event's result, `tick` runs the timers, and `req`, `task`, `entry`, `rev`, `items` and `queued`
+read what the home wrote. Its common steps say "the board home answers …" and "the board home has
+queued …": the steps "the home answers …" and "the home has queued …" belong to
+`features/home_brief_test.go`, and the suite refuses a step that two files define.

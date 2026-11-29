@@ -110,15 +110,16 @@ func (g *runGroup) tick(now time.Time) {
 	}
 }
 
-// rule runs a timer or a handler in a transaction of its own. A group that
-// does not exist has no rules. A result that Seal refuses is reported and
-// changes nothing.
+// rule runs a timer or a handler in a transaction of its own, and the
+// finishers on what it returns. A group that does not exist has no rules. A
+// result that Seal refuses is reported and changes nothing.
 func (g *runGroup) rule(now time.Time, f func(d Disk, now int64) Result) {
 	if g.state.Group.ID == "" {
 		return
 	}
 	res, err := g.transact(now, func(d Disk, _ *store.Tx) (Result, error) {
-		res := g.state.Seal(f(d, now.UnixMilli()))
+		ms := now.UnixMilli()
+		res := g.state.Seal(g.state.finish(nil, d, ms, f(d, ms)))
 		return res, runRefusal(res)
 	})
 	if err != nil {

@@ -37,3 +37,15 @@ Feature: Reading a group and subscribing with sync
     Given a group home on disk with the group "Website" and 5 messages
     When the owner's browser starts a cold sync held on its first frame while another message is posted
     Then the owner's browser receives the rows up to synced, then synced, and then the new message once
+
+  Scenario: A state-only reader gets the requirements and the entries of those that are not archived, and no version (A12.1)
+    Given a board home with requirement REQ-1 in work
+    And "ai-one" has an open claim E1 on "internal/conn/switch.go" for task 1
+    And "ai-two" has an open question E2
+    And E1 has 2 versions
+    And the archived requirement REQ-2 with the entry E3
+    When the laptop reads the board home with state_only
+    Then the laptop's read holds the requirements "REQ-1, REQ-2" and the entries "E2, E1"
+    And the laptop's read holds no version of an entry
+    When a result of the board home writes the entry E4 with its first version
+    Then the laptop is pushed the entry E4 and no version of it

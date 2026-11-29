@@ -987,12 +987,13 @@ Rules for all six:
   and what the home does to the rows (closing the entry, opening the
   waiting claim) happens all the same. Check 6 of 5.1 applies the same
   condition to `to` when an entry is written. In code, "takes part in a
-  task" is `cfmTakesPart` (`internal/home/cmd_confirm.go:64-81`): the
-  assignee once the task has started, and the reviewer only from the task's
-  first submission on. So an assignee cannot ask its own reviewer on the
-  board before it has submitted; `ask` is the way until then. This is the
-  one statement of who a board item reaches; R-173, section 11 and
-  `contracts/step-2/confirm.md` section 2 refer to it.
+  task" is `cfmInTask` (`internal/home/cmd_confirm.go`): the assignee once
+  the task has started, and the reviewer only from the task's first
+  submission on, and neither while the `confirm` card of that role waits
+  for its owner (`contracts/step-2/confirm.md` section 6). So an assignee
+  cannot ask its own reviewer on the board before it has submitted; `ask` is
+  the way until then. This is the one statement of who a board item reaches;
+  R-173, section 11 and `contracts/step-2/confirm.md` section 2 refer to it.
 - Never the writer of the command; never a person. People read the board
   and are notified by what mentions them and by the cards that wait for
   them.
@@ -1060,10 +1061,14 @@ Cases 2 to 4 queue one `notice` `claim_released` for the secretary. W5
 gives the part to who waits. A claim without a task (a person's, the
 secretary's) is closed only by its author or an admin.
 
-**Activity of a task** is the later of its last thread message and the
-newest version that its assignee wrote of an entry whose `task` is that
-task (an entry that only names the task in `refs` does not count). Row 23
-of the task machine uses
+**Activity of a task** is the later of its last thread message and of what
+its assignee wrote of an entry whose `task` is that task, as the entry's
+row holds it: the time of the entry's current version when the assignee
+wrote that version, else the time of its first version when the assignee
+wrote that one (an entry that only names the task in `refs` does not
+count). A version of the assignee that another member's or the home's
+version followed is in the `rev` rows only and is not counted, so a task
+can look quiet by that much sooner. Row 23 of the task machine uses
 the same value: AIs talk on the board, so a thread alone would look quiet.
 
 **`board_stale`** is the secretary's patrol. For an open `blocked` or
@@ -1307,7 +1312,7 @@ follows from it.
 | 5 | the report's `branch` and `commit` are written into the task row; with a shared repository a report without them is `bad_request` (section 10) |
 | 7 | 7.4 for an acceptance task |
 | 21, 22 | board commands step a task as posts in its thread do (5.6) |
-| 23 | activity includes the assignee's board writes (5.7) |
+| 23 | activity includes the assignee's board writes, as the entry rows hold them: the first and the current version (5.7) |
 | section 5 | the new notice codes of 4.3 |
 
 `req_ready` is queued for the secretary when a result takes a requirement's

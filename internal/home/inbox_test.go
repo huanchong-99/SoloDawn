@@ -33,14 +33,14 @@ func inboxCleanTask(id string, seq int64, title string) proto.TaskRow {
 func inboxGoldenToHome(want proto.Item) home.Item {
 	return home.Item{
 		AI: string(want.AI), Why: want.Why, Task: string(want.Task), Msg: string(want.Msg),
-		Code: want.Code, Detail: want.Detail,
+		Code: want.Code, Detail: want.Detail, Req: string(want.Req), Entry: string(want.Entry),
 	}
 }
 
 func inboxGoldenNames() []string {
 	return []string{
 		"item-mention", "item-reply", "item-assign", "item-review", "item-reviewed",
-		"item-resume", "item-decided", "item-confirmed", "item-notice",
+		"item-resume", "item-decided", "item-confirmed", "item-notice", "item-board", "item-meet",
 	}
 }
 

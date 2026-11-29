@@ -48,6 +48,13 @@ type State struct {
 	Seq    int64                           // the last sequence number given out
 	Num    int                             // the last task number given out
 
+	// Reqs holds the requirements of the group board by id, General under the
+	// group's id once its row is written. Board holds, by entry id, the
+	// written entries of every requirement that is not archived
+	// (planning/contracts/board.md 2.6).
+	Reqs  map[string]proto.ReqRow
+	Board map[string]proto.BoardRow
+
 	// Wakes holds, by AI member id, when each inbox item of the last hour was
 	// sent to that AI, in Unix milliseconds: the count of the wake-up cap,
 	// which is kept in memory and starts again with the home
@@ -65,6 +72,14 @@ type State struct {
 	// is kept in memory, on the goroutine of the group, and starts again with
 	// the home.
 	quiet map[string]int64
+
+	// stale holds, by entry id, the version of each open blocked entry or
+	// question that the secretary was already told is stale
+	// (planning/contracts/board.md 5.7). The timer board_stale reads it and
+	// its hook writes it once the notice is committed, as rounds.go keeps
+	// quiet: in memory, on the goroutine of the group, starting again with
+	// the home.
+	stale map[string]int
 }
 
 // NewState returns the state of a group that does not exist yet, on the home
@@ -72,7 +87,8 @@ type State struct {
 func NewState(group, home, owner string) *State {
 	return &State{ID: group, Home: home, Owner: owner, Logs: map[string]*identity.Log{},
 		People: map[string]proto.HumanMemberRow{}, AIs: map[string]proto.AIMemberRow{}, Tasks: map[string]proto.TaskRow{},
-		Wakes: map[string][]int64{}, Online: map[string]bool{}, quiet: map[string]int64{}}
+		Reqs: map[string]proto.ReqRow{}, Board: map[string]proto.BoardRow{},
+		Wakes: map[string][]int64{}, Online: map[string]bool{}, quiet: map[string]int64{}, stale: map[string]int{}}
 }
 
 // Disk is what the rules read of a group beyond its state rows: messages,
@@ -116,12 +132,13 @@ type Receipts interface {
 // wireRow is every row a home writes (planning/contracts/rows.md).
 type wireRow interface {
 	proto.GroupRow | proto.HumanMemberRow | proto.AIMemberRow | proto.DeviceRow |
-		proto.TaskRow | proto.MsgRow | proto.NoteRow | proto.GoneRow
+		proto.TaskRow | proto.MsgRow | proto.NoteRow | proto.GoneRow |
+		proto.ReqRow | proto.BoardRow | proto.RevRow
 }
 
 // Row is a changed row of a result. Apply gives it its sequence number: a
-// function leaves seq as it is, and leaves pos at 0 in a message or a note
-// that it creates.
+// function leaves seq as it is, and leaves pos at 0 in a message, a note or
+// a row of the board that it creates.
 type Row interface {
 	// Value returns the row, a value of its type in internal/proto.
 	Value() any
@@ -190,8 +207,10 @@ type Item struct {
 	Why    string
 	Task   string
 	Msg    string // for review, the report under review
-	Code   string // notice
+	Code   string // notice, board
 	Detail string // notice, where its case has one
+	Req    string // board, meet, and a notice about a requirement
+	Entry  string // board, and a notice about an entry
 
 	// NotBefore holds the item back until that time, in Unix milliseconds:
 	// the wake-up cap. 0 sends it at once.
@@ -307,9 +326,18 @@ type (
 	Hook    func(s *State, res Result)
 )
 
+// A Finisher completes a result before it is sealed: a rule that follows
+// from what any command, timer or event changed, and so belongs to none of
+// them. It is pure as a Func is, reads the state as it was before the result
+// (stateAfter gives it as the result leaves it) and returns the result with
+// what it adds. c is the command of the result, nil for a timer and an
+// event; d and now are those of the result's transaction.
+type Finisher func(s *State, c *Command, d Disk, now int64, res Result) Result
+
 // Table holds the function of every command under its key: the t of the
-// payload, followed for group, member and task by "/" and its op, for post by
-// its kind and for act by its action. "post/text", "task/start", "note".
+// payload, followed for group, member, task, board and req by "/" and its
+// op, for post by its kind and for act by its action. "post/text",
+// "task/start", "note".
 type Table map[string]Func
 
 // Rules holds the functions that no command selects, each under a name its
@@ -327,6 +355,28 @@ var (
 	Events   = Rules[Handler]{}
 	After    = Rules[Hook]{}
 )
+
+// Finishers holds the finishers of the group board, each under one name of
+// finishOrder, which its file gives it from its init. They run on every
+// result, in that order and not in the order of their names: the wake-ups of
+// the board, the meeting, the stage of a requirement, and last the cost,
+// which counts the items the others queued (planning/contracts/board.md
+// 2.5, 5.4, 6.3 and section 12). A name without a function is passed over,
+// and so is a function under any other name.
+var Finishers = Rules[Finisher]{}
+
+var finishOrder = [...]string{"board", "meeting", "stage", "cost"}
+
+// finish runs the finishers on a result that is not sealed yet: for a
+// command after cftFinish, for a timer and an event as it comes.
+func (s *State) finish(c *Command, d Disk, now int64, res Result) Result {
+	for _, name := range finishOrder {
+		if f, ok := Finishers[name]; ok {
+			res = f(s, c, d, now, res)
+		}
+	}
+	return res
+}
 
 // Add puts a function under its key. A key is given once. A post command
 // gets the thread round rules around it (rndWrap).
@@ -368,7 +418,7 @@ func (t Table) run(s *State, c Command) Result {
 	if refusal != nil {
 		return refused(refusal)
 	}
-	return s.Seal(s.cftFinish(c, res))
+	return s.Seal(s.finish(&c, c.Disk, c.Now, s.cftFinish(c, res)))
 }
 
 // Seal finishes a result before it is written: it numbers the rows, from
@@ -398,7 +448,8 @@ func (s *State) Commit(res Result) {
 	s.Seq += int64(len(res.Rows))
 }
 
-// hold keeps a state row. Messages and notes are not held.
+// hold keeps a state row. Messages, notes and the versions of the board are
+// not held.
 func (s *State) hold(row any) {
 	switch r := row.(type) {
 	case proto.GroupRow:
@@ -415,13 +466,16 @@ func (s *State) hold(row any) {
 	}
 }
 
-// follow takes what a row changes without being held itself.
+// follow takes what a marker and a device row change without being held
+// themselves, and gives the rows of the board to holdBoard.
 func (s *State) follow(row any) {
 	switch r := row.(type) {
 	case proto.GoneRow:
 		s.drop(r)
 	case proto.DeviceRow:
 		s.enrol(r)
+	default:
+		s.holdBoard(row)
 	}
 }
 

@@ -102,6 +102,49 @@ func homeSyncSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the owner's laptop is pushed the task row and not the message row$`, w.assertLaptopTaskPushOnly)
 	sc.Step(`^the owner's browser starts a cold sync held on its first frame while another message is posted$`, w.syncConcurrentFirstRead)
 	sc.Step(`^the owner's browser receives the rows up to synced, then synced, and then the new message once$`, w.assertConcurrentFirstRead)
+	homeSyncBoardSteps(sc, homeBoard(sc))
+}
+
+// homeSyncBoardSteps are the steps of a read of the group board (A12.1,
+// and the read of A12.2), on the world of the board fixture.
+func homeSyncBoardSteps(sc *godog.ScenarioContext, b *homeBoardWorld) {
+	devices := map[string]string{"the laptop": "laptop", "Alex's browser": "Alex"}
+	peers, reads := map[string]*homeBoardPeer{}, map[string]homeBoardRead{}
+	sc.Step(`^(the laptop|Alex's browser) reads the board home( with state_only)?$`, func(reader, stateOnly string) (err error) {
+		peers[reader], reads[reader], err = b.read(devices[reader], 0, stateOnly != "")
+		return err
+	})
+	sc.Step(`^(the laptop|Alex's browser)'s read holds the requirements "([^"]*)" and the entries "([^"]*)"$`, func(reader, reqs, entries string) error {
+		got := reads[reader]
+		if !got.reset || b.names(got.rows, "req") != reqs || b.names(got.rows, "board") != entries {
+			return fmt.Errorf("the read (reset %t) holds the requirements %q and the entries %q", got.reset, b.names(got.rows, "req"), b.names(got.rows, "board"))
+		}
+		return nil
+	})
+	sc.Step(`^(the laptop|Alex's browser)'s read holds no version of an entry$`, func(reader string) error {
+		if versions := b.names(reads[reader].rows, "rev"); versions != "" {
+			return fmt.Errorf("the read holds the versions %q", versions)
+		}
+		return nil
+	})
+	sc.Step(`^a result of the board home writes the entry (E\d+) with its first version$`, func(label string) error {
+		at := b.now().UnixMilli()
+		entry := proto.BoardRow{
+			RowHeader: proto.RowHeader{Type: "board", ID: b.id(label)}, Group: b.group, Req: b.id("REQ-1"), Kind: "question", Status: "open",
+			Rev: 1, Text: label, By: b.id("ai-two"), Timestamp: at, Ed: b.id("ai-two"), At: at, Refs: []string{}, To: []string{},
+		}
+		return b.result(home.Result{Rows: []home.Row{home.RowOf(entry), home.RowOf(homeBoardRev(entry))}})
+	})
+	sc.Step(`^(the laptop|Alex's browser) is pushed the entry (E\d+) and no version of it$`, func(reader, label string) error {
+		rows, err := peers[reader].rows()
+		if err != nil {
+			return err
+		}
+		if len(rows) != 1 || b.names(rows, "board") != label {
+			return fmt.Errorf("pushed %d rows: the entries %q and the versions %q", len(rows), b.names(rows, "board"), b.names(rows, "rev"))
+		}
+		return nil
+	})
 }
 
 func (w *homeSyncWorld) openFounded(cleanup func(func()), path, name string) error {

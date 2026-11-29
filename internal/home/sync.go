@@ -78,19 +78,10 @@ func synInRange(since int64, snap *store.Snapshot) bool {
 }
 
 func synDelta(snap *store.Snapshot, since int64, stateOnly bool) ([]json.RawMessage, error) {
-	rows, err := snap.AfterSeqUpTo(since, snap.Seq)
-	if !stateOnly {
-		return rows, err
+	if stateOnly {
+		return snap.StateAfter(since, snap.Seq)
 	}
-	var kept []json.RawMessage
-	for _, raw := range rows {
-		var h proto.RowHeader
-		json.Unmarshal(raw, &h)
-		if runStateRows[h.Type] {
-			kept = append(kept, raw)
-		}
-	}
-	return kept, err
+	return snap.AfterSeqUpTo(since, snap.Seq)
 }
 
 func synCold(snap *store.Snapshot, stateOnly bool) ([]json.RawMessage, error) {

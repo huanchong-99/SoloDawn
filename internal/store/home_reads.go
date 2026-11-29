@@ -31,11 +31,17 @@ func (tx *Tx) RaiseNum(group string, num int) error {
 	return err
 }
 
-// StateRows returns the group, member, device and task rows of a group in
-// the order of their sequence numbers, without markers.
+// stateRow holds for the state rows of a group: its group, member, device,
+// task and req rows, and the board rows whose requirement is not archived
+// (planning/contracts/board.md 2.6). A marker of one of those types is one
+// too.
+const stateRow = `(r IN ('group','member','device','task','req') OR (r='board' AND NOT EXISTS (
+	SELECT 1 FROM row AS q WHERE q.g=row.g AND q.r='req' AND q.final=1 AND q.id=row.data->>'req')))`
+
+// StateRows returns the state rows of a group in the order of their sequence
+// numbers, without markers.
 func (tx *Tx) StateRows(group string) ([]json.RawMessage, error) {
-	return tx.data(`SELECT data FROM row WHERE g=? AND gone=0
-		AND r IN ('group','member','device','task') ORDER BY seq`, group)
+	return tx.data("SELECT data FROM row WHERE g=? AND gone=0 AND "+stateRow+" ORDER BY seq", group)
 }
 
 // LackingEntries returns the stored device-log entries of the group's people

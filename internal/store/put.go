@@ -9,11 +9,14 @@ import (
 
 type wireRow interface {
 	proto.GroupRow | proto.HumanMemberRow | proto.AIMemberRow | proto.DeviceRow |
-		proto.TaskRow | proto.MsgRow | proto.NoteRow | proto.GoneRow
+		proto.TaskRow | proto.MsgRow | proto.NoteRow | proto.GoneRow |
+		proto.ReqRow | proto.BoardRow | proto.RevRow
 }
 
 // Put stores a wire row with its assigned seq, encoded as it is. The index
 // columns are derived from that JSON. Updates retain the original pos and ts.
+// final is 1 for a task that is done or cancelled and for a requirement that
+// is archived (planning/contracts/board.md 2.6).
 func Put[R wireRow](tx *Tx, group string, modified int64, row R) error {
 	data, err := encode(row)
 	if err != nil {
@@ -45,7 +48,8 @@ SELECT ?1, d->>'r', d->>'id', d->>'seq', coalesce(d->>'pos', d->>'seq'),
        coalesce(d->>'ts', d->>'created', ?2), ?2, CASE d->>'r' WHEN 'msg' THEN d->>'thread' END,
        d->>'r'='msg' AND (d->>'thread' IS NULL OR d->>'main'=1) AND d->>'gone' IS NULL,
        d->>'$.state.status' IS 'pending',
-       d->>'r'='task' AND (d->>'state' IS 'done' OR d->>'state' IS 'cancelled'),
+       (d->>'r'='task' AND (d->>'state' IS 'done' OR d->>'state' IS 'cancelled'))
+         OR (d->>'r'='req' AND d->>'stage' IS 'archived'),
        d->>'gone' IS NULL AND (d->>'r'='note' OR (d->>'r'='msg' AND d->>'kind' IS 'review')),
        coalesce(d->>'gone',0), d
 FROM input WHERE true

@@ -13,7 +13,9 @@ import (
 // kind confirm (watch), act confirm and deny on confirm cards, card expiry, and
 // confirm reminders (planning/contracts/step-2/confirm.md sections 1 to 5;
 // planning/contracts/step-2/authority.md sections 1 and 2;
-// planning/contracts/step-2/watch-team.md section 2).
+// planning/contracts/step-2/watch-team.md section 2). For a design meeting
+// the request of a direct card is the meeting card
+// (planning/contracts/board.md 6.2): cfmMeetCards and cfmMeetAllowed.
 
 func init() {
 	Commands.Add("post/confirm", cfmPost)
@@ -29,6 +31,11 @@ const (
 	cfmWhatAsk    = "ask"
 	cfmWhatWatch  = "watch"
 	cfmDeniedCode = "confirm_denied"
+
+	// A meeting card as a request: its kind, and its status once the
+	// meeting has ended (planning/contracts/board.md 4.2).
+	cfmMeeting   = "meeting"
+	cfmMeetEnded = "ended"
 )
 
 func (s *State) cfmGateItems(c Command, what string, msg proto.MsgRow, rows []Row, items []Item) Result {
@@ -51,8 +58,50 @@ func (s *State) cfmAllowed(d Disk, user string, thread *string, aiID string) boo
 	if thread == nil {
 		return false
 	}
-	task := s.Tasks[*thread]
-	return !cftHeld(cftCard(d, task, aiID)) && cfmTakesPart(task, aiID)
+	return cfmInTask(d, s.Tasks[*thread], aiID)
+}
+
+// cfmInTask reports whether an AI takes part in a task
+// (planning/contracts/step-2/confirm.md section 2): it is the assignee of a
+// started task, or its reviewer from the first submission on, and no card of
+// that role holds its work back.
+func cfmInTask(d Disk, task proto.TaskRow, ai string) bool {
+	return !cftHeld(cftCard(d, task, ai)) && cfmTakesPart(task, ai)
+}
+
+// cfmMeetCards returns what act start writes for the attendees of a design
+// meeting whose owner's word the person who starts it does not have: for
+// each, a direct card with the meeting card as its request
+// (planning/contracts/board.md 6.2). attendees are the working AIs that
+// attend; the secretary is not among them.
+func (s *State) cfmMeetCards(c Command, meeting proto.MsgRow, attendees []string) []Row {
+	var cards []Row
+	for _, id := range attendees {
+		if ai := s.AIs[id]; !cfmEnough(c.Who.User, ai) {
+			cards = append(cards, RowOf(s.cfmNewCard(c, cfmWhatDirect, meeting, ai)))
+		}
+	}
+	return cards
+}
+
+// cfmMeetAllowed reports whether an AI gets its turn in the meeting of a
+// started meeting card, whose state names who started it: the secretary
+// always, a working AI when that person's word is enough for it or when its
+// owner confirmed the card that cfmMeetCards wrote. Any other attendee is
+// passed over. A card of the same result is not on d yet and counts as not
+// confirmed, which it is.
+func (s *State) cfmMeetAllowed(d Disk, meeting proto.MsgRow, ai string) bool {
+	if ai == s.Group.Secretary || cfmEnough(s.People[*meeting.State.By].User, s.AIs[ai]) {
+		return true
+	}
+	card, _ := d.Msg(cfmCardID(proto.ID(meeting.ID), ai))
+	return briefStatus(card) == briefConfirmed
+}
+
+// cfmMeetOver reports whether a request is the card of a meeting that has
+// ended: its confirm cards can no longer be decided.
+func cfmMeetOver(req proto.MsgRow) bool {
+	return req.Kind == cfmMeeting && briefStatus(req) == cfmMeetEnded
 }
 
 func cfmEnough(user string, ai proto.AIMemberRow) bool {
@@ -200,6 +249,9 @@ func (s *State) cfmConfirmedItems(d Disk, card proto.MsgRow, body proto.ConfirmB
 		return []Item{{AI: body.AI, Why: cfmWhatWatch, Msg: card.ID}}
 	}
 	req, _ := d.Msg(*card.Re)
+	if req.Kind == cfmMeeting {
+		return nil // the attendee joins at its next turn in the order of the meeting
+	}
 	return []Item{{AI: body.AI, Why: postMentionWhy, Task: postTaskID(req.Thread), Msg: req.ID}}
 }
 
@@ -260,7 +312,7 @@ func (s *State) cfmDead(d Disk, card proto.MsgRow, body proto.ConfirmBody) bool 
 	if !ok {
 		return true
 	}
-	return cftRoleRequest(req) && !s.cftHasRole(req.ID, body.AI)
+	return cfmMeetOver(req) || (cftRoleRequest(req) && !s.cftHasRole(req.ID, body.AI))
 }
 
 func cfmReminder(s *State, msg proto.MsgRow) wpushEvent {

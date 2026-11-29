@@ -37,3 +37,23 @@ Feature: Fetching pages and single rows from a group home
     Then the fetched page holds the rows "" with more false
     When the browser fetches kind "note" from 0 with limit 10
     Then the fetched page holds the rows "n1" with more false
+
+  Scenario: The entries of an archived requirement are read with fetch, page by page, and the versions of one (A12.2)
+    Given a board home with requirement REQ-1 in work
+    And "ai-one" has an open claim E1 on "internal/conn/switch.go" for task 1
+    And "ai-two" has an open question E2 for task 2
+    And "ai-one" has an open agreement E3
+    And E1 has 3 versions
+    And task 1 and task 2 are done
+    And the requirement REQ-1 is archived
+    When Alex's browser reads the board home
+    Then Alex's browser's read holds the requirements "REQ-1" and the entries ""
+    And Alex's browser's read holds no version of an entry
+    When Alex's browser fetches the entries of REQ-1 from 0 with limit 2
+    Then the board fetch holds "E3, E2" with more true
+    When Alex's browser fetches the entries of REQ-1 below the last pos with limit 2
+    Then the board fetch holds "E1" with more false
+    When Alex's browser fetches the versions of E1 from 0 with limit 2
+    Then the board fetch holds "E1:3, E1:2" with more true
+    When Alex's browser fetches the versions of E1 below the last pos with limit 2
+    Then the board fetch holds "E1:1" with more false

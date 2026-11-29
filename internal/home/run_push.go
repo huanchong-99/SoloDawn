@@ -25,8 +25,10 @@ const runRoom = 61_376
 // runNever is the due time of a group that holds no item back.
 const runNever = math.MaxInt64
 
-// runStateRows are the row types a state_only reader gets.
-var runStateRows = map[string]bool{"group": true, "member": true, "device": true, "task": true}
+// runStateRows are the row types a state_only reader is pushed. Of the board
+// that is req and board: a home writes no entry of an archived requirement
+// (planning/contracts/board.md 2.6), and a version (rev) is no state row.
+var runStateRows = map[string]bool{"group": true, "member": true, "device": true, "task": true, "req": true, "board": true}
 
 // tell sends the remaining pushes for a committed result.
 func (g *runGroup) tell(res Result, now time.Time) {

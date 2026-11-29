@@ -38,6 +38,8 @@ func inboxSeal(it Item, id int64) (json.RawMessage, error) {
 		Why:    it.Why,
 		Task:   proto.ID(it.Task),
 		Msg:    proto.ID(it.Msg),
+		Req:    proto.ID(it.Req),
+		Entry:  proto.ID(it.Entry),
 		Code:   it.Code,
 		Detail: it.Detail,
 	})

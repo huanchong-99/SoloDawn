@@ -84,6 +84,7 @@ func runReadGroup(tx *store.Tx, group string) (runStored, error) {
 var runHolders = map[string]func(s *State, data []byte) error{
 	"group": runHolder[proto.GroupRow], "member human": runHolder[proto.HumanMemberRow], "member ai": runHolder[proto.AIMemberRow],
 	"device": runHolder[proto.DeviceRow], "task": runHolder[proto.TaskRow],
+	"req": runHolder[proto.ReqRow], "board": runHolder[proto.BoardRow],
 }
 
 func runHolder[R wireRow](s *State, data []byte) error {

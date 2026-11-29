@@ -4,6 +4,7 @@ package features
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -58,6 +59,35 @@ func homeRetentionSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the store still holds the note "([^"]*)" and the review message "([^"]*)"$`, w.storeHoldsMemoryRows)
 	sc.Step(`^the deletion marker for "([^"]*)" is gone while the deletion marker for "([^"]*)" remains$`, w.checkMarkers)
 	sc.Step(`^syncing from before the removed marker for "([^"]*)" resets the client while syncing from that marker sends a delta without reset$`, w.checkSyncAgainstPurgeMark)
+	homeRetentionBoardSteps(sc, homeBoard(sc))
+}
+
+// homeRetentionBoardSteps are the steps of the retention of the group board
+// (A12.3), on the world of the board fixture. Retention runs with the
+// default of 90 days.
+func homeRetentionBoardSteps(sc *godog.ScenarioContext, b *homeBoardWorld) {
+	sc.Step(`^the done task (\d+) of (REQ-\d+), which task (\d+) waits for$`, func(done int, req string, waits int) error {
+		if err := b.putTask(done, req, "ai-three", "ai-one", "done", nil); err != nil {
+			return err
+		}
+		return b.setTask(waits, "queued", 0, func(t *proto.TaskRow) { t.Depends = append(t.Depends, b.id("task "+strconv.Itoa(done))) })
+	})
+	sc.Step(`^(\d+) (?:more )?days pass and daily retention runs on the board home$`, func(days int) error {
+		b.pass(time.Duration(days) * homeRetDay)
+		return b.db.Write(func(tx *store.Tx) error { return home.Retain(tx, b.now().UnixMilli()) })
+	})
+	held := func(names string, want bool) error {
+		for _, name := range strings.Split(names, ", ") {
+			if found, err := b.holds(name); err != nil || found != want {
+				return fmt.Errorf("the store holds %s: %t (%v)", name, found, err)
+			}
+		}
+		return nil
+	}
+	sc.Step(`^the board home's store holds "([^"]*)"$`, func(names string) error { return held(names, true) })
+	sc.Step(`^the board home's store holds "([^"]*)" and not "([^"]*)"$`, func(names, gone string) error {
+		return errors.Join(held(names, true), held(gone, false))
+	})
 }
 
 func (w *homeRetWorld) open(days int) error {
