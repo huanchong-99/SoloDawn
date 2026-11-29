@@ -7,13 +7,14 @@
   import { prefs } from '../../lib/prefs.svelte';
   import type { MsgRow } from '../../lib/proto';
   import { reminders } from '../../lib/push';
-  import { href, route } from '../../lib/route.svelte';
+  import { groupOnPage, href, route } from '../../lib/route.svelte';
   import type { ReminderTarget } from '../../sw';
 
   /** Keeps subscribed homes in sync across pages and opens a card chosen from a push reminder. */
   let { net }: { net: Net } = $props();
 
-  /** The card to open in the chat, or on the terminal page it was chosen on if that shows it. */
+  /** The card to open on the group's page, or on the terminal page it was chosen on if that shows
+   *  it. */
   let target = $state.raw<ReminderTarget & { page?: 'terminal' }>();
 
   /** Whether the card is on the terminal page that is open. */
@@ -36,16 +37,17 @@
     else openChat(next);
   }
 
+  // On the group's board the page stays: the jump moves to the chat if the board has no place for
+  // the card (`jumpToMessage`).
   function openChat(next: ReminderTarget) {
     target = next;
-    const chatHash = href('chat', { g: next.g });
-    if (location.hash !== chatHash) location.hash = chatHash;
+    if (groupOnPage() !== next.g) location.hash = href('chat', { g: next.g });
   }
 
   onMount(() => {
     const params = new URLSearchParams(location.search);
     const msg = params.get('msg');
-    const g = route.page === 'chat' ? route.params.g : undefined;
+    const g = groupOnPage();
     if (msg && g) {
       const kind = params.get('kind') ?? '';
       history.replaceState(null, '', `${location.pathname}${location.hash}`);
@@ -73,7 +75,7 @@
   });
 
   const opensOn = ({ g, page }: NonNullable<typeof target>) =>
-    (route.page === 'chat' || (route.page === 'terminal' && page)) && route.params.g === g;
+    (groupOnPage() || (route.page === 'terminal' && page)) && route.params.g === g;
 
   $effect(() => {
     const pending = target;

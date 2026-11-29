@@ -9,7 +9,7 @@
   import { find, type Group } from '../../lib/groups.svelte';
   import { indicator } from '../../lib/nodes.svelte';
   import { t } from '../../lib/prefs.svelte';
-  import { href, route } from '../../lib/route.svelte';
+  import { groupOnPage, href } from '../../lib/route.svelte';
 
   let { net, group }: { net?: Net; group?: Group } = $props();
 
@@ -24,8 +24,8 @@
   });
 
   const netSource = $derived(net ?? activeNet);
-  const scope = $derived(group ?? (route.page === 'chat' ? find(route.params.g) : undefined));
-  const shown = $derived(group ? narrow.current : !(route.page === 'chat' && narrow.current));
+  const scope = $derived(group ?? find(groupOnPage()));
+  const shown = $derived(group ? narrow.current : !(groupOnPage() && narrow.current));
   const conn = $derived(shown && netSource ? indicator(netSource, scope) : undefined);
   const text = $derived(
     conn ? t(conn.st === 'down' && !scope ? 'nodes.conn.downAll' : `nodes.conn.${conn.st}`) : '',

@@ -8,7 +8,7 @@
   import type { Net } from '../../lib/net.svelte';
   import { Notifier, titleOf, whoOf, type NotifyKind } from '../../lib/notify.svelte';
   import { t } from '../../lib/prefs.svelte';
-  import { href, route } from '../../lib/route.svelte';
+  import { groupOnPage, href } from '../../lib/route.svelte';
   import Icon, { type IconName } from '../Icon.svelte';
 
   /** Live in-page notifications mounted in the shell's overlay layer. */
@@ -39,6 +39,7 @@
   const kindOf = (kind: NotifyKind) => (kind === 'alert' ? '' : t(`notify.kind.${kind}`));
 
   const sliding = new MediaQuery('max-width: 1023px');
+  const inGroup = $derived(groupOnPage() !== undefined);
   const notifier = new Notifier();
   $effect(() => notifier.sync(net.homes));
   onDestroy(() => notifier.clear());
@@ -58,9 +59,9 @@
 
 <section
   class="notify"
-  class:chat={route.page === 'chat'}
+  class:chat={inGroup}
   bind:this={stack}
-  inert={route.page === 'chat' && side.open && sliding.current}
+  inert={inGroup && side.open && sliding.current}
   aria-label={t('notify.label')}
   aria-live="polite"
 >

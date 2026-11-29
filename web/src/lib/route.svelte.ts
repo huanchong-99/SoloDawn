@@ -130,8 +130,12 @@ export const route = $state({
   dir: 1,
 });
 
-/** The group last opened in chat during this session, if any. */
-export const lastChat = $state({ g: first.page === 'chat' ? first.params.g : undefined });
+/** The group whose page is open, its chat or its board, which share the group's head. */
+export const groupOnPage = () =>
+  route.page === 'chat' || route.page === 'board' ? route.params.g : undefined;
+
+/** The group last opened during this session, in its chat or on its board, if any. */
+export const lastChat = $state({ g: groupOnPage() });
 
 /** Where a navigation tab leads: on wide screens, Chats reopens the last group if still known. */
 export function tabHref(
@@ -150,5 +154,5 @@ addEventListener('hashchange', (event) => {
   route.dir = Math.sign(place(page) - place(route.page));
   route.page = page;
   route.params = params;
-  if (page === 'chat') lastChat.g = params.g;
+  lastChat.g = groupOnPage() ?? lastChat.g;
 });

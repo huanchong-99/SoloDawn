@@ -4,7 +4,7 @@
   import { find, homes, type Group } from '../../lib/groups.svelte';
   import { nodes } from '../../lib/nodes.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
-  import { route } from '../../lib/route.svelte';
+  import { groupOnPage } from '../../lib/route.svelte';
   import { computers, mayPause, names, setPaused, working } from '../../lib/stop';
   import Failure from '../Failure.svelte';
   import Icon from '../Icon.svelte';
@@ -20,9 +20,9 @@
   let failed = $state('');
 
   const narrow = new MediaQuery('max-width: 767px');
-  const inChat = $derived(route.page === 'chat');
-  const here = $derived(headOf ? narrow.current : !(inChat && narrow.current));
-  const group = $derived(headOf ?? (inChat ? find(route.params.g) : undefined));
+  const g = $derived(groupOnPage());
+  const here = $derived(headOf ? narrow.current : !(g && narrow.current));
+  const group = $derived(headOf ?? find(g));
   const toPause = $derived(group && mayPause(group) && !group.info?.paused ? group : undefined);
   const running = $derived(computers(homes).running);
   const reached = $derived(running.filter((home) => home.ctl));

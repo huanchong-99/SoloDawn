@@ -29,7 +29,7 @@
   import type { Net } from '../../lib/net.svelte';
   import { nodes } from '../../lib/nodes.svelte';
   import { announcement, t } from '../../lib/prefs.svelte';
-  import { route } from '../../lib/route.svelte';
+  import { groupOnPage, route } from '../../lib/route.svelte';
   import Icon from '../Icon.svelte';
   import { beacon, clearBeacon, setBeaconHost } from './beacon';
 
@@ -49,7 +49,9 @@
   const visible = $derived(
     guideState.value === 'open' && route.page !== 'join' && route.page !== 'onboarding',
   );
-  const hidePill = $derived(narrow.current && (route.page === 'chat' || route.page === 'terminal'));
+  const hidePill = $derived(
+    narrow.current && (groupOnPage() !== undefined || route.page === 'terminal'),
+  );
 
   let beaconLayer = $state<HTMLElement>();
   let dock = $state<HTMLElement>();
@@ -308,6 +310,7 @@
     class="guide-pill"
     class:phone
     class:over-chat={!phone && route.page === 'chat'}
+    class:over-side={!phone && groupOnPage() !== undefined}
     role="group"
     aria-label={t('guide.pill')}
   >
@@ -708,13 +711,15 @@
       height: 36px;
     }
   }
+  /* A group's side column, beside its chat or its board, ends clear of the pill; above the chat's
+     composer the pill stands higher. */
   @media (min-width: 1024px) {
-    :global(body:has(.guide-pill.over-chat) .side) {
+    :global(body:has(.guide-pill.over-side) .side) {
       padding-bottom: 76px;
     }
   }
   @media (min-width: 1024px) and (pointer: coarse) {
-    :global(body:has(.guide-pill.over-chat) .side) {
+    :global(body:has(.guide-pill.over-side) .side) {
       padding-bottom: 80px;
     }
   }
