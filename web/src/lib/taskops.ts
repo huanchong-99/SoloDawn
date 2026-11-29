@@ -44,7 +44,21 @@ const nums = (tasks: TaskRow[]) => tasks.map(num).join(t('task.sep'));
 const tasksOf = (group: Group) =>
   [...group.rows.values()].filter((row): row is TaskRow => row.r === 'task');
 
+const isPendingInReq = (task: TaskRow) => (other: TaskRow) =>
+  other.req === task.req &&
+  other.id !== task.id &&
+  other.state !== 'done' &&
+  other.state !== 'cancelled';
+
+function acceptHold(group: Group, task: TaskRow): string | undefined {
+  const pending = tasksOf(group)
+    .filter(isPendingInReq(task))
+    .sort((a, b) => a.num - b.num);
+  return pending.length ? t('task.hold.depends').replace('{tasks}', nums(pending)) : undefined;
+}
+
 function dependsHold(group: Group, task: TaskRow): string | undefined {
+  if (task.accept && task.req) return acceptHold(group, task);
   const open = task.depends.flatMap((id) => group.task(id) ?? []);
   const never = open.filter(({ state }) => state === 'cancelled');
   if (never.length) return t('task.hold.depends.never').replace('{tasks}', nums(never));
@@ -54,14 +68,15 @@ function dependsHold(group: Group, task: TaskRow): string | undefined {
 
 /** The folder of a task: its assignee's computer and workspace (contracts/task-machine.md
  *  section 2). */
-function folderOf(group: Group, task: TaskRow) {
-  const ai = group.member(task.assignee) as AIMemberRow;
-  return `${ai.host} ${ai.workspace}`;
+export function folderOf(group: Group, task: TaskRow): string | undefined {
+  const ai = group.member(task.assignee);
+  return ai?.kind === 'ai' ? `${ai.host} ${ai.workspace}` : undefined;
 }
 
 /** The started tasks that keep a queued task's folder busy. */
 function busyHold(group: Group, task: TaskRow): string | undefined {
   const folder = folderOf(group, task);
+  if (!folder) return undefined;
   const holders = tasksOf(group).filter(
     (other) => hasSession(other) && folderOf(group, other) === folder,
   );

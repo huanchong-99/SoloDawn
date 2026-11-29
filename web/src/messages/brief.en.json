@@ -27,5 +27,8 @@
   "brief.note.hint": "Tell the secretary what to change…",
   "brief.send_changes": "Send changes",
   "brief.cancel": "Cancel",
-  "brief.too_long": "Too long: shorten the note to fit 1 KB."
+  "brief.too_long": "Too long: shorten the note to fit 1 KB.",
+  "brief.agreements": "Agreements",
+  "brief.agreement.missing": "An entry of the board",
+  "brief.accept": "Acceptance"
 }

@@ -1,0 +1,22 @@
+{
+  "meeting.kind": "Design meeting",
+  "meeting.waiting_you": "Waiting for you",
+  "meeting.waiting_on": "Waiting for {name}",
+  "meeting.round": "Round {n} of 3",
+  "meeting.started": "In progress",
+  "meeting.ended.one": "{n} round · the plan follows",
+  "meeting.ended.many": "{n} rounds · the plan follows",
+  "meeting.skipped": "Not held",
+  "meeting.topic": "Topic",
+  "meeting.attendees": "Attendees",
+  "meeting.host": "host",
+  "meeting.rounds": "Rounds",
+  "meeting.rounds_max": "at most 3",
+  "meeting.speaking_now": "Speaking: {name}",
+  "meeting.start": "Start the meeting",
+  "meeting.skip": "No meeting, go to the plan",
+  "meeting.stop": "End the meeting",
+  "meeting.on_board": "Open board",
+  "meeting.hint": "In a meeting AIs read code and change nothing.",
+  "meeting.waiting_hint": "Waiting for {name} to start or skip the meeting"
+}

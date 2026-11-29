@@ -63,6 +63,7 @@ func everyAI(s session, secretary bool) []Tool {
 	}
 	if secretary {
 		post["task"] = text()
+		post["req"] = text()
 	}
 	limit := integer(1, 100)
 	limit.Default = 30
@@ -116,6 +117,19 @@ func requestDecision(s session) Tool {
 
 var netStatus = tool("net_status", nil)
 
+func hsTools() (offerMeeting, addTask, archiveReq Tool) {
+	strList := ToolArg{Type: "array", Items: new(text()), Default: []any{}}
+	offerMeeting = tool("offer_meeting", map[string]ToolArg{
+		"title": text(), "topic": text(), "attendees": texts(), "requester": text(), "req": text(),
+	}, "topic", "attendees")
+	addTask = tool("add_task", map[string]ToolArg{
+		"req": text(), "title": text(), "plan": text(), "assignee": text(), "reviewer": text(),
+		"after": strList, "accept": boolean(false), "fixes": text(), "foundation": boolean(false),
+	}, "req", "title", "plan", "assignee", "reviewer")
+	archiveReq = tool("archive_requirement", map[string]ToolArg{"req": text(), "keep": texts()}, "req", "keep")
+	return
+}
+
 func toolLists() ToolLists {
 	// A takeover can reach every kind of session but an external AI's (contracts/mcp-tools.md section 5).
 	taken := []string{"text", "progress", "question", "handback"}
@@ -126,11 +140,14 @@ func toolLists() ToolLists {
 	brief := tool("propose_brief", map[string]ToolArg{
 		"title": text(), "goal": text(), "criteria": texts(), "scope_in": texts(), "scope_out": texts(),
 		"tasks": list(map[string]ToolArg{
-			"title": text(), "assignee": text(), "reviewer": text(), "foundation": boolean(false), "depends": depends,
+			"title": text(), "assignee": text(), "reviewer": text(),
+			"foundation": boolean(false), "depends": depends, "after": texts(), "accept": boolean(false),
 		}, "title", "assignee", "reviewer"),
-		"requester": text(),
-		"replaces":  text(),
-		"preset":    text(),
+		"requester":  text(),
+		"replaces":   text(),
+		"preset":     text(),
+		"req":        text(),
+		"agreements": list(map[string]ToolArg{"text": text(), "to": texts(), "entry": text()}),
 	}, "title", "goal", "criteria", "scope_in", "scope_out", "tasks")
 	setTask := tool("set_task", map[string]ToolArg{
 		"task": text(), "assignee": text(), "reviewer": text(), "action": choice("pause", "resume", "cancel"),
@@ -138,13 +155,14 @@ func toolLists() ToolLists {
 	startTask := tool("start_task", map[string]ToolArg{"title": text(), "plan": text()}, "title", "plan")
 	review := tool("submit_review", map[string]ToolArg{
 		"score": integer(0, 100),
-		"items": list(map[string]ToolArg{"text": text(), "file": text(), "line": integer(1), "veto": boolean(false)}, "text"),
+		"items": list(map[string]ToolArg{"text": text(), "file": text(), "line": integer(1), "veto": boolean(false), "task": text()}, "text"),
 	}, "score", "items")
-	submit := tool("submit_task", map[string]ToolArg{"summary": text()}, "summary")
+	submit := tool("submit_task", map[string]ToolArg{"summary": text(), "branch": text(), "commit": text()}, "summary")
 	meetingPass := tool("meeting_pass", map[string]ToolArg{"req": text(), "ready": boolean(false)}, "req")
+	offerMeeting, addTask, archiveReq := hsTools()
 	external := session{posts: []string{"text", "progress", "question"}}
 	return ToolLists{
-		Secretary: ToolList{slices.Concat(everyAI(secretary, true), []Tool{requestDecision(secretary), netStatus, brief, setTask, boardPutTool(secretary), boardReadTool(secretary), meetingPass})},
+		Secretary: ToolList{slices.Concat(everyAI(secretary, true), []Tool{requestDecision(secretary), netStatus, brief, setTask, boardPutTool(secretary), boardReadTool(secretary), meetingPass, offerMeeting, addTask, archiveReq})},
 		Group:     ToolList{slices.Concat(everyAI(group, false), []Tool{startTask, requestDecision(group), netStatus, boardPutTool(group), boardReadTool(group), meetingPass})},
 		Review:    ToolList{slices.Concat(everyAI(task, false), []Tool{review, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
 		Task:      ToolList{slices.Concat(everyAI(task, false), []Tool{submit, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
@@ -219,7 +237,7 @@ func TestToolListsFollowTheSessionKinds(t *testing.T) {
 		list ToolList
 		also []string
 	}{
-		"secretary": {lists.Secretary, []string{"propose_brief", "set_task", "meeting_pass"}},
+		"secretary": {lists.Secretary, []string{"propose_brief", "set_task", "meeting_pass", "offer_meeting", "add_task", "archive_requirement"}},
 		"group":     {lists.Group, []string{"start_task", "meeting_pass"}},
 		"review":    {lists.Review, []string{"submit_review"}},
 		"task":      {lists.Task, []string{"submit_task"}},
@@ -265,14 +283,20 @@ func TestAGroupSessionNamesWhatATaskSessionHas(t *testing.T) {
 	}
 	checkBoardToolRequired(t, lists, required)
 	kinds := func(list ToolList) []string { return list.Tools[0].InputSchema.Properties["kind"].Enum }
-	// A takeover reaches every kind of session but an external AI's; only the secretary posts a summary.
+	// A takeover reaches every kind of session but an external AI's; only the secretary posts a summary with req.
 	for _, list := range []ToolList{lists.Group, lists.Review, lists.Task} {
 		if !slices.Contains(kinds(list), "handback") || slices.Contains(kinds(list), "summary") {
 			t.Errorf("post kinds %q in %q", kinds(list), names(list))
 		}
+		if _, hasReq := list.Tools[0].InputSchema.Properties["req"]; hasReq {
+			t.Errorf("non-secretary post has req in %q", names(list))
+		}
 	}
 	if !slices.Contains(kinds(lists.Secretary), "handback") || !slices.Contains(kinds(lists.Secretary), "summary") || slices.Contains(kinds(lists.External), "handback") {
 		t.Errorf("post kinds: secretary %q, external %q", kinds(lists.Secretary), kinds(lists.External))
+	}
+	if _, hasReq := lists.Secretary.Tools[0].InputSchema.Properties["req"]; !hasReq {
+		t.Error("secretary post lacks req")
 	}
 }
 

@@ -15,6 +15,7 @@
     'brief',
     'confirm',
     'done',
+    'meeting',
   ];
   const dots: Record<PushState, string> = {
     allowed: 'ok',

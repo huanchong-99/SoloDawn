@@ -69,5 +69,8 @@
   "groupinfo.edit.gone": "Not saved: it was deleted in the meantime.",
   "groupinfo.note.add": "Add a note",
   "groupinfo.note.edit": "Change note: {text}",
-  "groupinfo.note.text": "Note"
+  "groupinfo.note.text": "Note",
+  "groupinfo.repo": "Shared repository",
+  "groupinfo.repo.edit": "Change shared repository",
+  "groupinfo.repo.unset": "Not set"
 }

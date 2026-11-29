@@ -776,3 +776,46 @@ func TestPostToolHandbackIsTheAIsOwnAccount(t *testing.T) {
 	sentSec := mustDecodeCmd[proto.Post[proto.EmptyBody]](t, home.asked[1], "/thread", "/re")
 	assertEqual(t, sentSec.Thread, (*proto.ID)(nil))
 }
+
+func TestPostToolRequirementSummaryAndRefusals(t *testing.T) {
+	h, _ := seamHost(t, seamStore(t))
+	seedTalkGroup(t, h)
+	home := newTalkHomeStub()
+	h.Attach("home-device", home)
+
+	const reqID = "w_e99TfEZyQ5LEQo5H4EwQ"
+	talkPutRow(t, h, "req", reqID, proto.ReqRow{
+		RowHeader: proto.RowHeader{Type: "req", ID: reqID, Seq: 7},
+		Pos:       7, Group: talkGroupID, Num: 3, Title: "Connection path", Stage: "accepted",
+		Requester: talkOwnerID, Cards: []string{}, Cost: []proto.ReqCost{}, Cap: 200, Created: seamStart,
+	})
+
+	secCaller := talkCaller(GroupSession, talkSecID, "", true, Turn{Kind: ItemsTurn})
+
+	out := mustCallTalk[idResult](t, h, secCaller, "post", `{"kind":"summary","text":"Done.","req":"REQ-3"}`)
+	if len(out.ID) != 22 {
+		t.Fatalf("got id %q", out.ID)
+	}
+	sent := mustDecodeCmd[proto.Post[proto.SummarySigned]](t, home.asked[0], "/thread", "/re")
+	assertEqual(t, sent, proto.Post[proto.SummarySigned]{
+		HomeCommand: proto.HomeCommand{Type: "post", Nonce: proto.ID(out.ID), Timestamp: seamStart, Group: talkGroupID, As: talkSecID},
+		Kind:        "summary",
+		Thread:      nil,
+		Main:        true,
+		Text:        "Done.",
+		Mentions:    []proto.ID{},
+		Body:        proto.SummarySigned{Req: reqID},
+	})
+
+	for _, raw := range []string{
+		`{"kind":"summary","text":"Done.","task":"T-12","req":"REQ-3"}`,
+		`{"kind":"summary","text":"Done.","req":null}`,
+	} {
+		_, err := Tools["post"].Call(t.Context(), h, secCaller, json.RawMessage(raw))
+		assertErrorCode(t, err, "bad_request")
+	}
+
+	_, err := Tools["post"].Call(t.Context(), h, secCaller, json.RawMessage(`{"kind":"summary","text":"Done.","req":"REQ-99"}`))
+	assertEqual(t, assertErrorCode(t, err, "not_found").Message, `unknown requirement "REQ-99" (valid: General, REQ-3)`)
+	assertEqual(t, len(home.asked), 1)
+}
