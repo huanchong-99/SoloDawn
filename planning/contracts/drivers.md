@@ -475,7 +475,13 @@ Done:
   entries. A written text longer than 300 bytes is cut at a character and
   ends with `…`. A group without lines has no heading. `Shared repository:`
   is left out when the group has none. The session's own AI reads `you`.
-- **Budget: 6,144 bytes** of these lines. When the section does not fit,
+  A waiting claim reads `- E-834 "Birch" (T-13) waits for E-812 on
+  internal/conn/switch.go: …`, and the AI's own question `- E-822 you ask
+  "Atlas": …`.
+- **Budget: 6,144 bytes** of these lines. Every budget of this section
+  counts the lines under a block's heading, joined by line breaks, the group
+  headings and the count line included; the heading and the lines above it
+  do not count. When the section does not fit,
   lines are left out in this order, the oldest of each step first, until it
   does; the last line then counts them:
   1. done tasks that this session's task does not depend on;
@@ -493,7 +499,9 @@ Done:
 - Closed and vetoed entries are not shown, with one exception for the
   hand-over: under `Claims`, the claims of **this task** that the home
   released, newest first, at most five: `- E-812 released, was "Birch": …`.
-- A task of General gets `Board (General):` with the same groups.
+- A task of General gets `Board (General):` with the same groups, once
+  General's row exists (`contracts/board.md` 2.2); before that its turns
+  show no board.
 - An **acceptance task** gets, in place of the two "one of the brief's
   tasks" lines of section 3, the criteria of every confirmed brief of the
   requirement and:
@@ -560,7 +568,8 @@ One line per requirement that is not archived, the newest first; **budget
 1,536 bytes**, then `… n more`. Each task that waits for a person or a
 folder is named with what it waits for. When an item of the turn names a
 requirement, the changes of that requirement follow as above (2,048
-bytes).
+bytes); the first time the session meets a requirement it adds none, as the
+digest is its overview.
 
 **The two new items.**
 
