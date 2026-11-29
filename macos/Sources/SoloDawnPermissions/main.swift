@@ -51,26 +51,36 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let url = PermissionFlowPane.fullDiskAccess.settingsURL
+        let settingsApp = URL(fileURLWithPath: "/System/Applications/System Settings.app")
+        trace("openApplication begin")
+        NSWorkspace.shared.openApplication(at: settingsApp, configuration: NSWorkspace.OpenConfiguration()) { @Sendable _, _ in }
         trace("NSWorkspace.open begin")
         let opened = NSWorkspace.shared.open(url)
         trace("NSWorkspace.open end \(opened)")
-        trace("AXIsProcessTrusted \(AXIsProcessTrusted())")
-        var found: NSRunningApplication?
-        for _ in 0..<100 {
-            found = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first
-            if found != nil { break }
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        if let app = found {
-            trace("settings pid \(app.processIdentifier) finishedLaunching \(app.isFinishedLaunching)")
-            let el = AXUIElementCreateApplication(app.processIdentifier)
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first?.activate(options: [.activateIgnoringOtherApps])
+        trace("activate end; AXIsProcessTrusted \(AXIsProcessTrusted())")
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first {
+            let pid = app.processIdentifier
+            trace("settings pid \(pid) finishedLaunching \(app.isFinishedLaunching)")
+            let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+            trace("CGWindowListCopyWindowInfo \(windows?.count ?? -1)")
+            let el = AXUIElementCreateApplication(pid)
+            var observer: AXObserver?
+            let cr = AXObserverCreate(pid, { _, _, _, _ in }, &observer)
+            trace("AXObserverCreate -> \(cr.rawValue)")
+            if let observer {
+                for n in [kAXMainWindowChangedNotification, kAXFocusedWindowChangedNotification] {
+                    let r = AXObserverAddNotification(observer, el, n as CFString, nil)
+                    trace("AXObserverAddNotification \(n) -> \(r.rawValue)")
+                }
+            }
             for key in [kAXMainWindowAttribute, kAXFocusedWindowAttribute, kAXWindowsAttribute] {
                 var value: CFTypeRef?
                 let r = AXUIElementCopyAttributeValue(el, key as CFString, &value)
                 trace("AX \(key) -> \(r.rawValue)")
             }
         } else {
-            trace("settings not running yet")
+            trace("settings not in runningApplications")
         }
         let pointer = NSEvent.mouseLocation
         trace("authorize begin")
