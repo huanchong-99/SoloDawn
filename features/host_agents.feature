@@ -1,5 +1,5 @@
 Feature: Detecting AI CLIs, sign-in status and declaring accounts
-  Scenario: Found CLIs on PATH are reported with cleaned versions and cached for 60 seconds
+  Scenario: Found CLIs on PATH are reported with cleaned versions, cached for 60 seconds, then probed again in the background
     Given a host with fake CLIs "claude,codex" on PATH
     When the host reads its agents
     Then the host reports agents:
@@ -11,6 +11,9 @@ Feature: Detecting AI CLIs, sign-in status and declaring accounts
     And the host reads its agents
     Then the host reports 3 agents
     When 1 more second passes
+    And the host reads its agents
+    Then the host reports 3 agents
+    When the host has probed again
     And the host reads its agents
     Then the host reports 1 agents
 

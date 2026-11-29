@@ -298,6 +298,9 @@ codex resume <thread id> --no-alt-screen --no-daemon -C <folder>
 - A CLI is "found" when `claude --version` or `codex --version` succeeds on
   the node's PATH. The version is shown and stored. The node looks at node
   start and on each `host.info` request, and keeps the answer for 60 s.
+  After that a request gets the last answer at once while the node looks
+  again in the background, and `host.info` is pushed when what it finds
+  differs; `refresh` waits for a new look.
 - The node never reads a credential file. It learns that sign-in is not
   usable from the CLI's own error when a session starts, and reports
   `login_invalid` (R-56, R-137).

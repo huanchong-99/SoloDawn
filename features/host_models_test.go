@@ -44,6 +44,7 @@ type hostModelsWorld struct {
 	dir          string
 	now          time.Time
 	sessions     *node.Sessions
+	host         *host.Host
 	state, first proto.HostState
 }
 
@@ -78,6 +79,7 @@ func hostModelsSteps(sc *godog.ScenarioContext, f fixtures) {
 	})
 	sc.Step(`^the scripted claude list gains a model$`, w.gain)
 	sc.Step(`^(\d+) seconds pass for model discovery$`, func(seconds int) { w.now = w.now.Add(time.Duration(seconds) * time.Second) })
+	sc.Step(`^the model-discovery host has probed again$`, func() { w.host.Settle() })
 	sc.Step(`^the model-discovery host answers its old list$`, func() error { return hostModelsEqual(w.state, w.first) })
 	sc.Step(`^the model-discovery host answers the new list$`, w.newList)
 }
@@ -123,6 +125,7 @@ func (w *hostModelsWorld) open(cleanup func(func())) error {
 	cleanup(func() { db.Close() })
 	key := identity.Key(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))
 	h, _, err := host.New(db, key, func() time.Time { return w.now })
+	w.host = h
 	if err != nil {
 		return err
 	}

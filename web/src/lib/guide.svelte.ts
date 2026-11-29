@@ -594,7 +594,7 @@ function connectStep(computers: readonly Computer[]): ConnectStep {
 function aisStep(
   agents: readonly Agent[],
   infosCount: number,
-  computersCount: number,
+  unreachable: number,
   firstName: string,
 ): AisStep {
   return {
@@ -602,7 +602,7 @@ function aisStep(
     done: agents.length > 0 && agents.every((agent) => agent.account !== null),
     count: agents.length,
     none: infosCount > 0 && agents.length === 0,
-    offline: computersCount > 0 && infosCount === 0 ? firstName : undefined,
+    offline: unreachable > 0 ? firstName : undefined,
   };
 }
 
@@ -641,7 +641,9 @@ export function guideSteps(computers: readonly Computer[], groups: readonly Grou
   const infos = computers.filter((comp) => comp.online && comp.info).map((comp) => comp.info!);
   const agents = infos.flatMap((info) => info.agents).filter((agent) => agent.agent !== 'external');
   const step1 = connectStep(computers);
-  const step2 = aisStep(agents, infos.length, computers.length, step1.name);
+  // Only when no computer is online is step 2 "offline"; one that is online waits for host.info (R31).
+  const unreachable = computers.some((comp) => comp.online) ? 0 : computers.length;
+  const step2 = aisStep(agents, infos.length, unreachable, step1.name);
   const step3 = defaultsStep(step2.done, agents);
   const ownGroups = groups.filter(hasOwnSecretaryGroup);
   const readyGroups = ownGroups.filter(hasTwoWorkingAis);

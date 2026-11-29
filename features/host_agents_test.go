@@ -123,6 +123,8 @@ func hostAgentsSteps(sc *godog.ScenarioContext, f fixtures) {
 		now = now.Add(time.Duration(sec) * time.Second)
 	})
 
+	sc.Step(`^the host has probed again$`, func() { h.Settle() })
+
 	sc.Step(`^the host reads its agents$`, func() error {
 		var err error
 		got, err = h.Agents(context.Background(), false)

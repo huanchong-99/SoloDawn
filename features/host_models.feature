@@ -37,4 +37,7 @@ Feature: Host model discovery
     When the scripted claude list gains a model
     And 60 seconds pass for model discovery
     And the model-discovery host receives host.info
+    Then the model-discovery host answers its old list
+    When the model-discovery host has probed again
+    And the model-discovery host receives host.info
     Then the model-discovery host answers the new list

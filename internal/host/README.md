@@ -32,7 +32,7 @@ A unit never calls into the file of a unit built beside it. It registers in a ta
 | bridging a `pty:<g>:<member>` data channel | `h.ServeTerminal(t)` |
 | watching a takeover terminal | `h.WatchStart(from, device, data)`, then `h.ServeWatch(t)` for `watch:<g>:<member>`; `h.Watchers(group, member)` lists the granted users |
 | an audit row | `h.Audit(tx, AuditRow{…})`, inside the transaction of what it records |
-| the AI CLIs found here (`host.info`) | `h.Agents(ctx, refresh)`: probes each driver registered in `DriverCaps` on `PATH` (cached 60 s; `refresh` skips the cache), writes `agent`, returns `[]proto.HostAgent` with `Groups` empty and live `Models` |
+| the AI CLIs found here (`host.info`) | `h.Agents(ctx, refresh)`: probes each driver registered in `DriverCaps` on `PATH` (cached 60 s, then answered from the last probe while `agents_probe` probes again and calls `LoginChanged` when the CLIs differ; `refresh` skips the cache), writes `agent`, returns `[]proto.HostAgent` with `Groups` empty and live `Models` |
 
 ## Tables
 
@@ -76,7 +76,7 @@ exit, the claimed interrupt or the event that ended the process); `run.open` and
 (`runToolCall`, when the call returns: the session, `name`, `code` `ok` or the error code, `ms`);
 `settle.begin` and `settle.end` (`Settle`). `Host.bg` is the one wrapper for the work the host
 starts on its wait groups and the goroutines of a watched terminal. The work's goroutine, not the
-caller, who may hold a mutex, writes `bg.start` and `bg.stop` (`name`: `ask`,
+caller, who may hold a mutex, writes `bg.start` and `bg.stop` (`name`: `agents_probe`, `ask`,
 `defaults`, `deliver`, `group_left`, `group_state`, `group_sync`, `hand_back`, `home_flush`, `home_sync`, `home_watch`,
 `member_status`, `path_watch`, `presence`, `run_timeout`, `watch_conn`, `watch_write`; `g` and
 `task` when the work has them), the stop before the wait group's `Done`, so that `Settle` returns
@@ -188,7 +188,7 @@ The drivers whose CLI runs as a local HTTP server share `serve.go`: `serve` star
 
 ## CLI detection and sign-in
 
-`agents.go` provides `(*Host).Agents(ctx)`, `"agents"` in `Listeners`, and `"agent.set"` and `"agent.recheck"` in `Surface`; see [drivers.md](../../planning/contracts/drivers.md) section 1.4 and [commands.md](../../planning/contracts/commands.md) section 2.
+`agents.go` provides `(*Host).Agents(ctx)`, `"agents"` in `Listeners` and `Settled` (it waits for `agents_probe`), and `"agent.set"` and `"agent.recheck"` in `Surface`; see [drivers.md](../../planning/contracts/drivers.md) section 1.4 and [commands.md](../../planning/contracts/commands.md) section 2.
 
 - **Lock order.** `agtPart.probeMu` -> `Store.Write` -> `agtPart.mu`. The listener calls `Sessions.Get` (leaf `Sessions` lock) and then takes `agtPart.mu`; nothing under `agtPart.mu` waits on a probe or the store.
 
