@@ -210,4 +210,5 @@ func TestModelDiscoveryCacheAndRefresh(t *testing.T) {
 	again, err := h.Agents(t.Context(), false)
 	agtCheck(t, err)
 	agtEqual(t, again, fresh)
+	h.Settle()
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ func init() {
 	Register(Surface, "agent.set", agtSet)
 	Register(Surface, "agent.recheck", agtRecheck)
 	Register(Listeners, "agents", agtListen)
+	Register(Settled, "agents", func(h *Host) { Part[agtPart](h).wg.Wait() })
 }
 
 type agtFound struct {
@@ -39,7 +41,10 @@ type agtPart struct {
 	mu        sync.Mutex
 	expiresAt time.Time
 	found     []agtFound
-	invalid   map[string]bool
+	// probing is set while the CLIs are probed again on wg after the 60 s.
+	probing bool
+	wg      sync.WaitGroup
+	invalid map[string]bool
 }
 
 func (p *agtPart) setLoginOK(agent string, ok bool) bool {
@@ -72,6 +77,25 @@ func (p *agtPart) cached(now time.Time) ([]agtFound, bool) {
 	return append([]agtFound(nil), p.found...), true
 }
 
+// stale returns the last answer once its 60 s have passed, and whether the
+// caller is to probe again: one probe at a time.
+func (p *agtPart) stale(now time.Time) ([]agtFound, bool, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.expiresAt.IsZero() || now.Before(p.expiresAt) {
+		return nil, false, false
+	}
+	again := !p.probing
+	p.probing = true
+	return append([]agtFound(nil), p.found...), again, true
+}
+
+func (p *agtPart) endReprobe() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.probing = false
+}
+
 func (p *agtPart) storeCache(expiresAt time.Time, found []agtFound) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -97,7 +121,32 @@ func (h *Host) Agents(ctx context.Context, refresh bool) ([]proto.HostAgent, err
 	return append(agents, externalHostAgent()), nil
 }
 
+// agtDetect answers from the cache. After its 60 s it still answers with the
+// last probe and probes again in the background, so that no host.info waits
+// for the CLIs once the node has started (R31).
 func agtDetect(ctx context.Context, h *Host, refresh bool) ([]agtFound, error) {
+	if !refresh {
+		if found, again, ok := Part[agtPart](h).stale(h.Now()); ok {
+			if again {
+				h.bg(Part[agtPart](h).wg.Go, "agents_probe", func() { agtReprobe(ctx, h, found) })
+			}
+			return found, nil
+		}
+	}
+	return agtProbe(ctx, h, refresh)
+}
+
+// agtReprobe probes the CLIs again and pushes host.info when they differ
+// from last.
+func agtReprobe(ctx context.Context, h *Host, last []agtFound) {
+	defer Part[agtPart](h).endReprobe()
+	found, err := agtProbe(ctx, h, true)
+	if err == nil && !reflect.DeepEqual(found, last) {
+		notifyLoginChanged(h)
+	}
+}
+
+func agtProbe(ctx context.Context, h *Host, refresh bool) ([]agtFound, error) {
 	part := Part[agtPart](h)
 	part.probeMu.Lock()
 	defer part.probeMu.Unlock()

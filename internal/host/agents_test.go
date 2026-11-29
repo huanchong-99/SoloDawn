@@ -349,12 +349,43 @@ func TestAgentsCacheBoundary60SecondsAndHostIsolation(t *testing.T) {
 	agtEqual(t, otherGot[0].CLIVersion, "2.2.0")
 	agtEqual(t, standIns.calls("claude"), 2)
 
-	// At exact 60 s elapsed (now - start == 60s), h re-probes and updates the store.
+	// At exact 60 s elapsed (now - start == 60s), h answers with the last probe
+	// at once, probes again in the background, updates the store and calls
+	// LoginChanged, which pushes host.info, because the CLIs differ (R31).
+	pushes := 0
+	h.LoginChanged = func() { pushes++ }
 	now = start.Add(60 * time.Second)
 	atExpiry := agtReadAgents(t, h)
-	agtEqual(t, atExpiry[0].CLIVersion, "2.2.0")
+	agtEqual(t, atExpiry[0].CLIVersion, "2.1.311")
+	h.Settle()
+	agtEqual(t, pushes, 1)
 	agtEqual(t, standIns.calls("claude"), 3)
 	agtEqual(t, agtAgentRows(t, h.Store), "claude|2.2.0|-|{}")
+	agtEqual(t, agtReadAgents(t, h)[0].CLIVersion, "2.2.0")
+}
+
+func TestAgentsStaleReadsProbeOnceAndPushOnlyAChange(t *testing.T) {
+	standIns := newAgtStandIns(t, map[string]agtStandInSpec{
+		"claude": {Stdout: "2.1.311 (Claude Code)\n"},
+	})
+	now := time.UnixMilli(seamStart)
+	h, _ := seamHost(t, seamStore(t))
+	h.Now = func() time.Time { return now }
+	agtReadAgents(t, h)
+	pushes := 0
+	h.LoginChanged = func() { pushes++ }
+
+	// While the probe after the 60 s waits, reads answer at once and start no
+	// second probe; the same CLIs push nothing.
+	now = now.Add(time.Minute)
+	part := Part[agtPart](h)
+	part.probeMu.Lock()
+	agtEqual(t, agtReadAgents(t, h)[0].CLIVersion, "2.1.311")
+	agtEqual(t, agtReadAgents(t, h)[0].CLIVersion, "2.1.311")
+	part.probeMu.Unlock()
+	h.Settle()
+	agtEqual(t, standIns.calls("claude"), 2)
+	agtEqual(t, pushes, 0)
 }
 
 func TestAgentsCancelledContextDoesNotCache(t *testing.T) {

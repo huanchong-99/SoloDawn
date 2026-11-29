@@ -591,11 +591,13 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
       { id: 'ais', done: false, count: 0, none: false, offline: 'Mini' },
     ]);
 
+    // Online but its host.info not yet read: not offline (R31).
     const onlineNoInfo = computer('OnlineNoInfo', { online: true, noInfo: true });
     expect(guideSteps([onlineNoInfo], []).slice(0, 2)).toEqual([
       { id: 'connect', done: true, name: 'OnlineNoInfo' },
-      { id: 'ais', done: false, count: 0, none: false, offline: 'OnlineNoInfo' },
+      { id: 'ais', done: false, count: 0, none: false, offline: undefined },
     ]);
+    expect(pillText(guideSteps([onlineNoInfo], [])[1]).say).toBe('Check the AIs found');
 
     const secondOffline = computer('Backup', { online: false, noInfo: true });
     const firstOnline = computer('Primary', { online: true, agents: [agent()] });
