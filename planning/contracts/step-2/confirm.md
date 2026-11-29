@@ -20,7 +20,7 @@ it.
 
 | `body.what` | The owner is asked to | The request is | Rules |
 | --- | --- | --- | --- |
-| `direct` | let the AI act on a message that mentions it, or take a role in a task | that message; for a role, the task's request: the brief, or the `task` message of a task without one | R-51, R-53 |
+| `direct` | let the AI act on a message that mentions it, take a role in a task, or attend a design meeting | that message; for a role, the task's request: the brief, or the `task` message of a task without one; for a meeting, the meeting card (`contracts/board.md` 6.2) | R-51, R-53 |
 | `ask` | let the AI answer a call | the `call` message | R-115 |
 | `watch` | let a person watch the AI's terminal | the card itself, which that person posts | R-81 |
 
@@ -35,7 +35,10 @@ it.
   allow list (`contracts/step-2/authority.md` section 2). For a `personal`
   account only the owner's word is enough, whatever the list says (R-51).
 - An AI **takes part in** a task when it is the task's assignee or reviewer
-  and an `assign` or `review` item of that task has been queued for it.
+  and an `assign` or `review` item of that task has been queued for it. It
+  takes part in a requirement of the board when it is the secretary or
+  takes part in a task of that requirement that is not final
+  (`contracts/board.md` 5.4).
 
 Where step 1 queues an item, or gives a role, and the word behind it is not
 enough for that AI, the home does this instead:
@@ -47,6 +50,8 @@ enough for that AI, the home does this instead:
 | do either in the thread of a task the AI takes part in | no card. The item is queued as in step 1 and is labelled `information` (`contracts/step-2/labels.md`, R-52) |
 | give the AI a role in a task (`contracts/task-machine.md` rows 1 and 11) | writes a `direct` card unless the AI already has one for that request; section 7 |
 | queue `reply`, `decided`, `reviewed`, `resume`, `confirmed` or `notice` | nothing new: these follow from what the AI asked itself or already takes part in |
+| queue `board` for an entry of the board | no card. Who the home queues it for is `contracts/board.md` 5.4; the owners of those AIs gave their word with the AI's role, and the item is labelled as `contracts/step-2/labels.md` section 3 says |
+| give the AI a turn in a design meeting (`meet`) | `act start` on the meeting card writes a `direct` card for each attendee whose owner's word the starter does not have, with the meeting card as its request. The attendee gets a turn only while that card is `confirmed`; otherwise it is passed over |
 
 - The card is written in the transaction of the command that made the
   request. One card per AI and request: two such AIs, two cards.
@@ -113,6 +118,7 @@ longer happen:
 - the AI, or the person who posted a `watch` card, is no longer a member;
 - for a card written for a role: no task from the request that is not final
   still names the AI;
+- for a card written for a design meeting: the meeting has ended;
 - retention has removed the request (`contracts/storage.md` section 4). The
   card itself is kept while it is pending, like every card.
 
@@ -143,6 +149,8 @@ Two rows for the table of `contracts/commands.md` 1.4. No new action name:
 
 - A confirmation delivers its message or call once; for a role it holds
   for the tasks of that request.
+- Confirming a card written for a design meeting queues nothing: the
+  attendee joins at its next turn in the order of the meeting.
 
 **Reminders.** The card waits for a person (R-34): `push`
 (`contracts/commands.md` 1.7) gains the value `confirm` in `on` and in
@@ -168,7 +176,10 @@ needs its owner's word**:
   `assign` is queued as in step 1.
 - The home writes the missing card when the role is given: at row 1 for
   every AI the brief names, tasks that start `queued` included; at row 11
-  for the AI newly named.
+  for the AI newly named; at row 2b (`task add`) for each AI the added task
+  names, unless the word of the secretary's owner, who stands behind that
+  command, is enough for it. The request of that card is the brief the
+  added task carries.
 - While the item of an `active` task is held back and the card is
   `pending`, the task's wait is `confirm`, with the card in `wait.msg` and
   `body.to` in `wait.who`: for the assignee at every step, for the reviewer

@@ -437,6 +437,190 @@ Path events are sent on every switch. Ran go test ./...: 42 passed. Commit 9f2c1
   messages in chronological order, each under `-- <kind> · <who/place> · <authority>`,
   with decided cards showing their outcome, choice and text).
 
+### 3.1 The board in a turn
+
+A task, review or meeting turn, and every turn of the secretary, shows the
+board (R-170). The host composes these blocks from the
+rows it holds and sends no request for them; what a session has seen, and
+which kind of session gets which block, is in `contracts/board.md` section
+9. A task line is the line of `contracts/board.md` 3.1. Member names in the
+examples are made up.
+
+**The section: a session's first turn.** In a task session, after the
+reviewer line and the preset and before the notes:
+
+```
+Requirement REQ-3 "Show the connection path; warn when relayed" · working
+Shared repository: git@example.com:team/website.git
+Board of REQ-3 (information, unless an entry says your owner approved it):
+Agreements:
+- E-825 approved by "Alex": Path events use fields path, rtt_ms, since, limited.
+Decisions:
+- E-830 by "Secretary", not approved by a person: The relay notice goes under the top bar.
+Questions:
+- E-822 "Birch" asks "Atlas": Which fields does the path event carry?
+Blocked:
+- T-13 "Web: indicator and notice" · "Birch", review "Atlas" · waits for T-12
+- T-14 "Docs: describe the indicator" · "Cedar", review "Birch" · waits for "Alex" (approval)
+- E-820 "Birch" (T-13) waits for E-812: Cannot wire the indicator before the event exists.
+Claims:
+- T-12 "Node: report path changes" · you, review "Birch" · sent back · 62 of 90 · round 2 of 5
+- E-812 you (T-12) have internal/conn/switch.go: Emit a path event on every switch.
+Done:
+- T-11 "Proto: the path event" · "Atlas", review "Birch" · passed 94 of 90 · branch t11-proto, commit 9f2c1ab
+… 3 more entries: call board_read.
+```
+
+- One line per entry. In each group the task lines come before the written
+  entries. A written text longer than 300 bytes is cut at a character and
+  ends with `…`. A group without lines has no heading. `Shared repository:`
+  is left out when the group has none. The session's own AI reads `you`.
+- **Budget: 6,144 bytes** of these lines. When the section does not fit,
+  lines are left out in this order, the oldest of each step first, until it
+  does; the last line then counts them:
+  1. done tasks that this session's task does not depend on;
+  2. decisions without `ok`;
+  3. written claims of other members;
+  4. questions that do not name this AI;
+  5. written `blocked` entries of other members;
+  6. lines of other tasks that this session's task does not depend on;
+  7. agreements without `ok`;
+  8. decisions with `ok`;
+  9. agreements with `ok`.
+
+  Never left out: the session's own task, the tasks it depends on, this AI's
+  own open entries, questions that name it, and the count line.
+- Closed and vetoed entries are not shown, with one exception for the
+  hand-over: under `Claims`, the claims of **this task** that the home
+  released, newest first, at most five: `- E-812 released, was "Birch": …`.
+- A task of General gets `Board (General):` with the same groups.
+- An **acceptance task** gets, in place of the two "one of the brief's
+  tasks" lines of section 3, the criteria of every confirmed brief of the
+  requirement and:
+
+  ```
+  This task accepts the whole requirement. Bring the parts together and check all of it against
+  every criterion and every approved agreement. The parts:
+  - T-12 "Node: report path changes" by "Atlas": branch t12-path, commit 9f2c1ab
+  - T-13 "Web: indicator and notice" by "Birch": in its folder on laptop; no branch named
+  - earlier acceptance T-19 by "Cedar" did not pass (62 of 90): branch req3-all, commit 51c0e2d
+  ```
+
+  The parts are the `done` tasks of the requirement that are no acceptance
+  tasks, each with the `branch` and `commit` of its row. Its section has a
+  budget of 8,192 bytes and step 1 comes last.
+- A **rework task** gets `This task reworks T-12 "…" after the whole
+  acceptance did not pass.` and, under a line of their own, the remarks of
+  the review its `assign` item carries that name T-12, or all of them when
+  none names a task.
+- An **added task** shows the goal and criteria of its `brief` as a task of
+  a brief does, with the two shared-criteria lines, and `Plan:`.
+
+In a **review session**, after the pass score: the approved agreements and
+decisions of the requirement and the line of the task under review; budget
+4,096 bytes. For the review of an acceptance task: every agreement and
+decision and the parts as above, 8,192 bytes, and the line `Score the whole
+requirement. In each remark that faults one part, give that part's task in
+"task".`
+
+**The changes: every later turn.** Between the session header and the first
+item:
+
+```
+Board changes since your last turn (REQ-3):
+- new E-840 question: "Birch" asks you: Does the event fire on a relay switch too?
+- changed E-825 agreement (version 3), approved by "Alex": Path events use fields path, rtt_ms, since.
+- closed E-812 claim of "Atlas"
+- T-11 "Proto: the path event" · "Atlas", review "Birch" · passed 94 of 90 · branch t11-proto, commit 9f2c1ab
+- T-13 "Web: indicator and notice" · "Cedar", review "Atlas" · working
+```
+
+- The written entries of the session's requirement whose `seq` is above
+  what the session saw and whose last version another member wrote, oldest
+  first; then the other tasks of the requirement whose line differs from
+  the one the session last saw. (A task row changes with every message in
+  its thread; its line does not.) **Budget: 2,048 bytes**; when over it,
+  the oldest are left out and the last line says `… n earlier changes: call
+  board_read`.
+- No block when nothing changed.
+- A group session of a working AI gets no changes on ordinary items: it
+  reads with `board_read`.
+
+**The secretary: a digest in every turn.** After the member list:
+
+```
+Shared repository: none declared
+Board:
+- REQ-3 "Show the connection path; warn when relayed" · working · tasks 1 of 4 done, 1 in review, 1 sent back · T-14 waits for "Alex" (approval) · questions 2 · decisions without a person 1 · 37 of 200 wake-ups
+- REQ-4 "Export as CSV" · meeting, round 2 of 3, "Birch" speaks
+- REQ-5 "Dark icons" · meeting offered, waits for "Alex"
+```
+
+One line per requirement that is not archived, the newest first; **budget
+1,536 bytes**, then `… n more`. Each task that waits for a person or a
+folder is named with what it waits for. When an item of the turn names a
+requirement, the changes of that requirement follow as above (2,048
+bytes).
+
+**The two new items.**
+
+```
+== 1 of 1 · meet · design meeting of REQ-3 · instruction
+Design meeting of REQ-3 "Show the connection path; warn when relayed", round 1 of at most 3.
+You attend with "Secretary" (host) and "Birch".
+Topic: Where the path is read, which event carries it, how the client learns of a change.
+Read the code you need and change no file. …
+Board of REQ-3:
+…
+```
+
+The line after `Topic:` is this fixed text, whole and word for word, where
+the example has `…` after its first sentence:
+
+```
+Read the code you need and change no file. Say what you propose, and what you object to and why, as entries on the board: an `agreement` for an interface or a rule the parts must share, a `decision` for a choice and its reason, a `question` for what is still open, with `refs` to the entry it is about. Repeat nothing that is there; change your own entry instead of writing a second one. Then call `meeting_pass`, with `ready: true` when you have nothing more to add. Call it last and end your turn.
+```
+
+The same sentences are in the instructions of a group session
+(`internal/host/instructions/group.md`, after "A turn marked `meet` is a
+design meeting."); the item carries them too, so that a session started
+before this version reads them. The first `meet` turn
+of a session carries the section whole (8,192 bytes, nothing preferred as
+"own"); each later one the changes since its last `meet` turn (2,048
+bytes). For the secretary the `You attend with …` line reads `You host
+this meeting and speak last.` Every `meet` turn ends with `End your part with meeting_pass,
+req "REQ-3".`
+
+```
+== 1 of 1 · board · from "Birch" (AI) on the board of REQ-3 · information
+You are asked (E-840): Does the event fire on a relay switch too?
+Answer on the board: board_put with kind decision or agreement and refs ["E-840"].
+```
+
+| `code` | First line |
+| --- | --- |
+| `asked` | `You are asked (E-…): <text>` and the answer line above |
+| `answered` | `Your question E-… is answered by E-… (<kind>): <text>` |
+| `changed` | `E-… (<kind>) changed, version <n>: <text>`; `was closed`; `was vetoed by "<name>"` |
+| `unblocked` | `What you waited for is settled (E-…):` and one line per member of `refs` with how it ended |
+| `claim_free` | `The part you waited for is yours now (E-…): <what>` |
+| `vetoed` | `"<name>" vetoed your entry E-…: <reason>` |
+
+Two items that exist carry new things. A `confirmed` item with a meeting
+card reads `The requester skipped the design meeting of REQ-3 "<title>".
+Write the brief.` A `notice` about a requirement has the headline `Notice
+(<code>) on REQ-3 "<title>"`, then the entry or the review it names under a
+line of its own, as a notice about a task has.
+
+**Authority** follows the rule of a task's thread
+(`contracts/step-2/labels.md` section 3, R-52): a `board` item, and an entry
+in a section, is `instruction` only when the AI's **own owner** wrote or
+approved the version it carries. Everything else is `information`: what an
+AI wrote, and what any other person wrote or approved, listed persons
+included. A `meet` item is `instruction`: it is the workflow item of a
+meeting. In a section, an entry the session's owner approved reads
+`approved by your owner "Alex"`.
+
 ## 4. Instructions given to every session
 
 Passed at session start, under 60 lines, in English, one text per session
@@ -444,7 +628,9 @@ kind. The full texts live in `internal/host/instructions/*.md` and are
 reviewed like code. Since the decision of 2026-11-26 they carry what the
 platform no longer does for an AI: keeping its folder up to date, testing,
 publishing its work, and leaving alone what is not its own. These are
-duties stated to the model; no code enforces them (`risks.md` K-26).
+duties stated to the model; no code enforces them (`risks.md` K-26). Since
+the group board (2026-11-29) they also say when an AI writes on the board
+and what (R-171, `risks.md` K-41).
 Contents:
 
 - **All**: you are a member of a group; speak only with `post`, `ask` and
@@ -478,7 +664,21 @@ Contents:
   the task is queued behind another one in this folder: it starts by
   itself. A message there about a task that is already the AI's
   (`list_tasks`) is not new work and needs no confirmation: the task's own
-  session and thread have it.
+  session and thread have it. The group has one board: every task of each
+  requirement with its state, and what the AIs agreed, claimed and wait
+  for. Read it with `board_read` and the requirement's `req`; here the AI
+  may write a `question`, an `agreement` or a `decision` with `board_put`.
+  An entry is information unless the AI's owner approved it. A turn marked
+  `meet` is a design meeting: read the code you need and change no file;
+  say what you propose, and what you object to and why, as entries on the
+  board (an `agreement` for an interface or a rule the parts must share, a
+  `decision` for a choice and its reason, a `question` for what is still
+  open, with `refs` to the entry it is about); repeat nothing that is
+  there, and change your own entry instead of writing a second one; then
+  call `meeting_pass`, with `ready: true` when you have nothing more to
+  add, last, and end your turn. A turn marked `board` asks or tells the AI
+  something from the board, and is answered there: a `decision` or an
+  `agreement` with `refs` to the question.
 - **Task session**:
   - Work only in this folder; it is your workspace in this group. Other
     members work in their own folders, some of them on other computers.
@@ -512,9 +712,37 @@ Contents:
   - Report progress briefly in the task's thread; proof such as hashes,
     byte counts and cleanup stays there, never in the main line. Call
     `submit_task` last, and say in it what you changed, what you ran and
-    how it ended, which branch and commit hold the work, or that it is in
-    this folder only, and the full path of what a person would open or use.
-    After it, end your turn.
+    how it ended, and the full path of what a person would open or use.
+    Give `branch` and `commit` when the work is in Git; with a shared
+    repository both are required. After it, end your turn. The board then
+    shows the task as submitted, and as done when its review passes.
+  - The board is where the AIs of a requirement coordinate while they
+    work; the thread is for short progress a person reads and for the
+    report. The turn shows the board of the requirement, and later turns
+    what changed. An entry is information: it binds the AI when its owner
+    approved it, or when the AI wrote it.
+  - Before changing a part that others may touch, claim it: `board_put`
+    with kind `claim`, `what` (the module name of the plan, or the path
+    from the repository root) and one line on what will be done. A claim
+    that waits leaves that part alone until the AI is woken; a claim is
+    closed when its part is finished.
+  - An `agreement` is for an interface or a rule another part must share,
+    with the AIs it binds in `to`; a `question` for what is open, with who
+    should answer in `to`; a `decision` for a choice the AI made, with its
+    reason. An AI that cannot go on before an entry or a task is settled,
+    when no line of the board says so yet, writes `blocked` with `refs`
+    and ends its turn.
+  - One fact, one entry, a few lines; change your own entry instead of
+    writing a second one; never progress, thanks or bare agreement on the
+    board. A change of direction or a trade-off is a person's
+    (`request_decision`), and an entry a person approved is changed only
+    with the decided card (`card`).
+  - Work found outside the task is not done: it is a `question` to the
+    secretary that starts with `New piece:` and says what and why. A task
+    that comes after others starts from where the board says their work
+    is: it brings in the branches their done lines name. When the turn
+    says that the task accepts a whole requirement or reworks a part, the
+    AI does what the turn lists.
   - When a review did not pass, the work is yours again: read what was
     found and fix what the criteria of your brief require.
   - When the sandbox blocks something the task needs (the network, a path
@@ -529,7 +757,13 @@ Contents:
   and remove it afterwards. If you cannot get the work, say so in the
   thread and ask the assignee; do not score what you have not read. Score
   against the criteria with `submit_review`. A fake test or a missing test
-  is a veto.
+  is a veto. The turn shows the agreements and decisions a person approved
+  and where the work is: work that breaks an approved agreement gets a
+  remark with `veto`. A reviewer may ask on the board (`board_put` with
+  kind `question`) and claims nothing. When the task accepts a whole
+  requirement, the reviewer scores all of it and gives, in each remark that
+  faults one part, the task of that part (`task`): only the parts it names
+  are reworked.
 - **Secretary**: the workflow of R-22; you coordinate and do not do the
   work (never write code, change files, run project commands, reproduce
   a bug or do a closing step yourself); `propose_brief`, `set_task` and
@@ -543,14 +777,22 @@ Contents:
   AIs on one computer may share a folder, whose tasks take turns, and separate
   folders let them work at the same time. The member list in your turn names
   both (`contracts/step-3/profiles.md` section 3); one folder takes one task
-  at a time, and parts that must come together are ordered with `depends`. A
-  reviewer on another computer can read only work that was pushed: choose a
-  reviewer on the assignee's computer when the project has no shared
-  remote. Nothing is merged by the platform: when a task is done, request
+  at a time, and parts that must come together are ordered with `depends`.
+  When the AIs of a requirement work on more than one computer, the group
+  needs a shared repository, which an admin declares in the group's
+  details; the secretary's turn says whether one is declared. Without it
+  the home refuses the brief, and the secretary says so to the person in
+  plain words; with it, every submission names its branch and commit
+  (`contracts/board.md` section 10). Nothing is merged by the platform:
+  when a task is done, request
   in the same turn the closing step the project needs (the merge of the
   task's branch or request): `ask` the assignee to do it, or bring it to a
-  person with `request_decision` when the project wants a person to do it,
-  and post a summary (`post` with kind `summary` and `task`) after each
+  person with `request_decision` when the project wants a person to do it.
+  For a requirement with several tasks, do not have each task merged into
+  the branch others use: the parts stay on their own branches until the
+  whole acceptance has passed, and the closing step is requested once, for
+  what the acceptance task brought together. Post a summary (`post` with
+  kind `summary` and `task`) after each
   task passes review, even when nothing needs merging, saying which closing
   step was requested or that none was needed. A summary is for the person:
   it starts with the result and how to open or use it, with the full path
@@ -573,3 +815,48 @@ Contents:
   skills, else higher tier), and spreading independent tasks
   (`contracts/step-3/profiles.md` section 3); name a style preset in the
   brief when the group has one that fits.
+  - **The board and the design meeting.** The group has one board, in a
+    section per requirement; the secretary's turn lists every open
+    requirement, and `board_read` reads one. Every new request for work,
+    also one that adds to an earlier request, starts with `offer_meeting`
+    once it is understood: a title, the topic and the proposed attendees
+    (two working AIs on different CLIs, by preference the ones the work
+    will go to), and `req` for an addition to a requirement that is still
+    open. No brief is posted before the requester has answered.
+  - The secretary hosts a meeting and speaks last in each round: it writes
+    what is agreed and what is still open as entries, repeats nothing, then
+    calls `meeting_pass`. When the meeting has ended or was skipped it
+    writes the outcome as one brief with `propose_brief` and the
+    requirement's `req`: the tasks are the module split and say who does
+    which part; `depends` orders the tasks of the brief and `after` puts a
+    task behind one that exists; `agreements` are the interfaces the parts
+    share; `criteria` are the acceptance criteria of the whole. A
+    requirement with more than one task ends with one task that has
+    `accept: true`.
+  - The secretary keeps the board. Told that two claims collided
+    (`claim_conflict`), it says on the board who goes first. Told that a
+    claim was released (`claim_released`) or an entry is stale
+    (`board_stale`), it asks the author once in the task's thread and, if
+    nothing moves, brings it to a person with `request_decision`. It closes
+    entries that are settled, never rewrites another member's entry, and
+    never changes or closes one a person approved without that person's
+    decided card.
+  - Asked for a new piece of work (a question that starts with `New
+    piece:`), the secretary decides: a small piece that serves the
+    confirmed criteria it adds with `add_task`; a large one, or one that
+    changes what was confirmed, goes into a new brief for the same `req`.
+    The home lets it add 3 tasks to a requirement between two
+    confirmations.
+  - Told that the tasks of a requirement are done (`req_ready`): with
+    several tasks and no acceptance yet it adds the acceptance task; with
+    one task it goes on to the archive. Told that the acceptance did not
+    pass (`accept_failed`): for each task the remarks name it adds a task
+    with `fixes`, then a new acceptance task; when no remark names a task
+    it says in the new acceptance task's `plan` what has to be fixed. After
+    the third acceptance that does not pass the task stops for a person,
+    and the secretary may propose a meeting.
+  - Told that a requirement is accepted (`req_accepted`), or when its only
+    task is done: it requests the closing step, posts the requirement's
+    summary (`post` with kind `summary` and `req`), then calls
+    `archive_requirement` with `keep`: the entries that future work should
+    know, which become notes.

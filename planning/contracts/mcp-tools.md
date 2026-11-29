@@ -16,8 +16,9 @@ token: its member id names it. Its tool list, its three own tools
 Conventions:
 
 - Members are named by their display name, unique in the group (`"Codex"`).
-  Tasks are named `"T-12"`. An unknown name returns a `not_found` error that
-  lists the valid ones.
+  Tasks are named `"T-12"`, requirements `"REQ-3"` and entries of the board
+  `"E-812"`. An unknown name returns a `not_found` error that lists the
+  valid ones.
 - In a task or review session the task is the session's own and is not an
   argument. Where a tool takes `task` it is optional and defaults to that
   task; in a group session it must be given.
@@ -39,7 +40,7 @@ Conventions:
 
 | Tool | Arguments | Returns | Maps to |
 | --- | --- | --- | --- |
-| `post` | `text`; `kind` = `text` (default), `progress`, `question`; also `handback` in a hand-back turn, and `summary` with `task` for the secretary after a task is done; `mentions` (names); `where` = `thread` or `main`, by default the place of the last item of the turn: its thread, or `main` when that item is in no thread | `{"id":"…"}` | `post` |
+| `post` | `text`; `kind` = `text` (default), `progress`, `question`; also `handback` in a hand-back turn, and `summary` for the secretary, with `task` after a task is done or with `req` for a requirement (`contracts/board.md` 4.2); `mentions` (names); `where` = `thread` or `main`, by default the place of the last item of the turn: its thread, or `main` when that item is in no thread | `{"id":"…"}` | `post` |
 | `ask` | `to` (an AI's name); `text`; `wait` = true (default) or false | `{"answer":"…"}`, or `{"pending":true,"receipt":"…"}`; a denied call: `contracts/step-2/confirm.md` section 5 | `post` kind `call`; `flows/ask.md` |
 | `reply` | `call` (the id shown in the turn); `text` | `{"ok":true}` | `post` kind `reply` |
 | `read_thread` | `task` or `"main"`; `limit` (default 30, at most 100); `before` (the `pos` of a message from an earlier result; left out for the newest messages) | `{"messages":[{"id","pos","by","kind","at","text"}],"more":true}` | `fetch` |
@@ -48,8 +49,8 @@ Conventions:
 | `note_put` | `text`; `task` (optional) | `{"id":"…"}` | `note` |
 | `note_list` | `task` (optional) | `{"notes":[{"id","task","text","by","at"}]}` | `fetch` with `kind: note` |
 | `start_task` | `title`; `plan` (what is to be done, for the task session) | `{"task":"T-14","moved":true}`, the number being the command's result: the work continues in a new task session; end this turn. Or `{"task":"T-14","queued":true}`, when the task row the command made is `queued`: the folder is in use by another task, and this one starts by itself when that one is done; end this turn | `task start`. Group sessions of working AIs only |
-| `submit_task` | `summary`: what was changed, what was run and how it ended, and where the work is | `{"ok":true}` | `post` kind `report` in the task's thread, with `summary` as its text: the submission (`contracts/task-machine.md` row 5). The node adds nothing to it. Task sessions only |
-| `submit_review` | `score` (0 to 100); `items`: list of `{text, file, line, veto}` | `{"passed":false,"round":1}`, the command's result | `post` kind `review`; the node adds the id of the report that this review session was given. Review sessions only |
+| `submit_task` | `summary`: what was changed, what was run and how it ended, and where the work is; `branch` and `commit` (optional: the branch and commit that hold the work) | `{"ok":true}` | `post` kind `report` in the task's thread, with `summary` as its text and `branch` and `commit` as its body: the submission (`contracts/task-machine.md` row 5). The node adds nothing to it. Task sessions only |
+| `submit_review` | `score` (0 to 100); `items`: list of `{text, file, line, veto, task}`, `task` (`T-…`, optional) being the part a remark of an acceptance review faults | `{"passed":false,"round":1}`, the command's result | `post` kind `review`; the node adds the id of the report that this review session was given. Review sessions only |
 | `request_decision` | `question`; `options`: list of `{label, effect}`; `recommended` (index); `context`; `to` (names of people, default the group's people) | `{"id":"…"}`; the answer arrives later as a turn | `post` kind `decision` |
 | `net_status` | — | `{"paths":[{"peer":"…","path":"relay","rtt_ms":210}],"nat":{"udp":true,"mapped_ports":false,"ipv6":false},"rendezvous":[{"url":"…","ok":true}]}` | local |
 
@@ -78,7 +79,9 @@ Notes:
   its work itself, the way the project does, and says so in `summary`
   (`contracts/drivers.md` section 4). The call fails with what the home
   answers to the `post`: `conflict` when the task is not the caller's to
-  submit now, `secret` before anything is sent.
+  submit now, `secret` before anything is sent. In a group with a shared
+  repository a call without `branch` or `commit` fails with `bad_request`
+  before anything is sent (`contracts/board.md` section 10).
 - `submit_review` names the report the session was given when its `review`
   item was delivered, also after the node restarted; the home refuses a
   review of any other report (`contracts/task-machine.md` row 7).
@@ -97,7 +100,7 @@ Listed by the server only when the calling session is the group's secretary.
 
 | Tool | Arguments | Returns | Maps to |
 | --- | --- | --- | --- |
-| `propose_brief` | `title`; `goal`; `criteria` (list); `scope_in`, `scope_out` (lists); `tasks`: list of `{title, assignee, reviewer, foundation, depends}`; `requester` (name, default the author of the request); `replaces` (id of an earlier brief) | `{"id":"…"}`; confirmation arrives later as a turn (or local `conflict` if `< 2` working AIs besides the secretary) | `post` kind `brief` |
+| `propose_brief` | `title`; `goal`; `criteria` (list); `scope_in`, `scope_out` (lists); `tasks`: list of `{title, assignee, reviewer, foundation, depends, after, accept}`, `after` being a list of `T-…` and `accept` a boolean; `requester` (name, default the author of the request); `replaces` (id of an earlier brief); `req` (`REQ-…`); `agreements`: list of `{text, to}` or `{entry}` (`contracts/board.md` 8.3) | `{"id":"…"}`; confirmation arrives later as a turn (or local `conflict` if `< 2` working AIs besides the secretary) | `post` kind `brief` |
 | `set_task` | `task`; any of `assignee`, `reviewer`; `action` = `pause`, `resume`, `cancel` | `{"ok":true}` | `task assign`, `task pause`, `task resume`, `task cancel` |
 
 `propose_brief` has no `pass` argument: the host fills the brief's `pass`
@@ -238,3 +241,26 @@ What the file settles where the tables above leave it open:
   `title`, `assignee` and `reviewer`, `foundation` defaults to `false` and
   `depends` to `[]`, indexes from 0; `list_tasks.state` is one of the task
   states of `contracts/rows.md` section 4; `set_task` requires `task` only.
+- **The board.** In `add_task`, `after` defaults to `[]` and `foundation`
+  and `accept` to `false`. The six tools of section 6 are in the lists that
+  section names, after the tools of sections 1 and 2; `submit_task`,
+  `submit_review`, `propose_brief` and the secretary's `post` have the
+  arguments the tables above give them.
+
+## 6. Tools of the group board
+
+Six tools, whose arguments, results and rules are in `contracts/board.md`
+section 8.
+
+| Tool | Does | Maps to | Listed for |
+| --- | --- | --- | --- |
+| `board_put` | writes an entry of the board, or a new version of one | `board put` | every kind of session |
+| `board_read` | reads a requirement's section: the written entries and the tasks as entries; or one entry with its versions | the rows the host holds; `fetch` kind `rev`, and kind `board` for an archived requirement | every kind of session |
+| `meeting_pass` | ends the caller's part of a round of a design meeting | `req pass` | `secretary`, `group`, `external` |
+| `offer_meeting` | opens a requirement and asks its requester whether to hold a design meeting | `post` kind `meeting` | `secretary` |
+| `add_task` | adds a task to a requirement, also its acceptance task or a rework task | `task add` | `secretary` |
+| `archive_requirement` | archives a requirement and keeps the named entries as notes | `req archive` | `secretary` |
+
+In a task or review session `req` is the requirement of the session's task
+and is not needed; in a group session `board_put` and `board_read` require
+it, as `read_thread` requires `task` there.

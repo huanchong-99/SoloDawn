@@ -69,6 +69,8 @@ ones:
   a command that sends none of them is `bad_request`;
 - `as`, there only when a host signs for one of its AIs;
 - in `act`: `arg` and `text` (which action has which: 1.4);
+- in `board put`: `task`, `what` and `card`; in `board veto`: `text`; in
+  `task add`: `accept` and `fixes` (1.10, 1.5);
 - in `task assign`: `assignee` and `reviewer` (at least one of the two; with
   neither it is `bad_request`);
 - in `member status`: `task` (the AI is on no task) and `event` (there is
@@ -92,7 +94,7 @@ that led to the task, or `null`; in `note`, `task` is a task id or `null`.
 | `op` | Fields | By | Effect |
 | --- | --- | --- | --- |
 | `create` | `name`, `member_name` | a person: a device of the receiving node's owner | the node becomes home of group `g` = `n`: the payload carries `g` like every home command, and a `create` whose `g` is not its `n` is `bad_request`; group row with `pass` 90, `pass_foundation` 70 (R-101) and the `limits` of the example in `contracts/rows.md` section 1; a `member` row for that person with role `owner` and `member_name` as its `name`; a `groups` push to that person's connected devices |
-| `set` | any of `name`, `pass`, `pass_foundation`, `limits`, `secretary` | an admin | group row updated. `limits`, when sent, is the whole object of `contracts/rows.md` section 1. `secretary` must name an AI member that is not assignee or reviewer of a task that is not final, else `conflict`; the previous secretary's member row loses the flag |
+| `set` | any of `name`, `pass`, `pass_foundation`, `limits`, `secretary`, `repo` | an admin | group row updated. `limits`, when sent, is the whole object of `contracts/rows.md` section 1. `secretary` must name an AI member that is not assignee or reviewer of a task that is not final, else `conflict`; the previous secretary's member row loses the flag. `repo` is where the group's shared repository is: one line of text, at most 300 characters, else `bad_request`; `""` removes it (`contracts/board.md` section 10) |
 | `pause` | — | an admin | `group.paused` set; `system` `group_paused`; hosts interrupt running turns of the group and hold items. A `pause` of a paused group is accepted and changes nothing |
 | `resume` | — | an admin | `group.paused` cleared; `system` `group_resumed`; task-machine row 24. A `resume` of a group that is not paused is accepted and changes nothing |
 
@@ -142,10 +144,11 @@ The message id is `n`.
 | --- | --- | --- | --- |
 | `text` | a person, or an AI | — | item `mention` for each mentioned AI; a main-line message from a person that mentions no AI produces one for the secretary |
 | `progress`, `question` | an AI | `progress` only in a thread | item `mention` for each mentioned AI |
-| `report` | an AI | `thread` is a task whose assignee is `as`; task-machine row 5 | the submission of the task: task-machine row 5 |
+| `report` | an AI | `thread` is a task whose assignee is `as`; task-machine row 5; `body.commit`, when there, is 7 to 40 hexadecimal characters; in a group with `repo`, a body without `branch` or `commit` is `bad_request` | the submission of the task: task-machine row 5, which writes `branch` and `commit` into the task row |
 | `confirm` | a person, for `body.what` `watch`; otherwise the home alone | `contracts/step-2/confirm.md` section 3 | `state.status = pending`; `main = true` |
-| `brief` | the secretary | `body.requester` is a member; the group holds at least two working AIs besides the secretary, else `conflict` (also checked on `act` `confirm`); every assignee and reviewer is a working AI of the group, the two differ, and `depends` names only earlier entries of the same brief; `body.replaces`, when not `null`, is a brief whose `state.status` is `pending` or `revise`, else `conflict` | `state.status = pending`; the brief named in `body.replaces` becomes `superseded` |
-| `summary` | the secretary | `thread` is a `done` task | the home adds the whole `body` from the task row; `main = true` |
+| `brief` | the secretary | `body.requester` is a member; the group holds at least two working AIs besides the secretary, else `conflict` (also checked on `act` `confirm`); every assignee and reviewer is a working AI of the group, the two differ, and `depends` names only earlier entries of the same brief; `body.replaces`, when not `null`, is a brief whose `state.status` is `pending` or `revise`, else `conflict`; for `req`, `agreements`, `after` and `accept`, the checks of `contracts/board.md` 7.1, 7.4 and section 10 | `state.status = pending`; the brief named in `body.replaces` becomes `superseded` |
+| `meeting` | the secretary | `contracts/board.md` 6.1 | `state.status = pending`; without `body.req`, a new requirement at stage `offered` |
+| `summary` | the secretary | `thread` is a `done` task; or `thread` is `null` and `body.req` names a requirement of the group, else `not_found` (`contracts/board.md` 4.2) | the home adds the whole `body` from the task row, or the rest of it from the requirement; `main = true` |
 | `approval` | an AI | `thread` = `body.task`, or `null` when `body.task` is `""`; `as` = `body.ai`; for a task, `as` is its assignee or reviewer | `state.status = pending`; `main = true`; with a task, task-machine row 17 |
 | `decision` | an AI | `thread` = `body.task`, or `null` when the body names no task | `state.status = pending`; `main = true`; task-machine row 19 |
 | `call` | an AI | the callee is another AI member; `body.depth` ≤ `limits.ask_depth` | `state.status = waiting`; item `mention` for the callee |
@@ -168,7 +171,8 @@ Rules for every `post`:
 Rules for every `post` by an AI:
 
 - A message in a thread that mentions an AI counts a round (task-machine
-  rows 21 and 22).
+  rows 21 and 22). A `board` command that wakes an AI on a task counts one
+  too (`contracts/board.md` 5.6).
 - The outbound secret check (R-137) runs on the AI's host before signing. A
   refused message never reaches the home (`contracts/local.md` section 8).
 
@@ -183,15 +187,21 @@ Rules for every `post` by an AI:
 | `approval` | `approve`, `deny` | a person in `body.approvers` | `state` updated; task-machine row 18 |
 | `decision` | `choose` | a person in `body.to`, or an admin | `state.status = decided` with `choice = arg` and `text`; task-machine row 20 |
 | `confirm` | `confirm`, `deny` | the person in `body.to` | `contracts/step-2/confirm.md` section 5 |
+| `meeting` | `start` | its requester, or an admin | the meeting starts with the attendees of `arg`, or the card's own (`contracts/board.md` 6.2) |
+| `meeting` | `skip` | same | `state.status = skipped`; item `confirmed` for the secretary |
+| `meeting` | `stop` | same, on a card whose `state.status` is `started` | the meeting ends (`contracts/board.md` 6.4) |
 
 On a decision with options, `choose` takes `arg` (the `id` of one of
 `body.options`), `text`, or both, and `text` alone is also accepted on a
 card with options (2026-11-21 owner decision); on a decision whose `options`
-is empty it takes `text` and no `arg`. `revise` may have `text`. `confirm`,
-`approve` and `deny` have neither. Anything else is `bad_request`.
+is empty it takes `text` and no `arg`. `revise` may have `text`. `start`
+may have `arg`: the member ids of 1 to 4 working AIs, each once, joined by
+`,`. `confirm`, `approve`, `deny`, `skip` and `stop` have neither. Anything
+else is `bad_request`.
 
-Acting on a card whose `state.status` is not `pending` returns `conflict`.
-A decided card keeps the signed `act` in `state.act`.
+Acting on a card whose `state.status` is not `pending` returns `conflict`;
+`stop` alone acts on a `started` meeting card. A decided card keeps the
+signed `act` in `state.act`.
 
 `jump` (R-72), fields: `msg`. By the person who wrote message `msg`. Every
 unacknowledged `mention` item that `msg` produced gets `jump: true` under
@@ -206,9 +216,10 @@ When each is allowed, and what it does, is `contracts/task-machine.md`.
 | `op` | Fields | By | Result |
 | --- | --- | --- | --- |
 | `start` | `id`, `title`, `plan`, `re`, `origin` (`direct`: the one value; anything else is `bad_request`) | a working AI, not the secretary | `num` |
+| `add` | `id`, `req`, `title`, `plan`, `assignee`, `reviewer`, `after` (task ids, may be `[]`), `foundation`; optional `accept` (`true`), `fixes` (a task id) | the secretary | `num` |
 | `fail` | `id`, `reason` (`crash`, `timeout`), `detail` | host of the assignee | — |
 | `preempted` | `id`, `msg` (the message whose jump interrupted the task) | host of the assignee | — |
-| `assign` | `id`, `assignee`, `reviewer` | the secretary, or an admin; for a `failed` task an admin only | — |
+| `assign` | `id`, `assignee`, `reviewer` | the secretary, or an admin; for a `failed` task an admin only. For a task of a requirement, refused with `conflict` when it would put the requirement's work on more than one computer and the group has no `repo` (task-machine row 11) | — |
 | `pause` | `id` | the secretary, or an admin | — |
 | `resume` | `id` | the secretary, or an admin (for a `failed` task, or one paused by the round limit, an admin only); the host of the assignee, for its own pre-empted task | — |
 | `cancel` | `id` | the secretary, or an admin | — |
@@ -218,6 +229,9 @@ what it pre-empted. It reports nothing about a branch, a check, a pull
 request or a merge: the node runs none. A submission is the assignee's
 `post` of kind `report` (1.3), and a task is done when its review passes
 (task-machine rows 5 and 7).
+
+`add` gives a requirement one more task without a new confirmation
+(task-machine row 2b; `contracts/board.md` 7.2, with an example).
 
 ### 1.6 `note` and `forget`
 
@@ -240,7 +254,7 @@ names only the project memory; every other message leaves by retention.
 
 By a browser, for itself: `{"sub":{"endpoint":"…","p256dh":"…","auth":"…"},
 "vapid":{"pub":"…","priv":"…"},"on":["mention","approval","decision",
-"brief","done","confirm"]}`, or `{"off":true}`. A `push` whose `off` is `true` is the
+"brief","done","confirm","meeting"]}`, or `{"off":true}`. A `push` whose `off` is `true` is the
 second form, whatever else it holds; any other `push` is read as the first,
 and its `off` is not read. The browser creates the VAPID key pair
 and hands it to each home it wants reminders from. `g` routes the command,
@@ -263,9 +277,9 @@ Its content is a short summary:
 | Field | Content |
 | --- | --- |
 | `msg` | the id of the card or message; for a message that is in a task's thread alone, the task's id: that of the task's message in the main line, which opens the thread |
-| `kind` | `approval`, `decision`, `brief`, `mention`, `done`, `confirm` |
+| `kind` | `approval`, `decision`, `brief`, `mention`, `done`, `confirm`, `meeting` |
 | `who` | display name of the member it is about: the AI asking, the secretary, the author of the mention; for a `system` row that mentions people, the AI its body names, or the assignee of the task its body names |
-| `title` | one line, at most 80 characters. `approval`: the first line of the justification the CLI attached (`body.why`), absent if there is none. `decision`: the question. `brief`, `done`: the brief or task title. `mention`: the task title for a `system` row about a task, else absent |
+| `title` | one line, at most 80 characters. `approval`: the first line of the justification the CLI attached (`body.why`), absent if there is none. `decision`: the question. `brief`, `done`: the brief or task title. `meeting`: the requirement's title. `mention`: the task title for a `system` row about a task, else absent |
 | `code` | for a `system` row its `code`, such as `task_failed` or `login_invalid`, else absent |
 
 `title` and `code` are optional; every other field is always present.
@@ -275,8 +289,8 @@ names. The browser shows `group · kind · who: title` in the user's language,
 with words for `code` in place of `kind` when it has some, and opens `msg`.
 
 Each created message row produces at most one reminder kind: `approval`
-(`body.approvers`), `decision` (`body.to`), `brief` (human `body.requester`)
-and `summary` (`done`, every human member of the group) do not also send
+(`body.approvers`), `decision` (`body.to`), `brief` and `meeting` (human
+`body.requester`) and `summary` (`done`, every human member of the group) do not also send
 `mention` for their `mentions`; any other created message row sends `mention`
 to the people named in `mentions`. `title` is cut at the first `\r` or `\n` and
 then at 80 Unicode code points, and left out when empty. A `404` or `410` from
@@ -303,6 +317,23 @@ secretary a `notice`. `cap_reached` is postponed after 1.0 with
 `settings.set`, which alone sets caps: a 1.0 host never sends it, and a 1.0
 home refuses it as an unknown code. A closed host connection sets `state = offline`
 for its AIs. Nothing else is derived from a status.
+
+### 1.10 `board` and `req`
+
+The commands of the group board. Their fields in full, an example of each
+and every check are in `contracts/board.md` 4.1, section 5 and 7.6.
+
+| `t` | `op` | Fields | By | Effect |
+| --- | --- | --- | --- | --- |
+| `board` | `put` | `id`, `req`, `kind`, `text`, `status`, `refs`, `to`; optional `task`, `what`, `card` | a person, or an AI | creates the entry `id`, or writes a new version of it |
+| `board` | `ok` | `id` | a person | approves an agreement or a decision; lifts a veto, for the vetoer or an admin |
+| `board` | `veto` | `id`; optional `text` | a person | the entry is `vetoed` |
+| `req` | `set` | `id`, any of `title`, `cap` | the requester, or an admin | the requirement row is updated |
+| `req` | `archive` | `id`, `keep` | the secretary, the requester, or an admin | the requirement is archived; the entries of `keep` become notes |
+| `req` | `pass` | `id`, `ready` | the AI whose turn it is in the running meeting | the next attendee gets its turn, or the meeting ends |
+
+None has a result field: the sender reads the row. The outbound secret
+check of an AI's host reads `text` and `what` of `board put` (R-137).
 
 ## 2. Host commands
 
@@ -386,9 +417,11 @@ judged as for every AI.
 | `reviewed` | assignee | a review did not pass |
 | `reply` | caller | its call was answered |
 | `decided` | the asking AI; for a decision about a task, also its assignee | an approval or a decision was decided |
-| `confirmed` | secretary | a brief was confirmed or sent back |
+| `confirmed` | secretary | a brief was confirmed or sent back; a design meeting was skipped |
 | `resume` | assignee | a paused task continues; a group resumes |
 | `notice` | secretary | the cases of task-machine section 5, each named by its `code`: among them a task that is done, a hand-back account and an AI limited |
+| `board` | an AI that takes part in a requirement | one of the six cases of `contracts/board.md` 5.4, named by its `code` |
+| `meet` | an attendee | its turn in a design meeting has come (`contracts/board.md` 6.3) |
 
 While a group is paused, items are still queued; hosts do not deliver them
 until the group resumes. An item that a later change has made pointless is
