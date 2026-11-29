@@ -1013,6 +1013,9 @@ const board = { t: v.literal('board'), ...HomeCommand, id: Id };
 export const BoardCommand = v.object({ ...board, op: v.literal('ok') });
 export type BoardCommand = v.InferOutput<typeof BoardCommand>;
 
+/** `named` is the AIs the entry names: a payload's `to` is its receiving device
+ *  (contracts/envelope.md section 3), so the command does not use it. The entry's row keeps them
+ *  as `to`. */
 export const BoardPut = v.object({
   ...board,
   op: v.literal('put'),
@@ -1021,7 +1024,7 @@ export const BoardPut = v.object({
   text: str,
   status: str,
   refs: v.array(Id),
-  to: v.array(Id),
+  named: v.array(Id),
   task: v.optional(Id),
   what: optionalText,
   card: v.optional(Id),

@@ -210,9 +210,9 @@ Optional:
 | --- | --- |
 | `task` | when the entry belongs to a task: written in a task or review session |
 | `what` | on a claim: what is claimed, 1 to 200 bytes, one line: a module name of the plan, or a path from the repository root |
-| `wait` | on a claim with status `waiting`: the id of the claim that holds the part |
+| `wait` | on a claim with status `waiting`: the id of the claim that holds the part. When the part gets a new holder, the home writes each claim that still waits for it as a new version whose `wait` is that holder (`ed` `"system"`, no `why`), with no item and no notice |
 | `veto` | while the status is `vetoed`: `{"by":"<member id>","at":<time>}`, with `text`, optional, when the person gave a reason (at most 300 bytes) |
-| `why` | on a version the home wrote: `answered`, `unblocked`, `released` |
+| `why` | on a version in which the home closed the entry: `answered`, `unblocked`, `released`. A version the home writes to open a waiting claim (W5) or to point its `wait` at a new holder has no `why` |
 
 The five written kinds:
 
@@ -576,9 +576,9 @@ Two new types, each with `op`: `board` and `req`.
 
 | `op` | Fields | By | Effect |
 | --- | --- | --- | --- |
-| `put` | `id`, `req`, `kind`, `text`, `status` (`open` or `closed`), `refs`, `to`; optional `task`, `what`, `card` | a person, or an AI | creates the entry `id`, or writes a new version of it (5.1) |
+| `put` | `id`, `req`, `kind`, `text`, `status` (`open` or `closed`), `refs`, `named`; optional `task`, `what`, `card` | a person, or an AI | creates the entry `id`, or writes a new version of it (5.1) |
 | `ok` | `id` | a person | approves an agreement or a decision: `ok` is set; a veto of that person, or any veto when an admin sends it, is lifted (below) |
-| `veto` | `id`, optional `text` | a person | `status` `vetoed`, `veto` set (5.4, W6) |
+| `veto` | `id`, optional `text` | a person | `status` `vetoed`, `veto` set (5.4, W6). On an entry that is `vetoed` or `closed` already: `conflict` |
 
 `ok` and `veto` each write a new version of the entry, in the person's
 name. What `ok` does, by the entry:
@@ -601,7 +601,7 @@ whose `what` an open claim of another member holds by then, it is
 {"t":"board","n":"…","ts":1763700100000,"g":"Qm1…","as":"<member id>","op":"put",
  "id":"Bd4…","req":"Rq7…","kind":"claim",
  "text":"Emit a path event on every switch.",
- "status":"open","refs":[],"to":[],
+ "status":"open","refs":[],"named":[],
  "task":"<task id>","what":"internal/conn/switch.go"}
 ```
 
@@ -614,6 +614,11 @@ whose `what` an open claim of another member holds by then, it is
 
 - `id` of a `put` is a random id the sender chose for a new entry, or the id
   of the entry to change.
+- `named`: member ids of AIs, the entry's `to` (2.3). The command does not
+  call it `to`, because a payload's `to` is its receiving device
+  (`contracts/envelope.md` section 3) and a list there fails the envelope's
+  checks. The `board_put` tool keeps the argument `to`, and the host sends
+  it as `named` (8.1).
 - `card`, optional: the id of a decision card (5.1, check 8).
 - No result field: the sender reads the entry row, which reaches it before
   the answer (`contracts/datachannel.md` section 5).
@@ -787,8 +792,10 @@ All four are signed. The rules are in 7.1 and 7.4.
 
 **A report** (2.7 of that file) has the body `{}` or
 `{"branch":"t12-path","commit":"9f2c1ab"}`: both optional, signed. `branch`
-is one line of text; `commit` is 7 to 40 hexadecimal characters, checked
-for its form only.
+is one line of text; `commit` is 7 to 40 hexadecimal characters, `a` to `f`
+in either case, checked for its form only. The form is checked before the
+sender and the state of task-machine row 5, as a body that does not decode
+is; the shared-repository condition (section 10) after them.
 
 **A review** (2.9 of that file): `items[].task`, optional and signed, is the
 id of the task whose part the remark faults. It has a meaning in the review
@@ -816,7 +823,7 @@ In an item, `task` follows `line`.
 Signed: `req`. Added by the home, from the requirement's row and its task
 rows: `num` and `title`; `tasks`, how many of its tasks are `done`;
 `wakes`, the sum of its `cost`; `minutes`, the whole minutes from its
-`created` to this message. By the secretary; a `req` that names no
+`created` to this message's `ts`. By the secretary; a `req` that names no
 requirement of the group is `not_found`. The home checks nothing about the
 requirement's stage.
 
@@ -884,29 +891,30 @@ and `entry`, after `detail`.
 For a **new** entry (no `board` row has `id`):
 
 1. `kind` is one of the five; `status` is `open`; `text` fits (2.3); `refs`
-   and `to` have at most 8 members, each once: else `bad_request`, and the
+   and `named` have at most 8 members, each once: else `bad_request`, and the
    message names the limit and the size.
 2. `req` is the group's id, or a requirement that is not archived: else
    `not_found`, or `conflict` for an archived one.
-3. By kind: a claim has `what`; `blocked` has at least one of `refs`; `to`
-   only on a question, an agreement or a decision: else `bad_request`.
+3. By kind: a claim has `what`; `blocked` has at least one of `refs`;
+   `named` only on a question, an agreement or a decision: else
+   `bad_request`.
 4. Every member of `refs` is an entry the home holds or a task of the
-   group, and every member of `to` an AI member: else `not_found`.
+   group, and every member of `named` an AI member: else `not_found`.
 5. `task`, when sent, is a task whose assignee or reviewer is the writer:
    else `conflict`. A host sends it for a task or review session; a person
    sends none.
-6. Every AI in `to` takes part (5.4): else `conflict`, and the message says
-   to use `ask`.
+6. Every AI in `named` takes part (5.4): else `conflict`, and the message
+   says to use `ask`.
 7. The requirement has fewer than 200 entries that are not closed and
    fewer than 1,000 in all: else `limit`.
 8. `card`, when sent by an AI on an agreement or a decision, is a decision
    card that a person decided: `ok` is then that person and that card. Any
    other `card` is `conflict`.
 
-A person's agreement or decision is approved by its writer: `ok` is that
-person. A `blocked` entry whose `refs` are all settled already is written
-and closed in the same result (W1); the writer reads `closed` in the answer
-of its tool.
+The entry's `to` is the command's `named`. A person's agreement or
+decision is approved by its writer: `ok` is that person. A `blocked` entry
+whose `refs` are all settled already is written and closed in the same
+result (W1); the writer reads `closed` in the answer of its tool.
 
 For a **change** (the row exists):
 
@@ -917,8 +925,12 @@ For a **change** (the row exists):
 4. An AI changes an approved entry (`ok` not `null`) only with a `card` as
    in 8 above: else `forbidden`, and the message says to bring the change
    to a person with `request_decision`.
-5. Something changes (text, status, `refs`, `to`): else `conflict`.
-6. Checks 1, 3, 4 and 6 of a new entry, for what is sent.
+5. Something changes (text, status, `refs`, `named`): else `conflict`.
+6. Checks 1 and 3 of a new entry, for what is sent; checks 4 and 6 for
+   what the change adds only, the members of `refs` and `named` that the
+   entry did not have. What an entry names already is not checked again,
+   so an entry stays changeable after a named AI's task ended or a named
+   entry left the home; W2 also wakes only who is added.
 
 A person's change of an agreement or a decision sets `ok` to that person;
 an AI's change with a card sets it to the card's decider.
@@ -986,7 +998,7 @@ Rules for all six:
   longer takes part (its task ended or went to another AI) is not woken,
   and what the home does to the rows (closing the entry, opening the
   waiting claim) happens all the same. Check 6 of 5.1 applies the same
-  condition to `to` when an entry is written. In code, "takes part in a
+  condition to `named` when an entry is written. In code, "takes part in a
   task" is `cfmInTask` (`internal/home/cmd_confirm.go`): the assignee once
   the task has started, and the reviewer only from the task's first
   submission on, and neither while the `confirm` card of that role waits
@@ -1008,6 +1020,12 @@ Rules for all six:
 - A new agreement or decision wakes nobody, also when it names AIs: they
   read it in the changes of their next turn. A new entry that names nobody
   wakes nobody.
+- **One item per AI per entry in a result.** When one result gives an AI
+  two codes for the same entry, the AI gets one item, the first: `vetoed`
+  (W6) before `changed` (W4), so the author of a vetoed agreement is not
+  also told that it changed. Items of different entries are separate: the
+  `claim_free` item of the claim that gets a part is never dropped for the
+  claim that freed it.
 
 The six are judged over the rows of a result, not inside `board put`: W1
 also runs when a task becomes `done` or `cancelled`, W5 when a timer closes
@@ -1023,7 +1041,7 @@ a claim.
   the holder in its tool's answer; the secretary gets `notice`
   `claim_conflict`. First come, first served.
 - When the holder's claim ends, W5 gives the part to the oldest waiting
-  claim.
+  claim; the claims that still wait then name it in `wait` (2.3).
 
 ### 5.6 Rounds
 
@@ -1199,8 +1217,10 @@ brief runs the same timers and events as before.
 - An agreement given as `{"entry":…}` names an open agreement or decision of
   that requirement: else `conflict`.
 - `tasks[].after` names tasks of the group that are not `cancelled` (else
-  `conflict`). The task row's `depends` holds the ids of `depends` and of
-  `after`. No cycle can be written: an existing task cannot name a task that
+  `conflict`), and no acceptance task (else `bad_request`, as for `task add`
+  in 7.2: an acceptance task waits for every other task of its
+  requirement, so a task behind it would hold it for ever). The task row's
+  `depends` holds the ids of `depends` and of `after`. No cycle can be written: an existing task cannot name a task that
   does not exist yet, and `depends` never changes.
 - In row 1 an entry is blocked when it has a dependency in the brief, or a
   task of `after` that is not `done`; for an acceptance entry, 7.4.
@@ -1219,8 +1239,23 @@ with no new confirmation.
   it. Else `conflict`, or `limit` for the last, whose message says to post
   a brief. An acceptance task and a rework task are not counted: the
   acceptance rounds bound them.
+- `req` names no requirement of the group: `not_found`.
+- `after` names an acceptance task: `bad_request`. An acceptance task waits
+  for every other task of its requirement (7.4), so a task behind it would
+  hold it, and be held by it, for ever.
+- The checks in their order: `accept` with a non-empty `after` (7.4); the
+  requirement (`not_found`); archived or without a confirmed brief; the
+  id; the roles; each task of `after`, an acceptance task before one that
+  is missing or `cancelled`; 7.4 and 7.5; section 10; the limit. The first
+  that fails is the answer.
+- **The limit** counts the tasks with `origin` `added` whose `brief` is the
+  newest confirmed brief of the requirement, `cancelled` ones included:
+  the count is of additions, and a brief joins the requirement's `cards`
+  when it is confirmed (row 1), so the newest confirmed one there is the
+  last confirmation.
 - The task: `origin` `added`, `brief` the newest confirmed brief of the
-  requirement, `plan` as given, `req`, `pass` as a task of a brief gets it,
+  requirement, `plan` as given, `req`, `pass` as a task of a brief gets it
+  (the brief's `pass`, or `group.pass_foundation` for a `foundation` task),
   `depends` from `after`; then "Starting a queued task" judges it as row 1
   does. Its `task` message appears in the main line as every task's does.
 - A role for another person's AI asks that AI's owner by a `direct` card
@@ -1245,7 +1280,9 @@ as the last entry of a brief or with `task add`.
 
 - A requirement has at most one acceptance task that is not final: else
   `conflict`. In a brief, `accept` is on the last entry only, and that entry
-  has neither `depends` nor `after`: else `bad_request`.
+  has neither `depends` nor `after`: else `bad_request`. A `task add` with
+  `accept` has an empty `after`: else `bad_request`. No task of a brief or
+  of `task add` comes after an acceptance task (7.1, 7.2).
 - **It stores no `depends`.** It is blocked while another task of its
   requirement is neither `done` nor `cancelled`: that is how row 1, row 2b
   and "Starting a queued task" judge it. So a part that is cancelled, or
@@ -1261,9 +1298,13 @@ as the last entry of a brief or with `task add`.
   its `review` keeps the score, and the secretary gets `notice`
   `accept_failed` with the review. No `reviewed` item: the fix belongs to
   the parts.
-- **Not passed for the third time** in one requirement (two acceptance
-  tasks of it already ended this way): row 14, `failed`, with `reason`
-  `accept_rounds`. Only a person resumes it (R-63).
+- **Not passed for the third time** in one requirement: row 14, `failed`,
+  with `reason` `accept_rounds`, when before this review the requirement
+  has two acceptance tasks whose latest review did not pass. Every
+  acceptance task of the requirement is counted, this one too: a third
+  acceptance that stopped and that an admin resumed counts its own earlier
+  review, and stops again when it does not pass. Only a person resumes it
+  (R-63).
 - `stuck` (the forced question to a stronger AI,
   `contracts/step-3/profiles.md` section 4) is not counted for an
   acceptance task.
@@ -1332,7 +1373,7 @@ four changed.
 
 | Tool | Arguments | Returns | Maps to |
 | --- | --- | --- | --- |
-| `board_put` | `kind` (for a new entry); `text`; `entry` (to change one); `status` = `open` (default) or `closed`; `what`; `refs` (`E-…`, `T-…`); `to` (names of AIs); `card` (the id of a decided decision card); `req` | `{"entry":"E-812","rev":1,"status":"open"}`; a claim that must wait: `{"entry":"E-813","rev":1,"status":"waiting","holder":"Birch"}`. Read from the entry row, which the host holds before the command's answer | `board put` |
+| `board_put` | `kind` (for a new entry); `text`; `entry` (to change one); `status` = `open` (default) or `closed`; `what`; `refs` (`E-…`, `T-…`); `to` (names of AIs, sent as the command's `named`); `card` (the id of a decided decision card); `req` | `{"entry":"E-812","rev":1,"status":"open"}`; a claim that must wait: `{"entry":"E-813","rev":1,"status":"waiting","holder":"Birch"}`. Read from the entry row, which the host holds before the command's answer | `board put` |
 | `board_read` | `req`; `closed` (default false); `entry` (one written entry with its versions) | `{"req":{"id":"REQ-3","title":…,"stage":…},"entries":[{"id","kind","status","text","by","at","task","what","refs","to","approved","review","branch","commit"}]}`: the written entries and the tasks as entries (3.1), in the order of the groups of a turn (`contracts/drivers.md` section 3). With `entry`: `{"entry":{…},"versions":[{"rev","by","at","status","text"}]}` | the rows the host holds; `fetch` kind `rev`; `fetch` kind `board` for an archived requirement |
 
 - The order of `entries` is that of a turn: the groups Agreements,

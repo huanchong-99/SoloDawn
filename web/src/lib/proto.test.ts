@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { examples, goldens, mockCtl, schemaOf } from './mock';
+import { readHeader } from './payload';
 import * as p from './proto';
 
 /** What the two readers of the wire agree on: internal/proto/testdata/wire.json, which the Go
@@ -53,6 +54,17 @@ describe('wire examples', () => {
 
   it.each(examples)('%s parses to exactly its JSON', (name) => {
     expect(p.decode(schemaOf[name], goldens[name])).toStrictEqual(JSON.parse(goldens[name]));
+  });
+
+  // Check 3 of contracts/envelope.md section 3 reads `to` as the receiving device, before the
+  // payload's type: a payload field named `to` that is not one string refuses the payload.
+  const payloads = examples.filter((name) => {
+    const top = JSON.parse(goldens[name]);
+    return typeof top === 'object' && top !== null && 't' in top && 'n' in top && 'ts' in top;
+  });
+  it('passes every signed payload example through the envelope header check', () => {
+    expect(payloads.length).toBeGreaterThan(90);
+    expect(payloads.filter((name) => readHeader(goldens[name]) === undefined)).toEqual([]);
   });
 
   it.each(examples)('%s drops an unknown field in any object', (name) => {
@@ -976,6 +988,9 @@ describe('blackboard shapes', () => {
     const put = p.decode(p.BoardPut, goldens['board-put']);
     const reqMeeting = p.decode(p.ReqRow, goldens['row-req-meeting']);
     expect(put.op).toBe('put');
+    expect(put.named).toEqual([]);
+    expect(readHeader(goldens['board-put'])?.to).toBeUndefined();
+    expect(readHeader(goldens['board-put'].replace('"named"', '"to"'))).toBeUndefined();
     expect(
       v.safeParse(p.BoardPut, { ...JSON.parse(goldens['board-put']), req: 'bad' }).success,
     ).toBe(false);
