@@ -2,8 +2,9 @@ package home
 
 import "github.com/huanchong-99/SoloDawn/internal/proto"
 
-// The secretary's summary of a done task: post of kind summary
-// (planning/contracts/commands.md 1.3; planning/contracts/messages.md 2.5).
+// The secretary's summary of a done task, and of a requirement: post of kind
+// summary (planning/contracts/commands.md 1.3; planning/contracts/messages.md
+// 2.5; planning/contracts/board.md 4.2).
 
 const (
 	sumKindSummary = "summary"
@@ -14,23 +15,59 @@ func init() { Commands.Add("post/summary", sumSummary) }
 
 // sumSummary writes the secretary's completion summary for a done task in its
 // thread and in the main line, filling the summary body from the task row.
+// Without a thread and with req in its body it is the summary of that
+// requirement.
 func sumSummary(s *State, c Command) (Result, *Refusal) {
 	if !s.Secretary(c.Who) {
 		return Result{}, &Refusal{Code: "forbidden", Msg: "only the secretary posts a summary"}
 	}
-	var p proto.Post[proto.EmptyBody]
+	var p proto.Post[proto.SummarySigned]
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
+	}
+	if p.Thread == nil && p.Body.Req != "" {
+		return s.sumReq(c, p)
 	}
 	task, mentions, refusal := s.sumSummaryTarget(p)
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	msg := s.sumSummaryMsg(c, p, task, mentions)
+	msg := s.sumSummaryMsg(c, p, &task.ID, mentions, sumSummaryBody(task))
 	return Result{Rows: []Row{RowOf(msg), RowOf(postAdvanceThread(task, msg))}}, nil
 }
 
-func (s *State) sumSummaryTarget(p proto.Post[proto.EmptyBody]) (proto.TaskRow, []string, *Refusal) {
+// sumReq writes the summary of a requirement in the main line, whatever its
+// stage, filling the body from the requirement's row and its task rows.
+func (s *State) sumReq(c Command, p proto.Post[proto.SummarySigned]) (Result, *Refusal) {
+	req, ok := s.Reqs[string(p.Body.Req)]
+	if !ok {
+		return Result{}, &Refusal{Code: "not_found", Msg: "summary names no requirement"}
+	}
+	mentions, refusal := s.postMentions(p.Mentions)
+	if refusal != nil {
+		return Result{}, refusal
+	}
+	body := s.sumReqBody(req, c.Timestamp)
+	return Result{Rows: []Row{RowOf(s.sumSummaryMsg(c, p, nil, mentions, body))}}, nil
+}
+
+// sumReqBody is the body of the summary of a requirement at that time: how
+// many of its tasks are done, the wake-ups it cost, and the whole minutes
+// since it was created.
+func (s *State) sumReqBody(req proto.ReqRow, ts int64) proto.ReqSummaryBody {
+	body := proto.ReqSummaryBody{Req: req.ID, Num: req.Num, Title: req.Title, Minutes: int((ts - req.Created) / sumMinuteMS)}
+	for _, task := range s.Tasks {
+		if task.Req == req.ID && task.State == taskDone {
+			body.Tasks++
+		}
+	}
+	for _, cost := range req.Cost {
+		body.Wakes += cost.Meet + cost.Work
+	}
+	return body
+}
+
+func (s *State) sumSummaryTarget(p proto.Post[proto.SummarySigned]) (proto.TaskRow, []string, *Refusal) {
 	if p.Thread == nil {
 		return proto.TaskRow{}, nil, &Refusal{Code: "bad_request", Msg: "summary post requires a task thread"}
 	}
@@ -48,12 +85,13 @@ func (s *State) sumSummaryTarget(p proto.Post[proto.EmptyBody]) (proto.TaskRow, 
 	return task, mentions, nil
 }
 
-func (s *State) sumSummaryMsg(c Command, p proto.Post[proto.EmptyBody], task proto.TaskRow, mentions []string) proto.MsgRow {
-	tid := task.ID
+// sumSummaryMsg is the summary message: in that thread and in the main line,
+// or in the main line alone.
+func (s *State) sumSummaryMsg(c Command, p proto.Post[proto.SummarySigned], thread *string, mentions []string, body any) proto.MsgRow {
 	return proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: string(c.Nonce)},
 		Group:     s.ID,
-		Thread:    &tid,
+		Thread:    thread,
 		Main:      true,
 		By:        c.Who.Member(),
 		Kind:      sumKindSummary,
@@ -61,7 +99,7 @@ func (s *State) sumSummaryMsg(c Command, p proto.Post[proto.EmptyBody], task pro
 		Text:      p.Text,
 		Mentions:  mentions,
 		Re:        (*string)(p.Re),
-		Body:      briefJSON(sumSummaryBody(task)),
+		Body:      briefJSON(body),
 		Env:       &c.Env,
 	}
 }

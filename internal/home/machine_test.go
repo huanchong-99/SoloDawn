@@ -173,7 +173,7 @@ func mcStopped(reason string) home.Effects {
 	return home.Effects{System: "task_failed", Reason: reason, Items: []home.TaskItem{mcNotice("task_failed")}}
 }
 
-// Rows 1 and 2: a task is created.
+// Rows 1, 2 and 2b: a task is created.
 func TestMachineCreates(t *testing.T) {
 	on := machineEvent
 	fresh := machineTask().at("", "")
@@ -217,6 +217,23 @@ func TestMachineCreates(t *testing.T) {
 		{name: "row 2: a task that exists is not started again",
 			in: machineTask(), ev: on(home.OnStart, home.ByAI, home.Event{Member: mcB}), err: home.RefusedConflict},
 
+		{name: "row 2b: an added task whose dependencies are done and whose folder is free starts",
+			in: fresh, ev: on(home.OnAdd, home.BySecretary, home.Event{}),
+			out: func(t *proto.TaskRow) { t.State, t.Step, t.Stats.Started = "active", "work", mcNow },
+			fx:  mcItems(home.TaskItem{Why: "assign", AI: mcA})},
+		{name: "row 2b: an added task that waits for other tasks is queued",
+			in: fresh, ev: on(home.OnAdd, home.BySecretary, home.Event{Blocked: true}), out: waiting("depends")},
+		{name: "row 2b: an added task whose folder is busy is queued",
+			in: fresh, ev: on(home.OnAdd, home.BySecretary, home.Event{Busy: true}), out: waiting("busy")},
+		{name: "row 2b: a person adds no task",
+			in: fresh, ev: on(home.OnAdd, home.ByAdmin, home.Event{}), err: home.RefusedForbidden},
+		{name: "row 2b: a working AI adds no task",
+			in: fresh, ev: on(home.OnAdd, home.ByAI, home.Event{Member: mcB}), err: home.RefusedForbidden},
+		{name: "row 2b: a task that exists is not added again",
+			in: machineTask(), ev: on(home.OnAdd, home.BySecretary, home.Event{}), err: home.RefusedConflict},
+		{name: "roles: assignee and reviewer of an added task differ",
+			in: fresh.reviewer(mcA), ev: on(home.OnAdd, home.BySecretary, home.Event{}), err: home.RefusedConflict},
+
 		{name: "an event the table does not have is refused",
 			in: machineTask(), ev: on("unknown", home.ByAdmin, home.Event{}), err: home.RefusedForbidden},
 	})
@@ -240,6 +257,20 @@ func TestMachineSubmission(t *testing.T) {
 			fx: home.Effects{Retire: oldReview, Items: []home.TaskItem{review}}},
 		{name: "a new report at step review takes the place of the earlier one",
 			in: base.at("active", "review"), ev: by(mcA, home.Event{}), out: submitted,
+			fx: home.Effects{Retire: oldReview, Items: []home.TaskItem{review}}},
+		{name: "the branch and the commit of the report are written into the task",
+			in: base, ev: by(mcA, home.Event{Branch: "t12-path", Commit: "9f2c1ab"}),
+			out: func(t *proto.TaskRow) {
+				submitted(t)
+				t.Branch, t.Commit = "t12-path", "9f2c1ab"
+			},
+			fx: home.Effects{Retire: oldReview, Items: []home.TaskItem{review}}},
+		{name: "a report without a branch and a commit removes those of the report before it",
+			in: base.set(func(t *proto.TaskRow) { t.Branch, t.Commit = "t12-old", "1234567" }), ev: by(mcA, home.Event{}),
+			out: func(t *proto.TaskRow) {
+				submitted(t)
+				t.Branch, t.Commit = "", ""
+			},
 			fx: home.Effects{Retire: oldReview, Items: []home.TaskItem{review}}},
 		{name: "a card wait is left as it is",
 			in: base.set(func(t *proto.TaskRow) { t.Wait = mcCardWait(mcApproval2) }), ev: by(mcA, home.Event{}), out: submitted,
@@ -292,6 +323,8 @@ func TestMachineReview(t *testing.T) {
 	ended := mcNow
 	done := home.Effects{Cards: "expired", System: "task_done", Items: []home.TaskItem{mcNotice("task_done")}}
 	reviewed := mcItems(home.TaskItem{Why: "reviewed", AI: mcA})
+	accept := base.set(func(t *proto.TaskRow) { t.Accept = true })
+	rejected := home.Effects{Retire: []home.ItemFilter{{}}, Cards: "expired", Items: []home.TaskItem{mcNotice("accept_failed")}}
 	machineRun(t, []machineCase{
 		{name: "row 7: a passed first review ends the task",
 			in: never, ev: by(mcR, home.Event{Report: "m1", OK: true, Score: 93}),
@@ -333,6 +366,32 @@ func TestMachineReview(t *testing.T) {
 				t.Stuck = &proto.Stuck{Kind: "review", N: 1}
 			},
 			fx: mcStopped("review_rounds")},
+		{name: "row 7: a passed acceptance ends its task and accepts the requirement",
+			in: accept, ev: by(mcR, home.Event{Report: "m1", OK: true, Score: 93, Rejected: 2}),
+			out: func(t *proto.TaskRow) { t.Review, t.State, t.Stats.Ended = scored(2, 1, 93, true), "done", &ended },
+			fx:  home.Effects{Cards: "expired", System: "task_done", Items: []home.TaskItem{mcNotice("req_accepted")}}},
+		{name: "row 7: an acceptance that does not pass ends its task, keeps the review and sends nothing back",
+			in: accept.wait("approval"), ev: by(mcR, home.Event{Report: "m1", Score: 62, Stronger: true}),
+			out: func(t *proto.TaskRow) {
+				t.Review, t.State, t.Wait, t.Stats.Ended = scored(2, 2, 62, false), "cancelled", nil, &ended
+			},
+			fx: rejected},
+		{name: "row 7: the second acceptance of a requirement that does not pass ends its task too",
+			in: accept, ev: by(mcR, home.Event{Report: "m1", Score: 62, Rejected: 1}),
+			out: func(t *proto.TaskRow) {
+				t.Review, t.State, t.Stats.Ended = scored(2, 2, 62, false), "cancelled", &ended
+			},
+			fx: rejected},
+		{name: "row 7: an acceptance task ends whatever its count of failed reviews",
+			in: accept.set(failedBefore(5)), ev: by(mcR, home.Event{Report: "m1", Score: 62}),
+			out: func(t *proto.TaskRow) {
+				t.Review, t.State, t.Stats.Ended = scored(8, 6, 62, false), "cancelled", &ended
+			},
+			fx: rejected},
+		{name: "row 14: the third acceptance of a requirement that does not pass stops for a person",
+			in: accept.wait("decision"), ev: by(mcR, home.Event{Report: "m1", Score: 62, Rejected: 2}),
+			out: func(t *proto.TaskRow) { t.Review, t.State, t.Wait = scored(2, 2, 62, false), "failed", nil },
+			fx:  mcStopped("accept_rounds")},
 		{name: "row 7: refused from the task's own assignee",
 			in: base, ev: by(mcA, home.Event{Report: "m1", OK: true}), err: home.RefusedForbidden},
 		{name: "row 7: refused from another AI",
@@ -915,7 +974,7 @@ func TestMachineFinalTaskIsFrozen(t *testing.T) {
 // and for each AI, about the task's report and about another.
 func mcEveryEvent() []home.Event {
 	kinds := []home.EventKind{
-		home.OnConfirm, home.OnStart, home.OnReport, home.OnReview, home.OnReleased, home.OnFail, home.OnAssign,
+		home.OnConfirm, home.OnStart, home.OnAdd, home.OnReport, home.OnReview, home.OnReleased, home.OnFail, home.OnAssign,
 		home.OnPause, home.OnResume, home.OnCancel, home.OnOrphaned, home.OnPreempted, home.OnApproval,
 		home.OnApprove, home.OnDecision, home.OnChoose, home.OnMention, home.OnText, home.OnQuiet, home.OnGroupResume,
 	}

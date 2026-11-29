@@ -54,10 +54,10 @@ func TestRoleGateWaitsActivationAndExpiry(t *testing.T) {
 	cardTestSame(t, res.Rows[0].Value().(proto.MsgRow).State, &proto.CardState{Status: "expired", At: &at})
 	cardTestSame(t, s.cftHasRole("missing", "a"), false)
 	cardTestSame(t, s.cftTasksFor("missing", "a"), []proto.TaskRow(nil))
-	cardTestSame(t, cftActivation(d, task, "r"), []Item(nil))
+	cardTestSame(t, cftActivation(d, nil, task, "r"), []Item(nil))
 	task.Step = stepReview
 	task.Report = "c"
-	cardTestSame(t, cftActivation(d, task, "r"), []Item{{AI: "r", Why: itemReview, Task: "t", Msg: "c"}})
+	cardTestSame(t, cftActivation(d, nil, task, "r"), []Item{{AI: "r", Why: itemReview, Task: "t", Msg: "c"}})
 }
 
 // cftThreadDisk is a disk whose task threads hold these messages, newest first.
@@ -76,11 +76,11 @@ func TestRoleActivationNamesTheLatestReview(t *testing.T) {
 		return proto.MsgRow{RowHeader: proto.RowHeader{ID: id}, Kind: kind}
 	}
 	d := cftThreadDisk{thread: []proto.MsgRow{msg("p", "progress"), msg("late", "review"), msg("early", "review")}}
-	cardTestSame(t, cftActivation(d, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "late"}})
+	cardTestSame(t, cftActivation(d, nil, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "late"}})
 	d.thread = d.thread[1:]
-	cardTestSame(t, cftActivation(d, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "late"}})
+	cardTestSame(t, cftActivation(d, nil, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "late"}})
 	d.thread = []proto.MsgRow{msg("p", "progress")}
-	cardTestSame(t, cftActivation(d, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "t"}})
+	cardTestSame(t, cftActivation(d, nil, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "t"}})
 }
 
 func TestRoleHeldByAssigneeAndReviewerOnly(t *testing.T) {
