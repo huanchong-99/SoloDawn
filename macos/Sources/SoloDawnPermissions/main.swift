@@ -49,6 +49,10 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        let url = PermissionFlowPane.fullDiskAccess.settingsURL
+        trace("NSWorkspace.open begin")
+        let opened = NSWorkspace.shared.open(url)
+        trace("NSWorkspace.open end \(opened)")
         let pointer = NSEvent.mouseLocation
         trace("authorize begin")
         controller.authorize(

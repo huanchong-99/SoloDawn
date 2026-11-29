@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
+        n: [1, 2, 3, 4]
     timeout-minutes: 30
     env:
       TAG: v3.0.0
@@ -139,7 +139,7 @@ jobs:
               print(f"=== run {n}: System Settings before: {settings()}", flush=True)
               t0 = time.time()
               proc = subprocess.Popen([sys.argv[1], "--lang", "en"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-              for at in (2, 8):
+              for at in ():
                   threading.Thread(target=sampler, args=(proc.pid, at, f"run{n}"), daemon=True).start()
               try:
                   out, err = proc.communicate(input=b"a line\n", timeout=90)
