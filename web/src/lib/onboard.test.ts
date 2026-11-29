@@ -1285,12 +1285,19 @@ describe('PairingSession live role a and role b flows', () => {
   });
 
   it('sets alreadyPaired on link expiry when this browser is in the owner log, and false otherwise', async () => {
+    // 0. Fresh instance starts with alreadyPaired === false before start() resets state.
+    class IdlePairingSession extends PairingSession {
+      override async start() {}
+    }
+    expect(new IdlePairingSession('mock').alreadyPaired).toBe(false);
+
     // 1. Fresh browser without an owner log -> alreadyPaired === false.
     location.hash = `#pair=${shown(newSecret(crypto))}`;
     const unpaired = new PairingSession('live');
     await until(() => expect(hubs).toHaveLength(1));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     hubs[0].options.heard!(hubs[0].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(unpaired.stage).toBe('expired');
     expect(unpaired.alreadyPaired).toBe(false);
@@ -1320,6 +1327,26 @@ describe('PairingSession live role a and role b flows', () => {
     paired.destroy();
   });
 
+  it('clears the role b room wait timer and ignores stale frames after destroy', async () => {
+    location.hash = `#pair=${shown(newSecret(crypto))}`;
+    const session = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    hubs[0].options.heard!(hubs[0].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    expect(vi.getTimerCount()).toBe(1);
+    session.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // A frame delivered to the old run after destroy must not mutate hasRelay or re-arm timers.
+    hubs[0].options.heard!(hubs[0].options.urls[0], {
+      t: 'ready',
+      ice: [{ urls: ['turn:relay.example:3478'] }],
+      ttl: 60,
+    });
+    expect(session.hasRelay).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('clears the role b room wait timer once a valid pair frame arrives', async () => {
     const node = await newDevice();
     const link = newSecret(crypto);
@@ -1333,6 +1360,7 @@ describe('PairingSession live role a and role b flows', () => {
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     hubs[0].options.heard!(hubs[0].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    expect(vi.getTimerCount()).toBe(1);
     hubs[0].options.heard!(hubs[0].options.urls[0], {
       t: 'room',
       room: roomId,
@@ -1346,6 +1374,10 @@ describe('PairingSession live role a and role b flows', () => {
       });
     }
     expect(session.stage).toBe('linking');
+    expect(vi.getTimerCount()).toBe(0);
+    // Even if a late ready frame arms the timer while session.node is set, expiry is a no-op.
+    hubs[0].options.heard!(hubs[0].options.urls[0], { t: 'ready', ice: [], ttl: 60 });
+    expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(session.stage).toBe('linking');
     expect(session.error).toBeUndefined();

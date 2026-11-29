@@ -52,9 +52,10 @@ jobs:
           - { name: home-diag, pkg: internal/home, own: '^d' }
           - { name: node-pair, pkg: internal/node, own: '^pair', workers: 4 }
           - { name: node-service-session, pkg: internal/node, own: '^(r|sc|se)' }
-          - { name: node-socket-update, pkg: internal/node, own: '^(so|su|t|u|v)', workers: 4 }
-          - { name: node-admit-dir, pkg: internal/node, own: '^[acd]', workers: 4 }
+          - { name: node-socket-update, pkg: internal/node, own: '^(so|st|su|t|u|v)', workers: 4 }
+          - { name: node-admit-dir, pkg: internal/node, own: '^[a-d]', workers: 4 }
           - { name: node-export-local, pkg: internal/node, own: '^[el]', workers: 4 }
+          - { name: node-permit-probe, pkg: internal/node, own: '^(pe|probe)', workers: 4 }
           - { name: node-misc, pkg: internal/node, own: '^(ne|nodetest|proc)' }
           - { name: rendezvous-limits-room, pkg: internal/rendezvous, own: '^(l|q|r)' }
           - { name: rendezvous-server-tls, pkg: internal/rendezvous, own: '^(s|t)' }

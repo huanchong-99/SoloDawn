@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { href, pages, parse, routes, tabHref, tabs } from './route.svelte';
 
 describe('the table', () => {
@@ -101,8 +101,28 @@ describe('tabHref', () => {
     expect(tabHref('groups', true, () => true, 'a/b c?')).toBe('#/groups/a%2Fb%20c%3F');
     expect(tabHref('groups', true, () => false, 'g1')).toBe('#/groups');
     expect(tabHref('groups', false, () => true, 'g1')).toBe('#/groups');
-    expect(tabHref('groups', true, () => true, undefined)).toBe('#/groups');
+    const hasGroup = vi.fn(() => true);
+    expect(tabHref('groups', true, hasGroup, undefined)).toBe('#/groups');
+    expect(hasGroup).not.toHaveBeenCalled();
     expect(tabHref('nodes', true, () => true, 'g1')).toBe('#/nodes');
     expect(tabHref('settings', true, () => true, 'g1')).toBe('#/settings');
+  });
+
+  it('initializes lastChat.g only when opening on a chat page, not on a terminal page with g', async () => {
+    const savedHash = location.hash;
+    try {
+      location.hash = '#/terminal/g1/m1';
+      vi.resetModules();
+      const fromTerminal = await import('./route.svelte');
+      expect(fromTerminal.lastChat.g).toBeUndefined();
+
+      location.hash = '#/groups/g1';
+      vi.resetModules();
+      const fromChat = await import('./route.svelte');
+      expect(fromChat.lastChat.g).toBe('g1');
+    } finally {
+      location.hash = savedHash;
+      vi.resetModules();
+    }
   });
 });

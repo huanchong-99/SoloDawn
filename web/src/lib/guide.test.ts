@@ -398,6 +398,10 @@ describe('step intents, Escape guard, labels, and announcements', () => {
       say: 'Send the secretary a first request',
       go: 'Open the group',
     });
+    expect(pillText({ id: 'ask', done: false, need: 1 } as unknown as GuideStep[number])).toEqual({
+      say: 'Send the secretary a first request',
+      go: 'Open the group',
+    });
     expect(pillText(undefined)).toEqual({ say: "You're all set" });
 
     prefs.lang = 'zh-CN';
@@ -432,6 +436,9 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     expect(stepTitle(three[3])).toBe('Give your group enough AIs');
     expect(stepTitle(steps(3)[3])).toBe('Create your first group');
     expect(stepTitle(steps(4, { g: 'g1', name: 'Website' })[3])).toBe('Create your first group');
+    expect(stepTitle({ id: 'ask', done: false, g: 'g1' } as unknown as GuideStep[number])).toBe(
+      'Send the secretary a first request',
+    );
     expect(stepTitle(three[0])).toBe('Connect your computer');
   });
 
@@ -475,6 +482,7 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     expect(stepBodyText({ id: 'connect', done: false, name: '' })).toContain('installs the node');
     page.setURL('http://127.0.0.1:47800/');
     expect(stepBodyText({ id: 'connect', done: false, name: '' })).toContain('already running');
+    expect(stepBodyText({ id: 'ask', done: false })).not.toContain('already running');
     expect(
       stepBodyText({ id: 'group', done: false, name: undefined, g: undefined, need: 0 }),
     ).toContain('Pick a computer');

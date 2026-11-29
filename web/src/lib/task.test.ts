@@ -67,6 +67,19 @@ describe('task helpers', () => {
       text: 'Paused',
       dot: 'paused',
     });
+    expect(
+      taskBadge(makeGroup(false).group, {
+        ...base,
+        state: 'active',
+        step: 'work',
+        wait: null,
+        review: undefined,
+      }),
+    ).toEqual({
+      text: 'In progress',
+      tone: 'sky',
+      dot: 'working',
+    });
     expect(taskBadge(group, { ...base, state: 'queued' })).toEqual({ text: 'Queued' });
     const busy = { kind: 'busy', since: 1 };
     expect(taskBadge(group, { ...base, state: 'queued', wait: busy })).toEqual({ text: 'Queued' });

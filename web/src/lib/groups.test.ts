@@ -919,7 +919,9 @@ describe('the thread of an active task that ends with a notice', () => {
         row('row-task', { id: 'talking' }),
         row('row-task', { id: 'silent', thread: { count: 0, rounds: 0 } }),
         gone('task', 'removed', 700),
+        { ...noticed('gone-noticed'), gone: true } as unknown as p.Row,
         row('row-member-ai'),
+        row('row-member-ai', { id: 'ai-active', state: 'active' }),
       ),
     );
     all.asked[0].answer(synced(815));

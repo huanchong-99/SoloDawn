@@ -543,6 +543,14 @@ func TestMemberUsageComesFromMemory(t *testing.T) {
 	if u := memberUsage(h, runGroup1, runAI1); u.Window != "5h" || *u.WindowPct != 85.0 {
 		t.Fatalf("usage after switching to 5h window: %+v", u)
 	}
+	h.Report(key, Event{Kind: Used, Usage: Usage{Window: "7d", WindowResets: &resets}})
+	if u := memberUsage(h, runGroup1, runAI1); u.Window != "7d" || *u.WindowResets != resets {
+		t.Fatalf("usage after switching to 7d with only WindowResets: %+v", u)
+	}
+	h.Report(key, Event{Kind: Used, Usage: Usage{}})
+	if u := memberUsage(h, runGroup1, runAI1); u.Window != "7d" {
+		t.Fatalf("empty usage should keep prior window: %+v", u)
+	}
 	h.Report(key, Event{Kind: Used, Usage: Usage{WindowPct: new(90.0)}})
 	if u := memberUsage(h, runGroup1, runAI1); u.Window != "" || *u.WindowPct != 90.0 {
 		t.Fatalf("usage after unknown window: %+v", u)
