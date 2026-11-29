@@ -1653,3 +1653,220 @@ describe('the request to open the create-group dialog', () => {
     expect(takeCreate()).toBe(false);
   });
 });
+
+describe('blackboard rows, archiving and fetches', () => {
+  it('lists non-gone requirements newest first and returns open entries by pos', () => {
+    const { group } = joined();
+    const r1 = row('row-req', { id: 'r1', num: 1, pos: 100, seq: 100 });
+    const r2 = row('row-req', { id: 'r2', num: 2, pos: 200, seq: 200 });
+    const r3 = row('row-req', { id: 'r3', num: 3, pos: 300, seq: 300 });
+    const e1 = row('row-board-claim', { id: 'e1', req: 'r1', pos: 150, seq: 150 });
+    const e2 = row('row-board-question', { id: 'e2', req: 'r1', pos: 120, seq: 120 });
+    const e3 = row('row-board-claim', { id: 'e3', req: 'r2', pos: 210, seq: 210 });
+    group.apply([r1, r3, r2, e1, e2, e3, gone('req', 'r3', 310), gone('board', 'e2', 311)]);
+    expect(group.reqs.map((r) => r.id)).toEqual(['r2', 'r1']);
+    expect(group.entries('r1').map((e) => e.id)).toEqual(['e1']);
+    expect(group.entries('r2').map((e) => e.id)).toEqual(['e3']);
+  });
+
+  it('ignores rev rows on apply and drops or ignores board rows for archived requirements', async () => {
+    const { group, link } = await read(900);
+    const openReq = row('row-req', { id: 'r-open', num: 3, seq: 901, pos: 901, stage: 'working' });
+    const otherReq = row('row-req', {
+      id: 'r-other',
+      num: 4,
+      seq: 902,
+      pos: 902,
+      stage: 'working',
+    });
+    const eOpen = row('row-board-claim', { id: 'b1', req: 'r-open', seq: 903, pos: 903 });
+    const eOther = row('row-board-claim', { id: 'b2', req: 'r-other', seq: 904, pos: 904 });
+    const rev = row('row-rev', { id: 'b1:1', entry: 'b1', req: 'r-open', seq: 905, pos: 905 });
+
+    link.push(rows(openReq, otherReq, eOpen, eOther, rev));
+    expect(group.rows.has('rev b1:1')).toBe(false);
+    expect(group.cursor).toBe(905);
+    expect(group.entries('r-open').map((e) => e.id)).toEqual(['b1']);
+
+    // Archiving r-open drops its held board rows while keeping r-other's rows.
+    const archivedReq = row('row-req', {
+      id: 'r-open',
+      num: 3,
+      seq: 910,
+      pos: 901,
+      stage: 'archived',
+      archived: 1763602000000,
+    });
+    link.push(rows(archivedReq));
+    expect(group.rows.has('board b1')).toBe(false);
+    expect(group.entries('r-open')).toEqual([]);
+    expect(group.entries('r-other').map((e) => e.id)).toEqual(['b2']);
+
+    // Board rows arriving after the requirement is archived are ignored, while live cursor advances.
+    const lateEntry = row('row-board-question', { id: 'b3', req: 'r-open', seq: 911, pos: 911 });
+    link.push(rows(lateEntry));
+    expect(group.rows.has('board b3')).toBe(false);
+    expect(group.cursor).toBe(911);
+
+    // Same-batch order [board, archived req] drops the entry too.
+    const r5Entry = row('row-board-claim', { id: 'b4', req: 'r5', seq: 912, pos: 912 });
+    const r5Arch = row('row-req', {
+      id: 'r5',
+      num: 5,
+      seq: 913,
+      pos: 912,
+      stage: 'archived',
+      archived: 1,
+    });
+    link.push(rows(r5Entry, r5Arch));
+    expect(group.rows.has('board b4')).toBe(false);
+    expect(group.entries('r5')).toEqual([]);
+  });
+
+  it('fetches paginated entry versions and archived entries newest first without caching', async () => {
+    const { home, group, asked, link } = await read(900);
+    const rev3 = row('row-rev', { id: 'e1:3', entry: 'e1', n: 3, pos: 950, seq: 950 });
+    const rev2 = row('row-rev', { id: 'e1:2', entry: 'e1', n: 2, pos: 920, seq: 920 });
+    const rev1 = row('row-rev', { id: 'e1:1', entry: 'e1', n: 1, pos: 880, seq: 880 });
+
+    const verPromise = group.versions('e1');
+    expect(asked[1].req).toEqual({
+      t: 'fetch',
+      g: website,
+      kind: 'rev',
+      entry: 'e1',
+      before: 0,
+      limit: 50,
+    });
+    asked[1].answer(fetched([rev3, rev2], true));
+    await settle();
+    expect(asked[2].req).toEqual({
+      t: 'fetch',
+      g: website,
+      kind: 'rev',
+      entry: 'e1',
+      before: 920,
+      limit: 50,
+    });
+    asked[2].answer(fetched([rev1], false));
+    expect(await verPromise).toEqual([rev3, rev2, rev1]);
+    expect(group.rows.has('rev e1:3')).toBe(false);
+
+    const archA = row('row-board-agreement', { id: 'a1', req: 'r1', pos: 800, seq: 800 });
+    const archB = row('row-board-decision', { id: 'a2', req: 'r1', pos: 750, seq: 750 });
+    const archPromise = group.archived('r1');
+    expect(asked[3].req).toEqual({
+      t: 'fetch',
+      g: website,
+      kind: 'board',
+      req: 'r1',
+      before: 0,
+      limit: 50,
+    });
+    asked[3].answer(fetched([archA], true));
+    await settle();
+    expect(asked[4].req).toEqual({
+      t: 'fetch',
+      g: website,
+      kind: 'board',
+      req: 'r1',
+      before: 800,
+      limit: 50,
+    });
+    asked[4].answer(fetched([archB], false));
+    expect(await archPromise).toEqual([archA, archB]);
+    expect(group.rows.has('board a1')).toBe(false);
+
+    // Refusal rejects with the error code and follows moved errors.
+    home.device = 'src';
+    const moved = vi.fn();
+    home.onmove = moved;
+    const refused = group.versions('e1');
+    asked[5].answer({ re: 6, err: { code: 'moved', msg: 'moved', home: 'dst' } });
+    await expect(refused).rejects.toMatchObject({ code: 'moved' });
+    expect(moved).toHaveBeenCalledWith(website, 'dst');
+
+    // Superseded by a new sync rejects with lost.
+    const late = group.archived('r1');
+    void group.sync(home.ctl!);
+    asked[6].answer(fetched([archA], false));
+    await expect(late).rejects.toMatchObject({ code: 'lost' });
+    asked[7].answer(synced(950));
+    await settle();
+
+    // Offline rejects with lost.
+    link.offline();
+    await expect(group.versions('e1')).rejects.toMatchObject({ code: 'lost' });
+  });
+
+  it('includes pending meeting cards in waiting for requester and admins, and subjects meeting/summary', () => {
+    const { group } = joined();
+    const requesterId = 'req-member-1';
+    const adminId = 'admin-member-1';
+    const otherId = 'other-member-1';
+    const meeting = row('row-msg-meeting-pending', {
+      id: 'meet-1',
+      pos: 50,
+      seq: 50,
+      body: {
+        req: 'r1',
+        title: 'Export as CSV',
+        topic: 'Columns',
+        attendees: [codex],
+        requester: requesterId,
+      },
+    }) as p.MsgRow;
+
+    // Non-admin requester sees the pending meeting card.
+    group.apply([
+      row('row-member-human', { id: requesterId, user, role: 'member', seq: 10 }),
+      meeting,
+    ]);
+    expect(group.waiting.map((m) => m.id)).toEqual(['meet-1']);
+    expect(subject(group, meeting)).toBe('Export as CSV');
+
+    // Another non-admin member does not wait for the meeting card.
+    group.apply([
+      gone('member', requesterId, 11),
+      row('row-member-human', { id: otherId, user, role: 'member', seq: 12 }),
+    ]);
+    expect(group.waiting).toEqual([]);
+
+    // Admin (not requester) sees the pending meeting card.
+    group.apply([
+      gone('member', otherId, 13),
+      row('row-member-human', { id: adminId, user, role: 'admin', seq: 14 }),
+    ]);
+    expect(group.waiting.map((m) => m.id)).toEqual(['meet-1']);
+
+    // Owner (not requester) also sees the pending meeting card.
+    const ownerId = 'owner-member-1';
+    group.apply([
+      gone('member', adminId, 15),
+      row('row-member-human', { id: ownerId, user, role: 'owner', seq: 16 }),
+    ]);
+    expect(group.waiting.map((m) => m.id)).toEqual(['meet-1']);
+
+    // Viewer without a member row (`me === undefined`) does not wait for the meeting card.
+    group.apply([gone('member', ownerId, 17)]);
+    expect(group.me).toBeUndefined();
+    expect(group.waiting).toEqual([]);
+
+    // Restore admin and mark meeting started: started meeting is no longer waiting.
+    group.apply([
+      row('row-member-human', { id: 'admin-member-2', user, role: 'admin', seq: 18 }),
+      row('row-msg-meeting-started', { id: 'meet-1', seq: 60 }),
+    ]);
+    expect(group.waiting).toEqual([]);
+
+    // Summary subject supports both task summaries and requirement summaries.
+    const reqSummary = row('row-msg-summary-req') as p.MsgRow;
+    expect(subject(group, reqSummary)).toBe(
+      'The connection path is shown and a relayed path warns. Open the site and look at the top bar.',
+    );
+    const reqSummaryNoText = row('row-msg-summary-req', { id: 'sum-notext', text: '' }) as p.MsgRow;
+    expect(subject(group, reqSummaryNoText)).toBe('Show the connection path; warn when relayed');
+    const taskSummary = row('row-msg-summary', { id: 'sum-task', text: '' }) as p.MsgRow;
+    expect(subject(group, taskSummary)).toBe('');
+  });
+});

@@ -91,7 +91,8 @@ func briefDistinctRoles(b proto.BriefBody) *Refusal {
 }
 
 // briefShape returns what is wrong with the body of a brief by itself, or "":
-// a criterion and a task at least, and dependencies on earlier entries only.
+// a criterion and a task at least, dependencies on earlier entries only, and
+// what breqShape says of a requirement.
 func briefShape(b proto.BriefBody) string {
 	if len(b.Criteria) == 0 || len(b.Tasks) == 0 {
 		return "a brief has at least one criterion and one task"
@@ -101,7 +102,7 @@ func briefShape(b proto.BriefBody) string {
 			return fmt.Sprintf("task %d of the brief depends on an entry that is not an earlier one, or on one twice", i)
 		}
 	}
-	return ""
+	return breqShape(b)
 }
 
 // briefEarlier says whether every dependency of the entry at own is an
@@ -116,8 +117,9 @@ func briefEarlier(depends []int, own int) bool {
 }
 
 // briefMembers is what a brief must be in the group as it is now: its
-// requester a member, at least two working AIs besides the secretary, and
-// every assignee and reviewer a working AI.
+// requester a member, at least two working AIs besides the secretary, every
+// assignee and reviewer a working AI, and what breqMembers says of its
+// requirement.
 func (s *State) briefMembers(b proto.BriefBody) *Refusal {
 	if !s.briefHasMember(b.Requester) {
 		return &Refusal{"conflict", "the requester of the brief is no member of the group"}
@@ -128,7 +130,7 @@ func (s *State) briefMembers(b proto.BriefBody) *Refusal {
 	if !s.briefTaskMembersValid(b) {
 		return &Refusal{"conflict", "an assignee or reviewer of the brief is no working AI of the group"}
 	}
-	return nil
+	return s.breqMembers(b)
 }
 
 func (s *State) briefHasMember(id string) bool {
@@ -288,7 +290,8 @@ func (s *State) briefStill(b proto.BriefBody) *Refusal {
 	return s.briefMembers(b)
 }
 
-// briefTasks writes the confirmed brief and its tasks, and queues their items.
+// briefTasks writes the confirmed brief, its tasks and what breqRows adds
+// for its requirement, and queues the items of the tasks.
 func (s *State) briefTasks(c Command, d briefDecision) (Result, *Refusal) {
 	ids, refusal := briefTaskIDs(s, c, len(d.body.Tasks))
 	if refusal != nil {
@@ -304,7 +307,7 @@ func (s *State) briefTasks(c Command, d briefDecision) (Result, *Refusal) {
 		tasks[task.ID] = task
 		res.Rows, res.Items = append(res.Rows, RowOf(task), RowOf(briefTaskMsg(s, c, task.ID))), append(res.Items, items...)
 	}
-	res.Items = append(res.Items, s.briefTold(d.card.ID)...)
+	res.Rows, res.Items = append(res.Rows, s.breqRows(c, d)...), append(res.Items, s.briefTold(d.card.ID)...)
 	return res, nil
 }
 
@@ -332,9 +335,10 @@ func briefTaskID(act proto.ID, entry int) string {
 }
 
 // briefCreate makes the task of entry i through row 1 of the task machine,
-// judged against tasks: the group's, with the entries before it. A task with
-// a dependency is queued: every dependency is an earlier entry of the same
-// brief, created now, and so not done. So is one whose folder is busy.
+// judged against tasks: the group's, with the entries before it. It depends
+// on the entries the brief names, each created now and so not done, and on
+// the tasks of after. A task that tskHeld holds is queued, and so is one
+// whose folder is busy.
 func (s *State) briefCreate(c Command, d briefDecision, ids []string, i int, tasks map[string]proto.TaskRow) (proto.TaskRow, []Item, *Refusal) {
 	entry := d.body.Tasks[i]
 	pass := d.body.Pass
@@ -348,10 +352,11 @@ func (s *State) briefCreate(c Command, d briefDecision, ids []string, i int, tas
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: ids[i]}, Group: s.ID, Num: s.Num + i + 1, Title: entry.Title,
 		Origin: briefKind, Brief: d.card.ID, Assignee: entry.Assignee, Reviewer: entry.Reviewer,
-		Foundation: entry.Foundation, Pass: pass, Depends: depends, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
+		Foundation: entry.Foundation, Pass: pass, Depends: append(depends, entry.After...), Created: c.Now,
+		Stats: proto.TaskStats{Started: c.Now}, Req: d.body.Req, Accept: entry.Accept,
 	}
 	// Row 1 takes a person and an admin alike; briefMay let only a person confirm.
-	ev := Event{Kind: OnConfirm, By: ByPerson, Now: c.Now, Blocked: len(entry.Depends) > 0, Busy: s.tskBusy(tasks, ids[i], entry.Assignee)}
+	ev := Event{Kind: OnConfirm, By: ByPerson, Now: c.Now, Blocked: tskHeld(tasks, task), Busy: s.tskBusy(tasks, ids[i], entry.Assignee)}
 	task, fx, err := Step(task, ev)
 	if err != nil {
 		return task, nil, &Refusal{err.Error(), "the task machine refused a task of the brief"}

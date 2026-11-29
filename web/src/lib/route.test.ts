@@ -7,6 +7,7 @@ describe('the table', () => {
       'onboarding',
       'join',
       'groups',
+      'board',
       'chat',
       'terminal',
       'nodes',
@@ -29,6 +30,11 @@ describe('parse', () => {
     ['#/groups', 'groups', {}],
     ['#/groups/', 'groups', {}],
     ['#/groups/a-group', 'chat', { g: 'a-group' }],
+    ['#/groups/a-group/board', 'board', { g: 'a-group' }],
+    ['#/groups/a-group/board/', 'board', { g: 'a-group' }],
+    ['#/groups/a-group/board/3', 'board', { g: 'a-group', num: '3' }],
+    ['#/groups/a-group/board/3/', 'board', { g: 'a-group', num: '3' }],
+    ['#/groups/a-group/board/3/more', 'groups', {}],
     ['#/groups/a-group/more', 'groups', {}],
     ['#/groups/a-group/', 'chat', { g: 'a-group' }],
     ['#/groups//', 'groups', {}],
@@ -76,6 +82,8 @@ describe('href', () => {
     expect(href('groups')).toBe('#/groups');
     expect(href('settings')).toBe('#/settings');
     expect(href('chat', { g: 'abc' })).toBe('#/groups/abc');
+    expect(href('board', { g: 'abc' })).toBe('#/groups/abc/board');
+    expect(href('board', { g: 'abc', num: '3' })).toBe('#/groups/abc/board/3');
     expect(href('terminal', { g: 'g1', member: 'm1' })).toBe('#/terminal/g1/m1');
     expect(href('terminal', { g: 'g1', member: 'm1', task: 't1' })).toBe('#/terminal/g1/m1/t1');
   });
@@ -84,6 +92,9 @@ describe('href', () => {
     const address = href('chat', { g: 'a/b c?' });
     expect(address).toBe('#/groups/a%2Fb%20c%3F');
     expect(parse(address)).toStrictEqual({ page: 'chat', params: { g: 'a/b c?' } });
+    const boardAddress = href('board', { g: 'a/b', num: '3#x' });
+    expect(boardAddress).toBe('#/groups/a%2Fb/board/3%23x');
+    expect(parse(boardAddress)).toStrictEqual({ page: 'board', params: { g: 'a/b', num: '3#x' } });
   });
 
   it('is read back as the same page for every page', () => {

@@ -50,13 +50,14 @@ Startup probes the host's CLI versions and model listings. `host.info` reuses th
 | pair a node over a rendezvous room or issue a browser pairing link | `NewPairer(cfg)`, `(*Pairer).Pair(ctx, req)`, `(*Pairer).PairBrowser(ctx, webURL)`, `(*Pairer).HandleEvent(ctx, path, kind, data)`, `(*Pairer).Serve(ctx, device, raw)` ([pairing.md](../../planning/flows/pairing.md)) |
 | host the rooms of the open invitation codes | `(*Pairer).CodeChanged(group)` as `home.LoopConfig.CodeChanged` and once at the start, `(*Pairer).HostCodes(path)` each time a rendezvous path connects ([people.md](../../planning/contracts/step-2/people.md) 2.6) |
 | serve `host.info` and read node settings | `NewSurface(cfg)`, `(*Surface).HostState(ctx)`, `ReadName(db)`, `ReadRendezvous(db)` ([datachannel.md](../../planning/contracts/datachannel.md) section 7) |
-| wire a host to the home on the same node | `AttachLocal(h, loop)` returning `*LocalLink` (`host.Home` with `Path() == "local"`) |
+| wire a host to the home on the same node | `AttachLocal(h, loop)` returning `*LocalLink` (`host.Home` with `Path() == "local"`); `AttachLocalAs(h, loop, as)` registers the `host.Home` that `as` wraps around it instead |
 | run an outgoing host `ctl` session to a remote home | `(*Sessions).serveClient(ctx, device, raw)` and `(*Sessions).connectHome(dial)` |
 | start in-process nodes with fake CLIs | `nodetest.Start(t, cfg)`, `(*nodetest.Node).StopHome()`, `(*nodetest.Node).RestartHome()`, `nodetest.SignDeviceAdd(...)` |
 
 ## Local link
 
 `AttachLocal(h, loop)` attaches `h.Key.ID()` to `loop` as a `home.Client`, registers the `*LocalLink` on `h` via `h.Attach`, and calls `loop.Inbox` for the node's device.
+`AttachLocalAs(h, loop, as)` does the same but registers `as(link)` on `h`, before `loop.Inbox`, so the host sends the ack of every inbox item, the first one too, through the wrapper.
 The node runtime also subscribes its `LocalLink` to `groups` pushes.
 
 - **Framing.** Every frame in either direction is encoded as JSON without HTML escaping. `host.Command` checks the `ctl` message limit before sending, and the home loop splits `rows` pushes within the limit ([conventions.md](../../planning/contracts/conventions.md) section 4).
