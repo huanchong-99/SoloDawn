@@ -9,7 +9,7 @@ import { expect, vi } from 'vitest';
 import { find, type Home, homes } from '../src/lib/groups.svelte';
 import type { Path, Source } from '../src/lib/net.svelte';
 import { nodes } from '../src/lib/nodes.svelte';
-import { accents, prefs } from '../src/lib/prefs.svelte';
+import { accents, announcement, prefs } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
 import { reminderKinds } from '../src/lib/push';
 import { ActHome, browser, example, ownedNode, owner, user } from './home';
@@ -27,6 +27,12 @@ const taskId = 'DrtCn6htSBwmMPrFPbHJHA';
 const briefId = 'KaiCW9JC8UOG7lKNduDo8Q';
 const approvalId = 'netluHiPQf-UoheEIBfbLw';
 const decisionId = 'hq411Ypqo7V0LflO-dcWIg';
+const req3Id = 'w_e99TfEZyQ5LEQo5H4EwQ';
+const req4Id = 'req-4-export-csv';
+const reqTaskId = 'L9B9YjOaMg_DDo33YLJPkA';
+const claimId = '4YuzcPL24dPeYI3-P46eQA';
+const boardDecId = 'Qqma4ORmx2x8hsnZpGmJiA';
+const boardApprovalId = 'ap-req-3';
 const paths = new SvelteMap<Home, Path | undefined>();
 const tab = new SvelteMap<'other', boolean>();
 
@@ -120,13 +126,7 @@ const lastNumber = (css: string, name: string) =>
 // A tinted token: light-dark() of two oklch(L calc(C * var(--tint)) var(--hue)).
 const tinted = String.raw`oklch\(([\d.]+) calc\(([\d.]+) \* var\(--tint\)\) var\(--hue\)\)`;
 
-function parsePalette(css: string, mode: 'light' | 'dark'): Record<string, Rgb> {
-  const palette: Record<string, Rgb> = {};
-  for (const match of css.matchAll(
-    /--([\w-]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gi,
-  )) {
-    palette[match[1]] = parseHex(mode === 'light' ? match[2] : match[3]);
-  }
+function addTintedTokens(css: string, mode: 'light' | 'dark', palette: Record<string, Rgb>) {
   const [hue, tint] = [lastNumber(css, 'hue'), lastNumber(css, 'tint')];
   for (const match of css.matchAll(
     new RegExp(String.raw`--([\w-]+):\s*light-dark\(\s*${tinted},\s*${tinted}\s*\)`, 'g'),
@@ -134,6 +134,16 @@ function parsePalette(css: string, mode: 'light' | 'dark'): Record<string, Rgb> 
     const [l, c] = mode === 'light' ? [match[2], match[3]] : [match[4], match[5]];
     palette[match[1]] = parseOklch(Number(l), Number(c) * tint, hue);
   }
+}
+
+function parsePalette(css: string, mode: 'light' | 'dark'): Record<string, Rgb> {
+  const palette: Record<string, Rgb> = {};
+  for (const match of css.matchAll(
+    /--([\w-]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gi,
+  )) {
+    palette[match[1]] = parseHex(mode === 'light' ? match[2] : match[3]);
+  }
+  addTintedTokens(css, mode, palette);
   for (const match of css.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\s*;/gi)) {
     palette[match[1]] = parseHex(match[2]);
   }
@@ -161,6 +171,9 @@ const textPairs: [string, string][] = [
   ...['text', 'text-2', 'text-3', 'sky', 'dawn-text', 'ok', 'danger'].flatMap((fg) =>
     surfaces.map((bg): [string, string] => [fg, bg]),
   ),
+  ['text', 'ok-soft'],
+  ['text', 'danger-soft'],
+  ['text', 'dawn-soft'],
   ['dawn-text', 'dawn-soft'],
   ['ok', 'ok-soft'],
   ['danger', 'danger-soft'],
@@ -181,10 +194,12 @@ const uiPairs: [string, string][] = [
   ['line-strong', 'bg'],
   ['line-strong', 'surface'],
   ['line-strong', 'surface-2'],
+  ['line-strong', 'surface-3'],
   ['line-strong', 'raised'],
   ['sky', 'bg'],
   ['sky', 'surface'],
   ['sky', 'surface-2'],
+  ['sky', 'raised'],
   ['sky', 'line'],
 ];
 
@@ -218,6 +233,126 @@ function hue([r, g, b]: Rgb): number {
 function hueDistance(a: Rgb, b: Rgb): number {
   const apart = Math.abs(hue(a) - hue(b));
   return Math.min(apart, 360 - apart);
+}
+
+interface WriteCancelSnap {
+  statusBefore: string;
+  statusAfterTyping: string;
+  counterLive: Element | null;
+  writeFocus: Element | null;
+}
+
+interface PhoneBoardSnap {
+  full: string | undefined;
+  inert: boolean[];
+  focus: Element | null;
+  boardInertAfter: boolean;
+}
+
+function openReq3() {
+  const chev = one<HTMLButtonElement>(`#req-${req3Id} .chev`);
+  if (chev.getAttribute('aria-expanded') === 'false') {
+    chev.click();
+    flushSync();
+  }
+}
+
+function expectBoardLandmarksEn() {
+  expect(named(one('nav.views'))).toBe('Views of the group');
+  const boardLink = one('nav.views a[aria-current="page"]');
+  expect(boardLink.getAttribute('href')).toBe(`#/groups/${website}/board`);
+  expect(one('nav.views .need').getAttribute('aria-hidden')).toBe('true');
+  expect(text('nav.views .sr')).toBe('(1 need you)');
+  expect(named(boardLink)).toBe('Board (1 need you)');
+  expect(named(one('div.board[role="region"]'))).toBe('Board');
+  expect(named(one('section.overview'))).toBe('Requirements');
+  expect(named(one(`#req-${req3Id}`))).toBe('REQ-3 Show the connection path');
+  expect(read(one(`#b-${claimId} .meta .sr`))).toContain('E-812');
+  expect(read(one(`#b-${boardDecId} .meta .sr`))).toContain('E-830');
+}
+
+function expectBoardGroupsAndControls() {
+  const parts = all(`#req-${req3Id} .part`);
+  expect(parts.length).toBeGreaterThanOrEqual(2);
+  for (const part of parts) {
+    const heading = part.querySelector('h4')!;
+    expect(part.tagName).toBe('DIV');
+    expect(part.getAttribute('role')).toBe('group');
+    expect(part.getAttribute('aria-labelledby')).toBe(heading.id);
+    expect(named(part)).toBe(read(heading));
+  }
+  const controls = all('.board button, .board a, .board input, .board textarea');
+  expect(controls.length).toBeGreaterThan(0);
+  for (const el of controls) expect(named(el).length).toBeGreaterThan(0);
+}
+
+function expectBoardLandmarksZh() {
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(named(one('nav.views'))).toBe('群的视图');
+  expect(text('nav.views .sr')).toBe('(1 件等你)');
+  expect(named(one('nav.views a[aria-current="page"]'))).toBe('黑板 (1 件等你)');
+  expect(named(one('div.board[role="region"]'))).toBe('黑板');
+  expect(named(one('section.overview'))).toBe('需求');
+  prefs.lang = 'en';
+  flushSync();
+}
+
+async function exerciseWriteCancel(sec: Element): Promise<WriteCancelSnap> {
+  const statusBefore = text('.app > [role="status"]');
+  buttonNamed(sec, 'Write on the board').click();
+  flushSync();
+  const form = one(`#req-${req3Id} form.write`);
+  fill(form.querySelector<HTMLTextAreaElement>('textarea')!, 'Draft board note.');
+  flushSync();
+  for (const el of form.querySelectorAll('button, input, textarea')) {
+    expect(named(el).length).toBeGreaterThan(0);
+  }
+  const counterLive = form.querySelector('.left')!.closest('[aria-live], [role="status"]');
+  const statusAfterTyping = text('.app > [role="status"]');
+  buttonNamed(form, 'Cancel').click();
+  flushSync();
+  await tick();
+  await tick();
+  return { statusBefore, statusAfterTyping, counterLive, writeFocus: document.activeElement };
+}
+
+async function exerciseEditCancel(entryId: string): Promise<Element | null> {
+  const menu = one(`#b-${entryId} .pop-menu`);
+  menu.hidePopover = vi.fn();
+  buttonNamed(menu, 'Edit').click();
+  flushSync();
+  await tick();
+  const form = one(`#b-${entryId} form.write`);
+  buttonNamed(form, 'Cancel').click();
+  flushSync();
+  await tick();
+  await tick();
+  return document.activeElement;
+}
+
+async function exercisePhoneBoardPanel(): Promise<PhoneBoardSnap> {
+  const saved = [...homes];
+  await closePage();
+  homes.push(...saved);
+  openPage(`#/groups/${website}/board`, 390);
+  one<HTMLButtonElement>('.side-open').click();
+  await tick();
+  flushSync();
+  const inert = [one('.board-place'), one('.chat-head'), one('.top')].map((el) =>
+    el.hasAttribute('inert'),
+  );
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  flushSync();
+  await tick();
+  await tick();
+  flushSync();
+  return {
+    full: one('.app').dataset.full,
+    inert,
+    focus: document.activeElement,
+    boardInertAfter: one('.board-place').hasAttribute('inert'),
+  };
 }
 
 describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
@@ -292,10 +427,93 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     await syncHome();
   }
 
+  async function seedBoard() {
+    home = new ActHome('workstation');
+    home.add(website, 'Website');
+    home.write(
+      website,
+      example('row-member-ai', {
+        id: secretary,
+        name: 'Secretary',
+        cli: 'claude',
+        secretary: true,
+      }),
+    );
+    home.write(website, example('row-member-ai', { id: codex, name: 'Codex', cli: 'codex' }));
+    home.write(
+      website,
+      example('row-member-ai', { id: claude, name: 'Claude Code', cli: 'claude' }),
+    );
+    home.write(
+      website,
+      example('row-req', {
+        id: req3Id,
+        num: 3,
+        title: 'Show the connection path',
+        stage: 'working',
+        requester: owner,
+        cards: [],
+      }),
+    );
+    home.write(
+      website,
+      example('row-req', {
+        id: req4Id,
+        num: 4,
+        title: 'Export as CSV',
+        stage: 'offered',
+        requester: owner,
+        cards: [],
+        cost: [],
+        cap: 0,
+        over: false,
+      }),
+    );
+    home.write(website, example('row-task-req', { id: reqTaskId, req: req3Id }));
+    home.write(
+      website,
+      example('row-board-claim', {
+        id: claimId,
+        pos: 812,
+        req: req3Id,
+        task: reqTaskId,
+        by: codex,
+        ed: codex,
+      }),
+    );
+    home.write(
+      website,
+      example('row-board-decision', {
+        id: boardDecId,
+        pos: 830,
+        req: req3Id,
+        by: secretary,
+        ed: secretary,
+      }),
+    );
+    home.write(
+      website,
+      example('row-msg-approval-pending', {
+        id: boardApprovalId,
+        thread: reqTaskId,
+        body: {
+          ...(example('row-msg-approval-pending').body as Record<string, unknown>),
+          task: reqTaskId,
+          approvers: [user],
+        },
+      }),
+    );
+    reader = browser(home);
+    homes.push(reader.store);
+    paths.set(reader.store, { kind: 'direct', rtt: 12, since: Date.now() });
+    await syncHome();
+  }
+
   AfterEachScenario(async () => {
     vi.useRealTimers();
     prefs.lang = 'en';
     prefs.theme = 'auto';
+    announcement.text = '';
     await closePage();
     paths.clear();
     tab.clear();
@@ -997,6 +1215,92 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           for (const width of [1024, 1440]) {
             expect(snaps.get(width)!.openBehindInert).toEqual([false, false, false, false, false]);
           }
+        },
+      );
+    },
+  );
+
+  Scenario(
+    'The group board exposes landmarks, live announcements, focus return and phone inertness',
+    ({ Given, When, Then }) => {
+      let writeSnap: WriteCancelSnap;
+      let editFocus: Element | null;
+      let phoneSnap: PhoneBoardSnap;
+
+      Given(
+        'a group "Website" with requirements REQ-3 and REQ-4, a task of REQ-3 and written board entries',
+        seedBoard,
+      );
+      When('the person opens the board of "Website" on a 1280 px desktop', () => {
+        openPage(`#/groups/${website}/board`, 1280);
+        openReq3();
+      });
+      Then(
+        'the view switcher, board, overview, requirement section, entry groups and controls expose localized accessible names in English and Chinese',
+        () => {
+          expectBoardLandmarksEn();
+          expectBoardGroupsAndControls();
+          expectBoardLandmarksZh();
+        },
+      );
+      When("a pending decision card for the reader arrives on REQ-3's task", () => {
+        home.write(
+          website,
+          example('row-msg-decision-pending', {
+            id: 'dec-req-3',
+            thread: reqTaskId,
+            main: false,
+            body: {
+              task: reqTaskId,
+              question: 'Keep the CSV header row?',
+              options: [
+                { id: 'A', label: 'Keep header', effect: 'Self-describing.' },
+                { id: 'B', label: 'Rows only', effect: 'Compact.' },
+              ],
+              recommended: 'A',
+              to: [user],
+            },
+          }),
+        );
+        flushSync();
+      });
+      Then('the live status region announces "REQ-3: a decision waits for you"', () => {
+        expect(text('.app > [role="status"]')).toBe('REQ-3: a decision waits for you');
+      });
+      When(
+        'the person opens "Write on the board", types into its field and cancels, then opens "Edit" on an entry and cancels',
+        async () => {
+          writeSnap = await exerciseWriteCancel(one(`#req-${req3Id}`));
+          editFocus = await exerciseEditCancel(claimId);
+        },
+      );
+      Then(
+        'the byte counter stands outside any live region without changing the live status, and cancelling returns focus to "Write on the board" and to the entry row',
+        () => {
+          expect(writeSnap.counterLive).toBeNull();
+          expect(writeSnap.statusAfterTyping).toBe(writeSnap.statusBefore);
+          expect(writeSnap.writeFocus).toBe(
+            buttonNamed(one(`#req-${req3Id}`), 'Write on the board'),
+          );
+          expect(writeSnap.writeFocus).not.toBe(document.body);
+          expect(editFocus).toBe(one(`#b-${claimId}`));
+          expect(editFocus).not.toBe(document.body);
+        },
+      );
+      When(
+        'the person opens the board of "Website" on a 390 px phone, opens "People and details" and presses Escape',
+        async () => {
+          phoneSnap = await exercisePhoneBoardPanel();
+        },
+      );
+      Then(
+        'the open side panel makes the board, chat head and top area inert and Escape returns focus to "People and details"',
+        () => {
+          expect(phoneSnap.full).toBe('phone');
+          expect(phoneSnap.inert).toEqual([true, true, true]);
+          expect(phoneSnap.focus).toBe(one('.side-open'));
+          expect(named(phoneSnap.focus!)).toBe('People and details');
+          expect(phoneSnap.boardInertAfter).toBe(false);
         },
       );
     },

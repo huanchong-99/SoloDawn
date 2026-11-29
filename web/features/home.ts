@@ -30,19 +30,45 @@ interface Connection {
   open: boolean;
 }
 
-const isState = (row: Fields) => ['group', 'member', 'device', 'task'].includes(row.r as string);
+const stateKinds = new Set(['group', 'member', 'device', 'task', 'req']);
+const isBoardKind = (r: unknown) => r === 'board' || r === 'rev';
 const pending = (row: Fields) => (row.state as Fields | null)?.status === 'pending';
 const inMain = (row: Fields) => row.r === 'msg' && (row.thread === null || row.main === true);
 const bySeq = (a: p.Row, b: p.Row) => a.seq - b.seq;
 
-/** What a reset sends: the state rows, the cards still pending and the newest 50 of the main
- *  line (planning/flows/sync.md A, step 5). */
-function coldRead(rows: (p.Row & Fields)[]) {
+function isStateRow(row: Fields, archived: Set<unknown>): boolean {
+  if (stateKinds.has(row.r as string)) return true;
+  return row.r === 'board' && !archived.has(row.req);
+}
+
+/** What a reset sends: the state rows (including `req` and open `board` rows, without `rev` or
+ *  entries of archived requirements), the cards still pending and the newest 50 of the main line
+ *  (planning/flows/sync.md A, step 5; planning/contracts/board.md 2.6). */
+function coldRead(rows: (p.Row & Fields)[]): (p.Row & Fields)[] {
+  const archived = new Set(
+    rows.filter((row) => row.r === 'req' && row.stage === 'archived').map((row) => row.id),
+  );
   const newest = rows
     .filter(inMain)
     .sort((a, b) => (a.pos as number) - (b.pos as number))
     .slice(-50);
-  return rows.filter((row) => isState(row) || pending(row) || newest.includes(row));
+  return rows.filter((row) => isStateRow(row, archived) || pending(row) || newest.includes(row));
+}
+
+function keptPos(row: Fields, held: Fields | undefined): number | undefined {
+  if (held && typeof held.pos === 'number') return held.pos;
+  if (isBoardKind(row.r) && typeof row.pos === 'number') return row.pos;
+  return undefined;
+}
+
+function matchesBoardFetch(req: Fields, row: Fields): boolean {
+  if (req.kind === 'board') return row.r === 'board' && row.req === req.req;
+  return row.r === 'rev' && row.entry === req.entry;
+}
+
+function matchesFetch(req: Fields, row: Fields): boolean {
+  if (isBoardKind(req.kind)) return matchesBoardFetch(req, row);
+  return req.thread === null ? inMain(row) : row.thread === req.thread;
 }
 
 export class TestHome {
@@ -57,6 +83,8 @@ export class TestHome {
   breakAfter: number | undefined;
   /** When set, every `post` is refused with this code. */
   refuse: string | undefined;
+  /** When set, every fetch is refused with this code. */
+  refuseFetch: string | undefined;
   /** People, by user, whose log this home no longer holds: `add_person` is `not_found` for them. */
   readonly forgotten = new Set<string>();
   /** When set, answers every command this home does not apply itself. */
@@ -77,17 +105,18 @@ export class TestHome {
     return g;
   }
 
-  /** Writes a row as the home does: it gets the next sequence number, a message that is new also
-   *  its `pos`, and every connection that reads the group is pushed the row. */
+  /** Writes a row as the home does: it gets the next sequence number, keeps an existing row's
+   *  `pos` or an explicit `pos` on `board` and `rev` rows, and pushes the row to every reading
+   *  connection. */
   write(g: string, row: p.Row & Fields) {
     const group = this.groups.get(g)!;
     const key = `${row.r} ${row.id}`;
-    const seq = (group.seq += 1);
-    const pos = (group.rows.get(key)?.pos as number | undefined) ?? seq;
+    const fixedPos = keptPos(row, group.rows.get(key));
+    const seq = (group.seq = Math.max(group.seq + 1, fixedPos ?? 0));
+    const pos = fixedPos ?? seq;
     const written = 'pos' in row ? { ...row, g, seq, pos } : { ...row, seq };
     group.rows.set(key, written);
-    for (const connection of this.#connections)
-      if (connection.reads.has(g)) connection.push({ t: 'rows', g, rows: [written as p.Row] });
+    this.#pushRow(g, written as p.Row);
     return written;
   }
 
@@ -102,8 +131,12 @@ export class TestHome {
     const group = this.groups.get(g)!;
     const marker = { r, id, seq: (group.seq += 1), gone: true as const };
     group.rows.set(`${r} ${id}`, marker);
+    this.#pushRow(g, marker);
+  }
+
+  #pushRow(g: string, row: p.Row) {
     for (const connection of this.#connections)
-      if (connection.reads.has(g)) connection.push({ t: 'rows', g, rows: [marker] });
+      if (connection.reads.has(g)) connection.push({ t: 'rows', g, rows: [row] });
   }
 
   /** A new connection from a browser. Its requests are answered in a later task, as a node's. */
@@ -174,13 +207,15 @@ export class TestHome {
   }
 
   #fetch(req: Fields, group: Stored, re: number) {
+    if (this.refuseFetch)
+      return { re, err: { code: this.refuseFetch, msg: 'refused by the test' } };
     if (req.r) {
       const row = group.rows.get(`${req.r} ${req.row}`);
       return { t: 'fetched', re, ok: true, rows: row ? [row] : [], more: false };
     }
     const before = req.before as number;
     const scope = [...group.rows.values()]
-      .filter((row) => (req.thread === null ? inMain(row) : row.thread === req.thread))
+      .filter((row) => matchesFetch(req, row))
       .filter((row) => before === 0 || (row.pos as number) < before)
       .sort((a, b) => (b.pos as number) - (a.pos as number));
     const rows = scope.slice(0, req.limit as number);
@@ -254,6 +289,24 @@ export class TestHome {
   }
 }
 
+function actState(env: p.Envelope, act: p.Act): Fields | undefined {
+  const base = { by: owner, at: act.ts, act: env };
+  const states: Record<string, Fields> = {
+    confirm: { status: 'confirmed', ...base },
+    revise: { status: 'revise', ...base, ...(act.text ? { note: act.text } : {}) },
+    approve: { status: 'approved', ...base },
+    deny: { status: 'denied', ...base },
+    choose: {
+      status: 'decided',
+      ...base,
+      ...(act.arg ? { choice: act.arg } : {}),
+      ...(act.text ? { text: act.text } : {}),
+    },
+    skip: { status: 'skipped', ...base },
+  };
+  return states[act.action];
+}
+
 /** A TestHome that also applies `act` commands to card rows, checking every received command
  *  against `proto.Act` and every resulting row against `proto.MsgRow`. While `hold` is set, an act
  *  waits for `release`. */
@@ -283,20 +336,8 @@ export class ActHome extends TestHome {
   #act(env: p.Envelope, act: p.Act) {
     const current = this.groups.get(act.g)?.rows.get(`msg ${act.msg}`);
     if (!current) return { err: { code: 'not_found', msg: 'no such card' } };
-    const base = { by: owner, at: act.ts, act: env };
-    const states: Record<p.Act['action'], Fields> = {
-      confirm: { status: 'confirmed', ...base },
-      revise: { status: 'revise', ...base, ...(act.text ? { note: act.text } : {}) },
-      approve: { status: 'approved', ...base },
-      deny: { status: 'denied', ...base },
-      choose: {
-        status: 'decided',
-        ...base,
-        ...(act.arg ? { choice: act.arg } : {}),
-        ...(act.text ? { text: act.text } : {}),
-      },
-    };
-    const state = states[act.action];
+    const state = actState(env, act);
+    if (!state) return { err: { code: 'bad_request', msg: 'unknown action' } };
     const updated = p.decode(p.MsgRow, JSON.stringify({ ...current, state }));
     this.write(act.g, updated as p.Row & Fields);
     return { ok: true };
@@ -348,6 +389,44 @@ export interface OwnedNode {
   drop(): void;
 }
 
+interface OwnedCmdPayload {
+  t: string;
+  agent?: string;
+  account?: AccountKind;
+}
+
+function applyHostPower(info: p.HostInfo, offline: boolean): p.CmdResult {
+  info.offline = offline;
+  for (const entry of info.agents.flatMap((agent) => agent.groups))
+    entry.state = offline ? 'offline' : 'dormant';
+  return { re: 1, ok: true };
+}
+
+function applyAgentSet(info: p.HostInfo, parsed: OwnedCmdPayload): p.CmdResult {
+  const entry = info.agents.find((item) => item.agent === parsed.agent);
+  if (entry && parsed.account) entry.account = parsed.account;
+  return { re: 1, ok: true };
+}
+
+function handleOwnedCmd(
+  info: p.HostInfo,
+  commands: p.Envelope[],
+  env: p.Envelope,
+): p.CmdResult | undefined {
+  const parsed = JSON.parse(env.p) as OwnedCmdPayload;
+  if (parsed.t === 'pair.browser') {
+    commands.push(env);
+    return p.decode(p.CmdResult, goldens['cmd-pair-link']);
+  }
+  if (parsed.t === 'host.offline' || parsed.t === 'host.online') {
+    commands.push(env);
+    return applyHostPower(info, parsed.t === 'host.offline');
+  }
+  if (parsed.t !== 'agent.set') return undefined;
+  commands.push(env);
+  return applyAgentSet(info, parsed);
+}
+
 /** A computer of the person's own, as the client holds it: besides what `browser` does, it
  *  answers `host.info`, `host.workspaces` (with the wire example), `agent.set`, `pair.browser`,
  *  `host.offline` and `host.online`, and keeps those commands. */
@@ -378,31 +457,12 @@ export function ownedNode(
     async connect() {
       const link = store.connect();
       const base = home.connect(link.push);
-      function handleCmd(env: p.Envelope): p.CmdResult | undefined {
-        const parsed = JSON.parse(env.p) as { t: string; agent?: string; account?: AccountKind };
-        if (parsed.t === 'pair.browser') {
-          commands.push(env);
-          return p.decode(p.CmdResult, goldens['cmd-pair-link']);
-        }
-        if (parsed.t === 'host.offline' || parsed.t === 'host.online') {
-          commands.push(env);
-          info.offline = parsed.t === 'host.offline';
-          for (const entry of info.agents.flatMap((agent) => agent.groups))
-            entry.state = info.offline ? 'offline' : 'dormant';
-          return { re: 1, ok: true };
-        }
-        if (parsed.t !== 'agent.set') return undefined;
-        commands.push(env);
-        const entry = info.agents.find((item) => item.agent === parsed.agent);
-        if (entry && parsed.account) entry.account = parsed.account;
-        return { re: 1, ok: true };
-      }
       // What the node answers itself; anything else is the test home's.
       const own: Record<string, (req: { env?: p.Envelope }) => unknown> = {
         'host.info': () => structuredClone(info),
         'host.workspaces': () =>
           p.decodeAnswer('host.workspaces', goldens['host-workspaces-answer']),
-        cmd: (req) => req.env && handleCmd(req.env),
+        cmd: (req) => req.env && handleOwnedCmd(info, commands, req.env),
       };
       const ctl = {
         request: async (req: { t: string; env?: p.Envelope }) =>

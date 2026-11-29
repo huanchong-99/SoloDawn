@@ -17,7 +17,7 @@ client or that block its storage; this browser's device
 key with signed envelopes, the device log and pairing; the wire types with their decoding; a
 mock connection that answers from the node's wire examples; the row cache of every group with the
 lists drawn from it; the group list with its create-group dialog; the main line of a group's
-chat with its composer; the terminal takeover page and hand-back card; the connection indicator and the computers and AIs page; and the connection code, signalling and
+chat with its composer and the group's board (`#/groups/<g>/board[/<num>]`); the terminal takeover page and hand-back card; the connection indicator and the computers and AIs page; and the connection code, signalling and
 connections to paired nodes under the single-tab Web Lock. A development server shows the one
 computer and the one group of the wire examples unless the address carries `?nomock`; everywhere
 else the shell connects to each paired node over its rendezvous.
@@ -123,6 +123,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
   | `join`       | `#join=<invitation>`, `#/join`     | `Join.svelte`       | none      | at every width |
   | `groups`     | `#/groups`                         | `Groups.svelte`     | chats     | no             |
   | `chat`       | `#/groups/<g>`                     | `Groups.svelte`     | chats     | on a phone     |
+  | `board`      | `#/groups/<g>/board[/<num>]`       | `Groups.svelte`     | chats     | on a phone     |
   | `terminal`   | `#/terminal/<g>/<member>[/<task>]` | `Terminal.svelte`   | chats     | on a phone     |
   | `nodes`      | `#/nodes`                          | `Nodes.svelte`      | computers | no             |
   | `settings`   | `#/settings`                       | `Settings.svelte`   | settings  | no             |
@@ -138,10 +139,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `Params<'chat'>` is `{ g: string }`. The navigation has three entries (`tabs`); a page outside
   them marks none. The shell finds a page's component by file name. Focus goes to the main
   landmark when another page component is shown;
-  between the group list and a chat, one component, the chat moves focus itself.
+  between the group list, a chat and its board, one component, the chat and board move focus themselves.
 
 - **Whole screen.** A route's `full` is written to `<div class="app" data-full>`: `phone` hides
-  the top bar and the bottom navigation below 768 px (an open chat, whose head is its bar, and the
+  the top bar and the bottom navigation below 768 px (an open chat or board, whose head is its bar, and the
   terminal), `always` hides them and the side navigation at every width (onboarding and join).
   The banners stay in both.
 - **Connection.** The shell decides once, when it starts, where the homes come from, and hands
@@ -482,7 +483,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
     A group is in the list of one home: of two within reach that list it the first keeps it, and
     from a home that is out of reach, or no longer lists it, the one that lists it takes it over.
   - A `Group` applies a row only with a higher `seq` than the copy it holds, and keeps a `gone`
-    marker in place of its row, unseen. Its `cursor`, the `since` of its next `sync`, is 0 at the
+    marker in place of its row, unseen. `rev` rows and `board` rows of archived requirements are
+    not cached, and archiving a requirement drops any `board` rows already held for it. Its `cursor`, the `since` of its next `sync`, is 0 at the
     start and from every `reset`, S at `synced`, then the `seq` of each live row applied; rows
     before `synced` and pages never move it, so a reset that breaks off starts again from nothing
     and a delta that breaks off keeps its place. The answer to a read moves the cursor only when
@@ -501,26 +503,35 @@ file in `src/routes/`. It edits neither the shell nor another area:
     can be asked for (`ready`). `gap` is the `pos` where the next page of the main line starts
     (starting from the oldest of the newest 50 held), or `0` once its last page is in; messages of
     the main line with a lower `pos` stand above a gap.
-  - The lists and lookups: `main` and `thread(task)` in `pos` order, `members` by name,
+  - The lists and lookups: `main` and `thread(task)` in `pos` order, `reqs` (newest first),
+    `entries(req)` (non-gone written `board` rows in `pos` order), `members` by name,
     `member(id)`, `nameOf(id)` (the name to show: of a member that left, the name of the last row
     this page held of it, else "Former member"), `personName(user)` (also of a person who left
     while this page held their row, by the name they left with last), `task(id)`, `me`, `waiting` (the
-    pending brief the person asked for, the pending approvals, decisions and confirmations put to
-    them), `info`
-    (the group row), `latest`. `recent()` is every group, the newest main line first.
+    pending brief the person asked for, the pending meeting cards for the requester and admins, and
+    the pending approvals, decisions and confirmations put to them), `info`
+    (the group row), `latest`. `versions(entry)` fetches every revision of a board entry on demand
+    (`fetch` kind `rev`, newest first), and `archived(req)` fetches every written entry of an
+    archived requirement (`fetch` kind `board`, newest first). `recent()` is every group, the newest
+    main line first.
   - `post` and `create` send signed commands, shaped as the wire examples `post-text.json` and
     `group-create.json`, and answer what the node answered; the client draws from the rows that
     come back, never from its own command. A request whose connection is lost is answered
     `lost()`, a code of the client's own. While `home.ctl` is undefined the group is shown from
     the rows held, read-only.
-- **Group pages.** `#/groups` is the group list and `#/groups/<group id>` the chat of that group;
-  `routes/Groups.svelte` draws both, from `params.g`. While the group the address names has not
-  been read, the chat's place says so, with the way back to the list.
-  - Width: from 1280 px the list stays beside an open chat; below it an open chat has the page
-    and its back button leads to the list. With no group open the list has the page below 900 px,
-    with the cards that wait as a bar above it; from 900 px they are an overview beside the list.
-    On a phone an open chat also takes the place of the top bar and the bottom navigation: its
-    route asks the shell for the whole screen.
+- **Group pages.** `#/groups` is the group list, `#/groups/<group id>` the chat of that group, and
+  `#/groups/<group id>/board[/<num>]` its board; `routes/Groups.svelte` draws all three, from
+  `params.g`, `route.page` and `params.num`. The chat head holds a `<nav>` switching between Chat
+  and Board, with a dawn count on Board whenever cards on it wait for the reader (the visible count
+  is `aria-hidden` and paired with visually hidden text so screen readers do not double it). While
+  the group the address names has not been read, the chat's place says so, with the way back to the
+  list.
+  - Width: from 1280 px the list stays beside an open chat or board; below it an open chat or board
+    has the page and its back button leads to the list. With no group open the list has the page
+    below 900 px, with the cards that wait as a bar above it; from 900 px they are an overview
+    beside the list. On a phone an open chat or board also takes the place of the top bar and the
+    bottom navigation: its route asks the shell for the whole screen, and the Chat / Board switcher
+    wraps onto its own row under the group name.
   - The main line is a reversed scroller with one child, so the newest message is in view when it
     opens, and a page added above moves nothing. While the top of what is read is in view, or
     within 600 px of it, the page before is fetched; when it cannot be, because the home refused
@@ -747,50 +758,69 @@ file in `src/routes/`. It edits neither the shell nor another area:
   session of the thread it stands in, or several tasks. `conflict` means that it was taken meanwhile,
   and the line goes; any other refusal shows while the message waits. After a jump the line says that
   the AI takes the message next, then that the task is paused, until it continues.
-- **What a person does with a task.** `src/lib/taskops.ts`, `TaskMenu.svelte` and
-  `TaskActions.svelte`. The menu in the head of a task card (a `popover`), in the main line and in
-  the tray of the task strip alike, holds what the reader may
-  do: for an admin pause, resume, reassign and cancel as `contracts/task-machine.md` allows them in
-  the task's state, and for an owner the terminals of their own AIs on the task, with the task in
-  the address. Without either there is no menu. Pause and resume are sent at once; a cancel asks on
-  the card and says what it does; a reassignment names assignee and reviewer and says whose AI stops
-  and which owner is asked. A line on the card says why a paused, stopped, queued or waiting task
-  stands still (`taskHold`; a wait for a card is the badge's) and holds the one action that moves it
-  on. A refusal is shown and changes nothing. The menu reads the connection from a context
-  (`components/net.ts`, given by the shell). In an open thread the same `Composer` posts into the
-  thread; it offers the task's own AIs first and says when a message wakes nobody, waits for a
-  paused task, or carries on one that the round limit paused (`replyNote`). A thread once opened is
-  kept while it is folded, with its draft.
-- **Work in flight.** `src/lib/presence.ts` reads from the cached rows alone what is going on in
-  a group now; nothing is asked of the node for it, and no message type carries it.
-  - A task is in flight while its state is not final (`queued`, `active`, `paused`, `failed`).
-    `TaskStrip.svelte` is mounted at `chat.top` (order 30, below the waiting bar) and draws one
-    chip a task, by number: a state glyph of the design, the number, the title and the three steps
-    in small. It is outside the scroller, so it stays while the main line scrolls; with no task
-    in flight it draws nothing. More chips than the row holds scroll sideways with no scrollbar:
-    a wheel that goes up and down moves them, and an edge that hides chips fades
-    (`src/lib/sideways.ts`). A chip's glyph says, in this order, paused or taken over, waiting
-    for the reader, a turn running on it, stopped, else waiting; its name says the same in words,
-    with who is at work on it.
-  - A press of a chip opens the task's card (`TaskView.svelte`, the card the main line draws
-    under the task message) in a tray under the strip, with its menu and its thread open, over
-    the top of the main line: nothing under it moves and the composer stays in view. It stands
-    in the column of the main line's cards and covers the card under it from side to side. The
-    tray takes the focus when it opens, so the next Tab is the card's menu, not the next chip.
-    The button at the end of the strip opens the task that needs the person most (`firstToOpen`)
-    and brings its chip into view. Another
-    chip swaps the card; the same chip, the button, Escape (focus returns to the chip), a press
-    outside the strip, and focus that goes elsewhere close it: a link from the card to a card of
-    the main line takes the focus there. An Escape a part of the card used, or that closes its
-    open menu, leaves the tray open. A task that
-    becomes final while its card is shown keeps its chip until the tray closes.
-  - An AI's turn runs while its member row has `state: "working"`. With no `task` it is a turn of
-    its group session, which ends in what it posts to the main line: `Replying.svelte` draws one
-    row under the newest message, the secretary first and then the longest at it, with the
-    AI's picture, a bubble of three dots and "… is replying", and the minutes once the longest of
-    them has been at it a minute (`role="status"`). With a `task`, the turn is shown where the task
-    is: its chip breathes, and its thread ends with a row for each AI at work on it, the assignee
-    before the reviewer.
+- **What a person does with a task.** `src/lib/taskops.ts`, `TaskCard.svelte`, `TaskView.svelte`,
+  `TaskMenu.svelte` and `TaskActions.svelte`. A `task` message in the main line is one compact row
+  (`TaskCard.svelte`) showing the task's state dot, number, title, assignee, current words and an
+  "Open board" link; the full task card (`TaskView.svelte`) opens in place under its task row on
+  the board (`TaskEntry.svelte`), with its thread unfolded. The menu in the head of
+  `TaskView.svelte` (a `popover`) holds what the reader may do: for an admin pause, resume,
+  reassign and cancel as `contracts/task-machine.md` allows them in the task's state, and for an
+  owner the terminals of their own AIs on the task, with the task in the address. Without either
+  there is no menu. Pause and resume are sent at once; a cancel asks on the card and says what it
+  does; a reassignment names assignee and reviewer and says whose AI stops and which owner is asked.
+  A line on the card says why a paused, stopped, queued or waiting task stands still (`taskHold`; a
+  wait for a card is the badge's) and holds the one action that moves it on. A refusal is shown and
+  changes nothing. The menu reads the connection from a context (`components/net.ts`, given by the
+  shell). In an open thread the same `Composer` posts into the thread; it offers the task's own AIs
+  first and says when a message wakes nobody, waits for a paused task, or carries on one that the
+  round limit paused (`replyNote`). A thread once opened is kept while it is folded, and
+  `src/lib/drafts.ts` keeps unsent thread replies in memory across board group moves.
+- **Work in flight.** `src/lib/presence.ts` reads from the cached rows alone which AIs are running
+  a turn now; nothing is asked of the node for it, and no message type carries it. An AI's turn
+  runs while its member row has `state: "working"`. With no `task` (`replying`) it is a turn of its
+  group session, which ends in what it posts to the main line: `Replying.svelte` draws one row under
+  the newest message, the secretary first and then the longest at it, with the AI's picture, a
+  bubble of three dots and "… is replying", and the minutes once the longest of them has been at it
+  a minute (`role="status"`). With a `task` (`workersOn`), the turn is shown where the task is: its
+  row dot on the board breathes, and its thread ends with a row for each AI at work on it, the
+  assignee before the reviewer (`workingText`).
+- **Group board.** `src/lib/board.ts` and `src/components/board/` render
+  `#/groups/<g>/board[/<num>]` in place of the main line and composer (`BoardView.svelte`,
+  `role="region"` named "Board").
+  - `src/lib/board.ts`: `sections(group)` splits cached requirements into open numbered ones (newest
+    first), an optional `General` section (shown while it holds any entry or unlinked task), and
+    archived ones; `groupsOf(group, req)` arranges a section's tasks, written entries and pending
+    task cards across `Blocked`, `Questions`, `Decisions`, `Claims`, `Agreements` and `Done` (with
+    closed tasks and closed or vetoed entries folded in place, and `Done` showing its newest three
+    until expanded); `taskLine` maps each task row by `contracts/board.md` section 3.1; `may`
+    computes edit, close, approve and veto rights by section 5.2; `label` and `find` format and
+    resolve `E-<pos>`, `T-<num>`, `REQ-<num>` and row ids; and `put`, `ok`, `veto`, `reqSet`,
+    `reqArchive` and `meetingAction` build the command payloads.
+  - `src/components/board/`: `Overview.svelte` (`section.overview`, named "Requirements") lists open
+    numbered requirements when there are two or more, with stage track, task counts, working AIs,
+    people waited on, cards needing the reader and wake-up total; clicking a row opens and scrolls
+    to its section. Each `Section.svelte` has a sticky head from 768 px (scrolling normally on a
+    phone, wrapped to two lines), a five-step `StageTrack.svelte`, and `Plan.svelte` mounting
+    pending `BriefCard` and `MeetingCard` (`src/components/meeting/`) cards, an active meeting card,
+    the latest confirmed brief folded to one line and earlier cards folded below. Pending task
+    cards (approvals, decisions, confirmations) mount under `Decisions`, and each
+    `EntryGroup.svelte` is a `<div role="group">` named by its `<h4>` (not a section landmark).
+  - `TaskEntry.svelte` opens `TaskView.svelte` in place with its thread unfolded and offers a
+    copyable branch or commit chip when done. `EntryRow.svelte` clamps long text to four lines,
+    renders `refs` chips that jump to and flash `#b-<ref>`, shows inline Approve and Veto controls
+    on unapproved agreements and decisions, and opens its action menu in a `popover` under a fine
+    pointer or a modal bottom sheet `<dialog>` on a phone or coarse pointer. `EntryForm.svelte`
+    creates or edits an entry in place (a bottom sheet on a phone) with a UTF-8 byte counter outside
+    any live region; cancelling returns focus to "Write on the board" or `#b-<entry>`.
+    `History.svelte` loads versions via `group.versions(entry)`, draws word-level `<ins>` / `<del>`
+    diffs (splitting CJK characters individually) and lets editors restore an older version.
+    `CostTable.svelte` shows per-AI meeting and work wake-ups and lets the requester or admins edit
+    the reminder cap (`req set`). Archived requirements stay folded and read-only, fetching entries
+    on demand via `group.archived(req)`. While `group.home.ctl` is undefined, the board is shown
+    read-only with an offline notice and disabled write controls. Newly arriving cards waiting on
+    the reader announce in `.app > [role="status"]`. `jumpToMessage` (`src/lib/jump.ts`) opens the
+    board, expands the requirement section and task entry, and focuses the card or thread when
+    jumping to a task card, pending task-bound approval/decision/confirmation or thread message.
 - **In-page notifications.** `src/components/notify/` mounts `Notifications.svelte` at `layer`
   (`order: 10`), backed by `Notifier` in `src/lib/notify.svelte.ts`. After a group's first sync it
   shows the live events for the reader: `approval`, `decision`, `brief` and `confirm` waiting on the
@@ -880,13 +910,15 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/lib/net.svelte.ts`        | where the homes come from: `sourceOf`, `start` (`mock` and `live`), `runTab` lock   |
 | `src/lib/mounts.svelte.ts`     | mounting points, `gather` of the areas' mounts, `card(kind)`                        |
 | `src/lib/motion.ts`            | `spring`, the curve of `--spring`; `shift`, the page cross-fade                     |
-| `src/lib/jump.ts`              | `jumpToMessage`: scroll, focus and hold `#m-<id>` or a task's thread; `release`     |
+| `src/lib/jump.ts`              | `jumpToMessage`: scroll, focus and hold `#m-<id>` or open the board; `boardHash`    |
 | `src/lib/proto.ts`             | wire schemas and types, `decode`, the `Ctl` interface                               |
 | `src/lib/mock.ts`              | wire examples by name, their schemas, `mockCtl`                                     |
 | `src/lib/rendezvous.ts`        | signalling client: sign-in, pacing, the receiver's checks                           |
 | `src/lib/peer.ts`              | signalling paths, connections to nodes, `ctl`, path, reconnect                      |
 | `features/peer-fakes.ts`       | a peer connection and its channels for the tests of `peer.ts`                       |
 | `src/lib/groups.svelte.ts`     | `Home`, `Group`: row caches, cursor, paging, lists, commands                        |
+| `src/lib/board.ts`             | board projections, task mapping (§3.1), entry rights (§5.2), refs and commands      |
+| `src/lib/drafts.ts`            | unsent task-thread drafts preserved across board group moves                        |
 | `src/lib/members.ts`           | AI card status, path, candidate list, free name, `host.join`, invitation code       |
 | `src/lib/stop.ts`              | emergency stop: pause a group, which computers have their AIs offline               |
 | `src/lib/queue.ts`             | which of the person's messages wait for a busy AI; `jump`                           |
@@ -897,8 +929,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/lib/compose.ts`           | mention being typed, mentions and parts of a text, row size                         |
 | `src/lib/when.ts`              | times in the reader's language; messages by day                                     |
 | `src/lib/task.ts`              | task card derivations: badge, three-step bar, review and thread                     |
-| `src/lib/presence.ts`          | tasks in flight, who is replying or at work on a task, what a strip chip says       |
-| `src/lib/sideways.ts`          | a row that scrolls sideways: a vertical wheel moves it; which edges hide more       |
+| `src/lib/presence.ts`          | who is replying in the main line or at work on a task (`replying`, `workersOn`)     |
 | `src/lib/taskops.ts`           | what a person may do to a task, why it stands still, replies in its thread          |
 | `src/lib/call.ts`              | AI-to-AI call derivations: elapsed time, route, question and inline reply           |
 | `src/lib/terminal.svelte.ts`   | terminal takeover: commands, `pty` channel, `Takeover`, what the page shows         |
@@ -906,13 +937,15 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/sw.ts`                    | service worker: `Reminder` push notifications and `notificationclick` card open     |
 | `src/App.svelte`               | shell: navigation, top bar, banners, the page of the route                          |
 | `src/Notice.svelte`            | the upgrade notice and the storage notice                                           |
-| `src/routes/`                  | one component per page; `Groups.svelte` is the list and a chat                      |
+| `src/routes/`                  | one component per page; `Groups.svelte` is the list, a chat and its board           |
 | `src/routes/Join.svelte`       | invitation landing page, using the onboarding header and hero styles                |
-| `src/routes/dev/`              | `States.svelte`: the message examples, for a development server                     |
+| `src/routes/dev/`              | `States.svelte`: message and board examples and mounting points, for a dev server   |
 | `src/components/`              | shared parts: `Icon` (line icons), `Avatar`, `Failure`, `Mount`, `Rich` (a text)    |
 | `src/components/groups/`       | the group list, the cards that wait, the create-group dialog                        |
 | `src/components/chat/`         | the chat of a group: main line, message, composer, the row of a replying AI         |
-| `src/components/task/`         | `TaskCard.svelte` (kind `task`), `TaskView.svelte` (the card), `TaskStrip.svelte`   |
+| `src/components/board/`        | group board: `BoardView`, `Overview`, `Section`, `EntryRow`, `EntryForm`, `History` |
+| `src/components/meeting/`      | `MeetingCard.svelte`, mounted for `meeting` in chat and the board's `Plan` block    |
+| `src/components/task/`         | `TaskCard` (chat row), `TaskView` (card on the board), `TaskMenu`, `TaskActions`    |
 | `src/components/thread/`       | a task's thread and its composer, scored review block and system notices            |
 | `src/components/call/`         | `CallBlock.svelte`, mounted for kind `call` in threads and the main line            |
 | `src/components/confirm/`      | `ConfirmCard.svelte`, mounted for kind `confirm`                                    |
@@ -944,6 +977,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `features/shell.spec.ts`       | steps of `../features/web_shell.feature`; `fixtures/` stand-ins                     |
 | `features/groups.spec.ts`      | steps of `../features/web_groups.feature`                                           |
 | `features/chat.spec.ts`        | steps of `../features/web_chat.feature`                                             |
+| `features/board.spec.ts`       | steps of `../features/web_board.feature`                                            |
 | `features/status.spec.ts`      | steps of `../features/web_status.feature`                                           |
 | `features/task.spec.ts`        | steps of `../features/web_task.feature`                                             |
 | `features/taskops.spec.ts`     | steps of `../features/web_taskops.feature`                                          |
