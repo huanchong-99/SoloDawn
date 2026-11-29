@@ -9,8 +9,8 @@ import (
 
 var (
 	tskStartSchema  = json.RawMessage(`{"type":"object","properties":{"plan":{"type":"string"},"title":{"type":"string"}},"required":["title","plan"],"additionalProperties":false}`)
-	tskSubmitSchema = json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}`)
-	tskReviewSchema = json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer","minimum":1},"text":{"type":"string"},"veto":{"type":"boolean","default":false}},"required":["text"],"additionalProperties":false}},"score":{"type":"integer","minimum":0,"maximum":100}},"required":["score","items"],"additionalProperties":false}`)
+	tskSubmitSchema = json.RawMessage(`{"type":"object","properties":{"branch":{"type":"string"},"commit":{"type":"string"},"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}`)
+	tskReviewSchema = json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer","minimum":1},"task":{"type":"string"},"text":{"type":"string"},"veto":{"type":"boolean","default":false}},"required":["text"],"additionalProperties":false}},"score":{"type":"integer","minimum":0,"maximum":100}},"required":["score","items"],"additionalProperties":false}`)
 )
 
 func init() {
@@ -53,6 +53,8 @@ type tskStartResult struct {
 
 type tskSubmitArgs struct {
 	Summary string `json:"summary"`
+	Branch  string `json:"branch,omitempty"`
+	Commit  string `json:"commit,omitempty"`
 }
 
 type tskReviewArgs struct {
@@ -131,17 +133,39 @@ func tskSubmitTool(ctx context.Context, h *Host, c Caller, raw json.RawMessage) 
 	if err := tskDecodeArgs(raw, &in); err != nil {
 		return nil, err
 	}
-	if err := CheckOutboundSecret(in.Summary); err != nil {
+	if err := tskCheckSubmitArgs(h, c.Group, in); err != nil {
 		return nil, err
 	}
 	task, _ := lookupTaskRow(h, c.Group, c.Task)
 	if err := profileRequireAnswered(h.Rows, c.Group, task); err != nil {
 		return nil, err
 	}
-	if _, err := h.Command(ctx, c.Home, tskPost(h, c, "report", in.Summary, proto.EmptyBody{})); err != nil {
+	body := proto.ReportBody{Branch: in.Branch, Commit: in.Commit}
+	if _, err := h.Command(ctx, c.Home, tskPost(h, c, "report", in.Summary, body)); err != nil {
 		return nil, err
 	}
 	return secOKReply{OK: true}, nil
+}
+
+func tskCheckSubmitArgs(h *Host, group string, in tskSubmitArgs) error {
+	if err := CheckOutboundSecret(in.Summary); err != nil {
+		return err
+	}
+	if err := CheckOutboundSecret(in.Branch); err != nil {
+		return err
+	}
+	return tskCheckGroupRepo(h, group, in)
+}
+
+func tskCheckGroupRepo(h *Host, group string, in tskSubmitArgs) error {
+	grp, ok := lookupRow[proto.GroupRow](h, group, "group", group)
+	if !ok || grp.Repo == "" {
+		return nil
+	}
+	if in.Branch == "" || in.Commit == "" {
+		return &Error{Code: "bad_request", Message: "a group with a shared repository requires branch and commit"}
+	}
+	return nil
 }
 
 // tskReviewTool posts the review of the report this session was given when
@@ -151,10 +175,11 @@ func tskReviewTool(ctx context.Context, h *Host, c Caller, raw json.RawMessage) 
 	if json.Unmarshal(raw, &in) != nil {
 		return nil, &Error{Code: "bad_request", Message: "invalid tool arguments"}
 	}
-	if err := tskCheckReviewSecrets(in.Items); err != nil {
+	items, err := tskBuildReviewItems(h, c.Group, in.Items)
+	if err != nil {
 		return nil, err
 	}
-	body := proto.ReviewSigned{Task: proto.ID(c.Task), Report: proto.ID(c.Report), Score: in.Score, Items: in.Items}
+	body := proto.ReviewSigned{Task: proto.ID(c.Task), Report: proto.ID(c.Report), Score: in.Score, Items: items}
 	ans, err := h.Command(ctx, c.Home, tskPost(h, c, "review", "", body))
 	if err != nil {
 		return nil, err
@@ -162,6 +187,22 @@ func tskReviewTool(ctx context.Context, h *Host, c Caller, raw json.RawMessage) 
 	var res tskReviewResult
 	json.Unmarshal(ans, &res)
 	return res, nil
+}
+
+func tskBuildReviewItems(h *Host, group string, items []proto.ReviewItem) ([]proto.ReviewItem, error) {
+	if err := tskCheckReviewSecrets(items); err != nil {
+		return nil, err
+	}
+	for i := range items {
+		if items[i].Task != "" {
+			id, err := resolveTaskID(h, group, items[i].Task)
+			if err != nil {
+				return nil, err
+			}
+			items[i].Task = string(id)
+		}
+	}
+	return items, nil
 }
 
 func tskCheckReviewSecrets(items []proto.ReviewItem) error {

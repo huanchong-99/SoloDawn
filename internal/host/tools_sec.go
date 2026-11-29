@@ -11,11 +11,17 @@ import (
 )
 
 var (
-	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"preset":{"type":"string"},"replaces":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"assignee":{"type":"string"},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"foundation":{"type":"boolean","default":false},"reviewer":{"type":"string"},"title":{"type":"string"}},"required":["title","assignee","reviewer"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
+	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"agreements":{"type":"array","items":{"type":"object","properties":{"entry":{"type":"string"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}},"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"preset":{"type":"string"},"replaces":{"type":"string"},"req":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","items":{"type":"string"}},"assignee":{"type":"string"},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"foundation":{"type":"boolean","default":false},"reviewer":{"type":"string"},"title":{"type":"string"}},"required":["title","assignee","reviewer"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
 
 	setTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["pause","resume","cancel"]},"assignee":{"type":"string"},"reviewer":{"type":"string"},"task":{"type":"string"}},"required":["task"],"additionalProperties":false}`)
 
 	requestDecisionSchema = stdjson.RawMessage(`{"type":"object","properties":{"context":{"type":"string"},"options":{"type":"array","items":{"type":"object","properties":{"effect":{"type":"string"},"label":{"type":"string"}},"required":["label","effect"],"additionalProperties":false}},"question":{"type":"string"},"recommended":{"type":"integer","minimum":0},"to":{"type":"array","items":{"type":"string"}}},"required":["question","options","to"],"additionalProperties":false}`)
+
+	offerMeetingSchema = stdjson.RawMessage(`{"type":"object","properties":{"attendees":{"type":"array","items":{"type":"string"}},"req":{"type":"string"},"requester":{"type":"string"},"title":{"type":"string"},"topic":{"type":"string"}},"required":["topic","attendees"],"additionalProperties":false}`)
+
+	addTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","default":[],"items":{"type":"string"}},"assignee":{"type":"string"},"fixes":{"type":"string"},"foundation":{"type":"boolean","default":false},"plan":{"type":"string"},"req":{"type":"string"},"reviewer":{"type":"string"},"title":{"type":"string"}},"required":["req","title","plan","assignee","reviewer"],"additionalProperties":false}`)
+
+	archiveReqSchema = stdjson.RawMessage(`{"type":"object","properties":{"keep":{"type":"array","items":{"type":"string"}},"req":{"type":"string"}},"required":["req","keep"],"additionalProperties":false}`)
 )
 
 func init() {
@@ -36,6 +42,24 @@ func init() {
 		Schema:      requestDecisionSchema,
 		Call:        callRequestDecision,
 	})
+	Register(Tools, "offer_meeting", Tool{
+		Description: "Open a requirement or propose a design meeting for an open requirement, asking the requester whether to hold the meeting.",
+		Schema:      offerMeetingSchema,
+		For:         onlySecretary,
+		Call:        callOfferMeeting,
+	})
+	Register(Tools, "add_task", Tool{
+		Description: "Add a task, acceptance task or rework task to a confirmed requirement.",
+		Schema:      addTaskSchema,
+		For:         onlySecretary,
+		Call:        callAddTask,
+	})
+	Register(Tools, "archive_requirement", Tool{
+		Description: "Archive a finished requirement and keep selected board entries as project notes.",
+		Schema:      archiveReqSchema,
+		For:         onlySecretary,
+		Call:        callArchiveRequirement,
+	})
 }
 
 func onlySecretary(c Caller) bool { return c.Secretary }
@@ -48,24 +72,68 @@ type secOKReply struct {
 	OK bool `json:"ok"`
 }
 
+type offerMeetingReply struct {
+	ID  string `json:"id"`
+	Req string `json:"req,omitempty"`
+}
+
+type addTaskReply struct {
+	Task string `json:"task"`
+}
+
+type briefAgreementInput struct {
+	Text  string    `json:"text,omitempty"`
+	To    *[]string `json:"to,omitempty"`
+	Entry string    `json:"entry,omitempty"`
+}
+
 type briefTaskInput struct {
-	Title      string `json:"title"`
-	Assignee   string `json:"assignee"`
-	Reviewer   string `json:"reviewer"`
-	Foundation *bool  `json:"foundation,omitempty"`
-	Depends    *[]int `json:"depends,omitempty"`
+	Title      string    `json:"title"`
+	Assignee   string    `json:"assignee"`
+	Reviewer   string    `json:"reviewer"`
+	Foundation *bool     `json:"foundation,omitempty"`
+	Depends    *[]int    `json:"depends,omitempty"`
+	After      *[]string `json:"after,omitempty"`
+	Accept     *bool     `json:"accept,omitempty"`
 }
 
 type proposeBriefInput struct {
-	Title     string           `json:"title"`
-	Goal      string           `json:"goal"`
-	Criteria  []string         `json:"criteria"`
-	ScopeIn   []string         `json:"scope_in"`
-	ScopeOut  []string         `json:"scope_out"`
-	Tasks     []briefTaskInput `json:"tasks"`
-	Requester *string          `json:"requester,omitempty"`
-	Replaces  *string          `json:"replaces,omitempty"`
-	Preset    string           `json:"preset,omitempty"`
+	Title      string                 `json:"title"`
+	Goal       string                 `json:"goal"`
+	Criteria   []string               `json:"criteria"`
+	ScopeIn    []string               `json:"scope_in"`
+	ScopeOut   []string               `json:"scope_out"`
+	Tasks      []briefTaskInput       `json:"tasks"`
+	Requester  *string                `json:"requester,omitempty"`
+	Replaces   *string                `json:"replaces,omitempty"`
+	Preset     string                 `json:"preset,omitempty"`
+	Req        *string                `json:"req,omitempty"`
+	Agreements *[]briefAgreementInput `json:"agreements,omitempty"`
+}
+
+type offerMeetingInput struct {
+	Title     *string  `json:"title,omitempty"`
+	Topic     string   `json:"topic"`
+	Attendees []string `json:"attendees"`
+	Requester *string  `json:"requester,omitempty"`
+	Req       *string  `json:"req,omitempty"`
+}
+
+type addTaskInput struct {
+	Req        string    `json:"req"`
+	Title      string    `json:"title"`
+	Plan       string    `json:"plan"`
+	Assignee   string    `json:"assignee"`
+	Reviewer   string    `json:"reviewer"`
+	After      *[]string `json:"after,omitempty"`
+	Accept     *bool     `json:"accept,omitempty"`
+	Fixes      *string   `json:"fixes,omitempty"`
+	Foundation *bool     `json:"foundation,omitempty"`
+}
+
+type archiveReqInput struct {
+	Req  string   `json:"req"`
+	Keep []string `json:"keep"`
 }
 
 type setTaskInput struct {
@@ -104,6 +172,7 @@ type secDirectory struct {
 	byName  map[string]proto.MemberRow
 	members []string
 	people  []string
+	ais     []string
 }
 
 func loadSecDirectory(rows *Rows, group string) secDirectory {
@@ -111,12 +180,16 @@ func loadSecDirectory(rows *Rows, group string) secDirectory {
 	for _, m := range liveMembers(rows, group) {
 		dir.byName[m.Name] = m
 		dir.members = append(dir.members, m.Name)
-		if m.Kind == "human" {
+		switch m.Kind {
+		case "human":
 			dir.people = append(dir.people, m.Name)
+		case "ai":
+			dir.ais = append(dir.ais, m.Name)
 		}
 	}
 	slices.Sort(dir.members)
 	slices.Sort(dir.people)
+	slices.Sort(dir.ais)
 	return dir
 }
 
@@ -127,14 +200,25 @@ func (d secDirectory) memberID(name string) (proto.ID, error) {
 	return "", missingTargetError("member", name, d.members)
 }
 
-func (d secDirectory) workingCount(secretary string) int {
-	n := 0
-	for _, m := range d.byName {
-		if m.Kind == "ai" && m.ID != secretary {
-			n++
+func (d secDirectory) workingNames(secretary string) []string {
+	var names []string
+	for _, name := range d.ais {
+		if d.byName[name].ID != secretary {
+			names = append(names, name)
 		}
 	}
-	return n
+	return names
+}
+
+func (d secDirectory) workingAI(secretary, name string) (proto.ID, error) {
+	if m, ok := d.byName[name]; ok && m.Kind == "ai" && m.ID != secretary {
+		return proto.ID(m.ID), nil
+	}
+	return "", missingTargetError("working AI", name, d.workingNames(secretary))
+}
+
+func (d secDirectory) workingCount(secretary string) int {
+	return len(d.workingNames(secretary))
 }
 
 func (d secDirectory) person(name string) (proto.MemberRow, error) {
@@ -155,6 +239,15 @@ func missingTargetError(kind, given string, valid []string) error {
 	}
 }
 
+func checkSecSecrets(texts ...string) error {
+	for _, s := range texts {
+		if err := CheckOutboundSecret(s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func callProposeBrief(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage) (any, error) {
 	in, err := decodeSecInput[proposeBriefInput](raw)
 	if err != nil {
@@ -163,7 +256,7 @@ func callProposeBrief(ctx context.Context, h *Host, c Caller, raw stdjson.RawMes
 	if err := checkBriefSecrets(in); err != nil {
 		return nil, err
 	}
-	body, requester, err := prepareBriefBody(h.Rows, c.Group, in)
+	body, requester, err := prepareBriefBody(h, c.Group, in)
 	if err != nil {
 		return nil, err
 	}
@@ -185,44 +278,51 @@ func checkBriefSecrets(in proposeBriefInput) error {
 	for _, t := range in.Tasks {
 		texts = append(texts, t.Title)
 	}
-	for _, s := range texts {
-		if err := CheckOutboundSecret(s); err != nil {
-			return err
+	if in.Agreements != nil {
+		for _, ag := range *in.Agreements {
+			texts = append(texts, ag.Text)
 		}
 	}
-	return nil
+	return checkSecSecrets(texts...)
 }
 
-func prepareBriefBody(rows *Rows, group string, in proposeBriefInput) (proto.BriefBody, proto.ID, error) {
-	grp, err := readSecGroup(rows, group)
+func prepareBriefBody(h *Host, group string, in proposeBriefInput) (proto.BriefBody, proto.ID, error) {
+	grp, err := readSecGroup(h.Rows, group)
 	if err != nil {
 		return proto.BriefBody{}, "", err
 	}
-	dir := loadSecDirectory(rows, group)
+	dir := loadSecDirectory(h.Rows, group)
 	if dir.workingCount(grp.Secretary) < 2 {
 		return proto.BriefBody{}, "", &Error{
 			Code:    "conflict",
 			Message: "cannot propose brief: a group needs at least 2 working AIs besides the secretary so assignee and reviewer are different AIs; do not invent AI names — tell the person in the main line to add working AIs via Add AI",
 		}
 	}
-	tasks, err := buildBriefTasks(dir, in.Tasks)
+	return assembleBriefBody(h, group, grp, dir, in)
+}
+
+func assembleBriefBody(h *Host, group string, grp proto.GroupRow, dir secDirectory, in proposeBriefInput) (proto.BriefBody, proto.ID, error) {
+	reqID, err := resolveOptionalReqID(h, group, in.Req)
 	if err != nil {
 		return proto.BriefBody{}, "", err
 	}
-	requester, err := resolveBriefRequester(dir, in.Requester)
+	agreements, err := buildBriefAgreements(h, group, in.Agreements)
+	if err != nil {
+		return proto.BriefBody{}, "", err
+	}
+	tasks, err := buildBriefTasks(h, group, dir, in.Tasks)
+	if err != nil {
+		return proto.BriefBody{}, "", err
+	}
+	requester, err := resolveSecRequester(dir, "propose_brief", in.Requester, false)
 	if err != nil {
 		return proto.BriefBody{}, "", err
 	}
 	return proto.BriefBody{
-		Title:     in.Title,
-		Goal:      in.Goal,
-		Criteria:  in.Criteria,
-		Scope:     proto.BriefScope{In: in.ScopeIn, Out: in.ScopeOut},
-		Tasks:     tasks,
-		Pass:      grp.Pass,
-		Requester: string(requester),
-		Replaces:  in.Replaces,
-		Preset:    in.Preset,
+		Title: in.Title, Goal: in.Goal, Criteria: in.Criteria,
+		Scope: proto.BriefScope{In: in.ScopeIn, Out: in.ScopeOut}, Tasks: tasks,
+		Pass: grp.Pass, Requester: string(requester), Replaces: in.Replaces,
+		Preset: in.Preset, Req: string(reqID), Agreements: agreements,
 	}, requester, nil
 }
 
@@ -238,10 +338,46 @@ func readSecGroup(rows *Rows, group string) (proto.GroupRow, error) {
 	return grp, nil
 }
 
-func buildBriefTasks(dir secDirectory, inputs []briefTaskInput) ([]proto.BriefTask, error) {
+func resolveOptionalReqID(h *Host, group string, reqArg *string) (proto.ID, error) {
+	if reqArg == nil {
+		return "", nil
+	}
+	row, err := resolveReq(h, group, *reqArg)
+	return proto.ID(row.ID), err
+}
+
+func buildBriefAgreements(h *Host, group string, inputs *[]briefAgreementInput) ([]proto.BriefAgreement, error) {
+	if inputs == nil {
+		return nil, nil
+	}
+	out := make([]proto.BriefAgreement, len(*inputs))
+	for i, item := range *inputs {
+		ag, err := buildOneBriefAgreement(h, group, item)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = ag
+	}
+	return out, nil
+}
+
+func buildOneBriefAgreement(h *Host, group string, item briefAgreementInput) (proto.BriefAgreement, error) {
+	if item.Entry != "" {
+		row, err := resolveBoardEntry(h, group, item.Entry)
+		return proto.BriefAgreement{Entry: row.ID}, err
+	}
+	ids, err := resolveBoardToArg(h, group, item.To, nil)
+	to := make([]string, len(ids))
+	for i, id := range ids {
+		to[i] = string(id)
+	}
+	return proto.BriefAgreement{Text: item.Text, To: &to}, err
+}
+
+func buildBriefTasks(h *Host, group string, dir secDirectory, inputs []briefTaskInput) ([]proto.BriefTask, error) {
 	out := make([]proto.BriefTask, len(inputs))
 	for i, item := range inputs {
-		task, err := buildOneBriefTask(dir, item)
+		task, err := buildOneBriefTask(h, group, dir, item)
 		if err != nil {
 			return nil, err
 		}
@@ -250,7 +386,7 @@ func buildBriefTasks(dir secDirectory, inputs []briefTaskInput) ([]proto.BriefTa
 	return out, nil
 }
 
-func buildOneBriefTask(dir secDirectory, item briefTaskInput) (proto.BriefTask, error) {
+func buildOneBriefTask(h *Host, group string, dir secDirectory, item briefTaskInput) (proto.BriefTask, error) {
 	assignee, err := dir.memberID(item.Assignee)
 	if err != nil {
 		return proto.BriefTask{}, err
@@ -259,17 +395,49 @@ func buildOneBriefTask(dir secDirectory, item briefTaskInput) (proto.BriefTask, 
 	if err != nil {
 		return proto.BriefTask{}, err
 	}
-	var foundation bool
-	if item.Foundation != nil {
-		foundation = *item.Foundation
+	after, err := resolveBriefTaskAfter(h, group, item.After)
+	if err != nil {
+		return proto.BriefTask{}, err
 	}
 	return proto.BriefTask{
-		Title:      item.Title,
-		Assignee:   string(assignee),
-		Reviewer:   string(reviewer),
-		Foundation: foundation,
-		Depends:    cleanBriefDepends(item.Depends),
+		Title: item.Title, Assignee: string(assignee), Reviewer: string(reviewer),
+		Foundation: derefBool(item.Foundation), Depends: cleanBriefDepends(item.Depends),
+		After: after, Accept: proto.True(derefBool(item.Accept)),
 	}, nil
+}
+
+func derefBool(b *bool) bool {
+	if b == nil {
+		return false
+	}
+	return *b
+}
+
+func resolveBriefTaskAfter(h *Host, group string, raw *[]string) ([]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	ids, err := resolveTaskIDs(h, group, *raw)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = string(id)
+	}
+	return out, nil
+}
+
+func resolveTaskIDs(h *Host, group string, refs []string) ([]proto.ID, error) {
+	ids := make([]proto.ID, len(refs))
+	for i, ref := range refs {
+		id, err := resolveTaskID(h, group, ref)
+		if err != nil {
+			return nil, err
+		}
+		ids[i] = id
+	}
+	return ids, nil
 }
 
 func cleanBriefDepends(raw *[]int) []int {
@@ -279,19 +447,27 @@ func cleanBriefDepends(raw *[]int) []int {
 	return *raw
 }
 
-func resolveBriefRequester(dir secDirectory, explicit *string) (proto.ID, error) {
+func resolveSecRequester(dir secDirectory, tool string, explicit *string, humanOnly bool) (proto.ID, error) {
 	if explicit != nil {
+		if humanOnly {
+			p, err := dir.person(*explicit)
+			return proto.ID(p.ID), err
+		}
 		return dir.memberID(*explicit)
 	}
+	return defaultSecRequester(dir, tool)
+}
+
+func defaultSecRequester(dir secDirectory, tool string) (proto.ID, error) {
 	switch len(dir.people) {
 	case 1:
 		return proto.ID(dir.byName[dir.people[0]].ID), nil
 	case 0:
-		return "", &Error{Code: "bad_request", Message: "propose_brief requires requester when the group has no person"}
+		return "", &Error{Code: "bad_request", Message: tool + " requires requester when the group has no person"}
 	default:
 		return "", &Error{
 			Code:    "bad_request",
-			Message: fmt.Sprintf("propose_brief requires requester when the group has more than one person (%s)", str.Join(dir.people, ", ")),
+			Message: fmt.Sprintf("%s requires requester when the group has more than one person (%s)", tool, str.Join(dir.people, ", ")),
 		}
 	}
 }
@@ -426,12 +602,7 @@ func checkDecisionSecrets(in requestDecisionInput) error {
 	for _, opt := range in.Options {
 		texts = append(texts, opt.Label, opt.Effect)
 	}
-	for _, s := range texts {
-		if err := CheckOutboundSecret(s); err != nil {
-			return err
-		}
-	}
-	return nil
+	return checkSecSecrets(texts...)
 }
 
 func prepareDecisionPost(h *Host, c Caller, in requestDecisionInput) (proto.Post[proto.DecisionBody], error) {
@@ -522,4 +693,223 @@ func nonEmptyPtr(s *string) *string {
 		return nil
 	}
 	return s
+}
+
+func callOfferMeeting(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage) (any, error) {
+	in, err := decodeSecInput[offerMeetingInput](raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkMeetingSecrets(in); err != nil {
+		return nil, err
+	}
+	body, requester, err := prepareMeetingBody(h, c, in)
+	if err != nil {
+		return nil, err
+	}
+	hdr := secHomeHeader(h, c, "post")
+	post := proto.Post[proto.MeetingSigned]{
+		HomeCommand: hdr,
+		Kind:        "meeting",
+		Mentions:    []proto.ID{requester},
+		Body:        body,
+	}
+	if _, err := h.Command(ctx, c.Home, marshalWire(post)); err != nil {
+		return nil, err
+	}
+	return offerMeetingReply{
+		ID:  string(hdr.Nonce),
+		Req: secOfferedReqLabel(h, c.Group, in.Req, string(hdr.Nonce)),
+	}, nil
+}
+
+func checkMeetingSecrets(in offerMeetingInput) error {
+	if in.Title != nil {
+		if err := CheckOutboundSecret(*in.Title); err != nil {
+			return err
+		}
+	}
+	return CheckOutboundSecret(in.Topic)
+}
+
+func prepareMeetingBody(h *Host, c Caller, in offerMeetingInput) (proto.MeetingSigned, proto.ID, error) {
+	title, reqID, err := resolveMeetingTarget(h, c.Group, in.Title, in.Req)
+	if err != nil {
+		return proto.MeetingSigned{}, "", err
+	}
+	dir := loadSecDirectory(h.Rows, c.Group)
+	attendees, err := resolveMeetingAttendees(dir, c.Member, in.Attendees)
+	if err != nil {
+		return proto.MeetingSigned{}, "", err
+	}
+	requester, err := resolveSecRequester(dir, "offer_meeting", in.Requester, true)
+	if err != nil {
+		return proto.MeetingSigned{}, "", err
+	}
+	return proto.MeetingSigned{
+		Title: title, Topic: in.Topic, Attendees: attendees, Requester: requester, Req: reqID,
+	}, requester, nil
+}
+
+func resolveMeetingTarget(h *Host, group string, titleArg, reqArg *string) (string, proto.ID, error) {
+	if reqArg == nil {
+		if titleArg == nil {
+			return "", "", &Error{Code: "bad_request", Message: "offer_meeting requires title or req"}
+		}
+		return *titleArg, "", nil
+	}
+	reqRow, err := resolveReq(h, group, *reqArg)
+	return reqRow.Title, proto.ID(reqRow.ID), err
+}
+
+func resolveMeetingAttendees(dir secDirectory, secretary string, names []string) ([]proto.ID, error) {
+	ids := make([]proto.ID, 0, len(names))
+	for _, name := range names {
+		id, err := resolveOneAttendee(dir, secretary, name)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+func resolveOneAttendee(dir secDirectory, secretary, name string) (proto.ID, error) {
+	if m, ok := dir.byName[name]; ok && m.ID == secretary {
+		return "", &Error{Code: "bad_request", Message: "offer_meeting attendees cannot include the secretary"}
+	}
+	return dir.workingAI(secretary, name)
+}
+
+func secOfferedReqLabel(h *Host, group string, given *string, cardID string) string {
+	if given != nil {
+		return *given
+	}
+	reqs, _ := loadReqRows(h.Rows, group)
+	for _, r := range reqs {
+		if r.Num > 0 && slices.Contains(r.Cards, cardID) {
+			return reqLabel(r.Num)
+		}
+	}
+	return ""
+}
+
+func callAddTask(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage) (any, error) {
+	in, err := decodeSecInput[addTaskInput](raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSecSecrets(in.Title, in.Plan); err != nil {
+		return nil, err
+	}
+	cmd, err := prepareAddTask(h, c, in)
+	if err != nil {
+		return nil, err
+	}
+	ans, err := h.Command(ctx, c.Home, marshalWire(cmd))
+	if err != nil {
+		return nil, err
+	}
+	var res proto.CmdResult
+	proto.Decode(ans, &res)
+	return addTaskReply{Task: taskLabel(res.Num)}, nil
+}
+
+func prepareAddTask(h *Host, c Caller, in addTaskInput) (proto.TaskAdd, error) {
+	reqRow, err := resolveReq(h, c.Group, in.Req)
+	if err != nil {
+		return proto.TaskAdd{}, err
+	}
+	dir := loadSecDirectory(h.Rows, c.Group)
+	assignee, reviewer, err := resolveAddTaskRoles(dir, c.Member, in.Assignee, in.Reviewer)
+	if err != nil {
+		return proto.TaskAdd{}, err
+	}
+	after, fixes, err := resolveAddTaskDeps(h, c.Group, in.After, in.Fixes)
+	if err != nil {
+		return proto.TaskAdd{}, err
+	}
+	return proto.TaskAdd{
+		TaskCommand: tskCommand(h, c.Group, c.Member, "add", proto.NewNonce()),
+		Req:         proto.ID(reqRow.ID),
+		Title:       in.Title,
+		Plan:        in.Plan,
+		Assignee:    assignee,
+		Reviewer:    reviewer,
+		After:       after,
+		Foundation:  derefBool(in.Foundation),
+		Accept:      proto.True(derefBool(in.Accept)),
+		Fixes:       fixes,
+	}, nil
+}
+
+func resolveAddTaskRoles(dir secDirectory, secretary, assigneeName, reviewerName string) (proto.ID, proto.ID, error) {
+	assignee, err := dir.workingAI(secretary, assigneeName)
+	if err != nil {
+		return "", "", err
+	}
+	reviewer, err := dir.workingAI(secretary, reviewerName)
+	if err != nil {
+		return "", "", err
+	}
+	return assignee, reviewer, nil
+}
+
+func resolveAddTaskDeps(h *Host, group string, afterArg *[]string, fixesArg *string) ([]proto.ID, proto.ID, error) {
+	after := []proto.ID{}
+	if afterArg != nil {
+		var err error
+		after, err = resolveTaskIDs(h, group, *afterArg)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	var fixes proto.ID
+	if fixesArg != nil {
+		var err error
+		fixes, err = resolveTaskID(h, group, *fixesArg)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	return after, fixes, nil
+}
+
+func callArchiveRequirement(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage) (any, error) {
+	in, err := decodeSecInput[archiveReqInput](raw)
+	if err != nil {
+		return nil, err
+	}
+	reqRow, err := resolveReq(h, c.Group, in.Req)
+	if err != nil {
+		return nil, err
+	}
+	keep, err := resolveEntryIDs(h, c.Group, in.Keep)
+	if err != nil {
+		return nil, err
+	}
+	cmd := proto.ReqArchive{
+		ReqCommand: proto.ReqCommand{
+			HomeCommand: secHomeHeader(h, c, "req"),
+			Op:          "archive",
+			ID:          proto.ID(reqRow.ID),
+		},
+		Keep: keep,
+	}
+	if _, err := h.Command(ctx, c.Home, marshalWire(cmd)); err != nil {
+		return nil, err
+	}
+	return secOKReply{OK: true}, nil
+}
+
+func resolveEntryIDs(h *Host, group string, refs []string) ([]proto.ID, error) {
+	ids := make([]proto.ID, len(refs))
+	for i, ref := range refs {
+		row, err := resolveBoardEntry(h, group, ref)
+		if err != nil {
+			return nil, err
+		}
+		ids[i] = proto.ID(row.ID)
+	}
+	return ids, nil
 }
