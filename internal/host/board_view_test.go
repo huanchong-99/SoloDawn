@@ -282,13 +282,15 @@ func TestBoardMappingCasesM1ToM23(t *testing.T) {
 }
 
 func TestBoardOutOf23MappingFallbacksAndQuoting(t *testing.T) {
-	runFallback := func(name string, setup func(*Host, proto.TaskRow), wantGroup, wantState string) {
+	runFallback := func(name string, setup func(*Host, proto.TaskRow), wantGroup, wantKind, wantStatus, wantState string) {
 		t.Run(name, func(t *testing.T) {
 			h := seedBVFixture(t)
 			task := bvBaseTask("t12___________________A", 12)
 			setup(h, task)
 			got := byEntryID(boardEntriesAll(h, bvGroupID, bvReq3ID))["T-12"]
 			bvAssertEq(t, "group", got.Group, wantGroup)
+			bvAssertEq(t, "kind", got.Kind, wantKind)
+			bvAssertEq(t, "status", got.Status, wantStatus)
 			bvAssertEq(t, "words", got.Words, wantState)
 			wantLine := "T-12 Node: report path changes · " + wantState
 			bvAssertEq(t, "text", got.Text, wantLine)
@@ -300,7 +302,7 @@ func TestBoardOutOf23MappingFallbacksAndQuoting(t *testing.T) {
 	runFallback("1_done_without_review", func(h *Host, task proto.TaskRow) {
 		task.State, task.Step = "done", "review"
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Done", "done")
+	}, "Done", "done", "open", "done")
 
 	runFallback("2a_done_accept_missing_req", func(h *Host, task proto.TaskRow) {
 		task.State, task.Step, task.Accept, task.Req = "done", "review", true, "missingReq____________A"
@@ -312,7 +314,7 @@ func TestBoardOutOf23MappingFallbacksAndQuoting(t *testing.T) {
 		task.Wait = nil
 		// Keep a valid T-12 in bvReq3ID so runFallback checks the General case below.
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "queued")
+	}, "Blocked", "blocked", "open", "queued")
 
 	t.Run("2_done_accept_missing_or_general_req", func(t *testing.T) {
 		h := seedBVFixture(t)
@@ -341,37 +343,52 @@ func TestBoardOutOf23MappingFallbacksAndQuoting(t *testing.T) {
 		putBVRow(t, h, "task", t9.ID, t9)
 		task.State, task.Wait, task.Depends = "queued", &proto.TaskWait{Kind: "depends", Since: 1}, []string{t9.ID}
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "queued")
+	}, "Blocked", "blocked", "open", "queued")
 
 	runFallback("4_queued_busy_no_started_task", func(h *Host, task proto.TaskRow) {
 		task.State, task.Wait = "queued", &proto.TaskWait{Kind: "busy", Since: 1}
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "queued")
+	}, "Blocked", "blocked", "open", "queued")
 
 	runFallback("5_queued_unknown_wait", func(h *Host, task proto.TaskRow) {
 		task.State, task.Wait = "queued", &proto.TaskWait{Kind: "other", Since: 1}
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "queued")
+	}, "Blocked", "blocked", "open", "queued")
 
 	runFallback("6_paused_unknown_wait", func(h *Host, task proto.TaskRow) {
 		task.State, task.Wait = "paused", &proto.TaskWait{Kind: "other", Since: 1}
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "paused")
+	}, "Blocked", "blocked", "open", "paused")
 
 	runFallback("7a_active_card_wait_empty_who", func(h *Host, task proto.TaskRow) {
 		task.Wait = &proto.TaskWait{Kind: "approval", Since: 1}
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "active")
+	}, "Blocked", "blocked", "open", "active")
 
 	runFallback("7b_active_unknown_wait_kind", func(h *Host, task proto.TaskRow) {
 		task.Wait = &proto.TaskWait{Kind: "unknown", Since: 1}
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "active")
+	}, "Blocked", "blocked", "open", "active")
 
 	runFallback("8_unknown_task_state", func(h *Host, task proto.TaskRow) {
 		task.State = "retired"
 		putBVRow(t, h, "task", task.ID, task)
-	}, "Blocked", "retired")
+	}, "Blocked", "blocked", "open", "retired")
+
+	runFallback("9_active_review_without_reviewer", func(h *Host, task proto.TaskRow) {
+		task.Step, task.Reviewer = "review", ""
+		putBVRow(t, h, "task", task.ID, task)
+	}, "Claims", "claim", "open", "active")
+
+	runFallback("10_active_unknown_step", func(h *Host, task proto.TaskRow) {
+		task.Step = "other"
+		putBVRow(t, h, "task", task.ID, task)
+	}, "Claims", "claim", "open", "active")
+
+	runFallback("11_paused_manual_without_by", func(h *Host, task proto.TaskRow) {
+		task.State, task.Wait = "paused", &proto.TaskWait{Kind: "manual", Since: 1}
+		putBVRow(t, h, "task", task.ID, task)
+	}, "Blocked", "blocked", "open", "paused")
 
 	t.Run("raw_quotes_without_backslash_and_raw_id_for_gone_member", func(t *testing.T) {
 		h := seedBVFixture(t)
