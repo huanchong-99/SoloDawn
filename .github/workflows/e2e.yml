@@ -2,7 +2,6 @@ name: Browser end-to-end
 
 on:
   pull_request:
-    branches: [rebuild]
   push:
     branches: [rebuild]
 

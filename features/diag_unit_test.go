@@ -369,3 +369,37 @@ func TestFreePortsDistinct(t *testing.T) {
 		seen[port] = true
 	}
 }
+
+// When -run skips a scenario subtest, godog still calls ScenarioInitializer
+// without running After hooks; homeBoardWorlds must not retain skipped contexts.
+func TestHomeBoardDropsSkippedScenarioContext(t *testing.T) {
+	var out bytes.Buffer
+	initOnly := func(drop bool) {
+		godog.TestSuite{
+			ScenarioInitializer: func(sc *godog.ScenarioContext) {
+				if homeBoard(sc) != homeBoard(sc) {
+					t.Fatal("homeBoard returned different worlds for one ScenarioContext")
+				}
+				if drop {
+					dropHomeBoard(sc)
+				}
+			},
+			Options: &godog.Options{Format: "pretty", ShowStepDefinitions: true, NoColors: true, Output: &out},
+		}.Run()
+	}
+	initOnly(false)
+	initOnly(false)
+	homeBoardMu.Lock()
+	kept := len(homeBoardWorlds)
+	homeBoardMu.Unlock()
+	if kept != 1 {
+		t.Fatalf("homeBoardWorlds kept %d skipped contexts without drop, want 1", kept)
+	}
+	initOnly(true)
+	homeBoardMu.Lock()
+	after := len(homeBoardWorlds)
+	homeBoardMu.Unlock()
+	if after != 0 {
+		t.Fatalf("homeBoardWorlds kept %d contexts after dropHomeBoard, want 0", after)
+	}
+}

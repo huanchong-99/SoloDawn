@@ -3,7 +3,6 @@ name: macOS app
 on:
   workflow_dispatch:
   pull_request:
-    branches: [rebuild]
   push:
     branches: [rebuild]
 

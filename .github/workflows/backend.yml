@@ -2,7 +2,6 @@ name: Backend
 
 on:
   pull_request:
-    branches: [rebuild]
   push:
     branches: [rebuild]
 
@@ -19,6 +18,10 @@ concurrency:
 # to rebuild runs all of them. conflict-markers has no condition: it also checks documentation.
 # Every job builds with the newest Go 1.27 release (check-latest), as development does;
 # go.mod keeps go 1.26.0 as the minimum.
+#
+# Longest-pole acceptance jobs appear first so GitHub's 20-job concurrency cap does not queue them
+# behind short cross-compile jobs. Pull requests run the Linux jobs only; pushes to rebuild also
+# run the macOS and Windows Go suites.
 jobs:
   changes:
     uses: ./.github/workflows/changes.yml
@@ -40,10 +43,58 @@ jobs:
             exit 1
           fi
 
-  test:
+  # Data races in the acceptance suite show only under the race detector, and no other job runs it
+  # there: the macOS and Windows acceptance jobs run without -race, and the unit jobs run only the
+  # unit tests with it. The suite runs in 3 disjoint shards by Go test / TestFeatures subtest name,
+  # checked on every OS by the guard step in test.
+  acceptance-race-shard:
+    name: acceptance-race (${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1, run: '^Test([A-E]|F[^e])|^TestFeatures$/^(A(n)?_|[Nn])' }
+          - { shard: 2, run: '^Test[G-P]|^TestFeatures$/^(A([^n_]|n[^_]|n?$)|[B-Mb-m])' }
+          - { shard: 3, run: '^Test[Q-Z]|^TestFeatures$/^([^A-Na-n]|a|$)' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - name: Folder for the diagnostics of failed scenarios
+        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
+      - run: go test -race -tags acceptance -count=1 -timeout 30m -run "$SHARD_RUN" ./features/...
+        env:
+          SHARD_RUN: ${{ matrix.run }}
+      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostics-race-${{ runner.os }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
+
+  acceptance-race:
+    needs: [changes, acceptance-race-shard]
+    if: always() && needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.acceptance-race-shard.result }}" = "success"
+
+  acceptance-macos:
+    name: acceptance (macos-latest)
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,10 +106,72 @@ jobs:
           check-latest: true
       - name: Folder for the diagnostics of failed scenarios
         run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
+      - run: go test -tags acceptance -count=1 -timeout 30m ./features/...
+      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostics-macOS
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Windows acceptance runs in 2 disjoint shards, checked on every OS by test.
+  acceptance-windows:
+    name: acceptance (windows-latest, ${{ matrix.shard }}/2)
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1, run: '^Test([A-E]|F[^e]|[G-S])|^TestFeatures$/^[A-Ma-m]' }
+          - { shard: 2, run: '^Test[T-Z]|^TestFeatures$/^([^A-Ma-m]|$)' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - name: Folder for the diagnostics of failed scenarios
+        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
+      - run: go test -tags acceptance -count=1 -timeout 30m -run "$SHARD_RUN" ./features/...
+        env:
+          SHARD_RUN: ${{ matrix.run }}
+      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostics-Windows-${{ matrix.shard }}
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - run: out=$(gofmt -l cmd internal features); echo "$out"; test -z "$out"
       - run: go vet ./...
       - run: go vet -tags acceptance ./features/...
-      - run: go test -covermode=atomic -coverprofile=cover.out ./...
-      - run: go test -tags acceptance -count=1 -timeout 30m ./features/...
+      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
       # The statement coverage gate, on the files this system builds. Not blocking yet: today's tree
       # has an uncovered statement (func main of cmd/solodawn, which only the acceptance tests run).
       # The step shows as failed and lists the statements in the run summary until it is made blocking.
@@ -73,22 +186,19 @@ jobs:
           "$RUNNER_TEMP/lizard/bin/pip" install --quiet lizard==1.26.1
           "$RUNNER_TEMP/lizard/bin/lizard" -l go -C 6 -w \
             -x '*_test.go' -x '*/testdata/*' -x '*/fakecli/*' -x '*/generated/*' cmd internal
-      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diagnostics-${{ runner.os }}
-          path: ${{ runner.temp }}/diagnostics
-          retention-days: 14
-          if-no-files-found: ignore
+      # Every top-level test in ./features/... and every scenario registered under TestFeatures must
+      # match one shard in every sharded acceptance job on every OS (linux, darwin, windows), and never two.
+      # Reads the shard matrices directly from this file so one edit cannot drift from the guard.
+      - name: Every acceptance test and scenario in one shard on every OS
+        run: go run .github/scripts/shardguard/main.go .
 
-  # Data races in the acceptance suite show only under the race detector, and no other job runs it
-  # there: test runs the suite without it, and the platform matrix runs only the unit tests with it.
-  acceptance-race:
+  # Go unit tests, vets and coverage gate on macOS (parallel with acceptance (macos-latest)).
+  unit-macos:
+    name: unit (macos-latest)
     needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,17 +207,85 @@ jobs:
         with:
           go-version: '1.27.x'
           check-latest: true
-      - name: Folder for the diagnostics of failed scenarios
-        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
-      - run: go test -race -tags acceptance -count=1 -timeout 50m ./features/...
-      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - run: out=$(gofmt -l cmd internal features); echo "$out"; test -z "$out"
+      - run: go vet ./...
+      - run: go vet -tags acceptance ./features/...
+      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
+      # Statement coverage of the files that only this system builds, from the unit tests above.
+      # The percentage comes first: setup-go's problem matcher takes "<file>.go: <text>" for an error.
+      - name: Coverage of the files built only here
+        run: |
+          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
+            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
+              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
+            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The statement coverage gate, on the files this system builds (see the Linux job).
+      - name: Uncovered macOS product statements
+        continue-on-error: true
+        run: .github/scripts/go-uncovered.sh cover.out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: diagnostics-race-${{ runner.os }}
-          path: ${{ runner.temp }}/diagnostics
-          retention-days: 14
-          if-no-files-found: ignore
+          name: coverage-macos-latest
+          path: cover.out
+          if-no-files-found: error
+
+  test-macos:
+    name: test (macos-latest)
+    needs: [changes, unit-macos, acceptance-macos]
+    if: always() && github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.unit-macos.result }}" = "success" && test "${{ needs.acceptance-macos.result }}" = "success"
+
+  # The Go unit tests and coverage gate on Windows (parallel with acceptance on Windows). Git for
+  # Windows checks files out with CRLF unless told not to, as below.
+  unit-windows:
+    name: unit (windows-latest)
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - run: go vet ./...
+      - run: go vet -tags acceptance ./features/...
+      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
+      # Statement coverage of the files that only this system builds, from the unit tests above.
+      # The percentage comes first: setup-go's problem matcher takes "<file>.go: <text>" for an error.
+      - name: Coverage of the files built only here
+        run: |
+          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
+            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
+              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
+            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The statement coverage gate, on the files this system builds (see the Linux job).
+      - name: Uncovered Windows product statements
+        run: .github/scripts/go-uncovered.sh cover.out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-windows-latest
+          path: cover.out
+          if-no-files-found: error
+
+  test-windows:
+    name: test (windows-latest)
+    needs: [changes, unit-windows, acceptance-windows]
+    if: always() && github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.unit-windows.result }}" = "success" && test "${{ needs.acceptance-windows.result }}" = "success"
 
   # The network simulation needs root and the kernel's netns and nftables.
   # Its tests are built with the tag "netsim" and run as root here only.
@@ -184,65 +362,3 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
-
-  # The Go checks on Windows and macOS, so the files built only there run somewhere. gofmt runs on
-  # macOS only: Git for Windows checks files out with CRLF unless told not to, as below.
-  other-os:
-    name: test (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.27.x'
-          check-latest: true
-      - name: Folder for the diagnostics of failed scenarios
-        run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
-      - if: runner.os == 'macOS'
-        run: out=$(gofmt -l cmd internal features); echo "$out"; test -z "$out"
-      - run: go vet ./...
-      - run: go vet -tags acceptance ./features/...
-      - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
-      - run: go test -tags acceptance -count=1 -timeout 30m ./features/...
-      # Statement coverage of the files that only this system builds, from the unit tests above.
-      # The percentage comes first: setup-go's problem matcher takes "<file>.go: <text>" for an error.
-      - name: Coverage of the files built only here
-        run: |
-          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
-            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
-              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
-            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
-      # The statement coverage gate, on the files this system builds (see the Linux job).
-      - name: Uncovered Windows product statements
-        if: runner.os == 'Windows'
-        run: .github/scripts/go-uncovered.sh cover.out
-      - name: Uncovered macOS product statements
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        run: .github/scripts/go-uncovered.sh cover.out
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-${{ matrix.os }}
-          path: cover.out
-          if-no-files-found: error
-      # A failed scenario leaves its logs and goroutines there (planning/contracts/diagnostics.md section 4).
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: diagnostics-${{ runner.os }}
-          path: ${{ runner.temp }}/diagnostics
-          retention-days: 14
-          if-no-files-found: ignore
