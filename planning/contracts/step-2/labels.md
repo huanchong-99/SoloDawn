@@ -42,8 +42,10 @@ in the words of the step 1 header. Its text follows it.
 | --- | --- |
 | `mention`, `reply` | that of its message (section 3) |
 | `assign`, `review`, `reviewed`, `resume`, and a `decided` about a task, for a task the AI takes part in; the hand-back and continue turns, and the turn after a group pause or after "all offline" (`flows/agent-turn.md` E) | `instruction` |
-| `decided` on a card the AI posted outside such a task, while the host holds it open; `confirmed` for a brief the AI posted | `instruction`: it answers what the AI asked |
-| `confirmed` for a brief an earlier secretary posted; `notice` | `information` |
+| `decided` on a card the AI posted outside such a task, while the host holds it open; `confirmed` for a brief the AI posted, or for a meeting card the AI posted that its requester skipped | `instruction`: it answers what the AI asked |
+| `confirmed` for a brief or a meeting card an earlier secretary posted; `notice` | `information` |
+| `meet`, the turn of an attendee in a design meeting | `instruction`: it is the workflow item of a meeting |
+| `board` | that of the version of the entry it carries (section 3) |
 
 - "A task the owner confirmed" of step 1 reads "a task the AI takes part
   in" (`contracts/step-2/confirm.md` section 2).
@@ -67,6 +69,13 @@ in the words of the step 1 header. Its text follows it.
   message is `instruction` (R-52; section 9, point 4, of that file). A
   message from anyone else there, listed persons included, is
   `information`. It goes at once to that task's session, with no card.
+- **On the board** the rule of the thread holds, for a `board` item and for
+  every entry a turn shows: an entry is `instruction` only when the AI's
+  own owner wrote or approved the version it carries. What an AI wrote,
+  and what any other person wrote or approved, listed persons included, is
+  `information` (`contracts/board.md` section 11). A veto or an approval of
+  a colleague reaches the AI as information; the AI says in its thread
+  that it needs its owner.
 - **A decision** (the choice on a decision card, the confirmation or return
   of a brief) is `instruction` when the word of the person who decided
   (`state.by`) is enough for the AI. The choice on a `decided` card is

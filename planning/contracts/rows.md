@@ -6,7 +6,7 @@ Every row has:
 
 | Field | Meaning |
 | --- | --- |
-| `r` | row type: `group`, `member`, `device`, `task`, `msg`, `note` |
+| `r` | row type: `group`, `member`, `device`, `task`, `msg`, `note`; and the three of the board, `req`, `board`, `rev` (section 7) |
 | `id` | unique within its type and group |
 | `seq` | group sequence number at the row's last change |
 | `gone` | optional: `true` on the marker of a row that was removed on purpose. A marker has `r`, `id`, `seq`, `gone` and nothing else. A client keeps it and shows nothing for it (`flows/sync.md` G) |
@@ -31,11 +31,17 @@ Ids of members, tasks and messages are random ids unless stated.
 | --- | --- |
 | `paused` | `{"by":"<member id>","at":<time>}` after an emergency stop, or `null` |
 
-Optional: `secretary` (absent while the group has none).
+Optional:
 
-There is one kind of group (R-10): the row names no kind, no repository, no
-branch, no forge and no check command. A group with people and no AI is an
-ordinary group.
+| Field | Present |
+| --- | --- |
+| `secretary` | while the group has one |
+| `reqs` | once a requirement was created: the last requirement number given out (`contracts/board.md` 2.7) |
+| `repo` | while the group has a shared repository declared: one line of text, at most 300 characters, which the platform stores and never uses (R-174, `contracts/board.md` section 10) |
+
+There is one kind of group (R-10): the row names no kind, no branch, no
+forge and no check command. A group with people and no AI is an ordinary
+group.
 
 ## 2. `member`
 
@@ -126,12 +132,12 @@ does not.
 | Field | Values |
 | --- | --- |
 | `num` | per-group counter, shown as `T-12` |
-| `origin` | `brief` (from a confirmed brief), `direct` (R-71) |
+| `origin` | `brief` (from a confirmed brief), `direct` (R-71), `added` (by the secretary, to a requirement: `contracts/task-machine.md` row 2b) |
 | `state` | `queued`, `active`, `paused`, `failed`, `done`, `cancelled`. The last two are final |
 | `step` | `work`, `review`. The card draws three positions: work, review, done (`contracts/task-machine.md` section 1) |
-| `depends` | list of **task ids**: the tasks that must be done before this one starts. (In a brief the same relation is written as indexes; the home turns them into ids when it creates the tasks.) |
+| `depends` | list of **task ids**: the tasks that must be done before this one starts. (In a brief the same relation is written as indexes, `depends`, and as ids of tasks that exist already, `after`; the home puts both here as ids when it creates the tasks.) An acceptance task stores none (`contracts/board.md` 7.4) |
 | `wait` | `{"kind":…,"msg":"<msg id>","who":["<user id>"],"since":<time>}`, the latest reason the task is not moving, or `null` |
-| `wait.kind` | while `queued`: `depends`, `busy` (the assignee's folder is in use by another task); while `active`: `approval`, `decision`, `reviewer`; while `paused`: `manual`, `rounds`, `preempted` |
+| `wait.kind` | while `queued`: `depends`, `busy` (the assignee's folder is in use by another task); while `active`: `approval`, `decision`, `reviewer`, and `confirm` (the role of an AI waits for its owner's card: `contracts/step-2/confirm.md` section 6); while `paused`: `manual`, `rounds`, `preempted` |
 | `failures` | consecutive failures (R-63) |
 | `review.failed` | failed reviews since the task was created or a person last resumed or reassigned it from `failed`; the stop of R-63 counts it (`contracts/task-machine.md` row 7) |
 | `thread.rounds` | AI-to-AI exchanges since the last human message in the thread (R-60) |
@@ -143,8 +149,8 @@ Optional:
 
 | Field | Present |
 | --- | --- |
-| `brief` | when `origin` is `brief` |
-| `plan` | when `origin` is `direct` and the `plan` of `task start` is not empty: that plan |
+| `brief` | when `origin` is `brief`; when it is `added`: the newest confirmed brief of the task's requirement |
+| `plan` | when `origin` is `direct` and the `plan` of `task start` is not empty: that plan; when it is `added`: the `plan` of `task add` |
 | `report` | from the first submission: the id of the `report` message that is under review (`contracts/task-machine.md` row 5) |
 | `reviewer` | once one is named |
 | `asked` | while it names any: those of the assignee and the reviewer whose role in this task needs their owner's `confirm` card (`contracts/step-2/confirm.md` section 6) |
@@ -153,9 +159,18 @@ Optional:
 | `wait.msg`, `wait.who` | when the wait is about a card, and about people |
 | `wait.kept` | on a wait of a paused task (`manual`, `rounds`, `preempted`) that replaced a `reviewer` wait: that `kind`, restored when the pause ends (`contracts/task-machine.md` section 2) |
 | `wait.by` | exactly on a wait of kind `manual`: the member id of whoever paused the task, the secretary or a person, written by the home from the sender of `task pause` (`contracts/task-machine.md` row 12). A wait that replaces it takes it away. The waits `rounds` and `preempted` have none: nobody chose them |
+| `req` | when the task belongs to a requirement: its id. Absent for a task of General |
+| `accept` | `true` on an acceptance task |
+| `fixes` | on a rework task: the id of the task it reworks |
+| `branch`, `commit` | once a report gave them: those of the task's latest report (`contracts/task-machine.md` row 5) |
+
+The last five follow `created` on the wire, in this order; their examples
+and rules are in `contracts/board.md` 2.7 and section 7.
 
 What the mock-up badges map to. A task shows one badge: the first row,
-from the top, whose condition holds.
+from the top, whose condition holds. This is the badge of the task card; on
+the board a task is one entry of its requirement's section, in the group and
+with the words of `contracts/board.md` 3.1.
 
 | Badge | Condition |
 | --- | --- |
@@ -248,3 +263,17 @@ Notes are the group's long-term memory (R-102). They are not part of
 row. The ledger of scored points is the set of `review` messages; it needs
 no separate row. Notes and `review` messages are exempt from retention and
 stay until a person deletes them (`forget` in `contracts/commands.md`).
+
+## 7. `req`, `board`, `rev`
+
+The rows of the group board. Their examples, field tables and rules are in
+`contracts/board.md` section 2.
+
+| `r` | One row is | State row | Optional fields |
+| --- | --- | --- | --- |
+| `req` | a requirement, the section of the board that holds everything done for one request; also the standing section General | yes | none |
+| `board` | a written entry as it stands: a claim, an agreement, a blocked entry, a question or a decision | yes, while its requirement is not archived | `task`, `what`, `wait`, `veto`, `why`; inside `ok`, `card`; inside `veto`, `text` |
+| `rev` | one stored version of an entry; its `id` is the entry's id, `:` and the version number | no: read with `fetch` | `what`, `wait`, `veto`, `why`; inside `ok`, `card`; inside `veto`, `text` |
+
+All three have `g` and `pos`, the group sequence number when the row was
+created. An entry is named `E-<pos>` and a requirement `REQ-<num>`.

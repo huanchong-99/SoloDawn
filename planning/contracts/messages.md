@@ -16,10 +16,11 @@ these shapes.
 | `question` | main, thread | an AI | `{}` | `null` |
 | `reply` | where its call is: thread, or main | an AI (`re` is the call) | `{}` | `null` |
 | `brief` | main | the secretary | 2.1 | 3.1 |
+| `meeting` | main | the secretary | `contracts/board.md` 4.2 | 3.5 |
 | `task` | main | nobody: the home writes it | 2.2 | `null` |
 | `approval` | main, or thread + main | an AI | 2.3 | 3.2 |
 | `decision` | main, or thread + main | an AI | 2.4 | 3.3 |
-| `summary` | thread + main | the secretary | 2.5 | `null` |
+| `summary` | thread + main; main alone for the summary of a requirement | the secretary | 2.5 | `null` |
 | `call` | thread, or main when the caller has no task | an AI | 2.6 | 3.4 |
 | `report` | thread | an AI, the assignee | 2.7 | `null` |
 | `review` | thread | an AI, the reviewer | 2.9 | `null` |
@@ -66,14 +67,21 @@ ids of the people in `body.approvers` (R-42).
 | --- | --- |
 | `criteria` | list of strings, at least one |
 | `scope` | `in` and `out`, both lists |
-| `tasks` | at least one entry; every field of an entry is always present |
+| `tasks` | at least one entry; every field of an entry is always present, except `after` and `accept` |
 | `tasks[].depends` | list of **indexes** into `tasks`, each lower than the entry's own, so a cycle cannot be written |
+| `tasks[].after` | optional: ids of tasks that exist already and that this task comes after |
+| `tasks[].accept` | optional, `true`: the entry is the acceptance task of the requirement; the last entry only |
+| `req` | optional: the requirement the brief belongs to. A brief without it is a brief of General |
+| `agreements` | optional, with `req` only: the interface agreements of the requirement, each `{"text":…,"to":[…]}` or `{"entry":"<id>"}` |
 | `pass` | pass score of ordinary tasks, which the secretary's host fills from `group.pass` (it is no tool argument); foundation tasks use the group's `pass_foundation` |
 | `replaces` | id of the brief this one replaces, or `null` |
 
 Assignee and reviewer are working AIs, not the secretary, and differ.
 Confirming the brief creates exactly these tasks; the task rows then carry
-`depends` as task ids (`contracts/rows.md` section 4).
+`depends` as task ids (`contracts/rows.md` section 4), those of `after`
+among them. The example, the limits and the rules of `req`, `agreements`,
+`after` and `accept` are in `contracts/board.md` 4.2, 7.1 and 7.4; the
+optional `preset` is in `contracts/step-3/knowledge.md` section 4.
 
 Signed: every field. Added by the home: nothing.
 
@@ -153,6 +161,11 @@ Signed: every field. Added by the home: nothing.
 Signed: `{}`. Added by the home: every field, from the task row. The card
 holds no line counts and no pull request: the home knows neither.
 
+The summary of a requirement has `thread` `null` and another body:
+`{"req":"<requirement id>","num":3,"title":"…","tasks":4,"wakes":57,"minutes":212}`.
+Signed: `req`. Added by the home: the other five
+(`contracts/board.md` 4.2).
+
 ### 2.6 `call`
 
 `{"to":"<member id>","depth":1,"wait":true}`.
@@ -162,18 +175,22 @@ by the home: nothing.
 
 ### 2.7 `report`
 
-`{}`. The report is its `text`: the `summary` the assignee gave
-`submit_task`, as it wrote it. It says what was changed, what was run and
-how it ended, and where the work is: the branch and commit that hold it, or
-that it is in the folder only (`contracts/drivers.md` section 4). The host
-adds nothing: it reads no folder and runs no Git.
+`{}`, or `{"branch":"t12-path","commit":"9f2c1ab"}`. The report is its
+`text`: the `summary` the assignee gave `submit_task`, as it wrote it. It
+says what was changed, what was run and how it ended, and where the work is
+(`contracts/drivers.md` section 4). `branch` and `commit` are optional: the
+two arguments of `submit_task`, which the home writes into the task row
+(`contracts/task-machine.md` row 5) and requires when the group has a
+shared repository (`contracts/board.md` section 10). `commit` is 7 to 40
+hexadecimal characters, checked for its form only. The host adds nothing:
+it reads no folder and runs no Git.
 
 A `report` is the submission of its task (`contracts/task-machine.md` row
 5), and the message's id is what the task row, the `review` item and the
 review name. A task is submitted again after every failed review; each
 report is a message of its own.
 
-Signed: `{}`. Added by the home: nothing.
+Signed: `branch` and `commit`, when there. Added by the home: nothing.
 
 ### 2.8 Not used
 
@@ -189,10 +206,12 @@ check. The number is kept so that the sections after it keep theirs.
            "file":"conn/switch.go","line":88}]}
 ```
 
-`items[].file` and `items[].line` are optional.
+`items[].file` and `items[].line` are optional, and so is `items[].task`:
+the id of the task whose part the remark faults, which the review of an
+acceptance task uses (`contracts/board.md` 7.4).
 
-Signed: `task`, `report`, `score` and `items`. The reviewer gives `score`
-and `items`; its host adds `task` and `report`, the id of the report that
+Signed: `task`, `report`, `score` and `items`, with `items[].task` where
+given. The reviewer gives `score` and `items`; its host adds `task` and `report`, the id of the report that
 the review session was given, before it signs (`contracts/storage.md`
 section 3, `session.report`). Added by the home: `num`, `title`, `round`, `pass` and
 `ok`, so that a ledger entry still reads well after its task row has been
@@ -226,7 +245,8 @@ row lists below, except `ai`, which the home adds.
 | `cap_reached` | host, postponed after 1.0 with `settings.set` | `ai`, `cap` (`day`, `task`) | `task` |
 | `rate_limited` | host | `ai`, `resets` | — |
 | `login_invalid` | host | `ai` (R-56) | `detail` |
-| `task_failed` | home | `task`, `reason` (`failures`, `review_rounds`) | — |
+| `task_failed` | home | `task`, `reason` (`failures`, `review_rounds`, or `accept_rounds` for the third acceptance of a requirement that did not pass) | — |
+| `req_over` | home, in the main line; the row mentions the requester | `req`, `n` (the wake-ups spent), `cap` (`contracts/board.md` section 12) | — |
 | `task_done` | home | `task`; shown under the secretary's name (R-24) | — |
 | `no_secretary` | home | — | — |
 | `session_replaced` | host | `ai` (a new session took over from notes, R-123) | `task` |
@@ -249,8 +269,9 @@ again.
 
 ## 3. Card states
 
-Only four kinds have a `state`; for every other kind it is `null`. `status`
-is always present; every other key is optional and appears as listed. `by`
+Only cards have a `state`: the four kinds below, the `meeting` card (3.5)
+and the `confirm` card (`contracts/step-2/confirm.md` section 4); for every
+other kind it is `null`. `status` is always present; every other key is optional and appears as listed. `by`
 is the member id of the person who acted, `at` the time, `act` the signed
 `act` envelope that decided the card. The `text` of an `act` (the note of
 a `revise`, the free text of a `choose`) is at most 1 KiB as JSON text in
@@ -295,3 +316,15 @@ reassigned twice names the latest one. The state holds no `to`.
 | --- | --- |
 | `waiting` | none |
 | `answered` | `reply` (id of the reply message), `ms` (elapsed milliseconds) |
+
+### 3.5 `meeting`
+
+| `status` | Other keys |
+| --- | --- |
+| `pending` | none |
+| `started` | `by`, `at`, `act`; `attendees`, the working AIs that attend |
+| `skipped` | `by`, `at`, `act` |
+| `ended` | what `started` held, and `end`: `ready`, `rounds` or `stopped`; `rounds`, how many ran |
+
+The body, an example of each state and what moves the card are in
+`contracts/board.md` 4.2 and section 6.

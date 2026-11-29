@@ -19,7 +19,7 @@ The wire rows of `contracts/rows.md` are stored as they are sent.
 ```sql
 CREATE TABLE row (
   g       TEXT    NOT NULL,   -- group id
-  r       TEXT    NOT NULL,   -- group | member | device | task | msg | note
+  r       TEXT    NOT NULL,   -- group | member | device | task | msg | note | req | board | rev
   id      TEXT    NOT NULL,
   seq     INTEGER NOT NULL,   -- group sequence at last change: the sync cursor
   pos     INTEGER NOT NULL,   -- group sequence at creation: display and paging order
@@ -28,7 +28,7 @@ CREATE TABLE row (
   thread  TEXT,               -- msg: task id, NULL for main line
   in_main INTEGER NOT NULL DEFAULT 0,  -- msg: 1 if shown in the main line
   pending INTEGER NOT NULL DEFAULT 0,  -- msg: 1 while its card state is pending
-  final   INTEGER NOT NULL DEFAULT 0,  -- task: 1 if done or cancelled
+  final   INTEGER NOT NULL DEFAULT 0,  -- task: 1 if done or cancelled; req: 1 if archived
   keep    INTEGER NOT NULL DEFAULT 0,  -- 1 for notes and review messages: exempt from retention
   gone    INTEGER NOT NULL DEFAULT 0,  -- 1 for the marker of a row removed on purpose
   data    TEXT    NOT NULL,   -- the row as JSON, exactly as pushed
@@ -50,10 +50,18 @@ CREATE INDEX        row_keep      ON row (g, r, pos) WHERE keep = 1;
 - A thread page: `… WHERE g = ? AND r = 'msg' AND thread = ? AND pos < ?
   ORDER BY pos DESC LIMIT ?`. The ledger and the notes are read through
   `row_keep`.
-- State rows (`group`, `member`, `device`, `task`) of a group are also held
-  in memory by the home while the node runs; they are small. The rule code
-  reads memory and writes through to this table. Messages and notes are read
-  from disk.
+- State rows of a group are also held in memory by the home while the node
+  runs; they are small. They are the `group`, `member`, `device`, `task`
+  and `req` rows, and the `board` rows whose requirement is not archived:
+  when a `req` row becomes archived, the home drops its entries from
+  memory and rewrites none of them. The rule code reads memory and writes
+  through to this table. Messages, notes and `rev` rows are read from
+  disk.
+- The rows of the board (`contracts/board.md` section 2) use the columns as
+  they are: `pos` is set when the row is created, and `thread`, `in_main`,
+  `pending` and `keep` stay 0. An entry's page (`fetch` kind `board`) is its
+  requirement's `board` rows by `pos`, newest first, and a history (`fetch`
+  kind `rev`) the `rev` rows of one entry.
 
 ### `grp`: counters
 
@@ -258,7 +266,9 @@ CREATE TABLE peer (               -- remembered signalling addresses (R-133)
 
 Not stored: session tokens, relay credentials, the pairing secret (an
 invitation code is stored: `invites`), the
-hourly wake-up counts, and anything from a terminal.
+hourly wake-up counts, what a session has seen of the board
+(`contracts/board.md` 9.1), which versions of an entry the secretary was
+told are stale (`contracts/board.md` 5.7), and anything from a terminal.
 
 ## 4. Retention (R-135)
 
@@ -311,6 +321,19 @@ DELETE FROM receipt WHERE ts < :now - 86400000;
   `gone` marker.
 - Lowering `retention_days` takes effect at the next daily run, after one
   confirmation in the web client.
+- **The board** (`contracts/board.md` 2.6). The statements above do not
+  name its rows; the same run applies these rules:
+
+  | Rows | Leave |
+  | --- | --- |
+  | the `req`, `board` and `rev` rows of a requirement that is not archived | never |
+  | the `board` and `rev` rows of an archived requirement | once it has been archived for `retention_days` |
+  | an archived `req` row | with or after its entries, once no task row names it in `req` |
+  | closed entries of General, with their versions | `retention_days` after their last change |
+  | a message named in the `cards` of a requirement that is not archived | never, as a brief with an unfinished task |
+
+  What must outlive an archive is written into the notes when the
+  requirement is archived (R-102).
 
 ## 5. What is on a browser
 
@@ -328,7 +351,9 @@ gigabyte. No sharding, no archive tables, no compaction beyond SQLite's own.
 
 ## 7. Migrations
 
-The schema above is the state after the last migration. Migrations 1 to 3
+The schema above is the state after the last migration. The group board
+(2026-11-29) adds none: its three row types are values of `r`, and every
+field it adds to a row is optional, so stored rows decode as they are. Migrations 1 to 3
 are the tables as they were built. **Migration 4** belongs to the decision
 of 2026-11-26: the rows of a group made before it have fields this version
 no longer reads (a repository, branches, commits, checks) and lack what it

@@ -38,8 +38,8 @@ messages it accepts from a peer depends on who the peer is (section 8).
 The client's first message, `hello`, and the node's answer, `welcome`:
 
 ```json
-{"t":"hello","id":1,"v":3,"kind":"browser","name":"phone browser","addrs":[]}
-{"t":"welcome","re":1,"ok":true,"v":3,"device":"<node device id>",
+{"t":"hello","id":1,"v":4,"kind":"browser","name":"phone browser","addrs":[]}
+{"t":"welcome","re":1,"ok":true,"v":4,"device":"<node device id>",
  "name":"workstation","version":"v0.3.1","time":1763600000000,
  "addrs":["ws://192.0.2.10:47800/rv","wss://rv.example/rv"],
  "groups":[{"g":"Qm1…","name":"Website","seq":812}],"owner":true}
@@ -47,7 +47,7 @@ The client's first message, `hello`, and the node's answer, `welcome`:
 
 | Field | Meaning |
 | --- | --- |
-| `v` | protocol version: 3, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, whose rows this version would misread. A client, a browser or a node that connects to a home, sends 3 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 3 |
+| `v` | protocol version: 4, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, whose rows this version would misread, and 3 is the version before the group board, whose browsers refuse the board's row types and whose hosts cannot compose a turn from its items (`contracts/board.md` 2.8). A client, a browser or a node that connects to a home, sends 4 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 4 |
 | `kind` | `browser` or `host` |
 | `addrs` | where the sender can be signalled. In `hello`, URLs at which this node may be reachable, `[]` from a browser. In `welcome`, what reaches the node without the rendezvous: its own `ws://<address>:<port>/rv` URLs, then its rendezvous URLs (`contracts/rendezvous.md` section 4) |
 | `time` | the node's clock, in Unix milliseconds, when it sends `welcome` |
@@ -108,8 +108,18 @@ change after S, and then sends, in this order:
 3. the response `{"t":"synced","re":2,"ok":true,"g":"Qm1…","seq":S}`;
 4. from then on, every change after S, as `rows` pushes.
 
-With `state_only: true`, steps 2 and 4 carry only `group`, `member`,
-`device` and `task` rows.
+With `state_only: true`, steps 2 and 4 carry only the state rows: `group`,
+`member`, `device`, `task` and `req` rows, and the `board` rows whose
+requirement is not archived (`contracts/board.md` 2.6).
+
+With `state_only: false`, what step 2 carries depends on `since`. From 0,
+or after a `reset`: the state rows, the pending cards and the newest page
+of the main line. From a cursor the home still serves: every row written
+since. Step 4 carries every row of every change. So a full reader also
+receives the `rev` rows of the board, in step 4 and in a read from a
+cursor, and such a read can hold `board` rows of a requirement that was
+archived since. A client accepts a `rev` row and need not keep it, and it
+shows no entry of a requirement whose row it holds archived.
 
 ### `rows` (push)
 
@@ -138,7 +148,10 @@ before `synced` and rows from `fetch` never move it.
   `"kind":"review"` asks for the review messages of all threads (the
   ledger), `"kind":"note"` for the notes (R-102), and `"r":"<row type>",
   "row":"<id>"` for that one row of the group, with `before` 0 and `limit`
-  1 (unit HM-3).
+  1 (unit HM-3). `"kind":"board","req":"<requirement id>"` asks for the
+  entries of one requirement, archived or not, and
+  `"kind":"rev","entry":"<entry id>"` for the versions of one entry
+  (`contracts/board.md` 2.6).
 - `before` is a `pos` (`contracts/rows.md`): the answer holds rows with a
   lower `pos`, newest first. `before: 0` asks for the newest page; no `pos`
   is 0. For an older page the client sends the lowest `pos` it received.
@@ -169,8 +182,8 @@ serve (section 8), `forbidden`.
   `bad_request`.
   These leave no receipt. Then the receipt answers a command that was
   answered before. Then, with the outcome kept as the receipt: the type
-  and, for `group`, `member`, `task`, `post`, `act` and `code`, the `op`,
-  `kind` or `action` name a command, else `bad_request`, which is also the
+  and, for `group`, `member`, `task`, `post`, `act`, `code`, `board` and
+  `req`, the `op`, `kind` or `action` name a command, else `bad_request`, which is also the
   answer when that field is missing or when `t` or that field holds a `/`; the
   node is home to the group, else `not_found`, for every command but
   `group create`; `as` and the signer (`contracts/commands.md`, "Who");
@@ -197,7 +210,7 @@ to a stored item, under its number. It always has `item`, `ai` and `why`, and th
 fields the table gives its `why`, each there exactly when the table says.
 `ack.item` is `items[].item.item`. In `item`, `task` and `msg` are the ids
 of those rows, and the optional fields are `task`, `msg`,
-`jump`, `code` and `detail`. Beside `item`, `msg` and `task` are optional
+`jump`, `code`, `detail`, `req` and `entry`. Beside `item`, `msg` and `task` are optional
 copies of the rows `item` names, taken when the item is sent, to build the
 turn from (`msg.env` is the author's own envelope); `items` is `[]` when a
 frame has none.
@@ -206,13 +219,15 @@ frame has none.
 | --- | --- | --- | --- |
 | `mention` | when the message is in a thread | the message | `jump`: `true` after the author's `jump` (R-72), else absent |
 | `reply` | when the reply is in a thread | the reply | — |
-| `assign` | always | the `task` message, for a task that starts (task-machine row 1, and a queued task that starts later); `re` of `task start` (row 2, a task that starts at once); the latest `review` message (row 11); absent when there is none | — |
+| `assign` | always | the `task` message, for a task that starts (task-machine rows 1 and 2b, and a queued task that starts later); for a rework task, the newest failed acceptance review of its requirement instead (`contracts/board.md` 7.5); `re` of `task start` (row 2, a task that starts at once); the latest `review` message (row 11); absent when there is none | — |
 | `review` | always | the `report` message under review | — |
 | `reviewed` | always | the `review` message | — |
 | `resume` | always | — | — |
 | `decided` | when the card names a task | the card | — |
-| `confirmed` | — | the brief | — |
-| `notice` | when the case is about a task | the message that records the case, when there is one | `code`; `detail` where the case has one (`contracts/task-machine.md` section 5) |
+| `confirmed` | — | the brief; or the meeting card that was skipped | — |
+| `notice` | when the case is about a task | the message that records the case, when there is one | `code`; `detail` where the case has one (`contracts/task-machine.md` section 5); `req`, and `entry` where the case has one, for a case about a requirement (`contracts/board.md` 4.3) |
+| `board` | the entry's task when the recipient is its assignee or reviewer; else the recipient's oldest `active` or `paused` task of that requirement; else absent | — | `entry`, `req`, and `code`: `asked`, `answered`, `changed`, `unblocked`, `claim_free`, `vetoed` (`contracts/board.md` 5.4) |
+| `meet` | — | the meeting card | `req` (`contracts/board.md` 6.3) |
 
 - **What a host accepts (step 1).** The frame comes from the home of that
   group and `ai` runs here (owner's decision of 2026-11-21: no
@@ -233,6 +248,11 @@ frame has none.
   that jumps as soon as it does. A host acknowledges an item it has
   delivered before, and an item that jumps replaces the one it holds under
   that number.
+- A `meet` item goes to the AI's group session. A `board` item goes like a
+  `mention`: to the session of its `task` when the AI has one, else to its
+  group session. The entry and the requirement an item names are state
+  rows, which the host holds before the item arrives; the frame carries no
+  copy of them.
 - What the host does with an item is in `flows/agent-turn.md`. When it
   delivers a `review` item it keeps the id of that report with the review
   session, and `submit_review` names it (`contracts/storage.md` section 3).
@@ -391,7 +411,7 @@ the table itself is in `contracts/storage.md` section 3.
 | `bad_request` | payload does not match the contract |
 | `bad_sig`, `unknown_device`, `not_for_me`, `stale` | envelope checks (`contracts/envelope.md`) |
 | `forbidden` | this principal may not do this |
-| `not_found` | the group, task or message does not exist |
+| `not_found` | the group, task, message, requirement or entry does not exist |
 | `conflict` | the target is not in a state that allows this |
 | `paused` | the task is paused (`contracts/task-machine.md` section 2) |
 | `limit` | a runaway limit refused it; `msg` names the limit |

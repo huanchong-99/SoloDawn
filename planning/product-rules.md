@@ -8,7 +8,8 @@ Where a rule cites `Q-n`, the coordinator settled an open point under the
 owner's delegation; the question and the decision are in `risks.md`.
 
 Tags: `[S1]` applies from step 1 (one person, several machines), `[S2]` from
-step 2 (teams), `[S3]` from step 3 (extensions).
+step 2 (teams), `[S3]` from step 3 (extensions), `[B]` from the group board
+(2026-11-29).
 
 ## Principles
 
@@ -31,7 +32,9 @@ By the owner's decision of 2026-11-26
 - **R-10** `[S1]` There is one kind of group: people and AIs. A group is
   created by choosing people and connected AIs, and people and AIs can be
   added later. A group needs no AI: one without is a group of people. No
-  repository, branch, forge or check command is registered with a group.
+  branch, forge or check command is registered with a group. A group may
+  name its shared repository, as one line of text that the platform stores
+  and never uses (R-174) `[B]`.
 - **R-11** `[S1]` Only a connected AI can be added: a CLI that a paired
   computer of its owner found and whose account type the owner declared
   (R-50), or an external agent (R-166). It joins with a **workspace**: a
@@ -45,8 +48,11 @@ By the owner's decision of 2026-11-26
   groups. Session granularity (settled by the coordinator, Q-8): the
   secretary has one long session per group; a working AI has one session per
   task, whose working folder is the member's workspace and which ends when
-  the task ends. What carries over between tasks is the ledger and the notes
-  (R-102), not a session. A working AI also has one group session per group
+  the task ends. What carries over between tasks is not a session: it is
+  the notes (R-102), which every new task session is given, and the board
+  section of its requirement (R-170) `[B]`. The ledger is the record of
+  scored reviews for people; its lessons reach tasks as the notes the
+  secretary writes. A working AI also has one group session per group
   (non-editing by instruction; default level 3, `contracts/drivers.md`
   sections 1 and 4), in the member's workspace, for what belongs to no task:
   questions, main-line mentions, calls from other tasks. To change code it
@@ -70,22 +76,44 @@ By the owner's decision of 2026-11-26
   work and report; follow up on silence and reassign on failure; bring
   questions of direction, trade-off, money, permission or safety to a person;
   accept through scored review of work the AI tested itself; post a summary.
-- **R-23** `[S1]` Nothing starts before the brief is confirmed.
+  `[B]` For every new requirement the secretary first offers a design
+  meeting (R-175) and writes its outcome as the brief, with the agreements
+  the parts share; a requirement with several tasks is accepted as a whole
+  (R-176); a finished requirement is archived with what is kept (R-179).
+- **R-23** `[S1]` Nothing starts before the brief is confirmed. `[B]` This
+  holds for the first work of a requirement and for every brief. Inside a
+  requirement whose brief was confirmed, the secretary may add up to 3 tasks
+  without a new confirmation; each is shown in the main line and on the
+  board, and a person can cancel it. A larger addition is a new brief.
 - **R-24** `[S1]` When the review passes, the task is done, without a human
   click and without an AI turn; the platform shows it under the secretary's
   name. The platform merges nothing: the secretary arranges the closing step
-  the project needs, such as a merge.
+  the project needs, such as a merge. `[B]` For a requirement with several
+  tasks it arranges that step once, after the whole acceptance has passed
+  (R-176); a requirement with one task is as before.
 
 ## Main line and threads
 
-- **R-30** `[S1]` The main line carries only: requests, task briefs, task
-  cards, decision requests, approval cards, summaries; and confirm cards
-  `[S2]` (2026-11-20, for step 2: R-51).
-- **R-31** `[S1]` Progress, AI-to-AI discussion and review remarks go in the
-  thread of the task they belong to.
+- **R-30** `[S1]` The main line carries: requests, task briefs, decision
+  requests, approval cards, summaries; confirm cards `[S2]` (2026-11-20,
+  for step 2: R-51); and the plain messages, questions and calls of AIs
+  that belong to no task. `[B]` It also carries meeting cards (R-175), the
+  summary of a requirement and the cost reminder (R-178). A task is one
+  line there, with its state and a link to its entry on the board; its card
+  and its thread are on the board (R-170).
+- **R-31** `[S1]` Progress and review remarks go in the thread of the task
+  they belong to. `[B]` What AIs settle among themselves while they work
+  goes on the board (R-170, R-171); the thread keeps short progress for
+  people, the report, the reviews and calls.
 - **R-32** `[S1]` Message kinds in a thread: progress, question, call,
   completion report, review, approval request, decision request.
-- **R-33** `[S1]` Mentioning a dormant AI wakes it; it reads context first.
+- **R-33** `[S1]` Mentioning a dormant AI wakes it. It is given the message
+  and reads what else it needs with its tools. `[B]` In a task, review or
+  meeting turn it is also given the board changes since its last turn
+  (R-170). The secretary is given a digest of the board in every turn, and
+  the changes of a requirement only when an item of the turn names that
+  requirement. In the group session of a working AI, outside a meeting, an
+  AI reads the board with a tool (`contracts/board.md` 9.2).
 - **R-34** `[S1]` A person is notified only when mentioned, when a decision or
   approval waits for them, or when a task completes. They can adjust this.
 
@@ -150,7 +178,9 @@ By the owner's decision of 2026-11-26
 
 - **R-60** `[S1]` AI-to-AI exchanges in one thread pause after 10 rounds with
   no human message; the secretary alerts the person responsible. Each AI has
-  an hourly wake-up cap.
+  an hourly wake-up cap. `[B]` The board counts too: an AI's board command
+  that wakes an AI on a task is a round of that task, and a person's board
+  command on a requirement is a person's word in its tasks.
 - **R-61** `[S1]` Usage is shown per AI. The owner may cap usage per day and
   per task; reaching a cap stops the AI until the owner decides (usage caps,
   `settings.set` and `cap_reached` are postponed after 1.0,
@@ -212,7 +242,8 @@ By the owner's decision of 2026-11-26
 - **R-102** `[S1]` A ledger of scored points and a set of context notes form
   the group's long-term memory. They are exempt from the retention period of
   R-135 and stay until a person deletes them (Q-13), which is done in the
-  group's own panel under "Project memory" (Q-17).
+  group's own panel under "Project memory" (Q-17). `[B]` What is kept of a
+  requirement when it is archived becomes notes (R-179).
 - **R-103** `[S1]` A group has no check commands, and the node runs no hard
   check on a diff: the AI tests the way the project does (R-90). A fake test
   or a missing test is a veto in review. No built-in rule engine.
@@ -227,8 +258,9 @@ By the owner's decision of 2026-11-26
   receipt and notify on completion.
 - **R-113** `[S1]` Every call is a visible thread message: the caller
   mentions the callee, the callee replies in the thread.
-- **R-114** `[S1]` Calls count toward the 10-round limit. Nesting depth is at
-  most 4.
+- **R-114** `[S1]` Calls in a task's thread count toward the 10-round limit.
+  Outside a thread, the nesting depth and the hourly wake-up cap bound
+  them. Nesting depth is at most 4.
 - **R-115** `[S2]` Authority carries over: my own AIs freely; a colleague's
   personal-subscription AI needs that colleague; team and API-key AIs follow
   their lists.
@@ -307,7 +339,8 @@ By the owner's decision of 2026-11-26
 - **R-135** `[S1]` All data stays on users' machines. Default retention is
   three months, rolling daily (adjusting `retention_days` via `settings.set`
   is postponed after 1.0; `contracts/commands.md` section 2). The ledger and
-  the notes are exempt (R-102). Moving a group to another home, and copies for
+  the notes are exempt (R-102), and so is the board of a requirement that
+  is not archived (R-179) `[B]`. Moving a group to another home, and copies for
   safekeeping, are `solodawn group export` and `group import`
   (`contracts/step-2/export.md`, Q-12).
 - **R-136** `[S1]` A node acts only on instructions signed by its owner, and
@@ -353,9 +386,13 @@ By the owner's decision of 2026-11-26
 
 - **R-160** `[S1]` Website first; no phone app in the first version. One
   responsive web client; it can be added to a phone's home screen.
-- **R-161** `[S1]` Pages: onboarding, group list, group chat (main line and
-  threads), task and approval cards, AI member cards (state, usage, open
-  terminal), my computers and AIs, settings.
+- **R-161** `[S1]` Pages: onboarding, group list, group chat (the main
+  line), task and approval cards, AI member cards (state, usage, open
+  terminal), my computers and AIs, settings. `[B]` And the board of a
+  group, a second view beside its chat: every requirement with how far it
+  is, who works on what, what is stuck and who must decide, on a phone
+  too. Task cards and their threads open there; the chat has no task
+  strip.
 - **R-162** `[S1]` Chinese and English. Dark and light themes.
 - **R-163** `[S1]` Notifications use the browser's permission prompt; the
   user chooses. Reminders while the page is closed go through the browser
@@ -365,6 +402,88 @@ By the owner's decision of 2026-11-26
 - **R-164** `[S1]` Supported browsers are those with native Ed25519 in
   WebCrypto; older ones see an upgrade notice. No signature library is
   bundled (Q-3).
+
+## The board
+
+By the owner's decisions of 2026-11-29
+([record](../docs/decisions/proposed/feature/2026-11-29-group-board.md)).
+The record says which points the coordinator settled under the owner's
+delegation of that day. Contract: `contracts/board.md`.
+
+- **R-170** `[B]` Each group has one board, its own: a group has no second
+  board, and no board serves two groups. The board has one section per
+  requirement (one request of a person and everything done for it) and one
+  standing section, General, for tasks that belong to no requirement.
+  Assigning, waiting, submission, review and send-back are seen and acted on
+  there: a task is an entry of its requirement's section, shown from its
+  task row, and there is no other task view. The task machine still decides
+  every change of a task. People see, write, change and veto on the board;
+  AIs coordinate there while they work, and report in the group as before.
+- **R-171** `[B]` Five kinds of entry are written: claim, agreement, blocked,
+  question, decision. "Done" is not written: a task that passed its review
+  is the done entry of its part. The platform checks the form of an entry
+  (its kind, its length, what its kind needs) and refuses one that does not
+  fit; it reads no entry's text to decide anything (R-2). When to write, and
+  what, is in the instructions of each role.
+- **R-172** `[B]` Everyone in the group may write. A person changes and closes
+  what they or their own AIs wrote; an admin, any entry; an AI, its own; the
+  secretary also closes an entry that no person approved. Every person may
+  approve and veto. An agreement or a decision shows who wrote it and
+  whether a person approved it, and what a person approved no AI changes or
+  closes without a person's decision. A choice of direction or a trade-off
+  is a person's (R-22).
+- **R-173** `[B]` The board wakes an AI in six cases, each judged from rows
+  alone: what it waited for is settled; a question names it; its question is
+  answered; an agreement or a decision that binds it changed; the part it
+  waited to claim is free; a person vetoed its entry. A wake-up counts in
+  the hourly cap (R-60); which AIs one reaches is `contracts/board.md` 5.4.
+  What it carries is information: only what the AI's own owner wrote or
+  approved is an instruction (R-52).
+- **R-174** `[B]` When the AIs of a requirement work on more than one
+  computer, the group must have a shared repository declared: one line of
+  text that an admin writes into the group's details. Without it the home
+  refuses to give that work out. With it every submission names its branch
+  and commit, which the done entry shows. The platform checks only that the
+  line is there: it clones, fetches, pushes and merges nothing (R-137).
+- **R-175** `[B]` For every new requirement, also one that adds to an earlier
+  request, the secretary asks the requester whether to hold a design
+  meeting. The requester starts it, with the attendees they choose or the
+  ones proposed (the secretary and two working AIs on different CLIs), or
+  skips it. A meeting has at most 3 rounds, one attendee at a time; its
+  attendees read code and change nothing. Its outcome is one brief with the
+  module split, the interface agreements, who does which part, the order
+  and the acceptance criteria of the whole. When the requester confirms it,
+  the agreements go onto the board and the tasks start (R-23). For a large
+  blocker the secretary may offer a meeting again, and asks first.
+- **R-176** `[B]` A requirement with several tasks ends with a whole
+  acceptance: one more task, whose assignee brings the parts together and
+  whose reviewer scores the whole against the criteria of the requirement.
+  When it does not pass, that task ends, the secretary adds a rework task
+  for each part the review named and then a new acceptance task. The third
+  acceptance of a requirement that does not pass stops and waits for a
+  person. A requirement with one task has no acceptance task. A done task
+  is never reopened.
+- **R-177** `[B]` A claim says "this part is mine now", finer than a task.
+  The first claim on a part holds it; a later one waits, and the secretary
+  is told. The platform releases a claim made for a task in four cases:
+  at once when that task is final or its author no longer has a role in
+  it; when its author has been offline or limited for 30 minutes; when the
+  task has been paused for 30 minutes, or at once when it has failed; and
+  when the task is at work without a wait and has been quiet for twice the
+  quiet-task time. In the last three the secretary is told. The part then
+  goes to who waits. A claim without a task is closed only by its author or
+  an admin.
+- **R-178** `[B]` Cost is shown per requirement and per AI, in wake-ups: the
+  items the home queued for an AI, for the meeting and for the work. At a
+  number the requester may change or remove (200 at first) the requester is
+  reminded once. Nothing stops. Tokens and money are not shown.
+- **R-179** `[B]` Every change of an entry keeps a version: who, when and
+  what, which a person can read and restore. A finished requirement is
+  archived by the secretary, its requester or an admin, and what they
+  choose to keep becomes notes (R-102), which every later task is given.
+  The board of a requirement that is not archived is exempt from retention;
+  an archived one follows it (R-135). The numbers of the board are
+  constants (`contracts/board.md` section 13), except the cost reminder.
 
 ## Not rebuilt
 

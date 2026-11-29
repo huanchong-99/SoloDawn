@@ -38,7 +38,8 @@ No field is both: a field is either always present or optional.
 - The complete list of optional fields of each row type is in
   `contracts/rows.md`; of each message body and card state, in
   `contracts/messages.md`; of each command, in `contracts/commands.md`; of
-  each inbox item, in `contracts/datachannel.md` section 6.
+  each inbox item, in `contracts/datachannel.md` section 6; of the rows,
+  commands and messages of the group board, in `contracts/board.md`.
 - **Tests are strict in both directions.** A golden example with a field the
   types do not know fails; a type with an always-present field the example
   lacks fails; a `null` where the contract does not say "or `null`" fails.
@@ -135,6 +136,8 @@ A client tells a success from an error by the presence of `err`, never by
   a message that has a `state` is at most 12 KiB when it is created. A
   decision adds less than 4 KiB, because the `text` of an `act` is at
   most 1 KiB (`contracts/messages.md` section 3).
+- An entry of the board is written smaller still: its text is at most
+  1,200 bytes, so its row is under 2.5 KiB (`contracts/board.md` 2.3, 2.6).
 - Nothing else makes a row outgrow its limit later. What a task row shows
   of its thread's last message is a short preview (`contracts/rows.md`
   section 4), and what an approval card shows of a long request is its
@@ -201,6 +204,7 @@ hold them as text and only the schemas name them.
 | re-frozen for the decision of 2026-11-26 ([record](../../docs/decisions/implemented/feature/2026-11-26-groups-workspaces.md)). Changed: the `group` row without `kind`, `repo`, `base`, `forge`, `checks` and `templates`, and `group create` and `set` without them; `workspace` on an AI member, in `member add_ai`, in `host.join` and in `agents[].groups[]` of `host.info`; the `task` row (`contracts/rows.md` section 4) with `report`, `review.report`, the state `done`, the steps `work` and `review`, the wait `busy` and `wait.by`; `by` in the approval state `reassigned`; the bodies of `report`, `review`, `summary` and `handback`, and `system` `task_done`; the item `review` with `msg`; `hello` and `welcome` with `v` 3; `tools.json` with the member `task`. New: `member add_person`; `host.workspaces`, request and answer. Removed, with their golden files: the slug, the kinds `checks` and `bulletin`, the task commands `branch`, `checked`, `submitted`, `cloud`, `merged` and `conflict`, the items `checks` and `merge`, and the transcript `trace-remote`. `trace-local` is written and verified against the 7-step home flow (`internal/home/trace_test.go`, `web/src/lib/trace.test.ts`) | P-8 |
 | the payload of `note_edit` (`contracts/commands.md` 1.6) | M2 |
 | the payloads of `code` (`new`, `off`, `show`) and its result fields `code` and `expires`; `join` in `welcome`; `hosts` in `ready` and in the answer to `ice`; the rendezvous `join` with `data`; `leave` | M3-1 |
+| the shapes of the group board, listed with their golden files in `contracts/board.md` section 14: the row types `req`, `board` and `rev`; `reqs` and `repo` on the `group` row and `repo` in `group set`; `req`, `accept`, `fixes`, `branch`, `commit` and the origin `added` on the `task` row; the message kind `meeting` with its four states, a brief with `req`, the summary of a requirement and `system` `req_over`; the payloads of `board` (`put`, `ok`, `veto`), `req` (`set`, `archive`, `pass`) and `task add`, a `post` of kind `meeting`, a report with `branch` and `commit`, a review whose item names a task, the `post` of a requirement's summary, and `act` `start`, `skip` and `stop`; the items `board` and `meet` with `req` and `entry`; `fetch` of kind `board` and `rev`; `hello` and `welcome` with `v` 4; the six board tools and the changed arguments in `tools.json` | unit P of the board |
 
 **Feature files of the parallel plan** (`steps/parallel-plan.md` section 2).
 The module's seam unit owns `features/<module>.feature`. A Go slice puts

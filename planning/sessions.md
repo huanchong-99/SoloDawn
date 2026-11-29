@@ -12,8 +12,8 @@ An AI in a group has several sessions over time:
 
 | Session | Exists | Working folder | Level | Receives |
 | --- | --- | --- | --- | --- |
-| group session | one per AI per group, long-lived. For the secretary this is its only session. | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | main-line mentions, direct questions (R-70), calls from threads where the AI has no role; for the secretary, everything addressed to it |
-| task session | one per task the AI is assigned, from first delivery until the task is done or cancelled, or another AI becomes its assignee (`flows/agent-turn.md` step 17) | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | everything about that task |
+| group session | one per AI per group, long-lived. For the secretary this is its only session. | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | main-line mentions, direct questions (R-70), calls from threads where the AI has no role, its turns in a design meeting (`meet`) and board items that name no task of its own (`contracts/board.md` 4.3); for the secretary, everything addressed to it |
+| task session | one per task the AI is assigned, from first delivery until the task is done or cancelled, or another AI becomes its assignee (`flows/agent-turn.md` step 17) | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | everything about that task, the board items of that task among them |
 | review session | one per task the AI reviews, until that task is done or cancelled, or another AI becomes its reviewer (`flows/agent-turn.md` step 17) | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | review requests for that task |
 
 - **One folder.** Every session of an AI in a group runs in the member's
@@ -46,7 +46,14 @@ An AI in a group has several sessions over time:
   turn that runs then, and the turn of its own or the hand-back turn that
   belongs to it, stay in the old one.
 - Nothing carries from one task session to the next except what is in the
-  group: the brief, the thread, the ledger and the notes.
+  group: the brief, the thread, the notes and, while its requirement is
+  open, the board section of that requirement, which every task session of
+  it is given (R-12). The ledger is the record of scored reviews for
+  people.
+- For each session and requirement the host remembers, in memory only, what
+  the session has seen of the board: a session that has seen nothing gets
+  the whole section, every other turn what changed
+  (`contracts/board.md` 9.1).
 
 ## 2. States
 

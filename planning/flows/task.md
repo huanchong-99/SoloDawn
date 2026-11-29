@@ -4,7 +4,9 @@ Contracts: `contracts/task-machine.md` (every transition),
 `contracts/commands.md`, `contracts/rows.md`, `contracts/messages.md`,
 `contracts/mcp-tools.md`, `contracts/local.md` section 7 (workspaces),
 `contracts/drivers.md` sections 3 and 4 (what a turn and the instructions
-say). Rules: R-11, R-12, R-20 to R-24, R-41, R-90, R-100 to R-103, R-63.
+say), `contracts/board.md` (the requirement a task belongs to, and the
+board). Rules: R-11, R-12, R-20 to R-24, R-41, R-90, R-100 to R-103, R-63,
+R-170 to R-179.
 
 Actors: P, the person asking; SEC, the secretary AI; H, the home; A, the
 assignee AI on host NA; R, the reviewer AI on host NR.
@@ -16,15 +18,22 @@ state. The platform creates no branch, runs no check and merges nothing
 tests the way the project does, and the review is about one report, the
 one that was submitted.
 
+A request is a **requirement** on the group's board, and its tasks are
+entries of that requirement's section (R-170). Sections A to I follow one
+task; section J says what the requirement adds around it.
+
 ## A. Brief
 
 1. P writes in the main line. A main-line message from a person that
    mentions no AI goes to the secretary.
 2. SEC asks only if something is unclear (`post`, kind `question`, in the
    main line); P answers.
-3. SEC calls `propose_brief`: title, goal, acceptance criteria, scope in and
-   out, the split into tasks with assignee and reviewer for each, pass
-   score. H stores it as a `brief` card, pending.
+3. SEC first offers a design meeting for the request (`offer_meeting`),
+   which opens its requirement; P starts the meeting or skips it (section
+   J). Then SEC calls `propose_brief`: title, goal, acceptance criteria,
+   scope in and out, the split into tasks with assignee and reviewer for
+   each, pass score, and for a requirement its `req` and the agreements
+   the parts share. H stores it as a `brief` card, pending.
 4. P taps "confirm" (`act confirm`). Nothing has started before this (R-23).
    "Change it" (`act revise`, with text) sends it back to SEC, who posts a
    new brief with `replaces`; H marks the old one `superseded`.
@@ -44,8 +53,8 @@ one that was submitted.
    first turn it closes the task sessions of this group whose task is final
    or has another assignee, and checks that the folder exists
    (`flows/agent-turn.md` step 4).
-7. NA delivers the first turn: the brief, the criteria, the folder, and the
-   group's notes.
+7. NA delivers the first turn: the brief, the criteria, the folder, the
+   board section of the task's requirement, and the group's notes.
 8. A works in that folder, with its own CLI. As its instructions say
    (`contracts/drivers.md` section 4), it brings the folder up to date the
    way the project does, leaves alone what it did not change, tests the way
@@ -53,15 +62,21 @@ one that was submitted.
    without such rules to a branch of its own and never, before the review
    has passed, to a branch others use. It reports with `post` (kind
    `progress`). The node runs none of this and checks none of it (R-90).
+   What it settles with other AIs while it works it writes on the board
+   with `board_put`: a claim before it changes a part others may touch, an
+   agreement, a question, a decision, or a blocked entry
+   (`contracts/board.md` section 5).
 
 ## C. Submission
 
 9. A calls `submit_task` with a summary: what it changed, what it ran and
-   how it ended, and where the work is (the branch and commit, or this
-   folder only). That is one command, the `post` of kind `report` in the
-   task's thread, signed by NA for A. NA adds nothing to it and reads
-   nothing in the folder. H sets the task's `report` to that message, the
-   step to `review` and `failures` to 0. A ends its turn.
+   how it ended, and where the work is; and with `branch` and `commit` when
+   the work is in Git, which a group with a shared repository requires
+   (R-174). That is one command, the `post` of kind `report` in the task's
+   thread, signed by NA for A. NA adds nothing to it and reads nothing in
+   the folder. H sets the task's `report` to that message, writes `branch`
+   and `commit` into the task row, and sets the step to `review` and
+   `failures` to 0. A ends its turn.
 
 Submitting again later, after more work, replaces the report and sends the
 task through review again.
@@ -110,7 +125,8 @@ task through review again.
     main line. SEC then arranges the closing step the project needs, such
     as the merge of the task's branch or request: it asks the assignee in
     the thread, or brings it to a person when the project wants a person to
-    do it.
+    do it. For a requirement with several tasks it arranges that step once,
+    after the whole acceptance (section J).
 
 What the platform no longer guarantees: that what was reviewed is what ends
 up anywhere. The review names a report, and the report is the assignee's
@@ -171,13 +187,56 @@ Every outcome is a row of `contracts/task-machine.md`; this is only the map.
 SEC is woken by events (`contracts/task-machine.md` section 5), and by one
 timer in the home: an active task that waits for nothing and has had no
 thread message for `limits.idle_notice_minutes` (default 30) produces one
-`notice` for SEC. That is also what recovers a turn lost on the way to a
+`notice` for SEC; a board write of the assignee for that task counts as
+activity too. That is also what recovers a turn lost on the way to a
 session (K-3). What SEC then does is its judgement: ask in the thread,
-reassign, or bring it to a person.
+reassign, or bring it to a person. Two timers of the board tell SEC as
+well: a claim the home released, and a blocked entry or a question that is
+30 minutes old (`contracts/board.md` 5.7).
 
 ## I. What a new task session knows
 
-Only what the group holds: the brief and criteria, the thread, the notes,
-and the ledger (earlier `review` messages). The secretary is instructed to
-turn lessons from reviews into notes, because notes are what every new task
-session is given (R-102).
+Only what the group holds. Its first turn gives it the brief and criteria,
+the board section of its requirement and the notes; it reads the thread
+and the ledger (earlier `review` messages) with its tools. The secretary is
+instructed to turn lessons from reviews into notes, because notes are what
+every new task session is given (R-12, R-102).
+
+## J. A requirement on the board
+
+Contract: `contracts/board.md`. The steps of sections A to E are the tasks
+inside it.
+
+1. **Offer.** For every new request for work, also one that adds to an
+   earlier request, SEC calls `offer_meeting` once it understands the
+   request. H creates the requirement (stage `offered`) and a `meeting`
+   card that asks P.
+2. **Meeting, or not.** P starts the meeting with the attendees P chooses or
+   the proposed ones, or skips it. In a meeting each attendee gets one turn
+   per round, the working AIs first and SEC last, for at most 3 rounds;
+   they read code, change nothing, write agreements, decisions and
+   questions on the board and end their part with `meeting_pass`. H ends
+   the meeting when everyone is ready in one round, after the third round,
+   or when P stops it, and tells SEC.
+3. **The plan.** SEC writes the outcome as one brief with `req`: the tasks,
+   their order (`depends`, `after`), the agreements, the criteria of the
+   whole, and for more than one task a last task with `accept`. P confirms
+   it (step 4 of section A). H creates the tasks, puts the agreements on
+   the board, approved in P's name, and pins the brief on top of the
+   section.
+4. **Work.** Each task goes through sections B to E. The section shows
+   every task with its state and what members wrote; an AI is woken by the
+   board in the six cases of `contracts/board.md` 5.4. A new piece of work
+   that an AI finds it asks SEC for; SEC adds a small one with `add_task`
+   and puts a large one into a new brief of the same requirement.
+5. **Whole acceptance.** When every other task is `done` or `cancelled`, the
+   acceptance task starts by itself. Its assignee brings the parts together
+   from the branches their done lines name; its reviewer scores the whole.
+   Passed: the requirement is `accepted`. Not passed: the acceptance task
+   ends, SEC adds a rework task for each part the review named and then a
+   new acceptance task; the third one that does not pass stops and waits
+   for a person.
+6. **Closing.** SEC requests the closing step once, posts the summary of the
+   requirement, and archives it with the entries future work should know,
+   which become notes. A requirement with one task has no acceptance task:
+   SEC goes from its `done` to the closing step.

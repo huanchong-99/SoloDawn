@@ -146,6 +146,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `contracts/mcp-tools.md` | tools the node offers to AI sessions |
 | `contracts/storage.md` | SQLite schema draft |
 | `contracts/task-machine.md` | the one table of task transitions |
+| `contracts/board.md` | the group board: requirements, entries and their versions, tasks shown as entries, the design meeting, whole acceptance, the board tools and what a turn carries (R-170 to R-179) |
 | `contracts/drivers.md` | how each CLI is started, levels, turn format, instructions: what every session is told about its folder, testing and publishing |
 | `contracts/local.md` | local interfaces: command line, MCP shim socket, workspaces (the folder of a session, the folders a CLI was used in), outbound secret check, self-update |
 | `contracts/diagnostics.md` | what a node logs and what a failing test leaves behind, so that one occurrence of a failure names its cause |
@@ -167,6 +168,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `steps/step-2-3.md` | outline of steps 2 and 3 |
 | `steps/step-2-3-acceptance.md` | acceptance tests of step 2 (A9.x); how they are tested |
 | `steps/step-3-acceptance.md` | acceptance tests of step 3 (A10.x), split from the file above |
+| `steps/board-acceptance.md` | acceptance tests of the group board (A12.x), with the unit that builds each group |
 | `steps/parallel-plan.md` | the rest of version 1 as parallel units: seams, lanes, waves, critical path, what needs the owner |
 | `steps/parallel-plan-units.md` | the units of step 1, by lane |
 | `steps/parallel-plan-step-2-3.md` | steps 2 and 3: design points with proposed answers, contract units, code units |
