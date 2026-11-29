@@ -144,11 +144,12 @@ func handleHostOffline(ctx context.Context, h *Host, _ Owner, _ string, data jso
 	if err := setOffline(h, data, true); err != nil {
 		return nil, err
 	}
-	rt := stateOf(h)
+	rt, d := stateOf(h), deliv(h)
 	interrupted := map[memberHomeSlot]string{}
 	for _, s := range h.Sessions.All() {
 		if closeSession(h, rt, s.SessionKey) {
 			interrupted[memberHomeSlot{s.Home, s.Group, s.Member}] = s.Task
+			d.oweOnlineTurn(s)
 		}
 	}
 	for _, slot := range hostedSlots(h, "") {

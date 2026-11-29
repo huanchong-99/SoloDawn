@@ -223,7 +223,7 @@ func registerM4LifecycleSteps(sc *godog.ScenarioContext, w *m4World) {
 }
 
 func registerM4PauseSteps(sc *godog.ScenarioContext, w *m4World) {
-	sc.Step(`^"([^"]+)" starts a main-line turn posting "([^"]+)" and is scripted to post "([^"]+)" on its next turn$`, w.whenAIStartsPausableTurn)
+	sc.Step(`^"([^"]+)" starts a main-line turn posting "([^"]+)" and is scripted to post "([^"]+)" when it is told that the group resumed and "([^"]+)" on the turn after$`, w.whenAIStartsPausableTurn)
 	sc.Step(`^the M4 owner pauses the group$`, w.whenOwnerPausesGroup)
 	sc.Step(`^"([^"]+)"'s running turn is interrupted within 2 seconds with reason "([^"]+)" and system message "([^"]+)"$`, w.thenTurnInterruptedWithinTwoSeconds)
 	sc.Step(`^the M4 owner mentions "([^"]+)" with "([^"]+)"$`, w.postOwnerMention)
@@ -231,7 +231,7 @@ func registerM4PauseSteps(sc *godog.ScenarioContext, w *m4World) {
 		return awaitHomeInboxCount(w.node().Store, want)
 	})
 	sc.Step(`^the M4 owner resumes the group$`, w.whenOwnerResumesGroup)
-	sc.Step(`^"([^"]+)" posts "([^"]+)" after system message "([^"]+)" and the M4 home inbox is empty$`, w.thenResumedGroupDeliversMentions)
+	sc.Step(`^"([^"]+)" posts "([^"]+)" and then "([^"]+)" after system message "([^"]+)" and the M4 home inbox is empty$`, w.thenResumedGroupDeliversMentions)
 	sc.Step(`^"([^"]+)"'s approval-waiting task was not woken by the group resume$`, w.thenApprovalTaskStayedAsleep)
 }
 
@@ -1261,11 +1261,16 @@ func (w *m4World) thenCancelledCardsExpiredAndRefused(wantStatus, wantCode strin
 	return w.actOnCard(w.b2, w.task2DecID, "choose", "A", "", wantCode)
 }
 
-func (w *m4World) whenAIStartsPausableTurn(aiName, startPost, nextPost string) error {
+// m4ResumedTurn is the turn of its own that a group session gets when the
+// group pause that interrupted its turn ends (flows/agent-turn.md E).
+const m4ResumedTurn = "[SoloDawn] group \"" + m4GroupName + "\" · you are \"Codex\" · group session\n== 1 of 1 · resumed · instruction\nThe group was paused while you were working and has been resumed. Continue."
+
+func (w *m4World) whenAIStartsPausableTurn(aiName, startPost, resumedPost, nextPost string) error {
 	steps := slices.Concat(
 		codexStartupSteps(),
 		m4CodexInterruptTurnSteps("turn-1", 1, startPost),
-		codexTurnSteps("turn-2", 2, "", nextPost, false),
+		codexTurnSteps("turn-2", 2, m4ResumedTurn, resumedPost, false),
+		codexTurnSteps("turn-3", 3, "", nextPost, false),
 	)
 	if err := w.setScript(m4VendorOf(aiName), map[string]any{"session": m4CodexThread, "steps": steps}); err != nil {
 		return err
@@ -1312,14 +1317,16 @@ func (w *m4World) whenOwnerResumesGroup() error {
 	return w.sendGroupOp("resume")
 }
 
-func (w *m4World) thenResumedGroupDeliversMentions(aiName, wantPost, wantCode string) error {
+func (w *m4World) thenResumedGroupDeliversMentions(aiName, resumedPost, wantPost, wantCode string) error {
 	if err := w.thenAIPostsAndSettles(aiName, wantPost); err != nil {
 		return err
 	}
 	resumed, ok := m4SystemMsg(w.b1, wantCode)
-	isAnswer := func(id string) bool { return w.b1.msgs[id].Text == wantPost }
-	if !ok || w.b1.group.Paused != nil || slices.IndexFunc(w.b1.msgOrder, isAnswer) < slices.Index(w.b1.msgOrder, resumed.ID) {
-		return fmt.Errorf("%q was posted before system message %q (found %v), or the group is still paused: %v", wantPost, wantCode, ok, w.b1.msgOrder)
+	at := func(text string) int {
+		return slices.IndexFunc(w.b1.msgOrder, func(id string) bool { return w.b1.msgs[id].Text == text })
+	}
+	if !ok || w.b1.group.Paused != nil || at(resumedPost) < slices.Index(w.b1.msgOrder, resumed.ID) || at(wantPost) < at(resumedPost) {
+		return fmt.Errorf("want system message %q (found %v), then %q, then %q, in a group that is not paused: %v", wantCode, ok, resumedPost, wantPost, w.b1.msgOrder)
 	}
 	return awaitHomeInboxCount(w.node().Store, 0)
 }

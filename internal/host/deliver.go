@@ -68,10 +68,13 @@ type routedTarget struct {
 }
 
 // A preemption is a turn that a queue jump interrupted (flows/agent-turn.md
-// C). It is kept in memory only; a task that the home still shows as
-// pre-empted is found again by its row (adoptPreempted).
+// C), the turn of a group session that a group pause interrupted, or a turn
+// that the owner's "all offline" stopped (section E). It is kept in memory
+// only; a task that the home still shows as pre-empted is found again by its
+// row (adoptPreempted).
 type preemption struct {
 	session SessionKey // the interrupted session, owed a turn of its own
+	turn    TurnKind   // that turn: ContinueTurn after a jump, ResumedTurn after a group pause, OnlineTurn after "all offline"
 	msg     proto.ID   // the message whose jump interrupted it
 	ended   bool       // its turn ended interrupted; set by listenJump under delivery.mu
 	told    bool       // task preempted is sent, or not to be sent
@@ -483,9 +486,35 @@ func interruptPausedTurns(h *Host, d *delivery, group string) {
 	paused := groupIsPaused(h, group)
 	for _, s := range h.Sessions.All() {
 		if shouldInterruptPaused(h, group, paused, s) {
-			interruptSessionTurn(h, s.SessionKey, "stop", "")
+			stopPausedTurn(h, d, s)
 		}
 	}
+}
+
+// stopPausedTurn interrupts a turn that a pause stops. The home continues the
+// sessions of a task with an item when the pause ends (contracts/task-machine.md
+// rows 13 and 24). Nothing of the home continues a group session, so one whose
+// turn the pause ends is owed a turn of its own when the group resumes
+// (flows/agent-turn.md E).
+func stopPausedTurn(h *Host, d *delivery, s Session) {
+	if s.Kind != GroupSession {
+		interruptSessionTurn(h, s.SessionKey, "stop", "")
+		return
+	}
+	key := aiGroupKey{group: s.Group, member: s.Member}
+	p := &preemption{session: s.SessionKey, turn: ResumedTurn, told: true}
+	d.openPreemption(key, p)
+	if !interruptSessionTurn(h, s.SessionKey, "stop", "") {
+		d.closePreemption(key, p)
+	}
+}
+
+// oweOnlineTurn notes that the owner's "all offline" stopped the turn of a
+// session. Nothing of the home continues it, whatever its kind, so it is owed
+// a turn of its own when the AIs are back online (flows/agent-turn.md E).
+func (d *delivery) oweOnlineTurn(s Session) {
+	key := aiGroupKey{group: s.Group, member: s.Member}
+	d.openPreemption(key, &preemption{session: s.SessionKey, turn: OnlineTurn, ended: true, told: true})
 }
 
 func shouldInterruptPaused(h *Host, group string, groupPaused bool, s Session) bool {
@@ -756,7 +785,8 @@ func (d *delivery) leaveAI(key aiGroupKey) bool {
 }
 
 // heldKeys is the AIs that delivery owes something: held items, or the turn
-// of its own of a session that a jump interrupted.
+// of its own of a session that a jump, a group pause or "all offline"
+// interrupted.
 func (d *delivery) heldKeys() []aiGroupKey {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -878,7 +908,7 @@ func jumpRunningTurn(h *Host, d *delivery, key aiGroupKey, ai aiInfo, running Se
 	if !ok {
 		return
 	}
-	p := &preemption{session: running, msg: jump.item.Msg, told: target.key == running}
+	p := &preemption{session: running, turn: ContinueTurn, msg: jump.item.Msg, told: target.key == running}
 	if !d.openPreemption(key, p) {
 		return
 	}
@@ -952,9 +982,9 @@ func (d *delivery) lastPreemption(key aiGroupKey) *preemption {
 	return nil
 }
 
-// listenJump notes that the turn a jump interrupted has ended interrupted.
-// One that crashes, or ends by itself first, is owed nothing: section E of
-// flows/agent-turn.md has its one outcome.
+// listenJump notes that the turn a jump or a group pause interrupted has ended
+// interrupted. One that crashes, or ends by itself first, is owed nothing:
+// section E of flows/agent-turn.md has its one outcome.
 func listenJump(h *Host, key SessionKey, e Event) {
 	if e.Kind != TurnEnded || e.Status != "interrupted" {
 		return
@@ -981,7 +1011,7 @@ func (d *delivery) dropUninterrupted(key aiGroupKey) {
 func adoptPreempted(h *Host, d *delivery, key aiGroupKey) {
 	for _, s := range memberSessions(h, key.group, key.member) {
 		if taskPreempted(h, s) {
-			d.openPreemption(key, &preemption{session: s.SessionKey, ended: true, told: true})
+			d.openPreemption(key, &preemption{session: s.SessionKey, turn: ContinueTurn, ended: true, told: true})
 		}
 	}
 }
@@ -1009,8 +1039,9 @@ func reportPreempted(h *Host, d *delivery, key aiGroupKey, ai aiInfo) {
 	}
 }
 
-// continueInterrupted gives the session that a jump interrupted its turn of
-// its own, once no jump item can go before it (flows/agent-turn.md step 14).
+// continueInterrupted gives the session that a jump, a group pause or "all
+// offline" interrupted its turn of its own, once no jump item can go before
+// it (flows/agent-turn.md step 14 and section E).
 // It waits while that session gets no turn. For a pre-empted task it first
 // reports task resume (contracts/task-machine.md row 13b), again when
 // delivery next runs if the home could not be reached.
@@ -1031,18 +1062,18 @@ func continueInterrupted(h *Host, d *delivery, key aiGroupKey) bool {
 		return sendHostCommand(context.Background(), h, s.Home, marshalWire(hostTaskCommand(h, s.Group, "resume", s.Task))) == nil
 	}
 	d.closePreemption(key, p)
-	continueTurn(h, s)
+	continueTurn(h, s, p.turn)
 	return true
 }
 
 // continueTurn gives a session the turn of its own, unless its task is
 // paused or failed by now: then it gets no turn (contracts/task-machine.md
 // section 4).
-func continueTurn(h *Host, s Session) {
+func continueTurn(h *Host, s Session, kind TurnKind) {
 	if taskStopped(h, s.Group, s.Task) {
 		return
 	}
-	text, turn, err := Compose(h, s, ContinueTurn, nil)
+	text, turn, err := Compose(h, s, kind, nil)
 	if err == nil {
 		err = Runner.Turn(context.Background(), h, s.SessionKey, text, turn)
 	}

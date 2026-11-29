@@ -176,10 +176,12 @@ These tests need a task session, so they follow the first slice of M5
 - **A4.6** Removed under the owner's rule of 2026-11-21: no defence in code
   against an approval from a device outside the owner's log.
 - **A4.7** Pausing the group interrupts a running turn within 2 seconds.
-  Mentions made while paused are delivered after resume. A task that waits
-  for an approval is not woken by the resume.
+  After the resume a main-line turn that the pause stopped goes on, then
+  mentions made while paused are delivered. A task that waits for an
+  approval is not woken by the resume.
 - **A4.8** "All my AIs offline" closes every session on that node; items
-  stay on the home; "online" delivers them. It works with the home stopped.
+  stay on the home; "online" continues a turn that it stopped and delivers
+  the items. It works with the home stopped.
 - **A4.9** With `turn_minutes` 1 a long turn is interrupted with reason
   `timeout`.
 - **A4.10** On each CLI at level 2, an AI asked to write a marker file

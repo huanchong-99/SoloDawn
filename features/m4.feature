@@ -5,7 +5,8 @@ Feature: M4 permissions, approvals, decisions and the group pause
   waits survive host restarts so an approved command runs once on retry without
   a second card while a different command raises a new card, reassigned or
   cancelled tasks retire pending cards, and pausing the group stops a running
-  turn and holds mentions until the resume. The offline switch (A4.8) and the
+  turn and holds mentions until the resume, when a main-line turn that the
+  pause stopped goes on first. The offline switch (A4.8) and the
   turn time limit (A4.9) are in host_limits.feature.
   After each scenario its one-person group shows no confirm card (A9.40).
 
@@ -93,12 +94,12 @@ Feature: M4 permissions, approvals, decisions and the group pause
   Scenario: Pausing the group interrupts a running turn within 2 seconds, holds mentions until resume, and leaves an approval-waiting task asleep (A4.7)
     Given an M4 group with a 1-second approval wait, a second browser and configured AIs "Claude" and "Codex"
     When an M4 task for "Claude" times out waiting for approval on "npm install dotenv"
-    And "Codex" starts a main-line turn posting "Codex analyzing before pause." and is scripted to post "Codex answered held mentions." on its next turn
+    And "Codex" starts a main-line turn posting "Codex analyzing before pause." and is scripted to post "Codex went on after the pause." when it is told that the group resumed and "Codex answered held mentions." on the turn after
     And the M4 owner pauses the group
     Then "Codex"'s running turn is interrupted within 2 seconds with reason "stop" and system message "group_paused"
     When the M4 owner mentions "Codex" with "@Codex first queued note"
     And the M4 owner mentions "Codex" with "@Codex second queued note"
     Then the M4 home inbox contains 2 items while the group is paused
     When the M4 owner resumes the group
-    Then "Codex" posts "Codex answered held mentions." after system message "group_resumed" and the M4 home inbox is empty
+    Then "Codex" posts "Codex went on after the pause." and then "Codex answered held mentions." after system message "group_resumed" and the M4 home inbox is empty
     And "Claude"'s approval-waiting task was not woken by the group resume

@@ -41,7 +41,7 @@ in the words of the step 1 header. Its text follows it.
 | Item | Label |
 | --- | --- |
 | `mention`, `reply` | that of its message (section 3) |
-| `assign`, `review`, `reviewed`, `resume`, and a `decided` about a task, for a task the AI takes part in; the hand-back and continue turns | `instruction` |
+| `assign`, `review`, `reviewed`, `resume`, and a `decided` about a task, for a task the AI takes part in; the hand-back and continue turns, and the turn after a group pause or after "all offline" (`flows/agent-turn.md` E) | `instruction` |
 | `decided` on a card the AI posted outside such a task, while the host holds it open; `confirmed` for a brief the AI posted | `instruction`: it answers what the AI asked |
 | `confirmed` for a brief an earlier secretary posted; `notice` | `information` |
 

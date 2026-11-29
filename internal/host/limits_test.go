@@ -698,7 +698,7 @@ func TestPauseAndOfflineAreReportedOfEveryHostedAI(t *testing.T) {
 		check("not paused", push(3, nil), map[string]string{})
 		check("pause", push(4, paused), map[string]string{runAI1: "paused", runAI2: "paused"})
 		check("still paused", push(5, paused), map[string]string{})
-		check("resume", push(6, nil), map[string]string{runAI1: "waiting", runAI2: "dormant"})
+		check("resume", push(6, nil), map[string]string{runAI1: "working", runAI2: "dormant"}) // the turn the pause ended goes on
 		surface := func(kind string) func() { return func() { limSurface(t, h, kind) } }
 		check("host.offline", surface("host.offline"), map[string]string{runAI1: "offline", runAI2: "offline"})
 		check("host.online", surface("host.online"), map[string]string{runAI1: "dormant", runAI2: "dormant"})

@@ -352,6 +352,9 @@ func jumpTest(t *testing.T, run func(t *testing.T, r *jumpRig)) {
 const (
 	jumpContinueTask  = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · task session T-1\n== 1 of 1 · continue · instruction\nYou were interrupted by a direct request from your owner. Continue the task."
 	jumpContinueGroup = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · continue · instruction\nYou were interrupted by a direct request from your owner. Continue."
+	jumpOnlineTask    = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · task session T-1\n== 1 of 1 · online · instruction\nYou were taken offline while you were working and are back online. Continue the task."
+	jumpOnlineGroup   = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · online · instruction\nYou were taken offline while you were working and are back online. Continue."
+	jumpResumedGroup  = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · resumed · instruction\nThe group was paused while you were working and has been resumed. Continue."
 )
 
 // A jump at a busy AI keeps the item, unacknowledged, until the turn it
@@ -544,10 +547,160 @@ func TestGroupPausedDuringTheJumpTurnContinuesTheTaskOnResume(t *testing.T) {
 		r.wantTurns(task, "items 1")
 		r.wantReports("task preempted "+runTask1+" "+testMsg1, "event turn_interrupted stop")
 		r.pushGroup(false, 3)
+		r.wantTurns(group, "items 2", jumpResumedGroup)
+		r.wantTurns(task, "items 1")
+		r.wantReports("task preempted "+runTask1+" "+testMsg1, "event turn_interrupted stop")
+		r.end(group, "completed")
 		r.wantTurns(task, "items 1", jumpContinueTask)
 		r.wantReports("task preempted "+runTask1+" "+testMsg1, "event turn_interrupted stop", "task resume "+runTask1)
 		r.end(task, "completed")
 		r.wantSettled()
+	})
+}
+
+// A group pause that interrupts the turn of a group session owes that session
+// a turn of its own when the group resumes, before what was held meanwhile
+// (flows/agent-turn.md E). Before, the items of the interrupted turn were
+// acknowledged and nothing gave the session a turn again: what a secretary was
+// doing with a notice waited until someone spoke to it.
+func TestGroupPauseInterruptingAGroupSessionContinuesItOnResume(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		r.push(proto.Item{Item: 1, Why: "notice"})
+		group := r.drv.lastProc()
+		r.pushGroup(true, 2)
+		if group.interrupts.Load() != 1 {
+			t.Fatal("the pause did not interrupt the turn")
+		}
+		r.end(group, "interrupted")
+		r.push(jumpMention(2, testMsg1, "", false))
+		r.wantHeld(2)
+		r.wantTurns(group, "items 1")
+
+		r.pushGroup(false, 3)
+		r.wantTurns(group, "items 1", jumpResumedGroup)
+		r.wantAcked(1)
+		r.wantHeld(2)
+		if c, _ := r.h.Sessions.Caller(tokenFromLaunch(group.launch)); c.Turn.Kind != ResumedTurn {
+			t.Fatalf("the turn of its own is noted as %q", c.Turn.Kind)
+		}
+		r.end(group, "completed")
+		r.wantTurns(group, "items 1", jumpResumedGroup, "items 2")
+		r.end(group, "completed")
+		r.wantReports("event turn_interrupted stop")
+		r.wantSettled()
+	})
+}
+
+// The home continues the sessions of a task when the group resumes, with the
+// items of row 24 of the task machine: the host owes them no turn.
+func TestGroupPauseInterruptingATaskSessionOwesItNoTurn(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		task := r.work(1, runTask1, "work")
+		r.pushGroup(true, 2)
+		if task.interrupts.Load() != 1 {
+			t.Fatal("the pause did not interrupt the turn")
+		}
+		r.end(task, "interrupted")
+		r.wantSettled()
+		r.pushGroup(false, 3)
+		r.wantTurns(task, "items 1")
+		r.push(proto.Item{Item: 2, Why: "resume", Task: runTask1})
+		r.wantTurns(task, "items 1", "items 2")
+	})
+}
+
+// A turn that ends by itself before the pause's interrupt takes is owed
+// nothing, and neither is one that was already ending for a time limit: each
+// keeps the one outcome of section E.
+func TestGroupPauseOwesNothingToATurnItDidNotEnd(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		r.push(proto.Item{Item: 1, Why: "notice"})
+		group := r.drv.lastProc()
+		r.pushGroup(true, 2)
+		r.end(group, "completed")
+		r.pushGroup(false, 3)
+		r.wantTurns(group, "items 1")
+		r.wantSettled()
+	})
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		r.push(proto.Item{Item: 1, Why: "notice"})
+		group := r.drv.lastProc()
+		interruptSessionTurn(r.h, SessionKey{Group: runGroup1, Member: runAI1}, "timeout", "Turn time limit reached.")
+		r.pushGroup(true, 2)
+		if n := group.interrupts.Load(); n != 1 {
+			t.Fatalf("the turn got %d interrupts, want the one of the timeout", n)
+		}
+		r.wantSettled()
+		r.end(group, "interrupted")
+		r.pushGroup(false, 3)
+		r.wantTurns(group, "items 1")
+		r.wantReports("event turn_interrupted timeout")
+	})
+}
+
+// surface sends a command of the owner to the node, as host.offline, and
+// waits until the host has done all it can with it.
+func (r *jumpRig) surface(kind string) {
+	r.t.Helper()
+	if err := limSurface(r.t, r.h, kind); err != nil {
+		r.t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
+// The owner's "all offline" stops a running turn and closes its session.
+// Nothing of the home continues it, a task session no more than a group
+// session, so the host owes the session a turn of its own when the AIs are
+// back online, before what was held meanwhile (flows/agent-turn.md E).
+// Before, the stopped turn was not continued until an item came for it.
+func TestOfflineStoppingATurnContinuesItWhenBackOnline(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		Holds["limits"] = holdLimits
+		r.work(1, runTask1, "work")
+		r.surface("host.offline")
+		r.wantStates(Dormant, Dormant)
+		r.push(jumpMention(2, testMsg1, runTask1, false))
+		r.wantHeld(2)
+		if r.drv.count() != 1 {
+			t.Fatal("a CLI started while the AIs were offline")
+		}
+
+		r.surface("host.online")
+		task := r.drv.proc(1)
+		r.wantTurns(task, jumpOnlineTask)
+		r.wantHeld(2)
+		if c, _ := r.h.Sessions.Caller(tokenFromLaunch(task.launch)); c.Turn.Kind != OnlineTurn {
+			t.Fatalf("the turn of its own is noted as %q", c.Turn.Kind)
+		}
+		r.end(task, "completed")
+		r.wantTurns(task, jumpOnlineTask, "items 2")
+		r.end(task, "completed")
+		r.wantReports("event turn_interrupted stop")
+		r.wantSettled()
+	})
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		Holds["limits"] = holdLimits
+		r.push(proto.Item{Item: 1, Why: "notice"})
+		r.surface("host.offline")
+		r.surface("host.online")
+		r.wantTurns(r.drv.proc(1), jumpOnlineGroup)
+		r.end(r.drv.proc(1), "completed")
+		r.wantSettled()
+	})
+}
+
+// A session that ran no turn when its AIs went offline is owed nothing.
+func TestOfflineOwesNothingToASessionThatWaited(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		Holds["limits"] = holdLimits
+		task := r.work(1, runTask1, "work")
+		r.end(task, "completed")
+		r.surface("host.offline")
+		r.wantSettled()
+		r.surface("host.online")
+		if r.drv.count() != 1 {
+			t.Fatal("a session that waited got a turn when its AIs were back online")
+		}
 	})
 }
 
