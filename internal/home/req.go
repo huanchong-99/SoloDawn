@@ -15,6 +15,7 @@ import (
 // requirement are in the files of their units; they build on what is here.
 
 // The stages of a requirement. General is always open.
+// Throwaway Go-only CI tier probe.
 const (
 	reqOffered   = "offered"
 	reqMeeting   = "meeting"
