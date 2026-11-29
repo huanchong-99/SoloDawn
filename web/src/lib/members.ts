@@ -115,7 +115,7 @@ export function waitingOnMe(
 }
 
 function cardWaiter(group: Group, msg: MsgRow): string | undefined {
-  if (msg.kind === 'brief') return group.member(msg.body.requester)?.name;
+  if (msg.kind === 'brief' || msg.kind === 'meeting') return group.member(msg.body.requester)?.name;
   const user =
     msg.kind === 'approval' ? msg.body.approvers[0] : (msg.body as { to: string[] }).to[0];
   return group.personName(user);

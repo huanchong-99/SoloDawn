@@ -9,7 +9,7 @@ import { href, route } from './route.svelte';
 import { systemText } from './system';
 
 export type NotifyKind =
-  'approval' | 'decision' | 'brief' | 'confirm' | 'done' | 'mention' | 'alert';
+  'approval' | 'decision' | 'brief' | 'meeting' | 'confirm' | 'done' | 'mention' | 'alert';
 
 /** One live notification shown in the shell's overlay layer. */
 export interface Notice {
@@ -32,6 +32,7 @@ const waitingKinds: Partial<Record<MsgRow['kind'], NotifyKind>> = {
   approval: 'approval',
   decision: 'decision',
   brief: 'brief',
+  meeting: 'meeting',
   confirm: 'confirm',
 };
 
@@ -71,12 +72,21 @@ function aboutOf(group: Group, msg: MsgRow) {
 /** Display name of the member a notification is about. */
 export const whoOf = (group: Group, msg: MsgRow): string => group.nameOf(aboutOf(group, msg));
 
+const reqTitle = (msg: MsgRow): string =>
+  msg.kind === 'summary' && 'req' in msg.body
+    ? firstLine(msg.text) || `REQ-${msg.body.num} ${msg.body.title}`
+    : '';
+
+function taskTitle(group: Group, msg: MsgRow): string {
+  const req = reqTitle(msg);
+  if (req) return req;
+  const task = 'task' in msg.body ? group.task(msg.body.task) : undefined;
+  return task ? `T-${task.num} ${task.title}` : firstLine(msg.text);
+}
+
 /** Single-line summary shown beside the notification's kind label. */
 export function titleOf(group: Group, msg: MsgRow): string {
-  if (msg.kind === 'summary' || msg.kind === 'task') {
-    const task = 'task' in msg.body ? group.task(msg.body.task) : undefined;
-    return task ? `T-${task.num} ${task.title}` : firstLine(msg.text);
-  }
+  if (msg.kind === 'summary' || msg.kind === 'task') return taskTitle(group, msg);
   return firstLine(msg.kind === 'system' ? systemText(group, msg) : subject(group, msg));
 }
 

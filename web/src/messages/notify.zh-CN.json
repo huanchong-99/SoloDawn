@@ -5,6 +5,7 @@
   "notify.kind.confirm": "确认",
   "notify.kind.decision": "拍板",
   "notify.kind.done": "任务完成",
+  "notify.kind.meeting": "设计会议",
   "notify.kind.mention": "有人 @ 你",
   "notify.label": "通知",
   "notify.open": "查看"

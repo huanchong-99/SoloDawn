@@ -1,0 +1,22 @@
+{
+  "meeting.kind": "设计会议",
+  "meeting.waiting_you": "等你决定",
+  "meeting.waiting_on": "等 {name} 决定",
+  "meeting.round": "第 {n} 轮，共 3 轮",
+  "meeting.started": "进行中",
+  "meeting.ended.one": "{n} 轮 · 随后给出方案",
+  "meeting.ended.many": "{n} 轮 · 随后给出方案",
+  "meeting.skipped": "未召开",
+  "meeting.topic": "议题",
+  "meeting.attendees": "参会",
+  "meeting.host": "主持",
+  "meeting.rounds": "轮数",
+  "meeting.rounds_max": "最多 3 轮",
+  "meeting.speaking_now": "正在发言：{name}",
+  "meeting.start": "开始会议",
+  "meeting.skip": "不开会，直接出方案",
+  "meeting.stop": "结束会议",
+  "meeting.on_board": "打开黑板",
+  "meeting.hint": "开会时 AI 只读代码，不做改动。",
+  "meeting.waiting_hint": "等 {name} 决定是否开会"
+}
