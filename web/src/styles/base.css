@@ -1797,3 +1797,100 @@ textarea.input {
     direction: ltr;
   }
 }
+
+/* 12 menus of actions: a popover that grows from its button's corner, or under a coarse pointer
+   and on a phone the same items in a bottom sheet (`.dlg`) with 44 px rows. */
+.pop-menu {
+  position: fixed;
+  inset: auto;
+  min-width: 200px;
+  max-width: min(300px, calc(100vw - 16px));
+  margin: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-ui);
+  transform-origin: top right;
+
+  &:popover-open {
+    display: grid;
+    gap: 2px;
+    animation: popin 160ms var(--ease-out);
+  }
+}
+.pop-sheet {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--sp-2);
+
+  .pop-item {
+    min-height: 44px;
+  }
+}
+.pop-item {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: start;
+
+  .i {
+    color: var(--text-3);
+  }
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--surface-3);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  &:not([disabled]):is(:focus-visible, :active)::before {
+    opacity: 1;
+  }
+  &[disabled] {
+    color: var(--text-3);
+    cursor: not-allowed;
+  }
+}
+@media (hover: hover) {
+  .pop-item:not([disabled]):hover::before {
+    opacity: 1;
+  }
+}
+/* 13 a line of the board that a chip led to: its ground flashes the soft accent once. */
+.flash-line {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--sky-soft);
+    opacity: 0;
+    pointer-events: none;
+  }
+  &[data-flash]::before {
+    animation: flash var(--dur-4) var(--ease-out);
+  }
+}
+@keyframes flash {
+  20% {
+    opacity: 1;
+  }
+}

@@ -6,6 +6,7 @@
     value: string;
     multiline?: boolean;
     maxlength?: number;
+    allowEmpty?: boolean;
     options?: { value: string; label: string }[];
     placeholder?: string;
   }
@@ -35,7 +36,7 @@
   let draft = $state(untrack(() => fields.map((field) => field.value)));
   let busy = $state(false);
   let failed = $state('');
-  const blank = $derived(draft.some((value) => !value.trim()));
+  const blank = $derived(draft.some((value, i) => !fields[i].allowEmpty && !value.trim()));
 
   onMount(() => form.querySelector<HTMLElement>('.input')!.focus());
 

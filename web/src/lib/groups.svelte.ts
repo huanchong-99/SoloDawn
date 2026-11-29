@@ -30,6 +30,9 @@ const key = (r: string, id: string | undefined) => `${r} ${id}`;
 const shown = (row: p.Row) => !('gone' in row);
 const isMsg = (row: p.Row): row is p.MsgRow => row.r === 'msg' && shown(row);
 const isMember = (row: p.Row): row is Member => row.r === 'member' && shown(row);
+const isReq = (row: p.Row): row is p.ReqRow => row.r === 'req' && shown(row);
+const isBoard = (row: p.Row): row is p.BoardRow => row.r === 'board' && shown(row);
+const isRev = (row: p.Row): row is p.RevRow => row.r === 'rev' && shown(row);
 
 /** How many messages a page of `fetch` asks for. */
 const pageSize = 50;
@@ -52,28 +55,53 @@ export class Paging {
   }
 }
 
-/** Whether a card waits for this person: a pending brief they asked for, a pending approval they
- *  may give, a pending decision or confirmation put to them. `member` is their member id in the
- *  card's group. */
-function waitsFor(msg: p.MsgRow, user: string, member: string | undefined): boolean {
-  if (msg.state?.status !== 'pending') return false;
-  if (msg.kind === 'brief') return msg.body.requester === member;
+function meetingWaitsFor(
+  msg: Extract<p.MsgRow, { kind: 'meeting' }>,
+  me: p.HumanMemberRow | undefined,
+): boolean {
+  if (!me) return false;
+  return msg.body.requester === me.id || me.role === 'owner' || me.role === 'admin';
+}
+
+function cardTargetWaitsFor(msg: p.MsgRow, user: string): boolean {
   if (msg.kind === 'approval') return msg.body.approvers.includes(user);
   if (msg.kind === 'decision' || msg.kind === 'confirm') return msg.body.to.includes(user);
   return false;
 }
 
+/** Whether a card waits for this person: a pending brief they asked for, a pending meeting they
+ *  requested or may decide as an admin, a pending approval they may give, or a pending decision or
+ *  confirmation put to them. */
+export function cardWaitsFor(
+  msg: p.MsgRow,
+  user: string,
+  me: p.HumanMemberRow | undefined,
+): boolean {
+  if (msg.state?.status !== 'pending') return false;
+  if (msg.kind === 'brief') return msg.body.requester === me?.id;
+  if (msg.kind === 'meeting') return meetingWaitsFor(msg, me);
+  return cardTargetWaitsFor(msg, user);
+}
+
 const approvalSubject = ({ why, command }: { why?: string; command: string }) => why ?? command;
 
-/** What a card is about, in one line: the title of a brief, the reason or else the request of
- *  an approval, the question of a decision, the request of a confirmation. For any other message,
- *  its text. */
+const summarySubject = (msg: Extract<p.MsgRow, { kind: 'summary' }>) =>
+  msg.text || ('title' in msg.body ? msg.body.title : '');
+
+function extraSubject(group: Group, msg: p.MsgRow): string {
+  if (msg.kind === 'confirm') return confirmSentence(group, msg);
+  if (msg.kind === 'summary') return summarySubject(msg);
+  return msg.text;
+}
+
+/** What a card is about, in one line: the title of a brief or a meeting, the reason or else the
+ *  request of an approval, the question of a decision, the request of a confirmation. For a
+ *  summary, its text or else the requirement title. For any other message, its text. */
 export function subject(group: Group, msg: p.MsgRow): string {
-  if (msg.kind === 'brief') return msg.body.title;
+  if (msg.kind === 'brief' || msg.kind === 'meeting') return msg.body.title;
   if (msg.kind === 'approval') return approvalSubject(msg.body);
   if (msg.kind === 'decision') return msg.body.question;
-  if (msg.kind === 'confirm') return confirmSentence(group, msg);
-  return msg.text;
+  return extraSubject(group, msg);
 }
 
 /** One group as this browser holds it. */
@@ -116,8 +144,12 @@ export class Group {
         member.kind === 'human' && member.user === this.home.me.user,
     ),
   );
+  /** Every requirement held, newest first. */
+  reqs = $derived([...this.rows.values()].filter(isReq).sort((a, b) => b.pos - a.pos));
+  /** Every non-gone board entry held, oldest first. */
+  #boards = $derived([...this.rows.values()].filter(isBoard).sort((a, b) => a.pos - b.pos));
   /** The cards that cannot move until this person acts, oldest first. */
-  waiting = $derived(this.#msgs.filter((msg) => waitsFor(msg, this.home.me.user, this.me?.id)));
+  waiting = $derived(this.#msgs.filter((msg) => cardWaitsFor(msg, this.home.me.user, this.me)));
   /** The group's own row, once it has arrived. */
   info = $derived.by(() => this.rows.get(key('group', this.g)) as p.GroupRow | undefined);
   /** When the main line last got a message; before the first one, when the group was made. */
@@ -159,6 +191,11 @@ export class Group {
     return (this.members.find(person) ?? [...this.#former.values()].findLast(person))?.name;
   }
 
+  /** Non-gone written board entries for `req`. */
+  entries(req: string): p.BoardRow[] {
+    return this.#boards.filter((row) => row.req === req);
+  }
+
   /** A task by id; undefined when absent or deleted. */
   task(id: string | undefined) {
     const row = this.rows.get(key('task', id));
@@ -174,16 +211,41 @@ export class Group {
     return fresh;
   }
 
-  /** Takes rows in. A row replaces the copy held only with a higher `seq`; an equal or lower one
-   *  changes nothing and does not move the cursor. */
-  apply(rows: p.Row[], live = this.live) {
-    for (const row of rows) {
-      const held = this.rows.get(key(row.r, row.id));
-      if (held && held.seq >= row.seq) continue;
-      this.#keepName(held, row);
-      this.rows.set(key(row.r, row.id), row);
-      if (live) this.cursor = row.seq;
+  #archivedReq(req: string): boolean {
+    const row = this.rows.get(key('req', req));
+    return Boolean(row && isReq(row) && row.stage === 'archived');
+  }
+
+  #dropEntries(req: string) {
+    for (const [rowKey, row] of this.rows) {
+      if (isBoard(row) && row.req === req) this.rows.delete(rowKey);
     }
+  }
+
+  #advance(row: p.Row, live: boolean) {
+    if (live) this.cursor = Math.max(this.cursor, row.seq);
+  }
+
+  #stale = (held: p.Row | undefined, row: p.Row) => held !== undefined && held.seq >= row.seq;
+  #droppedBoard = (row: p.Row) => isBoard(row) && this.#archivedReq(row.req);
+  #archived = (row: p.Row) => isReq(row) && row.stage === 'archived';
+
+  #applyRow(row: p.Row, live: boolean) {
+    if (row.r === 'rev') return this.#advance(row, live);
+    const held = this.rows.get(key(row.r, row.id));
+    if (this.#stale(held, row)) return;
+    if (this.#droppedBoard(row)) return this.#advance(row, live);
+    this.#keepName(held, row);
+    this.rows.set(key(row.r, row.id), row);
+    if (this.#archived(row)) this.#dropEntries(row.id);
+    this.#advance(row, live);
+  }
+
+  /** Takes rows in. A row replaces the copy held only with a higher `seq`; an equal or lower one
+   *  changes nothing and does not move the cursor. `rev` rows and `board` rows of archived
+   *  requirements are not cached; archiving a requirement drops its held `board` rows. */
+  apply(rows: p.Row[], live = this.live) {
+    for (const row of rows) this.#applyRow(row, live);
   }
 
   #keepName(held: p.Row | undefined, row: p.Row) {
@@ -312,6 +374,53 @@ export class Group {
     paging.more = answer.rows.length > 0 && answer.more;
     // A page is newest first, so its last row has the lowest pos.
     paging.before = (answer.rows.at(-1) as p.MsgRow | undefined)?.pos ?? before;
+  }
+
+  /** Fetches every stored version of one board entry, newest first (`fetch` kind `rev`). */
+  versions(entry: string): Promise<p.RevRow[]> {
+    return this.#fetchKind('rev', { entry }, isRev);
+  }
+
+  /** Fetches every written entry of one archived requirement, newest first (`fetch` kind `board`). */
+  archived(req: string): Promise<p.BoardRow[]> {
+    return this.#fetchKind('board', { req }, isBoard);
+  }
+
+  async #fetchKindPage(
+    read: object,
+    ctl: p.Ctl,
+    kind: 'rev' | 'board',
+    params: { entry: string } | { req: string },
+    before: number,
+  ): Promise<p.Fetched> {
+    const answer = await ctl
+      .request({ t: 'fetch', g: this.g, kind, ...params, before, limit: pageSize })
+      .catch(lost);
+    if (this.#late(read, ctl)) throw Object.assign(new Error(lost().err.msg), { code: 'lost' });
+    if (answer.err) {
+      this.home.follow(this.g, answer.err);
+      throw Object.assign(new Error(answer.err.msg), { code: answer.err.code });
+    }
+    return answer;
+  }
+
+  async #fetchKind<R extends p.RevRow | p.BoardRow>(
+    kind: 'rev' | 'board',
+    params: { entry: string } | { req: string },
+    match: (row: p.Row) => row is R,
+  ): Promise<R[]> {
+    const read = this.#read;
+    const ctl = this.home.ctl;
+    if (!ctl) throw Object.assign(new Error(lost().err.msg), { code: 'lost' });
+    const collected: R[] = [];
+    let before = 0;
+    for (;;) {
+      const answer = await this.#fetchKindPage(read, ctl, kind, params, before);
+      collected.push(...answer.rows.filter(match));
+      if (!answer.more) break;
+      before = Math.min(...(answer.rows as { pos: number }[]).map((row) => row.pos));
+    }
+    return collected.sort((a, b) => b.pos - a.pos);
   }
 
   /** Posts a text message to the main line, or to a task's thread. The row comes back from the

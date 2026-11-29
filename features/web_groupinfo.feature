@@ -51,3 +51,12 @@ Feature: Group info panel and project memory
     Then the home receives a signed "note" with a new id and no task, and the notes end with "Ask before merging."
     When the home disconnects
     Then the change and add buttons are disabled
+
+  Scenario: Shared repository in group details is set by an admin and read-only for other members
+    Then "Shared repository" reads "Not set" with "Change"
+    When the owner saves "git@example.com:team/site.git" as the shared repository
+    Then the home receives a signed "group" "set" with repo "git@example.com:team/site.git"
+    When the home refuses the next repository edit with "bad_request"
+    Then the repository field stays open with its text and shows an alert
+    When the reader becomes a non-admin member
+    Then "Shared repository" reads "git@example.com:team/site.git" without "Change"

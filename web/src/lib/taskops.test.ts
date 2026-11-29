@@ -377,3 +377,36 @@ describe("a message in a task's thread", () => {
     expect(replyNote(group, rounds, [codex])).toBe('Sending this carries the task on.');
   });
 });
+
+describe('acceptance and missing-assignee task holds', () => {
+  it('lists unfinished tasks of the same requirement for a queued acceptance task', () => {
+    const reqId = 'w_e99TfEZyQ5LEQo5H4EwQ';
+    const group = makeGroup(
+      'owner',
+      row('row-task-req', { id: 'p1', num: 11, state: 'done', req: reqId }),
+      row('row-task-req', { id: 'p2', num: 12, state: 'active', req: reqId }),
+      row('row-task-req', { id: 'p3', num: 13, state: 'queued', req: reqId }),
+      row('row-task-req', { id: 'other', num: 14, state: 'active', req: 'other-req' }),
+    );
+    const accept = row<TaskRow>('row-task-accept', { req: reqId });
+    expect(taskHold(group, accept)).toEqual({
+      kind: 'depends',
+      text: 'Waits for T-12, T-13 to be done.',
+      tone: undefined,
+    });
+    prefs.lang = 'zh-CN';
+    expect(taskHold(group, accept)?.text).toBe('等 T-12、T-13 完成以后开工。');
+    prefs.lang = 'en';
+
+    const solo = makeGroup('owner');
+    expect(taskHold(solo, accept)).toBeUndefined();
+    expect(taskHold(solo, { ...accept, req: undefined })).toBeUndefined();
+  });
+
+  it('returns no busy hold when the assignee row is missing', () => {
+    const group = makeGroup('owner');
+    expect(
+      taskHold(group, task({ state: 'queued', assignee: 'gone', wait: wait('busy') })),
+    ).toBeUndefined();
+  });
+});

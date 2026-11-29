@@ -840,7 +840,7 @@ func routeDecidedItem(h *Host, group, member, task string) routedTarget {
 }
 
 func routeThreadOrGroup(h *Host, group, member string, v verifiedItem) routedTarget {
-	if v.item.Why == "mention" || v.item.Why == "reply" {
+	if slices.Contains([]string{"mention", "reply", "board"}, v.item.Why) {
 		if thread := threadTaskID(v); thread != "" {
 			if s, ok := h.Sessions.Get(SessionKey{Group: group, Member: member, Task: thread}); ok {
 				return routedTarget{key: s.SessionKey, kind: s.Kind}
@@ -1375,6 +1375,7 @@ func createSession(h *Host, ai aiInfo, target routedTarget, home string) (Sessio
 		log.Printf("host: create session %v: %v", target.key, err)
 		return Session{}, err
 	}
+	Part[boardSeenPart](h).forget(target.key)
 	s, _ = h.Sessions.Get(target.key)
 	return s, nil
 }
@@ -1425,8 +1426,10 @@ func collectRawItems(batch []verifiedItem) ([]json.RawMessage, bool) {
 // commitTurnItems records the items of a session's turn as delivered. In the
 // same transaction a review item writes the report it carries into the row of
 // its session, where submit_review reads it (contracts/storage.md section 3).
+// Then what the turn showed of the board counts as seen (contracts/board.md
+// 9.1).
 func commitTurnItems(h *Host, agent string, key SessionKey, batch []verifiedItem) error {
-	return h.Sessions.Write(func(tx *Tx) error {
+	write := func(tx *Tx) error {
 		for _, v := range batch {
 			row := AuditRow{Group: v.group, Agent: agent, What: AuditDelivered, Item: v.item.Item, Home: v.home, Detail: v.item.Why, By: v.home}
 			if _, err := h.Audit(tx.Tx, row); err != nil {
@@ -1437,7 +1440,12 @@ func commitTurnItems(h *Host, agent string, key SessionKey, batch []verifiedItem
 			}
 		}
 		return nil
-	})
+	}
+	err := h.Sessions.Write(write)
+	if err == nil {
+		Part[boardSeenPart](h).promote(key)
+	}
+	return err
 }
 
 func noteReport(tx *Tx, key SessionKey, it proto.Item) error {

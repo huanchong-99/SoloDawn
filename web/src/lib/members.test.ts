@@ -546,6 +546,29 @@ describe('AI status and path projections', () => {
     ]);
     expect(otherWaiter(gGone, ai, undefined)).toBeUndefined();
 
+    // Pending meeting on main for Mina
+    const { group: gMeet } = makeGroup();
+    gMeet.apply([
+      row<p.HumanMemberRow>('row-member-human', {
+        id: 'mina-m',
+        g: gid,
+        user: 'mina-u',
+        name: 'Mina',
+        role: 'member',
+      }),
+      row<p.MsgRow>('row-msg-meeting-pending', {
+        id: 'm-meet',
+        g: gid,
+        by: 'ai-1',
+        thread: null,
+        body: {
+          ...(p.decode(p.MsgRow, goldens['row-msg-meeting-pending']).body as object),
+          requester: 'mina-m',
+        },
+      }),
+    ]);
+    expect(otherWaiter(gMeet, ai, undefined)).toBe('Mina');
+
     // Pending approval on main (by secretary for body.ai === 'ai-1') for Mina
     const { group: gApp } = makeGroup();
     gApp.apply([

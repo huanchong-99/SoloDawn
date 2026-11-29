@@ -419,3 +419,87 @@ func TestSubmitReviewRefusalsAndSecrets(t *testing.T) {
 	_, err = call(t.Context(), h, caller, json.RawMessage(`{"score":90,"items":[]}`))
 	seamCode(t, err, "home_unreachable")
 }
+
+func TestSubmitTaskBranchCommitAndRepoValidation(t *testing.T) {
+	h, _ := seamHost(t, seamStore(t))
+	home := newTskScriptHome()
+	h.Attach("home-device", home)
+	caller := tskTaskCaller()
+	call := Tools["submit_task"].Call
+
+	// Group without repo accepts branch and commit (7 and 40 hex chars) and single fields.
+	tskPutRow(t, h, "group", tskTestGroupID, proto.GroupRow{
+		RowHeader: proto.RowHeader{Type: "group", ID: tskTestGroupID, Seq: 1},
+		Name:      "Website", Home: "home-device", Pass: 90, PassFoundation: 70, Created: seamStart,
+	})
+	_, err := call(t.Context(), h, caller, json.RawMessage(`{"summary":"Done.","branch":"t12-path","commit":"9f2c1ab"}`))
+	tskNoErr(t, err)
+	sent := tskOpenSignedCmd[proto.Post[proto.ReportBody]](t, h, home.snapshotAsked()[0])
+	tskEqual(t, sent.Body, proto.ReportBody{Branch: "t12-path", Commit: "9f2c1ab"})
+
+	hex40 := strings.Repeat("aF09", 10)
+	_, err = call(t.Context(), h, caller, json.RawMessage(fmt.Sprintf(`{"summary":"Done.","commit":%q}`, hex40)))
+	tskNoErr(t, err)
+	sentHex40 := tskOpenSignedCmd[proto.Post[proto.ReportBody]](t, h, home.snapshotAsked()[1])
+	tskEqual(t, sentHex40.Body, proto.ReportBody{Commit: hex40})
+
+	// Secret in branch and null fields fail before sending.
+	bad := []struct {
+		raw  string
+		code string
+	}{
+		{`{"summary":"Done.","branch":"sk-proj-EXAMPLEexampleEXAMPLEexample_EXAMPLE-00","commit":"9f2c1ab"}`, "secret"},
+		{`{"summary":"Done.","branch":null}`, "bad_request"},
+		{`{"summary":"Done.","commit":null}`, "bad_request"},
+	}
+	beforeCount := len(home.snapshotAsked())
+	for _, tc := range bad {
+		_, err := call(t.Context(), h, caller, json.RawMessage(tc.raw))
+		seamCode(t, err, tc.code)
+	}
+
+	// Group with shared repo requires both branch and commit.
+	tskPutRow(t, h, "group", tskTestGroupID, proto.GroupRow{
+		RowHeader: proto.RowHeader{Type: "group", ID: tskTestGroupID, Seq: 2},
+		Name:      "Website", Home: "home-device", Pass: 90, PassFoundation: 70, Created: seamStart,
+		Repo: "git@example.com:team/site.git",
+	})
+	for _, missing := range []string{
+		`{"summary":"Done."}`,
+		`{"summary":"Done.","branch":"t12-path"}`,
+		`{"summary":"Done.","commit":"9f2c1ab"}`,
+	} {
+		_, err := call(t.Context(), h, caller, json.RawMessage(missing))
+		seamCode(t, err, "bad_request")
+	}
+	tskEqual(t, len(home.snapshotAsked()), beforeCount)
+
+	_, err = call(t.Context(), h, caller, json.RawMessage(`{"summary":"Done.","branch":"t12-path","commit":"9f2c1ab"}`))
+	tskNoErr(t, err)
+	tskEqual(t, len(home.snapshotAsked()), beforeCount+1)
+}
+
+func TestSubmitReviewResolvesTaskLabel(t *testing.T) {
+	h, _ := seamHost(t, seamStore(t))
+	home := newTskScriptHome(tskReplyStep{answer: `{"re":1,"ok":true,"passed":false,"round":1}`})
+	h.Attach("home-device", home)
+	tskPutRow(t, h, "task", tskTestTaskID, proto.TaskRow{
+		RowHeader: proto.RowHeader{Type: "task", ID: tskTestTaskID, Seq: 1},
+		Group:     tskTestGroupID, Num: 12, Title: "Path event", Origin: "brief",
+		State: "done", Step: "review", Assignee: tskTestWorkerID, Reviewer: tskTestReviewID, Pass: 90, Depends: []string{},
+	})
+	caller := Caller{Session: Session{
+		SessionKey: SessionKey{Group: tskTestGroupID, Member: tskTestReviewID, Task: "AccTask00000000000000A"},
+		Kind:       ReviewSession, Home: "home-device", Report: testMsg1,
+	}, Level: 3}
+
+	_, err := Tools["submit_review"].Call(t.Context(), h, caller, json.RawMessage(`{"score":60,"items":[{"text":"No event","task":"T-99"}]}`))
+	seamCode(t, err, "not_found")
+	tskEqual(t, len(home.snapshotAsked()), 0)
+
+	res, err := Tools["submit_review"].Call(t.Context(), h, caller, json.RawMessage(`{"score":60,"items":[{"text":"No event","task":"T-12"}]}`))
+	tskNoErr(t, err)
+	tskEqual(t, res, tskReviewResult{Passed: false, Round: 1})
+	sent := tskOpenSignedCmd[proto.Post[proto.ReviewSigned]](t, h, home.snapshotAsked()[0])
+	tskEqual(t, sent.Body.Items[0].Task, tskTestTaskID)
+}

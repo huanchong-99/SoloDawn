@@ -139,7 +139,7 @@ func (w *profileTurnWorld) checkAssignmentRules() error {
 		"Skills say which tasks: the hard and the special ones go to the AIs whose skills name them; when skills say nothing, to the higher tier.",
 		"Spread independent tasks over different AIs, so several subscriptions work at once.",
 		"Each AI works in a folder on its computer; AIs on one computer may share a folder, whose tasks take turns, and separate folders let them work at the same time.",
-		"choose a reviewer on the assignee's computer when the project has no shared remote")
+		"When the AIs of a requirement work on more than one computer, the group needs a shared repository, which an admin declares in the group's details; your turn says whether one is declared.")
 }
 
 func (w *profileTurnWorld) checkListMembers(ctx context.Context, doc *godog.DocString) error {

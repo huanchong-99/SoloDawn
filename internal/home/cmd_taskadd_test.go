@@ -148,7 +148,13 @@ func TestTaddCreatesATaskOfTheRequirement(t *testing.T) {
 		RowHeader: proto.RowHeader{Type: "msg", ID: taddNew, Seq: 12}, Pos: 12, Group: groupID, By: "system", Kind: "task",
 		Timestamp: clock, Mentions: []string{}, Body: briefRaw(t, proto.TaskBody{Task: taddNew}),
 	}
-	equal(t, briefRows(res), []any{wantTask, wantMsg})
+	rows := briefRows(res)
+	equal(t, len(rows), 3)
+	gotReq := rows[2].(proto.ReqRow)
+	wantReq := s.Reqs[taddReq]
+	wantReq.Seq, wantReq.Pos, wantReq.Stage, wantReq.Cost = 13, gotReq.Pos, "working", []proto.ReqCost{{AI: tskC, Work: 1}}
+	wantReq.Cards = gotReq.Cards
+	equal(t, rows, []any{wantTask, wantMsg, wantReq})
 	equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taddNew, Msg: taddNew}})
 }
 

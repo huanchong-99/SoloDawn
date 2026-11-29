@@ -9,5 +9,11 @@
   "summary.under_minute": "Under a minute",
   "summary.minutes": "{m}m",
   "summary.hours": "{h}h",
-  "summary.hours_minutes": "{h}h {m}m"
+  "summary.hours_minutes": "{h}h {m}m",
+  "summary.tasks": "Tasks",
+  "summary.wakes": "Wake-ups",
+  "summary.req.accepted": "REQ-{num} accepted",
+  "summary.req.minutes": "{m} min",
+  "summary.req.hours": "{h} h",
+  "summary.req.hours_minutes": "{h} h {m} min"
 }
