@@ -106,7 +106,10 @@ type BoardCommand struct {
 	ID ID     `json:"id"`
 }
 
-// BoardPut creates a board entry or writes a new version of it.
+// BoardPut creates a board entry or writes a new version of it. To is the
+// AIs the entry names: on the wire it is named, since a payload's to is its
+// receiving device (contracts/envelope.md section 3); the entry's row keeps it
+// as to.
 type BoardPut struct {
 	BoardCommand
 	Req    ID     `json:"req"`
@@ -114,7 +117,7 @@ type BoardPut struct {
 	Text   string `json:"text"`
 	Status string `json:"status"`
 	Refs   []ID   `json:"refs"`
-	To     []ID   `json:"to"`
+	To     []ID   `json:"named"`
 	Task   ID     `json:"task,omitempty"`
 	What   string `json:"what,omitempty"`
 	Card   ID     `json:"card,omitempty"`

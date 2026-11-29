@@ -1,7 +1,11 @@
 package proto
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -170,8 +174,52 @@ func TestBoardCommandOptionalAndZeroValues(t *testing.T) {
 		}
 	}
 	var badCard BoardPut
-	bad := `{"t":"board","n":"` + id("bad") + `","ts":1,"g":"` + group + `","op":"put","id":"` + agreementID + `","req":"` + reqID + `","kind":"agreement","text":"x","status":"open","refs":[],"to":[],"card":"bad"}`
+	bad := `{"t":"board","n":"` + id("bad") + `","ts":1,"g":"` + group + `","op":"put","id":"` + agreementID + `","req":"` + reqID + `","kind":"agreement","text":"x","status":"open","refs":[],"named":[],"card":"bad"}`
 	if err := Decode([]byte(bad), &badCard); err != errID {
 		t.Errorf("invalid card id: %v, want %v", err, errID)
+	}
+}
+
+// TestEveryPayloadExamplePassesTheEnvelopeHeaderCheck holds every example of
+// a signed payload (a top-level t, n and ts) to check 3 of
+// contracts/envelope.md section 3, which reads to as the receiving device: a
+// field of a payload type named to that is not one string would refuse the
+// payload before its type is read. board put names its AIs in named for this.
+func TestEveryPayloadExamplePassesTheEnvelopeHeaderCheck(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("examples: %v, %v", files, err)
+	}
+	payloads := 0
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var top map[string]json.RawMessage
+		if json.Unmarshal(raw, &top) != nil || top["t"] == nil || top["n"] == nil || top["ts"] == nil {
+			continue
+		}
+		payloads++
+		var header PayloadHeader
+		if err := Decode(raw, &header); err != nil {
+			t.Errorf("%s: the envelope header check refuses it: %v", file, err)
+		}
+	}
+	if payloads < 90 {
+		t.Errorf("%d payload examples, want every command and signal example", payloads)
+	}
+
+	put, err := os.ReadFile(filepath.Join("testdata", "board-put.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded BoardPut
+	if err := Decode(put, &decoded); err != nil || decoded.To == nil || !strings.Contains(string(put), `"named": []`) {
+		t.Errorf("board put: %+v, %v; want its AIs in named", decoded, err)
+	}
+	var header PayloadHeader
+	if err := Decode([]byte(strings.Replace(string(put), `"named"`, `"to"`, 1)), &header); err == nil {
+		t.Error("board put with its AIs in to passes the header check; the test no longer shows the collision")
 	}
 }

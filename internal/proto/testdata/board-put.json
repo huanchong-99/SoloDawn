@@ -11,7 +11,7 @@
   "text": "Emit a path event on every switch.",
   "status": "open",
   "refs": [],
-  "to": [],
+  "named": [],
   "task": "DrtCn6htSBwmMPrFPbHJHA",
   "what": "internal/conn/switch.go"
 }
