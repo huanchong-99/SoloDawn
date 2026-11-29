@@ -387,9 +387,16 @@ describe('ensurePushSubscription and dropPushSubscription', () => {
 });
 
 describe('Reminders', () => {
+  // `preference()` keeps one in-memory value per name for the whole module (`prefs.svelte.ts:70-91`),
+  // so `localStorage.clear()` does not return the reminder choices to their defaults: what an
+  // earlier test turned on would still be on. Put each back to the default it is made with.
   beforeEach(() => {
     localStorage.clear();
     prefs.lang = 'en';
+    preference('reminder', ['off', 'on'] as const, 'off').value = 'off';
+    for (const kind of reminderKinds)
+      preference(`reminder-${kind}`, ['on', 'off'] as const, 'on').value = 'on';
+    localStorage.clear();
   });
 
   it('subscribes, syncs connected homes with groups, deduplicates, reconnects, and disables', async () => {

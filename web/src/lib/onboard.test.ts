@@ -49,6 +49,14 @@ interface FakeHub {
 const hubs = vi.hoisted(() => [] as FakeHub[]);
 const mockPushes = vi.hoisted(() => [] as ((push: Push) => void)[]);
 
+/** Delivers a push to every mock node opened so far. A session that was destroyed ignores it
+ *  (`#active` in `onboard.svelte.ts`), so only the live session of the running test reacts. A
+ *  destroyed session still registers its handler when its start settles, which can be after the
+ *  next test has emptied `mockPushes`; `mockPushes[0]` would then be that stale handler. */
+const pushToMocks = (push: Push) => {
+  for (const deliver of [...mockPushes]) deliver(push);
+};
+
 const makeCtl = (fn: (req: { t: string }) => Promise<unknown>): Ctl => ({
   request: vi.fn(fn) as unknown as Ctl['request'],
 });
@@ -393,7 +401,7 @@ describe('PairingSession mock, countdown and storage checks', () => {
       re: undefined,
       ok: undefined,
     };
-    mockPushes[0](pushInfo as never);
+    pushToMocks(pushInfo as never);
     expect(session.node?.name).toBe('renamed-mac');
     expect(session.agents).toEqual([]);
     session.destroy();
@@ -430,7 +438,7 @@ describe('PairingSession mock, countdown and storage checks', () => {
           groups: [],
         },
       ]);
-      mockPushes[0]({ ...info, re: undefined, ok: undefined } as never);
+      pushToMocks({ ...info, re: undefined, ok: undefined } as never);
       expect(session.stage).toBe('ready');
       expect(session.agents).toEqual([managed]);
     } finally {
