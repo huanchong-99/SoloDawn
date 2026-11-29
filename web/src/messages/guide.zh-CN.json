@@ -21,6 +21,7 @@
   "guide.announce": "已完成：{step}",
   "guide.done": "已完成",
   "guide.step.connect": "接入这台电脑",
+  "guide.step.connect.body_local": "复制一段提示词，发给电脑上的 AI 编程助手。节点已经在运行，它只需执行配对命令。",
   "guide.step.connect.body": "复制一段提示词，发给电脑上的 AI 编程助手。它会装好节点并完成配对。",
   "guide.step.connect.go": "去接入",
   "guide.step.connect.done": "已接入「{name}」",

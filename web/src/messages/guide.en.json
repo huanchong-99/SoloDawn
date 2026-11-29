@@ -21,6 +21,7 @@
   "guide.announce": "Done: {step}",
   "guide.done": "done",
   "guide.step.connect": "Connect your computer",
+  "guide.step.connect.body_local": "Copy a prompt to the AI coding assistant on your computer. The node is already running, so it only runs the pairing command.",
   "guide.step.connect.body": "Copy a prompt to the AI coding assistant on your computer. It installs the node and pairs it.",
   "guide.step.connect.go": "Connect",
   "guide.step.connect.done": "Connected \"{name}\"",

@@ -270,10 +270,26 @@ it('says that SoloDawn is open in another tab, not that there is no computer or 
   homes.push(box);
   show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
   expect(one('section.node header .st').textContent!.trim()).toBe(
-    'This group is in use in another tab.',
+    'SoloDawn is open in another tab.',
   );
   closePage();
   homes.length = 0;
   show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
   expect(one('.empty p').textContent).toBe('SoloDawn is open in another tab.');
+});
+
+// R32: the per-group AI rows and the sign-in lines say the same in an inactive tab.
+it('says that SoloDawn is open in another tab on each AI row, not that it is offline, in an inactive tab', () => {
+  tab.other = true;
+  const box = computer('node-1', 'Workstation');
+  const info = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  nodes.infos.set(box, { ...info, device: 'node-1', name: 'Workstation' });
+  homes.push(box);
+  show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
+  const text = one('section.node').textContent!;
+  expect(text).not.toContain('Offline');
+  expect(text).not.toContain('This group');
+  expect(all('.perm .st, .ai-title ~ .st').map((el) => el.textContent!.trim())).toContain(
+    'SoloDawn is open in another tab.',
+  );
 });
