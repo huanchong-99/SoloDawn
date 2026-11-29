@@ -1,8 +1,8 @@
 @web
 Feature: One active tab per browser
   The tabs of one browser share its device key, and a node keeps one inbound connection per device,
-  so only the tab that holds the device's Web Lock connects. Another tab says that SoloDawn is open
-  in another tab and connects only when the person chooses "Use here" in it.
+  so only the tab that holds the device's Web Lock connects. Another tab shows only a page saying
+  that SoloDawn is open in another tab, and connects only when the person chooses "Use here" in it.
 
   Background:
     Given a browser whose device id begins with "-"
@@ -24,9 +24,9 @@ Feature: One active tab per browser
     When the first tab is asked to reconnect and to probe
     Then the first tab opens no signalling or peer connection
 
-  Scenario: The inactive second tab shows only the other-tab placeholder in an empty group list
+  Scenario: The inactive second tab shows only the other-tab page until "Use here"
     Given the first tab has connected
     When a second tab opens its empty group list
-    Then the group list shows "SoloDawn is open in another tab." and hides the empty-state prompt
+    Then the second tab shows only "SoloDawn is open in another tab." and no group list or empty-state prompt
     When the person chooses "Use here" in the second tab
     Then the group list returns to the normal empty state

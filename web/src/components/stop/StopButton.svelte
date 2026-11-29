@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { awayText } from '../../lib/tab.svelte';
   import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { find, homes, type Group } from '../../lib/groups.svelte';
@@ -111,7 +110,7 @@
               </b>
             {/if}
           </p>
-          {#if !toPause.home.ctl}<p class="away">{awayText('stop.group.away')}</p>{/if}
+          {#if !toPause.home.ctl}<p class="away">{t('stop.group.away')}</p>{/if}
         </div>
         <button
           type="button"
@@ -133,7 +132,7 @@
           {/if}
           {#if away.length}
             <p class="away">
-              {awayText('stop.mine.away').replace('{names}', () => names(away, prefs.lang))}
+              {t('stop.mine.away').replace('{names}', () => names(away, prefs.lang))}
             </p>
           {/if}
         </div>

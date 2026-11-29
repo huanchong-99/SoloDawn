@@ -3,15 +3,33 @@ import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { flushSync } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { expect, vi } from 'vitest';
-import Notifications from '../src/components/notify/Notifications.svelte';
 import { homes } from '../src/lib/groups.svelte';
-import type { Net } from '../src/lib/net.svelte';
+import type { Net, Source } from '../src/lib/net.svelte';
 import { autoDismissMs } from '../src/lib/notify.svelte';
 import { prefs } from '../src/lib/prefs.svelte';
 import { browser, example, owner, TestHome, user } from './home';
-import { all, closePage, go, one, openPage, show, texts } from './page';
+import { all, closePage, go, one, openPage, texts } from './page';
 
 const feature = await loadFeature('../features/web_notify.feature');
+
+// The shell's connection as it is, except that while `held` has "other tab" another tab of this
+// browser holds it; "Use here" takes it back.
+const held = new SvelteSet<string>();
+vi.mock('../src/lib/net.svelte', async (actual) => {
+  const real = await actual<typeof import('../src/lib/net.svelte')>();
+  return {
+    ...real,
+    start: (source: Source) => {
+      const { net, stop } = real.start(source);
+      const shown: Net = Object.create(net, {
+        otherTab: { get: () => held.has('other tab') },
+        tabPending: { value: false },
+        useHere: { value: () => held.clear() },
+      });
+      return { net: shown, stop };
+    },
+  };
+});
 
 const website = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 const docs = 'ZG9jcy1ncm91cC0wMDAwMQ';
@@ -32,6 +50,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   AfterEachScenario(async () => {
     vi.useRealTimers();
     await closePage();
+    held.clear();
     vi.unstubAllEnvs();
   });
 
@@ -417,34 +436,35 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario(
     'A tab that another tab holds shows no notification until the person uses it here',
     ({ Given, When, Then }) => {
-      const held = new SvelteSet(['other tab']);
       Given(
-        'the notifications are drawn in a tab while another tab of this browser holds the connection',
+        'the client is open at "#/nodes" in a tab while another tab of this browser holds the connection',
         () => {
-          prefs.lang = 'en';
-          go('#/nodes');
-          const net = {
-            homes,
-            get otherTab() {
-              return held.has('other tab');
-            },
-          } as Net;
-          show(Notifications, { net });
+          held.add('other tab');
+          openPage('#/nodes');
         },
       );
       When('"Codex" posts a pending approval in "Website"', () => {
         home.write(website, example('row-msg-approval-pending', { id: 'ap-tab', by: codex }));
         flushSync();
       });
-      Then('no notification is shown and the empty live region stays', () => {
-        expect(all('.toast')).toEqual([]);
+      Then('no notification and no notification layer is drawn, only the other-tab page', () => {
+        expect(all('.toast, section.notify')).toEqual([]);
+        expect(one('main.tab-page h1').textContent).toBe('SoloDawn is open in another tab.');
+      });
+      When(
+        'the person chooses "Use here" and "Codex" then posts another pending approval in "Website"',
+        async () => {
+          one<HTMLButtonElement>('.tab-page button').click();
+          flushSync();
+          home.write(website, example('row-msg-approval-pending', { id: 'ap-here', by: codex }));
+          await vi.waitFor(() => {
+            flushSync();
+            expect(all('.toast')).toHaveLength(1);
+          });
+        },
+      );
+      Then('the notification layer shows that approval for "Website · Codex"', () => {
         expect(one('section.notify').getAttribute('aria-live')).toBe('polite');
-      });
-      When('the person chooses "Use here"', () => {
-        held.clear();
-        flushSync();
-      });
-      Then('the notification layer shows the approval for "Website · Codex"', () => {
         expect(texts('.toast b')).toEqual(['Approval · Time the path change in a browser.']);
         expect(texts('.toast p')).toEqual(['Website · Codex']);
       });

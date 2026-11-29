@@ -3,6 +3,7 @@
   "app.side": "People and details",
   "app.side.close": "Close the panel",
   "app.otherTab": "SoloDawn is open in another tab.",
+  "app.otherTab.body": "Only one tab can use SoloDawn at a time. Choose “Use here” to move it to this tab.",
   "app.useHere": "Use here",
   "nav.label": "Main",
   "nav.groups": "Chats",

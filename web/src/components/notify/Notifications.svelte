@@ -62,48 +62,46 @@
   aria-label={t('notify.label')}
   aria-live="polite"
 >
-  {#if !net.otherTab}
-    {#each notifier.items as item (item.key)}
-      {@const title = titleOf(item.group, item.msg)}
-      <article
-        class="toast"
-        class:need={item.needsYou}
-        data-tone={tones[item.kind]}
-        animate:flip={{ duration: prefersReducedMotion.current ? 0 : 240 }}
-        out:fade={{ duration: prefersReducedMotion.current ? 0 : 140 }}
-        onfocusin={() => notifier.hold(item.key)}
-        onfocusout={() => notifier.release(item.key)}
-        onpointerenter={() => notifier.hold(item.key)}
-        onpointerleave={() => notifier.release(item.key)}
+  {#each notifier.items as item (item.key)}
+    {@const title = titleOf(item.group, item.msg)}
+    <article
+      class="toast"
+      class:need={item.needsYou}
+      data-tone={tones[item.kind]}
+      animate:flip={{ duration: prefersReducedMotion.current ? 0 : 240 }}
+      out:fade={{ duration: prefersReducedMotion.current ? 0 : 140 }}
+      onfocusin={() => notifier.hold(item.key)}
+      onfocusout={() => notifier.release(item.key)}
+      onpointerenter={() => notifier.hold(item.key)}
+      onpointerleave={() => notifier.release(item.key)}
+    >
+      <span class="glyph"><Icon name={icons[item.kind]} /></span>
+      <div class="grow">
+        <b class:cut={item.kind === 'mention' || item.kind === 'done'} id={`n-${item.key}`}>
+          {[kindOf(item.kind), title].filter(Boolean).join(' · ')}
+        </b>
+        <p class="muted cut">{item.group.name} · {whoOf(item.group, item.msg)}</p>
+      </div>
+      <a
+        class="btn btn-sm"
+        class:btn-dawn={item.needsYou}
+        href={href('chat', { g: item.group.g })}
+        aria-describedby={`n-${item.key}`}
+        onclick={(event) => void notifier.open(event, item)}
       >
-        <span class="glyph"><Icon name={icons[item.kind]} /></span>
-        <div class="grow">
-          <b class:cut={item.kind === 'mention' || item.kind === 'done'} id={`n-${item.key}`}>
-            {[kindOf(item.kind), title].filter(Boolean).join(' · ')}
-          </b>
-          <p class="muted cut">{item.group.name} · {whoOf(item.group, item.msg)}</p>
-        </div>
-        <a
-          class="btn btn-sm"
-          class:btn-dawn={item.needsYou}
-          href={href('chat', { g: item.group.g })}
-          aria-describedby={`n-${item.key}`}
-          onclick={(event) => void notifier.open(event, item)}
-        >
-          {t('notify.open')}
-        </a>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label={t('notify.dismiss')}
-          aria-describedby={`n-${item.key}`}
-          onclick={(event) => close(event.currentTarget, item.key)}
-        >
-          <Icon name="x" sm />
-        </button>
-      </article>
-    {/each}
-  {/if}
+        {t('notify.open')}
+      </a>
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label={t('notify.dismiss')}
+        aria-describedby={`n-${item.key}`}
+        onclick={(event) => close(event.currentTarget, item.key)}
+      >
+        <Icon name="x" sm />
+      </button>
+    </article>
+  {/each}
 </section>
 
 <style>

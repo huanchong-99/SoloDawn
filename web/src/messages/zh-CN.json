@@ -3,6 +3,7 @@
   "app.side": "成员和群资料",
   "app.side.close": "关闭面板",
   "app.otherTab": "SoloDawn 已在另一个标签页中打开。",
+  "app.otherTab.body": "同一时间只能有一个标签页使用 SoloDawn。点「在此使用」，就换到这个标签页。",
   "app.useHere": "在此使用",
   "nav.label": "主导航",
   "nav.groups": "群聊",

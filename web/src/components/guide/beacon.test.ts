@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto';
 import { flushSync, mount, unmount } from 'svelte';
-import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { guideState, isBrandNew, resetGuideUi } from '../../lib/guide.svelte';
 import type { Net } from '../../lib/net.svelte';
@@ -406,36 +405,5 @@ describe('Welcome', () => {
     expect(guideState.value).toBe('new');
     expect(langBtn.querySelector<HTMLElement>('.swap')?.textContent).toBe('中');
     expect(langBtn.querySelector<HTMLElement>('.swap')?.getAttribute('lang')).toBe('zh-CN');
-  });
-
-  it('does not open the welcome dialog while another tab holds the lock, and opens it once released', async () => {
-    const tab = new SvelteMap([['otherTab', true]]);
-    const net: Omit<Net, 'otherTab'> & { otherTab: boolean } = {
-      source: 'live',
-      homes: [],
-      path: () => undefined,
-      get otherTab() {
-        return tab.get('otherTab')!;
-      },
-      set otherTab(value: boolean) {
-        tab.set('otherTab', value);
-      },
-    };
-    mounted = mount(Welcome, { target: document.body, props: { net } });
-    flushSync();
-
-    await isBrandNew();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    flushSync();
-
-    expect(document.querySelector<HTMLDialogElement>('dialog.welcome')?.open).not.toBe(true);
-
-    net.otherTab = false;
-    flushSync();
-
-    await vi.waitFor(() => {
-      flushSync();
-      expect(document.querySelector<HTMLDialogElement>('dialog.welcome')?.open).toBe(true);
-    });
   });
 });

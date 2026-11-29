@@ -152,11 +152,14 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `mockCtl`, read by the person of the wire examples with this browser's device key, and online;
   only a development build has this code, so the build carries neither the mock nor the examples
   (checked in the output of `vite build`). `live` acquires the single-tab Web Lock (`runTab` of
-  `tablock.ts`, showing the other-tab banner with "Use here" through `components/status/` at
-  `banner` while another tab holds it; "Use here" moves focus to the main landmark, as the banner
-  goes; meanwhile the composer says the group is in use in another tab and the group list row says
-  so in short, in the secondary text colour rather than the danger colour of a home that cannot be
-  reached) and connects to each paired node from `owner.ts` through `peer.ts` (W-2), one
+  `tablock.ts`; while another tab holds it, `net.otherTab` is true and the shell draws only the
+  other-tab page of `components/status/TabNotice.svelte` in place of the navigation, top bar,
+  banners, page and layer: such a tab holds no connection, so nothing in it may say that a group
+  or a computer cannot be reached (R33, `../issues.md`). Its "Use here" takes the lock and the
+  shell comes back in place with focus on the main landmark. Until the lock has answered
+  (`net.tabPending`, after IndexedDB and the lock request) the shell draws nothing, so no page
+  mounts, and takes a pairing link's secret or opens the welcome dialog, in a tab that turns out
+  inactive) and connects to each paired node from `owner.ts` through `peer.ts` (W-2), one
   `session.peer(node, ...)` per node, pausing while `#/onboarding` runs a pairing session and
   forwarding updates to this person's device log on both paired and joined connections.
   The browser sends `hello` with `v: 3` without falling back to older protocol versions
@@ -701,7 +704,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 - **Connection indicator and computers page.** `indicator(net, group)` in `src/lib/nodes.svelte.ts`
   gives the pill mounted at `bar` (and at `chat.head` below 768 px, where an open chat hides the
   top bar) its state, linking to `#/nodes` with an accessible `Connection status: …`
-  label: `offline` (`Inactive`) while `net.otherTab` is true; for an open `#/groups/<g>` chat,
+  label: for an open `#/groups/<g>` chat,
   the path to that group's home; elsewhere, the summary across `net.homes` (`undefined` before
   any home is known, `down` when no target home is
   connected, `some` (`Some computers unreachable`) when only some are, `linking` while any connected target has no selected pair yet, `limited` when any
@@ -801,12 +804,12 @@ file in `src/routes/`. It edits neither the shell nor another area:
   thread mentions and other groups still notify. Open jumps to the card or message. At most three are shown: a
   newcomer past that drops the oldest self-closing one, or the oldest waiting card when none is
   self-closing. The stack sits at the top right of the page's area, under the top bar and the
-  banners, so it never covers the composer or "Use here". On a chat it hangs under the chat's
+  banners, so it never covers the composer. On a chat it hangs under the chat's
   head at every width. From 1024 px it is as wide as the cards of the side column it lies over,
   so it covers neither the head's buttons, the waiting bar nor "Add AI"; this holds only at
   1024 px and wider. Below 1024 px the side panel opens over it, and while the panel is open the
   stack is inert, so Tab does not reach it. Its polite live region is always in the page, apart from the shell's
-  status region, and it shows nothing while another tab holds the connection. "Open" and the
+  status region (an inactive tab draws no layer, R33). "Open" and the
   close button of a notification are described by its title. Closing one from the keyboard moves
   focus to the next notification's close button, else to the one before, else to the main
   landmark; a close by pointer leaves focus alone. Notifications slide into place and fade out,
@@ -934,7 +937,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/components/permit/`       | macOS permissions guide card, sketches, onboarding OS note and folder dialog gate   |
 | `src/messages/permit.*`        | English and Chinese permission guide and folder gate texts                          |
 | `src/components/reminder/`     | settings notifications card with iOS hint (`ReminderCard`), `ReminderSync` mount    |
-| `src/components/status/`       | other-tab notice mounted at `banner`                                                |
+| `src/components/status/`       | other-tab page the shell draws in place of the client in an inactive tab            |
 | `src/styles/`                  | `tokens.css`, `base.css` and `onboarding.css` (shared pairing and join layout)      |
 | `public/`                      | manifest, icon and `fonts/`, copied as they are                                     |
 | `features/web.spec.ts`         | steps of `../features/web.feature`                                                  |

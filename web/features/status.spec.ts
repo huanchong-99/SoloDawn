@@ -7,7 +7,7 @@ import { homes } from '../src/lib/groups.svelte';
 import type { Home } from '../src/lib/groups.svelte';
 import type { Source } from '../src/lib/net.svelte';
 import { browser, TestHome } from './home';
-import { all, closePage, field, one, openPage, texts } from './page';
+import { all, closePage, go, one, openPage, read, text, texts } from './page';
 
 const website = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 const feature = await loadFeature('../features/web_status.feature');
@@ -34,6 +34,10 @@ vi.mock('../src/lib/net.svelte', async (actual) => {
   };
 });
 
+/** All the page's text: the other-tab page's, and nothing else (R33). */
+const notice =
+  'SoloDawn is open in another tab. Only one tab can use SoloDawn at a time. Choose “Use here” to move it to this tab. Use here';
+
 describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   AfterEachScenario(async () => {
     tabState.clear();
@@ -41,9 +45,16 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     await closePage();
   });
 
+  /** The page is the other-tab page alone: no shell, page, banner or layer. */
+  function onlyNotice() {
+    expect(read(document.body)).toBe(notice);
+    expect(one('main.tab-page h1').textContent).toBe('SoloDawn is open in another tab.');
+    expect(all('.app, nav, .bar, .ban, .conn, .notify, .groups, .composer')).toEqual([]);
+  }
+
   Scenario(
-    'An inactive tab shows the other-tab banner and the inactive indicator instead of reconnecting',
-    ({ Given, When, Then, And }) => {
+    'An inactive tab shows only the other-tab page, and "Use here" brings the client back',
+    ({ Given, When, Then }) => {
       Given(
         'an online computer "workstation" with no selected candidate pair while another tab holds the lock',
         async () => {
@@ -60,29 +71,23 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       });
 
       Then(
-        'the banner shows "SoloDawn is open in another tab." with "Use here" and the indicator has state "offline" reading "Inactive"',
+        'the page shows only "SoloDawn is open in another tab." with "Use here", and no navigation, connection indicator or group list',
         () => {
-          const ban = one('.ban .tab-ban[role="status"]');
-          expect(ban.querySelector('.grow')?.textContent?.trim()).toBe(
-            'SoloDawn is open in another tab.',
-          );
-          expect(ban.querySelector('button')?.textContent?.trim()).toBe('Use here');
-          const conn = one<HTMLAnchorElement>('.bar .conn');
-          expect(conn.dataset.st).toBe('offline');
-          expect(texts('.bar .conn')).toEqual(['Inactive']);
-          expect(conn.getAttribute('aria-label')).toBe('Connection status: inactive');
+          onlyNotice();
+          expect(one('.tab-page button').textContent!.trim()).toBe('Use here');
+          expect(document.activeElement).toBe(one('main.tab-page'));
         },
       );
 
       When('the person chooses "Use here"', () => {
-        one<HTMLButtonElement>('.tab-ban button').click();
+        one<HTMLButtonElement>('.tab-page button').click();
         flushSync();
       });
 
       Then(
-        'the banner is gone and the indicator has state "linking" reading "Reconnecting"',
+        'the other-tab page is gone and the indicator has state "linking" reading "Reconnecting"',
         () => {
-          expect(all('.tab-ban')).toEqual([]);
+          expect(all('.tab-page')).toEqual([]);
           const conn = one<HTMLAnchorElement>('.bar .conn');
           expect(conn.dataset.st).toBe('linking');
           expect(texts('.bar .conn')).toEqual(['Reconnecting']);
@@ -92,8 +97,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'The composer of an inactive tab says the group is in use in another tab',
-    ({ Given, When, Then, And }) => {
+    'An inactive tab says nothing of a group or a computer it does not reach',
+    ({ Given, When, Then }) => {
+      const seen: string[] = [];
       Given('a group "Website" read before another tab took the lock', async () => {
         const home = new TestHome('workstation');
         home.add(website, 'Website');
@@ -107,20 +113,33 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         tabState.set('otherTab', true);
       });
 
-      When('the browser opens the chat of "Website"', () => {
+      When('the browser opens the chat of "Website" and then the Computers page', () => {
         openPage(`#/groups/${website}`);
+        seen.push(read(document.body));
+        go('#/nodes');
+        flushSync();
+        seen.push(read(document.body));
       });
 
-      Then('the composer is disabled and says "This group is in use in another tab."', () => {
-        expect(field().disabled).toBe(true);
-        expect(texts('.composer [role=status]')).toEqual(['This group is in use in another tab.']);
+      Then(
+        'both show only the other-tab page, and no text says that the group or a computer is unread, unreachable or offline',
+        () => {
+          expect(seen).toEqual([notice, notice]);
+          onlyNotice();
+          for (const page of seen)
+            expect(page).not.toMatch(/Cannot reach|not been read|offline|Website|workstation/i);
+        },
+      );
+
+      When('the person chooses "Use here"', () => {
+        one<HTMLButtonElement>('.tab-page button').click();
+        flushSync();
       });
 
-      And('the group list says "In another tab" and neither is styled as unreachable', () => {
-        expect(texts('.gdown')).toEqual(['In another tab']);
-        expect(one('.composer .state').className).toContain('away');
-        expect(one('.gdown').className).toContain('away');
-        expect(all('.composer .state.down, .gdown:not(.away)')).toEqual([]);
+      Then('the Computers page is drawn in place of the other-tab page', async () => {
+        expect(all('.tab-page')).toEqual([]);
+        expect(text('#page-title')).toBe('My computers and AIs');
+        await vi.waitFor(() => expect(document.activeElement).toBe(one('.app main')));
       });
     },
   );

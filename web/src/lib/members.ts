@@ -1,6 +1,5 @@
 // Member-panel projections and add-AI candidate selection (planning/contracts/rows.md section 2,
 // planning/contracts/commands.md section 1.2 and section 2).
-import { awayText } from './tab.svelte';
 import { lost, newId, type Group, type Home, type NewGroup } from './groups.svelte';
 import type { Net } from './net.svelte';
 import { cliName } from './onboard.svelte';
@@ -64,7 +63,7 @@ export function isAdmin(group: Group): boolean {
 
 /** Reason why "Add AI" is unavailable right now, or undefined when enabled or still loading. */
 export function addDisabledReason(group: Group, allHomes: readonly Home[]): string | undefined {
-  if (!group.home.ctl) return awayText('member.add.offline');
+  if (!group.home.ctl) return t('member.add.offline');
   if (!group.info) return undefined;
   if (!group.me) return t('member.add.forbidden');
   if (!allHomes.some((home) => home.owner && Boolean(home.ctl))) return t('member.add.nohost');
@@ -226,7 +225,7 @@ export const stalledTask = (group: Group, ai: AIMemberRow): TaskRow | undefined 
 /** Localized connection-path label for an AI member's host. `reached`: this browser holds the
  *  computer's control connection, so an offline AI there is the owner's doing, not the computer's. */
 export function pathLabel(ai: AIMemberRow, reached = false): string {
-  if (ai.state === 'offline' && !reached) return awayText('member.path.offline');
+  if (ai.state === 'offline' && !reached) return t('member.path.offline');
   if (ai.path === 'local' || ai.path === 'direct' || ai.path === 'relay') {
     return t(`member.path.${ai.path}`);
   }
@@ -284,7 +283,7 @@ export function usageMeter(ai: AIMemberRow, lang: string): UsageMeter | undefine
 /** Reason why "Open terminal" on an owned AI card is disabled, or `undefined` when direct. */
 export function terminalDisabledReason(net: Net, ai: AIMemberRow): string | undefined {
   const host = hostHomeOf(net.homes, ai.host);
-  if (!host?.ctl) return awayText('member.terminal.offline');
+  if (!host?.ctl) return t('member.terminal.offline');
   if (ai.state === 'offline') return t('member.terminal.aiOffline');
   return net.path(host)?.kind === 'direct' ? undefined : t('member.terminal.relay');
 }
