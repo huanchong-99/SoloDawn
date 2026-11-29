@@ -1023,18 +1023,32 @@ describe('MCP tool lists', () => {
 
   it('lists the tools of section 1 to every session, and none twice', () => {
     for (const kind of Object.keys(lists) as (keyof p.ToolLists)[]) {
-      expect(names(kind), kind).toEqual(expect.arrayContaining(['post', 'ask', 'net_status']));
+      expect(names(kind), kind).toEqual(
+        expect.arrayContaining(['post', 'ask', 'board_put', 'board_read', 'net_status']),
+      );
       expect(new Set(names(kind)).size, kind).toBe(names(kind).length);
       expect(names(kind), kind).not.toContain('approve');
     }
-    expect(names('secretary')).toEqual(expect.arrayContaining(['propose_brief', 'set_task']));
+    expect(names('secretary')).toEqual(
+      expect.arrayContaining([
+        'propose_brief',
+        'set_task',
+        'board_put',
+        'board_read',
+        'meeting_pass',
+      ]),
+    );
+    expect(names('group')).toContain('meeting_pass');
     expect(names('task')).toContain('submit_task');
     expect(names('review')).toContain('submit_review');
   });
 
-  it('lists the external tools with task and decision recipients optional', () => {
+  it('lists the external tools with task, board req, and decision recipients optional', () => {
     const tools = Object.fromEntries(
       lists.external.tools.map((tool) => [tool.name, tool.inputSchema]),
+    );
+    const secretaryTools = Object.fromEntries(
+      lists.secretary.tools.map((tool) => [tool.name, tool.inputSchema]),
     );
     expect(names('external')).toEqual([
       'post',
@@ -1055,9 +1069,16 @@ describe('MCP tool lists', () => {
       'next_item',
       'done',
       'report_usage',
+      'board_put',
+      'board_read',
+      'meeting_pass',
     ]);
     expect(tools.post.properties.kind.enum).toEqual(['text', 'progress', 'question']);
     expect(tools.read_thread.required).toBeUndefined();
+    expect(tools.board_put.required).toEqual(['text']);
+    expect(tools.board_read.required).toBeUndefined();
+    expect(tools.meeting_pass.required).toEqual(['req']);
+    expect(tools.meeting_pass.properties.ready).toEqual({ type: 'boolean', default: false });
     expect(tools.request_decision.required).toEqual(['question', 'options']);
     expect(tools.next_item.properties).toEqual({});
     expect(tools.done.properties).toEqual({ run: { type: 'integer' } });
@@ -1067,6 +1088,8 @@ describe('MCP tool lists', () => {
       window_resets: { type: 'integer' },
     });
     expect(tools.report_usage.required).toEqual(['window_pct']);
+    expect(secretaryTools.board_put.required).toEqual(['text', 'req']);
+    expect(secretaryTools.board_read.required).toEqual(['req']);
   });
 });
 

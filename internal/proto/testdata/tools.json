@@ -384,6 +384,105 @@
           ],
           "additionalProperties": false
         }
+      },
+      {
+        "name": "board_put",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "card": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "claim",
+                "agreement",
+                "blocked",
+                "question",
+                "decision"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "req": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "default": "open"
+            },
+            "text": {
+              "type": "string"
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "what": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "req"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_read",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "closed": {
+              "type": "boolean",
+              "default": false
+            },
+            "entry": {
+              "type": "string"
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "req"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "meeting_pass",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "ready": {
+              "type": "boolean",
+              "default": false
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "req"
+          ],
+          "additionalProperties": false
+        }
       }
     ]
   },
@@ -671,6 +770,105 @@
         "inputSchema": {
           "type": "object",
           "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_put",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "card": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "claim",
+                "agreement",
+                "blocked",
+                "question",
+                "decision"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "req": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "default": "open"
+            },
+            "text": {
+              "type": "string"
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "what": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "req"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_read",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "closed": {
+              "type": "boolean",
+              "default": false
+            },
+            "entry": {
+              "type": "string"
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "req"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "meeting_pass",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "ready": {
+              "type": "boolean",
+              "default": false
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "req"
+          ],
           "additionalProperties": false
         }
       }
@@ -983,6 +1181,82 @@
           "properties": {},
           "additionalProperties": false
         }
+      },
+      {
+        "name": "board_put",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "card": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "claim",
+                "agreement",
+                "blocked",
+                "question",
+                "decision"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "req": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "default": "open"
+            },
+            "text": {
+              "type": "string"
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "what": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_read",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "closed": {
+              "type": "boolean",
+              "default": false
+            },
+            "entry": {
+              "type": "string"
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
       }
     ]
   },
@@ -1262,6 +1536,82 @@
         "inputSchema": {
           "type": "object",
           "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_put",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "card": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "claim",
+                "agreement",
+                "blocked",
+                "question",
+                "decision"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "req": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "default": "open"
+            },
+            "text": {
+              "type": "string"
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "what": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_read",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "closed": {
+              "type": "boolean",
+              "default": false
+            },
+            "entry": {
+              "type": "string"
+            },
+            "req": {
+              "type": "string"
+            }
+          },
           "additionalProperties": false
         }
       }
@@ -1647,6 +1997,101 @@
           },
           "required": [
             "window_pct"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_put",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "card": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "claim",
+                "agreement",
+                "blocked",
+                "question",
+                "decision"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "req": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "default": "open"
+            },
+            "text": {
+              "type": "string"
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "what": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "board_read",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "closed": {
+              "type": "boolean",
+              "default": false
+            },
+            "entry": {
+              "type": "string"
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "meeting_pass",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "ready": {
+              "type": "boolean",
+              "default": false
+            },
+            "req": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "req"
           ],
           "additionalProperties": false
         }

@@ -187,12 +187,19 @@ func schemaForCaller(name string, caller Caller, raw json.RawMessage) json.RawMe
 // projectCallerSchema adapts the superset tool schemas registered in Tools to
 // the caller's session kind and secretary role (contracts/mcp-tools.md section 5).
 func projectCallerSchema(caller Caller, name string, root map[string]any) {
-	if (caller.External || caller.Kind != GroupSession) && name != "ask" {
+	if needsDefaultProjection(caller, name) {
 		dropSessionDefaults(root)
 	}
 	if name == "post" && !caller.Secretary {
 		projectPostSchema(caller.External, root)
 	}
+}
+
+func needsDefaultProjection(caller Caller, name string) bool {
+	if name == "ask" || name == "meeting_pass" {
+		return false
+	}
+	return caller.External || caller.Kind != GroupSession
 }
 
 func dropSessionDefaults(root map[string]any) {
@@ -207,12 +214,13 @@ func dropSessionDefaults(root map[string]any) {
 }
 
 func isSessionDefault(item any) bool {
-	return item == "task" || item == "to"
+	return item == "task" || item == "to" || item == "req"
 }
 
 func projectPostSchema(external bool, root map[string]any) {
 	if props, ok := root["properties"].(map[string]any); ok {
 		delete(props, "task")
+		delete(props, "req")
 		trimPostKinds(external, props)
 	}
 }
