@@ -233,12 +233,14 @@ it('shows the foreign home and secretary warning without blocking settings', asy
   expect(all('section.field > dl dt').map((el) => el.textContent)).toEqual([
     'Group name',
     'Secretary',
+    'Shared repository',
     'Home computer',
     'Computer owner',
   ]);
   expect(all('section.field > dl dd').map((el) => el.textContent!.trim())).toEqual([
     `${info.name} Change`,
     `${ai.name} Change`,
+    'Not set Change',
     'Group computer',
     person.name,
   ]);
@@ -507,10 +509,69 @@ it('shows the name but no way to change it to a member, and none offline', () =>
   flushSync();
   expect(all('section.field > dl dt').map((el) => el.textContent)).toEqual([
     'Group name',
+    'Shared repository',
     'Home computer',
     'Computer owner',
   ]);
   expect(edit('Change group name').disabled).toBe(true);
+  expect(edit('Change shared repository').disabled).toBe(true);
+});
+
+it('shows, saves, clears, and limits the shared repository to admins', async () => {
+  const { group, info, person, request } = setup();
+  show(GroupDetails, { group });
+  expect(one('section.field > dl dd:nth-of-type(3)').textContent!.trim()).toBe('Not set Change');
+
+  edit('Change shared repository').click();
+  flushSync();
+  const field = one<HTMLInputElement>('input[aria-label="Shared repository"]');
+  expect([document.activeElement, field.value, field.maxLength]).toEqual([field, '', 300]);
+
+  fill(field, '   ');
+  one<HTMLFormElement>('.edit-field').requestSubmit();
+  await vi.waitFor(() => expect(document.querySelector('.edit-field')).toBeNull());
+  expect(request).not.toHaveBeenCalled();
+
+  edit('Change shared repository').click();
+  flushSync();
+  fill(
+    one<HTMLInputElement>('input[aria-label="Shared repository"]'),
+    '  git@example.com:team/site.git  ',
+  );
+  one<HTMLFormElement>('.edit-field').requestSubmit();
+  await vi.waitFor(() => expect(document.querySelector('.edit-field')).toBeNull());
+  expect(sent(request)).toEqual({
+    t: 'group',
+    g: group.g,
+    op: 'set',
+    repo: 'git@example.com:team/site.git',
+  });
+
+  group.apply([{ ...info, seq: 100, repo: 'git@example.com:team/site.git' }]);
+  flushSync();
+  expect(one('section.field > dl dd:nth-of-type(3)').textContent!.trim()).toBe(
+    'git@example.com:team/site.git Change',
+  );
+
+  edit('Change shared repository').click();
+  flushSync();
+  fill(one<HTMLInputElement>('input[aria-label="Shared repository"]'), '');
+  flushSync();
+  expect(one<HTMLButtonElement>('.edit-field .btn-primary').disabled).toBe(false);
+  one<HTMLFormElement>('.edit-field').requestSubmit();
+  await vi.waitFor(() => expect(document.querySelector('.edit-field')).toBeNull());
+  expect(sent(request, 1)).toEqual({ t: 'group', g: group.g, op: 'set', repo: '' });
+
+  group.apply([{ ...person, seq: 101, role: 'member' }]);
+  flushSync();
+  const repoIdx = all('section.field > dl dt').findIndex(
+    (el) => el.textContent?.trim() === 'Shared repository',
+  );
+  expect(repoIdx).toBeGreaterThanOrEqual(0);
+  expect(all('section.field > dl dd')[repoIdx].textContent!.trim()).toBe(
+    'git@example.com:team/site.git',
+  );
+  expect(document.querySelector('button[aria-label="Change shared repository"]')).toBeNull();
 });
 
 it('ignores Escape while a save is in flight, so its answer settles this edit', async () => {

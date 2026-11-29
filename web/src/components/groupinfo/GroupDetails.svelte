@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Editing, setGroup } from '../../lib/groupinfo.svelte';
   import type { Group } from '../../lib/groups.svelte';
+  import { groupSet } from '../../lib/groupset';
   import { isAdmin } from '../../lib/members';
   import { t } from '../../lib/prefs.svelte';
   import EditButton from './EditButton.svelte';
@@ -16,6 +17,7 @@
   const uid = $props.id();
   const nameId = `${uid}-name`;
   const secretaryId = `${uid}-secretary`;
+  const repoId = `${uid}-repo`;
   let dialog = $state(false);
   const editing = new Editing();
   const owner = $derived(homeOwner(group));
@@ -32,6 +34,10 @@
     group.members.filter((member) => member.kind === 'human').map((member) => member.user),
   );
   const close = () => void editing.close();
+  const saveRepo = (value: string) => {
+    const repo = value.trim();
+    return repo === (info?.repo ?? '') ? Promise.resolve('') : groupSet(group, { repo });
+  };
 </script>
 
 <section class="group-details field" aria-labelledby={`${uid}-title`} tabindex="-1">
@@ -92,6 +98,37 @@
           {/if}
         </dd>
       {/if}
+      <dt>{t('groupinfo.repo')}</dt>
+      <dd>
+        {#if editing.id === repoId}
+          <EditField
+            fields={[
+              {
+                label: t('groupinfo.repo'),
+                value: info.repo ?? '',
+                maxlength: 300,
+                allowEmpty: true,
+              },
+            ]}
+            save={([repo]) => saveRepo(repo)}
+            onclose={close}
+          />
+        {:else}
+          <span class="value">
+            <span class="grow" class:muted={!info.repo}>
+              {info.repo || t('groupinfo.repo.unset')}
+            </span>
+            {#if admin}
+              <EditButton
+                id={repoId}
+                label={t('groupinfo.repo.edit')}
+                {editing}
+                disabled={!group.home.ctl}
+              />
+            {/if}
+          </span>
+        {/if}
+      </dd>
     {/if}
     {#if group.home.name}
       <dt>{t('groupinfo.home')}</dt>

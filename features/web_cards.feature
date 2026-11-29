@@ -67,3 +67,38 @@ Feature: Brief, decision and summary cards of the web client
     And the secretary has posted summaries of 1 round in 45 minutes and of 3 rounds in 2 hours for a task the browser does not hold
     Then the first summary card shows "Done", "T-12", "Show connection path", "94", "2 rounds" and "1h 12m"
     And the second summary card shows "1 round" and "45m" without a title, and the third "2h"
+
+  Scenario: The requester ticks attendees and starts the meeting; another member only reads the card (A12.66)
+    Given a group "Website" open in a browser of Alex in English, with the secretary and working AIs "Atlas", "Birch" and "Cedar"
+    And a pending meeting card for REQ-3 "Show the connection path" with topic "Where the path is read" that proposes "Atlas" and "Birch"
+    Then the card reads "Design meeting", "REQ-3", "Waiting for you", the topic and "at most 3"
+    And the attendees are "Secretary" marked "host" and not a button, "Atlas" and "Birch" pressed, "Cedar" not pressed
+    When Alex presses "Cedar" and "Birch"
+    And Alex presses "Start the meeting"
+    Then the home receives a signed "act" "start" on the card with arg naming "Atlas" and "Cedar"
+    When the home writes the card started with those attendees and REQ-3 in round 2 with "Cedar" speaking
+    Then the card reads "Round 2 of 3" and "Speaking: Cedar" and offers "End the meeting" and the link "Open board"
+    When the same card is open in a browser of Bob, who is neither requester nor admin
+    Then it reads "Waiting for Alex" and has no button
+    When the home writes the card ended with end "ready" and rounds 2
+    Then the card reads "2 rounds · the plan follows" and has no button
+    And a skipped card reads "Not held"
+
+  Scenario: A brief of a requirement shows its agreements, its order and its acceptance (A12.67)
+    Given a pending brief for REQ-3 with the agreement "Path events use fields path, rtt_ms." that binds "Atlas", a task after T-12 and a last task with accept
+    Then the brief card's head reads "REQ-3"
+    And its part "Agreements" lists that text with the picture of "Atlas"
+    And the task after T-12 reads "after T-12" and the last task has the badge "Acceptance"
+    And a brief without a requirement shows none of the three
+
+  Scenario: The summary of a requirement, the cost reminder and the shared repository (A12.68)
+    Given a summary message of REQ-3 with tasks 4, wakes 57 and minutes 212
+    Then its card reads "REQ-3 accepted" with the figures "4", "57" and "3 h 32 min"
+    Given a system row "req_over" for REQ-3 with n 200 and cap 200 that mentions Alex
+    Then it reads "REQ-3 has used 200 of 200 wake-ups" with a link to the board section of REQ-3
+    When Alex, an admin, opens the group's details
+    Then "Shared repository" reads "Not set" with "Change"
+    When Alex saves "git@example.com:team/site.git"
+    Then the home receives a signed "group set" with repo "git@example.com:team/site.git"
+    And a member who is no admin sees the line without "Change"
+    And the notification settings list "Design meeting" among the kinds

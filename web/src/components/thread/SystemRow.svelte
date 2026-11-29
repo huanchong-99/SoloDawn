@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
-  import { secretaryName, systemText } from '../../lib/system';
+  import { secretaryName, systemLink, systemText } from '../../lib/system';
   import { clock } from '../../lib/when';
   import Icon, { type IconName } from '../Icon.svelte';
 
   /** Notice written by the home (contracts/messages.md 2.11), localized by code. */
   let { group, msg }: CardProps<'system'> = $props();
   const body = $derived(msg.body);
+  const link = $derived(systemLink(group, msg));
   const time = $derived(clock(msg.ts, prefs.lang));
   const iso = $derived(new Date(msg.ts).toISOString());
 
@@ -22,6 +23,7 @@
     preempted: { icon: 'clock' },
     group_paused: { icon: 'alert' },
     group_resumed: { icon: 'arrow' },
+    req_over: { icon: 'alert', tone: 'dawn' },
   };
   // Warm only while a person's reply is what the task is waiting for.
   const roundsTone = (task: string) =>
@@ -49,6 +51,9 @@
       {#if doneTask}· <span class="title">{doneTask.title}</span>{/if}
     {:else}
       {systemText(group, msg)}
+      {#if link}
+        {' '}<a href={link.href}>{t('thread.sys.open_board')}</a>
+      {/if}
     {/if}
     {' '}<span class="when">· <time datetime={iso}>{time}</time></span>
   </p>
