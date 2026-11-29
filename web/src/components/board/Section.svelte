@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { groupsOf, label, reqArchive, reqSet } from '../../lib/board';
+  import { archivable, groupsOf, label, reqArchive, reqSet } from '../../lib/board';
   import type { Group } from '../../lib/groups.svelte';
   import { isAdmin } from '../../lib/members';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -29,7 +29,6 @@
   const uid = $props.id();
 
   type Op = 'rename' | 'remind' | 'archive';
-  const ops = ['rename', 'remind', 'archive'] as const;
   const icons: Record<Op, IconName> = { rename: 'edit', remind: 'bell', archive: 'folder' };
   const narrow = new MediaQuery('max-width: 767px');
   const numbered = $derived(req.num > 0);
@@ -38,6 +37,10 @@
   const offline = $derived(!group.home.ctl);
   const manage = $derived(
     numbered && !archived && (isAdmin(group) || req.requester === group.me?.id),
+  );
+  // Archive is offered once the home would take it (board.md 7.6).
+  const ops = $derived<Op[]>(
+    archivable(group, req) ? ['rename', 'remind', 'archive'] : ['rename', 'remind'],
   );
   // When the section was opened: what arrives after it comes in moving, what it opens with is there.
   const born = $derived(open ? Date.now() : 0);

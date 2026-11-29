@@ -23,8 +23,7 @@
     <span class="step" data-s={step.mark}>
       <i></i>
       <small>
-        {t(`board.step.${step.key}`)}{#if step.mark === 'skip'}
-          · {t('board.step.skipped')}{/if}
+        {t(`board.step.${step.key}`)}{step.mark === 'skip' ? ` · ${t('board.step.skipped')}` : ''}
       </small>
     </span>
   {/each}

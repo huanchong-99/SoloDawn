@@ -8,7 +8,7 @@
   import Avatar from '../Avatar.svelte';
   import Refusal from './Refusal.svelte';
   import Icon from '../Icon.svelte';
-  import { fill, refusalOf } from './view';
+  import { counted, fill, refusalOf } from './view';
 
   /** The wake-ups of a requirement as a ghost button in its section's head, and the table it
    *  opens: one row per AI with its meeting and work wake-ups, the total, and the reminder, which
@@ -139,7 +139,7 @@
     {#if cost.over}<i class="dot"></i>{/if}
     {#key cost.total}
       <span class="n">
-        {cost.over ? fill('board.over', { cap: req.cap }) : fill('board.wakes', { n: cost.total })}
+        {cost.over ? fill('board.over', { cap: req.cap }) : counted('board.wakes', cost.total)}
       </span>
     {/key}
   </button>

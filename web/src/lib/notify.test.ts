@@ -185,16 +185,23 @@ describe('classify, whoOf, titleOf and targetIdOf', () => {
     const unknown = notice('unknown', 7, { ...stopped, task: 'not-held' });
     const login = notice('login', 8, { code: 'login_invalid', ai: secretaryId, detail: 'a\nb' });
     const quiet = notice('quiet', 9, stopped, { mentions: [codexId] });
-    pushLive(group, [failed, unknown, login, quiet]);
+    const over = row<p.MsgRow>('row-msg-system-req_over', {
+      id: 'over',
+      seq: 10,
+      pos: 10,
+      mentions: [ownerId],
+    });
+    pushLive(group, [failed, unknown, login, quiet, over]);
 
     expect([failed, unknown, login].map((msg) => classify(group, msg))).toEqual(
       Array(3).fill('alert'),
     );
     expect(classify(group, quiet)).toBeUndefined();
-    expect([failed, unknown, login].map((msg) => whoOf(group, msg))).toEqual([
+    expect([failed, unknown, login, over].map((msg) => whoOf(group, msg))).toEqual([
       'Codex',
-      'Former member',
+      'System',
       'Secretary',
+      'System',
     ]);
     expect(titleOf(group, failed)).toBe('Task T-12 stopped after repeated failures.');
     expect(titleOf(group, login)).toBe("Secretary's sign-in is no longer valid. · a");

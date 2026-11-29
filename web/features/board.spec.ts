@@ -1143,6 +1143,19 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       const act = p.decode(p.Act, env.p);
       expect(act).toMatchObject({ t: 'act', g: website, msg: meet4Id, action: 'skip' });
     });
+    When('the home writes REQ-4 at stage "planning" with its meeting card skipped', () => {
+      const held = find(website)!;
+      const card = held.rows.get(`msg ${meet4Id}`) as p.MsgRow;
+      home.write(
+        website,
+        example('row-msg-meeting-skipped', { id: meet4Id, by: card.by, body: card.body }),
+      );
+      home.write(website, { ...held.reqs.find((req) => req.id === req4Id)!, stage: 'planning' });
+      flushSync();
+    });
+    Then('the track of REQ-4 reads "Meeting · not held"', () => {
+      expect(text(`#req-${req4Id} .track .step[data-s="skip"] small`)).toBe('Meeting · not held');
+    });
     And(
       'in the section of REQ-3 the decision card of T-12 stands under "Decisions" with its options',
       () => {
@@ -1204,12 +1217,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       },
     );
-    Then('the form stays open with its text and shows that message as an alert', () => {
-      expect(one<HTMLTextAreaElement>('form.write textarea').value).toBe('Does it cover relays?');
-      expect(text('form.write [role="alert"]')).toBe(
-        'Birch takes no part in this requirement: use ask',
-      );
-    });
+    Then(
+      "the form stays open with its text and says in the reader's words that the board does not allow it now, as an alert",
+      () => {
+        expect(one<HTMLTextAreaElement>('form.write textarea').value).toBe('Does it cover relays?');
+        expect(text('form.write [role="alert"]')).toBe(
+          'Not possible now: the board is not in a state that allows it. It may have changed meanwhile.',
+        );
+      },
+    );
     When('Alex opens the menu of E-830', () => {
       openPopover(one<HTMLButtonElement>(`#b-${e830Id} button.more`));
     });
@@ -1421,6 +1437,17 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     Then('the head\'s button reads "Over 30"', () => {
       expect(text(`#req-${req3Id} .sec-head .wakes`)).toBe('Over 30');
     });
+    Then(
+      'the menu of REQ-3 offers "Rename" and "Remind at", and no "Archive" while its tasks run',
+      () => {
+        openPopover(one<HTMLButtonElement>(`#req-${req3Id} .sec-head button[popovertarget]`));
+        expect(texts(`#req-${req3Id} .sec-head .pop-menu .pop-item`)).toEqual([
+          'Rename',
+          'Remind at',
+        ]);
+        one(`#req-${req3Id} .sec-head .pop-menu`).hidePopover();
+      },
+    );
     Given(
       'the home holds an archived REQ-1 "Dark icons" whose entries this browser does not hold',
       async () => {

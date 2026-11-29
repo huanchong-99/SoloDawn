@@ -12,7 +12,7 @@
   import { dayLabel, days, now } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
   import BoardView from '../board/BoardView.svelte';
-  import { boardNeeds, fill } from '../board/view';
+  import { boardNeeds, counted } from '../board/view';
   import Icon from '../Icon.svelte';
   import Mount from '../Mount.svelte';
   import Composer from './Composer.svelte';
@@ -157,7 +157,7 @@
         {t('board.board')}
         {#if needs}
           {#key needs}<span class="need" aria-hidden="true"><i></i>{needs}</span>{/key}
-          <span class="sr">({fill('board.needs', { n: needs })})</span>
+          <span class="sr">({counted('board.needs', needs)})</span>
         {/if}
       </a>
     </nav>
@@ -183,6 +183,8 @@
     <div class="board-place" class:turn={switched} inert={covered}>
       <BoardView {group} {num} />
     </div>
+    <!-- What is above the composer holds on the board too: a paused group says so, with Resume. -->
+    <div class="dock under-board" inert={covered}><Mount at="chat.write" props={{ group }} /></div>
   {:else}
     <!-- The scroller is reversed and holds one child: its start is the bottom, so the newest
        message is in view when it opens and stays there, and a page added above moves nothing.
@@ -279,12 +281,12 @@
   .top {
     min-width: 0;
   }
-  /* The board stands where the main line and the composer stand. */
+  /* The board stands where the main line stands, above the dock, which keeps what is above the
+     composer and not the composer. */
   .board-place {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
-    grid-row: 3 / -1;
   }
   .turn {
     animation:
@@ -559,6 +561,10 @@
   .dock {
     position: relative;
     min-width: 0;
+  }
+  /* Under the board no composer follows what the dock holds: it keeps a margin of its own. */
+  .under-board:not(:empty) {
+    padding-bottom: var(--sp-3);
   }
   /* Comes up over the composer when the reader has scrolled back. */
   .latest {

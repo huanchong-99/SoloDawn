@@ -34,13 +34,15 @@ Feature: The board of a group
     Then the plan shows the meeting card with "Start the meeting" and under it "Nothing here yet. Start the meeting, or skip it and the secretary writes the plan."
     When Alex presses "No meeting, go to the plan"
     Then the home receives a signed "act" "skip" on that card
+    When the home writes REQ-4 at stage "planning" with its meeting card skipped
+    Then the track of REQ-4 reads "Meeting · not held"
     And in the section of REQ-3 the decision card of T-12 stands under "Decisions" with its options
 
   Scenario: A person writes, edits, approves and vetoes (A12.74)
     When Alex presses "Write on the board", chooses "Question", types "Does it cover relays?", asks "Birch" and presses "Write"
     Then the home receives a signed "board" "put" with kind "question", that text, to "Birch" and the id of REQ-3
     When the home answers "conflict" with the message "Birch takes no part in this requirement: use ask"
-    Then the form stays open with its text and shows that message as an alert
+    Then the form stays open with its text and says in the reader's words that the board does not allow it now, as an alert
     When Alex opens the menu of E-830
     Then it offers "Edit", "Close", "Veto", "Approve", "History" and "Add to project memory"
     When Alex presses "Approve" on E-830
@@ -67,6 +69,7 @@ Feature: The board of a group
     Then the home receives a signed "req" "set" with cap 30
     When the home writes REQ-3 over with cap 30
     Then the head's button reads "Over 30"
+    Then the menu of REQ-3 offers "Rename" and "Remind at", and no "Archive" while its tasks run
     Given the home holds an archived REQ-1 "Dark icons" whose entries this browser does not hold
     When Alex opens "Archived (1)" and then REQ-1
     Then the browser sends a fetch of kind "board" for REQ-1 and shows its entries without "Write on the board" and with no menu but "History" and "Add to project memory"

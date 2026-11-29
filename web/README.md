@@ -741,7 +741,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   says what it does and is sent at once. `setPaused` sends `group pause` and `group resume` to the
   home; `nodes.setOffline` sends `host.offline` and `host.online` to a computer of the person and
   reads its `host.info` again, whose `offline` is what the page shows. A paused group says so to
-  everybody above the composer (`chat.write`), with "Resume" for an admin, and in the group list.
+  everybody above the composer (`chat.write`), with "Resume" for an admin, also under the board,
+  which keeps that place, and in the group list. A task at work in it reads "group paused" on the
+  board and in the chat, not "working".
   A computer with its AIs offline says so under the top bar (`banner`, with "Bring back online",
   not on the computers page), on its card, which also takes them offline with a confirmation in
   place, and on the owner's AI cards. The node pushes no `host.info` (`../issues.md`): when the
@@ -786,7 +788,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   assignee before the reviewer (`workingText`).
 - **Group board.** `src/lib/board.ts` and `src/components/board/` render
   `#/groups/<g>/board[/<num>]` in place of the main line and composer (`BoardView.svelte`,
-  `role="region"` named "Board").
+  `role="region"` named "Board"); what is mounted above the composer (`chat.write`) stays below it.
+  A refusal of a change of the board is said in the reader's words by its code (`refusalOf`); the
+  home's own message is English for its log.
   - `src/lib/board.ts`: `sections(group)` splits cached requirements into open numbered ones (newest
     first), an optional `General` section (shown while it holds any entry or unlinked task), and
     archived ones; `groupsOf(group, req)` arranges a section's tasks, written entries and pending
@@ -795,7 +799,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
     until expanded); `taskLine` maps each task row by `contracts/board.md` section 3.1; `may`
     computes edit, close, approve and veto rights by section 5.2; `label` and `find` format and
     resolve `E-<pos>`, `T-<num>`, `REQ-<num>` and row ids; and `put`, `ok`, `veto`, `reqSet`,
-    `reqArchive` and `meetingAction` build the command payloads.
+    `reqArchive` and `meetingAction` build the command payloads; `archivable` says when a
+    requirement's menu offers Archive (section 7.6).
   - `src/components/board/`: `Overview.svelte` (`section.overview`, named "Requirements") lists open
     numbered requirements when there are two or more, with stage track, task counts, working AIs,
     people waited on, cards needing the reader and wake-up total; clicking a row opens and scrolls
@@ -811,7 +816,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
     on unapproved agreements and decisions, and opens its action menu in a `popover` under a fine
     pointer or a modal bottom sheet `<dialog>` on a phone or coarse pointer. `EntryForm.svelte`
     creates or edits an entry in place (a bottom sheet on a phone) with a UTF-8 byte counter outside
-    any live region; cancelling returns focus to "Write on the board" or `#b-<entry>`.
+    any live region, which names the bytes over or the lines above 6 and then holds "Write"; "Ask
+    whom" offers the secretary first, then the AIs that take part; cancelling returns focus to "Write on the board" or `#b-<entry>`.
     `History.svelte` loads versions via `group.versions(entry)`, draws word-level `<ins>` / `<del>`
     diffs (splitting CJK characters individually) and lets editors restore an older version.
     `CostTable.svelte` shows per-AI meeting and work wake-ups and lets the requester or admins edit

@@ -482,6 +482,9 @@ A task is shown **once**, in the first group whose condition holds:
   wait, else in Blocked.
 - The owner's words for the six groups are 认领 (Claims), 约定 (Agreements),
   完成 (Done), 卡住 (Blocked), 待定问题 (Questions) and 决定 (Decisions).
+- While the group is paused, the browser words a task of rows 8 to 10
+  (`active`, no wait) `group paused` (群已暂停), in the same group; rows with
+  a wait are unchanged. Hosts take no turns then, so only the browser shows it.
 
 **Cases.** Both readers run these. Unless a case says otherwise the task is
 T-12 "Node: report path changes" of REQ-3, assignee "Atlas", reviewer

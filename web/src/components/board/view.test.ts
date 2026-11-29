@@ -7,12 +7,14 @@ import * as p from '../../lib/proto';
 import {
   boardNeeds,
   bytesOf,
+  counted,
   refusalOf,
   diffWords,
   fill,
   liveReqs,
   needWords,
   partAis,
+  room,
   roomLeft,
   shorten,
   stageTone,
@@ -176,6 +178,28 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
     ['a state the table has no line for', { state: 'odd' }, 'odd'],
   ] as const)('%s', (_name, changes, expected) => {
     expect(words(makeGroup([task(changes as Partial<p.TaskRow>)]))).toBe(expected);
+  });
+
+  it('says that the group is paused where a task at work would run, and keeps every wait', () => {
+    const pause = (rows: p.Row[]) => {
+      const group = makeGroup(rows);
+      group.apply([
+        row('row-group', { id: g, seq: 99, secretary: 'sec', paused: { by: alex.id, at: 1 } }),
+      ]);
+      return group;
+    };
+    expect(words(pause([task()]))).toBe('group paused');
+    expect(words(pause([task({ step: 'review' })]))).toBe('group paused');
+    expect(words(pause([task({ review: review(62, false, 2) })]))).toBe('group paused');
+    const approval = { kind: 'approval', since: 1, who: [bob.user] };
+    expect(words(pause([task({ wait: approval })]))).toBe('waits for "Bob" (approval)');
+    expect(words(pause([task({ state: 'failed' })]))).toBe('stopped; waits for a person');
+    const busy = task({ state: 'queued', wait: { kind: 'busy', since: 1 } });
+    expect(words(pause([busy]))).toBe('waits for the folder');
+    const takeover = ai('atlas', 'Atlas', { seq: 999, state: 'takeover', task: 't12' });
+    expect(words(pause([task(), takeover]))).toBe('working');
+    prefs.lang = 'zh-CN';
+    expect(words(pause([task()]))).toBe('群已暂停');
   });
 
   it('names the open tasks a queued task depends on, lowest first', () => {
@@ -406,23 +430,59 @@ describe('small helpers', () => {
     expect(roomLeft('decision', '字')).toBe(1197);
   });
 
+  it('says the room of a text without a negative count, and a text over 6 lines is over', () => {
+    expect(room('question', 'ab')).toEqual({ words: '598 left', over: false });
+    expect(room('question', 'a'.repeat(601))).toEqual({ words: '1 over', over: true });
+    expect(room('question', '1\n2\n3\n4\n5\n6\n')).toEqual({ words: '588 left', over: false });
+    expect(room('question', '1\n2\n3\n4\n5\n6\n7')).toEqual({
+      words: '7 lines, at most 6',
+      over: true,
+    });
+    prefs.lang = 'zh-CN';
+    expect(room('claim', 'a'.repeat(602)).words).toBe('超出 2');
+    expect(room('claim', '1\n2\n3\n4\n5\n6\n7').words).toBe('7 行，最多 6 行');
+  });
+
+  it('counts in the form for one or for more', () => {
+    expect(counted('board.wakes', 1)).toBe('1 wake-up');
+    expect(counted('board.wakes', 16)).toBe('16 wake-ups');
+    expect(counted('board.plan.tasks', 1)).toBe('1 task');
+    expect(counted('board.plan.criteria', 1)).toBe('1 criterion');
+    expect(counted('board.tasks', 1, { done: 0 })).toBe('0/1 task');
+    expect(counted('board.you', 1)).toBe('1 needs you');
+    expect(counted('board.needs', 2)).toBe('2 need you');
+    prefs.lang = 'zh-CN';
+    expect(counted('board.wakes', 16)).toBe('16 次唤醒');
+  });
+
   it('shortens a long path in its middle', () => {
     expect(shorten('a'.repeat(32))).toBe('a'.repeat(32));
     expect(shorten('internal/conn/switch.go', 10)).toBe('inter…h.go');
     expect(shorten('abcdefghijk', 10)).toBe('abcde…hijk');
   });
 
-  it('counts bytes, and reads the message of a refusal before its code', () => {
+  it("counts bytes, and words a refusal by its code, not by the home's message", () => {
     expect(bytesOf('ab字')).toBe(5);
-    expect(refusalOf({ err: { code: 'conflict', msg: 'Birch takes no part' } })).toBe(
-      'Birch takes no part',
+    const msg = 'the lines of the text: 7, above the limit of 6';
+    expect(refusalOf({ err: { code: 'bad_request', msg } })).toBe(
+      'The home did not take it: something in it is too long or not allowed.',
     );
-    expect(refusalOf({ err: { code: 'conflict', msg: '' } })).toBe('conflict');
+    const pending = { code: 'conflict', msg: 'the requirement has a pending meeting card' };
+    expect(refusalOf({ err: pending })).toBe(
+      'Not possible now: the board is not in a state that allows it. It may have changed meanwhile.',
+    );
+    expect(refusalOf({ err: { code: 'paused', msg: 'x' } })).toBe(
+      'Not sent. The home answered: paused',
+    );
     expect(refusalOf({})).toBe('');
+    prefs.lang = 'zh-CN';
+    expect(refusalOf({ err: { code: 'forbidden', msg: 'only a person approves' } })).toBe(
+      '你在这里没有这个权限。',
+    );
   });
 
   it('fills every place of a text', () => {
-    expect(fill('board.tasks', { done: 1, total: '$&4' })).toBe('1/$&4 tasks');
+    expect(fill('board.tasks.many', { done: 1, n: '$&4' })).toBe('1/$&4 tasks');
   });
 
   it('lists the requirements that are not archived, General last when it has work', () => {
@@ -461,15 +521,16 @@ describe('small helpers', () => {
     expect(needWords(group, general, text)).toBe('General: a decision waits for you');
   });
 
-  it('names the AIs that take part, else every working AI', () => {
+  it('names the secretary and the AIs that take part, else every working AI', () => {
     const group = makeGroup([
       task({ assignee: 'atlas', reviewer: 'birch' }),
       task({ id: 'other', num: 13, req: 'req-9', assignee: 'cedar' }),
     ]);
-    expect(partAis(group, req3).map((each) => each.name)).toEqual(['Atlas', 'Birch']);
-    expect(partAis(group, 'req-5').map((each) => each.name)).toEqual(['Atlas', 'Birch', 'Cedar']);
+    const names = (req: string, of = group) => partAis(of, req).map((each) => each.name);
+    expect(names(req3)).toEqual(['Secretary', 'Atlas', 'Birch']);
+    expect(names('req-5')).toEqual(['Secretary', 'Atlas', 'Birch', 'Cedar']);
     const general = makeGroup([task({ req: undefined, assignee: 'cedar', reviewer: 'atlas' })]);
-    expect(partAis(general, g).map((each) => each.name)).toEqual(['Atlas', 'Cedar']);
+    expect(names(g, general)).toEqual(['Secretary', 'Atlas', 'Cedar']);
     const met = makeGroup([
       row('row-req', {
         id: 'req-6',
@@ -479,6 +540,6 @@ describe('small helpers', () => {
         meeting: { card: 'm', attendees: ['birch'], round: 1, at: 'birch', ready: [], since: 1 },
       }),
     ]);
-    expect(partAis(met, 'req-6').map((each) => each.name)).toEqual(['Birch']);
+    expect(names('req-6', met)).toEqual(['Secretary', 'Birch']);
   });
 });

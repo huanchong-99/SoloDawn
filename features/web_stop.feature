@@ -16,7 +16,9 @@ Feature: The emergency stop in the web client
     Then the home receives "group pause" and the panel closes
     And above the composer it says that Alex paused the group, what becomes of new messages, and "Resume"
     And the group list marks "Website" as paused, and "Stop AIs" no longer offers to pause it
-    When Alex opens the thread of a task on the board, comes back to the chat and presses "Resume"
+    When Alex opens the thread of a task on the board
+    Then the board says that Alex paused the group, with "Resume", and the task's line says "group paused"
+    When Alex comes back to the chat and presses "Resume"
     Then the home receives "group resume", the notice and the mark are gone and focus is in the main composer
 
   Scenario: A refused pause stays in the panel with its reason
@@ -39,6 +41,11 @@ Feature: The emergency stop in the web client
     Then above the composer it says that Mina paused the group
     When Alex presses "Resume"
     Then the notice says that this is not allowed
+
+  Scenario: Resumed from the board, focus stays on the board
+    Given Mina paused the group
+    When Alex opens the board of "Website" and presses "Resume" under it
+    Then the home receives "group resume", the notice is gone and focus is on the board
 
   Scenario: A member sees who paused the group and cannot resume it
     Given Alex is an ordinary member of a group on a computer of someone else

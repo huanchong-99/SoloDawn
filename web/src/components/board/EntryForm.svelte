@@ -6,7 +6,7 @@
   import { t } from '../../lib/prefs.svelte';
   import type { BoardRow } from '../../lib/proto';
   import Icon from '../Icon.svelte';
-  import { fill, partAis, refusalOf, roomLeft } from './view';
+  import { fill, partAis, refusalOf, room } from './view';
   import Refusal from './Refusal.svelte';
 
   /** Writes a new entry of a requirement (`req`), or a new version of `entry`: the kind, the text
@@ -31,13 +31,13 @@
   let dlg = $state<HTMLDialogElement>();
   let field = $state<HTMLTextAreaElement>();
 
-  const left = $derived(roomLeft(kind, text));
+  const counter = $derived(room(kind, text));
   const ais = $derived(partAis(group, req));
   const ready = $derived(
     Boolean(group.home.ctl) &&
       !busy &&
       text.trim() !== '' &&
-      left >= 0 &&
+      !counter.over &&
       (kind !== 'claim' || what.trim() !== ''),
   );
 
@@ -96,16 +96,14 @@
     <label class="field">
       <span class="row">
         <span class="grow">{t('board.form.text')}</span>
-        <small class="left" class:over={left < 0}>
-          {fill('board.form.left', { n: left })}
-        </small>
+        <small class="left" class:over={counter.over}>{counter.words}</small>
       </span>
       <textarea
         class="input"
         rows="3"
         bind:this={field}
         bind:value={text}
-        aria-invalid={left < 0 || Boolean(refusal)}
+        aria-invalid={counter.over || Boolean(refusal)}
         aria-describedby={refusal ? `${uid}-refusal` : undefined}></textarea>
     </label>
     {#if kind === 'claim' && !entry}

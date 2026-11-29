@@ -160,23 +160,31 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(texts('.panel h3')).toEqual(['Take all my AIs offline']);
       },
     );
-    When(
-      'Alex opens the thread of a task on the board, comes back to the chat and presses "Resume"',
-      async () => {
-        home.write(g, example('row-task', { g }));
-        home.write(g, example('row-msg-task', { g }));
-        await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
-        one<HTMLAnchorElement>('.line .task-row a').click();
-        // On the board the thread's composer stands alone, and has the focus's place.
-        await settled(() => expect(all('.tray .card .in-thread textarea')).toHaveLength(1));
-        expect(all('.composer textarea')).toHaveLength(1);
-        one<HTMLTextAreaElement>('.tray .card .in-thread textarea').focus();
-        go(`#/groups/${g}`);
-        await settled(() => expect(all('.dock textarea')).toHaveLength(1));
-        expect(all('.paused')).toHaveLength(1);
-        press('Resume');
+    When('Alex opens the thread of a task on the board', async () => {
+      home.write(g, example('row-task', { g }));
+      home.write(g, example('row-msg-task', { g }));
+      await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
+      expect(text('.line .task-row .words')).toBe('group paused');
+      one<HTMLAnchorElement>('.line .task-row a').click();
+      // On the board the thread's composer stands alone, and has the focus's place.
+      await settled(() => expect(all('.tray .card .in-thread textarea')).toHaveLength(1));
+      expect(all('.composer textarea')).toHaveLength(1);
+    });
+    Then(
+      'the board says that Alex paused the group, with "Resume", and the task\'s line says "group paused"',
+      () => {
+        expect(text('.dock .paused b')).toMatch(/^You paused this group · /);
+        expect(texts('.dock .paused button')).toEqual(['Resume']);
+        expect(text('.board .task .pill')).toBe('group paused');
       },
     );
+    When('Alex comes back to the chat and presses "Resume"', async () => {
+      one<HTMLTextAreaElement>('.tray .card .in-thread textarea').focus();
+      go(`#/groups/${g}`);
+      await settled(() => expect(all('.dock textarea')).toHaveLength(1));
+      expect(all('.paused')).toHaveLength(1);
+      press('Resume');
+    });
     Then(
       'the home receives "group resume", the notice and the mark are gone and focus is in the main composer',
       async () => {
@@ -266,6 +274,25 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       await notAllowed('.paused');
       expect(button('Resume').disabled).toBe(false);
     });
+  });
+
+  Scenario('Resumed from the board, focus stays on the board', ({ Given, When, Then }) => {
+    Given('Mina paused the group', () => void pauseByMina());
+    When('Alex opens the board of "Website" and presses "Resume" under it', async () => {
+      openPage(`#/groups/${g}/board`);
+      await settled(() => expect(all('.board-place + .dock .paused')).toHaveLength(1));
+      // A pointer or a key gives the button the focus before it goes with the notice.
+      button('Resume').focus();
+      press('Resume');
+    });
+    Then(
+      'the home receives "group resume", the notice is gone and focus is on the board',
+      async () => {
+        await settled(() => expect(all('.paused')).toEqual([]));
+        expect(ops(home).map(({ op }) => op)).toEqual(['resume']);
+        await settled(() => expect(document.activeElement).toBe(one('.board')));
+      },
+    );
   });
 
   Scenario(
