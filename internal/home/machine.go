@@ -18,7 +18,9 @@ import (
 // the row (thread.count, thread.last), the bodies of the messages, and the
 // fan-out over other tasks: OnReleased for each queued task when a row may
 // have freed a dependency or a folder, OnOrphaned for each that depends on a
-// cancelled one, OnGroupResume for every task.
+// cancelled one, OnGroupResume for every task. For an acceptance task the
+// caller also counts the acceptance tasks of its requirement that ended
+// before it (planning/contracts/board.md 7.4).
 
 // EventKind names the row of the table an event asks for.
 type EventKind string
@@ -26,6 +28,7 @@ type EventKind string
 const (
 	OnConfirm     EventKind = "confirm"      // row 1: one entry of a confirmed brief; the row is new
 	OnStart       EventKind = "start"        // row 2: task start; the row is new
+	OnAdd         EventKind = "add"          // row 2b: task add; the row is new
 	OnReport      EventKind = "report"       // row 5: post of kind report
 	OnReview      EventKind = "review"       // row 7: post of kind review
 	OnReleased    EventKind = "released"     // section 2, "Starting a queued task": a queued task looked at
@@ -40,9 +43,9 @@ const (
 	OnApprove     EventKind = "approve"      // row 18: act approve or deny
 	OnDecision    EventKind = "decision"     // row 19: post of kind decision naming the task
 	OnChoose      EventKind = "choose"       // row 20: act choose
-	OnMention     EventKind = "mention"      // row 21: a post by an AI in the thread that mentions an AI
-	OnText        EventKind = "text"         // row 22: a post of kind text by a person in the thread
-	OnQuiet       EventKind = "quiet"        // row 23: the timer found no thread message for limits.idle_notice_minutes
+	OnMention     EventKind = "mention"      // row 21: a post by an AI in the thread that mentions an AI, or its board command that wakes an AI for the task
+	OnText        EventKind = "text"         // row 22: a post of kind text by a person in the thread, or a person's board command in the task's requirement
+	OnQuiet       EventKind = "quiet"        // row 23: the timer found no activity for limits.idle_notice_minutes
 	OnGroupResume EventKind = "group_resume" // row 24, for each task of the group
 )
 
@@ -71,13 +74,16 @@ type Event struct {
 	Stronger bool         // the group has an AI stronger than the assignee
 
 	Report   string // row 5: the report message; row 7: the report the review names
+	Branch   string // row 5: the branch of the report's body, or ""
+	Commit   string // row 5: the commit of the report's body, or ""
 	OK       bool   // row 7: the review passed (commands.md 1.8)
 	Score    int    // row 7: the score the home wrote
+	Rejected int    // row 7, for an acceptance task: the acceptance tasks of its requirement that a review ended before
 	Reason   string // row 10: crash or timeout
 	Assignee string // row 11: the assignee to set, or "" to keep it
 	Reviewer string // row 11: the reviewer to set, or "" to keep it
-	Blocked  bool   // row 1 and OnReleased: a dependency of the task is not done
-	Busy     bool   // rows 1, 2 and OnReleased: another started task has the folder of the assignee; row 11: of the assignee to set
+	Blocked  bool   // rows 1, 2b and OnReleased: a dependency of the task is not done; for an acceptance task, another task of its requirement is not final
+	Busy     bool   // rows 1, 2, 2b and OnReleased: another started task has the folder of the assignee; row 11: of the assignee to set
 
 	Card    PendingCard   // rows 17 and 19: the card posted; rows 18 and 20: the card decided
 	Asker   string        // rows 18 and 20: the AI that posted the card
@@ -99,7 +105,7 @@ type Effects struct {
 	Cards  string       // "expired": every pending card of the task expires; "reassigned": its pending approval cards do
 	System string       // the code of the system message to write, or ""
 	Main   bool         // the system message goes in the main line (row 21); otherwise in the task's thread
-	Reason string       // with System task_failed: failures or review_rounds
+	Reason string       // with System task_failed: failures, review_rounds or accept_rounds
 }
 
 // TaskItem is an inbox item about the task (planning/contracts/datachannel.md section 6).
@@ -156,6 +162,11 @@ const (
 	itemResume   = "resume"
 	itemDecided  = "decided"
 	itemNotice   = "notice"
+
+	// taskAcceptRounds is how many acceptances of one requirement end their task
+	// when they do not pass; the next one stops for a person
+	// (planning/contracts/board.md section 13).
+	taskAcceptRounds = 2
 )
 
 var (
@@ -183,6 +194,7 @@ type taskRule struct {
 var taskRules = map[EventKind][]taskRule{
 	OnConfirm:  {{by: ByAdmin | ByPerson, states: statesNew, do: (*taskMove).create}},
 	OnStart:    {{by: ByAI, states: statesNew, do: (*taskMove).start}},
+	OnAdd:      {{by: BySecretary, states: statesNew, do: (*taskMove).create}},
 	OnReport:   {{by: byAssignee, states: statesRunning, do: (*taskMove).submitted}},
 	OnReview:   {{by: byReviewer, states: statesActive, steps: []string{stepReview}, also: (*taskMove).reviewable, do: (*taskMove).reviewed, orPaused: true}},
 	OnReleased: {{by: ByHome, states: []string{taskQueued}, do: (*taskMove).judge}},
@@ -464,7 +476,7 @@ func (m *taskMove) end(state string) {
 
 // The rows.
 
-// create is row 1.
+// create is row 1, and row 2b: the caller made the row of the task.
 func (m *taskMove) create() {
 	m.t.State, m.t.Step = taskQueued, stepWork
 	m.judge()
@@ -500,9 +512,11 @@ func (m *taskMove) hold(kind string) {
 	}
 }
 
-// submitted is row 5. Any review item still queued is about an earlier report.
+// submitted is row 5. Any review item still queued is about an earlier
+// report, and so are the branch and the commit the row had.
 func (m *taskMove) submitted() {
 	m.t.Report, m.t.Step, m.t.Failures = m.e.Report, stepReview, 0
+	m.t.Branch, m.t.Commit = m.e.Branch, m.e.Commit
 	m.retire(ItemFilter{Why: itemReview})
 	if m.t.Reviewer == "" {
 		m.notice("no_reviewer")
@@ -522,17 +536,45 @@ func (m *taskMove) reviewed() {
 		m.t.Stuck = nil
 		m.end(taskDone)
 		m.x.System = "task_done"
-		m.notice("task_done")
+		m.notice(m.doneCode())
+		return
+	}
+	r.Failed++
+	if m.t.Accept {
+		m.rejected()
 		return
 	}
 	m.t.Stuck = profileFailure(m.t.Stuck, m.e.Stronger)
-	r.Failed++
 	if r.Failed > m.e.Limits.ReviewRounds {
 		m.stop("review_rounds")
 		return
 	}
 	m.t.Step = stepWork
 	m.queue(TaskItem{Why: itemReviewed, AI: m.t.Assignee})
+}
+
+// doneCode is the notice of a passed review: an acceptance task that passed
+// accepts its requirement.
+func (m *taskMove) doneCode() string {
+	if m.t.Accept {
+		return "req_accepted"
+	}
+	return "task_done"
+}
+
+// rejected is row 7 for an acceptance task that did not pass
+// (planning/contracts/board.md 7.4). The task ends as a cancelled task does
+// and keeps its review; nothing is sent back, since the fix belongs to the
+// parts. After taskAcceptRounds of them in one requirement the task stops and
+// waits for a person (row 14). No failure of an acceptance task counts as
+// stuck.
+func (m *taskMove) rejected() {
+	if m.e.Rejected >= taskAcceptRounds {
+		m.stop("accept_rounds")
+		return
+	}
+	m.cancel()
+	m.notice("accept_failed")
 }
 
 // crashed is row 10.

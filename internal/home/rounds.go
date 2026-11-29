@@ -68,9 +68,10 @@ func rndJumpItems(d Disk, msg string) (Result, *Refusal) {
 }
 
 // rndQuiet is the quiet-task timer (task-machine.md row 23): while the group is
-// not paused, for each active task with no wait that has had no thread
-// message for limits.idle_notice_minutes, it queues one quiet notice
-// for the secretary per quiet period.
+// not paused, for each active task with no wait that has had no activity for
+// limits.idle_notice_minutes, it queues one quiet notice for the secretary
+// per quiet period. Activity is a thread message or what the assignee wrote
+// on the board for the task (State.activity).
 func rndQuiet(s *State, _ Disk, now int64) Result {
 	if s.Group.Secretary == "" || s.Group.Limits.IdleNoticeMinutes <= 0 || s.Group.Paused != nil {
 		return Result{}
@@ -85,7 +86,7 @@ func rndQuiet(s *State, _ Disk, now int64) Result {
 }
 
 func (s *State) rndQuietTask(task proto.TaskRow, now int64) (Item, bool) {
-	last := rndLastActivity(task)
+	last := s.activity(task)
 	quietMS := int64(s.Group.Limits.IdleNoticeMinutes) * rndMinuteMS
 	if now-last < quietMS || s.quiet[task.ID] == last {
 		return Item{}, false
@@ -111,7 +112,7 @@ func rndLastActivity(task proto.TaskRow) int64 {
 func rndRememberQuiet(s *State, res Result) {
 	for _, it := range res.Items {
 		if it.Why == itemNotice && it.Code == rndQuietCode {
-			s.quiet[it.Task] = rndLastActivity(s.Tasks[it.Task])
+			s.quiet[it.Task] = s.activity(s.Tasks[it.Task])
 		}
 	}
 }

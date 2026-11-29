@@ -221,6 +221,26 @@ func TestRoundsQuietTimerBoundariesAndPeriods(t *testing.T) {
 		equal(t, quietFn(s, d, clock+300_000), home.Result{})
 	})
 
+	t.Run("what the assignee wrote on the board for the task is activity, and its quiet period", func(t *testing.T) {
+		s := rndState(t)
+		task := rndTaskRow(runID(1), 1)
+		task.Thread.Last = &proto.ThreadMessage{By: briefA, Kind: "progress", Timestamp: clock - 120_000}
+		s.Tasks[task.ID] = task
+		entry := boardEntry(runID(2), groupID)
+		entry.Task, entry.By, entry.Timestamp, entry.Ed, entry.At = task.ID, briefA, clock-60_000, briefA, clock-60_000
+		s.Board[entry.ID] = entry
+
+		d := &rndDisk{}
+		// The thread has been quiet for two minutes, the board for one.
+		equal(t, quietFn(s, d, clock), home.Result{})
+		equal(t, quietFn(s, d, clock+59_999), home.Result{})
+		res := s.Seal(quietFn(s, d, clock+60_000))
+		equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Task: task.ID, Code: "quiet"}})
+		s.Commit(res)
+		afterFn(s, res)
+		equal(t, quietFn(s, d, clock+90_000), home.Result{})
+	})
+
 	t.Run("skips tasks without secretary, non-positive idle limit, or non-idle states", func(t *testing.T) {
 		s := rndState(t)
 		t1, t2 := rndTaskRow(runID(1), 1), rndTaskRow(runID(2), 2)

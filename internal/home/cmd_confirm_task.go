@@ -217,7 +217,7 @@ func (s *State) cftDecide(c Command, card proto.MsgRow, body proto.ConfirmBody) 
 			res.Rows = append(res.Rows, RowOf(task))
 		}
 		if briefStatus(card) == briefConfirmed {
-			res.Items = append(res.Items, cftActivation(c.Disk, task, body.AI)...)
+			res.Items = append(res.Items, cftActivation(c.Disk, s.Tasks, task, body.AI)...)
 		}
 	}
 	if briefStatus(card) == cardStatusDenied {
@@ -237,10 +237,13 @@ func (s *State) cftTasksFor(req, ai string) []proto.TaskRow {
 	return tasks
 }
 
-func cftActivation(d Disk, task proto.TaskRow, ai string) []Item {
+// cftActivation is the work item of an AI whose owner gave the word for its
+// role in an active task. An assignee gets the task with its latest review;
+// before any review, with what a task that starts names (tskFirstMsg).
+func cftActivation(d Disk, tasks map[string]proto.TaskRow, task proto.TaskRow, ai string) []Item {
 	ctx := tskItemCtx{taskID: task.ID, assignMsg: tskLatestReview(d, task.ID), kept: d.Queued()}
 	if ctx.assignMsg == "" {
-		ctx.assignMsg = task.ID
+		ctx.assignMsg = tskFirstMsg(d, tasks, task)
 	}
 	if ai == task.Assignee {
 		return ctx.items([]TaskItem{{AI: ai, Why: itemAssign}})

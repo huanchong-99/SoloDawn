@@ -12,7 +12,8 @@ import (
 // Task commands: start, assign, pause, resume, cancel, fail and preempted
 // (planning/contracts/commands.md section 1.5;
 // planning/contracts/task-machine.md rows 2 and 10 to 16), and the rule that
-// one folder takes one task at a time (section 2 of that file).
+// one folder takes one task at a time (section 2 of that file). task add is
+// in cmd_taskadd.go.
 
 func init() {
 	Commands.Add("task/start", tskStart)
@@ -47,9 +48,7 @@ func tskStart(s *State, c Command) (Result, *Refusal) {
 
 func (s *State) tskCreate(c Command, p proto.TaskStart) (Result, *Refusal) {
 	id := string(p.ID)
-	_, hasTask := s.Tasks[id]
-	_, hasMsg := c.Disk.Msg(id)
-	if hasTask || hasMsg {
+	if s.tskTaken(c.Disk, id) {
 		return Result{}, &Refusal{"conflict", "the id of the task is taken"}
 	}
 	task := proto.TaskRow{
@@ -65,6 +64,14 @@ func (s *State) tskCreate(c Command, p proto.TaskStart) (Result, *Refusal) {
 	items := tskItemCtx{taskID: id, secretary: s.Group.Secretary, assignMsg: re, noticeMsg: id}.items(fx.Items)
 	rows := []Row{RowOf(task), RowOf(briefTaskMsg(s, c, id))}
 	return Result{Rows: rows, Items: items, Answer: store.Outcome{Num: task.Num}}, nil
+}
+
+// tskTaken says whether a task or a message has the id that a new task, and
+// its task message, would get.
+func (s *State) tskTaken(d Disk, id string) bool {
+	_, hasTask := s.Tasks[id]
+	_, hasMsg := d.Msg(id)
+	return hasTask || hasMsg
 }
 
 // tskAssign sets a task's assignee, reviewer, or both through row 11 of the
@@ -83,10 +90,21 @@ func tskAssign(s *State, c Command) (Result, *Refusal) {
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	if !s.tskRolesOK(p) {
-		return Result{}, &Refusal{"conflict", "assignee and reviewer must be working AIs of the group"}
+	if refusal := s.tskRoles(p, task); refusal != nil {
+		return Result{}, refusal
 	}
 	return s.tskRelease(c, s.tskAssigned(c, task, fx)), nil
+}
+
+// tskRoles checks the roles that a task assign leaves: each one it names is
+// a working AI of the group, and the work of the task's requirement stays on
+// one computer unless the group has a shared repository
+// (planning/contracts/board.md section 10).
+func (s *State) tskRoles(p proto.TaskAssign, task proto.TaskRow) *Refusal {
+	if !s.tskRolesOK(p) {
+		return &Refusal{"conflict", "assignee and reviewer must be working AIs of the group"}
+	}
+	return s.repoOK(tskAfter(s.Tasks, []Row{RowOf(task)}), task.Req)
 }
 
 func (s *State) tskRolesOK(p proto.TaskAssign) bool {
@@ -110,19 +128,20 @@ func (s *State) tskAssigned(c Command, task proto.TaskRow, fx Effects) Result {
 // tasks in the order of num, each against the tasks as res and the ones
 // before it leave them, so that a task it starts keeps its folder from the
 // ones after it. It adds to res the rows that changed and the assign item of
-// each task that started, which names its task message.
+// each task that started, which names its task message, or for a rework task
+// the failed acceptance review (tskFirstMsg).
 func (s *State) tskRelease(c Command, res Result) Result {
 	tasks := tskAfter(s.Tasks, res.Rows)
 	queued := slices.DeleteFunc(slices.Collect(maps.Values(tasks)), func(t proto.TaskRow) bool { return t.State != taskQueued })
 	slices.SortFunc(queued, func(a, b proto.TaskRow) int { return a.Num - b.Num })
 	for _, t := range queued {
 		ev := Event{Kind: OnReleased, By: ByHome, Now: c.Now, Pending: tskPending(c.Disk, t.ID),
-			Blocked: tskBlocked(tasks, t.Depends), Busy: s.tskBusy(tasks, t.ID, t.Assignee)}
+			Blocked: tskHeld(tasks, t), Busy: s.tskBusy(tasks, t.ID, t.Assignee)}
 		moved, fx, _ := Step(t, ev)
 		if moved.Wait != t.Wait {
 			tasks[t.ID] = moved
 			cftPutTask(&res, moved)
-			res.Items = append(res.Items, tskItemCtx{taskID: t.ID, assignMsg: t.ID}.items(fx.Items)...)
+			res.Items = append(res.Items, tskItemCtx{taskID: t.ID, assignMsg: tskFirstMsg(c.Disk, tasks, t)}.items(fx.Items)...)
 		}
 	}
 	return res
@@ -137,6 +156,30 @@ func tskAfter(tasks map[string]proto.TaskRow, rows []Row) map[string]proto.TaskR
 		}
 	}
 	return after
+}
+
+// tskHeld says whether a task that may start still waits for other tasks: a
+// dependency that is not done, or, for an acceptance task, which stores no
+// depends, another task of its requirement that is not final.
+func tskHeld(tasks map[string]proto.TaskRow, t proto.TaskRow) bool {
+	if t.Accept {
+		return acceptBlocked(tasks, t)
+	}
+	return tskBlocked(tasks, t.Depends)
+}
+
+// tskFirstMsg is the message that the assign item of a task that starts
+// names: its task message, or for a rework task the newest failed acceptance
+// review of its requirement when there is one
+// (planning/contracts/board.md 7.5).
+func tskFirstMsg(d Disk, tasks map[string]proto.TaskRow, t proto.TaskRow) string {
+	if t.Fixes == "" {
+		return t.ID
+	}
+	if review := taddReview(d, tasks, t.Req); review != "" {
+		return review
+	}
+	return t.ID
 }
 
 // tskBlocked says whether a dependency is not done.
@@ -470,8 +513,13 @@ func tskSameReview(q store.Item, taskID string, it TaskItem) bool {
 	return q.AI == it.AI && postTaskID(q.Msg) == it.Report
 }
 
+// tskReqNotices are the notices of the task machine that are about a
+// requirement, and name it (planning/contracts/task-machine.md section 5).
+var tskReqNotices = []string{"req_accepted", "accept_failed"}
+
 type tskItemCtx struct {
 	taskID      string
+	req         string // the requirement of the task, for the notices that name it
 	secretary   string
 	assignMsg   string
 	feedbackMsg string
@@ -515,5 +563,9 @@ func (x tskItemCtx) notice(it TaskItem) (Item, bool) {
 	if x.secretary == "" {
 		return Item{}, false
 	}
-	return Item{AI: x.secretary, Why: itemNotice, Task: x.taskID, Msg: x.noticeMsg, Code: it.Code, Detail: x.detail}, true
+	item := Item{AI: x.secretary, Why: itemNotice, Task: x.taskID, Msg: x.noticeMsg, Code: it.Code, Detail: x.detail}
+	if slices.Contains(tskReqNotices, it.Code) {
+		item.Req = x.req
+	}
+	return item, true
 }

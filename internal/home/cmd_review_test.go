@@ -202,12 +202,22 @@ func TestReviewCmdReportIsTheSubmission(t *testing.T) {
 		equal(t, []string{got.Step, got.Report}, []string{"review", id(73)})
 	})
 
-	t.Run("what the assignee puts into the body is not read", func(t *testing.T) {
+	t.Run("the branch and the commit of the body are kept in the message and in the task, and nothing else of it", func(t *testing.T) {
 		s, d := revState(t)
-		raw := strings.Replace(briefSign(laptop, revReportPayload(74, revAssignee, "Done.")).Payload, `"body":{}`, `"body":{"commit":"c1"}`, 1)
+		raw := revReportWhere(74, `{"branch":"t12-path","commit":"9f2c1ab","more":1}`)
 		res := revApplyRaw(t, s, d, laptop, raw)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, res.Rows[0].Value().(proto.MsgRow).Body, json.RawMessage(`{}`))
+		revAssertNoNulls(t, res)
+		equal(t, res.Rows[0].Value().(proto.MsgRow).Body, json.RawMessage(`{"branch":"t12-path","commit":"9f2c1ab"}`))
+		got := res.Rows[1].Value().(proto.TaskRow)
+		equal(t, []string{got.Report, got.Branch, got.Commit}, []string{id(74), "t12-path", "9f2c1ab"})
+
+		// The next report without them removes those of this one.
+		s.Commit(res)
+		res = revApply(t, s, d, laptop, revReportPayload(75, revAssignee, "Done again."))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		got = res.Rows[1].Value().(proto.TaskRow)
+		equal(t, []string{got.Report, got.Branch, got.Commit}, []string{id(75), "", ""})
 	})
 
 	t.Run("without a reviewer the task waits for one and the secretary is told when there is one", func(t *testing.T) {
@@ -244,6 +254,73 @@ func TestReviewCmdReportIsTheSubmission(t *testing.T) {
 		equal(t, got.Wait, task.Wait)
 		equal(t, len(res.Items), 0)
 	})
+}
+
+// revReportWhere is the payload of a report of the assignee with that body.
+func revReportWhere(n byte, body string) string {
+	payload := briefSign(laptop, revReportPayload(n, revAssignee, "Done.")).Payload
+	return strings.Replace(payload, `"body":{}`, `"body":`+body, 1)
+}
+
+// Row 5 and section 10 of the board: where a report says its work is. The
+// commit is 7 to 40 hexadecimal characters and the branch one line; a group
+// with a shared repository needs both, a group without one neither.
+func TestReviewCmdReportSaysWhereTheWorkIs(t *testing.T) {
+	hex40 := strings.Repeat("0123456789abcdefABCD", 2)
+	for name, tc := range map[string]struct {
+		body string
+		repo bool
+		code string
+	}{
+		"a commit of 7 characters":                       {body: `{"commit":"9f2c1ab"}`},
+		"a commit of 40 characters, in either case":      {body: `{"commit":"` + hex40 + `"}`},
+		"a branch alone":                                 {body: `{"branch":"t12-path"}`},
+		"with a repository, a branch and a commit":       {body: `{"branch":"t12-path","commit":"9f2c1ab"}`, repo: true},
+		"a commit of 6 characters":                       {body: `{"commit":"9f2c1a"}`, code: "bad_request"},
+		"a commit of 41 characters":                      {body: `{"commit":"` + hex40 + `0"}`, code: "bad_request"},
+		"a commit that is not hexadecimal":               {body: `{"commit":"9f2c1ag"}`, code: "bad_request"},
+		"a commit with more after its hexadecimal part":  {body: `{"commit":"9f2c1ab zz"}`, code: "bad_request"},
+		"a commit with more before its hexadecimal part": {body: `{"commit":"zz 9f2c1ab"}`, code: "bad_request"},
+		"a branch of two lines":                          {body: `{"branch":"t12\npath"}`, code: "bad_request"},
+		"a branch with a carriage return":                {body: `{"branch":"t12\rpath"}`, code: "bad_request"},
+		"a branch that is no text":                       {body: `{"branch":12}`, code: "bad_request"},
+		"with a repository, a report without either":     {body: `{}`, repo: true, code: "bad_request"},
+		"with a repository, a report without the commit": {body: `{"branch":"t12-path"}`, repo: true, code: "bad_request"},
+		"with a repository, a report without the branch": {body: `{"commit":"9f2c1ab"}`, repo: true, code: "bad_request"},
+		"with a repository, a commit of the wrong form":  {body: `{"branch":"t12-path","commit":"HEAD"}`, repo: true, code: "bad_request"},
+		"without a repository, a report without either":  {body: `{}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, d := revState(t)
+			if tc.repo {
+				s.Group.Repo = "git@example.com:team/website.git"
+			}
+			res := revApplyRaw(t, s, d, laptop, revReportWhere(78, tc.body))
+			if tc.code != "" {
+				briefRefused(t, res, tc.code)
+				return
+			}
+			equal(t, res.Answer, store.Outcome{OK: true})
+		})
+	}
+}
+
+// Row 5 judges the sender and the task before its condition on a group with
+// a shared repository: a report without a branch that row 5 does not take is
+// answered as the task machine answers it.
+func TestReviewCmdReportJudgesTheSenderAndTheTaskBeforeTheRepository(t *testing.T) {
+	s, d := revState(t)
+	s.Group.Repo = "git@example.com:team/website.git"
+	p := revReportPayload(79, revReviewer, "Done.")
+	briefRefused(t, revApply(t, s, d, revReviewBox, p), "forbidden")
+
+	task := s.Tasks[revTaskID]
+	task.State = "done"
+	s.Tasks[revTaskID] = task
+	briefRefused(t, revApply(t, s, d, laptop, revReportPayload(79, revAssignee, "Done.")), "conflict")
+
+	// The form of the body is the shape of the command, and comes first.
+	briefRefused(t, revApplyRaw(t, s, d, laptop, revReportWhere(79, `{"commit":"HEAD"}`)), "bad_request")
 }
 
 func TestReviewCmdReportRefusals(t *testing.T) {
@@ -494,6 +571,128 @@ func TestReviewCmdPostPassFailVetoAndSixReviewStop(t *testing.T) {
 		revAssertNoNulls(t, res)
 		equal(t, res.Rows[1].Value().(proto.MsgRow).Mentions, []string{})
 		equal(t, len(res.Items), 0)
+	})
+}
+
+var revReq = id(110) // the requirement of the acceptance task
+
+// revAccepting makes the task of revState the acceptance task of a
+// requirement, at step review with revReport, beside others tasks of it.
+func revAccepting(s *home.State, others ...proto.TaskRow) {
+	s.Reqs[revReq] = boardReq(revReq, "accepting")
+	revAtReview(s, func(task *proto.TaskRow) { task.Req, task.Accept = revReq, true })
+	for _, other := range others {
+		s.Tasks[other.ID] = other
+	}
+}
+
+// revRejected is an acceptance task of a requirement that a review ended.
+func revRejected(taskID string, num int, req string) proto.TaskRow {
+	return proto.TaskRow{
+		RowHeader: proto.RowHeader{Type: "task", ID: taskID}, Group: groupID, Num: num, Origin: "added", Brief: revBriefID,
+		State: "cancelled", Step: "review", Assignee: revAssignee, Reviewer: revReviewer, Depends: []string{}, Req: req, Accept: true,
+		Review: &proto.Review{Round: 1, Failed: 1, Score: 50, By: revReviewer, Report: revEarlier, At: clock - 900},
+	}
+}
+
+// Row 7 for an acceptance task (planning/contracts/board.md 7.4).
+func TestReviewCmdAcceptance(t *testing.T) {
+	t.Run("a passed acceptance is done, and the secretary is told that the requirement is accepted", func(t *testing.T) {
+		s, d := revState(t)
+		revAccepting(s, revRejected(id(111), 10, revReq), revRejected(id(112), 11, revReq))
+		res := revApply(t, s, d, revReviewBox, revReviewPayload(113, revReviewer, revReport, 95, []proto.ReviewItem{}))
+		equal(t, res.Answer, store.Outcome{OK: true, Passed: revBool(true), Round: 1})
+		rows := briefRows(res)
+		equal(t, len(rows), 4)
+		sysID := revDerivedID("task_done", 113)
+		equal(t, []any{rows[1].(proto.MsgRow).ID, rows[2].(proto.TaskRow).State, rows[3].(proto.ReqRow).Stage}, []any{sysID, "done", "accepted"})
+		equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Task: revTaskID, Msg: sysID, Code: "req_accepted", Req: revReq}})
+	})
+
+	t.Run("a passed review of a part of a requirement is a done task, and its notice names no requirement", func(t *testing.T) {
+		s, d := revState(t)
+		s.Reqs[revReq] = boardReq(revReq, "working")
+		revAtReview(s, func(task *proto.TaskRow) { task.Req = revReq })
+		s.Tasks[id(111)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(111)}, State: "active", Req: revReq, Depends: []string{}}
+		res := revApply(t, s, d, revReviewBox, revReviewPayload(113, revReviewer, revReport, 95, []proto.ReviewItem{}))
+		equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Task: revTaskID, Msg: revDerivedID("task_done", 113), Code: "task_done"}})
+	})
+
+	t.Run("an acceptance that does not pass ends its task as a cancel does and keeps its review", func(t *testing.T) {
+		s, d := revState(t)
+		// One acceptance of the requirement ended before. None of the others is one: an acceptance of another
+		// requirement, a part whose review failed, an acceptance that passed, and one without a review.
+		part := revRejected(id(112), 7, revReq)
+		part.Accept, part.State = false, "done"
+		passed := revRejected(id(114), 8, revReq)
+		passed.State, passed.Review = "done", &proto.Review{Round: 1, Score: 95, OK: true}
+		unreviewed := revRejected(id(115), 9, revReq)
+		unreviewed.Review = nil
+		revAccepting(s, revRejected(id(111), 10, revReq), revRejected(id(116), 11, id(117)), part, passed, unreviewed)
+
+		behind := proto.TaskRow{
+			RowHeader: proto.RowHeader{Type: "task", ID: id(118)}, Group: groupID, Num: 13, Origin: "direct",
+			State: "queued", Step: "work", Assignee: revAssignee, Depends: []string{},
+			Wait: &proto.TaskWait{Kind: "busy", Since: clock - 50}, Stats: proto.TaskStats{Started: clock - 50}, Created: clock - 50,
+		}
+		s.Tasks[behind.ID] = behind
+		tid, other := revTaskID, revOtherTask
+		approval := tskApprovalCard(id(81), tid, 15, "u-app")
+		d.pending = []proto.MsgRow{approval}
+		d.queued = []store.Item{
+			{ID: 1, Task: &tid, Why: "mention", AI: revAssignee},
+			{ID: 2, Task: &other, Why: "mention", AI: revAssignee},
+			{ID: 3, Task: &tid, Why: "review", AI: revReviewer},
+		}
+		items := []proto.ReviewItem{{Text: "No event after switching back", Task: id(112)}}
+		env := briefSign(revReviewBox, revReviewPayload(113, revReviewer, revReport, 62, items))
+
+		res, err := home.Commands.Apply(s, d, receipts{}, env, now)
+		equal(t, err, nil)
+		equal(t, res.Answer, store.Outcome{OK: true, Passed: revBool(false), Round: 1})
+		equal(t, res.Retire, []int64{1, 3})
+
+		ended := int64(clock)
+		wantBody := proto.ReviewBody{
+			Task: revTaskID, Num: 12, Title: "Show connection paths", Report: revReport, Round: 1, Score: 62, Pass: 90, Items: items,
+		}
+		wantMsg := proto.MsgRow{
+			RowHeader: proto.RowHeader{Type: "msg", ID: id(113), Seq: 11}, Pos: 11, Group: groupID,
+			Thread: &tid, By: revReviewer, Kind: "review", Timestamp: revCmdTS, Mentions: []string{}, Body: briefRaw(t, wantBody), Env: &env,
+		}
+		wantTask := s.Tasks[revTaskID]
+		wantTask.Seq, wantTask.State, wantTask.Stats.Ended = 12, "cancelled", &ended
+		wantTask.Review = &proto.Review{Round: 1, Failed: 1, Score: 62, By: revReviewer, Report: revReport, At: clock}
+		wantTask.Thread = proto.ThreadSummary{Count: 3, Rounds: 1, Last: &proto.ThreadMessage{By: revReviewer, Kind: "review", Timestamp: revCmdTS}}
+		wantCard := approval
+		wantCard.Seq, wantCard.State = 13, &proto.CardState{Status: "expired", At: &ended}
+		started := behind
+		started.Seq, started.State, started.Wait, started.Stats.Started = 14, "active", nil, clock
+		// The stage follows the tasks: an earlier acceptance of the requirement passed.
+		wantReq := boardReq(revReq, "accepted")
+		wantReq.Seq, wantReq.Pos = 15, 15
+		equal(t, briefRows(res), []any{wantMsg, wantTask, wantCard, started, wantReq})
+		equal(t, res.Items, []home.Item{
+			{AI: aiID, Why: "notice", Task: revTaskID, Msg: id(113), Code: "accept_failed", Req: revReq},
+			{AI: revAssignee, Why: "assign", Task: behind.ID, Msg: behind.ID},
+		})
+	})
+
+	t.Run("the third acceptance of a requirement that does not pass stops and waits for a person", func(t *testing.T) {
+		s, d := revState(t)
+		revAccepting(s, revRejected(id(111), 10, revReq), revRejected(id(112), 11, revReq))
+		res := revApply(t, s, d, revReviewBox, revReviewPayload(113, revReviewer, revReport, 62, []proto.ReviewItem{}))
+		equal(t, res.Answer, store.Outcome{OK: true, Passed: revBool(false), Round: 1})
+		rows := briefRows(res)
+		equal(t, len(rows), 3)
+		sysID := revDerivedID("task_failed", 113)
+		sys, task := rows[1].(proto.MsgRow), rows[2].(proto.TaskRow)
+		equal(t, []any{sys.ID, sys.Mentions}, []any{sysID, []string{ownerID}})
+		equal(t, sys.Body, briefRaw(t, proto.TaskFailedBody{
+			SystemCode: proto.SystemCode{Code: "task_failed"}, Task: revTaskID, Reason: "accept_rounds",
+		}))
+		equal(t, []any{task.State, task.Step, task.Review.Failed, task.Review.Score}, []any{"failed", "review", 1, 62})
+		equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Task: revTaskID, Msg: sysID, Code: "task_failed"}})
 	})
 }
 

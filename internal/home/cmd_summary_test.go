@@ -305,3 +305,66 @@ func TestSummaryRefusals(t *testing.T) {
 		})
 	}
 }
+
+// sumReqCmd is a summary post of the secretary whose body names a requirement.
+func sumReqCmd(n byte, thread *string, req string, mentions ...proto.ID) proto.Post[proto.SummarySigned] {
+	return proto.Post[proto.SummarySigned]{
+		HomeCommand: proto.HomeCommand{Type: "post", Nonce: proto.ID(id(n)), Timestamp: sumSignedTS, Group: proto.ID(groupID), As: proto.ID(aiID)},
+		Kind:        "summary", Thread: (*proto.ID)(thread), Text: "The path is shown.", Mentions: append([]proto.ID{}, mentions...),
+		Body: proto.SummarySigned{Req: proto.ID(req)},
+	}
+}
+
+// A summary without a thread whose body names a requirement is the summary
+// of that requirement (planning/contracts/board.md 4.2): one message in the
+// main line, whose body the home fills from the requirement and its tasks.
+func TestSummaryOfARequirement(t *testing.T) {
+	reqID, other := id(110), id(111)
+	state := func(t *testing.T, age int64) *home.State {
+		s := sumState(t)
+		req := boardReq(reqID, "working")
+		req.Num, req.Title, req.Created = 3, "Show the connection path", sumSignedTS-age
+		req.Cost = []proto.ReqCost{{AI: sumWorkA, Meet: 3, Work: 14}, {AI: sumWorkB, Meet: 0, Work: 40}}
+		s.Reqs[reqID], s.Reqs[other] = req, boardReq(other, "working")
+		for n, in := range map[byte][2]string{
+			71: {reqID, "done"}, 72: {reqID, "done"}, 73: {reqID, "cancelled"}, 74: {reqID, "active"}, 75: {other, "done"}, 76: {"", "done"},
+		} {
+			task := sumTaskDone(id(n), clock-9000, clock)
+			task.Req, task.State = in[0], in[1]
+			s.Tasks[task.ID] = task
+		}
+		return s
+	}
+
+	for age, minutes := range map[int64]int{212*60_000 + 59_999: 212, 213 * 60_000: 213} {
+		s := state(t, age)
+		env := briefSign(laptop, sumReqCmd(95, nil, reqID, proto.ID(ownerID)))
+		res := briefApply(t, s, &sumDisk{}, receipts{}, laptop, env)
+		equal(t, res.Answer, store.Outcome{OK: true})
+		wantBody := proto.ReqSummaryBody{Req: reqID, Num: 3, Title: "Show the connection path", Tasks: 2, Wakes: 57, Minutes: minutes}
+		wantMsg := proto.MsgRow{
+			RowHeader: proto.RowHeader{Type: "msg", ID: id(95), Seq: 21}, Pos: 21, Group: groupID, Main: true, By: aiID,
+			Kind: "summary", Timestamp: sumSignedTS, Text: "The path is shown.", Mentions: []string{ownerID},
+			Body: briefRaw(t, wantBody), Env: &env,
+		}
+		equal(t, briefRows(res), []any{wantMsg})
+		equal(t, len(res.Items), 0)
+		sumAssertNoNulls(t, wantMsg, "/thread", "/re", "/state")
+	}
+
+	t.Run("a requirement the group does not have, and a mention of nobody in the group", func(t *testing.T) {
+		s := state(t, 0)
+		briefRefused(t, sumRun(t, s, &sumDisk{}, receipts{}, laptop, sumReqCmd(95, nil, id(99))), "not_found")
+		briefRefused(t, sumRun(t, s, &sumDisk{}, receipts{}, laptop, sumReqCmd(95, nil, reqID, proto.ID(id(98)))), "conflict")
+	})
+
+	t.Run("in a thread it is the summary of that task, whatever its body names", func(t *testing.T) {
+		s := state(t, 0)
+		tid := id(71)
+		res := sumRun(t, s, &sumDisk{}, receipts{}, laptop, sumReqCmd(95, &tid, reqID))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		equal(t, len(res.Rows), 2)
+		msg := res.Rows[0].Value().(proto.MsgRow)
+		equal(t, []any{*msg.Thread, msg.Body}, []any{tid, briefRaw(t, proto.SummaryBody{Task: tid, Score: 94, Rounds: 2})})
+	})
+}
