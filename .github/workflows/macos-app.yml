@@ -116,15 +116,37 @@ jobs:
           fi
           launchctl bootout "$domain/org.solodawn.node" 2>/dev/null || true
 
-          python3 - "$app/Contents/MacOS/SoloDawnPermissions" <<'PY'
-          import subprocess, sys
+          # The helper must exit 0 after one line on stdin. It reads stdin only after
+          # PermissionFlow's authorize() returns, which on a fresh runner includes the cold launch
+          # of System Settings and the first SwiftUI panel of the boot: 1.4 to 19.1 s over 41
+          # passing runs, up to 17.7 s inside authorize() (9.8 s of it creating the panel), under
+          # 1 s once System Settings has run. The limit only catches a helper that never exits;
+          # on expiry the helper's stack is printed.
+          python3 - "$app/Contents/MacOS/SoloDawnPermissions" "$RUNNER_TEMP/helper.sample.txt" <<'PY'
+          import subprocess, sys, time
+          LIMIT = 120
+          start = time.monotonic()
           proc = subprocess.Popen(
               [sys.argv[1], "--lang", "en"],
               stdin=subprocess.PIPE,
               stdout=subprocess.PIPE,
               stderr=subprocess.PIPE,
           )
-          out, err = proc.communicate(input=b"a line\n", timeout=20)
+          try:
+              out, err = proc.communicate(input=b"a line\n", timeout=LIMIT)
+          except subprocess.TimeoutExpired:
+              try:
+                  subprocess.run(["sample", str(proc.pid), "2", "-mayDie", "-file", sys.argv[2]], timeout=90)
+                  with open(sys.argv[2], errors="replace") as f:
+                      report = f.read()
+                  print(report[report.find("Call graph:"):][:12000])
+              except (OSError, subprocess.TimeoutExpired) as e:
+                  print(f"no stack sample: {e}")
+              subprocess.run(["pgrep", "-lx", "System Settings"])
+              proc.kill()
+              out, err = proc.communicate()
+              raise SystemExit(f"SoloDawnPermissions did not exit within {LIMIT} s: {err!r}")
+          print(f"SoloDawnPermissions exited {proc.returncode} after {time.monotonic() - start:.1f} s")
           if proc.returncode != 0:
               raise SystemExit(f"SoloDawnPermissions exited {proc.returncode}: {err!r}")
           PY
