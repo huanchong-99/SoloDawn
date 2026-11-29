@@ -183,9 +183,12 @@ func TestSecToolsMatchGoldenSchemas(t *testing.T) {
 	secMustEq(t, json.Unmarshal(data, &lists), nil)
 
 	wantSchemas := map[string]any{
-		"propose_brief":    secGoldenSchema(t, lists.Secretary, "propose_brief"),
-		"set_task":         secGoldenSchema(t, lists.Secretary, "set_task"),
-		"request_decision": secGoldenSchema(t, lists.Group, "request_decision"),
+		"propose_brief":       secGoldenSchema(t, lists.Secretary, "propose_brief"),
+		"set_task":            secGoldenSchema(t, lists.Secretary, "set_task"),
+		"request_decision":    secGoldenSchema(t, lists.Group, "request_decision"),
+		"offer_meeting":       secGoldenSchema(t, lists.Secretary, "offer_meeting"),
+		"add_task":            secGoldenSchema(t, lists.Secretary, "add_task"),
+		"archive_requirement": secGoldenSchema(t, lists.Secretary, "archive_requirement"),
 	}
 	for name, want := range wantSchemas {
 		tool, ok := Tools[name]
@@ -199,8 +202,9 @@ func TestSecToolsMatchGoldenSchemas(t *testing.T) {
 }
 
 func TestSecToolsSessionVisibility(t *testing.T) {
+	secOnly := []string{"propose_brief", "set_task", "offer_meeting", "add_task", "archive_requirement"}
 	secListed := ToolsFor(secSecretaryCaller(""))
-	for _, name := range []string{"propose_brief", "set_task", "request_decision"} {
+	for _, name := range append(slices.Clone(secOnly), "request_decision") {
 		_, ok := secListed[name]
 		secMustTrue(t, ok, name+" not listed to secretary")
 	}
@@ -208,13 +212,14 @@ func TestSecToolsSessionVisibility(t *testing.T) {
 		secWorkerCaller(GroupSession, secClaudeID, ""),
 		secWorkerCaller(TaskSession, secClaudeID, secTask12ID),
 		secWorkerCaller(ReviewSession, secCodexID, secTask12ID),
+		{Session: Session{SessionKey: SessionKey{Group: secGroupID, Member: secClaudeID}, Kind: GroupSession}, Level: 3, External: true},
 	} {
 		listed := ToolsFor(c)
-		_, hasBrief := listed["propose_brief"]
-		_, hasSet := listed["set_task"]
+		for _, name := range secOnly {
+			_, has := listed[name]
+			secMustEq(t, has, false)
+		}
 		_, hasDec := listed["request_decision"]
-		secMustEq(t, hasBrief, false)
-		secMustEq(t, hasSet, false)
 		secMustEq(t, hasDec, true)
 	}
 }
@@ -771,4 +776,412 @@ func TestProposeBriefRefusesWithoutTwoWorkingAIs(t *testing.T) {
 		secMustEq(t, err, error(nil))
 		secMustEq(t, len(home.requests), 1)
 	})
+}
+
+func secPutReqRow(h *Host, id string, num int, title, stage string, cards []string) {
+	secPutJSON(h, "req", id, proto.ReqRow{
+		RowHeader: proto.RowHeader{Type: "req", ID: id, Seq: int64(20 + num)},
+		Pos:       int64(100 + num),
+		Group:     secGroupID,
+		Num:       num,
+		Title:     title,
+		Stage:     stage,
+		Requester: secOwnerMID,
+		Cards:     cards,
+		Cost:      []proto.ReqCost{},
+		Cap:       200,
+		Created:   seamStart,
+	})
+}
+
+func secPutBoardRow(h *Host, id string, pos int64, reqID, kind, text string) {
+	secPutJSON(h, "board", id, proto.BoardRow{
+		RowHeader: proto.RowHeader{Type: "board", ID: id, Seq: pos},
+		Pos:       pos,
+		Group:     secGroupID,
+		Req:       reqID,
+		Kind:      kind,
+		Status:    "open",
+		Rev:       1,
+		Text:      text,
+		By:        secClaudeID,
+		Timestamp: seamStart,
+		Ed:        secClaudeID,
+		At:        seamStart,
+		Refs:      []string{},
+		To:        []string{},
+	})
+}
+
+func TestOfferMeetingBuildsPostAndReadsNewReqRow(t *testing.T) {
+	h, home := newSecFixture(t)
+	c := secSecretaryCaller("")
+	const ai3ID = "3PC8WineBrUQ-apCjx7tug"
+	const ai4ID = "4PC8WineBrUQ-apCjx7tug"
+	const req3ID = "w_e99TfEZyQ5LEQo5H4EwQ"
+	const req4ID = "x_e99TfEZyQ5LEQo5H4EwQ"
+	secPutJSON(h, "member", ai3ID, proto.AIMemberRow{
+		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: ai3ID, Seq: 31}, Group: secGroupID, Kind: "ai", User: secOwnerUID, Name: "AI3", LastSeen: seamStart},
+		CLI:       "claude", Host: seamKey().ID(), HostName: "ws", Account: "personal", Allow: []string{}, Approvers: []string{secOwnerUID}, State: "working", Path: "local",
+	})
+	secPutJSON(h, "member", ai4ID, proto.AIMemberRow{
+		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: ai4ID, Seq: 32}, Group: secGroupID, Kind: "ai", User: secOwnerUID, Name: "AI4", LastSeen: seamStart},
+		CLI:       "codex", Host: seamKey().ID(), HostName: "ws", Account: "personal", Allow: []string{}, Approvers: []string{secOwnerUID}, State: "working", Path: "local",
+	})
+	// General row (num 0) and a gone req row must be ignored when scanning req rows.
+	secPutReqRow(h, secGroupID, 0, "General", "open", []string{})
+	h.Rows.Put(secGroupID, "req", "gone-req", stdjsonRaw(`{"r":"req","id":"gone-req","seq":99,"gone":true}`))
+
+	home.onReq = func(id int64, req any) (json.RawMessage, error) {
+		p := secOpenCmd[proto.Post[proto.MeetingSigned]](t, h, req)
+		if p.Body.Req == "" {
+			secPutReqRow(h, req4ID, 4, p.Body.Title, "offered", []string{string(p.Nonce)})
+		}
+		return json.RawMessage(fmt.Sprintf(`{"re":%d,"ok":true}`, id)), nil
+	}
+
+	// 1. New requirement with 4 attendees and explicit requester.
+	out, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
+		"title": "Connection path",
+		"topic": "Where the path is read",
+		"attendees": ["Claude Code", "Codex", "AI3", "AI4"],
+		"requester": "Alice"
+	}`))
+	secMustEq(t, err, nil)
+	reply := out.(offerMeetingReply)
+	secMustEq(t, len(reply.ID), 22)
+	secMustEq(t, reply.Req, "REQ-4")
+	cmd := home.requests[0].(proto.Cmd)
+	secMustTrue(t, !strings.Contains(cmd.Env.Payload, `"req"`), cmd.Env.Payload)
+	got := secOpenCmd[proto.Post[proto.MeetingSigned]](t, h, cmd)
+	secMustEq(t, got, proto.Post[proto.MeetingSigned]{
+		HomeCommand: proto.HomeCommand{Type: "post", Nonce: proto.ID(reply.ID), Timestamp: seamStart, Group: secGroupID, As: secSecID},
+		Kind:        "meeting",
+		Thread:      nil,
+		Main:        false,
+		Text:        "",
+		Mentions:    []proto.ID{secAliceMID},
+		Re:          nil,
+		Body: proto.MeetingSigned{
+			Title:     "Connection path",
+			Topic:     "Where the path is read",
+			Attendees: []proto.ID{secClaudeID, secCodexID, ai3ID, ai4ID},
+			Requester: secAliceMID,
+		},
+	})
+
+	// 2. Existing requirement with 1 attendee, omitted title (filled from ReqRow), and single default person.
+	h.Rows.Put(secGroupID, "member", secAliceMID, stdjsonRaw(`{"r":"member","id":"`+secAliceMID+`","seq":33,"gone":true}`))
+	secPutReqRow(h, req3ID, 3, "Existing req title", "ready", []string{})
+	home.requests = nil
+	out2, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
+		"topic": "Why acceptance failed",
+		"attendees": ["Claude Code"],
+		"req": "REQ-3"
+	}`))
+	secMustEq(t, err, nil)
+	reply2 := out2.(offerMeetingReply)
+	secMustEq(t, reply2.Req, "REQ-3")
+	got2 := secOpenCmd[proto.Post[proto.MeetingSigned]](t, h, home.requests[0])
+	secMustEq(t, got2.Body.Title, "Existing req title")
+	secMustEq(t, got2.Body.Req, proto.ID(req3ID))
+	secMustEq(t, got2.Body.Requester, proto.ID(secOwnerMID))
+	secMustEq(t, got2.Mentions, []proto.ID{secOwnerMID})
+
+	// 3. When req is given, reqRow.Title is sent; missing pushed ReqRow omits req from reply.
+	home.onReq = nil
+	home.requests = nil
+	out3, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
+		"title": "Ignored title",
+		"topic": "Blocker",
+		"attendees": ["Codex"],
+		"req": "REQ-3"
+	}`))
+	secMustEq(t, err, nil)
+	secMustEq(t, out3.(offerMeetingReply).Req, "REQ-3")
+	got3 := secOpenCmd[proto.Post[proto.MeetingSigned]](t, h, home.requests[0])
+	secMustEq(t, got3.Body.Title, "Existing req title")
+
+	home.requests = nil
+	out4, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
+		"title": "No pushed req row",
+		"topic": "Details",
+		"attendees": ["Codex"]
+	}`))
+	secMustEq(t, err, nil)
+	secMustEq(t, out4.(offerMeetingReply).Req, "")
+
+	_, err = Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
+		"topic": "General cannot be targeted",
+		"attendees": ["Codex"],
+		"req": "REQ-0"
+	}`))
+	seamCode(t, err, "not_found")
+}
+
+func stdjsonRaw(s string) json.RawMessage { return json.RawMessage(s) }
+
+func TestOfferMeetingValidationSecretsAndErrors(t *testing.T) {
+	h, home := newSecFixture(t)
+	c := secSecretaryCaller("")
+	const req3ID = "w_e99TfEZyQ5LEQo5H4EwQ"
+	const req10ID = "z_e99TfEZyQ5LEQo5H4EwQ"
+	secPutReqRow(h, req10ID, 10, "Tenth", "working", []string{})
+	secPutReqRow(h, req3ID, 3, "Third", "working", []string{})
+
+	// Secret checks run before other validation.
+	for _, raw := range []string{
+		fmt.Sprintf(`{"title":%q,"topic":"t","attendees":["Claude Code"]}`, secTestToken),
+		fmt.Sprintf(`{"title":"Title","topic":%q,"attendees":["Claude Code"]}`, secTestToken),
+	} {
+		_, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(raw))
+		seamCode(t, err, "secret")
+	}
+
+	// Bad requests: invalid JSON, missing title without req, secretary in attendees, omitted requester with multiple people.
+	for _, raw := range []string{
+		`{`,
+		`{"topic":"T","attendees":["Claude Code"]}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code","Secretary"]}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code"]}`,
+	} {
+		_, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(raw))
+		seamCode(t, err, "bad_request")
+	}
+
+	// Unknown req and unknown/non-working AI attendees list sorted valid names.
+	_, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{"topic":"T","req":"REQ-99","attendees":["Claude Code"]}`))
+	seamCode(t, err, "not_found")
+	secMustTrue(t, strings.Contains(err.Error(), `valid: General, REQ-3, REQ-10)`), err.Error())
+
+	for _, who := range []string{"Ghost", "owner"} {
+		_, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(fmt.Sprintf(`{"topic":"T","title":"Title","attendees":[%q]}`, who)))
+		seamCode(t, err, "not_found")
+		secMustTrue(t, strings.Contains(err.Error(), `valid: Claude Code, Codex)`), err.Error())
+	}
+
+	// Unknown or AI requester -> not_found listing only people.
+	for _, who := range []string{"Ghost", "Codex"} {
+		_, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(fmt.Sprintf(`{"topic":"T","title":"Title","attendees":["Claude Code"],"requester":%q}`, who)))
+		seamCode(t, err, "not_found")
+		secMustTrue(t, strings.Contains(err.Error(), `valid: Alice, owner)`), err.Error())
+	}
+
+	// Zero people and omitted requester -> bad_request.
+	h.Rows.Put(secGroupID, "member", secAliceMID, stdjsonRaw(`{"r":"member","id":"`+secAliceMID+`","seq":31,"gone":true}`))
+	h.Rows.Put(secGroupID, "member", secOwnerMID, stdjsonRaw(`{"r":"member","id":"`+secOwnerMID+`","seq":32,"gone":true}`))
+	_, err = Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{"topic":"T","title":"Title","attendees":["Claude Code"]}`))
+	seamCode(t, err, "bad_request")
+	secMustEq(t, len(home.requests), 0)
+
+	// Home error propagates.
+	h, home = newSecFixture(t)
+	home.onReq = func(id int64, _ any) (json.RawMessage, error) {
+		return json.RawMessage(fmt.Sprintf(`{"re":%d,"err":{"code":"conflict","msg":"already offered"}}`, id)), nil
+	}
+	_, err = Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{"topic":"T","title":"Title","attendees":["Claude Code"],"requester":"owner"}`))
+	seamCode(t, err, "conflict")
+}
+
+func TestProposeBriefReqAgreementsAfterAcceptAndErrors(t *testing.T) {
+	h, home := newSecFixture(t)
+	c := secSecretaryCaller("")
+	const req3ID = "w_e99TfEZyQ5LEQo5H4EwQ"
+	const entry640ID = "0dCNuUaePpCdy5onb6L8QQ"
+	const entry825ID = "4YuzcPL24dPeYI3-P46eQA"
+	secPutReqRow(h, req3ID, 3, "Connection path", "planning", []string{})
+	secPutBoardRow(h, entry825ID, 825, req3ID, "agreement", "Existing agreement")
+	secPutBoardRow(h, entry640ID, 640, req3ID, "decision", "Existing decision")
+	h.Rows.Put(secGroupID, "board", "gone-entry", stdjsonRaw(`{"r":"board","id":"gone-entry","seq":99,"gone":true}`))
+
+	out, err := Tools["propose_brief"].Call(t.Context(), h, c, json.RawMessage(`{
+		"title": "Connection paths",
+		"goal": "Show paths.",
+		"criteria": ["Within 1 s"],
+		"scope_in": ["node"],
+		"scope_out": ["relay"],
+		"req": "REQ-3",
+		"requester": "owner",
+		"agreements": [
+			{"text": "Path events use path, rtt_ms.", "to": ["Claude Code"]},
+			{"text": "Format Go files."},
+			{"entry": "E-640"}
+		],
+		"tasks": [
+			{"title": "Part 1", "assignee": "Claude Code", "reviewer": "Codex", "after": ["T-12", "T-2"], "accept": false},
+			{"title": "Accept whole", "assignee": "Codex", "reviewer": "Claude Code", "accept": true}
+		]
+	}`))
+	secMustEq(t, err, nil)
+	secMustEq(t, len(out.(secIDReply).ID), 22)
+	cmd := home.requests[0].(proto.Cmd)
+	secMustTrue(t, strings.Contains(cmd.Env.Payload, `"to":[]`), cmd.Env.Payload)
+	secMustTrue(t, !strings.Contains(cmd.Env.Payload, `"accept":false`), cmd.Env.Payload)
+	post := secOpenCmd[proto.Post[proto.BriefBody]](t, h, cmd)
+	secMustEq(t, post.Body.Req, req3ID)
+	emptyTo := []string{}
+	claudeTo := []string{secClaudeID}
+	secMustEq(t, post.Body.Agreements, []proto.BriefAgreement{
+		{Text: "Path events use path, rtt_ms.", To: &claudeTo},
+		{Text: "Format Go files.", To: &emptyTo},
+		{Entry: entry640ID},
+	})
+	secMustEq(t, post.Body.Tasks[0].After, []string{secTask12ID, secTask2ID})
+	secMustEq(t, post.Body.Tasks[0].Accept, proto.True(false))
+	secMustEq(t, post.Body.Tasks[1].Accept, proto.True(true))
+
+	// Refusals: secret in agreement text, malformed agreements, unknown req/entry/AI/after task.
+	home.requests = nil
+	mutBad := []struct {
+		mutate func(map[string]any)
+		code   string
+		sub    string
+	}{
+		{func(m map[string]any) { m["agreements"] = []map[string]any{{"text": secTestToken}} }, "secret", ""},
+		{func(m map[string]any) { m["req"] = "REQ-99" }, "not_found", `unknown requirement "REQ-99"`},
+		{func(m map[string]any) { m["agreements"] = []map[string]any{{"entry": "E-999"}} }, "not_found", `valid: E-640, E-825)`},
+		{func(m map[string]any) {
+			m["agreements"] = []map[string]any{{"text": "Rule", "to": []string{"owner"}}}
+		}, "not_found", `unknown AI member "owner" (valid: Claude Code, Codex, Secretary)`},
+		{func(m map[string]any) { m["tasks"].([]map[string]any)[0]["after"] = []string{"T-99"} }, "not_found", `unknown task "T-99"`},
+	}
+	for _, tc := range mutBad {
+		m := secBaseBriefMap()
+		tc.mutate(m)
+		raw, _ := json.Marshal(m)
+		_, err := Tools["propose_brief"].Call(t.Context(), h, c, raw)
+		seamCode(t, err, tc.code)
+		if tc.sub != "" {
+			secMustTrue(t, strings.Contains(err.Error(), tc.sub), err.Error())
+		}
+	}
+	secMustEq(t, len(home.requests), 0)
+}
+
+func TestAddTaskToolAndRefusals(t *testing.T) {
+	h, home := newSecFixture(t)
+	c := secSecretaryCaller("")
+	const req3ID = "w_e99TfEZyQ5LEQo5H4EwQ"
+	secPutReqRow(h, req3ID, 3, "Connection path", "working", []string{})
+
+	home.onReq = func(id int64, _ any) (json.RawMessage, error) {
+		return json.RawMessage(fmt.Sprintf(`{"re":%d,"ok":true,"num":19}`, id)), nil
+	}
+	out, err := Tools["add_task"].Call(t.Context(), h, c, json.RawMessage(`{
+		"req": "REQ-3",
+		"title": "Fix the event order",
+		"plan": "Order by since.",
+		"assignee": "Claude Code",
+		"reviewer": "Codex",
+		"fixes": "T-12"
+	}`))
+	secMustEq(t, err, nil)
+	secMustEq(t, out, addTaskReply{Task: "T-19"})
+	cmd1 := home.requests[0].(proto.Cmd)
+	secMustTrue(t, strings.Contains(cmd1.Env.Payload, `"after":[]`), cmd1.Env.Payload)
+	secMustTrue(t, strings.Contains(cmd1.Env.Payload, `"foundation":false`), cmd1.Env.Payload)
+	secMustTrue(t, !strings.Contains(cmd1.Env.Payload, `"accept"`), cmd1.Env.Payload)
+	ta1 := secOpenCmd[proto.TaskAdd](t, h, cmd1)
+	secMustEq(t, ta1.Op, "add")
+	secMustTrue(t, ta1.ID != "" && ta1.ID != ta1.Nonce, "expected fresh task id distinct from nonce")
+	secMustEq(t, ta1.Req, proto.ID(req3ID))
+	secMustEq(t, ta1.Assignee, proto.ID(secClaudeID))
+	secMustEq(t, ta1.Reviewer, proto.ID(secCodexID))
+	secMustEq(t, ta1.After, []proto.ID{})
+	secMustEq(t, ta1.Foundation, false)
+	secMustEq(t, ta1.Accept, proto.True(false))
+	secMustEq(t, ta1.Fixes, proto.ID(secTask12ID))
+
+	// With after, foundation, and accept true.
+	home.requests = nil
+	_, err = Tools["add_task"].Call(t.Context(), h, c, json.RawMessage(`{
+		"req": "REQ-3",
+		"title": "Accept whole",
+		"plan": "Check all criteria.",
+		"assignee": "Codex",
+		"reviewer": "Claude Code",
+		"after": ["T-2"],
+		"foundation": true,
+		"accept": true
+	}`))
+	secMustEq(t, err, nil)
+	ta2 := secOpenCmd[proto.TaskAdd](t, h, home.requests[0])
+	secMustEq(t, ta2.After, []proto.ID{secTask2ID})
+	secMustEq(t, ta2.Foundation, true)
+	secMustEq(t, ta2.Accept, proto.True(true))
+	secMustEq(t, ta2.Fixes, proto.ID(""))
+
+	// Refusals: bad_request, secret, not_found, home error.
+	home.requests = nil
+	for _, tc := range []struct {
+		raw  string
+		code string
+	}{
+		{`{`, "bad_request"},
+		{`{"req":"REQ-3"}`, "bad_request"},
+		{fmt.Sprintf(`{"req":"REQ-3","title":%q,"plan":"P","assignee":"Claude Code","reviewer":"Codex"}`, secTestToken), "secret"},
+		{fmt.Sprintf(`{"req":"REQ-3","title":"T","plan":%q,"assignee":"Claude Code","reviewer":"Codex"}`, secTestToken), "secret"},
+		{`{"req":"REQ-99","title":"T","plan":"P","assignee":"Claude Code","reviewer":"Codex"}`, "not_found"},
+		{`{"req":"REQ-3","title":"T","plan":"P","assignee":"Secretary","reviewer":"Codex"}`, "not_found"},
+		{`{"req":"REQ-3","title":"T","plan":"P","assignee":"Claude Code","reviewer":"owner"}`, "not_found"},
+		{`{"req":"REQ-3","title":"T","plan":"P","assignee":"Claude Code","reviewer":"Codex","after":["T-99"]}`, "not_found"},
+		{`{"req":"REQ-3","title":"T","plan":"P","assignee":"Claude Code","reviewer":"Codex","fixes":"T-99"}`, "not_found"},
+	} {
+		_, err := Tools["add_task"].Call(t.Context(), h, c, json.RawMessage(tc.raw))
+		seamCode(t, err, tc.code)
+	}
+	secMustEq(t, len(home.requests), 0)
+
+	home.onReq = func(id int64, _ any) (json.RawMessage, error) {
+		return json.RawMessage(fmt.Sprintf(`{"re":%d,"err":{"code":"limit","msg":"post a brief"}}`, id)), nil
+	}
+	_, err = Tools["add_task"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3","title":"T","plan":"P","assignee":"Claude Code","reviewer":"Codex"}`))
+	seamCode(t, err, "limit")
+}
+
+func TestArchiveRequirementToolAndRefusals(t *testing.T) {
+	h, home := newSecFixture(t)
+	c := secSecretaryCaller("")
+	const req3ID = "w_e99TfEZyQ5LEQo5H4EwQ"
+	const entry825ID = "4YuzcPL24dPeYI3-P46eQA"
+	secPutReqRow(h, req3ID, 3, "Connection path", "accepted", []string{})
+	secPutBoardRow(h, entry825ID, 825, req3ID, "agreement", "Keep me")
+
+	out, err := Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3","keep":["E-825"]}`))
+	secMustEq(t, err, nil)
+	secMustEq(t, out, secOKReply{OK: true})
+	arch1 := secOpenCmd[proto.ReqArchive](t, h, home.requests[0])
+	secMustEq(t, arch1.Op, "archive")
+	secMustEq(t, arch1.ID, proto.ID(req3ID))
+	secMustEq(t, arch1.Keep, []proto.ID{entry825ID})
+
+	// Empty keep list sends "keep":[] and succeeds.
+	home.requests = nil
+	out2, err := Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3","keep":[]}`))
+	secMustEq(t, err, nil)
+	secMustEq(t, out2, secOKReply{OK: true})
+	secMustTrue(t, strings.Contains(home.requests[0].(proto.Cmd).Env.Payload, `"keep":[]`), home.requests[0].(proto.Cmd).Env.Payload)
+
+	// Refusals: bad_request, unknown req, unknown keep entry, home error.
+	home.requests = nil
+	for _, tc := range []struct {
+		raw  string
+		code string
+	}{
+		{`{`, "bad_request"},
+		{`{"req":"REQ-3"}`, "bad_request"},
+		{`{"req":"REQ-3","keep":null}`, "bad_request"},
+		{`{"req":"REQ-99","keep":[]}`, "not_found"},
+		{`{"req":"REQ-3","keep":["E-999"]}`, "not_found"},
+	} {
+		_, err := Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(tc.raw))
+		seamCode(t, err, tc.code)
+	}
+	secMustEq(t, len(home.requests), 0)
+
+	home.onReq = func(id int64, _ any) (json.RawMessage, error) {
+		return json.RawMessage(fmt.Sprintf(`{"re":%d,"err":{"code":"conflict","msg":"open task"}}`, id)), nil
+	}
+	_, err = Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3","keep":[]}`))
+	seamCode(t, err, "conflict")
 }

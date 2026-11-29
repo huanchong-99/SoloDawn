@@ -16,7 +16,7 @@ import (
 // Tools holds the superset schema (secretary for post, group for read_thread)
 // while the MCP server projects caller-specific schemas.
 var (
-	postSchema = json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["text","progress","question","handback","summary"],"default":"text"},"mentions":{"type":"array","items":{"type":"string"}},"task":{"type":"string"},"text":{"type":"string"},"where":{"type":"string","enum":["thread","main"]}},"required":["text"],"additionalProperties":false}`)
+	postSchema = json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["text","progress","question","handback","summary"],"default":"text"},"mentions":{"type":"array","items":{"type":"string"}},"req":{"type":"string"},"task":{"type":"string"},"text":{"type":"string"},"where":{"type":"string","enum":["thread","main"]}},"required":["text"],"additionalProperties":false}`)
 
 	readThreadSchema = json.RawMessage(`{"type":"object","properties":{"before":{"type":"integer","minimum":1},"limit":{"type":"integer","default":30,"minimum":1,"maximum":100},"task":{"type":"string"}},"required":["task"],"additionalProperties":false}`)
 
@@ -68,6 +68,7 @@ type postArgs struct {
 	Kind     *string  `json:"kind,omitempty"`
 	Where    *string  `json:"where,omitempty"`
 	Task     *string  `json:"task,omitempty"`
+	Req      *string  `json:"req,omitempty"`
 }
 
 type readThreadArgs struct {
@@ -159,6 +160,13 @@ type preparedPost struct {
 	thread   *proto.ID
 	main     bool
 	mentions []proto.ID
+	req      proto.ID
+}
+
+type postPlace struct {
+	thread *proto.ID
+	main   bool
+	req    proto.ID
 }
 
 func badTalkRequest(msg string) error {
@@ -195,7 +203,7 @@ func preparePost(h *Host, c Caller, a postArgs) (preparedPost, error) {
 	if err := checkPostKind(c, kind); err != nil {
 		return preparedPost{}, err
 	}
-	thread, mainLine, err := resolvePostPlace(h, c, kind, a.Where, a.Task)
+	place, err := resolvePostPlace(h, c, kind, a)
 	if err != nil {
 		return preparedPost{}, err
 	}
@@ -203,7 +211,7 @@ func preparePost(h *Host, c Caller, a postArgs) (preparedPost, error) {
 	if err != nil {
 		return preparedPost{}, err
 	}
-	return preparedPost{kind: kind, text: a.Text, thread: thread, main: mainLine, mentions: mentions}, nil
+	return preparedPost{kind: kind, text: a.Text, thread: place.thread, main: place.main, mentions: mentions, req: place.req}, nil
 }
 
 // checkPostKind allows handback only in a hand-back turn: a tool list is
@@ -222,23 +230,30 @@ func checkPostKind(c Caller, kind string) error {
 	}
 }
 
-func resolvePostPlace(h *Host, c Caller, kind string, whereArg, taskArg *string) (*proto.ID, bool, error) {
+func resolvePostPlace(h *Host, c Caller, kind string, a postArgs) (postPlace, error) {
 	if kind == "summary" {
-		return resolveSummaryPlace(h, c.Group, taskArg)
+		return resolveSummaryPlace(h, c.Group, a.Task, a.Req)
 	}
-	thread, err := resolveOrdinaryThread(h, c, whereArg, taskArg)
-	return thread, false, err
+	thread, err := resolveOrdinaryThread(h, c, a.Where, a.Task)
+	return postPlace{thread: thread}, err
 }
 
-func resolveSummaryPlace(h *Host, group string, taskArg *string) (*proto.ID, bool, error) {
-	if taskArg == nil {
-		return nil, false, badTalkRequest("summary post requires task")
+func resolveSummaryPlace(h *Host, group string, taskArg, reqArg *string) (postPlace, error) {
+	if (taskArg == nil) == (reqArg == nil) {
+		return postPlace{}, badTalkRequest("summary post requires task or req")
+	}
+	if reqArg != nil {
+		reqRow, err := resolveReq(h, group, *reqArg)
+		if err != nil {
+			return postPlace{}, err
+		}
+		return postPlace{main: true, req: proto.ID(reqRow.ID)}, nil
 	}
 	tid, err := resolveTaskID(h, group, *taskArg)
 	if err != nil {
-		return nil, false, err
+		return postPlace{}, err
 	}
-	return &tid, true, nil
+	return postPlace{thread: &tid, main: true}, nil
 }
 
 func resolveOrdinaryThread(h *Host, c Caller, whereArg, taskArg *string) (*proto.ID, error) {
@@ -278,19 +293,32 @@ func sendPreparedPost(ctx context.Context, h *Host, c Caller, p preparedPost) (a
 	if p.kind == "handback" {
 		handbackPosted(h, c.SessionKey)
 	}
-	payload := marshalWire(proto.Post[proto.EmptyBody]{
+	if _, err := h.Command(ctx, c.Home, marshalPreparedPost(hdr, p)); err != nil {
+		return nil, err
+	}
+	return idResult{ID: string(hdr.Nonce)}, nil
+}
+
+func marshalPreparedPost(hdr proto.HomeCommand, p preparedPost) string {
+	if p.req != "" {
+		return marshalWire(proto.Post[proto.SummarySigned]{
+			HomeCommand: hdr,
+			Kind:        p.kind,
+			Thread:      p.thread,
+			Main:        p.main,
+			Text:        p.text,
+			Mentions:    p.mentions,
+			Body:        proto.SummarySigned{Req: p.req},
+		})
+	}
+	return marshalWire(proto.Post[proto.EmptyBody]{
 		HomeCommand: hdr,
 		Kind:        p.kind,
 		Thread:      p.thread,
 		Main:        p.main,
 		Text:        p.text,
 		Mentions:    p.mentions,
-		Re:          nil,
 	})
-	if _, err := h.Command(ctx, c.Home, payload); err != nil {
-		return nil, err
-	}
-	return idResult{ID: string(hdr.Nonce)}, nil
 }
 
 func callReadThread(ctx context.Context, h *Host, c Caller, raw json.RawMessage) (any, error) {
