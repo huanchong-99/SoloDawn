@@ -472,7 +472,14 @@ A task is shown **once**, in the first group whose condition holds:
   "<reviewer>"`; a task without a reviewer has no `, review …` part. Names
   are the display names of the member rows.
 - `<score>` is `review.score` and `<pass>` the task's `pass`.
-- A task without `req` is shown in General.
+- A task without `req` is shown in General. General is shown while it
+  holds any entry or task row, finished ones included: a finished task stays
+  in its group (Done, or Claims under "Closed") until retention removes it
+  (2.6).
+- A task row that the table cannot word (for example `paused`, wait
+  `manual` without `by`) is shown as `T-<num> <title> · <state>`, without
+  quotes or names: in Done for `done`, in Claims for `active` without a
+  wait, else in Blocked.
 - The owner's words for the six groups are 认领 (Claims), 约定 (Agreements),
   完成 (Done), 卡住 (Blocked), 待定问题 (Questions) and 决定 (Decisions).
 
@@ -640,7 +647,8 @@ whose `what` an open claim of another member holds by then, it is
 ```
 
 `req set` with a `title` outside the rule of 2.2, or a `cap` below 0, is
-`bad_request`; by anyone else than the requester or an admin, `forbidden`.
+`bad_request`; by anyone else than the requester or an admin, `forbidden`;
+on an archived requirement or on General, `conflict`.
 
 **`task add`**, a new `op` of `task`. By the secretary. Result: `num`.
 Section 7.2.
@@ -784,7 +792,7 @@ has this body:
 | Field | Value |
 | --- | --- |
 | `req` | optional: the requirement the brief belongs to |
-| `agreements` | optional, with `req` only: a list of at least one item, each `{"text":…,"to":[…]}` (the text of an agreement, within the limits of 2.3, and the AIs it binds, which may be `[]`) or `{"entry":"<id>"}` (an entry of the section, kept as it stands) |
+| `agreements` | optional, with `req` only: a list, `[]` being as none, of items each `{"text":…,"to":[…]}` (the text of an agreement and the AIs it binds, `[]` or each once, within the limits of 2.3) or `{"entry":"<id>"}` (an entry of the section, kept as it stands) |
 | `tasks[].after` | optional: task ids, at least one, of tasks that exist already and that this task comes after |
 | `tasks[].accept` | optional, `true`: the entry is the acceptance task of the requirement |
 
@@ -1106,7 +1114,8 @@ is one command, `post` kind `meeting`:
 - without `req` it creates the requirement (stage `offered`) and the card;
 - with `req` it posts the card for a requirement that is not archived and
   has neither a pending meeting card nor a running meeting: else `not_found`
-  for a requirement that does not exist, and `conflict`.
+  for a requirement that does not exist, and `conflict`. A meeting for
+  General is `conflict`: General is no requirement.
 
 By the secretary: else `forbidden`. `attendees` outside the rule of 4.2 is
 `bad_request`. The card is the question to the requester. It is pending
@@ -1182,10 +1191,15 @@ The secretary writes the outcome as **one brief** for that requirement:
 
 The requester confirms it or sends it back, as any brief (R-23). On
 confirmation, in one transaction: the tasks are created; each agreement
-becomes an entry of kind `agreement` in the section, written in the
-secretary's name and approved by whoever confirmed; an agreement given as
-`{"entry":…}` approves that existing entry as it stands; the brief joins
-`req.cards`. No `board` item is queued for these entries.
+becomes an entry of kind `agreement` in the section, written in the name
+of the brief's `by` and approved by whoever confirmed; an agreement given as
+`{"entry":…}` approves that existing entry as it stands, in a version
+written by whoever confirmed; the brief joins `req.cards`. No `board` item
+is queued for these entries, and the entry limits of 2.6 are not checked
+for them. The id of the entry of agreement `i` (from 0) follows from the
+nonce `n` of the confirming `act`, as the ids of the brief's tasks do: the
+canonical spelling of the first 16 bytes of the SHA-256 of `SoloDawn brief
+agreement <n> <i>`.
 
 One card, one confirmation.
 
@@ -1209,13 +1223,15 @@ brief runs the same timers and events as before.
 
 - `body.req` names a requirement that is not archived (else `not_found`, or
   `conflict`). While its stage is `offered` or `meeting` the brief is
-  refused with `conflict`.
+  refused with `conflict`. A brief for General is `conflict`: General is no
+  requirement.
 - **A brief without `req`** is the brief of step 1: its tasks have no `req`
   and are shown in General. It has neither `agreements` nor an `accept`
   entry (else `bad_request`).
 - Every task of a brief with `req` gets that `req`.
 - An agreement given as `{"entry":…}` names an open agreement or decision of
-  that requirement: else `conflict`.
+  that requirement, and the `to` of one given as text names AIs of the
+  group: else `conflict`.
 - `tasks[].after` names tasks of the group that are not `cancelled` (else
   `conflict`), and no acceptance task (else `bad_request`, as for `task add`
   in 7.2: an acceptance task waits for every other task of its
@@ -1332,8 +1348,9 @@ follows from it.
 `req archive`:
 
 - By the secretary, the requester or an admin: else `forbidden`.
-- Refused with `conflict` when a task of the requirement is not final, or
-  one of its meeting cards is pending. Refused for the secretary, with
+- Refused with `conflict` for an archived requirement and for General; and
+  when a task of the requirement is not final, or one of its meeting cards
+  is pending. Refused for the secretary, with
   `conflict`, when the requirement has two or more `done` tasks that are no
   acceptance tasks and no `done` acceptance task: the whole acceptance
   comes first. A person may archive without it.
@@ -1529,8 +1546,9 @@ The rules R-51 to R-53 and R-115 are applied to the board; none is added.
 - **Counted when queued**, last on every result: each item with a `req`, or
   with a `task` that has one, adds 1 to that requirement's `cost` entry of
   its AI: `meet` for a `meet` item, `work` for every other. The secretary's
-  notices count for the secretary. Items of tasks without a requirement are
-  not counted.
+  notices count for the secretary. General is not a requirement and has no
+  cost: an item whose `req` is the group's id, or whose task has no `req`,
+  is not counted.
 - **Shown** in the section's head and in a table per AI, in the secretary's
   digest, and in the summary of a requirement (`wakes`).
 - **The reminder.** When the sum reaches `cap` and `over` is false: `over`

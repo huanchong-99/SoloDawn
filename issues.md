@@ -6,6 +6,74 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-11-29 · limitation · A task card on the board collapses when its task changes group
+
+- Symptom: with the fix of PR #493, when a task moves to another group on the board, its open card closes and loses focus. The unsent draft is kept and shows when the card is opened again.
+- Cause: the move mounts the entry anew (`web/src/components/board/EntryGroup.svelte:53-54`), and whether the card is open, and where focus is, are state of the component (`open`, `web/src/components/board/TaskEntry.svelte:18,30-32`); PR #493 keeps only the drafts across the remount.
+- Status: open, accepted.
+
+### 2026-11-29 · limitation · Retention leaves deleted requirement rows and closed General entries in the home's memory until a restart
+
+- Symptom: after the daily retention run deletes an archived requirement's `req` row, or a closed entry of General, from SQLite, the running home still holds it in `State.Reqs` or `State.Board` until its loop restarts.
+- Cause: retention deletes in the store only (`internal/store/retention.go:33-38`); the home's maps change only through `holdBoard` (`internal/home/board_rows.go:49-59`). Same class as "Finished tasks stay in a group's state in memory after retention until a restart" (2026-11-21).
+- Status: open, accepted as for tasks: such rows take no further commands (`req set`, `req archive` and a change of a closed entry are `conflict`), and a restart reads the store.
+
+### 2026-11-29 · limitation · A task's activity counts only the first and the current version of an entry
+
+- Symptom: when the assignee writes version 2 of an entry for its task and a person then approves or vetoes it (version 3), the task's activity is the time of version 1: the task looks quieter than it is, so the claims timer and the quiet-task timer can act early.
+- Cause: `boardWrote` (`internal/home/board_rows.go:140-149`), used by `activity` (`:127-135`), reads the entry row, which holds the writer of the first and of the current version only; the versions in between are in the store.
+- Status: open, accepted: `planning/contracts/board.md` 5.7 and 7.7 say so, as does `internal/home/README.md` ("Known limitations"). Holding every version's writer in memory is not worth the code.
+
+### 2026-11-29 · note · Every board finisher runs on every result
+
+- Detail: the home runs the finishers `board`, `meeting`, `stage` and `cost` on every result of a command, timer or event (`Finishers` and `finish`, `internal/home/home.go:359-380`), so each must return the result unchanged when nothing in it concerns it. B does (`bwakeFinish`, `internal/home/board_wake.go:60-62`), X does (`rcostFinish`, `internal/home/req_cost.go:27-29`), and so does M's `meetFinish` (`internal/home/cmd_meeting.go:345-348`).
+- Status: a rule for any later finisher.
+
+### 2026-11-29 · note · A seed of the board fixture after the home started restarts it
+
+- Detail: a Given of the shared board fixture writes rows straight into the store and stops a running home (`seed`, `features/home_board_steps_test.go:483-486`); the next step starts it again from the store, so what the home holds in memory only (wake-up counts, quiet periods it has told) begins anew, as after a node restart (`:30-37`).
+- Status: by design. A scenario that needs that memory to survive gives its rows to `result` (an event through the running home) instead of a seed.
+
+### 2026-11-29 · note · Step wording of the board's Go features
+
+- Detail: the shared fixture's steps are "the board home answers …", "the board home has queued …" and "task N and task M are done" (`features/home_board_steps_test.go:38-41`, `:187`). "the home answers ok" and "the home has queued …" are steps of `features/home_brief_test.go:124,139`, and "task N is done" of `features/home_task_test.go:97`; the suite refuses a step that two files define.
+- Status: a rule for later board scenarios: use the fixture's words, and a unit's own words with a board noun in them.
+
+### 2026-11-29 · note · In the shared board fixture "ai-two" takes part in no task until task 2 is active
+
+- Detail: "a board home with requirement REQ-1 in work" gives "ai-two" the review of task 1 at work and task 2 queued (`openInWork`, `features/home_board_steps_test.go:312-327`). An AI takes part in a task only while it is not queued, and a reviewer only once the review started (`cfmTakesPart`, `internal/home/cmd_confirm.go:114-126`), so "ai-two" is woken by nothing on the board until a scenario says `task 2 is active`.
+- Status: a note for authors of later scenarios, not a defect.
+
+### 2026-11-29 · limitation · When a claim's holder leaves memory with an archived requirement, the claims waiting for its part stay waiting
+
+- Symptom: a task-less claim of a person or the secretary that was not closed before its requirement was archived holds a part, and a claim of another requirement waits for that part. After the archive the waiting claim is not opened.
+- Cause: when a `req` row arrives archived, the home drops its entries from memory (`holdBoard`, `internal/home/board_rows.go:53-54`) without ending them, so `free` (`internal/home/board_wake.go:131`), which hands a part to its next waiter, does not run for them.
+- Status: open, accepted (unit B review). Archive needs every task of the requirement final, and the claims timer closes every claim with a task. It heals when anyone else claims and frees the part, or the timer releases the waiter.
+
+### 2026-11-29 · limitation · An AI's change of an agreement without `to` counts a round on every working task of the requirement
+
+- Symptom: an AI that changes the text of an agreement without `to` wakes every AI at work on the requirement, and each wake counts one round on that AI's task; ten such changes pause all of them.
+- Cause: an agreement without `to` binds every AI at work on its requirement (`bound`, `internal/home/board_wake.go:103-114`), and `rounds` (`:250-268`) counts a round for each task an item of the board names, as `planning/contracts/board.md` 5.6 is written.
+- Status: open, accepted (unit B review). Agreements change rarely, and any person's word resets the counters. If it shows in use, it is a contract change (count only `asked` and `answered`).
+
+### 2026-11-29 · limitation · A person's board command that resumes a task from a rounds pause does not restore a role confirm card's wait
+
+- Symptom: a task paused after its rounds while a role confirm card was pending is resumed by a person's board command; its `wait` does not show the pending card again, although the card still holds its items.
+- Cause: the board's finishers run after `cftFinish` on a command (`internal/home/home.go:421`), so the resume that `rounds` writes is not judged against the pending card.
+- Status: open, accepted (unit B review): it needs a rounds pause while a role card is pending, and the next command that touches the task corrects the `wait`.
+
+### 2026-11-29 · deviation · `internal/home/README.md` still has stub sections for the board's files
+
+- Symptom: the README's file table has eight rows for the board's files (`internal/home/README.md:1066-1073`, from `cmd_board.go` to `cmd_req.go`) and sections for submissions, summaries, task commands and quiet tasks that still read "Stub: not merged yet", although B, R1, R2, M, T and X are merged.
+- Cause: by plan amendment 3, unit S wrote the stubs and unit D does the last pass after the units merge.
+- Status: open, for unit D (PR #473).
+
+### 2026-11-29 · limitation · A local run of the features test binary once hung at launch
+
+- Symptom: one local run of the features test binary stood at 0 % CPU for 3 minutes at launch under load, and passed on the rerun (unit R2). Not seen in CI.
+- Cause: not found. The same family as the 2026-11-28 stalls of a new binary in `syspolicyd` or `_dyld_start` on this Mac.
+- Status: open, local environment only; CI decides.
+
 ### 2026-11-29 · limitation · After a node restart an AI card shows its CLI's turns of today until the CLI reports its rate-limit window again (R20)
 
 - Symptom: clean-machine test of v3.0.0-rc.3 (`rc3实测-1129`, R20): after the node restarted, the cards of Claude Code and Claude Code 2 lost their quota bar (「本周额度已用」) and read 「今天的轮数 20」 until the next turn.
@@ -2843,3 +2911,53 @@ No Safari release runs in CI, and Safari 17.5, the baseline, was not run at all.
 - Cause: `wrapM3HoldLink` (`features/m3_test.go:972-981` before the fix) called `node.AttachLocal`, which registers the inner `LocalLink` on the host and then calls `loop.Inbox` (`internal/node/local.go:42-43`), and only afterwards registered the wrapper with `h.Attach`. The home's pump sends the due item at once; the host finds it in its audit and acks it from its push handler (`handleInboxElem`, `internal/host/deliver.go:603-610`), and `sendAck` (`internal/host/deliver.go:1456`) looks up the home connection at that moment. When that runs before the wrapper's `h.Attach`, the ack goes through the inner link straight to the home: the wrapper neither sees nor holds it, and the home deletes the item, so nothing is resent. The run's `nodes.log` shows it: after the reconnect, `host.attach` (inner link), `inbox.send`, `inbox.recv seen=true`, `ack.send` and the home's `ack.recv` all come before the wrapper's `host.attach`, 0.35 ms after the ack. A test race, not a product one: the node itself registers its own link before `loop.Inbox`. Unit B (board entries) does not touch this path: its finisher returns the result unchanged without task, requirement or board rows. The same window was in every use of the wrapper (`givenHeldAckNode`, `whenHomeResendsInbox`, `whenHostRestarts`, and the A10.3 copy of A3.10).
 - Reproduced: without help it did not show on the Mac mini (examples #16 and #17, 10 runs on `rebuild` 32b12dac9 and 5 on b62519e43, all green). With a 2 ms pause between `node.AttachLocal` and the wrapper's `h.Attach` (a probe, not kept; no CPU load added) it failed 6 of 6 (both CLIs, 3 runs each) with the CI error, `step 6: timed out after 5s waiting for 1 acks; saw 0`.
 - Status: resolved on `fix/a103-acks`. `node.AttachLocalAs(h, loop, as)` (`internal/node/local.go`) registers the `host.Home` that `as` wraps around the new link on the host before `loop.Inbox`; `AttachLocal` is it with no wrapper. `wrapM3HoldLink` uses it, so every ack of the new link goes through the wrapper. `TestAttachLocalAsRegistersWrapperBeforeInbox` resends a queued item and checks that no inbox push is answered while `as` runs and that the host's lookup during the resend finds the wrapper; with the old order (wrapper registered after `loop.Inbox`) it fails 20 of 20. With the fix, the same 2 ms pauses (inside `as` and after `AttachLocalAs`) pass 3 of 3, and without them A10.3 #16, #17 and the M3 scenario "An inbox item sent twice by the home produces one turn, also across a host restart" pass 10 of 10. No timeout or assertion changed.
+
+### 2026-11-29 · bug · Every `board put` was refused `bad_request`: its `to` collided with the envelope's `to`
+
+- Symptom: unit B found that every `board put` failed the envelope's header check.
+- Cause: the command carried the AIs it names in a top-level `to`, which in a payload is the receiving device (`planning/contracts/envelope.md` section 3), and a list there fails decoding.
+- Status: resolved in PR #483 (plan amendment 5): the command field is `named` (`planning/contracts/board.md` 4.1, `internal/proto/board.go`); stored rows and the `board_put` tool keep `to`.
+
+### 2026-11-29 · deviation · The contract gave no `why` for the version in which the home opens a waiting claim
+
+- Symptom: unit B writes that version without `why`, and `planning/contracts/board.md` 2.3 did not say what it should be.
+- Status: resolved in PR #483: 2.3 says a version the home writes to open a waiting claim, or to point its `wait` at a new holder, has no `why`.
+
+### 2026-11-29 · bug · Other claims waiting for a part kept a `wait` that named a finished holder
+
+- Symptom: when a part passed to the first waiting claim, the other claims waiting for it still named the old holder in `wait`.
+- Cause: `free` opened only the next waiter.
+- Status: resolved in PR #481 (unit B): once the part has a holder, `free` writes every other waiting claim whose `wait` is not that holder as a new version with `wait` = the holder, by `system`, with no `why` and no item (`internal/home/board_wake.go:131-152`; `planning/contracts/board.md` 2.3).
+
+### 2026-11-29 · bug · A rework task whose role waited for an owner's confirm card got an `assign` item naming the task message
+
+- Symptom: the secretary adds a rework task for another person's AI; when the owner confirms, the `assign` item names the task message, not the newest failed acceptance review that `planning/contracts/board.md` 7.5 requires.
+- Cause: `cftActivation` fell back to the task's id when the task had no review of its own.
+- Status: resolved in PR #479 (unit R2): `cftDecide` passes the group's tasks and `cftActivation` falls back to `tskFirstMsg` (`internal/home/cmd_confirm_task.go:220,243`); `TestTaddGivesAReworkTaskTheFailedReviewAfterItsOwnersWord`.
+
+### 2026-11-29 · note · `reqStaged` would write a requirement row with an empty id for a task naming an unknown requirement
+
+- Detail: `reqStaged` (`internal/home/req_stage.go:42-56`) reads `view.Reqs[id]` without checking that it is held, so a task row naming a `req` the state does not hold would make a `req` row with an empty id. Seen only in unit tests.
+- Status: no change (unit R2 review): not reachable. `task add` and a brief check the requirement, nothing removes a requirement from `State.Reqs`, and retention deletes a `req` row only when no task names it (`internal/store/retention.go:33-34`).
+
+### 2026-11-29 · bug · A jump to an approval landed on a board that could not show it
+
+- Symptom: from the waiting bar, a reminder or a notification, an approval with `body.task` was sent to the board even when the browser held no row of that task, or the card was answered, so the jump landed nowhere (6 failures in the Chromium e2e `jump.spec`).
+- Cause: `web/src/lib/jump.ts:189-216` (before the fix) sent every approval with `body.task` to the board.
+- Status: resolved in PR #485 (unit W5, `86762ead9`): `boardMatchIn` (`web/src/lib/jump.ts:224-232`) goes to the board only for a task whose row the browser holds and, for a card of the main line, only while `cardsOf` mounts it; otherwise the chat. Lesson: a web unit that changes behaviour runs the whole Chromium e2e before it hands back.
+
+### 2026-11-29 · note · In-page notifications on the board page
+
+- Detail: notifications are mounted in the shell's overlay layer on every page (`web/src/components/notify/mounts.ts`); `route.page === 'chat'` only adds the chat's top margin (`web/src/components/notify/Notifications.svelte:59-63`). The W5 re-check showed a blocking card's notice on the board page, whose Open lands on its card.
+- Status: nothing missing. Open sets the chat's address first and the jump then moves to the board (`web/src/lib/notify.svelte.ts:185-196`), so the chat shows for a moment; not changed.
+
+### 2026-11-29 · note · A confirm card without `re` is not mounted on the board
+
+- Detail: `cardsOf` (`web/src/lib/board.ts:452-462`) places a confirm card by `thread` or by `re`. A real confirm card always has `re` (`planning/contracts/step-2/confirm.md` section 3), so every one is mounted; only a hand-built test card without `re` stays in the chat.
+- Status: not a gap (W5 re-check at `86762ead9`); no change.
+
+### 2026-11-29 · deviation · A task card's unsent draft on the board is lost when the task changes group
+
+- Symptom: on the board, when a task moves to another group (for example, its AI submits while a person types in its card), its entry is mounted again and the unsent text of a form in its task card is gone (W5 rework, PR #485).
+- Cause: each group of a section is its own list (`web/src/components/board/Section.svelte:198-200`), and a task entry is keyed by its task id within its group only (`web/src/components/board/EntryGroup.svelte:53-54`). A move ends the old `TaskEntry` with its `TaskView` (`web/src/components/board/TaskEntry.svelte:100`) and starts a new one, and the form's state goes with it.
+- Status: resolved in PR #493 (`5c678d292`): the reply field of a task's composer keeps its unsent text in `drafts` (`web/src/lib/drafts.ts`) by task id and field, and takes it back when the entry is mounted again (`web/src/components/chat/Composer.svelte:34,86`). The card itself still closes on the move; see "A task card on the board collapses when its task changes group".

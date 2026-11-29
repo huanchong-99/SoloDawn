@@ -186,13 +186,17 @@ Additions to `features/home_brief.feature`.
   stays open, for 30 it is closed; dormant for 3 hours, open; its task
   paused for 29 minutes, open, for 30, closed; its task failed, closed; its
   task active without a wait and last active 59 minutes ago, open, 60
-  minutes ago, closed; active with wait `approval` for 3 hours, open.
+  minutes ago, closed; active with wait `approval` and last active 3 hours
+  ago, open. In these last three rows the claim was written 3 hours ago, as
+  the assignee's board writes count as activity (`contracts/board.md` 5.7).
 - **A12.41** A claim ends with its task, and with a new assignee, without a
   notice; a person's claim without a task stays open.
 - **A12.42** A stale question tells the secretary once per version: nothing
   at 29 minutes, `board_stale` at 30, nothing more for that version, and
   again 30 minutes after its text changed. An open `blocked` entry is told
-  the same way; an agreement and a claim never.
+  the same way; an agreement and a claim never. Task 1 is active with wait
+  `approval` and was last active 3 hours ago, so its claim of 3 hours ago
+  is not released.
 - **A12.43** A paused group releases nothing and tells nobody.
 
 ## Cost and archive (unit X; `contracts/board.md` section 12, 7.6)
