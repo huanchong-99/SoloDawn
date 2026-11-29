@@ -248,7 +248,7 @@ names that start with `req` and `board`, and `settled`, `takesPart`, `acceptBloc
 `activity`, `stateAfter` and `holdBoard`, and its test functions start with `TestReq`,
 `TestBoard`, `TestStateAfter`, `TestSettled`, `TestActivity`, `TestTakesPart`,
 `TestAcceptBlocked`, `TestRepoOK` and `TestFinishers`. That set is closed: no other file adds a
-name that starts with `req` or `board`, and each file of the units that build on the seam has a
+name that starts with `req` or `board`, and each file that builds on the seam has a
 prefix of its own ("The group board" below). Its tests
 are in package `home_test` and use only what is exported. The task machine takes the names that
 start with `task`, `step`, `wait`, `item` and `states`, and `workItems`, `byAssignee` and
@@ -668,6 +668,12 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
   message. Then the secretary gets `confirmed`, naming the brief, after a `confirm` and after a
   `revise`; a group without a secretary gets none. A queued task gets its `assign` when it starts
   ("Task commands" below).
+- **In a requirement.** A brief may carry `req`, `agreements`, and `after` and `accept` on its
+  tasks. `briefShape` and `briefMembers` call `brief_req.go` for what that means, at the post and
+  again at the confirm, and a confirmed brief writes its agreements and joins the requirement's
+  `cards` beside its tasks ("The group board" below). A task of the brief is queued when
+  `tskHeld` says it waits: a dependency of the brief or a task of `after` that is not done, or,
+  for an acceptance task, another task of its requirement that is not final.
 
 ## Summaries
 
@@ -676,6 +682,10 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
 [messages](../../planning/contracts/messages.md) 2.5), under the key `post/summary`: by the
 secretary, in the thread of a `done` task, else `conflict`. The home fills the body from the task
 row: `score` and `rounds` of its last review, and `minutes` from `stats.started` to `stats.ended`.
+With `req` in its body and no thread it is the summary of a requirement, whatever its stage, in
+the main line alone (`not_found` for a requirement the group does not have): the home fills
+`num`, `title`, how many of its tasks are `done`, the wake-ups it cost and the whole minutes
+since it was created.
 
 ## Task commands
 
@@ -684,8 +694,8 @@ row: `score` and `rounds` of its last review, and `minutes` from `stats.started`
 [task-machine](../../planning/contracts/task-machine.md) rows 2 and 10 to 16), under the keys
 `task/start`, `task/assign`, `task/pause`, `task/resume`, `task/cancel`, `task/fail`
 and `task/preempted`, and the rule that one folder takes one task at a time (section 2 of the task
-machine). Submissions and reviews live in `cmd_review.go`. Where the contracts are silent, it does
-this:
+machine). Submissions and reviews live in `cmd_review.go`, and `task add` in `cmd_taskadd.go`
+("The group board" below). Where the contracts are silent, it does this:
 
 - **Start.** Only a working AI starts a task, else `forbidden`. An `origin` other than `direct`
   is `bad_request`. An `id` already held by a task or a message is `conflict`. The row
@@ -740,6 +750,13 @@ this:
   that message. `task preempted` reads the jump message `msg` (`not_found` if absent) and writes
   `system` `preempted` under id `n` in the task's thread. Both thread messages advance
   `task.thread.count` and `task.thread.last`. A group without a secretary queues no `notice`.
+- **Requirements.** `task assign` also answers `conflict` when the unfinished tasks of the task's
+  requirement, with the roles it sets, would work on more than one computer in a group without a
+  `repo` (`repoOK`); a task without a requirement is not checked. `tskRelease` judges a queued task
+  with `tskHeld`, which for an acceptance task reads the other tasks of its requirement instead of
+  `depends`, and the `assign` item of a queued task that starts names `tskFirstMsg`: its task
+  message, or for a rework task the newest failed acceptance review of its requirement. The
+  notices `req_accepted` and `accept_failed` carry the task's `req` (`tskReqNotices`).
 
 ## Posts, notes and forget
 
@@ -840,6 +857,16 @@ device's access (`State.Serves`) changes between served and unserved.
   16 bytes of the SHA-256 of `SoloDawn <code> <n>` in base64url, `<code>` being `task_done` or
   `task_failed` ([issues](../../issues.md)). `task_failed` (row 14) mentions the
   brief's requester when still a member and the assignee's owner without duplicates.
+- **Where the work is.** The body of a report may carry `branch` (one line) and `commit` (7 to 40
+  hexadecimal characters), else `bad_request`; row 5 writes both into the task row, in place of
+  those of an earlier report. When the group has a `repo`, a report without both is `bad_request`
+  too, a rule that is checked after the task machine has judged the sender and the task, and the
+  report of a task of General is no exception ([board](../../planning/contracts/board.md)
+  section 10). Nothing else is checked of either.
+- **An acceptance task** that a review fails is not sent back: row 7 ends it `cancelled`, keeps the
+  review, and the task machine is told how many acceptance tasks of its requirement ended so
+  before (`taddRejected`), which decides row 14 ("The group board" below). Its queued items are
+  retired, it writes no `system` message, and its `notice` names the review.
 - **Rounds.** `post/review` and `post/report` are posts, so `rounds.go` wraps them: a round is
   counted on the task of the post's thread, whichever other task rows the result holds.
 
@@ -928,7 +955,8 @@ and `group/resume`:
 `rounds.go` holds the `jump` command ([commands](../../planning/contracts/commands.md) 1.4, R-72),
 the `quiet` timer and its `After` hook ([task-machine](../../planning/contracts/task-machine.md)
 row 23), and the thread round transitions (rows 21 and 22, and section 4 "Held by the round limit";
-[messages](../../planning/contracts/messages.md) 2.11):
+[messages](../../planning/contracts/messages.md) 2.11). The `board` commands step the same rows
+(`board_wake.go`, "The group board" below):
 
 - **`jump`.** Registered under `jump`. Refuses an AI signer (a non-empty `c.Who.AI`) with
   `forbidden`, a missing `msg` with `not_found`, and any `msg` whose `by` differs from `c.Who.Human`
@@ -937,8 +965,9 @@ row 23), and the thread round transitions (rows 21 and 22, and section 4 "Held b
   (`Result.Jump`); `conflict` when none exists.
 - **`quiet` timer.** Registered under `Timers["quiet"]` and `After["quiet"]`. When the group has a
   secretary, is not paused and has `limits.idle_notice_minutes > 0`, checks each task in sorted id
-  order: if the task has had no thread message for at least `limits.idle_notice_minutes`
-  (measured from `thread.last.ts`, else `stats.started` when non-zero, else `created`), has not already notified
+  order: if the task has had no activity for at least `limits.idle_notice_minutes`
+  (`State.activity`: the later of `thread.last.ts`, else `stats.started` when non-zero, else
+  `created`, and of what the task's assignee wrote on the board for it), has not already notified
   the secretary at that last-activity timestamp, and passes `Step` with `OnQuiet` (`ByHome`:
   `active`, `wait` `null`), it queues one `notice` (`code: "quiet"`) for
   `group.secretary`. `After["quiet"]` records the task's last-activity timestamp in the group's
@@ -978,11 +1007,10 @@ Where the contracts are silent, it does this:
 
 ## The group board
 
-The board of a group ([board](../../planning/contracts/board.md)) is built by several units on one
-seam, which this section describes; a unit's own section below is a stub until that unit merges,
-and the last pass over this file follows the last of them. Rows: `req` is a requirement (a
-section of the board), `board` a written entry as it stands, `rev` one stored version of an
-entry. `req` and `board` are state rows; `rev` is read from the store.
+The board of a group ([board](../../planning/contracts/board.md)) is built on one seam, which this
+section describes first; the files that use it follow ("The files of the board" below). Rows:
+`req` is a requirement (a section of the board), `board` a written entry as it stands, `rev` one
+stored version of an entry. `req` and `board` are state rows; `rev` is read from the store.
 
 **What the seam does by itself** (`home.go`, `board_rows.go`, `req.go`, `req_stage.go`, and the
 files of the loop):
@@ -1012,9 +1040,9 @@ files of the loop):
   and `ready`, judged by the tasks as the result leaves them (`reqStage`). A changed stage is
   written into the requirement's row, in place of a row of it that the result already has. From
   `working` to `ready` the secretary gets `notice` `req_ready` with `req`. An archived requirement
-  keeps its stage. `offered` and `meeting` are written with the meeting card, by its unit.
+  keeps its stage. `offered` and `meeting` are written with the meeting card (`cmd_meeting.go`).
 
-**What the units after it call.** These names are the seam's contract with the files below.
+**What the files after it call.** These names are the seam's contract with the files below.
 
 | Name | What it is |
 | --- | --- |
@@ -1038,8 +1066,8 @@ files of the loop):
 | `s.activity(task) int64` | when a task was last active: the later of its last thread message and of what its assignee wrote of the entries whose `task` it is |
 | `s.cfmMeetCards(c, meeting, attendees) []Row` | what `act start` writes for a meeting: a `direct` confirm card, with the meeting card as its request, for each working AI whose owner's word the starter does not have |
 | `s.cfmMeetAllowed(d, meeting, ai) bool` | whether an AI gets its turn: the secretary always; a working AI when the word of who started the card (`meeting.State.By`) is enough for it, or its card of `cfmMeetCards` is `confirmed` |
-| `boardWhy`, `boardMeetWhy` | the two values of `why` of an item of the board, `board` and `meet`: defined here once, for the units that queue such an item (B, M) and for the one that counts them (X) |
-| `State.stale` | by entry id, the version of an open blocked entry or question whose `board_stale` the secretary was told: the memory of unit T's timer, which reads it and whose `After` hook writes it once the notice is committed, as `rounds.go` keeps `quiet`. The seam only makes the map |
+| `boardWhy`, `boardMeetWhy` | the two values of `why` of an item of the board, `board` and `meet`: defined here once, for the files that queue such an item (`board_wake.go`, `cmd_meeting.go`) and the one that counts them (`req_cost.go`) |
+| `State.stale` | by entry id, the version of an open blocked entry or question whose `board_stale` the secretary was told: the memory of the timer `board_stale` (`board_timers.go`), which reads it and whose `After` hook writes it once the notice is committed, as `rounds.go` keeps `quiet`. The seam only makes the map |
 | the constants | the stages `reqOffered` to `reqArchived` and `reqOpen`; the kinds `boardClaim` to `boardDecision`; the statuses `boardOpen`, `boardWaiting`, `boardClosed`, `boardVetoed`; `reqCap` |
 
 `settled`, `takesPart` and `activity` read the `Tasks` and `Board` of the state they are called
@@ -1053,24 +1081,180 @@ card may be a meeting card. Confirming such a card queues nothing: the attendee 
 turn. The card is dead, and the timer `confirm` expires it, once its meeting card has the status
 `ended`.
 
-**The files of the units.** Six units build in this package at the same time, so each file has a
-prefix of its own for every name it declares: its functions, types, constants and variables, the
-helpers of its test file, and its test functions (`Test` and the prefix with a capital). The
-seam's names (`req…`, `board…` and the ones of the table above) are called and never added to.
-A file that a unit changes and that exists already keeps the prefix it has. A step file under
-`features/` takes its names from the last column, and registers its steps under its file's name;
-`homeBoard…` and the step set `home_board_fixture` are the fixture's.
+**The files of the board.** Each file has a prefix of its own for every name it declares: its
+functions, types, constants and variables, the helpers of its test file, and its test functions
+(`Test` and the prefix with a capital). The seam's names (`req…`, `board…` and the ones of the
+table above) are called and never added to. A file that already existed keeps the prefix it has. A
+step file under `features/` takes its names from the last column, and registers its steps under
+its file's name; `homeBoard…` and the step set `home_board_fixture` are the fixture's.
 
-| File | Unit | Prefix | Tests | Feature steps | Holds |
-| --- | --- | --- | --- | --- | --- |
-| `cmd_board.go` | B | `bput` | `TestBput…` | `homeBput…` (`features/home_board_test.go`) | `board put`, `ok` and `veto`: the checks of an entry and who may write what. Stub: not merged yet |
-| `board_wake.go` | B | `bwake` | `TestBwake…` | the same file | the finisher `board`: the six wake-ups, claims that wait, the rounds of a task. Stub: not merged yet |
-| `brief_req.go` | R1 | `breq` | `TestBreq…` | `homeBrief…`, as `features/home_brief_test.go` has | a brief in a requirement: `req`, `agreements`, `after`, `accept`, `cards`; `cmd_brief.go` keeps `brief`. Stub: not merged yet |
-| `cmd_taskadd.go` | R2 | `tadd` | `TestTadd…` | `homeTadd…` (`features/home_req_test.go`) | `task add`, acceptance and rework tasks; what R2 changes in `machine.go`, `cmd_task.go`, `cmd_review.go`, `cmd_summary.go` and `rounds.go` (`branch` and `commit` of a submission, the summary of a requirement, activity in the quiet-task timer) keeps the prefixes of those files. Stub: not merged yet |
-| `cmd_meeting.go`, `meeting_timer.go` | M | `meet` | `TestMeet…` | `homeMeet…` (`features/home_meeting_test.go`) | `post meeting`, `act start`, `skip` and `stop`, `req pass`, the finisher `meeting`, the timer `meeting`, the reminder of a meeting card. Stub: not merged yet |
-| `board_timers.go` | T | `btimer` | `TestBtimer…` | `homeBtimer…` (`features/home_board_timers_test.go`) | the timers `claims` and `board_stale`, with `State.stale`. Stub: not merged yet |
-| `req_cost.go` | X | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost`: the wake-ups of a requirement per AI, and the reminder at its cap. Stub: not merged yet |
-| `cmd_req.go` | X | `rcmd` | `TestRcmd…` | the same file | `req set` and `req archive`, with the notes an archive keeps. Stub: not merged yet |
+| File | Prefix | Tests | Feature steps | Holds |
+| --- | --- | --- | --- | --- |
+| `cmd_board.go` | `bput` | `TestBput…` | `homeBput…` (`features/home_board_test.go`) | `board put`, `ok` and `veto` |
+| `board_wake.go` | `bwake` | `TestBwake…` | the same file | the finisher `board` |
+| `brief_req.go` | `breq` | `TestBreq…` | `homeBrief…`, as `features/home_brief_test.go` has | what a brief says of its requirement; `cmd_brief.go` keeps `brief` |
+| `cmd_taskadd.go` | `tadd` | `TestTadd…` | `homeTadd…` (`features/home_req_test.go`) | `task add`, acceptance and rework tasks |
+| `cmd_meeting.go`, `meeting_timer.go` | `meet` | `TestMeet…` | `homeMeet…` (`features/home_meeting_test.go`) | the design meeting, its finisher and its timer |
+| `board_timers.go` | `btimer` | `TestBtimer…` | `homeBtimer…` (`features/home_board_timers_test.go`) | the timers `claims` and `board_stale` |
+| `req_cost.go` | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost` |
+| `cmd_req.go` | `rcmd` | `TestRcmd…` | the same file | `req set` and `req archive` |
+
+What the other files of the package do for a requirement (`cmd_review.go`, `cmd_summary.go`,
+`cmd_task.go`, `machine.go`, `rounds.go`) keeps their own prefixes and is told with them
+("Submissions and reviews", "Summaries", "Task commands" and "Rounds, jumps and quiet tasks"
+above).
+
+**Entries** (`cmd_board.go`). Each of the three commands writes the entry as it stands and the
+version it makes, two rows (`boardNew`, `boardNext`); what follows from a write is the finisher
+`board`. The limits are those of [board](../../planning/contracts/board.md) section 13: a text of
+600 bytes, 1,200 for an agreement or a decision, at most 6 lines, 8 members in `refs` and in the
+AIs named, 200 bytes for what a claim claims, 300 for the reason of a veto, and 200 entries not
+closed and 1,000 in all for a requirement.
+
+- **`board put`** makes a new entry under an id no entry has, else a new version of the entry with
+  that id. A new entry is checked in this order, the first failure being the answer: the form
+  (kind, status `open`, text, lists without a member twice), the section (General, or a
+  requirement that is not archived), what each kind needs (a blocked entry names what it waits for
+  in `refs`; only a question, an agreement or a decision names AIs; a claim, and no other kind,
+  says `what`, one line), that `refs` names entries or tasks of the group and the AIs named are
+  members, that the `task` of an entry is one its writer works on or reviews, that every AI named
+  takes part in the requirement (`takesPart`, else the refusal says to use `ask`), the room of
+  the section, and the approval. General's row is written with the first entry that needs it. A
+  claim on a part (compared as written, after trimming, in every section of the group) that an
+  open claim of another member holds is stored `waiting`, its `wait` naming that claim
+  (`bwakePlaced`).
+- A **change** is a put with the id of an entry. It is refused when the entry is closed; unless
+  the writer is its author, the owner of the AI that wrote it or an admin (the secretary may only
+  close, with the same words); when `kind`, `req`, `task` or `what` differ; when an AI changes
+  what a person approved without a `card`; and when it changes nothing. A put with status
+  `closed` closes the entry and clears its veto.
+- **Approval.** A person's agreement or decision is approved by the person who writes it. An AI's
+  is approved only through `card`, a decision card that a person decided, which names the approver
+  (`by`, `at`, `card`). `board ok` is a person's: it approves an agreement or a decision, and lifts
+  a veto when it is by who gave the veto or by an admin. `board veto` is a person's too, on an
+  entry that is neither closed nor vetoed: the entry becomes `vetoed`, loses its `wait` and
+  keeps who, when and why.
+
+**Wake-ups** (`board_wake.go`). The finisher `board` runs on a result with a row of a task, a
+requirement or an entry and leaves any other as it is. For each entry written it applies the
+rules that follow from it, then closes an open question that an open agreement or decision names
+in `refs` (`answered`), closes each open blocked entry whose `refs` are all settled (`unblocked`,
+until nothing more closes), and counts the rounds.
+
+- **The six wake-ups** are items with `why` `board`, `req`, `entry` and the code that says the
+  case: `asked`, `answered`, `changed`, `unblocked`, `claim_free` and `vetoed`. The first is for
+  each AI newly named in an open question, the second and the fourth for the author of the entry
+  the home closes, the third for the AIs a changed, closed or vetoed agreement or decision names
+  (without a name, every AI at work on its requirement), the fifth for the author of the oldest
+  claim that waited for a part that an end freed, the sixth for the writer of an entry that was
+  vetoed. A new agreement or decision wakes nobody.
+- **Who is reached** (`reaches`): an AI that takes part in the requirement as the result leaves
+  it, once for an entry in one result, never the AI that signed the command, and, while the
+  requirement's meeting runs, never one of its attendees, the secretary included. The item names the task whose
+  session gets it: the entry's own when the AI is its assignee or reviewer, else the oldest active
+  or paused task of the requirement that the AI takes part in.
+- **Claims.** A claim that begins to wait is told to the secretary (`notice` `claim_conflict`). When
+  the claim that held a part ends, closed or vetoed, the oldest claim that waited for it opens
+  with a version of `boardSystem` and its author is woken (`claim_free`), and the other claims
+  that wait for the part name the new holder.
+- **Rounds.** A `board` command of an AI steps each task that an item of the result names, as a
+  mention in the thread does (row 21 of the task machine); one of a person steps each task of the
+  entry's requirement that has counted rounds, as a text of a person does (row 22). One command may
+  pause several tasks at the limit: the id of each system message follows from the nonce and the
+  task.
+
+**Briefs in a requirement** (`brief_req.go`). `cmd_brief.go` calls it for what a brief says of its
+requirement (`req`, `agreements`, and `after` and `accept` of a task) and what a confirmed brief
+writes beside its tasks.
+
+- **By itself.** `accept` is on the last task of a brief with a `req` that has neither `depends`
+  nor `after`; a brief without `req` has no `agreements`; an agreement is an `entry` and nothing
+  else, or a text (the limits of an agreement) with the AIs it binds in `to`.
+- **In the group as it is**, checked at the post and again at the confirm: the requirement exists
+  and is not at stage `offered`, `meeting`, `archived` or General; `after` names tasks that exist,
+  are not cancelled and are no acceptance task; a requirement has no acceptance task that is not
+  final when the brief adds one; an agreement names an open agreement or decision of the
+  requirement, or binds members that are AIs; and the shared repository (`repoOK`).
+- **On confirm** each agreement becomes an entry written by the author of the brief and approved
+  by who confirmed, or the entry it names is approved as it stands in a version by who confirmed;
+  the brief joins `cards` of the requirement. No `board` item is queued for these entries, and the
+  limits of the section are not checked. The tasks have `req`, `accept`, and `depends` made of the
+  entries of the brief and `after`; a task that waits (`tskHeld`) is queued.
+
+**Tasks of a requirement** (`cmd_taskadd.go`). `task add` is the secretary's, and row 2b of the
+task machine (`OnAdd`). It is checked in this order: `accept` with a non-empty `after`, the
+requirement, that the requirement is not archived and has a confirmed brief (the newest of its
+`cards`), the id, working AIs as assignee and reviewer, each task of `after` (an acceptance task
+first), at most one acceptance task that is not final, `fixes` naming a done task of the
+requirement, the shared repository, and the limit of 3 tasks added since the brief
+(`origin` `added` and `brief` that card, cancelled ones counted, acceptance and rework tasks not).
+The task is made as a task of a brief is, has its `task` message in the main line, and the answer
+carries its `num`.
+
+- **Acceptance.** An acceptance task stores no `depends`; it waits while another task of its
+  requirement is neither done nor cancelled (`acceptBlocked`, used by `tskHeld`). A review that
+  passes ends it `done` with the notice `req_accepted`. One that fails ends it `cancelled`, keeps
+  its review and queues the notice `accept_failed`; nothing is sent back to its assignee. When two
+  acceptance tasks of the requirement already ended so, the third stops with row 14 and reason
+  `accept_rounds`, and only a person resumes it. A failure of an acceptance task does not count as
+  `stuck`.
+- **Rework.** A task with `fixes` is a rework task; when it starts, its `assign` item names the
+  newest failed acceptance review of the requirement (`tskFirstMsg`).
+- **The stage** is written by the finisher `stage` ("What the seam does by itself").
+
+**The meeting** (`cmd_meeting.go`, `meeting_timer.go`). `post` kind `meeting` is the secretary's.
+It names 1 to 4 working AIs once each and a requester who is a person. Without a requirement it
+makes the requirement with `reqNew` (stage `offered`) and writes the card, the row and the group
+row; with one, only for a requirement that is not General, not archived, has no meeting running and
+no meeting card pending. The card is `pending`.
+
+- **`act start`**, by the requester or an admin: the card is `started` with the attendees of `arg`
+  or its own, the requirement's `meeting` is set (round 1) and `offered` becomes `meeting`,
+  `cfmMeetCards` writes the cards for AIs whose owner's word the starter lacks, and the first
+  speaker gets an item `meet`. **`skip`** decides a pending card `skipped`, moves `offered` to
+  `planning` and tells the secretary. **`stop`** ends a started meeting with `end` `stopped`.
+- **Turns.** The order is the attendees as listed and the secretary last. An AI is eligible when
+  its member row is neither `offline` nor `limited` and `cfmMeetAllowed`; the others are passed
+  over, not ready. `req pass`, by the AI whose turn it is (`meeting.at`), notes `ready` when
+  sent and gives the turn on. When a round ends, `round` grows and `ready` is emptied. The meeting
+  ends when everyone in the order is ready (`end` `ready`), after round 3 (`rounds`) or on a stop:
+  the card becomes `ended` with `end` and `rounds`, `meeting` is cleared, a requirement at
+  `meeting` goes to `planning`, and the secretary gets the notice `meeting_ended`.
+- **The finisher `meeting`** empties `meeting.ready` of a requirement with a running meeting when a
+  result writes a version of an entry by a person.
+- **The timer `meeting`** passes over the speaker at `meeting.at` when its member row is offline or
+  limited, or 15 minutes have passed since its turn began; it is silent while the group is paused.
+- **The reminder.** A new meeting card is a Web Push reminder to its requester
+  (`wpushExtractors`).
+
+**Timers** (`board_timers.go`). Both are silent while the group is paused.
+
+- **`claims`** closes an open or waiting claim that has a `task`, with the version `released` of
+  `boardSystem`, when its task is final or its author is no longer the task's assignee or reviewer
+  (at once, no notice), or, with the notice `claim_released` for the secretary, when its author's
+  member row has been `offline` or `limited` for 30 minutes, its task has failed or has been
+  paused for 30 minutes, or its task is `active` with no wait and `activity` is older than twice
+  `limits.idle_notice_minutes`. A claim without a task is not released.
+- **`board_stale`** queues the notice `board_stale` for the secretary for an open blocked entry
+  or question whose current version is 30 minutes old, once for each version: `State.stale` holds
+  the versions told, in memory, and its `After` hook writes it once the notice is committed.
+
+**Cost** (`req_cost.go`). The finisher `cost` runs last and counts every item of the result that
+has a `req`, or a `task` with one, for its AI in the requirement's `cost`: `meet` for an item with
+`why` `meet`, `work` for the others, the secretary's notices included. General has no cost. When
+the sum reaches `cap` and `over` is false, `over` becomes true and the home writes the main-line
+`system` message `req_over`, which mentions the requester, and queues the notice `req_over`,
+counted too. Nothing stops.
+
+**Requirement commands** (`cmd_req.go`). `req set` changes the title (one line, 1 to 120
+characters), the cap (not negative), or both, of a requirement that is not archived and is not
+General. It is by the requester or an admin, and a person only. A cap of 0, or above what is spent,
+clears `over`. `req archive` is by the secretary, the requester or an admin: it is refused while a
+task of the requirement is not final or a meeting card is pending, and for the secretary when two
+or more done tasks that are no acceptance tasks have no done acceptance task. It sets the stage
+`archived` and `archived`, and writes a `note` row `REQ-<num>: <text>` for each entry of `keep`,
+which must be an entry of the requirement. The entries leave the state with the archive
+("What the seam does by itself").
 
 ## Retention
 
@@ -1110,7 +1294,7 @@ shutdown hooks ([commands](../../planning/contracts/commands.md) 1.7;
   `After["push"]` updates memory only after transaction commit so a rolled-back write leaves memory
   unchanged, and `Loop.Close` drains in-flight Web Push deliveries on `Loop.wg` before detaching.
 - **Eligibility and delivery.** For each newly created `proto.MsgRow` (`Pos == Seq`), `After["push"]`
-  extracts one reminder kind (`approval`, `decision`, `brief`, `confirm`, `done` from `summary`, or `mention`
+  extracts one reminder kind (`approval`, `decision`, `brief`, `confirm`, `meeting`, `done` from `summary`, or `mention`
   from any other message kind), filters for offline subscribed devices of concerned group members
   that remain valid in `State.Logs`, encrypts `proto.Reminder` JSON (without HTML escaping) via
   RFC 8291 (`webpush-go`), and sends each request in its own goroutine with a 5 s context timeout.
@@ -1133,6 +1317,8 @@ shutdown hooks ([commands](../../planning/contracts/commands.md) 1.7;
   ([issues](../../issues.md)).
 - `activity` counts the first and the current version of an entry, not a version of the assignee
   that another version followed ("The group board" above).
+- `State.stale` is in memory: after a restart the secretary is told again of each open blocked
+  entry or question that is still 30 minutes old, as for quiet tasks.
 
 ## Verification and sources
 
@@ -1283,6 +1469,18 @@ restart, `fetch` of kind `board` and `rev`), `inbox_test.go` (the items `board` 
 their golden files), `cmd_group_test.go` (`repo`) and the confirm tests (the cards and turns of a
 meeting). `features/home_sync.feature`, `home_fetch.feature` and `home_retention.feature` hold
 A12.1 to A12.3 ([board acceptance](../../planning/steps/board-acceptance.md)).
+
+The files of the board have a test file each, through `Commands.Apply`, the timers and the
+finishers: `cmd_board_test.go` and `board_wake_test.go` (every check of a put in its order, the
+approvals, the six wake-ups, the claims that wait, the rounds), `brief_req_test.go`,
+`cmd_taskadd_test.go` (the checks of `task add`, the acceptance and rework tasks, the review that
+fails three times), `cmd_meeting_test.go` and `meeting_timer_test.go`, `board_timers_test.go`,
+`req_cost_test.go` and `cmd_req_test.go`; `cmd_review_test.go` and `cmd_summary_test.go` cover the
+branch and commit of a report and the summary of a requirement. The acceptance tests of the board
+are in [board acceptance](../../planning/steps/board-acceptance.md): `features/home_board.feature`
+holds A12.4 to A12.15, `home_meeting.feature` A12.16 to A12.25, `home_brief.feature` A12.26 to
+A12.29, `home_req.feature` A12.30 to A12.38, `home_board_timers.feature` A12.39 to A12.43 and
+`home_req_cost.feature` A12.44 to A12.48.
 
 `features/home_board_steps_test.go` is the fixture that every home feature of the board shares:
 a home with the tables of a node over a store in memory, with Alex, Bob, a secretary and three
