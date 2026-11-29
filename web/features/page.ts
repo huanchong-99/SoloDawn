@@ -5,6 +5,7 @@
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import { vi } from 'vitest';
 import App from '../src/App.svelte';
+import { drafts } from '../src/lib/drafts';
 import { homes } from '../src/lib/groups.svelte';
 import { prefs } from '../src/lib/prefs.svelte';
 import { browser, user, type TestHome } from './home';
@@ -62,6 +63,7 @@ export async function closePage() {
   page = undefined;
   for (const part of parts.splice(0)) await unmount(part);
   homes.length = 0;
+  drafts.clear();
   location.hash = '';
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
