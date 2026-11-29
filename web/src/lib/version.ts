@@ -1,3 +1,4 @@
+// Throwaway web-only CI tier probe.
 import type { AnswerTo, ErrorResponse, Hello } from './proto';
 
 /** The one protocol version there is (contracts/board.md section 2.8): a node that answers
