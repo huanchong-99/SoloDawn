@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"dir":"stdin","msg":{"message":{"role":"user"},"type":"user"}},
+    {"dir":"mcp<-cli","msg":{"id":0,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"clientInfo":{"name":"claude-code","version":"2.1.311"},"protocolVersion":"2025-11-25"}}},
+    {"dir":"mcp->cli","msg":{"id":0,"jsonrpc":"2.0","result":{}}},
+    {"dir":"mcp<-cli","msg":{"jsonrpc":"2.0","method":"notifications/initialized"}},
+    {"dir":"mcp<-cli","msg":{"id":1,"jsonrpc":"2.0","method":"tools/list"}},
+    {"dir":"mcp->cli","msg":{"id":1,"jsonrpc":"2.0","result":{}}},
+    {"dir":"stdout","msg":{"session_id":"$session","subtype":"init","type":"system"}},
+    {"dir":"mcp<-cli","msg":{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"items":[],"score":96},"name":"submit_review"}}},
+    {"dir":"mcp->cli","msg":{"id":2,"jsonrpc":"2.0","result":{"isError":false}}},
+    {"dir":"stdout","msg":{"is_error":false,"session_id":"$session","subtype":"success","type":"result"}}
+  ]
+}

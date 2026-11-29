@@ -34,7 +34,7 @@ func TestM5AcceptErrorIsReported(t *testing.T) {
 	w, broken := &m5World{}, errors.New("too many open files")
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go w.acceptMCPLoop(t.Context(), &failOnce{ln, broken}, nil, &wg)
+	go w.acceptMCPLoop(t.Context(), &failOnce{ln, broken}, &wg)
 	t.Cleanup(func() {
 		ln.Close()
 		wg.Wait()

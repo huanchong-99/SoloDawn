@@ -1,0 +1,21 @@
+{
+  "session": "m9-a1265-birch-t2",
+  "steps": [
+    {"dir":"stdin","msg":{"method":"initialize"}},
+    {"dir":"stdout","msg":{"id":"$id","result":{}}},
+    {"dir":"stdin","msg":{"method":"initialized"}},
+    {"dir":"stdin","msg":{"id":2}},
+    {"dir":"mcp<-cli","msg":{"id":0,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"clientInfo":{"name":"codex-mcp-client","version":"0.164.0"},"protocolVersion":"2025-06-18"}}},
+    {"dir":"mcp->cli","msg":{"id":0,"jsonrpc":"2.0","result":{}}},
+    {"dir":"mcp<-cli","msg":{"jsonrpc":"2.0","method":"notifications/initialized"}},
+    {"dir":"mcp<-cli","msg":{"id":1,"jsonrpc":"2.0","method":"tools/list"}},
+    {"dir":"mcp->cli","msg":{"id":1,"jsonrpc":"2.0","result":{}}},
+    {"dir":"stdout","msg":{"id":"$id","result":{"thread":{"id":"$session"}}}},
+    {"dir":"stdin","msg":{"method":"turn/start","params":{"threadId":"$session"}}},
+    {"dir":"stdout","msg":{"id":"$id","result":{"turn":{"id":"turn-1","status":"inProgress"}}}},
+    {"dir":"stdout","msg":{"method":"item/started","params":{"threadId":"$session","turnId":"turn-1"}}},
+    {"dir":"mcp<-cli","msg":{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"branch":"feat/b2-view","commit":"6666666","summary":"Implemented path view."},"name":"submit_task"}}},
+    {"dir":"mcp->cli","msg":{"id":2,"jsonrpc":"2.0","result":{"isError":false}}},
+    {"dir":"stdout","msg":{"method":"turn/completed","params":{"threadId":"$session","turn":{"id":"turn-1","status":"completed"}}}}
+  ]
+}
