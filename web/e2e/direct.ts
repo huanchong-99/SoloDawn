@@ -22,8 +22,11 @@ const wsGuid = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const codePattern = /\b([0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3})\b/;
 const ed25519Pkcs8Prefix = Buffer.from('302e020100300506032b657004220420', 'hex');
 
+/** How long a browser end-to-end wait gives the page to show what it waits for. */
+const pageWait = 15_000;
+
 /** Polls an asynchronous assertion with a 15 s default timeout suited for browser E2E flows. */
-export function poll<T>(fn: () => Promise<T> | T, timeout = 15_000) {
+export function poll<T>(fn: () => Promise<T> | T, timeout = pageWait) {
   return expect.poll(fn, { timeout });
 }
 
@@ -534,19 +537,30 @@ async function tickAI(dialog: Locator, { cli, computer, name, folder, secretary 
   if (secretary) await row.getByRole('radio', { name: `Make ${name} the secretary` }).check();
 }
 
-/** Waits for Onboarding to render a live 16-character pairing code in `#prompt`. */
+/** Waits for Onboarding to render a live 16-character pairing code in `#prompt`. A new page
+ *  draws nothing until boot has checked WebCrypto and loaded the device key and the tab has taken
+ *  the single-tab lock (`src/lib/boot.ts`, `src/App.svelte`), which on a cold CI browser takes
+ *  more than a second after `load`. So it waits as long as every other wait of the page, and each
+ *  read returns at once: a timeout says what the page showed instead of only that it timed out. */
 export async function readPairingCode(page: Page, expectedSignal: string): Promise<string> {
-  const prompt = page.locator('#prompt');
   let found = '';
-  await vi.waitFor(async () => {
-    const muted = await prompt.evaluate((el) => el.classList.contains('muted'));
-    expect(muted).toBe(false);
-    const text = (await prompt.textContent()) ?? '';
-    expect(text).toContain(`--rendezvous ${expectedSignal}`);
-    const match = codePattern.exec(text);
-    expect(match, text).not.toBeNull();
-    found = match ? match[1] : '';
-  });
+  await vi.waitFor(
+    async () => {
+      const shown = await page.evaluate(() => {
+        const prompt = document.querySelector('#prompt');
+        const muted = prompt?.classList.contains('muted');
+        return { prompt: prompt?.textContent, muted, page: document.body.innerText.slice(0, 300) };
+      });
+      expect(shown.prompt, `no #prompt yet; the page shows: ${shown.page}`).toBeTypeOf('string');
+      const text = shown.prompt ?? '';
+      expect(shown.muted, text).toBe(false);
+      expect(text).toContain(`--rendezvous ${expectedSignal}`);
+      const match = codePattern.exec(text);
+      expect(match, text).not.toBeNull();
+      found = match ? match[1] : '';
+    },
+    { timeout: pageWait },
+  );
   return found;
 }
 
