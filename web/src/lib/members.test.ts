@@ -684,6 +684,8 @@ describe('AI status and path projections', () => {
     }
     expect(statusOf(group, mk('working'))).toEqual({ st: 'working', text: 'Working' });
     expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
+    group.apply([failed('t3', 'crash', 'other')]);
+    expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
     group.apply([failed('t3', 'crash', 'worker')]);
     expect(stalled(group, group.task('t3')!, mk('waiting', 'worker'))).toBe(true);
     expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
@@ -722,6 +724,15 @@ describe('AI status and path projections', () => {
       msg('t3', 'row-msg-system', { body: { code: 'session_replaced', ai: 'rev', task: 't3' } }),
     ]);
     expect(stalled(group, group.task('t3')!, waiting)).toBe(false);
+    // Other system notices mentioning the AI are not failed turns.
+    group.apply([
+      task(8),
+      msg('t8', 'row-msg-system', {
+        mentions: ['rev'],
+        body: { code: 'task_failed', task: 't8', reason: 'crash' },
+      }),
+    ]);
+    expect(stalled(group, group.task('t8')!, waiting)).toBe(false);
     // A thread without anything of the AI.
     expect(stalled(group, task(9), waiting)).toBe(false);
   });

@@ -578,6 +578,13 @@ func TestSessionChangesCommitWithTheirTransaction(t *testing.T) {
 // nothing else. Before, nothing told node, and a page showed the number it
 // had read first.
 func TestOpenChangedIsCalledWhenTheNumberOfOpenSessionsChanges(t *testing.T) {
+	if got := countOpen(map[SessionKey]Session{
+		seamGroup:  {State: Dormant},
+		seamTask:   {State: Working},
+		seamReview: {State: Waiting},
+	}); got != 2 {
+		t.Fatalf("countOpen = %d, want 2", got)
+	}
 	h, _ := seamHost(t, seamStore(t))
 	calls := 0
 	h.Sessions.OpenChanged = func() {

@@ -37,9 +37,9 @@ function firstLine(text: string | undefined) {
 
 /** The model that a failed turn's detail says the account cannot use, as the provider names it in
  *  quotes, an id without a space; undefined for any other failure. */
-const refusedModel = (detail = '') =>
-  /model_not_found|model is not supported/.test(detail)
-    ? /['`]([^'`\s]+)['`]/.exec(detail)?.[1]
+const refusedModel = (detail?: string) =>
+  /model_not_found|model is not supported/.test(String(detail))
+    ? /['`]([^'`\s]+)['`]/.exec(String(detail))?.[1]
     : undefined;
 
 function removed(group: Group, name: string, by: string | undefined) {

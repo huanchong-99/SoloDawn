@@ -47,6 +47,7 @@ describe('what is going on in a group', () => {
     const { group } = makeGroup(
       task({ id: 't-queued', num: 15, state: 'queued' }),
       task({ id: 't-active', num: 12 }),
+      row('row-msg-text', { id: 't-active' }),
       task({ id: 't-paused', num: 13, state: 'paused' }),
       task({ id: 't-failed', num: 14, state: 'failed' }),
       task({ id: 't-done', num: 10, state: 'done' }),
@@ -64,6 +65,7 @@ describe('what is going on in a group', () => {
 
   it('finds who is replying in the main line: AIs at work on no task, the secretary first (T10)', () => {
     const { group } = makeGroup(
+      row('row-member-human', { id: 'human-working', state: 'working' }) as unknown as Row,
       ai({ id: codex, name: 'Codex', state: 'working', since: at - 5000 }),
       ai({ id: claude, name: 'Claude Code', cli: 'claude', state: 'working', task: 't-active' }),
       ai({ id: 'sec', name: 'Secretary', secretary: true, state: 'working', since: at }),
@@ -95,6 +97,29 @@ describe('what is going on in a group', () => {
       'Claude Code',
     );
     expect(workersOn(group, task({ id: 't-none' }))).toEqual([]);
+
+    // Preserve order of multiple non-assignees and of assignees ahead of multiple non-assignees.
+    const dupGroup = {
+      members: [
+        ai({ id: codex, name: 'A0', state: 'working', task: 't-dup' }),
+        ai({ id: 'f1', name: 'A1', state: 'working', task: 't-dup' }),
+        ai({ id: codex, name: 'A2', state: 'working', task: 't-dup' }),
+        ai({ id: 'f3', name: 'A3', state: 'working', task: 't-dup' }),
+        ai({ id: 'f4', name: 'A4', state: 'working', task: 't-dup' }),
+        ai({ id: codex, name: 'A5', state: 'working', task: 't-dup' }),
+      ],
+    } as unknown as Group;
+    expect(
+      workersOn(dupGroup, task({ id: 't-dup', assignee: 'other' })).map((m) => m.name),
+    ).toEqual(['A0', 'A1', 'A2', 'A3', 'A4', 'A5']);
+    expect(workersOn(dupGroup, task({ id: 't-dup', assignee: codex })).map((m) => m.name)).toEqual([
+      'A0',
+      'A2',
+      'A5',
+      'A1',
+      'A3',
+      'A4',
+    ]);
   });
 
   it('says who is replying, and for how long after a minute', () => {
