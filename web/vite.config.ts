@@ -15,6 +15,14 @@ const repo = here.includes('.stryker-tmp') ? '../../..' : '..';
 const testdata = resolve(here, repo, 'internal/proto/testdata');
 const targets = ['chrome137', 'edge137', 'firefox136', 'safari17.5', 'ios17.5'];
 
+// Tests that load the client in Chromium start a development server inside their Vitest worker,
+// several at once. Servers that share one cache directory break each other: vite-plugin-svelte
+// rewrites `_svelte_metadata.json` in place, a server that reads it half written forces a new
+// pre-bundle and deletes `deps/`, and the pages of the other servers get 504 for
+// `deps/svelte.js` and never load. Each worker slot (VITEST_POOL_ID, unique among the running
+// workers) keeps its own cache directory.
+const pool = process.env.VITEST_POOL_ID;
+
 async function buildServiceWorker(): Promise<string> {
   const output = await viteBuild({
     configFile: false,
@@ -31,6 +39,7 @@ async function buildServiceWorker(): Promise<string> {
 
 export default defineConfig(({ mode }) => ({
   base: './',
+  ...(pool && { cacheDir: `node_modules/.vite/pool-${pool}` }),
   plugins: [
     svelte(),
     {
