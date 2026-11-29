@@ -100,6 +100,7 @@ func homeTaddSteps(sc *godog.ScenarioContext, w *homeTaddWorld) {
 		}
 		return err
 	})
+	sc.Step(`^T-(\d+) takes the place of T-(\d+) as the acceptance task$`, w.replaced)
 	sc.Step(`^T-(\d+) has branch "([^"]*)" and commit "([^"]*)"$`, w.where)
 	sc.Step(`^T-(\d+) has neither branch nor commit$`, func(n int) error { return w.where(n, "", "") })
 	sc.Step(`^T-(\d+) keeps the review score (\d+)$`, func(n, score int) error {
@@ -195,6 +196,28 @@ func (w *homeTaddWorld) review(ai string, n, score int, faulted string) error {
 // command is a task command that names its task and nothing else.
 func (w *homeTaddWorld) command(who, op string, n int) error {
 	return w.send(who, proto.TaskCommand{HomeCommand: w.header("task", who), Op: op, ID: w.taskID(n)})
+}
+
+// replaced finds the acceptance task that the latest command put in the
+// place of an earlier one: its id follows from the command's nonce, and it
+// has the number, and the title, plan and roles of the one it replaces. The
+// steps name it T-<num> from then on.
+func (w *homeTaddWorld) replaced(n, old int) error {
+	sum := sha256.Sum256([]byte("SoloDawn acceptance again " + string(exampleID("board nonce "+strconv.Itoa(w.nonce)))))
+	w.ids["task "+strconv.Itoa(n)] = base64.RawURLEncoding.EncodeToString(sum[:16])
+	again, err := w.task(n)
+	if err != nil {
+		return err
+	}
+	was, err := w.task(old)
+	if err != nil {
+		return err
+	}
+	got := []any{again.Num, bool(again.Accept), again.Title, again.Plan, again.Assignee, again.Reviewer, again.Req}
+	if want := []any{n, true, was.Title, was.Plan, was.Assignee, was.Reviewer, was.Req}; fmt.Sprint(got) != fmt.Sprint(want) {
+		return fmt.Errorf("T-%d has num, accept, title, plan, roles and req %v; want %v", n, got, want)
+	}
+	return nil
 }
 
 func (w *homeTaddWorld) where(n int, branch, commit string) error {

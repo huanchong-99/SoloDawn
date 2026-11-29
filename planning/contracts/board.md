@@ -1304,6 +1304,15 @@ as the last entry of a brief or with `task add`.
   and "Starting a queued task" judge it. So a part that is cancelled, or
   added later, needs no bookkeeping, and a cancelled part cannot hold the
   acceptance for ever.
+- **A part added once it has started.** When a confirmed brief (row 1)
+  or `task add` (row 2b) adds a task to a requirement whose acceptance task
+  is `active` or `paused`, that task would check the whole without the
+  part: it ends `cancelled` with the effects of row 15, with no item, and
+  in the same result a new acceptance task with its title, plan, roles and
+  `pass` takes its place (`origin` `added`, `brief` the newest confirmed
+  brief, its own `task` message), queued for the other tasks. A started
+  task is never sent back to `queued` (row 11). A `failed` acceptance task
+  waits for a person and is left as it is.
 - Its first turn and its review turn differ from an ordinary task's
   (`contracts/drivers.md` section 3).
 - **Passed** (row 7): `done`; the stage becomes `accepted`; the secretary's
@@ -1544,9 +1553,13 @@ The rules R-51 to R-53 and R-115 are applied to the board; none is added.
   the platform counts and limits, it is the same for every CLI, and it
   needs nothing from a host. A wake-up is normally one turn.
 - **Counted when queued**, last on every result: each item with a `req`, or
-  with a `task` that has one, adds 1 to that requirement's `cost` entry of
-  its AI: `meet` for a `meet` item, `work` for every other. The secretary's
-  notices count for the secretary. General is not a requirement and has no
+  with a `task` that has one, or else whose `msg` is a card of a
+  requirement (a meeting card or a brief with `req`, or a confirm card
+  about one), adds 1 to that requirement's `cost` entry of its AI: `meet`
+  for a `meet` item, `work` for every other. The secretary's notices count
+  for the secretary, and so do its `confirmed` items of a skipped meeting
+  and of a confirmed or revised brief. The mention of a request in the main
+  line is queued before its requirement exists, and is General's. General is not a requirement and has no
   cost: an item whose `req` is the group's id, or whose task has no `req`,
   is not counted.
 - **Shown** in the section's head and in a table per AI, in the secretary's

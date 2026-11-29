@@ -1198,6 +1198,13 @@ carries its `num`.
   acceptance tasks of the requirement already ended so, the third stops with row 14 and reason
   `accept_rounds`, and only a person resumes it. A failure of an acceptance task does not count as
   `stuck`.
+- **A part added later** (`taddParts`, after row 1 with `req` and after row 2b): a queued
+  acceptance task waits for it by its own rule, and the queued tasks are looked at so that its wait
+  says so. One that is `active` or `paused` would check the whole without it: it ends `cancelled`
+  as row 15 ends a task (`OnCancel` by the home), and a new acceptance task with its title, plan,
+  roles and pass takes its place under the newest confirmed brief, queued for the other tasks, with
+  its `task` message (`taddReplace`; its id follows from the command's nonce). A `failed` one waits
+  for a person and is left as it is.
 - **Rework.** A task with `fixes` is a rework task; when it starts, its `assign` item names the
   newest failed acceptance review of the requirement (`tskFirstMsg`).
 - **The stage** is written by the finisher `stage` ("What the seam does by itself").
@@ -1240,8 +1247,11 @@ no meeting card pending. The card is `pending`.
   the versions told, in memory, and its `After` hook writes it once the notice is committed.
 
 **Cost** (`req_cost.go`). The finisher `cost` runs last and counts every item of the result that
-has a `req`, or a `task` with one, for its AI in the requirement's `cost`: `meet` for an item with
-`why` `meet`, `work` for the others, the secretary's notices included. General has no cost. When
+has a `req`, or a `task` with one, or else names in `msg` a card of a requirement (a meeting card
+or a brief with `req`, or a confirm card about one: `rcostCardReq`), for its AI in the
+requirement's `cost`: `meet` for an item with `why` `meet`, `work` for the others, the secretary's
+notices and its `confirmed` items of a skipped meeting or a decided brief included. General has no
+cost; the mention of a request in the main line comes before its requirement and is General's. When
 the sum reaches `cap` and `over` is false, `over` becomes true and the home writes the main-line
 `system` message `req_over`, which mentions the requester, and queues the notice `req_over`,
 counted too. Nothing stops.

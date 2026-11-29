@@ -308,7 +308,7 @@ func (s *State) briefTasks(c Command, d briefDecision) (Result, *Refusal) {
 		res.Rows, res.Items = append(res.Rows, RowOf(task), RowOf(briefTaskMsg(s, c, task.ID))), append(res.Items, items...)
 	}
 	res.Rows, res.Items = append(res.Rows, s.breqRows(c, d)...), append(res.Items, s.briefTold(d.card.ID)...)
-	return res, nil
+	return s.taddParts(c, d.body.Req, d.card.ID, res), nil
 }
 
 // briefTaskIDs gives the tasks of a confirmed brief their ids, which are also
