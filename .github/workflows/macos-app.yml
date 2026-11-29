@@ -42,6 +42,10 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
 
+      - name: Patch PermissionFlow with traces (diagnostic)
+        working-directory: macos
+        run: swift package resolve && python3 diag-patch.py "$PWD"
+
       - name: Build and verify SoloDawn.app for both architectures
         run: |
           set -euo pipefail
