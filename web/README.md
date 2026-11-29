@@ -335,7 +335,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   lock. It needs the signalling URLs, the device, `known` and the browser's name.
   - **Signalling.** One `rendezvous.ts` client per URL, so that a path opens again by itself:
     after 1, 2, 4 … 60 seconds, from 1 second again after 60 seconds signed in, and at once on
-    the window's `online` event. Each path gets the watch list (the nodes that have a peer, 64 at
+    the window's `online` event. A path that another of its paths replaced on the same server
+    (status 4000) opens again after 60 seconds and leaves the series where it was. Each path gets the watch list (the nodes that have a peer, 64 at
     most) when it opens and whenever the list changes, and is asked for fresh ICE servers at half
     their `ttl`, then every 10 seconds until they come. `heard(url, frame)` gets every frame of
     every path and `session.send(url, frame)` sends a `join` or `room` on one: that is all this

@@ -122,14 +122,18 @@ export class Retry {
   constructor(private readonly run: () => void) {}
 
   /** Runs after the back-off. `open` is how long what just ended stayed open, in ms: after 60
-   *  seconds of it the series starts again. */
-  after(open: number) {
+   *  seconds of it the series starts again. What another connection replaced was not lost: it
+   *  runs after 60 seconds, and the series does not move on. */
+  after(open: number, replaced = false) {
     if (open >= minute) this.#delay = second;
-    this.#timer = setTimeout(() => {
-      this.#timer = undefined;
-      this.#delay = Math.min(2 * this.#delay, minute);
-      this.run();
-    }, this.#delay);
+    this.#timer = setTimeout(
+      () => {
+        this.#timer = undefined;
+        if (!replaced) this.#delay = Math.min(2 * this.#delay, minute);
+        this.run();
+      },
+      replaced ? minute : this.#delay,
+    );
   }
 
   /** Ends a wait at once and starts the series again: the other side was reported present, or
@@ -735,7 +739,7 @@ class Signalling implements Hub, Session {
     presence: (_, { k, on }) => {
       if (on) this.#peers.get(k)?.present();
     },
-    closed: (way) => this.#shut(way),
+    closed: (way, { replaced }) => this.#shut(way, replaced),
   };
 
   readonly #hear = (url: string, frame: Heard) => {
@@ -759,15 +763,17 @@ class Signalling implements Hub, Session {
   }
 
   /** A path that closed can bring no answer, so it counts as one that reported every node
-   *  offline. It opens again with the back-off of a connection. */
-  #shut(way: Way) {
+   *  offline. It opens again with the back-off of a connection, or after 60 seconds when another
+   *  path of this browser replaced it on the same server: one node reached at two addresses
+   *  (flows/connect.md step 15). */
+  #shut(way: Way, replaced?: boolean) {
     way.client.close();
     clearTimeout(way.refresh);
     way.ice = [];
     const open = elapsed(way.ready);
     way.ready = undefined;
     for (const conn of this.#conns.values()) conn.offline(way.url);
-    way.retry.after(open);
+    way.retry.after(open, replaced);
   }
 
   /** This browser's network changed: nothing waits for its back-off (flows/connect.md step 16). */

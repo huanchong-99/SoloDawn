@@ -175,7 +175,9 @@ func TestRoutePresenceAndReplacement(t *testing.T) {
 	old := login(t, url, b)
 	expect(t, from, proto.Presence{Type: "presence", Key: b.ID(), On: true})
 	newConn := login(t, url, b)
-	closed(t, old)
+	if _, _, err := read(t, old); websocket.CloseStatus(err) != statusReplaced {
+		t.Fatalf("replaced connection ended with %v, want status %d", err, statusReplaced)
+	}
 	send(t, from, to)
 	expect(t, newConn, proto.Route{Type: "from", Key: a.ID(), Env: env})
 	newConn.CloseNow()

@@ -31,7 +31,7 @@ and certificates. The protocol is in [rendezvous](../../planning/contracts/rende
 
 - **Handshake.** A device is known by its key: the server sends a challenge, the client answers with
   its signature, and a connection that does not within the wait is closed. A second connection of a
-  device replaces the first.
+  device replaces the first, which is closed with status 4000.
 - **Frames.** At most 16 KiB each, and at most 120 in 10 seconds per connection; a connection over
   the limit or sending an unknown or malformed frame is closed.
 - **Routing.** A frame for a device that is not connected is answered `offline`. A receiver's queue
