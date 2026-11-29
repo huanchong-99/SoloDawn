@@ -65,6 +65,29 @@ describe('route', () => {
     expect(route).toEqual({ page: 'nodes', params: {}, dir: -1 });
   });
 
+  it('names the group of its chat and of its board, and of no other page', async () => {
+    const mod = await loadModule('#/groups/g1/board/2');
+    expect(mod.groupOnPage()).toBe('g1');
+    for (const [hash, g] of [
+      ['#/groups/g2', 'g2'],
+      ['#/groups/g3/board', 'g3'],
+      ['#/terminal/g3/m', undefined],
+      ['#/groups', undefined],
+    ] as const) {
+      go(hash);
+      expect([hash, mod.groupOnPage()]).toEqual([hash, g]);
+    }
+  });
+
+  it('remembers the group last opened on its board for tabHref', async () => {
+    const mod = await loadModule('#/groups/g1/board');
+    expect(mod.lastChat).toEqual({ g: 'g1' });
+    go('#/groups/g2/board/3');
+    go('#/settings');
+    expect(mod.lastChat).toEqual({ g: 'g2' });
+    expect(mod.tabHref('groups', true, (g) => g === 'g2')).toBe('#/groups/g2');
+  });
+
   it('remembers the last opened chat across load and hash changes for tabHref', async () => {
     let mod = await loadModule('#/groups/g1');
     expect(mod.lastChat).toEqual({ g: 'g1' });
