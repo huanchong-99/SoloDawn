@@ -260,6 +260,7 @@ describe('labels, URLs, prompts and #pair= capture', () => {
     expect(enPrompt).toContain(code);
     expect(enPrompt).not.toMatch(/\{(install|code|rv)\}/);
     expect(enPrompt).toContain('--rendezvous wss://solodawn.org/rv');
+    expect(enPrompt).not.toContain('pair-browser');
 
     const zhPrompt = promptFor('zh-CN', code, {
       origin: 'http://192.0.2.10:47800',
@@ -273,6 +274,7 @@ describe('labels, URLs, prompts and #pair= capture', () => {
     expect(zhPrompt).not.toContain('4. ');
     expect(zhPrompt).toContain(code);
     expect(zhPrompt).toContain('--rendezvous ws://192.0.2.10:47800/rv');
+    expect(zhPrompt).not.toContain('pair-browser');
 
     expect(promptFor('en', code)).toContain(`${location.origin}/install.md`);
   });
@@ -285,12 +287,18 @@ describe('labels, URLs, prompts and #pair= capture', () => {
       const en = promptFor('en', code, loc);
       expect(en).toContain('already installed and running on this computer');
       expect(en).toContain(`2. Run: solodawn pair ${code} --rendezvous ws://${host}/rv`);
+      expect(en).toContain(
+        'If the command says this computer already has an owner, run solodawn pair-browser instead and give me the link it prints to open in this browser.',
+      );
       expect(en).toContain(`http://${host}/install.md`);
       expect(en).not.toContain('SHA-256');
       expect(en).not.toMatch(/\{(install|code|rv)\}/);
       const zh = promptFor('zh-CN', code, loc);
       expect(zh).toContain('已经装在这台电脑上并且正在运行');
       expect(zh).toContain(`2. 直接运行：solodawn pair ${code} --rendezvous ws://${host}/rv`);
+      expect(zh).toContain(
+        '如果命令提示这台电脑已经有主人，请改运行 solodawn pair-browser，把打印出来的链接发给我在这个浏览器里打开。',
+      );
       expect(zh).toContain(`http://${host}/install.md`);
       expect(zh).not.toContain('SHA-256');
       expect(zh).not.toMatch(/\{(install|code|rv)\}/);

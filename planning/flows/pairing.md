@@ -20,9 +20,11 @@ rendezvous.
    `--rendezvous <url>` with the page's own signalling URL, `wss://<host>/rv`.
    At a `localhost`, `127.0.0.1` or `[::1]` origin the node of this computer
    serves the page (`contracts/rendezvous.md` section 1): the prompt says
-   that the node is installed and running and gives
-   `solodawn pair <secret> --rendezvous <url>`, without the download and
-   SHA-256 steps.
+   that the node is installed and running, gives
+   `solodawn pair <secret> --rendezvous <url>` without the download and
+   SHA-256 steps, and adds that if the command says this computer already has
+   an owner the AI should run `solodawn pair-browser` instead and give the
+   person the link it prints to open in this browser (section C).
 4. The owner copies the prompt to the AI on the computer to be added.
 5. The AI follows `install.md`: download the release for this system, check
    its SHA-256, run `solodawn pair <secret> --name <label>`, with
@@ -103,12 +105,15 @@ creates a secret and opens `http://localhost:47800/#pair=<secret>`. The page
 uses the node's own handler, where the node joins the room
 (`contracts/rendezvous.md` section 1, "Local delivery").
 
-A browser that has lost its key comes back this way too (`risks.md` K-20
-says how a key is lost and what the client does against it). It has no
-identity left: it shows the onboarding page and is paired as a new device,
-and the owner revokes its old entry (section D). Its onboarding prompt,
-given to the AI on a computer that is already set up, ends at step A.6:
-`solodawn pair` refuses there and points to `solodawn pair-browser`.
+A second browser on the same computer, or one that has lost its key
+(`risks.md` K-20 says how a key is lost and what the client does against
+it), has no identity yet: it shows the onboarding page and is paired as a
+new device, and for a lost key the owner revokes the old entry (section D).
+Its onboarding prompt, given to the AI on a computer that is already set up,
+ends at step A.6, where `solodawn pair` refuses because the node already has
+an owner and points to `solodawn pair-browser`; on a local origin (step A.3)
+the prompt tells the AI to run `solodawn pair-browser` instead and give the
+person the link it prints to open in this browser.
 
 ## D. Revoking a device
 
