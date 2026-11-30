@@ -59,6 +59,8 @@ export interface Net {
   /** True until this tab knows whether it holds that lock: the shell draws nothing meanwhile, so
    *  that no page mounts, and does what it does on mount, in a tab that turns out inactive. */
   readonly tabPending?: boolean;
+  /** True while this tab is reading stored devices and homes before opening its live session. */
+  readonly loading?: boolean;
   /** Steals the device's connection lock for this tab after the person chooses "Use here". */
   useHere?(): void;
   join?(invitation: Invitation, name: string, signal: AbortSignal): Promise<JoinResult>;
@@ -134,6 +136,7 @@ function startLive(
   stopSignal: AbortSignal,
   waitForUseHere: () => Promise<void>,
   known: () => void,
+  setLoading: (value: boolean) => void,
   setJoin: (join: Join | undefined) => void,
   setWatchHost: (watch: WatchHost | undefined) => void,
   setDevices: (devices: OwnerDevice[]) => void,
@@ -322,6 +325,7 @@ function startLive(
     };
     const close = () => {
       epoch += 1;
+      setLoading(false);
       setJoin(undefined);
       setWatchHost(undefined);
       joining?.abort();
@@ -336,11 +340,14 @@ function startLive(
       if (parse(location.hash).page === 'onboarding') return close();
       if (session) return;
       const run = (epoch += 1);
+      setLoading(true);
       const [{ log, addrs }, joined] = await Promise.all([
         loadOwner(crypto, () => indexedDB),
         loadJoined(() => indexedDB),
       ]);
-      if (run === epoch && log) session = openSession(log, addrs, joined);
+      if (run !== epoch) return;
+      if (log) session = openSession(log, addrs, joined);
+      setLoading(false);
     };
     addEventListener('hashchange', () => void syncRoute(), { signal });
     void syncRoute();
@@ -349,6 +356,10 @@ function startLive(
     );
   };
 
+  const clear = () => {
+    known();
+    setLoading(false);
+  };
   loadDevice({ crypto, idb: () => indexedDB }).then((device) => {
     if (stopSignal.aborted) return;
     const run = (sig: AbortSignal) => {
@@ -356,8 +367,8 @@ function startLive(
       const both = AbortSignal.any([sig, stopSignal]);
       return both.aborted ? Promise.resolve() : activeTab(device, both);
     };
-    void runTab(device.id, run, waitForUseHere).finally(known);
-  }, known);
+    void runTab(device.id, run, waitForUseHere).finally(clear);
+  }, clear);
 }
 
 /** Starts reaching the homes from a source; `stop` takes back what it added. Only a development
@@ -368,6 +379,7 @@ export function start(source: Source) {
   const stopAbort = new AbortController();
   let otherTab = $state(false);
   let tabPending = $state(source === 'live');
+  let loading = $state(source === 'live');
   let chooseHere: (() => void) | undefined;
   let join: Join | undefined;
   let watchHost = $state.raw<WatchHost>();
@@ -388,6 +400,9 @@ export function start(source: Source) {
     get tabPending() {
       return tabPending;
     },
+    get loading() {
+      return loading;
+    },
     useHere: () => chooseHere?.(),
     join: (invitation, name, signal) => {
       if (!join) return Promise.reject(new JoinError('onboarding', 'unpaired'));
@@ -398,6 +413,7 @@ export function start(source: Source) {
     new Promise<void>((resolve) => {
       otherTab = true;
       tabPending = false;
+      loading = false;
       chooseHere = () => {
         chooseHere = undefined;
         otherTab = false;
@@ -423,6 +439,7 @@ export function start(source: Source) {
       stopAbort.signal,
       waitForUseHere,
       () => (tabPending = false),
+      (value) => (loading = value),
       (run) => (join = run),
       (run) => (watchHost = run),
       (list) => (devices = list),

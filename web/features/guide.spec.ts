@@ -5,7 +5,7 @@ import { flushSync, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearBeacon } from '../src/components/guide/beacon';
 import { DeviceLog } from '../src/lib/devlog';
-import { creating, find, homes, newId, type Home } from '../src/lib/groups.svelte';
+import { addingAI, creating, find, homes, newId, type Home } from '../src/lib/groups.svelte';
 import { guideState, guideUi, isBrandNew, resetGuideUi } from '../src/lib/guide.svelte';
 import { runTx } from '../src/lib/idbtx';
 import { Device, ed25519 } from '../src/lib/identity';
@@ -129,7 +129,11 @@ async function seedOwnerRecord() {
   return dev.id;
 }
 
-function setHostAgents(agents: Agent[], name = 'workstation') {
+function setHostAgents(agents: Agent[], name = 'workstation', rig?: OwnedNode) {
+  if (rig) {
+    rig.info.name = name;
+    rig.info.agents = agents;
+  }
   const key = [...nodes.infos.keys()][0]!;
   const prev = nodes.infos.get(key)!;
   nodes.infos.set(key, { ...prev, name, agents });
@@ -177,6 +181,8 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     await closePage();
     clearBeacon();
     resetGuideUi();
+    creating.open = false;
+    addingAI.g = undefined;
     homes.length = 0;
     paths.clear();
     nodes.infos.clear();
@@ -292,7 +298,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     });
 
     When('Claude Code gets the account type personal', () => {
-      setHostAgents([makeAgent({ account: 'personal' })]);
+      setHostAgents([makeAgent({ account: 'personal' })], 'workstation', workstation);
     });
 
     Then('step 2 is done and step 3 is current, saying "Still to set: Claude Code"', () => {
@@ -302,7 +308,11 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     });
 
     When('host.info gives Claude Code defaults', () => {
-      setHostAgents([makeAgent({ account: 'personal', defaults: { ...readyDefaults } })]);
+      setHostAgents(
+        [makeAgent({ account: 'personal', defaults: { ...readyDefaults } })],
+        'workstation',
+        workstation,
+      );
     });
 
     Then('step 3 is done and step 4 is current', async () => {
@@ -390,7 +400,14 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         clickButton('.guide-dock .step.cur button', 'Add AI');
         go(location.hash);
         expect(location.hash).toBe(`#/groups/${websiteId}`);
-        await waitDone(() => expect(one('[data-guide="add-ai"]')).toBeTruthy());
+        await waitDone(() => {
+          const dlg = one<HTMLDialogElement>('dialog[open]');
+          expect(dlg).toBeTruthy();
+          expect(dlg.textContent).toContain('Add AI');
+          expect(addingAI.g).toBeUndefined();
+        });
+        one<HTMLDialogElement>('dialog[open]').close();
+        flushSync();
       },
     );
 
@@ -406,15 +423,18 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         );
         expect(one('.guide-more').getAttribute('aria-label')).toBe('Open the guide');
 
-        clearBeacon();
-        await waitDone(() => expect(all('.guide-beacon')).toHaveLength(0));
         go('#/groups');
         one<HTMLButtonElement>('.guide-go').click();
         go(location.hash);
         expect(location.hash).toBe(`#/groups/${websiteId}`);
-        await waitDone(() => expect(all('.guide-beacon')).toHaveLength(1));
+        await waitDone(() => {
+          const dlg = one<HTMLDialogElement>('dialog[open]');
+          expect(dlg).toBeTruthy();
+          expect(dlg.textContent).toContain('Add AI');
+        });
         expect(all('.guide-dock')).toHaveLength(0);
-        clearBeacon();
+        one<HTMLDialogElement>('dialog[open]').close();
+        flushSync();
 
         one<HTMLButtonElement>('.guide-more').click();
         await waitDone(() => expect(document.activeElement).toBe(one('.guide-dock h2')));
@@ -445,10 +465,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     });
 
     When('the person\'s text message appears in the main line of "Website"', () => {
+      go('#/groups');
       clickButton('.guide-dock .step.cur button', 'Open the group');
       go(location.hash);
       composer = one<HTMLTextAreaElement>('.composer textarea');
-      composer.focus();
       expect(document.activeElement).toBe(composer);
 
       workstation!.home.say(websiteId, secAiId, 'AI main hello', { id: newId() });
@@ -506,69 +526,37 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       go(location.hash);
     });
 
-    Then(
-      'the address is "#/nodes" and the beacon surrounds Claude Code\'s "Set defaults" button',
-      async () => {
-        expect(location.hash).toBe('#/nodes');
-        await waitDone(() => expect(all('.ai-row [data-guide="defaults"]')).toHaveLength(1));
-        const claudeBtn = one<HTMLButtonElement>('.ai-row [data-guide="defaults"]');
-        expect(claudeBtn.hasAttribute('data-unset')).toBe(true);
-        vi.spyOn(claudeBtn, 'getBoundingClientRect').mockReturnValue({
-          left: 200,
-          top: 120,
-          width: 96,
-          height: 32,
-          right: 296,
-          bottom: 152,
-        } as DOMRect);
+    Then('the address is "#/nodes" and Claude Code\'s defaults editor is open', async () => {
+      expect(location.hash).toBe('#/nodes');
+      await waitDone(() => expect(all('.ai-row .defaults .editor')).toHaveLength(1));
+      const claudeEditor = one<HTMLFormElement>('.ai-row .defaults .editor');
+      expect(claudeEditor.getAttribute('aria-label')).toContain('Claude Code');
+      await tick();
+      expect(claudeEditor.contains(document.activeElement)).toBe(true);
 
-        await waitDone(() => expect(all('.guide-beacon')).toHaveLength(1));
-        const beaconEl = one<HTMLElement>('.guide-beacon');
-        expect([
-          beaconEl.style.left,
-          beaconEl.style.top,
-          beaconEl.style.width,
-          beaconEl.style.height,
-        ]).toEqual(['196px', '116px', '104px', '40px']);
-        clearBeacon();
+      // Close Claude Code's editor before M3.
+      clickButton('.ai-row .defaults .editor button', 'Cancel');
+      await waitDone(() => expect(all('.ai-row .defaults .editor')).toHaveLength(0));
 
-        // M3: two CLIs (Claude Code set, Codex unset) — beacon targets Codex's [data-unset] button.
-        setHostAgents([
-          makeAgent({ agent: 'claude', account: 'personal', defaults: { ...readyDefaults } }),
-          makeAgent({ agent: 'codex', account: 'team', defaults: undefined }),
-        ]);
-        await waitDone(() => expect(all('.ai-row [data-guide="defaults"]')).toHaveLength(2));
-        const [setClaudeBtn, unsetCodexBtn] = all<HTMLButtonElement>(
-          '.ai-row [data-guide="defaults"]',
-        );
-        expect(setClaudeBtn.hasAttribute('data-unset')).toBe(false);
-        expect(unsetCodexBtn.hasAttribute('data-unset')).toBe(true);
-        vi.spyOn(setClaudeBtn, 'getBoundingClientRect').mockReturnValue({
-          left: 100,
-          top: 80,
-          width: 90,
-          height: 30,
-        } as DOMRect);
-        vi.spyOn(unsetCodexBtn, 'getBoundingClientRect').mockReturnValue({
-          left: 240,
-          top: 310,
-          width: 104,
-          height: 32,
-        } as DOMRect);
+      // M3: two CLIs (Claude Code set, Codex unset) — "Set them" opens Codex's editor while Claude's stays closed.
+      setHostAgents([
+        makeAgent({ agent: 'claude', account: 'personal', defaults: { ...readyDefaults } }),
+        makeAgent({ agent: 'codex', account: 'team', defaults: undefined }),
+      ]);
+      await waitDone(() => expect(all('.ai-row [data-guide="defaults"]')).toHaveLength(2));
 
-        one<HTMLButtonElement>('.guide-more').click();
-        flushSync();
-        clickButton('.guide-dock .step.cur button', 'Set them');
-        await waitDone(() => expect(all('.guide-beacon')).toHaveLength(1));
-        const codexBeacon = one<HTMLElement>('.guide-beacon');
-        expect([
-          codexBeacon.style.left,
-          codexBeacon.style.top,
-          codexBeacon.style.width,
-          codexBeacon.style.height,
-        ]).toEqual(['236px', '306px', '112px', '40px']);
-      },
-    );
+      one<HTMLButtonElement>('.guide-more').click();
+      flushSync();
+      clickButton('.guide-dock .step.cur button', 'Set them');
+      await waitDone(() => expect(all('.ai-row .defaults .editor')).toHaveLength(1));
+      const rows = all('.ai-row');
+      expect(rows[0].querySelector('.defaults .editor')).toBeNull();
+      const codexEditor = rows[1].querySelector<HTMLFormElement>('.defaults .editor')!;
+      expect(codexEditor).toBeTruthy();
+      expect(codexEditor.getAttribute('aria-label')).toContain('Codex');
+      await tick();
+      expect(codexEditor.contains(document.activeElement)).toBe(true);
+    });
 
     And('step 3 is still current', () => {
       expect(one('.guide-pill .ring-num').textContent).toBe('3');
@@ -935,7 +923,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q',
         {
           homes: [],
-          agents: [makeAgent({ account: 'personal', defaults: undefined })],
+          agents: [makeAgent({ account: null, defaults: undefined })],
         },
       );
       groupsLib.homes.push(workstation.store);
@@ -956,21 +944,22 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
 
       await vi.waitFor(() => {
         svelte.flushSync();
-        expect(one('.ai-row [data-guide="defaults"][data-unset]')).toBeTruthy();
+        expect(one('.ai-row fieldset.acct')).toBeTruthy();
       });
 
-      clickButton('.guide-dock .step.cur button', 'Set them');
+      clickButton('.guide-dock .step.cur button', 'Check them');
       await vi.waitFor(() => {
         svelte.flushSync();
         expect(one('.guide-beacon')).toBeTruthy();
       });
+      expect(document.activeElement).toBe(one('.ai-row fieldset.acct input[type="radio"]'));
 
-      // Mark step 3 done while pill is shown so pill title swaps under reduced motion (0 ms out-fade).
+      // Mark step 2 done while pill is shown so pill title swaps under reduced motion (0 ms out-fade).
       const key = [...nodesLib.nodes.infos.keys()][0]!;
       const prev = nodesLib.nodes.infos.get(key)!;
       nodesLib.nodes.infos.set(key, {
         ...prev,
-        agents: [makeAgent({ account: 'personal', defaults: { ...readyDefaults } })],
+        agents: [makeAgent({ account: 'personal', defaults: undefined })],
       });
       svelte.flushSync();
     });
@@ -1006,7 +995,13 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
 
   async function seedBrowserGuide(
     page: Page,
-    opts: { defaultsSet: boolean; hasGroup: boolean; collapsed: boolean; workingAis?: number },
+    opts: {
+      account?: string | null;
+      defaultsSet: boolean;
+      hasGroup: boolean;
+      collapsed: boolean;
+      workingAis?: number;
+    },
   ) {
     await page.evaluate(
       `(async () => {
@@ -1044,7 +1039,7 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
             {
               agent: 'claude',
               cli_version: '1.0.0',
-              account: 'personal',
+              account: opts.account === undefined ? 'personal' : opts.account,
               login_ok: true,
               driver: { accounts: ['personal', 'team', 'api'], takeover: 'none' },
               models: [],
@@ -1171,8 +1166,13 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     });
     const page = await ctx.newPage();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`${dev.base}?nomock#/nodes`);
-    await seedBrowserGuide(page, { defaultsSet: false, hasGroup: false, collapsed: false });
+    await page.goto(`${dev.base}?nomock#/groups`);
+    await seedBrowserGuide(page, {
+      account: null,
+      defaultsSet: false,
+      hasGroup: false,
+      collapsed: false,
+    });
     await page.locator('.guide-dock .step.cur button').click();
     await page.locator('.guide-beacon[data-reduced="true"]').waitFor();
 
@@ -1297,12 +1297,14 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
       await page.locator('.defaults .editor .btn-primary').waitFor();
       expect(await page.locator('.guide-dock').count()).toBe(0);
 
-      // Person can still reopen pill and trigger beacon cleanly.
+      // Cancel editor, then reopen pill and click Set them -> opens the first unset defaults editor directly.
+      await page.locator('.defaults .editor button', { hasText: 'Cancel' }).click();
+      await page.locator('.defaults .editor').waitFor({ state: 'hidden' });
       await page.locator('.guide-more').click();
       await page.locator('.guide-dock').waitFor();
       await page.locator('.guide-dock .step.cur button').click();
       await page.locator('.guide-pill').waitFor();
-      await page.locator('.guide-beacon').waitFor();
+      await page.locator('.defaults .editor .btn-primary').waitFor();
       await ctx.close();
     },
   );
@@ -1364,12 +1366,9 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     await ctx.close();
   });
 
-  it.each([
-    { width: 768, targetSelector: '.side-open', hiddenSelector: '[data-guide="add-ai"]' },
-    { width: 1440, targetSelector: '[data-guide="add-ai"]', hiddenSelector: '.side-open' },
-  ])(
-    'step 4 Add AI rings visible $targetSelector at $width px while $hiddenSelector is hidden',
-    async ({ width, targetSelector, hiddenSelector }) => {
+  it.each([768, 1440])(
+    'step 4 Add AI opens AddAI dialog visibly at %d px even when .side is hidden',
+    async (width) => {
       const ctx = await dev.browser.newContext({
         viewport: { width, height: 900 },
         locale: 'en-US',
@@ -1383,32 +1382,71 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
         collapsed: false,
       });
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).click();
-      await page.locator('.guide-beacon').waitFor();
+      await page.locator('dialog.dlg[open]').waitFor();
 
-      const info = await page.evaluate(
-        ({ visSel, hidSel }) => {
-          const vis = document.querySelector<HTMLElement>(visSel)!;
-          const hid = document.querySelector<HTMLElement>(hidSel)!;
-          const b = document.querySelector<HTMLElement>('.guide-beacon')!.getBoundingClientRect();
-          const t = vis.getBoundingClientRect();
-          return {
-            visOk: vis.checkVisibility({ visibilityProperty: true }),
-            hidOk: hid.checkVisibility({ visibilityProperty: true }),
-            beacon: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
-            target: { left: t.left, top: t.top, right: t.right, bottom: t.bottom },
-          };
-        },
-        { visSel: targetSelector, hidSel: hiddenSelector },
-      );
+      const info = await page.evaluate(() => {
+        const dlg = document.querySelector<HTMLDialogElement>('dialog.dlg[open]')!;
+        const rect = dlg.getBoundingClientRect();
+        return {
+          visible: dlg.checkVisibility({ visibilityProperty: true }),
+          title: dlg.querySelector('h2')?.textContent?.trim(),
+          right: rect.right,
+          width: rect.width,
+          height: rect.height,
+        };
+      });
 
-      expect(info.visOk).toBe(true);
-      expect(info.hidOk).toBe(false);
-      expect(info.beacon.left).toBeCloseTo(info.target.left - 4, 1);
-      expect(info.beacon.top).toBeCloseTo(info.target.top - 4, 1);
-      expect(info.beacon.right).toBeLessThanOrEqual(width);
+      expect(info.visible).toBe(true);
+      expect(info.title).toBe('Add an AI');
+      expect(info.width).toBeGreaterThan(0);
+      expect(info.height).toBeGreaterThan(0);
+      expect(info.right).toBeLessThanOrEqual(width);
       await ctx.close();
     },
   );
+
+  it('375 px chat .need-ais wraps cleanly without overflow and its Add AI button opens AddAI visibly', async () => {
+    const ctx = await dev.browser.newContext({
+      viewport: { width: 375, height: 812 },
+      hasTouch: true,
+      locale: 'en-US',
+    });
+    const page = await ctx.newPage();
+    await page.goto(`${dev.base}?nomock#/groups/rZNvy-1jH6Z-BcPqA5U5BQ`);
+    await seedBrowserGuide(page, {
+      defaultsSet: true,
+      hasGroup: true,
+      workingAis: 1,
+      collapsed: true,
+    });
+    await page.locator('.need-ais button.btn-primary').waitFor();
+
+    const layout = await page.evaluate(() => {
+      const box = document.querySelector<HTMLElement>('.need-ais')!.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        right: box.right,
+      };
+    });
+    expect(layout.scrollWidth).toBeLessThanOrEqual(375);
+    expect(layout.right).toBeLessThanOrEqual(375);
+
+    await page.locator('.need-ais button.btn-primary').click();
+    await page.locator('dialog.dlg[open]').waitFor();
+    const dlg = await page.evaluate(() => {
+      const el = document.querySelector<HTMLDialogElement>('dialog.dlg[open]')!;
+      const rect = el.getBoundingClientRect();
+      return {
+        visible: el.checkVisibility({ visibilityProperty: true }),
+        right: rect.right,
+        width: rect.width,
+      };
+    });
+    expect(dlg.visible).toBe(true);
+    expect(dlg.width).toBeGreaterThan(0);
+    expect(dlg.right).toBeLessThanOrEqual(375);
+    await ctx.close();
+  });
 });
 
 describe('guide overlap auto-collapse in happy-dom', () => {
@@ -1417,6 +1455,8 @@ describe('guide overlap auto-collapse in happy-dom', () => {
     await closePage();
     clearBeacon();
     resetGuideUi();
+    creating.open = false;
+    addingAI.g = undefined;
     homes.length = 0;
     paths.clear();
     nodes.infos.clear();

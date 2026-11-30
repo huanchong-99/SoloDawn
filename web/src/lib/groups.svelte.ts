@@ -659,6 +659,16 @@ export function takeCreate() {
   return asked;
 }
 
+/** Asking a group's member panel to open the add-AI dialog when its chat shows. */
+export const addingAI = $state<{ g?: string }>({});
+
+/** Whether the add-AI dialog was asked for on `g`; clears it when matching. */
+export function takeAddAI(g: string): boolean {
+  if (addingAI.g !== g) return false;
+  addingAI.g = undefined;
+  return true;
+}
+
 /** Every group this person may read, the one with the newest main-line message first. */
 export const recent = () =>
   homes.flatMap((home) => home.groups).sort((a, b) => b.latest - a.latest);

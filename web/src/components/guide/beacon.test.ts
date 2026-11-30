@@ -331,6 +331,27 @@ describe('beacon', () => {
     await pending;
     expect(host.querySelector<HTMLElement>('.guide-beacon')?.style.left).toBe('16px');
   });
+
+  it('invokes optional onFound before attaching focusin dismissal so focusing a child keeps the beacon visible', async () => {
+    setReducedMotion(true);
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'acct';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    fieldset.appendChild(radio);
+    fieldset.scrollIntoView = vi.fn();
+    mockRect(fieldset, { left: 10, top: 20, width: 200, height: 60 });
+    document.body.appendChild(fieldset);
+
+    await beacon('.acct', (target) => target.querySelector<HTMLElement>('input')?.focus());
+
+    expect(document.activeElement).toBe(radio);
+    expect(host.querySelector<HTMLElement>('.guide-beacon')?.dataset.reduced).toBe('true');
+
+    // A later focusin inside the target still dismisses the beacon.
+    fieldset.dispatchEvent(new FocusEvent('focusin'));
+    expect(host.querySelector('.guide-beacon')).toBeNull();
+  });
 });
 
 describe('Welcome', () => {

@@ -1,7 +1,7 @@
 import { flushSync, tick } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { all, closePage, fill, one, show, texts } from '../../../features/page';
-import { Group, Home, homes } from '../../lib/groups.svelte';
+import { addingAI, Group, Home, homes } from '../../lib/groups.svelte';
 import { goldens } from '../../lib/mock';
 import { nodes } from '../../lib/nodes.svelte';
 import { prefs } from '../../lib/prefs.svelte';
@@ -31,9 +31,11 @@ function setup(changes: Partial<p.AIMemberRow> = {}, role?: string, hostHome?: (
     offline: false,
     agents: base.agents.map((a) => (a.agent === 'claude' ? { ...a, login_ok: false } : a)),
   };
-  const request = vi.fn(async (req: { t: string; env: p.Envelope }): Promise<any> =>
-    req.t === 'host.info' ? { re: 1, ok: true, ...expiredInfo } : { re: 1, ok: true },
-  );
+  const request = vi.fn(async (req: { t: string; env: p.Envelope }): Promise<any> => {
+    if (req.t === 'host.info') return { re: 1, ok: true, ...expiredInfo };
+    if (req.t === 'host.workspaces') return { re: 1, ok: true, workspaces: [] };
+    return { re: 1, ok: true };
+  });
   home.ctl = { request: request as unknown as p.Ctl['request'] };
   show(MemberPanel, {
     group,
@@ -56,6 +58,7 @@ beforeEach(() => {
   prefs.lang = 'en';
 });
 afterEach(async () => {
+  addingAI.g = undefined;
   nodes.infos.clear();
   await closePage();
 });
@@ -551,4 +554,34 @@ it('fills AddAI folder when nodes.infos arrives after opening unless user chose 
   await vi.waitFor(() => expect(resolveJoin).toBeTypeOf('function'));
   resolveJoin({ re: 1, ok: true });
   await vi.waitFor(() => expect(one<HTMLDialogElement>('dialog').open).toBe(false));
+});
+
+it('opens AddAI on mount and via reactive trigger when addingAI targets this group', async () => {
+  const { group, home } = setup({}, undefined, (h) => {
+    h.owner = true;
+    homes.push(h);
+  });
+  await closePage();
+  homes.push(home);
+
+  // Trigger set before mount opens AddAI immediately and clears addingAI.g.
+  addingAI.g = group.g;
+  show(MemberPanel, { group, net: { source: 'mock', homes: [home], path: () => undefined } });
+  expect(addingAI.g).toBeUndefined();
+  expect(one<HTMLDialogElement>('dialog[open]').textContent).toContain('Add AI');
+
+  // Close and trigger reactively after mount.
+  one<HTMLDialogElement>('dialog[open]').close();
+  flushSync();
+  expect(all('dialog[open]')).toHaveLength(0);
+
+  addingAI.g = 'other-group';
+  flushSync();
+  expect(all('dialog[open]')).toHaveLength(0);
+  expect(addingAI.g).toBe('other-group');
+
+  addingAI.g = group.g;
+  flushSync();
+  expect(addingAI.g).toBeUndefined();
+  expect(one<HTMLDialogElement>('dialog[open]').textContent).toContain('Add AI');
 });

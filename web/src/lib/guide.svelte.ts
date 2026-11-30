@@ -19,6 +19,26 @@ export const guideState = preference('guide-state', guideStates, 'new');
 /** Transient UI state for the guide dock and its 4 s closed note. */
 export const guideUi = $state({ expanded: true, closedNote: false, focusHeading: false });
 
+/** Asking the first unset CLI defaults card on `#/nodes` to open its editor. */
+export const openingDefaults = $state({ open: false });
+
+/** Whether a defaults editor was asked to open; clears the request. */
+export function takeOpenDefaults(): boolean {
+  const asked = openingDefaults.open;
+  openingDefaults.open = false;
+  return asked;
+}
+
+/** Asking a group's main chat composer to take focus when its chat shows. */
+export const focusingComposer = $state<{ g?: string }>({});
+
+/** Whether focus was asked for the main composer of `g`; clears it when matching. */
+export function takeFocusComposer(g: string): boolean {
+  if (focusingComposer.g !== g) return false;
+  focusingComposer.g = undefined;
+  return true;
+}
+
 let closedTimer: ReturnType<typeof setTimeout> | undefined;
 let userOpened = false;
 
@@ -91,6 +111,8 @@ export function resetGuideUi() {
   guideUi.expanded = true;
   guideUi.closedNote = false;
   guideUi.focusHeading = false;
+  openingDefaults.open = false;
+  focusingComposer.g = undefined;
 }
 
 /** Opens a mounted native `<dialog>` modally and closes it when destroyed. */
@@ -116,6 +138,7 @@ export interface AisStep {
   done: boolean;
   count: number;
   none: boolean;
+  connecting: string | undefined;
   offline: string | undefined;
 }
 
@@ -145,17 +168,22 @@ export type GuideStep = [ConnectStep, AisStep, DefaultsStep, GroupStep, AskStep]
 
 /** Target action triggered by clicking a current step's action button. */
 export type StepIntent =
-  { kind: 'refresh' } | { kind: 'go'; hash: string; selector?: string; create?: boolean };
+  | { kind: 'refresh' }
+  | {
+      kind: 'go';
+      hash: string;
+      selector?: string;
+      defaults?: boolean;
+      create?: boolean;
+      addAI?: string;
+      ask?: string;
+    };
 
 function fixedIntent(id: 'connect' | 'defaults'): StepIntent {
   return (
     {
       connect: { kind: 'go', hash: href('onboarding') },
-      defaults: {
-        kind: 'go',
-        hash: href('nodes'),
-        selector: '[data-guide="defaults"][data-unset]',
-      },
+      defaults: { kind: 'go', hash: href('nodes'), defaults: true },
     } satisfies Record<'connect' | 'defaults', StepIntent>
   )[id];
 }
@@ -169,7 +197,7 @@ const chatGroupTarget = '[data-guide="add-ai"], .side-open';
 
 function groupIntent(step: GroupStep): StepIntent {
   if (step.g) {
-    return { kind: 'go', hash: href('chat', { g: step.g }), selector: chatGroupTarget };
+    return { kind: 'go', hash: href('chat', { g: step.g }), addAI: step.g };
   }
   return { kind: 'go', hash: href('groups'), create: true };
 }
@@ -182,9 +210,7 @@ export function stepIntent(
   if (step.id === 'ais') return aisIntent(step);
   if (step.id === 'group') return groupIntent(step);
   if (step.id === 'ask') {
-    return groupId
-      ? { kind: 'go', hash: href('chat', { g: groupId }), selector: '.composer:not(.in-thread)' }
-      : undefined;
+    return groupId ? { kind: 'go', hash: href('chat', { g: groupId }), ask: groupId } : undefined;
   }
   return fixedIntent(step.id);
 }
@@ -469,6 +495,9 @@ export interface PillText {
 }
 
 function aisPill(step: AisStep): PillText {
+  if (step.connecting) {
+    return { say: t('guide.pill.ais.connecting').replace('{name}', step.connecting) };
+  }
   if (step.offline) return { say: t('guide.pill.ais.offline').replace('{name}', step.offline) };
   const say = step.none ? t('guide.pill.ais.none') : t('guide.step.ais');
   return { say, go: stepActionLabel(step) };
@@ -591,10 +620,17 @@ function connectStep(computers: readonly Computer[]): ConnectStep {
   };
 }
 
+type ReachState = 'connecting' | 'offline' | undefined;
+
+function reachState(computers: readonly Computer[]): ReachState {
+  if (computers.length === 0 || computers.some((comp) => comp.online)) return undefined;
+  return computers.some((comp) => comp.connecting) ? 'connecting' : 'offline';
+}
+
 function aisStep(
   agents: readonly Agent[],
   infosCount: number,
-  unreachable: number,
+  reach: ReachState,
   firstName: string,
 ): AisStep {
   return {
@@ -602,7 +638,8 @@ function aisStep(
     done: agents.length > 0 && agents.every((agent) => agent.account !== null),
     count: agents.length,
     none: infosCount > 0 && agents.length === 0,
-    offline: unreachable > 0 ? firstName : undefined,
+    connecting: reach === 'connecting' ? firstName : undefined,
+    offline: reach === 'offline' ? firstName : undefined,
   };
 }
 
@@ -641,9 +678,8 @@ export function guideSteps(computers: readonly Computer[], groups: readonly Grou
   const infos = computers.filter((comp) => comp.online && comp.info).map((comp) => comp.info!);
   const agents = infos.flatMap((info) => info.agents).filter((agent) => agent.agent !== 'external');
   const step1 = connectStep(computers);
-  // Only when no computer is online is step 2 "offline"; one that is online waits for host.info (R31).
-  const unreachable = computers.some((comp) => comp.online) ? 0 : computers.length;
-  const step2 = aisStep(agents, infos.length, unreachable, step1.name);
+  // Online waits for host.info (R31); connecting dials first connection (R10-1); only else is offline.
+  const step2 = aisStep(agents, infos.length, reachState(computers), step1.name);
   const step3 = defaultsStep(step2.done, agents);
   const ownGroups = groups.filter(hasOwnSecretaryGroup);
   const readyGroups = ownGroups.filter(hasTwoWorkingAis);

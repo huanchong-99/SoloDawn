@@ -2,9 +2,9 @@
   import { tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { withoutInlineReplies } from '../../lib/call';
-  import type { Group } from '../../lib/groups.svelte';
+  import { addingAI, homes, type Group } from '../../lib/groups.svelte';
   import { release } from '../../lib/jump';
-  import { hasAI, workingAis } from '../../lib/members';
+  import { addDisabledReason, hasAI, workingAis } from '../../lib/members';
   import type { Net } from '../../lib/net.svelte';
   import { card as cardOf, mounts, side } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -70,6 +70,7 @@
   // A group of people only has nobody to turn a request into a brief.
   const emptyBody = $derived(hasAI(group) ? 'chat.empty.body' : 'chat.empty.people');
   const workingCount = $derived(workingAis(group).length);
+  const addReason = $derived(addDisabledReason(group, homes));
   const newest = $derived(group.main.at(-1));
   let lastSeenId = untrack(() => newest?.id);
   // Older messages may exist and cannot be had now: the home refused a page, or is not reachable.
@@ -110,8 +111,13 @@
     if (group.me && msg.by === group.me.id) untrack(() => toLatest(false));
     else if (untrack(() => away)) unseen = true;
   });
-  // Opening a group moves keyboard focus to its main line, which then scrolls with the keys.
-  $effect(() => scroller?.focus({ preventScroll: true }));
+  // Opening a group moves keyboard focus to its main line, which then scrolls with the keys,
+  // unless opening the group already placed focus in its composer.
+  $effect(() => {
+    if (scroller && !document.activeElement?.closest('.composer')) {
+      scroller.focus({ preventScroll: true });
+    }
+  });
 
   // The scroller's start is its bottom, so its offset is 0 at the newest message.
   function scrolled() {
@@ -237,7 +243,19 @@
           <p class="nosec"><Icon name="alert" sm />{t('chat.nosecretary')}</p>
         {/if}
         {#if group.info && hasAI(group) && workingCount < 2}
-          <p class="need-ais"><Icon name="alert" sm />{t('chat.need_working_ais')}</p>
+          <div class="need-ais">
+            <p><Icon name="alert" sm /><span>{t('chat.need_working_ais')}</span></p>
+            {#if group.info.secretary}
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                disabled={Boolean(addReason)}
+                onclick={() => (addingAI.g = group.g)}
+              >
+                <Icon name="plus" sm /><span>{t('member.add')}</span>
+              </button>
+            {/if}
+          </div>
         {/if}
       </div>
     </div>
@@ -545,16 +563,29 @@
   .nosec,
   .need-ais {
     display: flex;
-    align-items: flex-start;
     justify-content: center;
-    gap: 6px;
     margin-top: var(--sp-5);
     color: var(--text-2);
     font-size: var(--fs-sm);
     line-height: 1.5;
   }
+  .nosec {
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .need-ais {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-3);
+  }
+  .need-ais p {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
   .nosec :global(.i),
-  .need-ais :global(.i) {
+  .need-ais p :global(.i) {
+    flex: none;
     margin-top: 2px;
     color: var(--dawn-text);
   }

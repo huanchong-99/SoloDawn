@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { homes, type Group, type Home } from '../../lib/groups.svelte';
+  import { addingAI, homes, takeAddAI, type Group, type Home } from '../../lib/groups.svelte';
   import {
     addDisabledReason,
     aiMembers,
@@ -50,7 +50,9 @@
   let opened = $state<Record<string, boolean>>({});
   let slides: Animation[] = [];
   let details = $state<HTMLElement | null>();
-  let adding = $state(false);
+  let adding = $state(
+    untrack(() => Boolean(group.info) && !addDisabledReason(group, homes) && takeAddAI(group.g)),
+  );
   let joined = $state.raw<Points['member.joined']>();
   let inviting = $state(false);
   let rechecking = $state<Record<string, boolean>>({});
@@ -62,6 +64,11 @@
   const addReason = $derived(addDisabledReason(group, homes));
 
   $effect(() => nodes.sync(net.homes));
+  $effect(() => {
+    if (addingAI.g === group.g && group.info && !addReason && untrack(() => takeAddAI(group.g))) {
+      adding = true;
+    }
+  });
 
   async function recheckAI(host: Home, ai: AIMemberRow) {
     const key = `${ai.host}:${ai.cli}`;

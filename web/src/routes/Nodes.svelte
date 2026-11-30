@@ -8,7 +8,7 @@
   import PairBrowserDialog from '../components/nodes/PairBrowserDialog.svelte';
   import Permit from '../components/permit/Permit.svelte';
   import NodeOffline from '../components/stop/NodeOffline.svelte';
-  import { find, type Home } from '../lib/groups.svelte';
+  import { creating, find, recent, type Home } from '../lib/groups.svelte';
   import type { Net } from '../lib/net.svelte';
   import { nodes, outdated, type Computer } from '../lib/nodes.svelte';
   import { accountLabel, cliName, fingerprintOf, type AccountKind } from '../lib/onboard.svelte';
@@ -23,6 +23,15 @@
 
   const computers = $derived(nodes.list(net));
   const pairable = $derived(computers.filter((comp) => comp.online && comp.info !== undefined));
+  const foundAgents = $derived(
+    pairable.flatMap((comp) => comp.info!.agents).filter((agent) => agent.agent !== 'external'),
+  );
+  const readyForFirstGroup = $derived(
+    foundAgents.length > 0 &&
+      foundAgents.every((agent) => agent.account !== null && Boolean(agent.defaults)) &&
+      recent().length === 0 &&
+      computers.every((comp) => hostedGroups(comp).length === 0),
+  );
   const browsers = $derived((net.devices ?? []).filter((device) => device.kind === 'browser'));
   let pairing = $state(false);
   let choosing = $state<Record<string, boolean>>({});
@@ -132,6 +141,21 @@
       <Icon name="phone" sm /><span>{t('nodes.add.browser')}</span>
     </button>
   </div>
+
+  {#if readyForFirstGroup}
+    <div class="next-step">
+      <button
+        type="button"
+        class="btn btn-primary"
+        onclick={() => {
+          creating.open = true;
+          location.hash = href('groups');
+        }}
+      >
+        <span>{t('nodes.next.group')}</span><Icon name="arrow" sm />
+      </button>
+    </div>
+  {/if}
 
   {#if computers.length}
     {#each computers as comp, idx (comp.info?.device ?? comp.home)}
@@ -407,7 +431,7 @@
         {/if}
       </section>
     {/each}
-  {:else}
+  {:else if !net.loading}
     <div class="empty blank">
       <span class="blank-mark"><Icon name="pc" /></span>
       <h3>{t('nodes.empty.title')}</h3>
@@ -458,6 +482,9 @@
     padding: 0 10px;
     border-radius: 8px;
     font-size: var(--fs-sm);
+  }
+  .next-step {
+    display: flex;
   }
   /* A computer is a card: its head, what is known of it, and its AIs as a list under hairlines.
      The owner's browsers are one such card, a browser to a line. */

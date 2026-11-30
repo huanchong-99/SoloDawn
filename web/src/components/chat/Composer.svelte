@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import {
     complete,
@@ -13,6 +13,7 @@
   } from '../../lib/compose';
   import { draftOf, keepDraft } from '../../lib/drafts';
   import type { Group, Member } from '../../lib/groups.svelte';
+  import { focusingComposer, takeFocusComposer } from '../../lib/guide.svelte';
   import { release } from '../../lib/jump';
   import { hasAI } from '../../lib/members';
   import type { Net } from '../../lib/net.svelte';
@@ -85,18 +86,22 @@
   $effect(() => {
     if (task) keepDraft(task.id, 'reply', text);
   });
+  $effect(() => {
+    if (!task && focusingComposer.g === group.g && untrack(() => takeFocusComposer(group.g))) {
+      field?.focus();
+    }
+  });
 
   const read = () => {
     text = field.value;
     caret = field.selectionStart;
   };
 
-  async function put(next: { text: string; caret: number }) {
-    text = next.text;
-    caret = next.caret;
-    await tick();
+  function put(next: { text: string; caret: number }) {
+    field.value = text = next.text;
     field.focus();
-    field.setSelectionRange(caret, caret);
+    field.setSelectionRange(next.caret, next.caret);
+    caret = next.caret;
   }
 
   const pick = (member: Member) => put(complete(text, caret, mention!.at, member.name));
@@ -121,14 +126,14 @@
     }
     // Only what was sent leaves the field: what the writer typed meanwhile stays, caret and all.
     const left = unsent(text, taken);
-    await put({ text: left, caret: Math.max(0, caret - (text.length - left.length)) });
+    put({ text: left, caret: Math.max(0, caret - (text.length - left.length)) });
   }
 
   function listKey(event: KeyboardEvent) {
     const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
     const step = steps[event.key];
     if (step) active = (active + step + found.length) % found.length;
-    else if (event.key === 'Enter' || event.key === 'Tab') void pick(found[active]);
+    else if (event.key === 'Enter' || event.key === 'Tab') pick(found[active]);
     else if (event.key === 'Escape') closed = mention!.at;
     else return;
     event.preventDefault();
