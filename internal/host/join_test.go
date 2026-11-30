@@ -190,6 +190,9 @@ func newJoinRig(t *testing.T) *joinRig {
 	}
 	t.Cleanup(func() { db.Close() })
 	h, _ := seamHost(t, db)
+	// A join starts home syncs in the background; as a node does, the host
+	// settles them before its store closes (cleanups run last in, first out).
+	t.Cleanup(h.Settle)
 	rig := &joinRig{
 		t:      t,
 		root:   root,
@@ -856,11 +859,18 @@ func TestHostJoinSyncAndAddAIFailures(t *testing.T) {
 func checkSyncFailureModes(t *testing.T, rig *joinRig, fh *joinFakeHome) {
 	t.Helper()
 	joinReq := proto.HostJoin{Group: joinTestGroup1, Home: "home-1", Agent: "claude", Name: "Claude"}
+	// Each join also syncs home-1 in the background, and a refused sync leaves
+	// the group there. Settling after each join keeps that work in its own step.
+	join := func(code string) {
+		t.Helper()
+		seamCode(t, rig.callJoin(t.Context(), joinReq), code)
+		rig.h.Settle()
+	}
 
 	// Corrupt cached group row falls through to sync; transport error answers home_unreachable and cancels Connect.
 	rig.h.Rows.Put(string(joinTestGroup1), "group", string(joinTestGroup1), json.RawMessage(`{"r":"group","id":"other"}`))
 	fh.syncFn = func(proto.Sync) (json.RawMessage, error) { return nil, io.EOF }
-	seamCode(t, rig.callJoin(t.Context(), joinReq), "home_unreachable")
+	join("home_unreachable")
 	joinAssertEqual(t, "unused home Connect cancelled", rig.lastDialCtx("home-1").Err() != nil, true)
 
 	// Sync wire refusal propagates refusal code.
@@ -868,11 +878,11 @@ func checkSyncFailureModes(t *testing.T, rig *joinRig, fh *joinFakeHome) {
 		errResp := proto.ErrorResponse{Re: req.ID, Err: proto.WireError{Code: "forbidden", Message: "not allowed"}}
 		return json.RawMessage(marshalWire(errResp)), nil
 	}
-	seamCode(t, rig.callJoin(t.Context(), joinReq), "forbidden")
+	join("forbidden")
 
 	// Sync malformed JSON answers home_unreachable.
 	fh.syncFn = func(proto.Sync) (json.RawMessage, error) { return json.RawMessage(`{"bad":1}`), nil }
-	seamCode(t, rig.callJoin(t.Context(), joinReq), "home_unreachable")
+	join("home_unreachable")
 
 	// Sync succeeds without putting a group row -> not_found; subsequent uncached join resets cursor to 0.
 	rig.h.Rows.Reset(string(joinTestGroup1))
@@ -882,9 +892,9 @@ func checkSyncFailureModes(t *testing.T, rig *joinRig, fh *joinFakeHome) {
 		ok := proto.Synced{Type: "synced", Success: proto.Success{Re: req.ID, OK: true}, Group: req.Group, Seq: 9}
 		return json.RawMessage(marshalWire(ok)), nil
 	}
-	seamCode(t, rig.callJoin(t.Context(), joinReq), "not_found")
+	join("not_found")
 	joinAssertEqual(t, "first sync since", seenSince, int64(0))
-	seamCode(t, rig.callJoin(t.Context(), joinReq), "not_found")
+	join("not_found")
 	joinAssertEqual(t, "retry without cached group resets since to 0", seenSince, int64(0))
 	fh.syncFn = nil
 }
