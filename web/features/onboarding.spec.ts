@@ -215,11 +215,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
 
       Then(
-        'the prompt gives "install.md", "--rendezvous" and a 16-character code in four groups',
+        'the prompt gives "install.md", "solodawn pair" with no "--rendezvous" and a 16-character code in four groups',
         () => {
           const text = one('#prompt').textContent!;
           expect(text).toContain(`${location.origin}/install.md`);
-          expect(text).toContain(`--rendezvous ws://${location.host}/rv`);
+          expect(text).toContain('solodawn pair ');
+          expect(text).not.toContain('--rendezvous');
           const match = /([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}/.exec(text);
           expect(match).not.toBeNull();
           firstCode = match![0];

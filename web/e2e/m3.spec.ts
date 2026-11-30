@@ -37,7 +37,7 @@ async function setNodeIdleMinutes(node: Node, minutes: number) {
 
 async function pairAndCreateGroup(page: Page, surface: DirectSurface, node: Node) {
   await page.goto(`${surface.url}#/onboarding`);
-  const code = await readPairingCode(page, surface.signal);
+  const code = await readPairingCode(page);
   const paired = await node.run(
     'solodawn',
     'pair',

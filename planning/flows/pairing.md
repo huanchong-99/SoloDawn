@@ -16,18 +16,21 @@ rendezvous.
    service, and joins the room derived from the secret.
 3. The onboarding page shows a prompt that contains the address of
    `install.md` and the pairing secret, with a 10-minute countdown. When the
-   page's origin is not the official rendezvous, the prompt also gives
-   `--rendezvous <url>` with the page's own signalling URL, `wss://<host>/rv`.
+   page's origin is not one of the computer's own (below), the prompt also
+   gives `--rendezvous <url>` with the page's own signalling URL,
+   `wss://<host>/rv`, the official rendezvous's included, and names the
+   release to download: the tag of the release whose build serves the page,
+   or `dev` for a build that is not a release.
    At a `localhost`, `127.0.0.1` or `[::1]` origin the node of this computer
    serves the page (`contracts/rendezvous.md` section 1): the prompt says
-   that the node is installed and running, gives
-   `solodawn pair <secret> --rendezvous <url>` without the download and
-   SHA-256 steps, and adds that if the command says this computer already has
-   an owner the AI should run `solodawn pair-browser` instead and give the
-   person the link it prints to open in this browser (section C).
+   that the node is installed and running, gives `solodawn pair <secret>`
+   without `--rendezvous` and without the download and SHA-256 steps, and
+   adds that if the command says this computer already has an owner the AI
+   should run `solodawn pair-browser` instead and give the person the link it
+   prints to open in this browser (section C).
 4. The owner copies the prompt to the AI on the computer to be added.
-5. The AI follows `install.md`: download the release for this system, check
-   its SHA-256, run `solodawn pair <secret> --name <label>`, with
+5. The AI follows `install.md`: download the release that the prompt names
+   for this system, check its SHA-256, run `solodawn pair <secret> --name <label>`, with
    `--rendezvous <url>` when the prompt gives one. With the prompt of the
    node's own page (step 3) it only runs the command.
 6. `solodawn pair` starts the node process if it is not running and hands it
@@ -36,9 +39,14 @@ rendezvous.
    generates its device key on first start. A node that already belongs to a
    person refuses: the command says so and points to `solodawn pair-browser`
    (section C).
-7. The node authenticates to the rendezvous service, the one the prompt
-   names if it names one, and joins the room. The service sends `joined` to
-   both sides.
+7. With `--rendezvous <url>` the node saves that URL as its rendezvous,
+   connects to it and waits for that connection. Without it, a node that has
+   no saved rendezvous saves the official one (`contracts/rendezvous.md`
+   section 4) and connects to it in the background without waiting
+   (`contracts/local.md` section 1). The node then joins the room on the
+   signalling paths it has: its own handler, which the page of its own
+   computer signals on, and each rendezvous it is connected to. The service
+   sends `joined` to both sides.
 8. Both sides send their `pair` message and verify the other's `mac`. The
    page shows the node's label and fingerprint, which its `pair` message
    carries; the node's version arrives with `welcome` and its system with
@@ -83,7 +91,10 @@ Used for a phone, a second browser, or after site data was cleared.
 
 1. On any of the owner's nodes: `solodawn pair-browser` creates a secret,
    joins the room, and prints a link
-   `https://<web client>/#pair=<secret>` (no QR code). From the
+   `https://<web client>/#pair=<secret>` (no QR code). The web client is
+   the host of the node's first rendezvous, so a node that saved the
+   official rendezvous at pairing (step A.7) gives a link to the official
+   web client, `https://app.solodawn.ai/#pair=<secret>`. From the
    web client the owner can ask a node to do the same and display the link.
    That dialog marks the link used and shows the joining browser's
    fingerprint when the `add` entry that the node signed arrives (step 5).

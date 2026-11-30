@@ -77,7 +77,10 @@ const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
 export const isLocal = (address: string) => loopback.has(new URL(address).hostname);
 
 /** Builds the onboarding prompt in `lang` with the page's install and signalling URLs. A page that
- *  a node serves to its own computer says that the node is installed and running there. */
+ *  a node serves to its own computer says that the node is installed and running there, and pairs
+ *  without `--rendezvous` (`contracts/local.md` section 1). Any other page names the release to
+ *  download: the release build's tag (`VITE_RELEASE`, set by the release workflow), else `dev`,
+ *  as `solodawn version` says for a binary not built by it. */
 export function promptFor(
   lang: Lang,
   code: string,
@@ -86,7 +89,8 @@ export function promptFor(
   return textIn(lang, isLocal(loc.origin) ? 'pairing.prompt.text_local' : 'pairing.prompt.text_rv')
     .replace('{install}', `${loc.origin}/install.md`)
     .replace('{code}', code)
-    .replace('{rv}', signalUrlOf(loc));
+    .replace('{rv}', signalUrlOf(loc))
+    .replace('{version}', import.meta.env.VITE_RELEASE ?? 'dev');
 }
 
 let pending: string | undefined;

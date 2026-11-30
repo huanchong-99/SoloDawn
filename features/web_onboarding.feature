@@ -11,7 +11,7 @@ Feature: Onboarding and pairing in the web client
   Scenario: A fresh browser pairs a fresh node, enrols it, asks to keep storage and sets CLI accounts
     Given a fresh browser and a fresh node on a rendezvous
     When the person opens the client at "#/onboarding"
-    Then the prompt gives "install.md", "--rendezvous" and a 16-character code in four groups
+    Then the prompt gives "install.md", "solodawn pair" with no "--rendezvous" and a 16-character code in four groups
     And the countdown starts at "10 min 0 s"
     When the person copies the prompt and gives the code to the node
     Then the clipboard holds the prompt

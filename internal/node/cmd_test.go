@@ -17,9 +17,11 @@ import (
 // TestMain keeps every test from starting a node in the background: that node
 // is this test binary, which runs the tests again, without a time limit and
 // in a session of its own, and can start the next. A test of the start sets
-// spawnNode itself.
+// spawnNode itself. A test that pairs without --rendezvous saves the official
+// rendezvous, which points at a closed local port so that no test dials it.
 func TestMain(m *testing.M) {
 	spawnNode = func(bool) error { return errors.New("a test started a node in the background") }
+	officialRendezvous = "ws://127.0.0.1:1/official"
 	m.Run()
 }
 

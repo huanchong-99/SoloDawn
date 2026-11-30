@@ -52,7 +52,8 @@ jobs:
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
-          pnpm build
+          # The onboarding prompt of a page not on the node's own computer names this release.
+          VITE_RELEASE="$GITHUB_REF_NAME" pnpm build
           cp ../install.md ../internal/node/webdist/
 
       - name: Build the six Go binaries stamped with the tag

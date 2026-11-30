@@ -237,7 +237,7 @@ describe('labels, URLs, prompts and #pair= capture', () => {
     expect(accountLabel('api_key')).toBe('API key');
   });
 
-  it('always emits --rendezvous with ws: or wss: matching the page origin', () => {
+  it('emits --rendezvous matching the page origin and names the release of the build', () => {
     const code = '7K2M-9QXD-4F8T-WB3N';
     expect(signalUrlOf({ protocol: 'https:', host: 'solodawn.org' })).toBe('wss://solodawn.org/rv');
     expect(signalUrlOf({ protocol: 'http:', host: 'localhost:47800' })).toBe(
@@ -252,23 +252,24 @@ describe('labels, URLs, prompts and #pair= capture', () => {
     });
     expect(enPrompt).toContain('https://solodawn.org/install.md');
     expect(enPrompt).toContain(
-      '2. Download the node program for this system, and verify its SHA-256',
+      '2. Download the node program of release dev for this system, and verify its SHA-256',
     );
     expect(enPrompt).toContain('3. Join with pairing code');
     expect(enPrompt).not.toContain('git config');
     expect(enPrompt).not.toContain('4. ');
     expect(enPrompt).toContain(code);
-    expect(enPrompt).not.toMatch(/\{(install|code|rv)\}/);
+    expect(enPrompt).not.toMatch(/\{(install|code|rv|version)\}/);
     expect(enPrompt).toContain('--rendezvous wss://solodawn.org/rv');
     expect(enPrompt).not.toContain('pair-browser');
 
+    vi.stubEnv('VITE_RELEASE', 'v3.0.0-rc.11');
     const zhPrompt = promptFor('zh-CN', code, {
       origin: 'http://192.0.2.10:47800',
       protocol: 'http:',
       host: '192.0.2.10:47800',
     });
     expect(zhPrompt).toContain('http://192.0.2.10:47800/install.md');
-    expect(zhPrompt).toContain('2. 下载适合本机系统的节点程序');
+    expect(zhPrompt).toContain('2. 下载 v3.0.0-rc.11 版本里适合本机系统的节点程序');
     expect(zhPrompt).toContain('3. 用配对码');
     expect(zhPrompt).not.toContain('git config');
     expect(zhPrompt).not.toContain('4. ');
@@ -286,22 +287,24 @@ describe('labels, URLs, prompts and #pair= capture', () => {
       expect(isLocal(loc.origin)).toBe(true);
       const en = promptFor('en', code, loc);
       expect(en).toContain('already installed and running on this computer');
-      expect(en).toContain(`2. Run: solodawn pair ${code} --rendezvous ws://${host}/rv`);
+      expect(en).toContain(`2. Run: solodawn pair ${code}\n`);
+      expect(en).not.toContain('--rendezvous');
       expect(en).toContain(
         'If the command says this computer already has an owner, run solodawn pair-browser instead and give me the link it prints to open in this browser.',
       );
       expect(en).toContain(`http://${host}/install.md`);
       expect(en).not.toContain('SHA-256');
-      expect(en).not.toMatch(/\{(install|code|rv)\}/);
+      expect(en).not.toMatch(/\{(install|code|rv|version)\}/);
       const zh = promptFor('zh-CN', code, loc);
       expect(zh).toContain('已经装在这台电脑上并且正在运行');
-      expect(zh).toContain(`2. 直接运行：solodawn pair ${code} --rendezvous ws://${host}/rv`);
+      expect(zh).toContain(`2. 直接运行：solodawn pair ${code}\n`);
+      expect(zh).not.toContain('--rendezvous');
       expect(zh).toContain(
         '如果命令提示这台电脑已经有主人，请改运行 solodawn pair-browser，把打印出来的链接发给我在这个浏览器里打开。',
       );
       expect(zh).toContain(`http://${host}/install.md`);
       expect(zh).not.toContain('SHA-256');
-      expect(zh).not.toMatch(/\{(install|code|rv)\}/);
+      expect(zh).not.toMatch(/\{(install|code|rv|version)\}/);
     }
     expect(isLocal('https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N')).toBe(false);
     expect(isLocal('http://localhost.example:47800')).toBe(false);
