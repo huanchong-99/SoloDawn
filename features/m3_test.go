@@ -448,6 +448,7 @@ func (w *m3World) whenHostRestarts() error {
 	}
 	w.holdLink.Close()
 	w.closeMCP()
+	w.activeHost.Settle()
 	h2, _, err := host.New(n.Store, n.Key, time.Now)
 	if err != nil {
 		return err

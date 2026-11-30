@@ -26,9 +26,16 @@ func startFakeServer(t *testing.T, vendor string, d Driver, script string, l Lau
 	t.Helper()
 	fakeServerCLI(t, vendor, script)
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	proc, err := d.Start(ctx, l)
-	codexNoErr(t, err)
+	if err != nil {
+		cancel()
+		codexNoErr(t, err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		for range proc.Events() {
+		}
+	})
 	return proc
 }
 
@@ -243,4 +250,68 @@ func TestOpenCodeStatus300IsAnError(t *testing.T) {
 	defer server.Close()
 	_, err := (&openCodeProcess{base: server.URL}).call(http.MethodGet, "/session", nil)
 	codexEqual(t, fmt.Sprint(err), "opencode: GET /session: 300 Multiple Choices ")
+}
+
+func TestStartFakeServerCleanupWaitsForDaemonExit(t *testing.T) {
+	cases := []struct {
+		vendor  string
+		driver  Driver
+		session string
+		script  string
+		launch  func(*testing.T) Launch
+	}{
+		{
+			vendor:  "qwen",
+			driver:  qwenDriver{},
+			session: "qs_cleanup",
+			script:  `{"session":"qs_cleanup","steps":[{"dir":"http","msg":{"call":"POST /session","body":{},"res":{"sessionId":"$session"}}},{"dir":"http","msg":{"call":"POST /never","body":{}}}]}`,
+			launch:  func(t *testing.T) Launch { return qwenLaunch(t, "", 1) },
+		},
+		{
+			vendor:  "opencode",
+			driver:  openCodeDriver{},
+			session: "ses_cleanup",
+			script:  `{"session":"ses_cleanup","steps":[{"dir":"http","msg":{"call":"POST /session","body":{},"res":{"id":"$session"}}},{"dir":"http","msg":{"call":"POST /never","body":{}}}]}`,
+			launch:  func(t *testing.T) Launch { return openCodeLaunch(t, "", 1) },
+		},
+	}
+	for _, tc := range cases {
+		var (
+			events  <-chan Event
+			logPath string
+			base    string
+		)
+		t.Run(tc.vendor, func(t *testing.T) {
+			proc := startFakeServer(t, tc.vendor, tc.driver, tc.script, tc.launch(t))
+			events = proc.Events()
+			logPath = os.Getenv("SOLODAWN_FAKECLI_LOG")
+			codexEqual(t, nextCodexEvent(t, events), Event{Kind: Ready, Session: tc.session})
+			switch p := proc.(type) {
+			case *qwenProcess:
+				base = p.base
+			case *openCodeProcess:
+				base = p.base
+			}
+			gotLog, err := os.ReadFile(logPath)
+			codexNoErr(t, err)
+			codexCheck(t, strings.Contains(string(gotLog), "start "+tc.vendor+" "+tc.session), string(gotLog))
+		})
+		// Ensure the daemon exited and wait() completed before t.Run returned.
+		select {
+		case ev, ok := <-events:
+			if ok {
+				for range events {
+				}
+				t.Fatalf("%s: unexpected event %+v after subtest cleanup", tc.vendor, ev)
+			}
+		default:
+			for range events {
+			}
+			t.Fatalf("%s: proc.Events() still open after startFakeServer cleanup returned", tc.vendor)
+		}
+		if res, err := http.Get(base + "/health"); err == nil {
+			res.Body.Close()
+			t.Fatalf("%s: daemon still listening on %s after cleanup", tc.vendor, base)
+		}
+	}
 }
