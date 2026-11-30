@@ -7,6 +7,9 @@ Save both in an empty directory. Each file is named
 which holds the app.
 `<version>` is the release's tag as the releases page shows it, including its
 leading `v`. A tag ending in `-rc.N` is a release candidate, a pre-release for testing.
+When a prompt names a release tag, download that exact release, because the
+releases page marks an older version as Latest (if the prompt says `dev`, the
+server runs an untagged build — ask the person which release or build to use).
 For example, a Linux x86-64 binary for `v1.10.2` is named
 `solodawn_v1.10.2_linux_amd64`, and an Apple silicon macOS app archive is named
 `solodawn_v1.10.2_darwin_arm64.zip`.
@@ -110,8 +113,14 @@ it runs in the foreground and never exits. In the pairing flow, `solodawn pair`
 starts the node in the background by itself when none is running yet.
 
 If there is no browser page yet — for example, when installing from the release
-page by hand or with an AI assistant — start the node on Linux or Windows in a
-terminal and keep that terminal open:
+page by hand or with an AI assistant — ask the person to open
+`https://app.solodawn.ai/` in their browser and give the onboarding prompt
+shown there to the AI on the computer (or, by hand, open it yourself and follow
+the prompt): pairing from that prompt starts the node.
+
+To start the node directly instead (for example, to use the local web client on
+this computer), run it in a terminal on Linux or Windows and keep that terminal
+open:
 
 ```text
 solodawn node
@@ -121,24 +130,22 @@ On macOS, run `open -a "$HOME/Applications/SoloDawn.app"` in a terminal instead
 of `solodawn node`. It starts the node through `launchd` (so macOS asks for
 permissions in SoloDawn's name) and opens `http://localhost:47800`.
 
-The node serves the web client and its built-in `/rv` signalling endpoint at
+The node serves a local web client and built-in `/rv` signalling endpoint at
 `http://localhost:47800` (falling back to another free port if `47800` is in
-use). Open `http://localhost:47800` in your browser to reach the onboarding
-page (if an AI assistant started the node, it tells the person to open that
-address). Copy the page's pairing prompt back to the AI — or, when setting up
-by hand, run `solodawn pair` in another terminal. Keep `--rendezvous <url>`
-when following the page's prompt; when this node is the one serving the local
-page, `solodawn pair <secret> --name "<label>"` also works with `--rendezvous`
-omitted. Do not run `solodawn open` before pairing: it is refused until the
-node has an owner. Run `solodawn --help` or `solodawn node --help` for the
-command list and startup details.
+use). `http://localhost:47800` is for this computer only; adding other
+computers or a phone uses `https://app.solodawn.ai/` (or a self-hosted
+rendezvous). Pairing without `--rendezvous` saves the official rendezvous
+([`planning/contracts/rendezvous.md` section 4](https://github.com/huanchong-99/SoloDawn/blob/main/planning/contracts/rendezvous.md#4-finding-a-peer-without-the-server))
+when the node has no saved URL yet. Do not run `solodawn open` before pairing:
+it is refused until the node has an owner. Run `solodawn --help` or
+`solodawn node --help` for the command list and startup details.
 
 ## Pair with the browser
 
 Run `solodawn version` and confirm it prints the tag you downloaded.
-Then use the pairing secret from the
-onboarding prompt within its ten-minute window. Replace the placeholders
-with that secret and a label for this computer.
+Then use the pairing secret from the onboarding prompt within its ten-minute
+window. Replace the placeholders with that secret and a label for this
+computer, and keep `--rendezvous <url>` when the prompt gives one.
 
 ```text
 solodawn pair <secret> --name "<label>"
@@ -277,8 +284,11 @@ section 4).
 ## Run your own rendezvous
 
 Skip this section unless you were asked to run a server. The pairing steps
-above use the rendezvous of the page that gave you the prompt. To run your own
-server and protect your installation from the outside, see
+above use the rendezvous that the prompt gives with `--rendezvous`. Without it
+(the prompt of the page on this computer), a node that has no saved rendezvous
+uses the official one
+([`planning/contracts/rendezvous.md` section 4](https://github.com/huanchong-99/SoloDawn/blob/main/planning/contracts/rendezvous.md#4-finding-a-peer-without-the-server)).
+To run your own server and protect your installation from the outside, see
 [Self-host a rendezvous and protect it](https://github.com/huanchong-99/SoloDawn/blob/main/docs/cookbook/self-hosting.md).
 
 ## After a failure
