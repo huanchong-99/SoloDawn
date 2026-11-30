@@ -151,4 +151,12 @@ describe('the files of the client', () => {
     expect(declarations[`./${area}.d.ts`]).toContain(`${area}: typeof texts;`);
     expect(declarations[`./${area}.d.ts`]).toContain(`from './${area}.en.json';`);
   });
+
+  it('uses consistent Chinese wording for skipped meetings and waking offline AIs', () => {
+    expect(messages['zh-CN']['board.step.skipped']).toBe('未召开');
+    expect(messages['zh-CN']['meeting.skipped']).toBe('未召开');
+    expect(messages['zh-CN']['nodes.ai.offline']).toBe('离线 · 电脑上线后可以被唤醒');
+    const wakeWord = Object.entries(messages['zh-CN']).filter(([, text]) => text.includes('叫醒'));
+    expect(wakeWord).toEqual([]);
+  });
 });

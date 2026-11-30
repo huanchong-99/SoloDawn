@@ -8,6 +8,7 @@ import { Device, ed25519, encode, loadDevice, verifyEnvelope } from '../src/lib/
 import { loadOwner } from '../src/lib/owner';
 import { mac, newSecret, parseSecret, room, shown, verifyPair } from '../src/lib/pairing';
 import type { Devlog, Pair } from '../src/lib/proto';
+import { route } from '../src/lib/route.svelte';
 import { all, closePage, go, one, openPage, texts } from './page';
 import { FakePC } from './peer-fakes';
 
@@ -389,17 +390,40 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       });
 
-      And('"Next: set your AIs\' defaults" leads to "#/nodes"', () => {
+      And('"Next: set your AIs\' defaults" leads to "#/nodes"', async () => {
         const done = one<HTMLAnchorElement>('.done-btn');
         expect(done.textContent!.trim()).toBe("Next: set your AIs' defaults");
         expect(done.getAttribute('href')).toBe('#/nodes');
         done.click();
         expect(creating.open).toBe(false);
         expect(takeCreate()).toBe(false);
-        // The browser tells the page that the address changed; the test DOM does not.
-        go('#/nodes');
+        // Real browser event order on hashchange: the router updates `route`, a microtask
+        // checkpoint flushes Svelte (unmounting Onboarding and closing its pairing connection),
+        // and only then does net's hashchange listener open the live session and start dialling.
+        const socketsBefore = FakeSocket.made.length;
+        location.hash = '#/nodes';
+        route.page = 'nodes';
+        route.params = {};
+        await tick();
+        flushSync();
+        expect(FakePC.made[0].closes).toBe(1);
+        dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
         expect(location.hash).toBe('#/nodes');
         expect(one('#page-title').textContent).toBe('My computers and AIs');
+        await vi.waitFor(() => {
+          flushSync();
+          expect(one('.node header .st')?.getAttribute('data-st')).toBe('linking');
+          expect(one('.node header .st')?.textContent?.trim()).toBe('Connecting');
+        });
+        await vi.waitFor(() => expect(FakeSocket.made.length).toBeGreaterThan(socketsBefore));
+        const liveWs = await signInSocket();
+        const livePc = await answerOffer(liveWs, browserDev.id);
+        livePc.ctl.deliver(welcomeFrame(1, true));
+        await vi.waitFor(() => {
+          flushSync();
+          expect(one('.node header .st')?.getAttribute('data-st')).toBe('ok');
+          expect(one('.node header .st')?.textContent?.trim()).toBe('Online');
+        });
       });
     },
   );

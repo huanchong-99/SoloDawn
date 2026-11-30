@@ -162,6 +162,7 @@ describe('E-M1: onboarding, pairing, account declaration, and two computers', ()
 
       const laptopCard = page.locator('section.card.node', { hasText: 'laptop' });
       await poll(() => laptopCard.count()).toBe(1);
+      expect((await laptopCard.locator('header .st').textContent()) ?? '').not.toContain('Offline');
       await poll(() => laptopCard.locator('header .st').textContent()).toContain('Online');
       await poll(() => laptopCard.locator('header .sub').textContent()).toMatch(
         /^(darwin|linux|windows)\/\S+\s*·\s*Node\s+dev\s*·\s*0 of \d+ AIs open$/,

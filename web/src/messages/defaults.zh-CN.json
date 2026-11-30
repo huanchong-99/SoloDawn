@@ -7,6 +7,7 @@
   "defaults.edit": "修改",
   "defaults.save": "保存",
   "defaults.cancel": "取消",
+  "defaults.followers.one": "保存后，1 个跟随默认的群成员会一起更新",
   "defaults.followers": "保存后，{n} 个跟随默认的群成员会一起更新",
   "defaults.followers.none": "还没有群成员跟随这套默认",
   "defaults.follow": "跟随默认",

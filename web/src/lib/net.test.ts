@@ -1623,4 +1623,153 @@ describe('start (live)', () => {
     await unmount(app2);
     host2.remove();
   });
+
+  it('marks dialled homes reaching until welcome or the 10-second first-dial timeout', async () => {
+    const browserDev = await loadDevice({ crypto, idb: () => idb });
+    const reachedNode = await newDevice();
+    const silentNode = await newDevice();
+    const log = new DeviceLog(crypto, browserDev.id);
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 1, 'add', browserDev.id, 'browser', 'Web'),
+    );
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 2, 'add', reachedNode.id, 'node', 'Mac'),
+    );
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 3, 'add', silentNode.id, 'node', 'Offline'),
+    );
+    await saveOwner(() => idb, log, {
+      [reachedNode.id]: ['wss://rv-reach.example/rv'],
+      [silentNode.id]: ['wss://rv-reach.example/rv'],
+    });
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      location.hash = '#/nodes';
+      const { stop } = startTracked('live');
+      const settle = async (check: () => boolean) => {
+        for (const end = Date.now() + 3000; !check() && Date.now() < end;) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        expect(check()).toBe(true);
+      };
+
+      await settle(() => homes.length === 2);
+      const reachedHome = homes.find((h) => h.device === reachedNode.id)!;
+      const silentHome = homes.find((h) => h.device === silentNode.id)!;
+      expect(reachedHome.reaching).toBe(true);
+      expect(silentHome.reaching).toBe(true);
+
+      const rv = clients.find((c) => c.url === 'wss://rv-reach.example/rv')!;
+      rv.ready();
+      rv.receive(rv.url, { t: 'presence', k: reachedNode.id, on: true });
+      await settle(() => rv.offersFor(reachedNode.id).length > 0);
+      const offer = rv.offersFor(reachedNode.id)[0];
+      const pc = FakePC.made.find((made) => made.local?.sdp === offer.sdp)!;
+      const answerEnv = await reachedNode.sign(
+        JSON.stringify({
+          t: 'answer',
+          n: makeId(),
+          ts: Date.now(),
+          to: browserDev.id,
+          conn: offer.conn,
+          sdp: 'answer-reached',
+        }),
+      );
+      rv.receive(rv.url, { t: 'from', k: reachedNode.id, env: answerEnv });
+      await settle(() => pc.remote !== undefined);
+      pc.ctl.open();
+      await settle(() => pc.ctl.frames().some((f) => f.t === 'hello'));
+      const helloReq = pc.ctl.frames().find((f) => f.t === 'hello')!;
+      pc.ctl.deliver(welcomeFrame(helloReq.id, reachedNode.id, 'Mac'));
+      await settle(() => reachedHome.ctl !== undefined);
+
+      expect(reachedHome.reaching).toBe(false);
+      expect(silentHome.reaching).toBe(true);
+
+      vi.advanceTimersByTime(9_999);
+      expect(silentHome.reaching).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(silentHome.reaching).toBe(false);
+
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears previous first-dial timers on session close and redial', async () => {
+    const browserDev = await loadDevice({ crypto, idb: () => idb });
+    const silentNode = await newDevice();
+    const foreignNode = await newDevice();
+    const log = new DeviceLog(crypto, browserDev.id);
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 1, 'add', browserDev.id, 'browser', 'Web'),
+    );
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 2, 'add', silentNode.id, 'node', 'Offline'),
+    );
+    await saveOwner(() => idb, log, { [silentNode.id]: ['wss://rv-roundtrip.example/rv'] });
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      location.hash = '#/nodes';
+      const { net, stop } = startTracked('live');
+      const settle = async (check: () => boolean) => {
+        for (const end = Date.now() + 3000; !check() && Date.now() < end;) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        expect(check()).toBe(true);
+      };
+
+      await settle(() => homes.length === 1);
+      const silentHome = homes[0];
+      expect(silentHome.reaching).toBe(true);
+
+      // Round trip through #/onboarding 6 s into the first dial: close() clears the first timer
+      // and resets reaching, and the second dial gets a full 10 s window.
+      vi.advanceTimersByTime(6_000);
+      expect(silentHome.reaching).toBe(true);
+      location.hash = '#/onboarding';
+      dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+      expect(silentHome.reaching).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+
+      const beforeClients = clients.length;
+      location.hash = '#/nodes';
+      dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+      await settle(() => clients.length > beforeClients);
+      expect(silentHome.reaching).toBe(true);
+
+      vi.advanceTimersByTime(4_000);
+      expect(silentHome.reaching).toBe(true);
+      vi.advanceTimersByTime(5_999);
+      expect(silentHome.reaching).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(silentHome.reaching).toBe(false);
+
+      // Re-dialling the same unreached home inside one session (via watchHost) clears its
+      // previous dial timer without close() running.
+      const releaseFirst = net.watchHost!(foreignNode.id);
+      const foreignHome = homes.find((h) => h.device === foreignNode.id)!;
+      expect(foreignHome.reaching).toBe(true);
+
+      vi.advanceTimersByTime(6_000);
+      const releaseSecond = net.watchHost!(foreignNode.id);
+      expect(foreignHome.reaching).toBe(true);
+
+      vi.advanceTimersByTime(4_000);
+      expect(foreignHome.reaching).toBe(true);
+      vi.advanceTimersByTime(5_999);
+      expect(foreignHome.reaching).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(foreignHome.reaching).toBe(false);
+
+      releaseFirst();
+      releaseSecond();
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

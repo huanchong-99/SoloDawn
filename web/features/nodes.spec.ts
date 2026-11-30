@@ -6,6 +6,7 @@ import { expect, vi } from 'vitest';
 import { find, Home, homes } from '../src/lib/groups.svelte';
 import type { Path, Source } from '../src/lib/net.svelte';
 import { nodes } from '../src/lib/nodes.svelte';
+import { prefs } from '../src/lib/prefs.svelte';
 import { example, ownedNode, type OwnedNode } from './home';
 import { all, closePage, go, one, openPage, texts } from './page';
 
@@ -34,6 +35,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   let windowsBox: OwnedNode;
 
   AfterEachScenario(async () => {
+    vi.useRealTimers();
+    prefs.lang = 'en';
     await closePage();
     paths.clear();
     nodes.infos.clear();
@@ -654,6 +657,77 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(claudeRow().querySelector('.note[data-tone="danger"]')).toBeNull();
         },
       );
+    },
+  );
+
+  Scenario(
+    'A computer being dialled for the first time shows Connecting until welcome or the 10-second timeout',
+    ({ Given, When, Then }) => {
+      let laptop: OwnedNode;
+
+      Given(
+        'an owned computer "workstation" and an unreachable owned computer "laptop" are being dialled for the first time',
+        () => {
+          vi.useFakeTimers();
+          workstation = ownedNode('workstation', 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q');
+          laptop = ownedNode('laptop', 'L9Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q');
+          for (const node of [workstation, laptop]) {
+            node.store.owner = true;
+            node.store.name = node.info.name;
+            node.store.reaching = true;
+            setTimeout(() => {
+              node.store.reaching = false;
+            }, 10_000);
+          }
+          homes.push(workstation.store, laptop.store);
+        },
+      );
+      When('the browser opens "#/nodes"', () => {
+        openPage('#/nodes');
+        flushSync();
+      });
+      Then('both "workstation" and "laptop" are marked "Connecting"', () => {
+        const cards = all('.card.node');
+        expect(cards).toHaveLength(2);
+        for (const card of cards) {
+          expect(card.querySelector('header .st')!.getAttribute('data-st')).toBe('linking');
+          expect(card.querySelector('header .st')!.textContent!.trim()).toBe('Connecting');
+        }
+        prefs.lang = 'zh-CN';
+        flushSync();
+        for (const card of cards) {
+          expect(card.querySelector('header .st')!.textContent!.trim()).toBe('连接中');
+        }
+        prefs.lang = 'en';
+        flushSync();
+      });
+      When('"workstation" answers with its welcome', async () => {
+        const connecting = workstation.connect();
+        await vi.advanceTimersByTimeAsync(1);
+        await connecting;
+        flushSync();
+      });
+      Then('"workstation" is marked "Online" and "laptop" is still marked "Connecting"', () => {
+        const [wsCard, lapCard] = all('.card.node');
+        expect(wsCard.querySelector('header .st')!.getAttribute('data-st')).toBe('ok');
+        expect(wsCard.querySelector('header .st')!.textContent!.trim()).toBe('Online');
+        expect(lapCard.querySelector('header .st')!.getAttribute('data-st')).toBe('linking');
+        expect(lapCard.querySelector('header .st')!.textContent!.trim()).toBe('Connecting');
+      });
+      When('10 seconds pass without a welcome from "laptop"', () => {
+        vi.advanceTimersByTime(9_998);
+        flushSync();
+        expect(all('.card.node')[1].querySelector('header .st')!.textContent!.trim()).toBe(
+          'Connecting',
+        );
+        vi.advanceTimersByTime(1);
+        flushSync();
+      });
+      Then('"laptop" is marked "Offline"', () => {
+        const lapCard = all('.card.node')[1];
+        expect(lapCard.querySelector('header .st')!.getAttribute('data-st')).toBe('offline');
+        expect(lapCard.querySelector('header .st')!.textContent!.trim()).toBe('Offline');
+      });
     },
   );
 });

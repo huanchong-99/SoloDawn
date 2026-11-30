@@ -24,6 +24,7 @@ export interface Computer {
   info: p.HostInfoPush | undefined;
   path: Path | undefined;
   online: boolean;
+  connecting?: boolean;
 }
 
 /** A folder of the owner's computer that a CLI was used in, and who has it as a workspace there:
@@ -124,6 +125,7 @@ export class Nodes {
         info: this.infos.get(home),
         path: net.path(home),
         online: home.ctl !== undefined,
+        connecting: !home.ctl && home.reaching,
       }));
   }
 

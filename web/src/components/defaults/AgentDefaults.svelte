@@ -135,9 +135,11 @@
       <ProfileFields bind:draft share skills disabled={saving} />
       <footer class="foot">
         <p class="hint">
-          {count > 0
-            ? t('defaults.followers').replace('{n}', String(count))
-            : t('defaults.followers.none')}
+          {count === 0
+            ? t('defaults.followers.none')
+            : count === 1
+              ? t('defaults.followers.one')
+              : t('defaults.followers').replace('{n}', String(count))}
         </p>
         <button type="button" class="btn btn-sm btn-ghost" disabled={saving} onclick={cancel}>
           {t('defaults.cancel')}

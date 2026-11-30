@@ -401,25 +401,36 @@ describe('Nodes', () => {
   it('lists owned homes with their info and path and excludes foreign homes', async () => {
     const store = new Nodes();
     const online = new Home(me);
+    const onlineFlagged = new Home(me);
+    const reaching = new Home(me);
     const pending = new Home(me);
     const foreign = new Home(me);
     const onlineConn = connectHome(online, { owner: true });
+    connectHome(onlineFlagged, { owner: true });
+    onlineFlagged.reaching = true;
+    reaching.owner = true;
+    reaching.reaching = true;
     const pendingConn = connectHome(pending, { owner: true });
     connectHome(foreign, { owner: false });
 
-    store.sync([online, pending, foreign]);
+    store.sync([online, onlineFlagged, reaching, pending, foreign]);
     const answer = hostAnswer();
     onlineConn.asked[0].answer(answer);
     await settle();
     pendingConn.link.offline();
 
     const directPath: Path = { kind: 'direct', rtt: 8, since: 500 };
-    const net = netWith([online, pending, foreign], new Map([[online, directPath]]));
+    const net = netWith(
+      [online, onlineFlagged, reaching, pending, foreign],
+      new Map([[online, directPath]]),
+    );
     const { re: _re, ok: _ok, ...onlineInfo } = answer;
 
     expect(store.list(net)).toStrictEqual([
-      { home: online, info: onlineInfo, path: directPath, online: true },
-      { home: pending, info: undefined, path: undefined, online: false },
+      { home: online, info: onlineInfo, path: directPath, online: true, connecting: false },
+      { home: onlineFlagged, info: undefined, path: undefined, online: true, connecting: false },
+      { home: reaching, info: undefined, path: undefined, online: false, connecting: true },
+      { home: pending, info: undefined, path: undefined, online: false, connecting: false },
     ]);
   });
 

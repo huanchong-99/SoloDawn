@@ -153,13 +153,18 @@
               </p>
             {/if}
           </div>
-          <span class="st" data-st={comp.online && !stopped ? 'ok' : 'offline'}>
+          <span
+            class="st"
+            data-st={comp.online && !stopped ? 'ok' : comp.connecting ? 'linking' : 'offline'}
+          >
             <i></i>{t(
               stopped
                 ? 'stop.node.status'
                 : comp.online
                   ? 'nodes.status.online'
-                  : 'nodes.status.offline',
+                  : comp.connecting
+                    ? 'nodes.status.connecting'
+                    : 'nodes.status.offline',
             )}
           </span>
         </header>

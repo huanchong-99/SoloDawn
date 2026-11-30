@@ -374,7 +374,7 @@ task strip: a task is an entry of the board.
   picture, Meeting, Work and the sum, the total in 600, and the reminder with an edit button.
 - **The history** is a dialog (a sheet on a phone): the versions newest first, "v3 · Atlas ·
   14:02"; between two neighbours what went is struck through on `--danger-soft`, then what came
-  is underlined on `--ok-soft` and starts with "+".
+  is underlined on `--ok-soft`.
 - **States**: "Loading the board…" in 13 px `--text-3`, nothing pulses; the failure block with
   "Try again"; without the connection one line under the section head with the alert glyph in
   `--dawn-text`, and every action disabled; an empty board is the `.blank` of 3.4.
@@ -423,7 +423,7 @@ An inverted bar says "The owner is operating directly", with the number of queue
 
 ### 4.6 My computers and AIs
 
-One card per computer: online status, connection type, and which groups it is the home of. If it is a group's home, a note says it must not be shut down; if it is on the relay, a note says speed and traffic are restricted, with "Let an AI help me troubleshoot the network". Under each AI the permissions are listed per project, as a three-segment choice: read only / work in the workspace / full access. When "full access" is selected, that segment turns warm, as a reminder that this is a setting that needs attention.
+One card per computer: status (online, connecting during the first dial, or offline), connection type, and which groups it is the home of. If it is a group's home, a note says it must not be shut down; if it is on the relay, a note says speed and traffic are restricted, with "Let an AI help me troubleshoot the network". Under each AI the permissions are listed per project, as a three-segment choice: read only / work in the workspace / full access. When "full access" is selected, that segment turns warm, as a reminder that this is a setting that needs attention.
 
 ### 4.7 Settings
 

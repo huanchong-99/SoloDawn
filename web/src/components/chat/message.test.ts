@@ -118,6 +118,31 @@ it('keeps the separator and time together in a single nowrap span on system rows
   expect(read(row)).toMatch(/ · \d{1,2}:\d{2}(?: [AP]M)?$/);
 });
 
+it('renders @mentions before system text when mentions are present and none when empty', () => {
+  const me = { user: 'alex', sign: async (payload: string) => ({ p: payload, k: 'k', s: 's' }) };
+  const groupRow = p.decode(p.GroupRow, goldens['row-group']);
+  const alex = { ...p.decode(p.HumanMemberRow, goldens['row-member-human']), name: 'Alex' };
+  const req = p.decode(p.ReqRow, goldens['row-req']);
+  const reqOver = p.decode(p.MsgRow, goldens['row-msg-system-req_over']);
+  const plainSys = {
+    ...p.decode(p.MsgRow, goldens['row-msg-system']),
+    id: 'sys-no-mentions',
+    mentions: [],
+  };
+  const group = new Group(new Home(me), groupRow.id);
+  group.apply([groupRow, alex, req]);
+
+  show(Message, { group, msg: reqOver, joined: false });
+  show(Message, { group, msg: plainSys, joined: false });
+
+  const overRow = one(`#m-${reqOver.id} .sys-row`);
+  expect([...overRow.querySelectorAll('.at')].map(read)).toEqual(['@Alex']);
+  expect(read(overRow)).toContain('@Alex REQ-3 has used 200 of 200 wake-ups');
+
+  const plainRow = one('#m-sys-no-mentions .sys-row');
+  expect([...plainRow.querySelectorAll('.at')]).toEqual([]);
+});
+
 it('wraps long system failure lines in Chromium without clipping <time> at 1440x900 or 375x812', async () => {
   const server = await createServer({
     logLevel: 'warn',

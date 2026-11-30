@@ -13,6 +13,7 @@
   "nodes.conn.label": "Connection status: {status}",
   "nodes.conn.labelRtt": "Connection status: {status}, {rtt} ms",
   "nodes.status.online": "Online",
+  "nodes.status.connecting": "Connecting",
   "nodes.status.offline": "Offline",
   "nodes.node": "Node",
   "nodes.sessions": "{open} of {max} AIs open",

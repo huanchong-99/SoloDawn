@@ -65,3 +65,20 @@ it.each<{ lang: Lang; minutes: number; expected: string }>([
     expect(all('.card .stats li b').map((el) => el.textContent)).toEqual(['4', '57', expected]);
   },
 );
+
+it.each<{ lang: Lang; tasks: number; wakes: number; labels: string[] }>([
+  { lang: 'en', tasks: 1, wakes: 1, labels: ['Task', 'Wake-up', 'Time spent'] },
+  { lang: 'en', tasks: 0, wakes: 0, labels: ['Tasks', 'Wake-ups', 'Time spent'] },
+  { lang: 'en', tasks: 4, wakes: 57, labels: ['Tasks', 'Wake-ups', 'Time spent'] },
+  { lang: 'zh-CN', tasks: 1, wakes: 1, labels: ['完成任务', '唤醒次数', '用时'] },
+  { lang: 'zh-CN', tasks: 4, wakes: 57, labels: ['完成任务', '唤醒次数', '用时'] },
+])(
+  'pluralizes requirement summary labels for $tasks/$wakes in $lang',
+  ({ lang, tasks, wakes, labels }) => {
+    prefs.lang = lang;
+    const reqSummary = p.decode(p.MsgRow, goldens['row-msg-summary-req']) as SummaryMsg;
+    const msg: SummaryMsg = { ...reqSummary, body: { ...reqSummary.body, tasks, wakes } };
+    show(SummaryCard, { group: makeGroup(), msg });
+    expect(all('.card .stats li span').map((el) => el.textContent)).toEqual(labels);
+  },
+);
