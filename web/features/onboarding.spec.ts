@@ -16,6 +16,8 @@ const feature = await loadFeature('../features/web_onboarding.feature');
 
 class FakeSocket {
   static made: FakeSocket[] = [];
+  static online = new Set<string>();
+  closed = false;
   sent: Record<string, unknown>[] = [];
   onmessage: ((event: { data: string }) => void | Promise<void>) | null = null;
   onclose: (() => void) | null = null;
@@ -23,9 +25,22 @@ class FakeSocket {
     FakeSocket.made.push(this);
   }
   send(text: string) {
-    this.sent.push(JSON.parse(text) as Record<string, unknown>);
+    const frame = JSON.parse(text) as Record<string, unknown>;
+    this.sent.push(frame);
+    // Match contracts/rendezvous.md §2.2: watch replies immediately with each key's presence.
+    if (frame.t === 'watch' && Array.isArray(frame.k)) {
+      for (const k of frame.k as string[]) {
+        queueMicrotask(() => {
+          if (!this.closed) {
+            void this.deliver({ t: 'presence', k, on: FakeSocket.online.has(k) });
+          }
+        });
+      }
+    }
   }
-  close() {}
+  close() {
+    this.closed = true;
+  }
   async deliver(frame: unknown) {
     await this.onmessage?.({ data: JSON.stringify(frame) });
   }
@@ -74,6 +89,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   function setupBrowser() {
     FakeSocket.made = [];
+    FakeSocket.online.clear();
     FakePC.reset();
     idb = new IDBFactory();
     copiedText = '';
@@ -168,6 +184,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   AfterEachScenario(async () => {
     vi.useRealTimers();
+    FakeSocket.online.clear();
     await closePage();
     history.replaceState(null, '', '/');
   });
@@ -188,6 +205,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       Given('a fresh browser and a fresh node on a rendezvous', async () => {
         setupBrowser();
         node = await newDevice();
+        FakeSocket.online.add(node.id);
       });
 
       When('the person opens the client at "#/onboarding"', async () => {
@@ -417,6 +435,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
         await vi.waitFor(() => expect(FakeSocket.made.length).toBeGreaterThan(socketsBefore));
         const liveWs = await signInSocket();
+        expect(liveWs.sent).toContainEqual({ t: 'watch', k: [node.id] });
         const livePc = await answerOffer(liveWs, browserDev.id);
         livePc.ctl.deliver(welcomeFrame(1, true));
         await vi.waitFor(() => {
@@ -437,6 +456,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         vi.useFakeTimers();
         setupBrowser();
         node = await newDevice();
+        FakeSocket.online.add(node.id);
       });
 
       When('the person opens the client at "#/onboarding"', () => {
@@ -495,6 +515,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           setupBrowser();
           owner = await newDevice();
           node = await newDevice();
+          FakeSocket.online.add(node.id);
           linkSecret = newSecret(crypto);
         },
       );
