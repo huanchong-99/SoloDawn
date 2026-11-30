@@ -6,11 +6,23 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-11-30 · bug · Requirement summary card reads "1 Tasks" and "1 Wake-ups" (N-1)
+
+- Symptom: clean-machine test of v3.0.0-rc.9 (`rc9实测-1130/发现.md`, N-1, step S): after archiving single-task `REQ-3`, the secretary's summary card in chat read `"1 · Tasks · 7 · Wake-ups"` ("1 Tasks", and "1 Wake-ups" when `wakes === 1`), whereas the board's counts already used singular and plural (cf. F-2).
+- Cause: the requirement stats block in `SummaryCard.svelte` rendered fixed plural labels for task and wake-up counts (and the CLI defaults editor's follower hint had no singular key either). Fixed by branching on `reqBody.tasks === 1` and `reqBody.wakes === 1` in `web/src/components/summary/SummaryCard.svelte:68-77` with `summary.tasks.one`/`summary.tasks.many` and `summary.wakes.one`/`summary.wakes.many` (`web/src/messages/summary.en.json:13-16`, `web/src/messages/summary.zh-CN.json:13-16`), and on `count === 1` for `defaults.followers.one` in `web/src/components/defaults/AgentDefaults.svelte:138-142` (`web/src/messages/defaults.en.json:10-11`).
+- Status: resolved in #508.
+
+### 2026-11-30 · deviation · Chinese skipped-meeting label says "没开" on the board track versus "未召开" on the card, and offline AI status still says "叫醒" (N-2)
+
+- Symptom: clean-machine test of v3.0.0-rc.9 (`rc9实测-1130/发现.md`, N-2, step F5): in Chinese (`zh-CN`), a skipped design meeting read "设计会议 · 没开" on the board stage track while the chat meeting card read "未召开", and an offline computer's AI row on the Computers page still read "离线 · 电脑上线后可以被叫醒" instead of "唤醒" (cf. F-15; the member card's "今日 N 轮" counts CLI turns and stays as designed).
+- Cause: `board.step.skipped` in `web/src/messages/board.zh-CN.json:41` (drawn by `web/src/components/board/StageTrack.svelte:20,26`) used `"没开"` while `meeting.skipped` (`web/src/messages/meeting.zh-CN.json:9`, `web/src/components/meeting/MeetingCard.svelte:121`) used `"未召开"`, and `nodes.ai.offline` in `web/src/messages/nodes.zh-CN.json:37` (drawn by `web/src/routes/Nodes.svelte:266`) still used `"叫醒"`. Fixed in `web/src/messages/board.zh-CN.json:41` (`"未召开"`) and `web/src/messages/nodes.zh-CN.json:37` (`"离线 · 电脑上线后可以被唤醒"`).
+- Status: resolved in #508.
+
 ### 2026-11-30 · deviation · Leaving onboarding for the Computers page briefly shows the paired computer as "Offline" (F-1)
 
 - Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-1, step I7): clicking "Next: My computers and AIs" after pairing showed "My Mac" as "Offline" for a few seconds before turning "Online" (cf. resolved R31).
-- Cause: while `#/onboarding` is open, `syncRoute` keeps `net` closed (`web/src/lib/net.svelte.ts:318-319`) and `web/src/routes/Onboarding.svelte:28` runs a standalone `PairingSession` (`web/src/lib/onboard.svelte.ts:168`). Navigating to `#/nodes` destroys that session (`web/src/routes/Onboarding.svelte:32-35`, `web/src/lib/onboard.svelte.ts:239-241,303-310`) without handing over its open channel; `openSession` → `syncPeers` → `homeOf` (`web/src/lib/net.svelte.ts:140-150,229-235`) immediately lists the `Home` with `ctl === undefined` while `dial` (`web/src/lib/net.svelte.ts:209-228`) opens a fresh WebRTC connection, so `Nodes.list` (`web/src/lib/nodes.svelte.ts:126`) reports `online: false` and `web/src/routes/Nodes.svelte:156-164` renders "Offline" (`nodes.status.offline`).
-- Status: open.
+- Cause: while `#/onboarding` is open, `syncRoute` keeps `net` closed (`web/src/lib/net.svelte.ts:335-336`) and `web/src/routes/Onboarding.svelte:28` runs a standalone `PairingSession` (`web/src/lib/onboard.svelte.ts:168`). Navigating to `#/nodes` unmounts `Onboarding` (`web/src/routes/Onboarding.svelte:32-35`, `web/src/lib/onboard.svelte.ts:240-242,303-310`) before `net`'s `hashchange` listener runs, so `openSession` → `syncPeers` → `homeOf` (`web/src/lib/net.svelte.ts:145-154,242-248`) lists the `Home` with `ctl === undefined` while `dial` (`web/src/lib/net.svelte.ts:214-241`) opens a fresh WebRTC connection, and the Computers page rendered "not connected yet" and "cannot connect" alike as "Offline". Fixed without a connection handover by showing the `"Connecting"` / `"连接中"` first-dial state: `dial` (`web/src/lib/net.svelte.ts:77-78,214-222`) sets `Home.reaching` (`web/src/lib/groups.svelte.ts:470`) with one 10 s `firstDialMs` timer per home in `reachTimers` (cleared on `welcome` in `web/src/lib/groups.svelte.ts:500` and on session close in `web/src/lib/net.svelte.ts:330-333`), `Nodes.list` (`web/src/lib/nodes.svelte.ts:27,127-128`) sets `connecting: !home.ctl && home.reaching`, and `web/src/routes/Nodes.svelte:156-169` renders `data-st="linking"` (`nodes.status.connecting`, `web/src/messages/nodes.en.json:16`, `web/src/messages/nodes.zh-CN.json:16`).
+- Status: resolved in #508.
 
 ### 2026-11-30 · bug · Board singular/plural copy ("1 wake-ups", "1 tasks") and missing space in "Meeting· not held" (F-2)
 
@@ -21,8 +33,8 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-11-30 · deviation · Board entry numbers start at E-26 in a new group and skip numbers between consecutive entries (F-3)
 
 - Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-3, step M6): in a brand-new group, the first written board entries of `REQ-1` were numbered `E-26` and `E-28` rather than `E-1` and `E-2`, with further gaps (`E-112`, `E-175`, `E-235`) as messages, revisions and tasks arrived.
-- Cause: entries have no dedicated counter (`planning/contracts/board.md:195`): `State.Seal` (`internal/home/home.go:164-170,429-437`) sets `BoardRow.Pos` from the group-wide monotonic `State.Seq` (`internal/home/home.go:48`), shared across all row kinds (`group`, `member`, `device`, `msg`, `task`, `req`, `note`, `gone`, `board`, `rev`), and `label` (`web/src/lib/board.ts:669-673`) / `entryLabel` (`internal/host/board_view.go:119-122`) format `E-<pos>`. In addition, every board write appends both the `board` row and its `rev` row (`boardNew` / `boardNext`, `internal/home/board_rows.go:84-100`; `bputCreate`, `internal/home/cmd_board.go:115-116`; `breqRows`, `internal/home/brief_req.go:174-177`), so the companion `rev` row consumes the next sequence number and separates consecutive entries by at least 2.
-- Status: open.
+- Cause: entries have no dedicated counter (`planning/contracts/board.md:195`): `State.Seal` (`internal/home/home.go:165-171,430-439`) sets `BoardRow.Pos` from the group-wide monotonic `State.Seq` (`internal/home/home.go:48`), shared across all row kinds (`group`, `member`, `device`, `msg`, `task`, `req`, `note`, `gone`, `board`, `rev`), and `label` (`web/src/lib/board.ts:679-683`) / `entryLabel` (`internal/host/board_view.go:119-122`) format `E-<pos>`. In addition, every board write appends both the `board` row and its `rev` row (`boardNew` / `boardNext`, `internal/home/board_rows.go:84-100`; `bputCreate`, `internal/home/cmd_board.go:115-116`; `breqRows`, `internal/home/brief_req.go:174-177`), so the companion `rev` row consumes the next sequence number and separates consecutive entries by at least 2.
+- Status: by design: entries are named E-<pos> from the group sequence (planning/contracts/board.md:195, rows.md:278-279); the coordinator decided on 2026-11-30 to keep it.
 
 ### 2026-11-30 · bug · Skipping a design meeting (and the initial request turn) leaves the requirement's wake-up count at 0 (F-4)
 
@@ -57,14 +69,14 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-11-30 · deviation · "Write on the board" offers four entry kinds and omits "Blocked" (F-9)
 
 - Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-9, step S4): the person's "Write on the board" form offered only Agreement, Decision, Question and Claim, omitting the fifth written kind `Blocked` (`docs/cookbook/board.md:75,81`).
-- Cause: both the contract and the home allow a person to write `kind: "blocked"` with one to eight `refs` (`planning/contracts/board.md:32-33,217-226,589,904-916`; `bputKinds` and `bputByKind`, `internal/home/cmd_board.go:38,200-209`), and `web/src/lib/board.ts:9` includes `'blocked'` in `BoardKind`, yet `web/src/components/board/EntryForm.svelte:23` hardcodes `const kinds = ['agreement', 'decision', 'question', 'claim'] as const` and has no `refs` picker for new entries (`web/src/components/board/EntryForm.svelte:64`).
-- Status: open.
+- Cause: both the contract and the home allow a person to write `kind: "blocked"` with one to eight `refs` (`planning/contracts/board.md:32-33,217-226,589,904-916`; `bputKinds` and `bputByKind`, `internal/home/cmd_board.go:38,200-209`), and `web/src/lib/board.ts:9` includes `'blocked'` in `BoardKind`, yet before #508 `EntryForm.svelte` omitted `'blocked'` from `kinds` (now `web/src/components/board/EntryForm.svelte:24`) and had no `refs` picker for new entries (now `web/src/components/board/EntryForm.svelte:45,74,147-171`, `blockTargets` in `web/src/components/board/view.ts:394-432`).
+- Status: resolved in #508.
 
 ### 2026-11-30 · bug · Entry history word diff marks an unchanged sentence-final word as deleted and prefixes "+" on inserted text (F-10)
 
 - Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-10, step S4 b): editing `"Files use lowercase names."` to `"Files use lowercase names. Use .txt and .md only."` marked `"names."` as deleted and `"+names. Use .txt and .md only."` as inserted, with a leading `+` shown in the inserted text.
-- Cause: `diffWords` (`web/src/components/board/view.ts:178-194`) splits on `/(?<=\s)|(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])/`, keeping trailing whitespace attached to the word before it (`web/src/components/board/view.ts:181`), so `"names."` at the end of version 1 does not match `"names. "` before the added sentence in version 2 (`common` / `step`, `web/src/components/board/view.ts:160-175`); and `web/src/components/board/History.svelte:85-87` renders `+{piece.text}` inside `<ins>` alongside the screen-reader label `board.history.added`.
-- Status: open.
+- Cause: before #508, `diffWords` kept trailing whitespace attached to the word before it so `"names."` at the end of version 1 did not match `"names. "` before the added sentence in version 2, and `History.svelte` rendered `+{piece.text}` inside `<ins>` alongside the screen-reader label `board.history.added` (fixed in `tokenize` / `emitGap` / `diffWords`, `web/src/components/board/view.ts:178-284`, and `web/src/components/board/History.svelte:85-87`).
+- Status: resolved in #508.
 
 ### 2026-11-30 · bug · Confirming a brief while the group is paused shows the started task as "working" on the board and in chat (F-11)
 
@@ -75,8 +87,8 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-11-30 · bug · Over-cap wake-up notice attributes its in-page notification to "Former member" (F-12)
 
 - Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-12, step S8): when `REQ-2` reached its reminder cap, the in-page notification read `"REQ-2 has used 3 of 3 wake-ups · Board test · Former member"`.
-- Cause: `rcostOverMsg` (`internal/home/req_cost.go:137-144`) writes a `system` message (`by: "system"`, `mentions: [req.Requester]`, `body: {"code":"req_over","req":…,"n":…,"cap":…}`). In `web/src/components/notify/Notifications.svelte:86`, the subtitle calls `whoOf` → `aboutOf` → `namedIn` (`web/src/lib/notify.svelte.ts:62-73`), which resolves `body.ai ?? group.task(body.task)?.assignee`; because `ReqOverBody` carries neither `ai` nor `task`, `aboutOf` returns `undefined` and `group.nameOf(undefined)` (`web/src/lib/groups.svelte.ts:183-185`) returns `t('chat.gone')` ("Former member", `web/src/messages/chat.en.json:7`; likewise `wpushSystem` in `internal/home/webpush.go:241-249` reads empty `AI`/`Task`).
-- Status: resolved in #500 for the notification name; the missing @mention in the main line is open (see F-17).
+- Cause: `rcostOverMsg` (`internal/home/req_cost.go:137-144`) writes a `system` message (`by: "system"`, `mentions: [req.Requester]`, `body: {"code":"req_over","req":…,"n":…,"cap":…}`). In `web/src/components/notify/Notifications.svelte:86`, the subtitle calls `whoOf` → `aboutOf` → `namedIn` (`web/src/lib/notify.svelte.ts:63-78`), which resolves `body.ai ?? group.task(body.task)?.assignee`; before #500, because `ReqOverBody` carries neither `ai` nor `task`, `aboutOf` returned `undefined` and `group.nameOf(undefined)` (`web/src/lib/groups.svelte.ts:183-185`) returned `t('chat.gone')` ("Former member", `web/src/messages/chat.en.json:7`; likewise `wpushSystem` in `internal/home/webpush.go:241-249` read empty `AI`/`Task`).
+- Status: resolved in #500 (notification name) and #508 (main-line @mention).
 
 ### 2026-11-30 · deviation · Requirement menu offers "Archive" while tasks or meeting cards are still open, and shows the raw refusal string (F-13)
 
@@ -99,14 +111,14 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-11-30 · bug · Archiving a requirement writes duplicate project-memory notes for entries already added manually (F-16)
 
 - Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-16, steps S4 g and M17): after the owner clicked "Add to project memory" on `E-175` (creating `"REQ-2: Files use lowercase names."`), the secretary archived `REQ-2` keeping `E-175` and project memory contained two identical `"REQ-2: Files use lowercase names."` notes.
-- Cause: "Add to project memory" (`remember`, `web/src/components/board/EntryRow.svelte:108-111`; `addNote`, `web/src/lib/groupinfo.svelte.ts:77-81`) sends a `note` command with a random ID and `"REQ-n: <entry.text>"` (`notePut`, `internal/home/cmd_note.go:22-40`). When the secretary later calls `archive_requirement` with `keep` (`internal/host/instructions/secretary.md:53`, `internal/host/tools_sec.go:878-915`), `rcmdKeepNotes` (`internal/home/cmd_req.go:118,181-206`) unconditionally writes a new `NoteRow` under `rcmdNoteID(c.Nonce, i)` with the same `prefix + entry.Text` without checking existing untyped group notes (`internal/store/schema.sql:23` only indexes typed `kb` and `preset` notes).
-- Status: open.
+- Cause: "Add to project memory" (`remember`, `web/src/components/board/EntryRow.svelte:108-111`; `addNote`, `web/src/lib/groupinfo.svelte.ts:77-81`) sends a `note` command with a random ID and `"REQ-n: <entry.text>"` (`notePut`, `internal/home/cmd_note.go:22-41`). When the secretary later calls `archive_requirement` with `keep` (`internal/host/instructions/secretary.md:53`, `internal/host/tools_sec.go:878-915`), before #507 `rcmdKeepNotes` (`internal/home/cmd_req.go:118,181-204`) and `notePut` wrote a new `NoteRow` under `rcmdNoteID(c.Nonce, i)` (`internal/home/cmd_req.go:206-218`) without checking existing untyped group notes (`internal/store/schema.sql:23` only indexes typed `kb` and `preset` notes).
+- Status: resolved in #507.
 
 ### 2026-11-30 · bug · The main-line "REQ-n has used n of n wake-ups" line does not @-mention the requester (F-17)
 
-- Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-12, step S8): when `REQ-2` reached its reminder cap, the main-line system line showed no `@Boss`, although the contract says the home's `req_over` message mentions the requester (`planning/contracts/board.md:1571-1572`).
-- Cause: the home does set the mention (`rcostOverMsg`, `internal/home/req_cost.go:142`: `Mentions: []string{req.Requester}`). The web draws a `system` message without a card through `web/src/components/thread/SystemRow.svelte:43-60` (`systemText`, `web/src/lib/system.ts:125-129`), which renders text only and never `msg.mentions`; PR #500 does not change it.
-- Status: open.
+- Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-12, step S8): when `REQ-2` reached its reminder cap, the main-line system line showed no `@Boss`, although the contract says the home's `req_over` message mentions the requester (`planning/contracts/board.md:1572-1573`).
+- Cause: the home does set the mention (`rcostOverMsg`, `internal/home/req_cost.go:142`: `Mentions: []string{req.Requester}`). Before #508, `web/src/components/thread/SystemRow.svelte:43-62` (`systemText`, `web/src/lib/system.ts:125-133`) rendered text only and never `msg.mentions` (now drawn at `web/src/components/thread/SystemRow.svelte:53-55`).
+- Status: resolved in #508.
 
 ### 2026-11-29 · limitation · A task card on the board collapses when its task changes group
 
