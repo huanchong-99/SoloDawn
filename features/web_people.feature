@@ -88,7 +88,7 @@ Feature: People in a group
   Scenario: A text that is no code is refused on the page
     Given I open "Join a group" with no link
     When I type a code with the letter O and my name, and join
-    Then the page says that a code has 16 characters and never the letters I, L, O or U, and nothing is sent
+    Then the page says that a code has 28 characters and never the letters I, L, O or U, and nothing is sent
 
   Scenario: While nothing answers a code, the page says so
     Given I open "Join a group" with no link

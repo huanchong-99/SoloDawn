@@ -102,10 +102,15 @@ Used for a phone, a second browser, or after site data was cleared.
 3. `pair` messages are exchanged and verified. The browser offers; `ctl`
    opens.
 4. The node appends an `add` entry for the browser, signed by the node, and
-   sends the whole log to the browser in a `devlog` frame. The browser,
-   which belongs to nobody yet, adopts that person because the entry that
-   adds it is signed by the node it paired with. It sends `hello` again,
-   reads `owner: true`, and now knows the owner's other nodes.
+   sends the whole log to the browser in a `devlog` frame. An unowned browser
+   opening a `#pair=` link shows the node's name and fingerprint and waits
+   for the person to click "Trust this computer" before adopting and saving
+   the device log; a node claiming `welcome.owner: true` cannot bypass this
+   confirmation on an unowned browser, and is accepted on an already-owned
+   browser only when the dialled node is already valid in that browser's
+   stored owner log. Once the person confirms, the browser saves the log,
+   sends `hello` again, reads `owner: true`, and now knows the owner's other
+   nodes.
 5. The node sends the new entry, the same way, to the homes and the owner's
    browsers it is connected to. Those browsers pass it on to the owner's
    other nodes (`contracts/envelope.md` section 4); until one has, those

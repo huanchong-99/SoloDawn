@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import type { DeviceLog } from './devlog';
 import { newId, type Home, type Link } from './groups.svelte';
 import { isDevice, utf8, type Device } from './identity';
-import { mac, parseSecret, room, verifyPair } from './pairing';
+import { mac, matchesHomeFp, parseInvitationCode, parseSecret, room, verifyPair } from './pairing';
 import type { Heard, Listener, Path, Peer, Session } from './peer';
 import {
   Id,
@@ -16,12 +16,13 @@ import {
 import { wireVersion } from './version';
 
 /** What a person was given to join a group. A link names the group and its home
- *  (contracts/step-2/people.md section 4); a code is the secret alone, and the home's `pair`
- *  message and the `welcome` name them (4.1). */
+ *  (contracts/step-2/people.md section 4); a code carries the secret and the home's 12-hex-digit
+ *  fingerprint, and the home's `pair` message and the `welcome` name the device and group (4.1). */
 export interface Invitation {
   secret: string;
   g?: string;
   home?: string;
+  fp?: string;
 }
 
 export class JoinError extends Error {
@@ -43,7 +44,7 @@ export class JoinError extends Error {
 }
 
 /** A `#join=` link: its secret, group and home, read without contacting the home. */
-export function readInvitation(hash: string): Required<Invitation> | undefined {
+export function readInvitation(hash: string): Required<Omit<Invitation, 'fp'>> | undefined {
   if (!hash.startsWith('#join=')) return undefined;
   const fields = new URLSearchParams(hash.slice(1));
   const g = fields.get('g');
@@ -56,11 +57,12 @@ export function readInvitation(hash: string): Required<Invitation> | undefined {
   }
 }
 
-/** A code as a person typed it: white space is removed and the rest read as a typed pairing
- *  secret (contracts/step-2/people.md 2.6); undefined for a text that is no code. */
+/** A code as a person typed it: white space is removed and the rest read as a 28-character
+ *  invitation code (secret + home fingerprint, contracts/step-2/people.md 2.6); undefined for a
+ *  text that is no code. */
 export function readCode(text: string): Invitation | undefined {
   try {
-    return { secret: parseSecret(text.replace(/\s/g, '')) };
+    return parseInvitationCode(text.replace(/\s/g, ''));
   } catch {}
 }
 
@@ -176,11 +178,16 @@ function inRoom(frame: Heard, id: string): frame is Extract<Heard, { t: 'joined'
   return 'room' in frame && frame.room === id;
 }
 
-/** A link names its home; a code takes the device that proves it holds the code. */
-function invitationPair({ home, secret }: Invitation, data: Pair) {
-  return (
-    (home ?? data.k) === data.k && data.kind === 'node' && verifyPair(crypto, secret, data, 'a')
-  );
+function homeMatches({ home, fp }: Invitation, k: string) {
+  if (home) return home === k;
+  return fp ? matchesHomeFp(crypto, k, fp) : true;
+}
+
+/** A link names its home; a code accepts only a node matching its home fingerprint that proves
+ *  the secret. */
+async function invitationPair(invitation: Invitation, data: Pair) {
+  if (data.kind !== 'node' || !(await homeMatches(invitation, data.k))) return false;
+  return verifyPair(crypto, invitation.secret, data, 'a');
 }
 
 function open(found: Found, options: JoinOptions, id: string, pair: Pair) {

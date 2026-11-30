@@ -14,7 +14,7 @@ import { browserName } from './onboard.svelte';
 import { nodes } from './nodes.svelte';
 import * as owner from './owner';
 import { loadJoined, loadOwner, saveJoined, saveOwner } from './owner';
-import { mac, newSecret, parseSecret, room, shown } from './pairing';
+import { codeWithHome, mac, newSecret, parseSecret, room, shown } from './pairing';
 import { Peer } from './peer';
 import { prefs } from './prefs.svelte';
 import * as p from './proto';
@@ -730,7 +730,10 @@ it('joins by code on every path, at the home that answers on one of them, and re
   const [rv, nodeWay] = clients;
   rv.ready();
   nodeWay.ready();
-  const code = readCode('7k2m 9qxd 4f8t wb3n')!;
+  const shared = (await codeWithHome(crypto, '7K2M-9QXD-4F8T-WB3N', home.id))
+    .toLowerCase()
+    .replaceAll('-', ' ');
+  const code = readCode(shared)!;
   const joined = client.net.join!(code, 'Joiner', new AbortController().signal);
   const id = await room(crypto, code.secret);
   const enter = { t: 'join', room: id };

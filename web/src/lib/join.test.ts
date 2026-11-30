@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DeviceLog } from './devlog';
 import type { Home } from './groups.svelte';
-import { encode, type Device } from './identity';
+import { decode, encode, fingerprint, type Device } from './identity';
 import { addHome, joinGroup, presentLog, readCode, readInvitation, type Invitation } from './join';
 import { mac, parseSecret, room } from './pairing';
 import type { Listener, Session } from './peer';
@@ -13,15 +13,33 @@ const secret = parseSecret('7K2M-9QXD-4F8T-WB3N');
 const home = encode(new Uint8Array(32).fill(2));
 
 describe('readCode', () => {
-  it('removes every white space and reads the rest as a typed secret', () => {
-    expect(readCode(' 7k2m 9qxd\t4f8t\nwb3n\r\n')).toEqual({ secret });
-    expect(readCode('7K2M-9QXD-4F8T-WB3N')).toEqual({ secret });
+  it('removes every white space and reads the rest as a 28-char invitation code', async () => {
+    const fp = (await fingerprint(crypto, decode(home)!)).replaceAll(' ', '');
+    const g1 = fp.slice(0, 4);
+    const g2 = fp.slice(4, 8);
+    const g3 = fp.slice(8);
+    expect(readCode(` 7k2m 9qxd\t4f8t\nwb3n ${g1.toLowerCase()} ${g2}\r\n${g3} `)).toEqual({
+      secret,
+      fp,
+    });
+    expect(readCode(`7K2M-9QXD-4F8T-WB3N-${g1}-${g2}-${g3}`)).toEqual({ secret, fp });
   });
 
-  it.each(['7K2M-9QXD-4F8T-WB3O', '7K2M9QXD4F8TWB3', '7K2M_9QXD_4F8T_WB3N', ''])(
-    'refuses %j, which is no code',
-    (text) => expect(readCode(text)).toBeUndefined(),
-  );
+  it.each([
+    '7K2M-9QXD-4F8T-WB3N',
+    '7K2M-9QXD-4F8T-WB3O-3F9A-0C21-77BE',
+    '7K2M-9QXD-4F8T-WB3N-3F9A-0C21-77BG',
+    '7K2M9QXD4F8TWB3',
+    '7K2M_9QXD_4F8T_WB3N_3F9A_0C21_77BE',
+    '',
+  ])('refuses %j, which is no code', (text) => expect(readCode(text)).toBeUndefined());
+
+  it('rejects a bare 16-char code without the 12-hex-char home fingerprint (M2)', async () => {
+    const fp = (await fingerprint(crypto, decode(home)!)).replaceAll(' ', '');
+    const groupedFp = `${fp.slice(0, 4)}-${fp.slice(4, 8)}-${fp.slice(8)}`;
+    expect(readCode('7K2M-9QXD-4F8T-WB3N')).toBeUndefined();
+    expect(readCode(`7K2M-9QXD-4F8T-WB3N-${groupedFp}`)).toEqual({ secret, fp });
+  });
 });
 
 describe('readInvitation', () => {
@@ -538,6 +556,24 @@ describe('joining by code', () => {
     heard(url, { t: 'room', room: id, data: { ...data, k: home } });
     heard(url, { t: 'room', room: id, data: { ...(await run.offer(home)).data, role: 'b' } });
     heard(url, { t: 'room', room: id, data });
+    await vi.waitFor(() => expect(run.peer).toHaveBeenCalledOnce());
+    expect(run.peer.mock.calls[0][0]).toBe(host);
+  });
+
+  it('rejects an attacker node hosting the code room and dials only the home matching fp (M2)', async () => {
+    const attacker = encode(new Uint8Array(32).fill(9));
+    const hostFp = (await fingerprint(crypto, decode(host)!)).replaceAll(' ', '');
+    const bound = { secret, fp: hostFp } as Invitation;
+    const run = attempt(true, undefined, [], bound);
+    const evil = await run.offer(attacker);
+    const real = await run.offer(host);
+    const heard = run.watchRoom.mock.calls[0][2];
+
+    heard(url, { t: 'room', room: evil.id, data: evil.data });
+    await new Promise((r) => setTimeout(r, 15));
+    expect(run.peer).not.toHaveBeenCalled();
+
+    heard(url, { t: 'room', room: real.id, data: real.data });
     await vi.waitFor(() => expect(run.peer).toHaveBeenCalledOnce());
     expect(run.peer.mock.calls[0][0]).toBe(host);
   });

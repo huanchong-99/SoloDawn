@@ -5,6 +5,7 @@ import { homes, type Home } from '../src/lib/groups.svelte';
 import { JoinError, readCode, readInvitation } from '../src/lib/join';
 import { goldens } from '../src/lib/mock';
 import type { Net, Source } from '../src/lib/net.svelte';
+import { codeWithHome } from '../src/lib/pairing';
 import { prefs } from '../src/lib/prefs.svelte';
 import { href } from '../src/lib/route.svelte';
 import { codeUntil, invitationText } from '../src/lib/members';
@@ -213,8 +214,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   );
 
   const opened = JSON.parse(goldens['cmd-code']) as { code: string; expires: number };
-  const open = { code: opened.code, expires: opened.expires };
-  const renewed = { code: 'ABCD-EFGH-JKMN-PQRS', expires: opened.expires + 3_600_000 };
+  const homeDevice = (JSON.parse(goldens['welcome']) as { device: string }).device;
+  const openWire = { code: opened.code, expires: opened.expires };
+  const renewedWire = { code: 'ABCD-EFGH-JKMN-PQRS', expires: opened.expires + 3_600_000 };
+  const fullCode = (secretText: string) => codeWithHome(crypto, secretText, homeDevice);
   const codeShown = () => document.querySelector('dialog .code-card output')?.textContent;
   const hourChoices = () =>
     all<HTMLInputElement>('dialog .seg input').map((input) => [
@@ -249,25 +252,27 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         },
       );
       When('I make a code for 7 days, which the home first refuses', async () => {
+        const expected = await fullCode(openWire.code);
         all<HTMLInputElement>('dialog .seg input')[2].click();
         flushSync();
         command.mockResolvedValueOnce(refusal('forbidden'));
-        command.mockResolvedValueOnce({ ...success, ...open });
+        command.mockResolvedValueOnce({ ...success, ...openWire });
         button('Create code', activeDialog()).click();
         await vi.waitFor(() =>
           expect(text('dialog [role=alert]')).toBe('Not sent: this device may not do that.'),
         );
         button('Create code', activeDialog()).click();
-        await vi.waitFor(() => expect(codeShown()).toBe(open.code));
+        await vi.waitFor(() => expect(codeShown()).toBe(expected));
         const made = [{ t: 'code', g, op: 'new', hours: 168 }];
         expect(command.mock.calls).toEqual([made, made]);
       });
       Then('the dialog shows the code and until when it is valid', () => {
-        expect(text('dialog .code-card .until')).toBe(codeUntil(open, 'en'));
+        expect(text('dialog .code-card .until')).toBe(codeUntil(openWire, 'en'));
         expect(document.querySelector('dialog [role=alert]')).toBeNull();
         expect(all('dialog .seg')).toEqual([]);
       });
       And('I can copy the code, and the invitation, whose last line is the code', async () => {
+        const open = { code: await fullCode(openWire.code), expires: openWire.expires };
         const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
         button('Copy code').click();
         await vi.waitFor(() => expect(text('.app [role=status]')).toBe('Copied'));
@@ -283,24 +288,26 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       When(
         'I choose "New code", am told that the current code stops working at once, and confirm',
         async () => {
+          const expected = await fullCode(openWire.code);
           button('New code', activeDialog()).click();
           flushSync();
           expect(text('dialog .note[role=status]')).toBe('The current code stops working at once.');
           expect(codeShown()).toBeUndefined();
           button('Cancel', activeDialog()).click();
           flushSync();
-          expect(codeShown()).toBe(open.code);
+          expect(codeShown()).toBe(expected);
           button('New code', activeDialog()).click();
           flushSync();
           expect(hourChoices().find(([, on]) => on)).toEqual(['7 days', true]);
-          command.mockResolvedValueOnce({ ...success, ...renewed });
+          command.mockResolvedValueOnce({ ...success, ...renewedWire });
           button('New code', activeDialog()).click();
           await vi.waitFor(() => expect(command).toHaveBeenCalledOnce());
           expect(command.mock.calls).toEqual([[{ t: 'code', g, op: 'new', hours: 168 }]]);
         },
       );
       Then('the dialog shows the new code', async () => {
-        await vi.waitFor(() => expect(codeShown()).toBe(renewed.code));
+        const expected = await fullCode(renewedWire.code);
+        await vi.waitFor(() => expect(codeShown()).toBe(expected));
         expect(document.querySelector('dialog .note')).toBeNull();
       });
       When('I turn the code off', async () => {
@@ -321,25 +328,27 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     ({ Given, When, Then }) => {
       Given('I am the group owner', () => openAs('owner'));
       When('I open "Invite" while the group\'s code is open', () => {
-        command.mockResolvedValueOnce({ ...success, ...open });
+        command.mockResolvedValueOnce({ ...success, ...openWire });
         button('Invite').click();
         flushSync();
       });
       Then('the dialog shows the code, and offers "Done"', async () => {
-        await vi.waitFor(() => expect(codeShown()).toBe(open.code));
+        const expected = await fullCode(openWire.code);
+        await vi.waitFor(() => expect(codeShown()).toBe(expected));
         expect(
           buttons(activeDialog().querySelector('footer')!).map((b) => b.textContent!.trim()),
         ).toEqual(['Done']);
       });
       const icons = () => all('dialog .code-card button svg').map((svg) => svg.innerHTML);
       When('I copy the code, it is replaced elsewhere, and the home is reached again', async () => {
+        const expectedRenewed = await fullCode(renewedWire.code);
         vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
         button('Copy code').click();
         await vi.waitFor(() => expect(icons()[0]).not.toBe(icons()[1]));
-        command.mockResolvedValueOnce({ ...success, ...renewed });
+        command.mockResolvedValueOnce({ ...success, ...renewedWire });
         client.drop();
         await client.connect();
-        await vi.waitFor(() => expect(codeShown()).toBe(renewed.code));
+        await vi.waitFor(() => expect(codeShown()).toBe(expectedRenewed));
       });
       Then('the dialog shows the new code, with neither copy ticked', () => {
         flushSync();
@@ -634,10 +643,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       'Enter the code, then choose the name people in the group will see.',
     );
     expect(texts('main label span')).toEqual(['Invitation code', 'Your name in this group']);
-    expect(codeField().placeholder).toBe('XXXX-XXXX-XXXX-XXXX');
+    expect(codeField().placeholder).toBe('XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX');
     expect(button('Join group').disabled).toBe(true);
   };
-  const typed = '7k2m 9qxd 4f8t wb3n';
+  const typed = '7k2m 9qxd 4f8t wb3n 3f9a 0c21 77be';
 
   Scenario(
     'A person joins by an invitation code pasted in lower case with spaces',
@@ -650,7 +659,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
           joinWith(` ${typed} `);
           // Each step is a test of its own, which starts with no calls.
           expect(join.mock.calls).toEqual([
-            [{ secret: '7K2M9QXD4F8TWB3N' }, 'Reader', expect.any(AbortSignal)],
+            [{ secret: '7K2M9QXD4F8TWB3N', fp: '3F9A0C2177BE' }, 'Reader', expect.any(AbortSignal)],
           ]);
           expect(join.mock.calls[0][0]).toEqual(readCode(typed));
         },
@@ -665,17 +674,17 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   Scenario('A text that is no code is refused on the page', ({ Given, When, Then }) => {
     Given('I open "Join a group" with no link', openJoin);
     When('I type a code with the letter O and my name, and join', () => {
-      joinWith('7K2M-9QXD-4F8T-WB3O');
+      joinWith('7K2M-9QXD-4F8T-WB3O-3F9A-0C21-77BE');
       expect(join).not.toHaveBeenCalled();
     });
     Then(
-      'the page says that a code has 16 characters and never the letters I, L, O or U, and nothing is sent',
+      'the page says that a code has 28 characters and never the letters I, L, O or U, and nothing is sent',
       () => {
         expect(text('main [role=alert]')).toBe(
-          'This is not an invitation code: a code has 16 characters and never the letters I, L, O or U.',
+          'This is not an invitation code: a code has 28 characters and never the letters I, L, O or U.',
         );
         expect(codeField().getAttribute('aria-invalid')).toBe('true');
-        fill(codeField(), '7K2M-9QXD-4F8T-WB3N');
+        fill(codeField(), '7K2M-9QXD-4F8T-WB3N-3F9A-0C21-77BE');
         flushSync();
         expect(document.querySelector('main [role=alert]')).toBeNull();
       },

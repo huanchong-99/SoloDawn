@@ -927,12 +927,22 @@ describe('PairingSession live role a and role b flows', () => {
     expect(session.enrolled).toBe(false);
 
     peer.listener.push({ t: 'devlog', user: owner.id, entries: [e3] });
+    await until(() => expect(session.stage).toBe('confirm'));
+    expect((await loadOwner(crypto, () => idb)).log).toBeUndefined();
+    // Extra devlog frames while awaiting confirmation are ignored.
+    const applyWhileConfirm = vi.spyOn(DeviceLog.prototype, 'apply');
+    peer.listener.push({ t: 'devlog', user: owner.id, entries: [e3] });
+    expect(applyWhileConfirm).not.toHaveBeenCalled();
+    applyWhileConfirm.mockRestore();
+
+    await session.trustComputer();
     await until(() => expect(session.stage).toBe('ready'));
+    // trustComputer outside 'confirm' is a no-op.
+    await session.trustComputer();
     const stored = await loadOwner(crypto, () => idb);
     expect(stored.log?.valid(browserDev.id)).toBe(true);
 
-    // Role b when node already welcomes with owner: true finishes immediately;
-    // when welcome.owner is false and browser already holds an ownerLog, fails unadopted.
+    // Role b when welcome.owner is false and browser already holds an ownerLog fails unadopted.
     const link2 = newSecret(crypto);
     location.hash = `#pair=${shown(link2)}`;
     await session.start();
@@ -948,10 +958,9 @@ describe('PairingSession live role a and role b flows', () => {
     await until(() => expect(session.stage).toBe('failed'));
     expect(session.error).toStrictEqual({ step: 3, key: 'unadopted', code: undefined });
 
-    // Fresh browser with welcome.owner === true skips devlog wait, even without navigator.storage.
+    // Already-owned browser whose ownerLog includes node finishes on welcome.owner === true,
+    // even without navigator.storage, and ignores subsequent devlog/online/stale callbacks.
     Object.defineProperty(navigator, 'storage', { configurable: true, value: undefined });
-    idb = new IDBFactory();
-    vi.stubGlobal('indexedDB', idb);
     const link3 = newSecret(crypto);
     location.hash = `#pair=${shown(link3)}`;
     const quick = new PairingSession('live');
@@ -1048,7 +1057,29 @@ describe('PairingSession live role a and role b flows', () => {
       expect(hub.peers).toHaveLength(0);
     }
     {
-      const { session, peer } = await dialRoleB();
+      idb = new IDBFactory();
+      vi.stubGlobal('indexedDB', idb);
+      const browserDev = await loadDevice({ crypto, idb: () => idb });
+      const log = new DeviceLog(crypto, browserDev.id);
+      await log.apply(
+        await signDeviceAdd(browserDev, browserDev.id, 1, browserDev.id, 'browser', 'Web'),
+      );
+      await log.apply(await signDeviceAdd(browserDev, browserDev.id, 2, node.id, 'node', 'desk'));
+      await saveOwner(() => idb, log, {});
+      const link = newSecret(crypto);
+      location.hash = `#pair=${shown(link)}`;
+      const session = new PairingSession('live');
+      const count = hubs.length + 1;
+      await until(() => expect(hubs).toHaveLength(count));
+      const hub = hubs.at(-1)!;
+      const self = { role: 'a' as const, k: node.id, kind: 'node' as const, name: 'desk' };
+      hub.options.heard!(hub.options.urls[0], {
+        t: 'room',
+        room: await room(crypto, link),
+        data: { t: 'pair', ...self, mac: await mac(crypto, link, self) },
+      });
+      await until(() => expect(hub.peers).toHaveLength(1));
+      const peer = hub.peers[0];
       const gate = Promise.withResolvers<unknown>();
       const slowCtl = makeCtl(() => gate.promise);
       peer.listener.online(slowCtl, welcomeOf(node.id, true));
@@ -1402,5 +1433,131 @@ describe('PairingSession live role a and role b flows', () => {
     expect(session.stage).toBe('linking');
     expect(session.error).toBeUndefined();
     session.destroy();
+  });
+
+  it('requires explicit confirmation before adopting a #pair= devlog on an unowned browser (M3)', async () => {
+    const owner = await newDevice();
+    const node = await newDevice();
+    const link = newSecret(crypto);
+    location.hash = `#pair=${shown(link)}`;
+
+    const session = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    const browserDev = await loadDevice({ crypto, idb: () => idb });
+    const roomId = await room(crypto, link);
+    const nodeSelf = { role: 'a' as const, k: node.id, kind: 'node' as const, name: 'desk' };
+    hubs[0].options.heard!(hubs[0].options.urls[0], {
+      t: 'room',
+      room: roomId,
+      data: { t: 'pair', ...nodeSelf, mac: await mac(crypto, link, nodeSelf) },
+    });
+    await until(() => expect(hubs[0].peers).toHaveLength(1));
+
+    const ctl = makeCtl(async (req) =>
+      req.t === 'hello'
+        ? welcomeOf(node.id, true, 'Desk Mac')
+        : hostInfoOf(node.id, [], 'Desk Mac'),
+    );
+    const peer = hubs[0].peers[0];
+    peer.listener.online(ctl, welcomeOf(node.id, false, 'Desk Mac'));
+
+    const e1 = await signDeviceAdd(owner, owner.id, 1, owner.id, 'browser', 'main');
+    const e2 = await signDeviceAdd(owner, owner.id, 2, node.id, 'node', 'Desk Mac');
+    const e3 = await signDeviceAdd(node, owner.id, 3, browserDev.id, 'browser', 'Browser');
+    peer.listener.push({ t: 'devlog', user: owner.id, entries: [e1, e2, e3] });
+
+    await until(() => expect(session.stage).toBe('confirm'));
+    expect(session.node?.name).toBe('Desk Mac');
+    expect(session.node?.fingerprint).toBe(node.fingerprint);
+    expect((await loadOwner(crypto, () => idb)).log).toBeUndefined();
+    expect(session.enrolled).toBe(false);
+
+    await session.trustComputer();
+    await until(() => expect(session.stage).toBe('ready'));
+    const stored = await loadOwner(crypto, () => idb);
+    expect(stored.log?.user).toBe(owner.id);
+    expect(stored.log?.valid(browserDev.id)).toBe(true);
+    session.destroy();
+
+    // Destroying mid-trustComputer while saveOwner is in flight skips confirmOwner.
+    idb = new IDBFactory();
+    vi.stubGlobal('indexedDB', idb);
+    const link2 = newSecret(crypto);
+    location.hash = `#pair=${shown(link2)}`;
+    const cancelled = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(2));
+    const browser2 = await loadDevice({ crypto, idb: () => idb });
+    hubs[1].options.heard!(hubs[1].options.urls[0], {
+      t: 'room',
+      room: await room(crypto, link2),
+      data: { t: 'pair', ...nodeSelf, mac: await mac(crypto, link2, nodeSelf) },
+    });
+    await until(() => expect(hubs[1].peers).toHaveLength(1));
+    const quietCtl = makeCtl(async () => welcomeOf(node.id, true, 'Desk Mac'));
+    hubs[1].peers[0].listener.online(quietCtl, welcomeOf(node.id, false, 'Desk Mac'));
+    const e3b = await signDeviceAdd(node, owner.id, 3, browser2.id, 'browser', 'Browser');
+    hubs[1].peers[0].listener.push({ t: 'devlog', user: owner.id, entries: [e1, e2, e3b] });
+    await until(() => expect(cancelled.stage).toBe('confirm'));
+    const trusting = cancelled.trustComputer();
+    cancelled.destroy();
+    await trusting;
+    expect(quietCtl.request).not.toHaveBeenCalled();
+  });
+
+  it('refuses a lying welcome.owner=true in role b on unowned and already-owned browsers (M3)', async () => {
+    const ownNode = await newDevice();
+    const attacker = await newDevice();
+    const ctl = makeCtl(async () => hostInfoOf(attacker.id, [], 'Evil'));
+
+    // 1. Unowned browser: welcome.owner=true must NOT bypass confirmation or mark enrolled.
+    const link1 = newSecret(crypto);
+    location.hash = `#pair=${shown(link1)}`;
+    const unowned = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    const evilSelf = { role: 'a' as const, k: attacker.id, kind: 'node' as const, name: 'Evil' };
+    hubs[0].options.heard!(hubs[0].options.urls[0], {
+      t: 'room',
+      room: await room(crypto, link1),
+      data: { t: 'pair', ...evilSelf, mac: await mac(crypto, link1, evilSelf) },
+    });
+    await until(() => expect(hubs[0].peers).toHaveLength(1));
+    hubs[0].peers[0].listener.online(ctl, welcomeOf(attacker.id, true, 'Evil'));
+    await new Promise((r) => setTimeout(r, 15));
+    expect(unowned.enrolled).toBe(false);
+    expect(unowned.stage).toBe('linking');
+    expect((await loadOwner(crypto, () => idb)).log).toBeUndefined();
+    unowned.destroy();
+
+    // 2. Already-owned browser: lying node claiming welcome.owner=true (even spoofing ownNode's
+    // welcome.device) must fail 'unadopted' and must NOT overwrite stored addrs.
+    const browserDev = await loadDevice({ crypto, idb: () => idb });
+    const log = new DeviceLog(crypto, browserDev.id);
+    await log.apply(
+      await signDeviceAdd(browserDev, browserDev.id, 1, browserDev.id, 'browser', 'Web'),
+    );
+    await log.apply(
+      await signDeviceAdd(browserDev, browserDev.id, 2, ownNode.id, 'node', 'My Mac'),
+    );
+    await saveOwner(() => idb, log, { [ownNode.id]: ['wss://good.example/rv'] });
+
+    const link2 = newSecret(crypto);
+    location.hash = `#pair=${shown(link2)}`;
+    const owned = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(2));
+    hubs[1].options.heard!(hubs[1].options.urls[0], {
+      t: 'room',
+      room: await room(crypto, link2),
+      data: { t: 'pair', ...evilSelf, mac: await mac(crypto, link2, evilSelf) },
+    });
+    await until(() => expect(hubs[1].peers).toHaveLength(1));
+    hubs[1].peers[0].listener.online(ctl, {
+      ...welcomeOf(ownNode.id, true, 'Evil'),
+      addrs: ['wss://evil.example/rv'],
+    });
+    await until(() => expect(owned.stage).toBe('failed'));
+    expect(owned.error).toStrictEqual({ step: 3, key: 'unadopted', code: undefined });
+    const stored = await loadOwner(crypto, () => idb);
+    expect(stored.addrs).toEqual({ [ownNode.id]: ['wss://good.example/rv'] });
+    owned.destroy();
   });
 });

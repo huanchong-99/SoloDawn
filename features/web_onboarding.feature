@@ -33,11 +33,13 @@ Feature: Onboarding and pairing in the web client
     When the person presses "New pairing code"
     Then the prompt gives a new 16-character code and a fresh "10 min 0 s" countdown
 
-  Scenario: A new browser opened from a pairing link adopts the node's device log
+  Scenario: A new browser opened from a pairing link asks to confirm before adopting the node's device log
     Given a node that already belongs to the owner and created a browser pairing secret
     When a fresh browser opens the pairing link
     Then the address becomes "#/onboarding" and the browser joins the room in role "b"
     When the node pairs, welcomes the browser and pushes the owner's device log
+    Then the page shows the computer's name and fingerprint and waits for confirmation before saving the log
+    When the person clicks "Trust this computer"
     Then the browser adopts the log, sends a second "hello" and asks to keep storage
 
   Scenario: A malformed pairing link shows its error

@@ -44,6 +44,7 @@ import {
 } from './members';
 import { goldens } from './mock';
 import type { Net } from './net.svelte';
+import { codeWithHome } from './pairing';
 import { prefs } from './prefs.svelte';
 import * as p from './proto';
 
@@ -1504,7 +1505,12 @@ describe('people and groups made with them', () => {
 
 describe('the invitation code of a group', () => {
   const golden = JSON.parse(goldens['cmd-code']) as { code: string; expires: number };
-  const open = { code: golden.code, expires: golden.expires };
+  const wire = { code: golden.code, expires: golden.expires };
+  const homeDevice = (JSON.parse(goldens['welcome']) as { device: string }).device;
+  const openOf = async (device = homeDevice) => ({
+    code: await codeWithHome(crypto, golden.code, device),
+    expires: golden.expires,
+  });
 
   /** A home whose answers are given in turn; what it was sent, without `n` and `ts`. */
   function answering(...answers: object[]) {
@@ -1520,16 +1526,16 @@ describe('the invitation code of a group', () => {
 
   it('offers 1 hour, 24 hours and 7 days', () => expect(lifetimes).toEqual([1, 24, 168]));
 
-  it('makes a code for its hours and answers it', async () => {
+  it('makes a code for its hours and answers it with the home fingerprint appended', async () => {
     const { home, sent } = answering(JSON.parse(goldens['cmd-code']));
-    expect(await sendCode(home, gid, 'new', 168)).toEqual({ open });
+    expect(await sendCode(home, gid, 'new', 168)).toEqual({ open: await openOf(home.device) });
     expect(sent).toEqual([{ t: 'code', g: gid, op: 'new', hours: 168 }]);
     expect(p.decode(p.Code, JSON.stringify({ ...sent[0], n: gid, ts: 1 }))).toBeTruthy();
   });
 
   it('shows the code a repeated new was answered without', async () => {
-    const { home, sent } = answering({ ok: true }, { ok: true, ...open });
-    expect(await sendCode(home, gid, 'new', 24)).toEqual({ open });
+    const { home, sent } = answering({ ok: true }, { ok: true, ...wire });
+    expect(await sendCode(home, gid, 'new', 24)).toEqual({ open: await openOf(home.device) });
     expect(sent).toEqual([
       { t: 'code', g: gid, op: 'new', hours: 24 },
       { t: 'code', g: gid, op: 'show' },
@@ -1544,11 +1550,12 @@ describe('the invitation code of a group', () => {
 
   it('answers the refusal', async () => {
     const err = { code: 'forbidden', msg: 'not an admin' };
-    const { home } = answering({ err }, { ok: true, ...open });
+    const { home } = answering({ err }, { ok: true, ...wire });
     expect(await sendCode(home, gid, 'new', 24)).toEqual({ err });
   });
 
-  it('says until when a code is valid, and the invitation with its date and the code alone on its last line', () => {
+  it('says until when a code is valid, and the invitation with its date and the code alone on its last line', async () => {
+    const open = await openOf();
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       const expires = new Date(2026, 10, 28, 18, 5).getTime();
@@ -1574,9 +1581,9 @@ describe('the invitation code of a group', () => {
   it('makes the code after the people and AIs of a new group, and says where it stopped', async () => {
     const created = { ok: true };
     const founding = { name: 'Docs', member_name: 'Alex', people: [], ais: [], hours: 1 };
-    const made = answering(created, { ok: true, ...open });
+    const made = answering(created, { ok: true, ...wire });
     const result = await found(made.home, founding);
-    expect(result).toEqual({ g: made.sent[0].g, code: open });
+    expect(result).toEqual({ g: made.sent[0].g, code: await openOf(made.home.device) });
     expect(made.sent[1]).toEqual({ t: 'code', g: result.g, op: 'new', hours: 1 });
     const err = { code: 'internal', msg: 'disk' };
     const refused = answering(created, { err });
