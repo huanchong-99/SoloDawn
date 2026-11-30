@@ -50,11 +50,14 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   expect(text('.hero p')).toBe(
     '这台电脑上的节点已经装好并正在运行。把这段话发给你的 AI 编程助手，它运行配对命令就能接入。',
   );
-  expect(text('.sys-asks .lead')).toBe('AI 运行配对命令、节点开始工作的时候，它们会出现在这台电脑的屏幕上。');
+  expect(text('.sys-asks .lead')).toBe(
+    'AI 运行配对命令、节点开始工作的时候，它们会出现在这台电脑的屏幕上。',
+  );
   expect(texts('.howto li b')[2]).toBe('AI 运行配对命令');
   expect(texts('.howto li > div > span')[2]).toBe(
     '节点已经在运行，它只运行配对命令就能接入。要装别的东西之前会先问你。',
   );
+  expect(text('#prompt')).toContain('请改运行 solodawn pair-browser');
 
   prefs.lang = 'en';
   flushSync();
@@ -68,6 +71,7 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   expect(texts('.howto li > div > span')[2]).toBe(
     'The node is already running, so it only runs the pairing command to connect. It asks you before installing anything else.',
   );
+  expect(text('#prompt')).toContain('run solodawn pair-browser instead');
   await closePage();
 
   // closePage unstubs every global, so the Mac platform is stubbed again for the remote origin.
@@ -87,6 +91,7 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   expect(texts('.howto li > div > span')[2]).toBe(
     '它会下载节点、核对校验值、启动并配对。要装别的东西之前会先问你。',
   );
+  expect(text('#prompt')).not.toContain('pair-browser');
 
   prefs.lang = 'en';
   flushSync();
@@ -97,6 +102,7 @@ it('shows local node copy on Onboarding when served from a local origin and keep
     "They appear on the computer's own screen while the AI installs the node.",
   );
   expect(texts('.howto li b')[2]).toBe('Your AI installs the node');
+  expect(text('#prompt')).not.toContain('pair-browser');
 });
 
 it('shows link_expired on step 1 for an unpaired browser without Go to chats, and shows already_paired + link when paired', async () => {
