@@ -20,7 +20,7 @@ The rules behind this page are in the [group board contract](../../planning/cont
 
 The board has one section for each request of a person, and one standing section:
 
-- **A requirement** (`REQ-1`, `REQ-2`, …): one request and everything done for it. Newest first. When more than one requirement is open, a list at the top (labelled "Requirements" for screen readers) gives each one a row: number, title, the stage track, how many tasks are done (`2/5 tasks`), who is at work, who it waits for (`Waits for …`), `n needs you` when a card waits for you, and the number of wake-ups spent. A row opens its section.
+- **A requirement** (`REQ-1`, `REQ-2`, …): one request and everything done for it. Newest first. When more than one requirement is open, a list at the top (labelled "Requirements" for screen readers) gives each one a row: number, title, the stage track, how many tasks are done (`2/5 tasks`), who is at work, who it waits for (`Waits for …`), `1 needs you` / `2 need you` when a card waits for you, and the number of wake-ups spent. A row opens its section.
 - **General**: tasks and entries that belong to no requirement (a task someone started directly, for example). It has no stages. It is shown while it holds any entry or any task, finished ones included.
 - **Archived (*n*)**: closed requirements, folded at the bottom. Open one to read it; its entries are fetched when you open it.
 
