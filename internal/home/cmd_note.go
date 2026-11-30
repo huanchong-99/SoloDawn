@@ -27,11 +27,18 @@ func notePut(s *State, c Command) (Result, *Refusal) {
 	if p.NoteType != "" || p.Name != "" {
 		return presetNotePut(s, c, p)
 	}
+	return noteContextPut(s, c, p)
+}
+
+func noteContextPut(s *State, c Command, p proto.Note) (Result, *Refusal) {
 	if !noteTaskOK(s, p.Task) {
 		return Result{}, &Refusal{"not_found", "the note names no task"}
 	}
 	if rcmdNoteTexts(c.Disk)[p.Text] {
 		return Result{}, nil
+	}
+	if _, taken := c.Disk.Note(string(p.ID)); taken {
+		return Result{}, &Refusal{"conflict", "a note with that id already exists in the group"}
 	}
 	row := proto.NoteRow{
 		RowHeader: proto.RowHeader{Type: noteRowType, ID: string(p.ID)}, Group: s.ID,

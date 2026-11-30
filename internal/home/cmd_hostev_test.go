@@ -622,3 +622,21 @@ func TestHostEvOfflineThroughRunLoop(t *testing.T) {
 	runWait(t, connFour.Gone())
 	hevExpectAIState(t, watcher, 1, "offline", "", clock+6000)
 }
+
+func TestHostEvDuplicateMsgIDRefused(t *testing.T) {
+	s := hevState(t)
+	taken := id(42)
+	d := disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+
+	mainEv := hevPayload(42, hevWorker, "limited", "direct", `,"event":{"code":"login_invalid"}`)
+	hevRefused(t, hevSend(t, s, d, receipts{}, laptop, mainEv), "conflict")
+
+	taskEv := hevPayload(42, hevWorker, "dormant", "direct", fmt.Sprintf(`,"event":{"code":"turn_interrupted","reason":"crash","task":%q}`, hevTaskA))
+	hevRefused(t, hevSend(t, s, d, receipts{}, laptop, taskEv), "conflict")
+
+	missingTaskEv := hevPayload(42, hevWorker, "dormant", "direct", fmt.Sprintf(`,"event":{"code":"turn_interrupted","reason":"crash","task":%q}`, id(99)))
+	hevRefused(t, hevSend(t, s, d, receipts{}, laptop, missingTaskEv), "not_found")
+
+	noEv := hevPayload(42, hevWorker, "working", "direct", "")
+	equal(t, hevSend(t, s, d, receipts{}, laptop, noEv).Answer, store.Outcome{OK: true})
+}

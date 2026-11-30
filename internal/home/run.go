@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -89,6 +90,9 @@ type LoopConfig struct {
 	// Every is how often the timers run. With 0 they run only when Tick is
 	// called.
 	Every time.Duration
+	// PushClient sends outbound Web Push requests. When nil, a hardened client
+	// that refuses redirects and dials only public IP addresses is used.
+	PushClient *http.Client
 }
 
 // Loop runs the groups a node is home to.

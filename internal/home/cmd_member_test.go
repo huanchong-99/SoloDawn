@@ -819,3 +819,13 @@ func TestMemberRemoveRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestMemberRemoveSecretaryDuplicateMsgIDRefused(t *testing.T) {
+	s := grpState(t)
+	taken := id(121)
+	d := disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+	briefRefused(t, grpApply(t, s, d, receipts{}, browser, memRemoveCmd(121, aiID)), "conflict")
+	// Removing a non-secretary AI writes no message row and still succeeds.
+	res := grpApply(t, s, d, receipts{}, browser, memRemoveCmd(121, grpWorkerA))
+	equal(t, res.Answer, store.Outcome{OK: true})
+}

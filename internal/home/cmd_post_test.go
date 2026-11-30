@@ -332,3 +332,27 @@ func TestPostHandback(t *testing.T) {
 		postAssertRefused(t, res, "forbidden")
 	})
 }
+
+func TestPostDuplicateMsgIDRefused(t *testing.T) {
+	thread := postTask
+	for _, tc := range []struct {
+		name   string
+		by     identity.Key
+		as     string
+		kind   string
+		thread *string
+	}{
+		{"text", browser, "", "text", nil},
+		{"progress", laptop, postA, "progress", &thread},
+		{"question", laptop, postA, "question", nil},
+		{"handback", laptop, postA, "handback", &thread},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := postState(t)
+			taken := id(109)
+			d := disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+			_, res := postSend(t, s, d, tc.by, postMake(109, tc.as, tc.kind, tc.thread, nil, nil, "dup", proto.EmptyBody{}))
+			postAssertRefused(t, res, "conflict")
+		})
+	}
+}

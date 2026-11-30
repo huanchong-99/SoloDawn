@@ -94,6 +94,9 @@ func meetIDs(ids []proto.ID) []string {
 
 func (s *State) meetWritePost(c Command, p proto.Post[proto.MeetingSigned], attendees, mentions []string) (Result, *Refusal) {
 	if p.Body.Req == "" {
+		if refusal := tskNonceFree(c); refusal != nil {
+			return Result{}, refusal
+		}
 		req, grp := reqNew(s, c, p.Body.Title, string(p.Body.Requester), string(c.Nonce))
 		card := meetCardRow(s, c, p, req.ID, attendees, mentions)
 		return Result{Rows: []Row{RowOf(card), RowOf(req), RowOf(grp)}}, nil
@@ -104,6 +107,9 @@ func (s *State) meetWritePost(c Command, p proto.Post[proto.MeetingSigned], atte
 	}
 	if s.meetReqBusy(c.Disk, req) {
 		return Result{}, &Refusal{"conflict", "the requirement cannot take a meeting now"}
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
 	}
 	req.Cards = append(slices.Clone(req.Cards), string(c.Nonce))
 	card := meetCardRow(s, c, p, req.ID, attendees, mentions)
@@ -330,7 +336,10 @@ func meetAllReady(order, ready []string) bool {
 
 func (s *State) meetEnd(card *proto.MsgRow, req *proto.ReqRow, reason string) []Item {
 	rounds := req.Meeting.Round
-	st := *card.State
+	var st proto.CardState
+	if card.State != nil {
+		st = *card.State
+	}
 	st.Status, st.End, st.Rounds = cfmMeetEnded, &reason, &rounds
 	card.State = &st
 	req.Meeting = nil

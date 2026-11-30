@@ -14,10 +14,13 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -221,7 +224,30 @@ func wpushOwnerMemberOf(grp string) proto.ID {
 	return proto.ID(base64.RawURLEncoding.EncodeToString(h[:16]))
 }
 
-func wpushStartWorld(t *testing.T, db *store.Store, homeDev identity.Key, emit func() []home.Row) *runWorld {
+type wpushTestTransport struct{ base http.RoundTripper }
+
+func (tr wpushTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	if clone.URL.Hostname() == "push.test" {
+		clone.URL.Scheme = "http"
+		clone.URL.Host = "127.0.0.1:" + clone.URL.Port()
+	}
+	return tr.base.RoundTrip(clone)
+}
+
+func wpushTestClient() *http.Client {
+	return &http.Client{Transport: wpushTestTransport{http.DefaultTransport}}
+}
+
+func wpushTestURL(srvURL, path string) string {
+	u, err := url.Parse(srvURL)
+	if err != nil {
+		panic(err)
+	}
+	return "https://push.test:" + u.Port() + path
+}
+
+func wpushStartWorld(t *testing.T, db *store.Store, homeDev identity.Key, emit func() []home.Row, change ...func(*home.LoopConfig)) *runWorld {
 	t.Helper()
 	tables := home.NodeTables()
 	tables.Commands = maps.Clone(tables.Commands)
@@ -233,6 +259,7 @@ func wpushStartWorld(t *testing.T, db *store.Store, homeDev identity.Key, emit f
 	return runStart(t, db, tables, func(cfg *home.LoopConfig) {
 		cfg.Home = homeDev.ID()
 		cfg.Owner = wpushBrowserOne.ID()
+		cfg.PushClient = wpushTestClient()
 		cfg.Logs = func(user string) *identity.Log {
 			switch user {
 			case wpushBrowserOne.ID():
@@ -245,6 +272,9 @@ func wpushStartWorld(t *testing.T, db *store.Store, homeDev identity.Key, emit f
 				return wpushLog(t, wpushGuestDev, "browser")
 			}
 			return nil
+		}
+		for _, fn := range change {
+			fn(cfg)
 		}
 	})
 }
@@ -309,7 +339,7 @@ func TestWebPushReminderKindsTitlesAndNoLeak(t *testing.T) {
 	w := wpushStartWorld(t, runOpen(t), homeDev, func() []home.Row { return nextRows })
 	wpushFoundGroup(t, w, groupID, "Website <Alpha> & Co", 10)
 
-	k := wpushMakeKeys(4, srv.URL+"/kinds")
+	k := wpushMakeKeys(4, wpushTestURL(srv.URL, "/kinds"))
 	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 1, groupID, k, []string{"mention", "approval", "decision", "brief", "done", "confirm"}))
 
 	secretCmd := "curl -H 'Authorization: Bearer topsecret' https://internal.example"
@@ -521,9 +551,9 @@ func TestWebPushEligibilityPerBrowserMemberAndRevocation(t *testing.T) {
 		}),
 	)
 
-	kOne := wpushMakeKeys(11, srv.URL+"/b1")
-	kTwo := wpushMakeKeys(12, srv.URL+"/b2")
-	kGuest := wpushMakeKeys(13, srv.URL+"/guest")
+	kOne := wpushMakeKeys(11, wpushTestURL(srv.URL, "/b1"))
+	kTwo := wpushMakeKeys(12, wpushTestURL(srv.URL, "/b2"))
+	kGuest := wpushMakeKeys(13, wpushTestURL(srv.URL, "/guest"))
 	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 21, groupID, kOne, []string{"approval"}))
 	wpushCmdOK(t, w, wpushBrowserTwo, wpushSignOn(wpushBrowserTwo, 22, groupID, kTwo, []string{"decision", "approval"}))
 	wpushCmdOK(t, w, wpushGuestDev, wpushSignOn(wpushGuestDev, 23, groupID, kGuest, []string{"approval"}))
@@ -589,12 +619,12 @@ func TestWebPushLoopStartupEvictionRollbackAndShutdown(t *testing.T) {
 	wpushFoundGroup(t, w, wpushGroupTwo, "Two", 14)
 
 	closedSrv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	closedURL := closedSrv.URL + "/down"
+	closedURL := wpushTestURL(closedSrv.URL, "/down")
 	closedSrv.Close()
 
 	// Network failure and 500 preserve both subscriptions across Close and restart.
 	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 80, groupID, wpushMakeKeys(21, closedURL), []string{"mention"}))
-	wpushCmdOK(t, w, wpushBrowserTwo, wpushSignOn(wpushBrowserTwo, 81, groupID, wpushMakeKeys(22, srv.URL+"/500"), []string{"mention"}))
+	wpushCmdOK(t, w, wpushBrowserTwo, wpushSignOn(wpushBrowserTwo, 81, groupID, wpushMakeKeys(22, wpushTestURL(srv.URL, "/500")), []string{"mention"}))
 	wpushPostGroupTwoMention(t, w, 82, "Transient errors")
 	equal(t, wpushRecv(t, got, 1)[0].path, "/500")
 	firstLoop := w.loop
@@ -603,9 +633,9 @@ func TestWebPushLoopStartupEvictionRollbackAndShutdown(t *testing.T) {
 	// Restart loads push_sub automatically; update b1 to /404 and b2 to /410 (concurrently replaced by /fresh).
 	w = start()
 	firstLoop.Close() // closing an earlier loop leaves the active loop intact
-	k404 := wpushMakeKeys(31, srv.URL+"/404")
-	k410 := wpushMakeKeys(32, srv.URL+"/410")
-	kFresh := wpushMakeKeys(33, srv.URL+"/fresh")
+	k404 := wpushMakeKeys(31, wpushTestURL(srv.URL, "/404"))
+	k410 := wpushMakeKeys(32, wpushTestURL(srv.URL, "/410"))
+	kFresh := wpushMakeKeys(33, wpushTestURL(srv.URL, "/fresh"))
 	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 83, groupID, k404, []string{"mention"}))
 	wpushCmdOK(t, w, wpushBrowserTwo, wpushSignOn(wpushBrowserTwo, 84, groupID, k410, []string{"mention"}))
 	onPathMu.Lock()
@@ -671,7 +701,7 @@ func wpushVerifyOffErrorsAndCloseDrain(t *testing.T, w *runWorld, db *store.Stor
 
 	// Subscribe b1 to /404, then drop push_sub: 404 reports the failed store delete,
 	// PushOn fails with internal without polluting memory, and StartLoop fails on missing push_sub.
-	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 92, groupID, wpushMakeKeys(34, baseURL+"/404"), []string{"mention"}))
+	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 92, groupID, wpushMakeKeys(34, wpushTestURL(baseURL, "/404")), []string{"mention"}))
 	runExec(t, db, "DROP TABLE push_sub")
 	wpushPostGroupTwoMention(t, w, 93, "Failed store eviction")
 	wpushRecv(t, got, 1)
@@ -680,7 +710,7 @@ func wpushVerifyOffErrorsAndCloseDrain(t *testing.T, w *runWorld, db *store.Stor
 	}
 
 	b2 := wpushAttachRaw(w, wpushBrowserTwo)
-	w.loop.Cmd(b2.conn, 1, wpushSignOn(wpushBrowserTwo, 94, groupID, wpushMakeKeys(35, baseURL+"/rollback"), []string{"mention"}))
+	w.loop.Cmd(b2.conn, 1, wpushSignOn(wpushBrowserTwo, 94, groupID, wpushMakeKeys(35, wpushTestURL(baseURL, "/rollback")), []string{"mention"}))
 	if ans := b2.next(); !strings.Contains(ans, `"code":"internal"`) {
 		t.Fatalf("expected internal error on failed Put, got %s", ans)
 	}
@@ -712,7 +742,7 @@ func wpushVerifyCloseWaits(t *testing.T) {
 
 	w := wpushStartWorld(t, runOpen(t), device(95), nil)
 	wpushFoundGroup(t, w, wpushGroupTwo, "Slow", 10)
-	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 96, wpushGroupTwo, wpushMakeKeys(36, srv.URL+"/slow"), []string{"mention"}))
+	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 96, wpushGroupTwo, wpushMakeKeys(36, wpushTestURL(srv.URL, "/slow")), []string{"mention"}))
 	wpushPostGroupTwoMention(t, w, 97, "Hold push")
 	<-entered
 
@@ -727,4 +757,88 @@ func wpushVerifyCloseWaits(t *testing.T) {
 	}
 	close(release)
 	<-closedCh
+}
+
+func TestWebPushEndpointValidationRefusesNonPublicAndNonHTTPS(t *testing.T) {
+	s := group(t)
+	bad := []string{
+		"http://127.0.0.1:8080/push",
+		"http://push.example/push",
+		"https://127.0.0.1/push",
+		"https://localhost/push",
+		"https://sub.localhost/push",
+		"https://localhost./push",
+		"https://169.254.169.254/latest/meta-data",
+		"https://10.0.0.1/push",
+		"https://100.64.0.1/push",
+		"https://[::1]/push",
+		"https://[fc00::1]/push",
+		"https://[fe80::1]/push",
+		"https://[::ffff:127.0.0.1]/push",
+		"https://user:pass@push.example/push",
+		"https://[fe80::1%25eth0]/push",
+		"https://:443/push",
+		"://bad-url",
+	}
+	for i, ep := range bad {
+		t.Run(ep, func(t *testing.T) {
+			k := wpushMakeKeys(byte(40+i), ep)
+			res := briefApply(t, s, disk{}, receipts{}, browser, wpushSignOn(browser, byte(100+i), groupID, k, []string{"mention"}))
+			briefRefused(t, res, "bad_request")
+		})
+	}
+	for i, ep := range []string{"https://push.example/send/ok", "https://1.1.1.1/push"} {
+		k := wpushMakeKeys(byte(70+i), ep)
+		res := briefApply(t, s, disk{}, receipts{}, browser, wpushSignOn(browser, byte(150+i), groupID, k, []string{"mention"}))
+		equal(t, res.Answer, store.Outcome{OK: true})
+	}
+}
+
+func TestWebPushDeliverDefaultClientBlocksLoopbackAndRedirect(t *testing.T) {
+	var tlsHits, startHits, redirHits atomic.Int64
+	tlsSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.WriteHeader(http.StatusCreated)
+	}))
+	tlsSrv.Config.ConnState = func(net.Conn, http.ConnState) { tlsHits.Add(1) }
+	tlsSrv.StartTLS()
+	defer tlsSrv.Close()
+
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/start" {
+			startHits.Add(1)
+			http.Redirect(rw, req, "/redirected", http.StatusFound)
+			return
+		}
+		redirHits.Add(1)
+		rw.WriteHeader(http.StatusCreated)
+	}))
+	defer redirSrv.Close()
+
+	db := runOpen(t)
+	homeDev := device(98)
+	w := wpushStartWorld(t, db, homeDev, nil)
+	wpushFoundGroup(t, w, wpushGroupTwo, "SSRF", 10)
+	w.loop.Close()
+
+	// Seed legacy/imported push_sub rows directly to test delivery-time protection with PushClient == nil.
+	kTLS := wpushMakeKeys(81, tlsSrv.URL+"/tls")
+	kRedir := wpushMakeKeys(82, redirSrv.URL+"/start")
+	for _, entry := range []struct {
+		dev identity.Key
+		k   wpushBrowserKeys
+	}{{wpushBrowserOne, kTLS}, {wpushBrowserTwo, kRedir}} {
+		subJSON, _ := json.Marshal(entry.k.sub)
+		vapidJSON, _ := json.Marshal(entry.k.vapid)
+		runExec(t, db, "INSERT INTO push_sub(device, user, sub, vapid, events) VALUES(?, ?, ?, ?, ?)",
+			entry.dev.ID(), wpushBrowserOne.ID(), string(subJSON), string(vapidJSON), `["mention"]`)
+	}
+
+	w = wpushStartWorld(t, db, homeDev, nil, func(cfg *home.LoopConfig) { cfg.PushClient = nil })
+	wpushPostGroupTwoMention(t, w, 99, "Trigger default push client")
+	w.loop.Close()
+
+	if tlsHits.Load() != 0 || startHits.Load() != 0 || redirHits.Load() != 0 {
+		t.Fatalf("default push client hit loopback/redirect: tls=%d start=%d redir=%d; want all 0",
+			tlsHits.Load(), startHits.Load(), redirHits.Load())
+	}
 }

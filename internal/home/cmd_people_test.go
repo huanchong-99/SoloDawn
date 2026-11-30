@@ -452,3 +452,36 @@ func TestPeopleJoinByCode(t *testing.T) {
 	equal(t, []any{invited.Answer, invited.InviteUsed}, []any{store.Outcome{OK: true}, true})
 	equal(t, string(invited.Rows[3].Value().(proto.MsgRow).Body), fmt.Sprintf(`{"code":"member_joined","member":%q,"by":%q}`, id(181), grpOwnerID(groupID)))
 }
+
+func TestPeopleDuplicateMsgIDRefused(t *testing.T) {
+	taken := id(180)
+	d := peopleDisk{
+		disk: disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}},
+		logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries},
+	}
+
+	s := grpState(t)
+	join := &home.Joining{Group: groupID, By: grpOwnerID(groupID), Open: true, Log: logOf(t, nobody)}
+	resJoin := peopleApply(t, s, d, nobody, join, "join", `,"name":"Mina"`)
+	equal(t, []any{resJoin.Answer.Code, len(resJoin.Rows)}, []any{"conflict", 0})
+
+	resAdd := peopleApply(t, s, d, browser, nil, "member", fmt.Sprintf(`,"op":"add_person","user":%q,"name":"Mina"`, nobody.ID()))
+	equal(t, []any{resAdd.Answer.Code, len(resAdd.Rows)}, []any{"conflict", 0})
+
+	resRem := peopleApply(t, s, d, browser, nil, "member", fmt.Sprintf(`,"op":"remove","id":%q`, grpAdmin))
+	equal(t, []any{resRem.Answer.Code, len(resRem.Rows)}, []any{"conflict", 0})
+}
+
+func TestPeopleRefusesCrossPersonDevice(t *testing.T) {
+	// Attacker's log adds laptop, which is already valid in owner's log.
+	spoofed := logOf(t, nobody, laptop)
+	d := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): spoofed.Entries}}
+	s := grpState(t)
+
+	join := &home.Joining{Group: groupID, By: grpOwnerID(groupID), Open: true, Log: spoofed}
+	resJoin := peopleApply(t, s, d, nobody, join, "join", `,"name":"Mina"`)
+	equal(t, []any{resJoin.Answer.Code, len(resJoin.Rows)}, []any{"conflict", 0})
+
+	resAdd := peopleApply(t, s, d, browser, nil, "member", fmt.Sprintf(`,"op":"add_person","user":%q,"name":"Mina"`, nobody.ID()))
+	equal(t, []any{resAdd.Answer.Code, len(resAdd.Rows)}, []any{"conflict", 0})
+}

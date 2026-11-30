@@ -368,3 +368,14 @@ func TestSummaryOfARequirement(t *testing.T) {
 		equal(t, []any{*msg.Thread, msg.Body}, []any{tid, briefRaw(t, proto.SummaryBody{Task: tid, Score: 94, Rounds: 2})})
 	})
 }
+
+func TestSummaryDuplicateMsgIDRefused(t *testing.T) {
+	s := sumState(t)
+	tid, reqID, taken := id(71), id(110), id(96)
+	s.Tasks[tid] = sumTaskDone(tid, clock-9000, clock)
+	s.Reqs[reqID] = boardReq(reqID, "working")
+	d := disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+
+	briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, sumSummaryCmd(96, aiID, &tid, true, "Done.", []proto.ID{}, nil))), "conflict")
+	briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, sumReqCmd(96, nil, reqID))), "conflict")
+}

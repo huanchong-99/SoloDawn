@@ -863,3 +863,13 @@ func TestReviewCmdPostRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewCmdDuplicateMsgIDRefused(t *testing.T) {
+	s, d := revState(t)
+	taken := id(120)
+	d.msgs[taken] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}
+	briefRefused(t, revApply(t, s, d, laptop, revReportPayload(120, revAssignee, "Done.")), "conflict")
+
+	revAtReview(s, func(*proto.TaskRow) {})
+	briefRefused(t, revApply(t, s, d, revReviewBox, revReviewPayload(120, revReviewer, revReport, 95, []proto.ReviewItem{{Text: "Good"}})), "conflict")
+}

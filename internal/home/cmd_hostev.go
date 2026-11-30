@@ -145,21 +145,27 @@ func (s *State) hevWriteStatus(c Command, ai proto.AIMemberRow, p proto.MemberSt
 }
 
 func (s *State) hevEventRows(c Command, ai proto.AIMemberRow, ev hevEvent) ([]Row, *Refusal) {
-	id := string(c.Nonce)
-	if ev.task == "" {
-		mentions := []string{}
-		if ev.code == hevLoginInvalid {
-			mentions = []string{s.human(ai.User)}
+	var task proto.TaskRow
+	if ev.task != "" {
+		var ok bool
+		if task, ok = s.Tasks[ev.task]; !ok {
+			return nil, &Refusal{"not_found", "host event names no task of the group"}
 		}
-		msg := s.tskThreadSystem(c, id, hevKindSystem, nil, mentions, ev.body)
-		return []Row{RowOf(ai), RowOf(msg)}, nil
 	}
-	task, ok := s.Tasks[ev.task]
-	if !ok {
-		return nil, &Refusal{"not_found", "host event names no task of the group"}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return nil, refusal
 	}
-	msg := s.tskThreadSystem(c, id, hevKindSystem, &task, []string{}, ev.body)
-	return []Row{RowOf(ai), RowOf(msg), RowOf(task)}, nil
+	id := string(c.Nonce)
+	if ev.task != "" {
+		msg := s.tskThreadSystem(c, id, hevKindSystem, &task, []string{}, ev.body)
+		return []Row{RowOf(ai), RowOf(msg), RowOf(task)}, nil
+	}
+	mentions := []string{}
+	if ev.code == hevLoginInvalid {
+		mentions = []string{s.human(ai.User)}
+	}
+	msg := s.tskThreadSystem(c, id, hevKindSystem, nil, mentions, ev.body)
+	return []Row{RowOf(ai), RowOf(msg)}, nil
 }
 
 func hevUpdatedAI(ai proto.AIMemberRow, p proto.MemberStatus[proto.SystemCode], now int64) proto.AIMemberRow {

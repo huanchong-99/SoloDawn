@@ -107,18 +107,33 @@ func peopleEnter(s *State, c Command, user, name, by string, log []proto.Envelop
 	if s.memExists(string(c.Nonce)) || s.memNameTaken(name, "") {
 		return Result{}, &Refusal{"conflict", "the member id or name is already taken"}
 	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
+	}
+	devices, refusal := peopleLogRows(s, user, log)
+	if refusal != nil {
+		return Result{}, refusal
+	}
 	person := proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: string(c.Nonce)},
 			Group: s.ID, Kind: "human", User: user, Name: name, LastSeen: c.Now},
 		Role: "member", Online: true,
 	}
-	res := Result{Rows: []Row{RowOf(person)}, GroupsChanged: true}
-	for _, env := range log {
-		res.Rows = append(res.Rows, RowOf(peopleDevice(env)))
-	}
 	body := proto.MemberJoinedBody{SystemCode: proto.SystemCode{Code: "member_joined"}, Member: person.ID, By: by}
-	res.Rows = append(res.Rows, peopleMessage(s, c, body))
-	return res, nil
+	rows := append([]Row{RowOf(person)}, devices...)
+	return Result{Rows: append(rows, peopleMessage(s, c, body)), GroupsChanged: true}, nil
+}
+
+func peopleLogRows(s *State, user string, log []proto.Envelope) ([]Row, *Refusal) {
+	rows := make([]Row, 0, len(log))
+	for _, env := range log {
+		row := peopleDevice(env)
+		if row.Op == "add" && s.deviceTaken(user, row.Device) {
+			return nil, &Refusal{"conflict", "a device in the log belongs to another person"}
+		}
+		rows = append(rows, RowOf(row))
+	}
+	return rows, nil
 }
 
 func peopleDevice(env proto.Envelope) proto.DeviceRow {
@@ -170,6 +185,9 @@ func peopleRemove(s *State, c Command, person proto.HumanMemberRow) (Result, *Re
 		if ai.User == person.User && s.memBusy(ai.ID) {
 			return Result{}, &Refusal{"conflict", "the person has an AI with an unfinished task"}
 		}
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
 	}
 	return peopleRemoved(s, c, person), nil
 }

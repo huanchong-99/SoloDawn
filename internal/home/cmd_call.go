@@ -55,6 +55,9 @@ func (s *State) calApplyCall(c Command, p proto.Post[proto.CallBody]) (Result, *
 			Msg:  fmt.Sprintf("call depth %d exceeds the ask_depth limit of %d", p.Body.Depth, s.Group.Limits.AskDepth),
 		}
 	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
+	}
 	return s.calWriteCall(c, p, mentions), nil
 }
 
@@ -97,6 +100,9 @@ func (s *State) calApplyReply(c Command, p proto.Post[proto.EmptyBody]) (Result,
 	}
 	mentions, refusal := s.postCheck(false, p.Thread, p.Mentions)
 	if refusal != nil {
+		return Result{}, refusal
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
 		return Result{}, refusal
 	}
 	return s.calWriteReply(c, p, target, mentions), nil

@@ -255,7 +255,11 @@ func memRemove(s *State, c Command) (Result, *Refusal) {
 	if person, ok := s.People[string(p.ID)]; ok {
 		return peopleRemove(s, c, person)
 	}
-	ai, refusal := s.memAI(string(p.ID))
+	return s.memRemoveAI(c, string(p.ID))
+}
+
+func (s *State) memRemoveAI(c Command, id string) (Result, *Refusal) {
+	ai, refusal := s.memAI(id)
 	if refusal != nil {
 		return Result{}, refusal
 	}
@@ -264,6 +268,11 @@ func memRemove(s *State, c Command) (Result, *Refusal) {
 	}
 	if s.memBusy(ai.ID) {
 		return Result{}, &Refusal{"conflict", "the AI has an unfinished task"}
+	}
+	if s.Group.Secretary == ai.ID {
+		if refusal := tskNonceFree(c); refusal != nil {
+			return Result{}, refusal
+		}
 	}
 	return s.memRemoved(c, ai.ID), nil
 }

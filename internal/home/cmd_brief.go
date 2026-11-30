@@ -166,20 +166,23 @@ func (s *State) briefWorking(member string) bool {
 
 // briefCard writes the brief, pending, and the brief it replaces, superseded.
 func briefCard(s *State, c Command, p proto.Post[proto.BriefBody], mentions []string) (Result, *Refusal) {
+	var extra []Row
+	if p.Body.Replaces != nil {
+		old, refusal := briefReplaced(c.Disk, *p.Body.Replaces)
+		if refusal != nil {
+			return Result{}, refusal
+		}
+		extra = []Row{RowOf(old)}
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
+	}
 	card := proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: string(c.Nonce)}, Group: s.ID, By: c.Who.Member(), Kind: briefKind,
 		Timestamp: c.Timestamp, Text: p.Text, Mentions: mentions, Re: (*string)(p.Re), Body: briefJSON(p.Body),
 		State: &proto.CardState{Status: briefPending}, Env: &c.Env,
 	}
-	rows := []Row{RowOf(card)}
-	if p.Body.Replaces == nil {
-		return Result{Rows: rows}, nil
-	}
-	old, refusal := briefReplaced(c.Disk, *p.Body.Replaces)
-	if refusal != nil {
-		return Result{}, refusal
-	}
-	return Result{Rows: append(rows, RowOf(old))}, nil
+	return Result{Rows: append([]Row{RowOf(card)}, extra...)}, nil
 }
 
 // briefReplaced is the brief that a new one replaces, superseded: it keeps

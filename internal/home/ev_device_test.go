@@ -97,3 +97,21 @@ func TestDeviceEventFiltersAndAppendsMemberRows(t *testing.T) {
 	equal(t, len(resOffline.Rows), 1)
 	equal(t, resOffline.GroupsChanged, false)
 }
+
+func TestDeviceEventRefusesCrossPersonDevice(t *testing.T) {
+	handle := home.Events["device"]
+	s := group(t)
+	s.People[id(30)] = person(id(30), guest, "member")
+
+	// Guest attempts to add owner's laptop (ver 2), followed by another device (ver 3).
+	steal := devAddRow(t, guest, guest, 2, laptop, "stolen-laptop")
+	after := devAddRow(t, guest, guest, 3, device(7), "after")
+	res := handle(s, nil, clock, []proto.DeviceRow{steal, after})
+	equal(t, len(res.Rows), 0)
+	equal(t, s.Logs[guest.ID()].Valid(laptop.ID()), false)
+
+	// Duplicate valid entry in the same event batch is emitted only once.
+	valid := devAddRow(t, guest, guest, 2, device(7), "guest-laptop")
+	dupRes := handle(s, nil, clock, []proto.DeviceRow{valid, valid})
+	equal(t, len(dupRes.Rows), 1)
+}

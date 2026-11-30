@@ -157,3 +157,14 @@ func TestPauseStopsQuietReminders(t *testing.T) {
 	s.Group.Paused = nil
 	equal(t, quiet(s, disk{}, clock).Items, []home.Item{{AI: aiID, Why: "notice", Task: id(31), Code: "quiet"}})
 }
+
+func TestPauseDuplicateMsgIDRefused(t *testing.T) {
+	taken := id(74)
+	d := disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+
+	s := pauState(t)
+	briefRefused(t, briefApply(t, s, d, receipts{}, browser, pauCmd(browser, "pause", 74, "")), "conflict")
+
+	s.Group.Paused = &proto.GroupPause{By: ownerID, At: clock - 1000}
+	briefRefused(t, briefApply(t, s, d, receipts{}, browser, pauCmd(browser, "resume", 74, "")), "conflict")
+}

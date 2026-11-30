@@ -573,3 +573,16 @@ func TestBriefRefusesWithFewerThanTwoWorkingAIs(t *testing.T) {
 		checkActionable(t, res)
 	})
 }
+
+func TestBriefDuplicateMsgIDRefused(t *testing.T) {
+	s := briefState(t)
+	card, d := briefPosted(t, s, briefBody())
+	taken := id(52)
+	d[taken] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}
+	briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(52, briefBody()))), "conflict")
+
+	body := briefBody()
+	replaces := card.ID
+	body.Replaces = &replaces
+	briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(52, body))), "conflict")
+}
