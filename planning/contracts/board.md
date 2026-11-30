@@ -1368,8 +1368,9 @@ follows from it.
   comes first. A person may archive without it.
 - Effects: stage `archived`, `archived` set; for each entry of `keep` the
   home writes a context note with the entry's text, prefixed by the
-  requirement (`REQ-3: …`), in the name of the sender. `keep` names entries
-  of that requirement: else `not_found`.
+  requirement (`REQ-3: …`), in the name of the sender, unless a live
+  context note or an earlier entry of `keep` already has that text. `keep`
+  names entries of that requirement: else `not_found`.
 - Notes are what every new task is given (R-102): that is how decisions go
   into the project memory and come along from then on.
 - A person adds a single entry to the notes at any time, with the `note`

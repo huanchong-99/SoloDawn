@@ -789,12 +789,13 @@ this:
   `handback` posted in a thread queues `notice` (`code: "handback"`) for `Group.Secretary` when
   set.
 - **`note` and `forget`.** `note` is by a person or an AI; a non-null `task` that names no task in
-  `State.Tasks` is `not_found`, and the `NoteRow` gets `ts` as signed (`c.Timestamp`). When
-  `type` is set (`preset` or `kb`), `notePut` calls `presetNotePut` (`cmd_note.go`, `preset.go`,
-  `kb.go`) to check `name` and replace an existing live note of that `(type, name)`. `forget` is
-  by an admin only (`forbidden`); `r` must be `note` or `msg` (`bad_request`); a missing or already
-  forgotten row is `not_found`; a `msg` whose `kind` is not `review` is `conflict`; otherwise a
-  `GoneRow` (`gone: true`) replaces it.
+  `State.Tasks` is `not_found`, and the `NoteRow` gets `ts` as signed (`c.Timestamp`). For a
+  context note (`type` empty) whose `text` a live context note (`Disk.TypedNotes("")`) already has,
+  `notePut` writes nothing and answers `ok`. When `type` is set (`preset` or `kb`), `notePut` calls
+  `presetNotePut` (`cmd_note.go`, `preset.go`, `kb.go`) to check `name` and replace an existing
+  live note of that `(type, name)`. `forget` is by an admin only (`forbidden`); `r` must be `note`
+  or `msg` (`bad_request`); a missing or already forgotten row is `not_found`; a `msg` whose `kind`
+  is not `review` is `conflict`; otherwise a `GoneRow` (`gone: true`) replaces it.
 - **`note_edit`.** By a person only: one signed for an AI is `forbidden` before the payload is
   read. It reads the live note through `Disk.Note`, so a forgotten one is `not_found`, and
   `noteRename` checks the name: none on a context note, on a typed note one of
