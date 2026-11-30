@@ -54,20 +54,22 @@ func (l *Logs) dvlLoad(tx *store.Tx) error {
 }
 
 func (l *Logs) dvlLoadEntries(tx *store.Tx) error {
-	rows, err := tx.Query("SELECT user, env FROM device_log ORDER BY user, ver")
+	rows, err := tx.Query(`SELECT user, env FROM device_log
+		ORDER BY user != COALESCE((SELECT json_extract(value, '$') FROM setting WHERE key='owner'), ''), user, ver`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	refused := map[string]bool{}
 	for rows.Next() {
-		if err := l.dvlLoadEntry(rows); err != nil {
+		if err := l.dvlLoadEntry(rows, refused); err != nil {
 			return err
 		}
 	}
 	return rows.Err()
 }
 
-func (l *Logs) dvlLoadEntry(rows *sql.Rows) error {
+func (l *Logs) dvlLoadEntry(rows *sql.Rows, refused map[string]bool) error {
 	var user, raw string
 	if err := rows.Scan(&user, &raw); err != nil {
 		return err
@@ -75,6 +77,14 @@ func (l *Logs) dvlLoadEntry(rows *sql.Rows) error {
 	var env proto.Envelope
 	if proto.Decode([]byte(raw), &env) != nil {
 		return identity.BadRequest
+	}
+	return l.dvlReplayRow(user, env, refused)
+}
+
+func (l *Logs) dvlReplayRow(user string, env proto.Envelope, refused map[string]bool) error {
+	if refused[user] || dvlAddsTaken(env, l.dvlTaken(user)) {
+		refused[user] = true
+		return nil
 	}
 	log := cmp.Or(l.log[user], &identity.Log{User: user})
 	if _, err := log.Apply(env); err != nil {
@@ -148,7 +158,7 @@ func (l *Logs) dvlCommit(user string, entries []proto.Envelope) ([]proto.DeviceR
 		}
 		log = &identity.Log{User: user}
 	}
-	rows := dvlCollectRows(log, entries)
+	rows := dvlCollectRows(log, entries, l.dvlTaken(user))
 	if len(rows) == 0 {
 		return nil, nil
 	}
@@ -164,22 +174,38 @@ func (l *Logs) dvlCommit(user string, entries []proto.Envelope) ([]proto.DeviceR
 
 // dvlKeep takes the log of a person who joined or was imported: whole for a
 // person this node holds no log of, whose log is stored already, and otherwise
-// as entries received.
+// as entries received, refusing any add of a device valid in another held log.
 func (l *Logs) dvlKeep(log *identity.Log, skip *sesConn) error {
-	l.mu.Lock()
-	l.log[log.User] = cmp.Or(l.log[log.User], log)
-	l.mu.Unlock()
+	if l.dvlSeed(log) {
+		return nil
+	}
 	return l.dvlReceive(proto.Devlog{User: log.User, Entries: log.Entries}, skip)
 }
 
+func (l *Logs) dvlSeed(log *identity.Log) bool {
+	l.writeMu.Lock()
+	defer l.writeMu.Unlock()
+	if l.Log(log.User) != nil {
+		return false
+	}
+	kept := &identity.Log{User: log.User}
+	dvlCollectRows(kept, log.Entries, l.dvlTaken(log.User))
+	if len(kept.Entries) > 0 {
+		l.mu.Lock()
+		l.log[log.User] = kept
+		l.mu.Unlock()
+	}
+	return true
+}
+
 // dvlWith is the log this node holds of log's person with what log adds to it
-// (first accepted wins), or log itself when none is held.
+// (first accepted wins), refusing any add of a device valid in another held log.
 func (l *Logs) dvlWith(log *identity.Log) *identity.Log {
 	if log == nil {
 		return nil
 	}
-	held := cmp.Or(l.Log(log.User), log)
-	dvlCollectRows(held, log.Entries)
+	held := cmp.Or(l.Log(log.User), &identity.Log{User: log.User})
+	dvlCollectRows(held, log.Entries, l.dvlTaken(log.User))
 	return held
 }
 
@@ -191,9 +217,37 @@ func (l *Logs) dvlForget(user string) {
 	delete(l.log, user)
 }
 
-func dvlCollectRows(log *identity.Log, entries []proto.Envelope) []proto.DeviceRow {
+func (l *Logs) dvlTaken(user string) func(string) bool {
+	return func(device string) bool {
+		l.mu.RLock()
+		defer l.mu.RUnlock()
+		return dvlDeviceTaken(l.log, user, device)
+	}
+}
+
+func dvlDeviceTaken(logs map[string]*identity.Log, user, device string) bool {
+	for other, log := range logs {
+		if other != user && log.Valid(device) {
+			return true
+		}
+	}
+	return false
+}
+
+func dvlAddsTaken(env proto.Envelope, taken func(string) bool) bool {
+	var ch struct {
+		Op     string `json:"op"`
+		Device string `json:"dev"`
+	}
+	return proto.Decode([]byte(env.Payload), &ch) == nil && ch.Op == "add" && taken(ch.Device)
+}
+
+func dvlCollectRows(log *identity.Log, entries []proto.Envelope, taken func(string) bool) []proto.DeviceRow {
 	var rows []proto.DeviceRow
 	for _, env := range entries {
+		if dvlAddsTaken(env, taken) {
+			continue
+		}
 		if added, _ := log.Apply(env); added {
 			rows = append(rows, dvlRowOf(env))
 		}
@@ -251,6 +305,9 @@ func (l *Logs) dvlWriteAdd(signer identity.Key, dev, kind, name string, now int6
 	log := l.Log(owner)
 	if log == nil {
 		return proto.DeviceRow{}, errors.New("node has no owner log")
+	}
+	if l.dvlTaken(owner)(dev) {
+		return proto.DeviceRow{}, errors.New("device belongs to another person")
 	}
 	entry := proto.DeviceEntry{
 		PayloadHeader: proto.PayloadHeader{Type: "device", Nonce: proto.NewNonce(), Timestamp: now},
