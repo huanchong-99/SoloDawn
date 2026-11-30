@@ -33,7 +33,7 @@
   "nodes.ai.reauth.title": "{cli} 需要重新登录。",
   "nodes.ai.reauth.body": "请直接到「{name}」上运行它并重新登录，之后即可恢复干活。",
   "nodes.ai.reauth.check": "我已重新登录，重新检测",
-  "nodes.ai.offline": "离线 · 电脑上线后可以被叫醒",
+  "nodes.ai.offline": "离线 · 电脑上线后可以被唤醒",
   "nodes.ai.nogroups": "还没有加入任何群",
   "nodes.ai.folder": "文件夹：",
   "nodes.ai.state.working": "干活中",

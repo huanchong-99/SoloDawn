@@ -65,8 +65,16 @@
     </header>
     <h3>{reqBody.title}</h3>
     <ul class="stats">
-      <li><b>{reqBody.tasks}</b><span>{t('summary.tasks')}</span></li>
-      <li><b>{reqBody.wakes}</b><span>{t('summary.wakes')}</span></li>
+      <li>
+        <b>{reqBody.tasks}</b><span>
+          {t(reqBody.tasks === 1 ? 'summary.tasks.one' : 'summary.tasks.many')}
+        </span>
+      </li>
+      <li>
+        <b>{reqBody.wakes}</b><span>
+          {t(reqBody.wakes === 1 ? 'summary.wakes.one' : 'summary.wakes.many')}
+        </span>
+      </li>
       <li><b>{reqDuration}</b><span>{t('summary.time')}</span></li>
     </ul>
   </section>

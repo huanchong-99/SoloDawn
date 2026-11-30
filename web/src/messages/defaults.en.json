@@ -7,6 +7,7 @@
   "defaults.edit": "Edit",
   "defaults.save": "Save",
   "defaults.cancel": "Cancel",
+  "defaults.followers.one": "Saving also updates 1 group member that follows these",
   "defaults.followers": "Saving also updates {n} group members that follow these",
   "defaults.followers.none": "No group member follows these yet",
   "defaults.follow": "Follows defaults",

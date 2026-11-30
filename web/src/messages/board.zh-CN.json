@@ -38,7 +38,7 @@
   "board.step.work": "干活",
   "board.step.accept": "验收",
   "board.step.archive": "归档",
-  "board.step.skipped": "没开",
+  "board.step.skipped": "未召开",
   "board.steps": "阶段：{stage}",
   "board.plan.confirmed": "方案 · {who} 已确认 · {tasks} · {agreements} · {criteria}",
   "board.plan.tasks.one": "{n} 个任务",

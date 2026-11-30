@@ -422,4 +422,34 @@ describe('AgentDefaults states', () => {
     setup({});
     expect(read(one('form.editor .foot .hint'))).toBe('No group member follows these yet');
   });
+
+  it('uses singular follower wording when one member follows', () => {
+    const home = new Home(me);
+    home.connect().online({ request: () => new Promise(() => {}) } as never, {
+      ...p.decode(p.Welcome, goldens.welcome),
+      device,
+      name: 'workstation',
+      owner: true,
+      groups: [{ g: website, name: 'Website', seq: 0 }],
+    });
+    home.groups[0].apply([
+      example('row-member-ai', {
+        id: 'claude-website',
+        g: website,
+        user,
+        name: 'Claude Code',
+        cli: 'claude',
+        host: device,
+        follow: true,
+      }),
+    ]);
+    homes.push(home);
+    setup({});
+    expect(read(one('form.editor .foot .hint'))).toBe(
+      'Saving also updates 1 group member that follows these',
+    );
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(read(one('form.editor .foot .hint'))).toBe('保存后，1 个跟随默认的群成员会一起更新');
+  });
 });
