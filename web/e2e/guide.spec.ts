@@ -167,19 +167,15 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       });
       await page.locator('#chat-side .members button', { hasText: 'Add AI' }).waitFor();
       // The collapsed pill says what the group still lacks, numbered as the list numbers it, and
-      // a press takes the action: Add AI is under the beacon, and the list stays folded.
+      // a press takes the action: Add AI opens the dialog, and the list stays folded.
       const collapsed = page.locator('.guide-pill.over-chat');
       await poll(() => collapsed.locator('.say').textContent()).toBe('1 more working AI needed');
       expect((await collapsed.locator('.go').textContent())?.trim()).toBe('Add AI');
       expect(await collapsed.locator('.ring-num').textContent()).toBe('4');
       await collapsed.locator('.guide-go').click();
-      await page.locator('.guide-beacon').waitFor();
-      expect(
-        boxesOverlap(
-          await boxOf(page.locator('.guide-beacon')),
-          await boxOf(page.locator('[data-guide="add-ai"]')),
-        ),
-      ).toBe(true);
+      await page.locator('dialog.dlg[open] h2', { hasText: 'Add an AI' }).waitFor();
+      await page.locator('dialog.dlg[open] .btn-ghost').click();
+      await poll(() => page.locator('dialog.dlg[open]').count()).toBe(0);
       expect(await page.locator('.guide-dock').count()).toBe(0);
       await page.locator('.guide-pill.over-chat .guide-more').click();
       expect(await page.locator('.guide-dock .count').textContent()).toContain('Step 4 of 5');
@@ -189,26 +185,18 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       );
       expect(await page.locator('.guide-dock .step.cur .tip').count()).toBe(0);
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).click();
-      await page.locator('.guide-beacon').waitFor();
-      expect(
-        boxesOverlap(
-          await boxOf(page.locator('.guide-beacon')),
-          await boxOf(page.locator('[data-guide="add-ai"]')),
-        ),
-      ).toBe(true);
+      await page.locator('dialog.dlg[open] h2', { hasText: 'Add an AI' }).waitFor();
+      await page.locator('dialog.dlg[open] .btn-ghost').click();
+      await poll(() => page.locator('dialog.dlg[open]').count()).toBe(0);
 
       await page.setViewportSize({ width: 768, height: 900 });
       await page.locator('.guide-pill.over-chat').waitFor();
       await expectAllDisjoint(page.locator('.guide-pill.over-chat'), page.locator('.need-ais'));
       await page.locator('.guide-pill.over-chat .guide-more').click();
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).click();
-      await page.locator('.guide-beacon').waitFor();
-      expect(
-        boxesOverlap(
-          await boxOf(page.locator('.guide-beacon')),
-          await boxOf(page.locator('.side-open')),
-        ),
-      ).toBe(true);
+      await page.locator('dialog.dlg[open] h2', { hasText: 'Add an AI' }).waitFor();
+      await page.locator('dialog.dlg[open] .btn-ghost').click();
+      await poll(() => page.locator('dialog.dlg[open]').count()).toBe(0);
       await page.setViewportSize({ width, height });
       await page.locator('#chat-side .members button', { hasText: 'Add AI' }).click();
       const addDlg = page.locator('dialog.dlg[open]');

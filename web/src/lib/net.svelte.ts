@@ -145,6 +145,7 @@ function startLive(
     let session: Session | undefined;
     let joining: AbortController | undefined;
     let epoch = 0;
+    let read = false;
     const homeOf = (log: DeviceLog, id: string, name: string) => {
       let home = added.get(id);
       if (!home) {
@@ -325,6 +326,7 @@ function startLive(
     };
     const close = () => {
       epoch += 1;
+      read = false;
       setLoading(false);
       setJoin(undefined);
       setWatchHost(undefined);
@@ -340,13 +342,14 @@ function startLive(
       if (parse(location.hash).page === 'onboarding') return close();
       if (session) return;
       const run = (epoch += 1);
-      setLoading(true);
+      if (!read) setLoading(true);
       const [{ log, addrs }, joined] = await Promise.all([
         loadOwner(crypto, () => indexedDB),
         loadJoined(() => indexedDB),
       ]);
       if (run !== epoch) return;
       if (log) session = openSession(log, addrs, joined);
+      read = true;
       setLoading(false);
     };
     addEventListener('hashchange', () => void syncRoute(), { signal });
