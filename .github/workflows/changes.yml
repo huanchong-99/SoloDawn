@@ -14,8 +14,9 @@ name: Changes
 #   web     web client and browser vectors: web/, features/web.feature, features/web_*.feature,
 #           internal/proto/testdata/
 #   e2e     browser end-to-end tests, which run the real node binary: everything that sets web, plus
-#           go.mod, go.sum, and the non-test, non-testdata files (Go, *.sql, embedded texts) of
-#           cmd/, internal/proto/, node/, home/, host/, peer/, store/, identity/, and rendezvous/
+#           internal/host/fakecli/testdata/, go.mod, go.sum, and the non-test, non-testdata files
+#           (Go, *.sql, embedded texts) of cmd/, internal/proto/, node/, home/, host/, peer/,
+#           store/, identity/, and rendezvous/
 #   netsim  network simulation: features/netsim/, go.mod, go.sum, and non-test files of
 #           internal/peer/ and internal/rendezvous/
 #   smoke   service smoke tests: non-test files of internal/node/service* and cmd/solodawn/
@@ -103,7 +104,7 @@ jobs:
                 web/* | features/web.feature | features/web_*.feature | internal/proto/testdata/*) web=true known=true ;;
               esac
               case "$f" in
-                web/* | features/web.feature | features/web_*.feature | internal/proto/testdata/*) e2e=true ;;
+                web/* | features/web.feature | features/web_*.feature | internal/proto/testdata/* | internal/host/fakecli/testdata/*) e2e=true ;;
                 *_test.go | */testdata/*) ;;
                 internal/proto/* | internal/node/* | cmd/* | go.mod | go.sum | internal/home/* | internal/host/* | internal/peer/* | internal/store/* | internal/identity/* | internal/rendezvous/*) e2e=true ;;
               esac

@@ -303,6 +303,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
       - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nftables miniupnpd-nftables miniupnpc
+      - run: out=$(gofmt -l features/netsim); echo "$out"; test -z "$out"
       - run: go vet -tags netsim ./features/netsim
       - run: go test -c -tags netsim -o netsim.test ./features/netsim
       # A test binary run directly has no timeout unless it is given one.
