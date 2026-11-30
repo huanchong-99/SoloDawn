@@ -21,7 +21,7 @@ import { leader, startNet, stop, type Net, type Node, type Proc } from './nodes'
 
 async function pairAndCreateGroup(page: Page, surface: DirectSurface, node: Node) {
   await page.goto(`${surface.url}#/onboarding`);
-  const code = await readPairingCode(page, surface.signal);
+  const code = await readPairingCode(page);
   const paired = await node.run(
     'solodawn',
     'pair',

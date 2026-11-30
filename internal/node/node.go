@@ -794,12 +794,10 @@ func (n *nodeRuntime) cmdPair(line []byte) ([]string, error) {
 	if _, err := identity.ParseSecret(req.Secret); err != nil {
 		return nil, err
 	}
-	if len(req.Rendezvous) > 0 {
-		if err := n.preparePairRV(req.Rendezvous); err != nil {
-			return nil, err
-		}
-		req.Rendezvous = nil
+	if err := n.preparePairRV(req.Rendezvous); err != nil {
+		return nil, err
 	}
+	req.Rendezvous = nil
 	res, err := n.pairer.Pair(n.ctx, req)
 	if err != nil {
 		return nil, err
@@ -807,11 +805,29 @@ func (n *nodeRuntime) cmdPair(line []byte) ([]string, error) {
 	return []string{fmt.Sprintf("%s (%s) %s", res.Name, res.Fingerprint, cmp.Or(res.Path, "direct"))}, nil
 }
 
+// officialRendezvous is the rendezvous that a node paired without
+// --rendezvous saves when it has none (planning/contracts/rendezvous.md
+// section 4). It is a variable so that tests point it at a local address.
+var officialRendezvous = "wss://app.solodawn.ai/rv"
+
+// preparePairRV saves the rendezvous of a pairing and starts its loop. A given
+// URL is awaited. Without one, a node that has none saves the official one
+// and does not wait for it: the pairing goes on over the node's own handler.
 func (n *nodeRuntime) preparePairRV(urls []string) error {
+	given := len(urls) > 0
+	if !given {
+		if len(ReadRendezvous(n.db)) > 0 {
+			return nil
+		}
+		urls = []string{officialRendezvous}
+	}
 	if err := n.saveRendezvous(urls); err != nil {
 		return err
 	}
 	n.syncRendezvous()
+	if !given {
+		return nil
+	}
 	return n.waitRVPath(urls[0])
 }
 

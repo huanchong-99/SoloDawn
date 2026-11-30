@@ -19,7 +19,7 @@ The program defends only itself against ordinary misuse (limits listed in [What 
 - Ports the server can open: TCP 443, UDP 3478, and UDP 20000 to 29999 (the relay). Which ones you open depends on your setup; see [Choose your setup](#choose-your-setup) and [Ports](#ports).
 - A release binary of `solodawn` for the server (see [install.md](../../install.md)), checked against `SHA256SUMS`; a binary built from source does not serve the web client or `/install.md`, which the onboarding prompt links. Use the same release on the server and on every computer, because the server also hands out the web client that is built into the binary.
 - With your own certificate (setups A and B): a certificate and key (PEM) that cover the names you use.
-- A name that you will keep. A node keeps the rendezvous address it was paired with, and version 1 has no command that changes it (see step 5), so choose a domain name, not an address, before you pair anything.
+- A name that you will keep. A node keeps the rendezvous address it was paired with, and version 1 has no command that changes it (see step 5), so choose a domain name, not an address, before you pair anything. A node paired without `--rendezvous` keeps the official rendezvous instead, so always pair your nodes with `--rendezvous`.
 
 ## Choose your setup
 
@@ -115,7 +115,7 @@ By starting it with automatic certificates you accept the certificate authority'
   solodawn pair <secret> --name "<label>" --rendezvous wss://rv.example.org/rv
   ```
 
-  `<secret>` is the pairing code that the onboarding page of your server shows (valid for 10 minutes). The prompt on that page gives the code and the address `--rendezvous wss://rv.example.org/rv`; it is not the whole command. The node saves that address as its list of rendezvous servers and uses it from then on. A node has no built-in address, so a node only knows a server because pairing gave it one.
+  `<secret>` is the pairing code that the onboarding page of your server shows (valid for 10 minutes). The prompt on that page gives the code and the address `--rendezvous wss://rv.example.org/rv`; it is not the whole command. The node saves that address as its list of rendezvous servers and uses it from then on. A node paired without `--rendezvous` that has no address yet saves the official rendezvous, `wss://app.solodawn.ai/rv` ([rendezvous contract](../../planning/contracts/rendezvous.md), section 4), so always give your server's address. A node that should use no server, only its own computer's page, is paired with its own address: `--rendezvous ws://localhost:<port>/rv`, where `<port>` is the port of its page (`47800` unless that was taken).
 
 A paired node keeps the addresses it was paired with. Version 1 has no command that changes them, and pairing again with `--rendezvous` is refused once the node has an owner. So the address you pair with is the one the node keeps: choose a name that you will keep (a domain, not an address) before you pair, and keep it pointing at the server.
 
@@ -271,7 +271,7 @@ The setup you chose in [Choose your setup](#choose-your-setup) decides who can g
 | `bind: permission denied` on 443 | The unit lacks `AmbientCapabilities=CAP_NET_BIND_SERVICE`, or a non-root user runs it by hand. |
 | `bind: address already in use` | Another program holds 443 or UDP 3478. Stop it, or use `--listen` and `--udp-port` (devices find the relay port from the server, but the firewall must match). |
 | Browser warns about the certificate, or step 6 check 1 or 2 fails | Both names must resolve to the server and, with automatic certificates, TCP 443 must be open to the internet. Look at `journalctl -u solodawn-rendezvous`. A cached certificate lives in `/var/cache/solodawn/certs`; deleting the folder makes the program ask for new ones on the next connection. |
-| Web client loads but nodes cannot pair | A node that has not finished pairing was given another address (or none): pair it again with `--rendezvous` of this server. A node that is already paired keeps the address it was paired with and cannot be moved in version 1 (see step 5, and `issues.md`). |
+| Web client loads but nodes cannot pair | A node that has not finished pairing was given another address, or none and then uses the official rendezvous: pair it again with `--rendezvous` of this server. A node that is already paired keeps the address it was paired with and cannot be moved in version 1 (see step 5, and `issues.md`). |
 | Direct paths work, relayed connections do not | UDP 3478 or the relay range is blocked, or the quota is spent (it resets at 00:00 UTC). |
 | `relay: N allocations refused since start` in the journal | Limits or credentials refused a request; normal in small numbers. A fast-growing number means someone is probing the relay: narrow who may reach it. |
 

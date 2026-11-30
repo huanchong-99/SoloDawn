@@ -203,7 +203,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: "Add a browser or phone" on a node whose rendezvous is its own (`--rendezvous ws://localhost:47800/rv`, or none) gave `http://localhost:47800/#pair=…`. On a phone or another computer `localhost` is that device itself.
 - Cause: the link's origin is the node's web client address, else the host of its first rendezvous (`pairWebBase`, `internal/node/pair.go:563`), else `http://localhost:<port>` (`defaultWebURL`, `internal/node/node.go:483`). The listener itself is on every address (`listenUnshadowed`, `internal/node/node.go:476`), but a link to `http://<LAN address or .local name>:47800` cannot pair: that page is no secure context, so it has no `crypto.subtle` (measured in Chromium on 2026-11-28 at an IPv4 address and at a `.local` name; `localhost` has it), `canKeepEd25519Key` is false and the client shows the upgrade notice in place of the application (`web/src/lib/boot.ts:39`). Only an HTTPS web client makes a link that another device can use (`planning/flows/pairing.md` C.1; `planning/contracts/rendezvous.md` section 4).
-- Status: open, accepted for version 1; how a phone reaches an HTTPS web client is a question of the multi-machine test plan. The dialog says that a `localhost` link opens only on the computer that created it (`nodes.pair.local`, `web/src/components/nodes/PairBrowserDialog.svelte:147`; `web/src/components/nodes/pair.test.ts`).
+- Status: open, accepted for version 1, for a node paired with its own address; how a phone reaches an HTTPS web client is a question of the multi-machine test plan. A node paired without `--rendezvous` (as the page of its own computer now prompts) saves the official rendezvous and gives an `https://app.solodawn.ai/#pair=…` link (see the resolved entry "The contract named an official default rendezvous that the node did not have"). The dialog says that a `localhost` link opens only on the computer that created it (`nodes.pair.local`, `web/src/components/nodes/PairBrowserDialog.svelte:147`; `web/src/components/nodes/pair.test.ts`).
 
 ### 2026-11-28 · limitation · Firefox and Safari/WebKit cannot pair over same-machine loopback without TURN while a host firewall holds LAN traffic
 
@@ -997,6 +997,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Status: open, accepted limitation.
 
 ## Resolved
+
+### 2026-11-30 · deviation · The contract named an official default rendezvous that the node did not have
+
+- Symptom: `planning/contracts/local.md:18` said that a node paired without `--rendezvous` uses "its configured rendezvous, or the official one", and `planning/contracts/rendezvous.md` section 4 calls the official rendezvous the default, but no code named an official address. A node paired without `--rendezvous` saved none, and the page of the node's own computer prompted `solodawn pair <code> --rendezvous ws://localhost:47800/rv`, so a node paired there kept its own loopback address as its only rendezvous: no device on another network could reach it, and its `pair-browser` link was a `localhost` link (open entry T36).
+- Cause: `cmdPair` (`internal/node/node.go:797-802` before the fix) saved a rendezvous only when the command gave one, and the local prompt `pairing.prompt.text_local` (`web/src/messages/pairing.en.json:17`, `web/src/messages/pairing.zh-CN.json:17`) passed the page's own signalling URL.
+- Status: resolved on `feat/default-rendezvous`. `preparePairRV` (`internal/node/node.go`) saves `officialRendezvous` (`wss://app.solodawn.ai/rv`) when a pairing gives no `--rendezvous` and the node has none, starts its loop and does not wait for it, so the pairing goes on over the node's own handler; a given URL or a saved list is unchanged. The local prompt says `solodawn pair <code>`. Nodes paired before keep their saved address (open entry "A paired node's rendezvous addresses cannot be changed").
 
 ### 2026-11-30 · bug · A join test closed the store while a refused home sync was still leaving the group
 

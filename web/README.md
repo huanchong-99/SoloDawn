@@ -40,6 +40,10 @@ Run these in `web/` with pnpm; versions are pinned in `package.json` and `pnpm-l
 | `pnpm format`      | Prettier                                                           |
 | `pnpm stryker run` | mutation tests of every `.ts` module outside routes and components |
 
+The release workflow builds with `VITE_RELEASE` set to the release tag; the onboarding prompt of a
+page that is not on the node's own computer names that release for the download, and `dev` in any
+other build (`promptFor`, `src/lib/onboard.svelte.ts`).
+
 Before the first `pnpm test`, install the headless browser with
 `pnpm exec playwright install --with-deps --only-shell chromium`. The five motion scenarios run
 against a temporary production build in Chromium.

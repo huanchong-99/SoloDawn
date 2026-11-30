@@ -63,10 +63,10 @@ describe('E-M1: onboarding, pairing, account declaration, and two computers', ()
         'Send one prompt to your AI.',
       );
 
-      const firstCode = await readPairingCode(page, direct.signal);
+      const firstCode = await readPairingCode(page);
       const promptText = (await page.locator('#prompt').textContent()) ?? '';
       expect(promptText).toContain(`${direct.url}install.md`);
-      expect(promptText).toContain(`--rendezvous ${direct.signal}`);
+      expect(promptText).not.toContain('--rendezvous');
       await poll(() => page.locator('.prompt footer').textContent()).toContain('expires in');
 
       const pairFirst = await firstNode.run(
@@ -130,7 +130,7 @@ describe('E-M1: onboarding, pairing, account declaration, and two computers', ()
       await page.locator('.page-head a.btn', { hasText: 'Add a computer' }).click();
       await poll(() => page.url()).toContain('#/onboarding');
 
-      const secondCode = await readPairingCode(page, direct.signal);
+      const secondCode = await readPairingCode(page);
       expect(secondCode).not.toBe(firstCode);
 
       const pairSecond = await secondNode.run(

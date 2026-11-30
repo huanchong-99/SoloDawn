@@ -153,7 +153,7 @@ async function pairBrowserOnPage(
   label = 'workstation',
 ) {
   await page.goto(`${baseUrl}#/onboarding`);
-  const code = await readPairingCode(page, signalUrl);
+  const code = await readPairingCode(page);
   const paired = await node.run(
     'solodawn',
     'pair',
@@ -551,10 +551,11 @@ describe('web client connections against real nodes (I-8)', () => {
     const page = await ctx.newPage();
 
     await page.goto(`${proxy.url}#/onboarding`);
-    const code = await readPairingCode(page, proxy.signal);
+    const code = await readPairingCode(page);
     const prompt = (await page.locator('#prompt').textContent()) ?? '';
     expect(prompt).toContain(`${proxy.url}install.md`);
-    expect(prompt).toContain(`2. Run: solodawn pair ${code} --rendezvous ${proxy.signal}`);
+    expect(prompt).toContain(`2. Run: solodawn pair ${code}\n`);
+    expect(prompt).not.toContain('--rendezvous');
     expect(prompt).not.toContain('git config');
 
     const paired = await node.run(
@@ -620,7 +621,7 @@ describe('web client connections against real nodes (I-8)', () => {
       const page = await ctx.newPage();
 
       await page.goto(`${proxy.url}#/onboarding`);
-      const code = await readPairingCode(page, proxy.signal);
+      const code = await readPairingCode(page);
       expect(await page.getByText('If a direct connection fails, a relay takes over').count()).toBe(
         0,
       );
@@ -705,7 +706,7 @@ describe('web client connections against real nodes (I-8)', () => {
     const relayOnboardCtx = await newContext();
     const relayOnboardPage = await relayOnboardCtx.newPage();
     await relayOnboardPage.goto(`${relayProxy.url}#/onboarding`);
-    const relayCode = await readPairingCode(relayOnboardPage, relayProxy.signal);
+    const relayCode = await readPairingCode(relayOnboardPage);
     const relayPaired = await relayNode.run(
       'solodawn',
       'pair',
@@ -757,7 +758,7 @@ describe('web client connections against real nodes (I-8)', () => {
 
     const page = await ctx.newPage();
     await page.goto(`${proxy.url}#/onboarding`);
-    const code = await readPairingCode(page, proxy.signal);
+    const code = await readPairingCode(page);
 
     const pairPromise = node.run(
       'solodawn',

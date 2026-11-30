@@ -25,7 +25,7 @@ import { startNet, type Net, type Node } from './nodes';
 
 async function pairNode(page: Page, surface: DirectSurface, node: Node, name: string) {
   await page.goto(`${surface.url}#/onboarding`);
-  const code = await readPairingCode(page, surface.signal);
+  const code = await readPairingCode(page);
   const paired = await node.run(
     'solodawn',
     'pair',

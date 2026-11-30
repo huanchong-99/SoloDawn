@@ -96,7 +96,7 @@ describe('V3: Three AIs requirement', () => {
       await page.setViewportSize({ width: 1280, height: 860 });
 
       await page.goto(`${direct.url}#/onboarding`);
-      const code = await readPairingCode(page, direct.signal);
+      const code = await readPairingCode(page);
       const paired = await node.run(
         'solodawn',
         'pair',

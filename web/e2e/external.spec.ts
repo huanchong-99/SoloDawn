@@ -19,7 +19,7 @@ import {
 import { startNet, type Node } from './nodes';
 
 async function pair(page: Page, surface: DirectSurface, node: Node) {
-  const code = await readPairingCode(page, surface.signal);
+  const code = await readPairingCode(page);
   const result = await node.run(
     'solodawn',
     'pair',

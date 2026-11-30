@@ -541,6 +541,9 @@ func checkUnownedLocalCommands(t *testing.T, dir string, n *nodeRuntime) {
 	t.Helper()
 	checkNodeStatusLine(t, dir, n)
 	checkRoomFullPairError(t, dir, n.httpPort)
+	if got := ReadRendezvous(n.db); !slices.Equal(got, []string{officialRendezvous}) {
+		t.Fatalf("rendezvous after a pairing without --rendezvous = %v, want the official one", got)
+	}
 	checkUnownedRefusalCommands(t, dir)
 	if err := n.waitRVPath("ws://unconfigured.example/rv"); !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("waitRVPath unconfigured = %v, want net.ErrClosed", err)
@@ -548,6 +551,27 @@ func checkUnownedLocalCommands(t *testing.T, dir string, n *nodeRuntime) {
 	if err := (Command{Cmd: "bogus"}).send(dir, io.Discard); errText(err) != "unknown command: bogus" {
 		t.Fatalf("bogus cmd = %v", err)
 	}
+}
+
+// A pairing without --rendezvous saves the official rendezvous when the node
+// has none and does not wait for it (it points at a closed port here); a saved
+// list is kept, and a given URL replaces it and is awaited.
+func TestPairRendezvousDefault(t *testing.T) {
+	n, err := openNode(t.Context(), socketRoot(t))
+	mustNoErr(t, err)
+	t.Cleanup(n.Close)
+	official := []string{officialRendezvous}
+	mustNoErr(t, n.preparePairRV(nil))
+	mustEqual(t, ReadRendezvous(n.db), official)
+	mustNoErr(t, n.preparePairRV(nil))
+	mustEqual(t, ReadRendezvous(n.db), official)
+	given := []string{"ws://127.0.0.1:1/given"}
+	if err := n.preparePairRV(given); err == nil {
+		t.Fatal("a given rendezvous that refuses the dial was not awaited")
+	}
+	mustEqual(t, ReadRendezvous(n.db), given)
+	mustNoErr(t, n.preparePairRV(nil))
+	mustEqual(t, ReadRendezvous(n.db), given)
 }
 
 func checkRoomFullPairError(t *testing.T, dir string, port int) {

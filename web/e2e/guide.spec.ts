@@ -60,7 +60,7 @@ async function pairAndVerifyOnboarding(
   expect(await page.locator('.guide-dock').count()).toBe(0);
   expect(await page.locator('.guide-pill').count()).toBe(0);
 
-  const code = await readPairingCode(page, surface.signal);
+  const code = await readPairingCode(page);
   const paired = await net.nodes[0].run(
     'solodawn',
     'pair',

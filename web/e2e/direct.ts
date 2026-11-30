@@ -541,8 +541,10 @@ async function tickAI(dialog: Locator, { cli, computer, name, folder, secretary 
  *  draws nothing until boot has checked WebCrypto and loaded the device key and the tab has taken
  *  the single-tab lock (`src/lib/boot.ts`, `src/App.svelte`), which on a cold CI browser takes
  *  more than a second after `load`. So it waits as long as every other wait of the page, and each
- *  read returns at once: a timeout says what the page showed instead of only that it timed out. */
-export async function readPairingCode(page: Page, expectedSignal: string): Promise<string> {
+ *  read returns at once: a timeout says what the page showed instead of only that it timed out.
+ *  The pages of these tests are loopback origins, whose prompt pairs without `--rendezvous`; the
+ *  tests add the test server's `--rendezvous` themselves (`pairPrimaryBrowser`). */
+export async function readPairingCode(page: Page): Promise<string> {
   let found = '';
   await vi.waitFor(
     async () => {
@@ -554,7 +556,6 @@ export async function readPairingCode(page: Page, expectedSignal: string): Promi
       expect(shown.prompt, `no #prompt yet; the page shows: ${shown.page}`).toBeTypeOf('string');
       const text = shown.prompt ?? '';
       expect(shown.muted, text).toBe(false);
-      expect(text).toContain(`--rendezvous ${expectedSignal}`);
       const match = codePattern.exec(text);
       expect(match, text).not.toBeNull();
       found = match ? match[1] : '';
@@ -572,7 +573,8 @@ export async function pairPrimaryBrowser(
   label: string,
 ) {
   await page.goto(`${surface.url}#/onboarding`);
-  const code = await readPairingCode(page, surface.signal);
+  const code = await readPairingCode(page);
+  // e2e never pairs without --rendezvous: that would save the official rendezvous and dial it.
   const paired = await node.run(
     'solodawn',
     'pair',
