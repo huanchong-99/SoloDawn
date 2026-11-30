@@ -103,7 +103,7 @@ type Host struct {
 	mu      sync.Mutex
 	homes   map[string]Home
 	waiting sync.Mutex
-	waits   map[string]*wait
+	waits   map[waitKey]*wait
 	parts   sync.Map
 	diag    *slog.Logger
 }
@@ -117,7 +117,7 @@ func New(db *store.Store, key identity.Key, now func() time.Time) (h *Host, save
 		return nil, nil, err
 	}
 	h = &Host{Store: db, Key: key, Sessions: sessions, Rows: &Rows{rows: map[rowKey]json.RawMessage{}}, Now: now,
-		homes: map[string]Home{}, waits: map[string]*wait{}, diag: slog.With("node", diagDevice(key.ID()))}
+		homes: map[string]Home{}, waits: map[waitKey]*wait{}, diag: slog.With("node", diagDevice(key.ID()))}
 	for _, built := range inOrder(Built) {
 		built(h)
 	}
@@ -261,47 +261,53 @@ func frameSize(frame any) int {
 	return text.Len() - 1 // without the line end the encoder adds
 }
 
+type waitKey struct {
+	home, group, id string
+}
+
 // A wait is one tool call that waits for the item that answers a message.
 type wait struct {
 	check func(item json.RawMessage) error
 	item  chan json.RawMessage // buffered for 1 item; single reader is Await's caller
 }
 
-// Await opens the wait of a tool call for the item that answers the message
-// with that id: the reply to a call whose ask is open, the decision of an
-// approval the CLI is waiting on. Such an item is not a turn
+// Await opens the wait of a tool call for the item from home in group that
+// answers the message with that id: the reply to a call whose ask is open, the
+// decision of an approval the CLI is waiting on. Such an item is not a turn
 // (flows/agent-turn.md A). The item arrives on the channel, one at most.
 // check, when it is not nil, sees the item first and refuses it by its
 // error: a decision whose cause no approver signed. done ends the wait; an
-// item handed over before it is still in the channel. An id has one wait: a
-// second Await for it takes the place of the first.
-func (h *Host) Await(id string, check func(item json.RawMessage) error) (item <-chan json.RawMessage, done func()) {
+// item handed over before it is still in the channel. A (home, group, id)
+// tuple has one wait: a second Await for it takes the place of the first.
+func (h *Host) Await(home, group, id string, check func(item json.RawMessage) error) (item <-chan json.RawMessage, done func()) {
+	key := waitKey{home: home, group: group, id: id}
 	w := &wait{check, make(chan json.RawMessage, 1)}
 	h.waiting.Lock()
 	defer h.waiting.Unlock()
-	h.waits[id] = w
-	return w.item, func() { h.release(id, w) }
+	h.waits[key] = w
+	return w.item, func() { h.release(key, w) }
 }
 
 // release ends a wait when it is still open.
-func (h *Host) release(id string, w *wait) {
+func (h *Host) release(key waitKey, w *wait) {
 	h.waiting.Lock()
 	defer h.waiting.Unlock()
-	if h.waits[id] == w {
-		delete(h.waits, id)
+	if h.waits[key] == w {
+		delete(h.waits, key)
 	}
 }
 
-// Hand gives an item to the tool call that waits for the answer to the
-// message with that id, and ends that wait. Delivery calls it before it
-// queues a reply or a decided item, with the item as the home sent it.
-// waited is false when nothing waits, or the wait ended while the item was
+// Hand gives an item from home in group to the tool call that waits for the
+// answer to the message with that id, and ends that wait. Delivery calls it
+// before it queues a reply or a decided item, with the item as the home sent
+// it. waited is false when nothing waits, or the wait ended while the item was
 // checked: the item then takes its turn in the queue. Otherwise err says
 // whether the item was handed over or refused by the wait's check. Hand
 // holds no lock while the check runs, and never waits for the receiver.
-func (h *Host) Hand(id string, item json.RawMessage) (waited bool, err error) {
+func (h *Host) Hand(home, group, id string, item json.RawMessage) (waited bool, err error) {
+	key := waitKey{home: home, group: group, id: id}
 	h.waiting.Lock()
-	w := h.waits[id]
+	w := h.waits[key]
 	h.waiting.Unlock()
 	if w == nil {
 		return false, nil
@@ -313,10 +319,10 @@ func (h *Host) Hand(id string, item json.RawMessage) (waited bool, err error) {
 	}
 	h.waiting.Lock()
 	defer h.waiting.Unlock()
-	if h.waits[id] != w {
+	if h.waits[key] != w {
 		return false, nil
 	}
-	delete(h.waits, id)
+	delete(h.waits, key)
 	w.item <- item
 	return true, nil
 }

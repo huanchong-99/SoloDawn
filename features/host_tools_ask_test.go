@@ -264,7 +264,7 @@ func hostAskToolSteps(sc *godog.ScenarioContext) {
 		w.home.onCall = func(callID string) {
 			rawArgs := json.RawMessage(accJSON(map[string]any{"call": callID, "text": ans}))
 			_, replyErr = host.Tools["reply"].Call(context.Background(), w.h, w.caller(replier, 1), rawArgs)
-			if _, handErr := w.h.Hand(callID, w.replyInboxItem(callID, replier, ans)); replyErr == nil {
+			if _, handErr := w.h.Hand("home-device", w.groupID, callID, w.replyInboxItem(callID, replier, ans)); replyErr == nil {
 				replyErr = handErr
 			}
 		}
@@ -320,7 +320,7 @@ func (w *askStepWorld) checkLateReplyNotTaken(replier, ans string) error {
 	if _, err := host.Tools["reply"].Call(context.Background(), w.h, w.caller(replier, 1), rawArgs); err != nil {
 		return err
 	}
-	if waited, err := w.h.Hand(w.receipt, w.replyInboxItem(w.receipt, replier, ans)); waited || err != nil {
+	if waited, err := w.h.Hand("home-device", w.groupID, w.receipt, w.replyInboxItem(w.receipt, replier, ans)); waited || err != nil {
 		return fmt.Errorf("expected waited=false err=nil, got %v, %v", waited, err)
 	}
 	return nil

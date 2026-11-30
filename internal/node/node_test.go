@@ -1330,6 +1330,10 @@ func seedWatchGrant(t *testing.T, h *host.Host, group, member, user, device stri
 // the session of the AI they are to watch: it is taken over.
 func seedWatchSession(t *testing.T, h *host.Host, group, member, user, device string) {
 	t.Helper()
+	mustNoErr(t, h.Store.Write(func(tx *store.Tx) error {
+		_, err := tx.Exec("INSERT OR REPLACE INTO setting(key, value) VALUES('homes', ?)", string(dvlMustEncode([]proto.Home{{Group: proto.ID(group), Home: "watch-home"}})))
+		return err
+	}))
 	h.Rows.Put(group, "member", "by", json.RawMessage(dvlMustEncode(proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: "by"}, Kind: "human", User: user})))
 	h.Rows.Put(group, "device", user+":1", json.RawMessage(dvlMustEncode(proto.DeviceRow{RowHeader: proto.RowHeader{Type: "device", ID: user + ":1"}, DeviceChange: proto.DeviceChange{User: user, Device: device, Version: 1, Op: "add"}})))
 	key := host.SessionKey{Group: group, Member: member}

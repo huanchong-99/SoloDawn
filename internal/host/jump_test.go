@@ -66,6 +66,7 @@ func newJumpRig(t *testing.T, dir string) *jumpRig {
 	h.Shim = []string{"solodawn", "mcp"}
 	r.home.onCmd = r.answer
 	h.Attach(jumpHome, r.home)
+	setSavedHomes(t, db, proto.Home{Group: runGroup1, Home: jumpHome, Name: "Website"})
 	r.putGroup(false)
 	r.putAI(runAI1)
 	return r

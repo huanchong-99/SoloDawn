@@ -509,7 +509,7 @@ func assertMappedToolCategories(t *testing.T, fx *approveFixture) {
 	t.Helper()
 	fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
 		raw := fx.buildDecidedItem(fx.owner2, post.Nonce, fx.taskID, "approved")
-		waited, err := fx.h.Hand(string(post.Nonce), raw)
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), raw)
 		mustApproveTrue(t, waited && err == nil, "Hand approved category case")
 	}
 	cases := []categoryMapCase{
@@ -572,7 +572,7 @@ func assertSessionKindApproval(t *testing.T, fx *approveFixture, key SessionKey,
 	t.Helper()
 	s, _ := fx.h.Sessions.Get(key)
 	fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
-		waited, err := fx.h.Hand(string(post.Nonce), fx.buildDecidedItem(fx.owner1, post.Nonce, wantTask, "approved"))
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), fx.buildDecidedItem(fx.owner1, post.Nonce, wantTask, "approved"))
 		mustApproveTrue(t, waited && err == nil, "session kind approval Hand")
 	}
 	val, err := Tools["approve"].Call(t.Context(), fx.h, Caller{Session: s, Level: 3}, json.RawMessage(`{"tool_name":"Bash","input":{"command":"echo ok"},"tool_use_id":"u_sk"}`))
@@ -593,7 +593,7 @@ func assertSessionKindDecision(t *testing.T, fx *approveFixture, key SessionKey,
 	s, _ := fx.h.Sessions.Get(key)
 	fx.home.onDecision = func(post proto.Post[proto.DecisionBody]) {
 		txt := "Picked"
-		waited, err := fx.h.Hand(string(post.Nonce), fx.buildDecisionItem(fx.owner1, s, post.Nonce, nil, &txt))
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), fx.buildDecisionItem(fx.owner1, s, post.Nonce, nil, &txt))
 		mustApproveTrue(t, waited && err == nil, "session kind decision Hand")
 	}
 	raw := json.RawMessage(`{"tool_name":"AskUserQuestion","input":{"questions":[{"question":"Proceed?"}]},"tool_use_id":"u_dq"}`)
@@ -727,7 +727,7 @@ func assertTimelyDelegateApprove(t *testing.T, fx *approveFixture, delegateDev2 
 	// Hand inside Home.Request so the test proves Await opened before Command.
 	fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
 		raw := fx.buildDecidedItem(delegateDev2, post.Nonce, fx.taskID, "approved")
-		waited, err := fx.h.Hand(string(post.Nonce), raw)
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), raw)
 		mustApproveTrue(t, waited && err == nil, "timely delegate Hand")
 	}
 	resAllow := fx.mustCallTool(t.Context(), 3, `{"tool_name":"Bash","input":{"command":"npm test","description":"Run suite"},"tool_use_id":"u1"}`)
@@ -745,7 +745,7 @@ func assertTimelyOwnerDenyAndRefusals(t *testing.T, fx *approveFixture) {
 	t.Helper()
 	fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
 		raw := fx.buildDecidedItem(fx.owner2, post.Nonce, fx.taskID, "denied")
-		waited, err := fx.h.Hand(string(post.Nonce), raw)
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), raw)
 		mustApproveTrue(t, waited && err == nil, "timely deny Hand")
 	}
 	resDeny := fx.mustCallTool(t.Context(), 3, `{"tool_name":"Bash","input":{"command":"rm -rf /tmp/x"},"tool_use_id":"u2"}`)
@@ -862,7 +862,7 @@ func assertNonDecidedHandedItemsCountAsNoDecision(t *testing.T, fx *approveFixtu
 	for i, bad := range badItems {
 		rawBad := json.RawMessage(bad)
 		fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
-			waited, err := fx.h.Hand(string(post.Nonce), rawBad)
+			waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), rawBad)
 			mustApproveTrue(t, waited && err == nil, "Hand non-decided approval item")
 		}
 		res := fx.mustCallTool(t.Context(), 3, `{"tool_name":"Bash","input":{"command":"cmd-`+strconv.Itoa(i)+`"},"tool_use_id":"u_nd"}`)
@@ -877,7 +877,7 @@ func assertNonDecidedHandedItemsCountAsNoDecision(t *testing.T, fx *approveFixtu
 		Msg:  json.RawMessage(pendingDecMsg),
 	}))
 	fx.home.onDecision = func(post proto.Post[proto.DecisionBody]) {
-		waited, err := fx.h.Hand(string(post.Nonce), rawPendingDec)
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), rawPendingDec)
 		mustApproveTrue(t, waited && err == nil, "Hand non-decided decision item")
 	}
 	resDec := fx.mustCallTool(t.Context(), 3, `{"tool_name":"AskUserQuestion","input":{"questions":[{"question":"Still pending?"}]},"tool_use_id":"u_pdec"}`)
@@ -917,7 +917,7 @@ func assertTimeoutRestartAndFetchRetry(t *testing.T, fx *approveFixture, grpOne 
 	fx.home.putCard(fx.makeCardMsg(card1, "approval", fx.taskID, &proto.CardState{Status: "approved", Act: &actEnv}))
 
 	fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
-		waited, err := fx.h.Hand(string(post.Nonce), fx.buildDecidedItem(fx.owner1, post.Nonce, fx.taskID, "denied"))
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), fx.buildDecidedItem(fx.owner1, post.Nonce, fx.taskID, "denied"))
 		mustApproveTrue(t, waited && err == nil, "non-matching deny Hand")
 	}
 	resDiffTool := fx.mustCallTool(t.Context(), 3, `{"tool_name":"Edit","input":{"file_path":"/ext/a.txt","content":"<v1>&v2"},"tool_use_id":"u_diff_tool"}`)
@@ -1067,7 +1067,7 @@ func assertClaudeQuestionOptionIDsAndOneAtATime(t *testing.T, fx *approveFixture
 		// Pin that multi-question calls post one card at a time.
 		mustApproveEqual(t, len(fx.home.decisionList()), step, "one decision card posted at a time")
 		choice, note := scriptedClaudeChoice(step)
-		waited, err := fx.h.Hand(string(post.Nonce), fx.buildDecisionItem(fx.owner2, s, post.Nonce, choice, note))
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), fx.buildDecisionItem(fx.owner2, s, post.Nonce, choice, note))
 		mustApproveTrue(t, waited && err == nil, "decision Hand")
 	}
 
@@ -1171,7 +1171,7 @@ func assertCodexIgnoredEventsAndApprovalPath(t *testing.T, fx *approveFixture, r
 
 	fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
 		raw := fx.buildDecidedItem(fx.owner1, post.Nonce, post.Body.Task, "approved")
-		waited, err := fx.h.Hand(string(post.Nonce), raw)
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), raw)
 		mustApproveTrue(t, waited && err == nil, "Codex approval Hand")
 	}
 	fx.h.Report(reviewKey, Event{Kind: Asked, Ask: &Ask{ID: "rev-ask", Tool: "commandExecution", Category: "command", Command: "go test"}})
@@ -1207,7 +1207,7 @@ func assertCodexQuestionsViaAskReply(t *testing.T, fx *approveFixture, groupKey 
 	fx.home.onDecision = func(post proto.Post[proto.DecisionBody]) {
 		qStep++
 		choice, note := scriptedCodexChoice(qStep)
-		waited, err := fx.h.Hand(string(post.Nonce), fx.buildDecisionItem(fx.owner2, grpSess, post.Nonce, choice, note))
+		waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), fx.buildDecisionItem(fx.owner2, grpSess, post.Nonce, choice, note))
 		mustApproveTrue(t, waited && err == nil, "Codex decision Hand")
 	}
 	validInput := marshalWire(map[string]any{
@@ -1295,7 +1295,7 @@ func assertCodexConcurrentWaitAndCancel(t *testing.T, fx *approveFixture, runner
 	cardC1 := pickCardByCmd("make a", postA, postB, postC)
 
 	countBeforeC1 := runner.answerCount()
-	waited, err := fx.h.Hand(string(cardC1), fx.buildDecidedItem(fx.owner1, cardC1, codexKey.Task, "approved"))
+	waited, err := fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(cardC1), fx.buildDecidedItem(fx.owner1, cardC1, codexKey.Task, "approved"))
 	mustApproveTrue(t, waited && err == nil, "c1 Hand")
 	mustApproveEqual(t, recvApproveChan(t, runner.ch, "c1 answer"), recordedAnswer{key: codexKey, askID: "c1", allow: true}, "c1 allow")
 	recvApproveChan(t, runner.inCall, "c1 inCall")
@@ -1317,7 +1317,7 @@ func assertCodexConcurrentWaitAndCancel(t *testing.T, fx *approveFixture, runner
 	// Nil Runner does not panic when an Asked request finishes.
 	Runner = nil
 	fx.home.onPost = func(post proto.Post[proto.ApprovalBody]) {
-		fx.h.Hand(string(post.Nonce), fx.buildDecidedItem(fx.owner1, post.Nonce, "", "denied"))
+		fx.h.Hand(fx.homeKey.ID(), fx.groupID, string(post.Nonce), fx.buildDecidedItem(fx.owner1, post.Nonce, "", "denied"))
 	}
 	fx.h.Report(groupKey, Event{Kind: Asked, Ask: &Ask{ID: "nil-runner", Tool: "commandExecution", Category: "command", Command: "ls"}})
 	waitCallsZero(t, fx.h, groupKey)

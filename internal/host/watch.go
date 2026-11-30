@@ -56,25 +56,33 @@ func watchState(h *Host) *watchPart {
 }
 
 func watchItem(h *Host, v verifiedItem) {
-	slot := aiSlot{group: v.group, member: string(v.item.AI)}
-	var card proto.MsgRow
-	err := proto.Decode(v.wire.Msg, &card)
-	member, _ := lookupRow[proto.MemberRow](h, slot.group, "member", card.By)
-	if state, _ := h.MemberState(slot.group, slot.member); state == "takeover" && err == nil && member.User != "" {
-		p := watchState(h)
-		p.mu.Lock()
-		if p.grants[slot] == nil {
-			p.grants[slot] = map[string]string{}
-		}
-		p.grants[slot][member.User] = card.By
-		p.mu.Unlock()
-		h.watchersChanged()
+	if !groupHomeMatches(h, deliv(h), v.home, v.group) {
+		return
 	}
+	slot := aiSlot{group: v.group, member: string(v.item.AI)}
+	grantWatch(h, slot, v.wire.Msg)
 	ai, _, _ := lookupLocalAI(h, v.group, slot.member)
 	row := AuditRow{Group: v.group, Agent: ai.agent, What: AuditDelivered, Item: v.item.Item, Home: v.home, Detail: v.item.Why, By: v.home}
 	if recordAudit(h, row) == nil {
 		sendAck(h, v.home, v.group, v.item.Item)
 	}
+}
+
+func grantWatch(h *Host, slot aiSlot, raw json.RawMessage) {
+	var card proto.MsgRow
+	err := proto.Decode(raw, &card)
+	member, _ := lookupRow[proto.MemberRow](h, slot.group, "member", card.By)
+	if state, _ := h.MemberState(slot.group, slot.member); state != "takeover" || err != nil || member.User == "" {
+		return
+	}
+	p := watchState(h)
+	p.mu.Lock()
+	if p.grants[slot] == nil {
+		p.grants[slot] = map[string]string{}
+	}
+	p.grants[slot][member.User] = card.By
+	p.mu.Unlock()
+	h.watchersChanged()
 }
 
 // WatchStart authorizes a device's direct connection for a granted terminal.

@@ -409,10 +409,10 @@ func verifySyncHandDuringCmd(t *testing.T, h, otherHost *Host, callID string, wa
 	t.Helper()
 	thread := askTaskID
 	replyItem := askBuildReplyInboxItem(callID, "Use PathChanged.", &thread)
-	if waited, err := otherHost.Hand(callID, replyItem); waited || err != nil {
+	if waited, err := otherHost.Hand("home-device", askGroupID, callID, replyItem); waited || err != nil {
 		t.Errorf("otherHost got waited=%v err=%v", waited, err)
 	}
-	waited, err := h.Hand(callID, replyItem)
+	waited, err := h.Hand("home-device", askGroupID, callID, replyItem)
 	if waited != wait || err != nil {
 		t.Errorf("Hand(wait=%v) got waited=%v err=%v", wait, waited, err)
 	}
@@ -503,7 +503,7 @@ func verifyTimeoutBoundaryInBubble(t *testing.T, h *Host, doneCh <-chan askAsync
 	}
 
 	thread := askTaskID
-	if waited, err := h.Hand(callID, askBuildReplyInboxItem(callID, "Late answer", &thread)); waited || err != nil {
+	if waited, err := h.Hand("home-device", askGroupID, callID, askBuildReplyInboxItem(callID, "Late answer", &thread)); waited || err != nil {
 		t.Fatalf("late reply after timeout got waited=%v err=%v", waited, err)
 	}
 }
@@ -514,6 +514,7 @@ func TestAskReturnsADenial(t *testing.T) {
 	h, _ := seamHost(t, seamStore(t))
 	home := newAskFakeHome()
 	h.Attach("home-device", home)
+	setSavedHomes(t, h.Store, proto.Home{Group: askGroupID, Home: "home-device", Name: "Website"})
 	askPutGroup(h, askGroupID, proto.Limits{AskDepth: 4, AskWaitS: 45})
 	askPutAI(h, askGroupID, askCallerID, "Claude Code", false)
 	askPutAI(h, askGroupID, askCalleeID, "Codex", false)
@@ -554,7 +555,7 @@ func deniedCallCard(t *testing.T) proto.MsgRow {
 
 func assertNoOpenWait(t *testing.T, h *Host, callID string) {
 	t.Helper()
-	if waited, err := h.Hand(callID, askBuildReplyInboxItem(callID, "ans", nil)); waited || err != nil {
+	if waited, err := h.Hand("home-device", askGroupID, callID, askBuildReplyInboxItem(callID, "ans", nil)); waited || err != nil {
 		t.Fatalf("open wait remained for %s: waited=%v err=%v", callID, waited, err)
 	}
 }

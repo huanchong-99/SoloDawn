@@ -587,6 +587,7 @@ func TestAttachGroupsCancelsCleanupAndUnsyncedPush(t *testing.T) {
 func verifyUnsyncedInboxTriggersSyncAndDelivers(t *testing.T, r *deliverRig) {
 	t.Helper()
 	r.home.syncMode = true
+	r.setSetting("homes", []proto.Home{{Group: testGroup1, Home: r.homeKey.ID(), Name: "P1"}})
 	r.joined(testAI1, "C", false)
 	// Push inbox for unsynced testGroup1 on an open connection whose d.cancels entry is nil.
 	it := proto.Item{Item: 10, AI: testAI1, Why: "assign", Task: testTask1}
@@ -611,6 +612,11 @@ func verifyUnsyncedInboxTriggersSyncAndDelivers(t *testing.T, r *deliverRig) {
 func verifySecondUnsyncedGroupAndCancelCleanup(t *testing.T, r *deliverRig) {
 	t.Helper()
 	// Push rows for unsynced testGroup2 on the same connection while d.cancels[home] already exists.
+	r.setSetting("homes", []proto.Home{
+		{Group: testGroup1, Home: r.homeKey.ID(), Name: "P1"},
+		{Group: testGroup2, Home: r.homeKey.ID(), Name: "Two"},
+		{Group: testCanonicalID(95), Home: r.extraKey.ID(), Name: "Extra"},
+	})
 	m2 := proto.AIMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: testAI1, Seq: 2}, Group: testGroup2, Kind: "ai", User: r.ownerKey.ID(), Name: "C2"},
 		CLI:       "claude", Host: r.hostKey.ID(), HostName: "n", Account: "personal", Allow: []string{}, Approvers: []string{}, State: "dormant", Path: "local",
@@ -1055,7 +1061,7 @@ func verifyOpenWaitsAndCauselessDecisions(t *testing.T) {
 	gKey := SessionKey{Group: testGroup1, Member: testAI1}
 	r.h.Sessions.Move(gKey, Dormant, Working)
 
-	askCh, doneAsk := r.h.Await(testCall1, nil)
+	askCh, doneAsk := r.h.Await(r.homeKey.ID(), testGroup1, testCall1, nil)
 	defer doneAsk()
 	checkReplyNonMatchingCases(t, r)
 	callRef := testCall1
@@ -1071,7 +1077,7 @@ func verifyOpenWaitsAndCauselessDecisions(t *testing.T) {
 
 	// Open wait on decided item WITH NO cause: first attempt refused by check, second attempt accepted; audit By is home.
 	attempts := 0
-	appCh, doneApp := r.h.Await(testCard1, func(json.RawMessage) error {
+	appCh, doneApp := r.h.Await(r.homeKey.ID(), testGroup1, testCard1, func(json.RawMessage) error {
 		attempts++
 		if attempts == 1 {
 			return errors.New("bad_choice")
@@ -1134,7 +1140,7 @@ func verifyColdStartDrainOpenWait(t *testing.T) {
 	r.h.Attach(r.homeKey.ID(), r.home)
 	<-r.home.started
 
-	waitCh, doneWait := r.h.Await(testCard1, nil)
+	waitCh, doneWait := r.h.Await(r.homeKey.ID(), testGroup1, testCard1, nil)
 	defer doneWait()
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 330, AI: testAI1, Why: "decided", Msg: testCard1}, nil)
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 331, AI: testAI1, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "held"))
@@ -1454,7 +1460,7 @@ func TestTurnComposeAuditAndStoreErrors(t *testing.T) {
 
 func checkHandAndRefusalAuditFailure(t *testing.T, r *deliverRig) {
 	t.Helper()
-	ch, done := r.h.Await(testCall1, nil)
+	ch, done := r.h.Await(r.homeKey.ID(), testGroup1, testCall1, nil)
 	defer done()
 	callRef := testCall1
 	replyMsg := &proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: testMsg2, Seq: 40}, Pos: 40, Group: testGroup1, By: testSec, Kind: "reply", Timestamp: testStartMS, Mentions: []string{}, Re: &callRef, Body: json.RawMessage(`{}`)}

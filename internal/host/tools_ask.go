@@ -109,11 +109,11 @@ func sendAskCall(ctx context.Context, h *Host, c Caller, callee proto.ID, in ask
 		}
 		return askPending{Pending: true, Receipt: string(hdr.Nonce)}, nil
 	}
-	return sendWaitingCall(ctx, h, c.Home, hdr.Nonce, payload, waitDur)
+	return sendWaitingCall(ctx, h, c.Home, c.Group, hdr.Nonce, payload, waitDur)
 }
 
-func sendWaitingCall(ctx context.Context, h *Host, home string, callID proto.ID, payload string, waitDur time.Duration) (any, error) {
-	itemCh, done := h.Await(string(callID), nil)
+func sendWaitingCall(ctx context.Context, h *Host, home, group string, callID proto.ID, payload string, waitDur time.Duration) (any, error) {
+	itemCh, done := h.Await(home, group, string(callID), nil)
 	defer done()
 	if _, err := h.Command(ctx, home, payload); err != nil {
 		return nil, err
