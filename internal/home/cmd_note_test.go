@@ -27,9 +27,17 @@ type noteDisk struct {
 	notes map[string]proto.NoteRow
 }
 
-func (d noteDisk) Msg(id string) (proto.MsgRow, bool)        { m, ok := d.msgs[id]; return m, ok }
-func (d noteDisk) Note(id string) (proto.NoteRow, bool)      { n, ok := d.notes[id]; return n, ok }
-func (d noteDisk) TypedNotes(string) []proto.NoteRow         { return nil }
+func (d noteDisk) Msg(id string) (proto.MsgRow, bool)   { m, ok := d.msgs[id]; return m, ok }
+func (d noteDisk) Note(id string) (proto.NoteRow, bool) { n, ok := d.notes[id]; return n, ok }
+func (d noteDisk) TypedNotes(kind string) []proto.NoteRow {
+	var out []proto.NoteRow
+	for _, n := range d.notes {
+		if n.NoteType == kind {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 func (d noteDisk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (d noteDisk) Pending() []proto.MsgRow                   { return nil }
 func (d noteDisk) Queued() []store.Item                      { return nil }
@@ -100,6 +108,38 @@ func TestNotePutWritesNoteRow(t *testing.T) {
 	}
 	equal(t, []any{res.Rows[0].Value()}, []any{wantTask})
 	noteNulls(t, res.Rows[0].Value())
+}
+
+func TestNotePutSkipsExistingContextNote(t *testing.T) {
+	s := noteState(t)
+	d := noteDisk{
+		msgs: map[string]proto.MsgRow{},
+		notes: map[string]proto.NoteRow{
+			id(170): {RowHeader: proto.RowHeader{Type: "note", ID: id(170)}, Text: "REQ-3: X"},
+			id(171): {RowHeader: proto.RowHeader{Type: "note", ID: id(171)}, NoteType: "kb", Name: "Doc", Text: "KB text"},
+		},
+	}
+
+	dup := fmt.Sprintf(`{"t":"note","n":%q,"ts":%d,"g":%q,"id":%q,"task":null,"text":"REQ-3: X"}`, id(172), noteTS, groupID, id(173))
+	res := noteApply(t, s, d, receipts{}, browser, dup)
+	equal(t, res, home.Result{Answer: store.Outcome{OK: true}})
+
+	fresh := fmt.Sprintf(`{"t":"note","n":%q,"ts":%d,"g":%q,"id":%q,"task":null,"text":"REQ-3: Y"}`, id(174), noteTS, groupID, id(175))
+	res = noteApply(t, s, d, receipts{}, browser, fresh)
+	equal(t, res.Answer, store.Outcome{OK: true})
+	equal(t, []any{res.Rows[0].Value()}, []any{proto.NoteRow{
+		RowHeader: proto.RowHeader{Type: "note", ID: id(175), Seq: 11}, Pos: 11, Group: groupID,
+		Text: "REQ-3: Y", By: ownerID, Timestamp: noteTS,
+	}})
+	s.Commit(res)
+
+	sameAsKB := fmt.Sprintf(`{"t":"note","n":%q,"ts":%d,"g":%q,"id":%q,"task":null,"text":"KB text"}`, id(176), noteTS, groupID, id(177))
+	res = noteApply(t, s, d, receipts{}, browser, sameAsKB)
+	equal(t, res.Answer, store.Outcome{OK: true})
+	equal(t, []any{res.Rows[0].Value()}, []any{proto.NoteRow{
+		RowHeader: proto.RowHeader{Type: "note", ID: id(177), Seq: 12}, Pos: 12, Group: groupID,
+		Text: "KB text", By: ownerID, Timestamp: noteTS,
+	}})
 }
 
 func TestNotePutRefusals(t *testing.T) {

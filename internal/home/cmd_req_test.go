@@ -400,3 +400,41 @@ func TestRcmdArchiveRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestRcmdArchiveSkipsExistingAndDuplicateKeepNotes(t *testing.T) {
+	t.Run("skips existing context note, ignores typed notes, deduplicates repeated keep entries", func(t *testing.T) {
+		s, d := rcmdState(t)
+		d.notes = []proto.NoteRow{
+			{RowHeader: proto.RowHeader{Type: "note", ID: id(240)}, Group: groupID, Text: "REQ-3: Use UTC timestamps."},
+			{RowHeader: proto.RowHeader{Type: "note", ID: id(241)}, Group: groupID, NoteType: "kb", Name: "Flag rule", Text: "REQ-3: Hide behind a flag."},
+		}
+
+		cmd := rcmdArchiveCmd(242, rcmdReq1, rcmdEntry1, rcmdEntry2, rcmdEntry2)
+		res := rcmdApply(t, s, d, receipts{}, rcmdMemKey, cmd)
+		equal(t, res.Answer, store.Outcome{OK: true})
+		equal(t, len(res.Rows), 2)
+
+		archived := res.Rows[0].Value().(proto.ReqRow)
+		equal(t, archived.Stage, "archived")
+
+		kept := res.Rows[1].Value().(proto.NoteRow)
+		equal(t, []any{kept.Seq, kept.Pos, kept.Group, kept.Task, kept.NoteType, kept.Text, kept.By, kept.Timestamp},
+			[]any{int64(12), int64(12), groupID, (*string)(nil), "", "REQ-3: Hide behind a flag.", rcmdMemberID, int64(clock)})
+	})
+
+	t.Run("validation still checks keep IDs after a skipped entry", func(t *testing.T) {
+		for name, badID := range map[string]string{
+			"unknown entry after skipped":           id(243),
+			"other requirement entry after skipped": rcmdEntry3,
+		} {
+			t.Run(name, func(t *testing.T) {
+				s, d := rcmdState(t)
+				d.notes = []proto.NoteRow{
+					{RowHeader: proto.RowHeader{Type: "note", ID: id(240)}, Group: groupID, Text: "REQ-3: Use UTC timestamps."},
+				}
+				cmd := rcmdArchiveCmd(244, rcmdReq1, rcmdEntry1, badID)
+				briefRefused(t, rcmdApply(t, s, d, receipts{}, rcmdMemKey, cmd), "not_found")
+			})
+		}
+	})
+}

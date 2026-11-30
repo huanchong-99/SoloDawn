@@ -27,16 +27,25 @@ func notePut(s *State, c Command) (Result, *Refusal) {
 	if p.NoteType != "" || p.Name != "" {
 		return presetNotePut(s, c, p)
 	}
-	if p.Task != nil {
-		if _, ok := s.Tasks[string(*p.Task)]; !ok {
-			return Result{}, &Refusal{"not_found", "the note names no task"}
-		}
+	if !noteTaskOK(s, p.Task) {
+		return Result{}, &Refusal{"not_found", "the note names no task"}
+	}
+	if rcmdNoteTexts(c.Disk)[p.Text] {
+		return Result{}, nil
 	}
 	row := proto.NoteRow{
 		RowHeader: proto.RowHeader{Type: noteRowType, ID: string(p.ID)}, Group: s.ID,
 		Task: (*string)(p.Task), Text: p.Text, By: c.Who.Member(), Timestamp: c.Timestamp,
 	}
 	return Result{Rows: []Row{RowOf(row)}}, nil
+}
+
+func noteTaskOK(s *State, task *proto.ID) bool {
+	if task == nil {
+		return true
+	}
+	_, ok := s.Tasks[string(*task)]
+	return ok
 }
 
 func noteEdit(_ *State, c Command) (Result, *Refusal) {

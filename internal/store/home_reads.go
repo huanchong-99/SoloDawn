@@ -61,8 +61,13 @@ func (tx *Tx) Row(group, r, id string) (json.RawMessage, error) {
 	return json.RawMessage(data), err
 }
 
-// TypedNotes returns the live notes of a type in a group, sorted by name.
+// TypedNotes returns the live notes of a type in a group, sorted by name,
+// or the live context notes (type "") in pos order.
 func (tx *Tx) TypedNotes(group, noteType string) ([]json.RawMessage, error) {
+	if noteType == "" {
+		return tx.data(`SELECT data FROM row WHERE g=? AND keep=1 AND r='note'
+			AND data->>'type' IS NULL ORDER BY pos`, group)
+	}
 	return tx.data(`SELECT data FROM row WHERE g=? AND r='note' AND gone=0
 		AND data->>'type' IS NOT NULL AND data->>'type'=? ORDER BY data->>'name'`, group, noteType)
 }

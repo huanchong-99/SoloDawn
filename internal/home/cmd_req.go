@@ -179,16 +179,28 @@ func rcmdNeedsAccept(secretary bool, doneParts int, accepted bool) bool {
 }
 
 func (s *State) rcmdKeepNotes(c Command, req proto.ReqRow, keep []proto.ID) ([]Row, *Refusal) {
-	notes := make([]Row, len(keep))
+	seen := rcmdNoteTexts(c.Disk)
+	var notes []Row
 	prefix := reqLabel(req) + ": "
 	for i, raw := range keep {
 		entry, ok := s.Board[string(raw)]
 		if !ok || entry.Req != req.ID {
 			return nil, &Refusal{"not_found", "keep names no entry of the requirement"}
 		}
-		notes[i] = RowOf(rcmdNote(s, c, i, prefix+entry.Text))
+		if text := prefix + entry.Text; !seen[text] {
+			seen[text] = true
+			notes = append(notes, RowOf(rcmdNote(s, c, i, text)))
+		}
 	}
 	return notes, nil
+}
+
+func rcmdNoteTexts(d Disk) map[string]bool {
+	seen := map[string]bool{}
+	for _, n := range d.TypedNotes("") {
+		seen[n.Text] = true
+	}
+	return seen
 }
 
 func rcmdNote(s *State, c Command, i int, text string) proto.NoteRow {

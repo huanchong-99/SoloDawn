@@ -789,12 +789,13 @@ this:
   `handback` posted in a thread queues `notice` (`code: "handback"`) for `Group.Secretary` when
   set.
 - **`note` and `forget`.** `note` is by a person or an AI; a non-null `task` that names no task in
-  `State.Tasks` is `not_found`, and the `NoteRow` gets `ts` as signed (`c.Timestamp`). When
-  `type` is set (`preset` or `kb`), `notePut` calls `presetNotePut` (`cmd_note.go`, `preset.go`,
-  `kb.go`) to check `name` and replace an existing live note of that `(type, name)`. `forget` is
-  by an admin only (`forbidden`); `r` must be `note` or `msg` (`bad_request`); a missing or already
-  forgotten row is `not_found`; a `msg` whose `kind` is not `review` is `conflict`; otherwise a
-  `GoneRow` (`gone: true`) replaces it.
+  `State.Tasks` is `not_found`, and the `NoteRow` gets `ts` as signed (`c.Timestamp`). For a
+  context note (`type` empty) whose `text` a live context note (`Disk.TypedNotes("")`) already has,
+  `notePut` writes nothing and answers `ok`. When `type` is set (`preset` or `kb`), `notePut` calls
+  `presetNotePut` (`cmd_note.go`, `preset.go`, `kb.go`) to check `name` and replace an existing
+  live note of that `(type, name)`. `forget` is by an admin only (`forbidden`); `r` must be `note`
+  or `msg` (`bad_request`); a missing or already forgotten row is `not_found`; a `msg` whose `kind`
+  is not `review` is `conflict`; otherwise a `GoneRow` (`gone: true`) replaces it.
 - **`note_edit`.** By a person only: one signed for an AI is `forbidden` before the payload is
   read. It reads the live note through `Disk.Note`, so a forgotten one is `not_found`, and
   `noteRename` checks the name: none on a context note, on a typed note one of
@@ -1263,7 +1264,8 @@ clears `over`. `req archive` is by the secretary, the requester or an admin: it 
 task of the requirement is not final or a meeting card is pending, and for the secretary when two
 or more done tasks that are no acceptance tasks have no done acceptance task. It sets the stage
 `archived` and `archived`, and writes a `note` row `REQ-<num>: <text>` for each entry of `keep`,
-which must be an entry of the requirement. The entries leave the state with the archive
+which must be an entry of the requirement, skipping any whose text is already in the group's live
+context notes or duplicated in `keep`. The entries leave the state with the archive
 ("What the seam does by itself").
 
 ## Retention

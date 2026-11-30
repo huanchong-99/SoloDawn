@@ -237,7 +237,7 @@ request or a merge: the node runs none. A submission is the assignee's
 
 | `t` | Fields | By | Effect |
 | --- | --- | --- | --- |
-| `note` | `id`, `task`, `text` | a person, or an AI | note row written |
+| `note` | `id`, `task`, `text` | a person, or an AI | note row written; for a context note whose text a live context note already has, nothing is written and the command succeeds |
 | `note_edit` | `id`, `name`, `text` | a person | the live note `id` gets `text`, and `name` when it has a `type`; `by` becomes the sender and `ts` the command's. Its `id`, `pos`, `task` and `type` stay, and it gets a new `seq`. A note that does not exist or was forgotten is `not_found`; one signed for an AI, `forbidden`. A `name` on a context note, or on a typed note none or one outside the rule of `contracts/step-3/knowledge.md` section 1, is `bad_request`; a name that another note of the same `type` has is `conflict` |
 | `forget` | `r` (`note` or `msg`), `id` | an admin | a note, or a `review` message, is replaced by a `gone` marker; any other message is refused with `conflict` |
 

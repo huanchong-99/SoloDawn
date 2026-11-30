@@ -71,7 +71,7 @@ claims one offer and reports false when it was already claimed, and `HasOffer` a
 expires 120 seconds after the offer's `ts`. `receipt.go` keeps the replayable `Outcome` of each
 accepted command by signer and nonce: `PutReceipt` writes it inside the command's transaction and
 `Receipt` returns `sql.ErrNoRows` for a command that was not accepted. `TypedNotes` (`home_reads.go`)
-lists the live notes of one `type` of a group by name.
+lists the live notes of one `type` of a group by name, or live context notes (`type ""`) by `pos`.
 
 `Retain(now, days)` is the daily transaction's cleanup operation, not a scheduler. It deletes
 what is older than `days` by the statements of [storage](../../planning/contracts/storage.md)

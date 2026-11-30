@@ -245,6 +245,7 @@ func TestHomeReadsFail(t *testing.T) {
 		return err
 	})
 	failed(list(func(tx *Tx) ([]json.RawMessage, error) { return tx.TypedNotes("g", "preset") }))
+	failed(list(func(tx *Tx) ([]json.RawMessage, error) { return tx.TypedNotes("g", "") }))
 	failed(func(tx *Tx) error {
 		_, _, err := tx.Counters("g")
 		return err
@@ -261,9 +262,12 @@ func TestTypedNotesAndUniqueIndex(t *testing.T) {
 	airy := proto.NoteRow{RowHeader: header("note", "p2", 2), Pos: 2, Group: "g", NoteType: "preset", Name: "Airy", Text: "v1"}
 	put(t, s, "g", 10, airy)
 	put(t, s, "g", 10, proto.NoteRow{RowHeader: header("note", "k1", 3), Pos: 3, Group: "g", NoteType: "kb", Name: "Calm", Text: "kb doc"})
-	put(t, s, "g", 10, proto.NoteRow{RowHeader: header("note", "c1", 4), Pos: 4, Group: "g", Text: "context 1"})
-	put(t, s, "g", 10, proto.NoteRow{RowHeader: header("note", "c2", 5), Pos: 5, Group: "g", Text: "context 2"})
+	c1 := proto.NoteRow{RowHeader: header("note", "c1", 4), Pos: 4, Group: "g", Text: "context 1"}
+	put(t, s, "g", 10, c1)
+	c2 := proto.NoteRow{RowHeader: header("note", "c2", 5), Pos: 5, Group: "g", Text: "context 2"}
+	put(t, s, "g", 10, c2)
 	put(t, s, "other", 10, proto.NoteRow{RowHeader: header("note", "op1", 1), Pos: 1, Group: "other", NoteType: "preset", Name: "Calm", Text: "other"})
+	put(t, s, "other", 10, proto.NoteRow{RowHeader: header("note", "oc1", 2), Pos: 2, Group: "other", Text: "other context"})
 
 	// A second live note of the same (g, type, name) is refused by row_named.
 	dupErr := s.Write(func(tx *Tx) error {
@@ -273,8 +277,8 @@ func TestTypedNotesAndUniqueIndex(t *testing.T) {
 		t.Fatalf("duplicate named note err = %v; want UNIQUE constraint", dupErr)
 	}
 
-	typed := func(group string) []proto.NoteRow {
-		rows, err := within(t, s, func(tx *Tx) ([]json.RawMessage, error) { return tx.TypedNotes(group, "preset") })
+	typed := func(group, noteType string) []proto.NoteRow {
+		rows, err := within(t, s, func(tx *Tx) ([]json.RawMessage, error) { return tx.TypedNotes(group, noteType) })
 		check(t, err)
 		notes := []proto.NoteRow{}
 		for _, raw := range rows {
@@ -284,24 +288,31 @@ func TestTypedNotesAndUniqueIndex(t *testing.T) {
 		}
 		return notes
 	}
-	equal(t, typed("g"), []proto.NoteRow{airy, calm})
+	equal(t, typed("g", "preset"), []proto.NoteRow{airy, calm})
+	equal(t, typed("g", ""), []proto.NoteRow{c1, c2})
+	equal(t, typed("none", ""), []proto.NoteRow{})
 
 	// Replacing the existing row id updates text while keeping id and pos; gone frees the name.
 	calm.Seq, calm.Text = 7, "v2"
 	put(t, s, "g", 30, calm)
 	put(t, s, "g", 40, proto.GoneRow{RowHeader: header("note", "p1", 8), Gone: true})
-	equal(t, typed("g"), []proto.NoteRow{airy})
+	equal(t, typed("g", "preset"), []proto.NoteRow{airy})
 
 	put(t, s, "g", 50, proto.NoteRow{RowHeader: header("note", "p3", 9), Pos: 9, Group: "g", NoteType: "preset", Name: "Calm", Text: "recreated"})
-	equal(t, typed("none"), []proto.NoteRow{})
+	equal(t, typed("none", "preset"), []proto.NoteRow{})
 
-	for _, q := range []string{
-		`EXPLAIN QUERY PLAN SELECT data FROM row WHERE g='g' AND r='note' AND gone=0 AND data->>'type' IS NOT NULL AND data->>'type'='preset' ORDER BY data->>'name'`,
+	// Gone context notes are excluded from TypedNotes(group, "").
+	put(t, s, "g", 60, proto.GoneRow{RowHeader: header("note", "c1", 10), Gone: true})
+	equal(t, typed("g", ""), []proto.NoteRow{c2})
+
+	for _, tc := range []struct{ query, idx string }{
+		{`EXPLAIN QUERY PLAN SELECT data FROM row WHERE g='g' AND r='note' AND gone=0 AND data->>'type' IS NOT NULL AND data->>'type'='preset' ORDER BY data->>'name'`, "row_named"},
+		{`EXPLAIN QUERY PLAN SELECT data FROM row WHERE g='g' AND keep=1 AND r='note' AND data->>'type' IS NULL ORDER BY pos`, "row_keep"},
 	} {
 		var detail string
-		check(t, s.db.QueryRow(q).Scan(new(int), new(int), new(int), &detail))
-		if !strings.Contains(detail, "row_named") {
-			t.Fatalf("plan %q does not use row_named", detail)
+		check(t, s.db.QueryRow(tc.query).Scan(new(int), new(int), new(int), &detail))
+		if !strings.Contains(detail, tc.idx) {
+			t.Fatalf("plan %q does not use %s", detail, tc.idx)
 		}
 	}
 }
