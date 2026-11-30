@@ -234,6 +234,15 @@ func nextNonActiveEvent(t *testing.T, ch <-chan Event) (Event, int) {
 	}
 }
 
+func cleanupProcess(t *testing.T, proc Process) {
+	t.Helper()
+	t.Cleanup(func() {
+		proc.Close()
+		for range proc.Events() {
+		}
+	})
+}
+
 func waitEventsClosed(t *testing.T, ch <-chan Event) []Event {
 	t.Helper()
 	var rest []Event
@@ -367,7 +376,7 @@ func TestCodexFakeCLIApprovalTwoTurnsOneProcess(t *testing.T) {
 
 	proc, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 2))
 	codexNoErr(t, err)
-	t.Cleanup(func() { proc.Close() })
+	cleanupProcess(t, proc)
 
 	mcpDone := make(chan struct{})
 	go func() {
@@ -458,7 +467,7 @@ func TestCodexFakeCLIExitMidTurnAndResume(t *testing.T) {
 
 	p2, err := Drivers["codex"].Start(t.Context(), l2)
 	codexNoErr(t, err)
-	t.Cleanup(func() { p2.Close() })
+	cleanupProcess(t, p2)
 	mcpDone := make(chan struct{})
 	go func() {
 		defer close(mcpDone)
@@ -485,7 +494,7 @@ func runMidTurnExitProcess(t *testing.T, logPath string) string {
 	setupFakeCodexScript(t, logPath, "fakecli/testdata/codex-exit-mid-turn.json")
 	p1, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 2))
 	codexNoErr(t, err)
-	t.Cleanup(func() { p1.Close() })
+	cleanupProcess(t, p1)
 	go answerFakeCodexMCP(mcp1, "tok-1", false)
 
 	ready := nextCodexEvent(t, p1.Events())
@@ -502,7 +511,7 @@ func startPeerCodex(t *testing.T, l Launch) (Process, *codexPeer) {
 	peer := listenCodexPeer(t, "SOLODAWN_TEST_CODEX_PEER")
 	proc, err := Drivers["codex"].Start(t.Context(), l)
 	codexNoErr(t, err)
-	t.Cleanup(func() { proc.Close() })
+	cleanupProcess(t, proc)
 	return proc, peer
 }
 
@@ -1008,6 +1017,7 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		writeCodexScript(t, `[{"dir":"stderr","msg":"Error: unknown configuration field"}]`, 1)
 		proc, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 3))
 		codexNoErr(t, err)
+		cleanupProcess(t, proc)
 		events := waitEventsClosed(t, proc.Events())
 		codexEqual(t, events, []Event{{Kind: Active, Text: "Error: unknown configuration field"}})
 		turnErr := proc.Turn("hello")
@@ -1020,6 +1030,7 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		writeCodexScript(t, `[{"dir":"stderr","msg":"401 Unauthorized: login required"}]`, 1)
 		proc, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 3))
 		codexNoErr(t, err)
+		cleanupProcess(t, proc)
 		events := waitEventsClosed(t, proc.Events())
 		codexEqual(t, events, []Event{{Kind: LoginInvalid, Text: "401 Unauthorized: login required"}})
 		turnErr := proc.Turn("hello")
@@ -1034,6 +1045,7 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		l.Session = "thr-old"
 		proc, err := Drivers["codex"].Start(t.Context(), l)
 		codexNoErr(t, err)
+		cleanupProcess(t, proc)
 		events := waitEventsClosed(t, proc.Events())
 		codexEqual(t, events, []Event{{Kind: NoSession, Text: "no rollout found for thread id thr-old"}})
 		turnErr := proc.Turn("hello")
@@ -1046,6 +1058,7 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		writeCodexScript(t, `[]`, 0)
 		proc, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 3))
 		codexNoErr(t, err)
+		cleanupProcess(t, proc)
 		codexEqual(t, len(waitEventsClosed(t, proc.Events())), 0)
 		codexEqual(t, proc.Turn("hello"), errCodexClosed)
 	})
@@ -1083,6 +1096,7 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		]`, 1)
 		proc, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 3))
 		codexNoErr(t, err)
+		cleanupProcess(t, proc)
 		codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Ready, Session: "thr-err"})
 		codexNoErr(t, proc.Turn("work"))
 		codexEqual(t, waitEventsClosed(t, proc.Events()), []Event{
@@ -1105,6 +1119,7 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		]`, 1)
 		proc, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 3))
 		codexNoErr(t, err)
+		cleanupProcess(t, proc)
 		codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Ready, Session: "thr-err"})
 		codexNoErr(t, proc.Turn("work"))
 		codexEqual(t, waitEventsClosed(t, proc.Events()), []Event{{Kind: Active, Text: "fatal worker stderr"}})
@@ -1126,6 +1141,7 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		]`, 1)
 		proc, err := Drivers["codex"].Start(t.Context(), codexTestLaunch(t, 3))
 		codexNoErr(t, err)
+		cleanupProcess(t, proc)
 		codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Ready, Session: "thr-err"})
 		codexNoErr(t, proc.Turn("work"))
 		codexEqual(t, waitEventsClosed(t, proc.Events()), []Event{{Kind: Active, Text: "thread 'main' panicked: out of memory"}})
@@ -1152,6 +1168,7 @@ func TestCodexContextCancelKillsProcessTree(t *testing.T) {
 	defer cancel()
 	proc, err := Drivers["codex"].Start(ctx, codexTestLaunch(t, 1))
 	codexNoErr(t, err)
+	cleanupProcess(t, proc)
 	pid := waitTreeChildPID(t, treeFile)
 
 	cancel()

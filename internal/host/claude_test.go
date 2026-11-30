@@ -382,7 +382,7 @@ func testClaudeApprovalAndResume(t *testing.T) {
 		Instructions: "Follow rules.",
 	})
 	claudeNoErr(t, err)
-	t.Cleanup(func() { proc.Close() })
+	cleanupProcess(t, proc)
 	claudeTrue(t, errors.Is(proc.Answer("ask-1", true), errClaudeAnswer), "Answer did not return errClaudeAnswer")
 	claudeNoErr(t, proc.Turn("try the write"))
 	mcpDone := serveClaudeApprovalMCP(t, peer, "tok-first")
@@ -424,7 +424,7 @@ func runClaudeResumeCheck(t *testing.T, session, logFile string) {
 		Shim:    shim,
 	})
 	claudeNoErr(t, err)
-	t.Cleanup(func() { proc.Close() })
+	cleanupProcess(t, proc)
 	claudeNoErr(t, proc.Turn("check token"))
 	mcpDone := serveClaudeResumeMCP(t, peer, "tok-resumed")
 	events := drainUntilTurnEnded(t, proc.Events())
@@ -465,7 +465,7 @@ func testClaudeInterruptAndContinue(t *testing.T) {
 		Shim:   []string{"solodawn", "mcp"},
 	})
 	claudeNoErr(t, err)
-	t.Cleanup(func() { proc.Close() })
+	cleanupProcess(t, proc)
 	claudeNoErr(t, proc.Interrupt())
 	claudeNoErr(t, proc.Turn("turn <1> & go"))
 	claudeEqual(t, "init kind", (<-proc.Events()).Kind, Ready)
@@ -545,6 +545,7 @@ func runClaudeDiagCase(t *testing.T, session, steps string, exit int, want []Eve
 		Shim:    []string{"solodawn", "mcp"},
 	})
 	claudeNoErr(t, err)
+	cleanupProcess(t, proc)
 	var got []Event
 	for ev := range proc.Events() {
 		got = append(got, ev)
@@ -702,6 +703,7 @@ func testClaudeContextCancelKillsTree(t *testing.T) {
 		Shim:   shim,
 	})
 	claudeNoErr(t, err)
+	cleanupProcess(t, proc)
 	peer.SetDeadline(time.Now().Add(10 * time.Second))
 	conn, err := peer.Accept()
 	claudeNoErr(t, err)

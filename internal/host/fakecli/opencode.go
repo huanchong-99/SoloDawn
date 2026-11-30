@@ -3,6 +3,7 @@ package fakecli
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 )
 
 // A fake OpenCode serves its script over the HTTP API of `opencode serve`:
@@ -20,6 +22,15 @@ type openCode struct {
 	calls chan openCodeCall
 	sse   *io.PipeReader
 	send  *io.PipeWriter
+	done  chan struct{}
+	once  sync.Once
+}
+
+func (o *openCode) close() {
+	o.once.Do(func() {
+		o.sse.Close()
+		close(o.done)
+	})
 }
 
 type openCodeCall struct {
@@ -33,7 +44,7 @@ type openCodeReply struct {
 }
 
 func (p *process) listen() {
-	p.http = &openCode{token: value(p.args, "--token"), calls: make(chan openCodeCall)}
+	p.http = &openCode{token: value(p.args, "--token"), calls: make(chan openCodeCall), done: make(chan struct{})}
 	p.http.sse, p.http.send = io.Pipe()
 	srv := httptest.NewServer(p.http)
 	line := "opencode server listening on " + srv.URL
@@ -50,6 +61,8 @@ func (o *openCode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// OpenCode streams on /event, Qwen Code on /session/<id>/events.
 	if strings.HasSuffix(strings.TrimSuffix(r.URL.Path, "s"), "/event") {
+		stop := context.AfterFunc(r.Context(), o.close)
+		defer stop()
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.(http.Flusher).Flush()
 		lines := bufio.NewScanner(o.sse)
@@ -66,10 +79,17 @@ func (o *openCode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := io.ReadAll(r.Body)
 	reply := make(chan openCodeReply)
-	o.calls <- openCodeCall{r.Method + " " + r.URL.Path, string(body), reply}
-	res := <-reply
-	w.WriteHeader(res.status)
-	w.Write(res.body)
+	select {
+	case o.calls <- openCodeCall{r.Method + " " + r.URL.Path, string(body), reply}:
+	case <-o.done:
+		return
+	}
+	select {
+	case res := <-reply:
+		w.WriteHeader(res.status)
+		w.Write(res.body)
+	case <-o.done:
+	}
 }
 
 func (o *openCode) authorized(r *http.Request) bool {
@@ -101,7 +121,12 @@ func (p *process) call(msg []byte) error {
 	if err := json.Unmarshal(msg, &want); err != nil {
 		return err
 	}
-	got := <-p.http.calls
+	var got openCodeCall
+	select {
+	case got = <-p.http.calls:
+	case <-p.http.done:
+		return nil
+	}
 	if got.call != want.Call {
 		return fmt.Errorf("expected %s, got %s", want.Call, got.call)
 	}

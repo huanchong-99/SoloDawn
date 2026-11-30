@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // startOpenCode runs one fake OpenCode in this process and returns the
@@ -99,5 +100,18 @@ func TestOpenCodeStopsAtAStepThatDoesNotHold(t *testing.T) {
 				t.Fatalf("exit %d, stderr %q, want %q", code, stderr, tt.want)
 			}
 		})
+	}
+}
+
+func TestOpenCodeExitsWhenEventStreamCloses(t *testing.T) {
+	base, exit, stderr := startOpenCode(t, `{"session":"ses_1","steps":[{"dir":"http","msg":{"call":"POST /never","body":{}}}]}`)
+	stream, err := http.DefaultClient.Do(openCodeRequest("GET", base+"/event", "pw", ""))
+	openCodeCheck(t, err == nil, "event stream: %v", err)
+	stream.Body.Close()
+	select {
+	case code := <-exit:
+		openCodeCheck(t, code == 0 && stderr.String() == "", "exit %d, stderr %q", code, stderr)
+	case <-time.After(2 * time.Second):
+		t.Fatal("fake opencode stayed blocked after event stream closed")
 	}
 }
