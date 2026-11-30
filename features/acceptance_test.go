@@ -104,6 +104,7 @@ func TestFeatures(t *testing.T) {
 			for _, name := range names {
 				stepSets[name](sc, f)
 			}
+			dropHomeBoard(sc)
 			// Runs after every step set's own After hooks. Every scenario and the
 			// go builds of the suite share the environment and the working
 			// directory (Go keeps its module cache under HOME), so a scenario

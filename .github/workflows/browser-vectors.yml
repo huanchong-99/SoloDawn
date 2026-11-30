@@ -2,7 +2,6 @@ name: Browser vectors
 
 on:
   pull_request:
-    branches: [rebuild]
   push:
     branches: [rebuild]
 

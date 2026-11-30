@@ -8,17 +8,20 @@ name: Changes
 # everything: what is merged is always checked in full. So does a change under .github/, a file
 # this list does not know, and a listing that cannot be read.
 #
-#   go      Go checks: any Go file, go.mod, go.sum, cmd/, internal/, features/, install.md (read by
-#           the acceptance tests)
-#   web     web client and browsers: web/, internal/proto/, internal/node/, cmd/, features/web*,
-#           go.mod, go.sum
-#   e2e     browser end-to-end tests, which run the real node binary: everything that sets web, plus the
-#           non-test files (Go, *.sql, embedded texts) of internal/home/, host/, peer/, store/,
-#           identity/ and rendezvous/. web also starts vitest and the browser vectors, which these
-#           Go changes cannot affect
-#   netsim  network simulation: internal/peer/, internal/rendezvous/, features/netsim/, go.mod, go.sum
-#   smoke   service smoke tests: internal/node/service*, cmd/solodawn/
-#   macos   macOS app bundle and helper: macos/, cmd/, internal/node/, go.mod, go.sum
+#   go      Go checks: any Go file, go.mod, go.sum, cmd/, internal/, features/ (excluding
+#           features/web.feature, features/web_*.feature, and features/netsim/), and install.md
+#           (read by the acceptance tests)
+#   web     web client and browser vectors: web/, features/web.feature, features/web_*.feature,
+#           internal/proto/testdata/
+#   e2e     browser end-to-end tests, which run the real node binary: everything that sets web, plus
+#           internal/host/fakecli/testdata/, go.mod, go.sum, and the non-test, non-testdata files
+#           (Go, *.sql, embedded texts) of cmd/, internal/proto/, node/, home/, host/, peer/,
+#           store/, identity/, and rendezvous/
+#   netsim  network simulation: features/netsim/, go.mod, go.sum, and non-test files of
+#           internal/peer/ and internal/rendezvous/
+#   smoke   service smoke tests: non-test files of internal/node/service* and cmd/solodawn/
+#   macos   macOS app bundle and helper: macos/, go.mod, go.sum, and non-test, non-Windows,
+#           non-Linux files of cmd/ and internal/node/
 #
 # Documentation changes (*.md, planning/, docs/, issues.md) touch none of them, except the *.md
 # files that are built into the binary (internal/host/instructions/) and install.md.
@@ -94,24 +97,30 @@ jobs:
               esac
               known=false
               case "$f" in
+                features/web.feature | features/web_*.feature | features/netsim/*) ;;
                 *.go | go.mod | go.sum | cmd/* | internal/* | features/*) go=true known=true ;;
               esac
               case "$f" in
-                web/* | internal/proto/* | internal/node/* | cmd/* | features/web* | go.mod | go.sum) web=true known=true ;;
+                web/* | features/web.feature | features/web_*.feature | internal/proto/testdata/*) web=true known=true ;;
               esac
               case "$f" in
-                web/* | internal/proto/* | internal/node/* | cmd/* | features/web* | go.mod | go.sum) e2e=true ;;
+                web/* | features/web.feature | features/web_*.feature | internal/proto/testdata/* | internal/host/fakecli/testdata/*) e2e=true ;;
                 *_test.go | */testdata/*) ;;
-                internal/home/* | internal/host/* | internal/peer/* | internal/store/* | internal/identity/* | internal/rendezvous/*) e2e=true ;;
+                internal/proto/* | internal/node/* | cmd/* | go.mod | go.sum | internal/home/* | internal/host/* | internal/peer/* | internal/store/* | internal/identity/* | internal/rendezvous/*) e2e=true ;;
               esac
               case "$f" in
-                internal/peer/* | internal/rendezvous/* | features/netsim/* | go.mod | go.sum) netsim=true known=true ;;
+                features/netsim/*) netsim=true known=true ;;
+                *_test.go) ;;
+                internal/peer/* | internal/rendezvous/* | go.mod | go.sum) netsim=true known=true ;;
               esac
               case "$f" in
+                *_test.go) ;;
                 internal/node/service* | cmd/solodawn/*) smoke=true known=true ;;
               esac
               case "$f" in
-                macos/* | cmd/* | internal/node/* | go.mod | go.sum) macos=true known=true ;;
+                macos/*) macos=true known=true ;;
+                *_test.go | *_windows.* | *_linux.*) ;;
+                cmd/* | internal/node/* | go.mod | go.sum) macos=true known=true ;;
               esac
               if [[ "$known" == false ]]; then
                 echo "::notice::$f is not a file this list knows; every job runs."

@@ -72,6 +72,7 @@ func homeBoard(sc *godog.ScenarioContext) *homeBoardWorld {
 	if w := homeBoardWorlds[sc]; w != nil {
 		return w
 	}
+	clear(homeBoardWorlds)
 	w := &homeBoardWorld{ids: map[string]string{}, keys: map[string]identity.Key{}}
 	w.clock.Store(homeBoardClock)
 	homeBoardWorlds[sc] = w
@@ -85,6 +86,15 @@ func homeBoard(sc *godog.ScenarioContext) *homeBoardWorld {
 		homeBoardMu.Unlock()
 	})
 	return w
+}
+
+// dropHomeBoard forgets sc once its step sets have registered: when -run skips
+// a scenario subtest, godog never runs After hooks and retaining sc keeps every
+// compiled step regexp of the skipped scenario live.
+func dropHomeBoard(sc *godog.ScenarioContext) {
+	homeBoardMu.Lock()
+	delete(homeBoardWorlds, sc)
+	homeBoardMu.Unlock()
 }
 
 // homeBoardWorld is the home of a board scenario.
