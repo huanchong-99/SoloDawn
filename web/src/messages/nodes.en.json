@@ -2,6 +2,7 @@
   "nodes.lead": "Each computer runs one node.",
   "nodes.add.computer": "Add a computer",
   "nodes.add.browser": "Add a browser",
+  "nodes.next.group": "Next: create your first group",
   "nodes.empty.title": "No computers connected yet",
   "nodes.empty.body": "Connect a computer first. Each computer runs one node and keeps the groups and AIs you put on it.",
   "nodes.conn.ok": "Direct",

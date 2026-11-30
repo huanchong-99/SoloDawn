@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { all, closePage, one, show } from '../../features/page';
-import { Group, Home, homes } from '../lib/groups.svelte';
+import { creating, Group, Home, homes } from '../lib/groups.svelte';
 import { goldens } from '../lib/mock';
 import type { Net } from '../lib/net.svelte';
 import { fingerprintOf } from '../lib/onboard.svelte';
@@ -16,6 +16,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await closePage();
+  creating.open = false;
   homes.length = 0;
   nodes.infos.clear();
 });
@@ -259,4 +260,114 @@ it("lists the owner's browsers, each with its fingerprint and when it was added"
 it('shows no list of browsers before the owner has devices', () => {
   show(Nodes, { net: { source: 'live', homes, path: () => undefined, devices: [] } });
   expect(all('.browsers')).toEqual([]);
+});
+
+it('suppresses the empty-computers state while net.loading is true', async () => {
+  const state = { loading: true };
+  const net: Net = {
+    source: 'live',
+    homes,
+    path: () => undefined,
+    get loading() {
+      return state.loading;
+    },
+  };
+  show(Nodes, { net });
+  expect(all('.empty.blank')).toEqual([]);
+
+  state.loading = false;
+  await closePage();
+  show(Nodes, { net });
+  expect(all('.empty.blank')).toHaveLength(1);
+  expect(one('.empty.blank h3').textContent).toBe('No computers connected yet');
+});
+
+it('shows the Next: create your first group button only when all found non-external CLIs have account and defaults and no group exists', () => {
+  const box = computer('node-ready', 'Workstation');
+  box.ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+  const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const readyDefaults = { model: 'sonnet', effort: 'medium', tier: 'standard', skills: 'coding' };
+  const makeInfo = (
+    agents: p.HostInfoPush['agents'],
+    homed: p.HostInfoPush['homes'] = [],
+  ): p.HostInfoPush => ({
+    ...base,
+    device: 'node-ready',
+    name: 'Workstation',
+    homes: homed,
+    agents,
+  });
+
+  // External-only CLI -> no next-step button.
+  nodes.infos.set(
+    box,
+    makeInfo([{ ...base.agents[0], agent: 'external', account: null, defaults: undefined }]),
+  );
+  homes.push(box);
+  show(Nodes, { net: { source: 'live', homes, path: () => undefined } });
+  expect(all('.next-step')).toEqual([]);
+
+  // Account set, defaults missing -> hidden.
+  nodes.infos.set(
+    box,
+    makeInfo([{ ...base.agents[0], agent: 'claude', account: 'personal', defaults: undefined }]),
+  );
+  flushSync();
+  expect(all('.next-step')).toEqual([]);
+
+  // Account null, defaults set -> hidden.
+  nodes.infos.set(
+    box,
+    makeInfo([{ ...base.agents[0], agent: 'claude', account: null, defaults: readyDefaults }]),
+  );
+  flushSync();
+  expect(all('.next-step')).toEqual([]);
+
+  // Non-external CLI ready (external ignored) and no groups -> shown in en and zh-CN.
+  nodes.infos.set(
+    box,
+    makeInfo([
+      { ...base.agents[0], agent: 'claude', account: 'personal', defaults: readyDefaults },
+      { ...base.agents[0], agent: 'external', account: null, defaults: undefined },
+    ]),
+  );
+  flushSync();
+  const btn = one<HTMLButtonElement>('.page-head + .next-step button.btn-primary');
+  expect(btn.textContent?.trim()).toBe('Next: create your first group');
+
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(btn.textContent?.trim()).toBe('下一步：建第一个群');
+  prefs.lang = 'en';
+  flushSync();
+
+  // Clicking sets creating.open and navigates to #/groups.
+  btn.click();
+  expect(creating.open).toBe(true);
+  expect(location.hash).toBe('#/groups');
+  creating.open = false;
+
+  // Once a hosted group exists on a computer, the button hides.
+  nodes.infos.set(
+    box,
+    makeInfo(
+      [{ ...base.agents[0], agent: 'claude', account: 'personal', defaults: readyDefaults }],
+      [{ g: 'g-1', home: 'node-ready', name: 'Website' }],
+    ),
+  );
+  flushSync();
+  expect(all('.next-step')).toEqual([]);
+
+  // Clear hosted group but add a group in recent() -> stays hidden.
+  nodes.infos.set(
+    box,
+    makeInfo([
+      { ...base.agents[0], agent: 'claude', account: 'personal', defaults: readyDefaults },
+    ]),
+  );
+  const g = new Group(box, 'g-2');
+  g.name = 'Team';
+  box.groups = [g];
+  flushSync();
+  expect(all('.next-step')).toEqual([]);
 });

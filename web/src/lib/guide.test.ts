@@ -17,6 +17,7 @@ import {
   dockOverlapsTargets,
   expandGuide,
   finishGuide,
+  focusingComposer,
   guideState,
   guideStates,
   guideSteps,
@@ -26,6 +27,7 @@ import {
   isUserOpened,
   modal,
   observeDockLayout,
+  openingDefaults,
   openGuide,
   type OverlapTargetContext,
   pillLabel,
@@ -38,6 +40,8 @@ import {
   stepIntent,
   stepTargetSelector,
   stepTitle,
+  takeFocusComposer,
+  takeOpenDefaults,
 } from './guide.svelte';
 import { Device, ed25519 } from './identity';
 import type { Computer } from './nodes.svelte';
@@ -68,16 +72,18 @@ function computer(
   name: string,
   opts: {
     online?: boolean;
+    connecting?: boolean;
     infoName?: string | null;
     agents?: Agent[];
     noInfo?: boolean;
     home?: object;
   } = {},
 ): Computer {
-  const { online = true, infoName = name, agents = [], noInfo = false } = opts;
+  const { online = true, connecting = false, infoName = name, agents = [], noInfo = false } = opts;
   return {
     home: opts.home ?? { id: `${name}-id`, name, key: 'k', addrs: [], seq: 1 },
     online,
+    connecting,
     info: noInfo || infoName === null ? null : { name: infoName, agents },
   } as unknown as Computer;
 }
@@ -155,6 +161,8 @@ describe('guide state & timers', () => {
     vi.resetModules();
     const fresh = await import('./guide.svelte');
     expect(fresh.guideUi).toEqual({ expanded: true, closedNote: false, focusHeading: false });
+    expect(fresh.openingDefaults).toEqual({ open: false });
+    expect(fresh.focusingComposer).toEqual({});
     expect(fresh.isUserOpened()).toBe(false);
     expect(fresh.guideState.value).toBe('new');
 
@@ -251,11 +259,31 @@ describe('guide state & timers', () => {
     expect(guideUi.closedNote).toBe(true);
     openGuide();
     expect(guideUi.focusHeading).toBe(true);
+    openingDefaults.open = true;
+    focusingComposer.g = 'g-1';
     resetGuideUi();
     expect(guideUi.focusHeading).toBe(false);
+    expect(openingDefaults.open).toBe(false);
+    expect(focusingComposer.g).toBeUndefined();
     guideUi.closedNote = true;
     await vi.advanceTimersByTimeAsync(2000);
     expect(guideUi.closedNote).toBe(true);
+  });
+
+  it('tracks one-shot openingDefaults and focusingComposer triggers', () => {
+    expect(takeOpenDefaults()).toBe(false);
+    openingDefaults.open = true;
+    expect(takeOpenDefaults()).toBe(true);
+    expect(openingDefaults.open).toBe(false);
+    expect(takeOpenDefaults()).toBe(false);
+
+    expect(takeFocusComposer('g-1')).toBe(false);
+    focusingComposer.g = 'g-1';
+    expect(takeFocusComposer('g-2')).toBe(false);
+    expect(focusingComposer.g).toBe('g-1');
+    expect(takeFocusComposer('g-1')).toBe(true);
+    expect(focusingComposer.g).toBeUndefined();
+    expect(takeFocusComposer('g-1')).toBe(false);
   });
 });
 
@@ -301,10 +329,23 @@ describe('step intents, Escape guard, labels, and announcements', () => {
       hash: '#/onboarding',
     });
     expect(
-      stepIntent({ id: 'ais', done: false, count: 0, none: true, offline: undefined }, undefined),
+      stepIntent(
+        { id: 'ais', done: false, count: 0, none: true, connecting: undefined, offline: undefined },
+        undefined,
+      ),
     ).toEqual({ kind: 'refresh' });
     expect(
-      stepIntent({ id: 'ais', done: false, count: 1, none: false, offline: undefined }, undefined),
+      stepIntent(
+        {
+          id: 'ais',
+          done: false,
+          count: 1,
+          none: false,
+          connecting: undefined,
+          offline: undefined,
+        },
+        undefined,
+      ),
     ).toEqual({
       kind: 'go',
       hash: '#/nodes',
@@ -313,7 +354,7 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     expect(stepIntent({ id: 'defaults', done: false, left: ['Codex'] }, undefined)).toEqual({
       kind: 'go',
       hash: '#/nodes',
-      selector: '[data-guide="defaults"][data-unset]',
+      defaults: true,
     });
     expect(
       stepIntent({ id: 'group', done: false, name: undefined, g: undefined, need: 0 }, undefined),
@@ -327,12 +368,12 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     ).toEqual({
       kind: 'go',
       hash: '#/groups/g-1',
-      selector: '[data-guide="add-ai"], .side-open',
+      addAI: 'g-1',
     });
     expect(stepIntent({ id: 'ask', done: false }, 'g-1')).toEqual({
       kind: 'go',
       hash: '#/groups/g-1',
-      selector: '.composer:not(.in-thread)',
+      ask: 'g-1',
     });
     expect(stepIntent({ id: 'ask', done: false }, undefined)).toBeUndefined();
   });
@@ -366,7 +407,14 @@ describe('step intents, Escape guard, labels, and announcements', () => {
   it('words the collapsed pill as what is missing and the action that moves on (T3)', () => {
     prefs.lang = 'en';
     const connect = { id: 'connect', done: false, name: '' } as const;
-    const ais = { id: 'ais', done: false, count: 1, none: false, offline: undefined } as const;
+    const ais = {
+      id: 'ais',
+      done: false,
+      count: 1,
+      none: false,
+      connecting: undefined,
+      offline: undefined,
+    } as const;
     const defaults = { id: 'defaults', done: false, left: [] as string[] } as const;
     const noGroup = { id: 'group', done: false, name: undefined, g: undefined, need: 0 } as const;
     const ask = { id: 'ask', done: false } as const;
@@ -377,7 +425,10 @@ describe('step intents, Escape guard, labels, and announcements', () => {
       say: 'No AI found yet',
       go: 'Check again',
     });
-    // An offline computer leaves nothing to do from the pill: a press opens the list.
+    // An offline or connecting computer leaves nothing to do from the pill: a press opens the list.
+    expect(pillText({ ...ais, none: true, connecting: 'Mini', offline: 'Mini' })).toEqual({
+      say: '"Mini" · Connecting',
+    });
     expect(pillText({ ...ais, none: true, offline: 'Mini' })).toEqual({ say: '"Mini" is offline' });
     expect(pillText(defaults)).toEqual({ say: "Set each AI's defaults", go: 'Set them' });
     expect(pillText({ ...defaults, left: ['Claude Code', 'Codex'] })).toEqual({
@@ -419,7 +470,14 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     prefs.lang = 'en';
     const steps = (done: number, group: Partial<GuideStep[3]> = {}): GuideStep => [
       { id: 'connect', done: done > 0, name: 'Mini' },
-      { id: 'ais', done: done > 1, count: 1, none: false, offline: undefined },
+      {
+        id: 'ais',
+        done: done > 1,
+        count: 1,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      },
       { id: 'defaults', done: done > 2, left: [] },
       { id: 'group', done: done > 3, name: undefined, g: undefined, need: 0, ...group },
       { id: 'ask', done: done > 4 },
@@ -445,12 +503,26 @@ describe('step intents, Escape guard, labels, and announcements', () => {
   it('formats localized completion summaries and action labels', () => {
     prefs.lang = 'en';
     expect(stepDoneText({ id: 'connect', done: true, name: 'Mini' })).toBe('Connected "Mini"');
-    expect(stepDoneText({ id: 'ais', done: true, count: 1, none: false, offline: undefined })).toBe(
-      '1 AI ready',
-    );
-    expect(stepDoneText({ id: 'ais', done: true, count: 2, none: false, offline: undefined })).toBe(
-      '2 AIs ready',
-    );
+    expect(
+      stepDoneText({
+        id: 'ais',
+        done: true,
+        count: 1,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      }),
+    ).toBe('1 AI ready');
+    expect(
+      stepDoneText({
+        id: 'ais',
+        done: true,
+        count: 2,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      }),
+    ).toBe('2 AIs ready');
     expect(stepDoneText({ id: 'defaults', done: true, left: [] })).toBe('Defaults set');
     expect(stepDoneText({ id: 'group', done: true, name: 'Website', g: 'g1', need: 0 })).toBe(
       'Created "Website"',
@@ -462,10 +534,24 @@ describe('step intents, Escape guard, labels, and announcements', () => {
 
     expect(stepActionLabel({ id: 'connect', done: false, name: '' })).toBe('Connect');
     expect(
-      stepActionLabel({ id: 'ais', done: false, count: 0, none: true, offline: undefined }),
+      stepActionLabel({
+        id: 'ais',
+        done: false,
+        count: 0,
+        none: true,
+        connecting: undefined,
+        offline: undefined,
+      }),
     ).toBe('Check again');
     expect(
-      stepActionLabel({ id: 'ais', done: false, count: 1, none: false, offline: undefined }),
+      stepActionLabel({
+        id: 'ais',
+        done: false,
+        count: 1,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      }),
     ).toBe('Check them');
     expect(stepActionLabel({ id: 'defaults', done: false, left: [] })).toBe('Set them');
     expect(
@@ -572,7 +658,14 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
   it('handles 0 computers: step 1 incomplete and step 2 neither none nor offline', () => {
     expect(guideSteps([], [])).toEqual([
       { id: 'connect', done: false, name: '' },
-      { id: 'ais', done: false, count: 0, none: false, offline: undefined },
+      {
+        id: 'ais',
+        done: false,
+        count: 0,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      },
       { id: 'defaults', done: false, left: [] },
       { id: 'group', done: false, name: undefined, g: undefined, need: 0 },
       { id: 'ask', done: false },
@@ -587,7 +680,14 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
     });
     expect(guideSteps([offlineWithInfo], [])).toEqual([
       { id: 'connect', done: true, name: 'Studio Mac' },
-      { id: 'ais', done: false, count: 0, none: false, offline: 'Studio Mac' },
+      {
+        id: 'ais',
+        done: false,
+        count: 0,
+        none: false,
+        connecting: undefined,
+        offline: 'Studio Mac',
+      },
       { id: 'defaults', done: false, left: [] },
       { id: 'group', done: false, name: undefined, g: undefined, need: 0 },
       { id: 'ask', done: false },
@@ -596,22 +696,80 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
     const offlineNoInfo = computer('Mini', { online: false, noInfo: true });
     expect(guideSteps([offlineNoInfo], []).slice(0, 2)).toEqual([
       { id: 'connect', done: true, name: 'Mini' },
-      { id: 'ais', done: false, count: 0, none: false, offline: 'Mini' },
+      { id: 'ais', done: false, count: 0, none: false, connecting: undefined, offline: 'Mini' },
     ]);
 
     // Online but its host.info not yet read: not offline (R31).
     const onlineNoInfo = computer('OnlineNoInfo', { online: true, noInfo: true });
     expect(guideSteps([onlineNoInfo], []).slice(0, 2)).toEqual([
       { id: 'connect', done: true, name: 'OnlineNoInfo' },
-      { id: 'ais', done: false, count: 0, none: false, offline: undefined },
+      {
+        id: 'ais',
+        done: false,
+        count: 0,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      },
     ]);
     expect(pillText(guideSteps([onlineNoInfo], [])[1]).say).toBe('Check the AIs found');
+
+    // Connecting (dialling first connection) shows connecting instead of offline (R10-1).
+    const connectingOnly = computer('MacMini', {
+      online: false,
+      connecting: true,
+      noInfo: true,
+    });
+    expect(guideSteps([connectingOnly], []).slice(0, 2)).toEqual([
+      { id: 'connect', done: true, name: 'MacMini' },
+      {
+        id: 'ais',
+        done: false,
+        count: 0,
+        none: false,
+        connecting: 'MacMini',
+        offline: undefined,
+      },
+    ]);
+    expect(
+      guideSteps(
+        [
+          computer('FirstOffline', { online: false, connecting: false, noInfo: true }),
+          connectingOnly,
+        ],
+        [],
+      )[1],
+    ).toEqual({
+      id: 'ais',
+      done: false,
+      count: 0,
+      none: false,
+      connecting: 'FirstOffline',
+      offline: undefined,
+    });
+    expect(
+      guideSteps([computer('Online', { online: true, agents: [agent()] }), connectingOnly], [])[1],
+    ).toEqual({
+      id: 'ais',
+      done: true,
+      count: 1,
+      none: false,
+      connecting: undefined,
+      offline: undefined,
+    });
 
     const secondOffline = computer('Backup', { online: false, noInfo: true });
     const firstOnline = computer('Primary', { online: true, agents: [agent()] });
     expect(guideSteps([firstOnline, secondOffline], []).slice(0, 2)).toEqual([
       { id: 'connect', done: true, name: 'Primary' },
-      { id: 'ais', done: true, count: 1, none: false, offline: undefined },
+      {
+        id: 'ais',
+        done: true,
+        count: 1,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      },
     ]);
   });
 
@@ -619,7 +777,14 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
     const onlyZero = computer('HostA', { agents: [] });
     expect(guideSteps([onlyZero], []).slice(0, 3)).toEqual([
       { id: 'connect', done: true, name: 'HostA' },
-      { id: 'ais', done: false, count: 0, none: true, offline: undefined },
+      {
+        id: 'ais',
+        done: false,
+        count: 0,
+        none: true,
+        connecting: undefined,
+        offline: undefined,
+      },
       { id: 'defaults', done: false, left: [] },
     ]);
 
@@ -627,7 +792,14 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
       agents: [agent({ agent: 'external', account: 'personal', defaults: undefined })],
     });
     expect(guideSteps([onlyExternal], []).slice(1, 3)).toEqual([
-      { id: 'ais', done: false, count: 0, none: true, offline: undefined },
+      {
+        id: 'ais',
+        done: false,
+        count: 0,
+        none: true,
+        connecting: undefined,
+        offline: undefined,
+      },
       { id: 'defaults', done: false, left: [] },
     ]);
   });
@@ -637,7 +809,14 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
       agents: [agent({ agent: 'claude', account: null, defaults: undefined })],
     });
     expect(guideSteps([unconfigured], []).slice(1, 3)).toEqual([
-      { id: 'ais', done: false, count: 1, none: false, offline: undefined },
+      {
+        id: 'ais',
+        done: false,
+        count: 1,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      },
       { id: 'defaults', done: false, left: [] },
     ]);
 
@@ -648,7 +827,14 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
       ],
     });
     expect(guideSteps([mixedAccounts], []).slice(1, 3)).toEqual([
-      { id: 'ais', done: false, count: 2, none: false, offline: undefined },
+      {
+        id: 'ais',
+        done: false,
+        count: 2,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      },
       { id: 'defaults', done: false, left: [] },
     ]);
 
@@ -656,7 +842,14 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
       agents: [agent({ agent: 'claude', account: 'personal', defaults: undefined })],
     });
     expect(guideSteps([ready], []).slice(1, 3)).toEqual([
-      { id: 'ais', done: true, count: 1, none: false, offline: undefined },
+      {
+        id: 'ais',
+        done: true,
+        count: 1,
+        none: false,
+        connecting: undefined,
+        offline: undefined,
+      },
       { id: 'defaults', done: false, left: [cliName('claude')] },
     ]);
   });
@@ -681,6 +874,7 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
       done: true,
       count: 4,
       none: false,
+      connecting: undefined,
       offline: undefined,
     });
     expect(partial[2]).toEqual({

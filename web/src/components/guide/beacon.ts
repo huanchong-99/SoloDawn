@@ -117,7 +117,10 @@ function mountBeacon(target: HTMLElement, reduced: boolean, signal: AbortSignal)
 }
 
 /** Highlights the first element matching `selector` with a fixed spotlight ring. */
-export async function beacon(selector: string): Promise<void> {
+export async function beacon(
+  selector: string,
+  onFound?: (target: HTMLElement) => void,
+): Promise<void> {
   clearBeacon();
   const controller = new AbortController();
   activeCleanup = () => controller.abort();
@@ -125,5 +128,6 @@ export async function beacon(selector: string): Promise<void> {
   if (!target || controller.signal.aborted) return;
   const reduced = reducedMotion();
   target.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
+  onFound?.(target);
   mountBeacon(target, reduced, controller.signal);
 }

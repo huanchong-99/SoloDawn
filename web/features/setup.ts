@@ -25,16 +25,20 @@ if (typeof Element !== 'undefined' && Element.prototype.animate) {
   };
 }
 
-// A live shell draws nothing until its tab lock has answered (`tabPending`), which takes IndexedDB
-// and the lock a few turns of the event loop; the suites that mount the shell look at it at once,
-// so their tab knows at once. `src/lib/net.test.ts` unmocks this to test the wait itself.
+// A live shell draws nothing until its tab lock and initial storage read have answered
+// (`tabPending`, `loading`), which take IndexedDB and the lock a few turns of the event loop; the
+// suites that mount the shell look at it at once, so their tab knows at once. `src/lib/net.test.ts`
+// unmocks this to test the wait itself.
 vi.mock('../src/lib/net.svelte', async (actual) => {
   const real = await actual<typeof import('../src/lib/net.svelte')>();
   return {
     ...real,
     start: (source: Source) => {
       const { net, stop } = real.start(source);
-      return { net: Object.create(net, { tabPending: { value: false } }) as Net, stop };
+      return {
+        net: Object.create(net, { tabPending: { value: false }, loading: { value: false } }) as Net,
+        stop,
+      };
     },
   };
 });

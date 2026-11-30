@@ -1605,6 +1605,7 @@ textarea.input {
   --dlg-x: var(--sp-6);
   --dlg-b: var(--sp-6);
   --dlg-bg: var(--surface);
+  visibility: visible;
   width: min(480px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: var(--sp-6) var(--dlg-x) var(--dlg-b);

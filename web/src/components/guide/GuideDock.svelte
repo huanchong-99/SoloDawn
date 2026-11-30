@@ -3,7 +3,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { MediaQuery } from 'svelte/reactivity';
   import { fade } from 'svelte/transition';
-  import { creating, recent } from '../../lib/groups.svelte';
+  import { addingAI, creating, recent } from '../../lib/groups.svelte';
   import {
     canCollapseOnEscape,
     closeGuide,
@@ -13,10 +13,12 @@
     defaultsLeft,
     expandGuide,
     finishGuide,
+    focusingComposer,
     guideState,
     guideSteps,
     guideUi,
     modal,
+    openingDefaults,
     pillLabel,
     pillText,
     stepActionLabel,
@@ -47,7 +49,10 @@
   // The number the list gives the current step, which the pill and the head of the dock say too.
   const at = $derived(current ? steps.indexOf(current) + 1 : steps.length);
   const visible = $derived(
-    guideState.value === 'open' && route.page !== 'join' && route.page !== 'onboarding',
+    !net.loading &&
+      guideState.value === 'open' &&
+      route.page !== 'join' &&
+      route.page !== 'onboarding',
   );
   const hidePill = $derived(
     narrow.current && (groupOnPage() !== undefined || route.page === 'terminal'),
@@ -164,8 +169,15 @@
     toggleAnimated = true;
     collapseGuide();
     if (intent.create) creating.open = true;
+    if (intent.defaults) openingDefaults.open = true;
+    if (intent.addAI) addingAI.g = intent.addAI;
+    if (intent.ask) focusingComposer.g = intent.ask;
     location.hash = intent.hash;
-    if (intent.selector) void beacon(intent.selector);
+    if (intent.selector) {
+      void beacon(intent.selector, (target) =>
+        target.querySelector<HTMLElement>('input')?.focus({ preventScroll: true }),
+      );
+    }
   }
 
   function collapse() {
@@ -278,7 +290,9 @@
           <span class="right">{step.done ? stepDoneText(step) : ''}</span>
           {#if isCurrent}
             <div class="body">
-              {#if step.id === 'ais' && step.offline}
+              {#if step.id === 'ais' && step.connecting}
+                <p>{t('guide.step.ais.connecting').replace('{name}', step.connecting)}</p>
+              {:else if step.id === 'ais' && step.offline}
                 <p>{t('guide.step.ais.offline').replace('{name}', step.offline)}</p>
               {:else if step.id === 'ais' && step.none}
                 <p>{t('guide.step.ais.none')}</p>

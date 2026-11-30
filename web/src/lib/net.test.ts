@@ -272,21 +272,55 @@ it('does not open a superseded route read when storage finishes after leaving an
   });
   vi.spyOn(owner, 'loadJoined').mockResolvedValue({});
   vi.stubGlobal('location', new URL('https://client.example/#/groups'));
-  startTracked('live');
+  const { net } = startTracked('live');
+  expect(net.loading).toBe(true);
   await vi.waitFor(() => expect(reads).toHaveLength(1));
+  expect(net.loading).toBe(true);
   location.hash = '#/onboarding';
   dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+  expect(net.loading).toBe(false);
   location.hash = '#/groups';
   dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+  expect(net.loading).toBe(true);
   expect(reads).toHaveLength(2);
   reads[0].resolve(state);
   await reads[0].promise;
   await Promise.resolve();
   expect(homes).toEqual([]);
   expect(clients).toEqual([]);
+  expect(net.loading).toBe(true);
   reads[1].resolve(state);
   await vi.waitFor(() => expect(homes.map((home) => home.device)).toEqual([node.id]));
+  expect(net.loading).toBe(false);
   expect(clients).toHaveLength(1);
+});
+
+it('sets loading only on the first storage read of a tab and again after leaving onboarding', async () => {
+  vi.stubGlobal('location', new URL('https://client.example/#/groups'));
+  const { net, stop } = startTracked('live');
+  expect(net.loading).toBe(true);
+  await vi.waitFor(() => expect(net.loading).toBe(false));
+
+  const readSpy = vi.spyOn(owner, 'loadOwner');
+  location.hash = '#/settings';
+  dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+  expect(net.loading).toBe(false);
+  await vi.waitFor(() => expect(readSpy).toHaveBeenCalledTimes(1));
+  expect(net.loading).toBe(false);
+  expect(homes).toEqual([]);
+
+  location.hash = '#/onboarding';
+  dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+  expect(net.loading).toBe(false);
+
+  const hold = Promise.withResolvers<Awaited<ReturnType<typeof loadOwner>>>();
+  readSpy.mockImplementationOnce(() => hold.promise);
+  location.hash = '#/groups';
+  dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+  expect(net.loading).toBe(true);
+  hold.resolve({ addrs: {} });
+  await vi.waitFor(() => expect(net.loading).toBe(false));
+  stop();
 });
 
 it('follows moved to an unknown node on the retained signalling URLs, persists it, and follows back without redialling', async () => {
@@ -1100,7 +1134,8 @@ describe('start (live)', () => {
       throw new DOMException('blocked', 'SecurityError');
     });
     const blockedRun = start('live');
-    await new Promise((later) => setTimeout(later, 20));
+    await vi.waitFor(() => expect(blockedRun.net.tabPending).toBe(false));
+    expect(blockedRun.net.loading).toBe(false);
     expect(homes).toEqual([]);
     blockedRun.stop();
   });
@@ -1337,7 +1372,7 @@ describe('start (live)', () => {
     await vi.waitFor(() => expect(lockEntered).toBe(true));
     abortedBeforeGrant.stop();
     grantGate.resolve();
-    await new Promise((later) => setTimeout(later, 20));
+    await vi.waitFor(() => expect(abortedBeforeGrant.net.loading).toBe(false));
     expect(clients).toEqual([]);
 
     // Restore default granted lock stub for the live session check.
@@ -1518,17 +1553,30 @@ describe('start (live)', () => {
   it('has nothing pending for a source that never waits on the tab lock', () => {
     const mock = start('mock');
     expect(mock.net.tabPending).toBe(false);
+    expect(mock.net.loading).toBe(false);
     mock.stop();
   });
 
   it('stops being pending as soon as the tab lock is known to be held by another tab', async () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: createFakeLocks() });
     const tab1 = start('live');
+    expect(tab1.net.loading).toBe(true);
     await vi.waitFor(() => expect(tab1.net.tabPending).toBe(false));
+    await vi.waitFor(() => expect(tab1.net.loading).toBe(false));
     const tab2 = start('live');
     expect(tab2.net.tabPending).toBe(true);
+    expect(tab2.net.loading).toBe(true);
     await vi.waitFor(() => expect(tab2.net.otherTab).toBe(true));
     expect(tab2.net.tabPending).toBe(false);
+    expect(tab2.net.loading).toBe(false);
+    const hold = Promise.withResolvers<Awaited<ReturnType<typeof loadOwner>>>();
+    const loadSpy = vi.spyOn(owner, 'loadOwner').mockImplementationOnce(() => hold.promise);
+    tab2.net.useHere?.();
+    await vi.waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(1));
+    expect(tab2.net.loading).toBe(true);
+    hold.resolve({ addrs: {} });
+    await vi.waitFor(() => expect(tab2.net.loading).toBe(false));
+    loadSpy.mockRestore();
     tab2.stop();
     tab1.stop();
   });

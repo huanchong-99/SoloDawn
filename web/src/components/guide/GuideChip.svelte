@@ -12,7 +12,7 @@
   const steps = $derived(guideSteps(nodes.list(net), recent()));
   const doneCount = $derived(steps.filter((s) => s.done).length);
   const allDone = $derived(doneCount === steps.length);
-  const shown = $derived(guideState.value === 'closed' && !allDone);
+  const shown = $derived(!net.loading && guideState.value === 'closed' && !allDone);
   const parts = $derived(t('guide.chip').split('{done}'));
   const label = $derived(t('guide.chip').replace('{done}', String(doneCount)));
 </script>

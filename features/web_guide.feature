@@ -31,7 +31,7 @@ Feature: The first-run guide
   Scenario: Clicks alone do not tick a step (G.3)
     Given the guide is open at step 3
     When the person chooses "Set them"
-    Then the address is "#/nodes" and the beacon surrounds Claude Code's "Set defaults" button
+    Then the address is "#/nodes" and Claude Code's defaults editor is open
     And step 3 is still current
 
   Scenario: No AI found, and a computer that is offline (G.4)

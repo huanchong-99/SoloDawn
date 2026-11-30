@@ -2,6 +2,7 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { watch } from '../../features/watch.svelte';
 import {
+  addingAI,
   creating,
   find,
   Group,
@@ -11,6 +12,7 @@ import {
   newId,
   recent,
   subject,
+  takeAddAI,
   takeCreate,
 } from './groups.svelte';
 import { goldens } from './mock';
@@ -585,10 +587,11 @@ describe('pages', () => {
       expect(group.gap).toBe(705);
 
       const sought = group.seek('card');
-      asked[1].answer(fetched([text('card', 5)], false));
+      asked[1].answer(fetched([text('card', 900, { pos: 5 })], false));
       await sought;
       flushSync();
       expect(group.gap).toBe(705);
+      expect(group.cursor).toBe(815);
 
       // Arriving live messages never move `#floor`.
       link.push(rows(text('m48', 816), text('m49', 817)));
@@ -1665,11 +1668,12 @@ describe('blackboard rows, archiving and fetches', () => {
     const r2 = row('row-req', { id: 'r2', num: 2, pos: 200, seq: 200 });
     const r3 = row('row-req', { id: 'r3', num: 3, pos: 300, seq: 300 });
     const e1 = row('row-board-claim', { id: 'e1', req: 'r1', pos: 150, seq: 150 });
+    const e1b = row('row-board-claim', { id: 'e1b', req: 'r1', pos: 130, seq: 130 });
     const e2 = row('row-board-question', { id: 'e2', req: 'r1', pos: 120, seq: 120 });
     const e3 = row('row-board-claim', { id: 'e3', req: 'r2', pos: 210, seq: 210 });
-    group.apply([r1, r3, r2, e1, e2, e3, gone('req', 'r3', 310), gone('board', 'e2', 311)]);
+    group.apply([r1, r3, r2, e1, e1b, e2, e3, gone('req', 'r3', 310), gone('board', 'e2', 311)]);
     expect(group.reqs.map((r) => r.id)).toEqual(['r2', 'r1']);
-    expect(group.entries('r1').map((e) => e.id)).toEqual(['e1']);
+    expect(group.entries('r1').map((e) => e.id)).toEqual(['e1b', 'e1']);
     expect(group.entries('r2').map((e) => e.id)).toEqual(['e3']);
   });
 
@@ -1691,6 +1695,16 @@ describe('blackboard rows, archiving and fetches', () => {
     expect(group.rows.has('rev b1:1')).toBe(false);
     expect(group.cursor).toBe(905);
     expect(group.entries('r-open').map((e) => e.id)).toEqual(['b1']);
+
+    // Updating an open req or applying a non-req row sharing a req id does not drop its entries.
+    link.push(
+      rows(
+        row('row-req', { id: 'r-open', num: 3, seq: 906, pos: 901, stage: 'working' }),
+        text('r-other', 907, { stage: 'archived' }),
+      ),
+    );
+    expect(group.entries('r-open').map((e) => e.id)).toEqual(['b1']);
+    expect(group.entries('r-other').map((e) => e.id)).toEqual(['b2']);
 
     // Archiving r-open drops its held board rows while keeping r-other's rows.
     const archivedReq = row('row-req', {
@@ -1742,7 +1756,7 @@ describe('blackboard rows, archiving and fetches', () => {
       before: 0,
       limit: 50,
     });
-    asked[1].answer(fetched([rev3, rev2], true));
+    asked[1].answer(fetched([rev2, rev3], true));
     await settle();
     expect(asked[2].req).toEqual({
       t: 'fetch',
@@ -1752,7 +1766,7 @@ describe('blackboard rows, archiving and fetches', () => {
       before: 920,
       limit: 50,
     });
-    asked[2].answer(fetched([rev1], false));
+    asked[2].answer(fetched([rev1, gone('rev', 'e1:0', 960), text('stray', 961)], false));
     expect(await verPromise).toEqual([rev3, rev2, rev1]);
     expect(group.rows.has('rev e1:3')).toBe(false);
 
@@ -1872,5 +1886,20 @@ describe('blackboard rows, archiving and fetches', () => {
     expect(subject(group, reqSummaryNoText)).toBe('Show the connection path; warn when relayed');
     const taskSummary = row('row-msg-summary', { id: 'sum-task', text: '' }) as p.MsgRow;
     expect(subject(group, taskSummary)).toBe('');
+    const plainWithTitle = text('plain-title', 70, { text: '', body: { title: 'ignored' } });
+    expect(subject(group, plainWithTitle)).toBe('');
+  });
+
+  it('consumes addingAI only for the matching group id and clears it once taken', () => {
+    addingAI.g = undefined;
+    expect(takeAddAI('g-1')).toBe(false);
+
+    addingAI.g = 'g-1';
+    expect(takeAddAI('g-2')).toBe(false);
+    expect(addingAI.g).toBe('g-1');
+
+    expect(takeAddAI('g-1')).toBe(true);
+    expect(addingAI.g).toBeUndefined();
+    expect(takeAddAI('g-1')).toBe(false);
   });
 });

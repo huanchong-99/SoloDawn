@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { openingDefaults, takeOpenDefaults } from '../../lib/guide.svelte';
   import { nodes, type Computer } from '../../lib/nodes.svelte';
   import { cliName } from '../../lib/onboard.svelte';
   import { t } from '../../lib/prefs.svelte';
@@ -37,6 +39,21 @@
   const count = $derived(followers(comp.info!.device, agent.agent));
   const unchanged = $derived(agent.defaults !== undefined && sameProfile(draft, agent.defaults));
   const cannotSave = $derived(!comp.online || saving || tooLong(draft) || unchanged);
+
+  $effect(() => {
+    if (openingDefaults.open && comp.online && !agent.defaults && untrack(takeOpenDefaults)) {
+      if (!editing) toggle();
+      void tick().then(() => {
+        form?.scrollIntoView({
+          block: 'center',
+          behavior: prefersReducedMotion.current ? 'instant' : 'smooth',
+        });
+        form
+          ?.querySelector<HTMLElement>('select, input, textarea, button')
+          ?.focus({ preventScroll: true });
+      });
+    }
+  });
 
   function toggle() {
     if (editing) {

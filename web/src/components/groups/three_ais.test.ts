@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { closePage, fill, one, show } from '../../../features/page';
-import { Group, Home, homes } from '../../lib/groups.svelte';
+import { addingAI, Group, Home, homes } from '../../lib/groups.svelte';
 import type { Net } from '../../lib/net.svelte';
 import { nodes } from '../../lib/nodes.svelte';
 import { goldens } from '../../lib/mock';
@@ -16,6 +16,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await closePage();
+  addingAI.g = undefined;
   nodes.infos.clear();
 });
 
@@ -108,11 +109,18 @@ it('shows the 3-AI hint in CreateGroup while workingCount < 2 without blocking c
 
 it('shows the 3-AI inline prompt in Chat only when a group with AIs has < 2 working AIs', () => {
   const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
+  const hostInfo = p.decode(p.HostInfoPush, goldens['host-info-push']);
   const home = new Home({
     user: person.user,
     sign: async (payload: string) => ({ p: payload, k: 'key', s: 'sig' }),
   });
-  home.ctl = { request: vi.fn().mockResolvedValue({ re: 1, ok: true }) };
+  home.ctl = {
+    request: vi.fn(async (req: { t: string }) => {
+      if (req.t === 'host.info') return { ...hostInfo, re: 1, ok: true };
+      if (req.t === 'host.workspaces') return { re: 1, ok: true, workspaces: [] };
+      return { re: 1, ok: true };
+    }) as unknown as p.Ctl['request'],
+  };
   const group = new Group(home, person.g);
   const info = p.decode(p.GroupRow, goldens['row-group']);
   delete info.secretary;
@@ -127,17 +135,47 @@ it('shows the 3-AI inline prompt in Chat only when a group with AIs has < 2 work
   expect(prompt()).toBeNull();
 
   const ai = p.decode(p.AIMemberRow, goldens['row-member-ai']);
-  // 1 secretary AI + 0 working AIs: shows inline hint.
+  // 1 secretary AI + 0 working AIs: shows inline hint and primary Add AI button.
+  home.owner = true;
   group.apply([
     { ...info, seq: 10, secretary: ai.id },
     { ...ai, id: ai.id, name: 'Secretary', secretary: true, seq: 11 },
   ]);
   flushSync();
   expect(prompt()?.textContent).toContain('add 2 working AIs besides the secretary');
+  const addBtn = () => prompt()?.querySelector<HTMLButtonElement>('button.btn-primary');
+  expect(addBtn()?.textContent?.trim()).toBe('Add AI');
+  expect(addBtn()?.disabled).toBe(false);
+
+  // Clicking the inline Add AI button opens the AddAI dialog via MemberPanel.
+  addBtn()!.click();
+  flushSync();
+  expect(document.querySelector<HTMLDialogElement>('dialog[open]')?.textContent).toContain(
+    'Add AI',
+  );
+  document.querySelector<HTMLDialogElement>('dialog[open]')!.close();
+  flushSync();
+
+  // Without an online owned computer, the inline Add AI button is disabled.
+  const ctl = home.ctl;
+  home.ctl = undefined;
+  flushSync();
+  expect(addBtn()?.disabled).toBe(true);
+  home.ctl = ctl;
+  flushSync();
+
+  // Without a secretary, the alert shows without the inline Add AI button.
+  group.apply([{ ...info, seq: 11.5, secretary: undefined }]);
+  flushSync();
+  expect(prompt()).not.toBeNull();
+  expect(addBtn()).toBeNull();
+  group.apply([{ ...info, seq: 11.8, secretary: ai.id }]);
+  flushSync();
 
   prefs.lang = 'zh-CN';
   flushSync();
   expect(prompt()?.textContent).toContain('除了秘书还要 2 个工作 AI');
+  expect(addBtn()?.textContent?.trim()).toBe('添加 AI');
   prefs.lang = 'en';
   flushSync();
 
