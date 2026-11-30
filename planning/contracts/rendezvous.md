@@ -176,9 +176,11 @@ saved URL saves the official one (`contracts/local.md` section 1).
 own, and `--rendezvous ws://localhost:<port>/rv` keeps a node on its own
 handler only. The official service learns what any rendezvous learns: each
 connected device's id and network address, the device ids it watches and their
-presence, room ids, and the signalling payloads, which are signed but not
-encrypted (SDP and ICE candidates, including local addresses). A relayed
-connection passes DTLS ciphertext. It stores none of it.
+presence, room ids, the messages of pairing and invitation rooms (not
+encrypted, and kept in memory for a hosted room while its host is connected),
+and the signalling payloads, which are signed but not encrypted (SDP and ICE
+candidates, including local addresses). A relayed connection passes DTLS
+ciphertext. It writes none of it to disk.
 
 Not built: the local-network beacon (UDP multicast, port 47802) was cut on
 2026-11-21 (`internal/peer/README.md`, "Limitations"). The `Beacon` payload
