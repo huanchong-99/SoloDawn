@@ -423,7 +423,7 @@ An inverted bar says "The owner is operating directly", with the number of queue
 
 ### 4.6 My computers and AIs
 
-One card per computer: online status, connection type, and which groups it is the home of. If it is a group's home, a note says it must not be shut down; if it is on the relay, a note says speed and traffic are restricted, with "Let an AI help me troubleshoot the network". Under each AI the permissions are listed per project, as a three-segment choice: read only / work in the workspace / full access. When "full access" is selected, that segment turns warm, as a reminder that this is a setting that needs attention.
+One card per computer: status (online, connecting during the first dial, or offline), connection type, and which groups it is the home of. If it is a group's home, a note says it must not be shut down; if it is on the relay, a note says speed and traffic are restricted, with "Let an AI help me troubleshoot the network". Under each AI the permissions are listed per project, as a three-segment choice: read only / work in the workspace / full access. When "full access" is selected, that segment turns warm, as a reminder that this is a setting that needs attention.
 
 ### 4.7 Settings
 

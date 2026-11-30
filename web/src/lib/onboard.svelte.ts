@@ -9,7 +9,7 @@ import { decode, fingerprint, loadDevice, StorageBlocked, type Device } from './
 import type { Source } from './net.svelte';
 import { loadOwner, saveOwner } from './owner';
 import { mac, newSecret, parseSecret, room, shown, verifyPair } from './pairing';
-import { connect, type Connection, type Heard, type Path, type Peer, type Session } from './peer';
+import { connect, type Heard, type Path, type Peer, type Session } from './peer';
 import { t, textIn, type Lang } from './prefs.svelte';
 import type {
   CmdResult,
@@ -164,15 +164,6 @@ export interface FailureInfo {
   code?: string;
 }
 
-/** An enrolled onboarding connection handed over to the live session. */
-export interface PairedConnection {
-  conn: Connection;
-  welcome: Welcome;
-  info?: HostInfoPush;
-}
-
-let active: PairingSession | undefined;
-
 /** Drives one onboarding pairing session from secret creation (or `#pair=` link) to `agent.set`. */
 export class PairingSession {
   role = $state<'a' | 'b'>()!;
@@ -200,8 +191,6 @@ export class PairingSession {
   #addrs: Record<string, string[]> = {};
   #session: Session | undefined;
   #peer: Peer | undefined;
-  #welcome: Welcome | undefined;
-  #info: HostInfoPush | undefined;
   #ctl: Ctl | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
   #roomTimer: ReturnType<typeof setTimeout> | undefined;
@@ -218,7 +207,6 @@ export class PairingSession {
     this.#stop();
     const run = this.#runId;
     this.#resetState();
-    active = this;
     if (import.meta.env.DEV && this.#source === 'mock') {
       const secret = newSecret(crypto);
       this.#secret = secret;
@@ -253,17 +241,6 @@ export class PairingSession {
     this.#stop();
   }
 
-  /** Hands over the active enrolled session's open connection and destroys onboarding. */
-  static takeActive(): PairedConnection | undefined {
-    const session = active;
-    if (!session || !session.#welcome) return undefined;
-    const welcome = session.#welcome;
-    const info = session.#info;
-    const conn = session.#peer!.take();
-    session.destroy();
-    return conn ? { conn, welcome, info } : undefined;
-  }
-
   #active(run: symbol) {
     return run === this.#runId;
   }
@@ -279,10 +256,7 @@ export class PairingSession {
       else this.error = { step: 4, key: 'refused', code: answer.err.code };
       return;
     }
-    const update = (list: HostInfo['agents']) =>
-      list.map((item) => (item.agent === agent ? { ...item, account } : item));
-    this.agents = update(this.agents!);
-    this.#info = { ...this.#info!, agents: update(this.#info!.agents) };
+    this.agents = this.agents!.map((item) => (item.agent === agent ? { ...item, account } : item));
     this.#syncStage();
   }
 
@@ -301,8 +275,6 @@ export class PairingSession {
     this.alreadyPaired = false;
     this.error = undefined;
     this.#candidateLog = undefined;
-    this.#welcome = undefined;
-    this.#info = undefined;
   }
 
   #startCountdown() {
@@ -329,7 +301,6 @@ export class PairingSession {
   }
 
   #stop() {
-    if (active === this) active = undefined;
     this.#runId = Symbol();
     this.#endWindow();
     this.#session?.close();
@@ -496,10 +467,7 @@ export class PairingSession {
     this.#ctl = ctl;
     this.#addrs[welcome.device] = welcome.addrs;
     this.node = { ...this.node!, name: welcome.name, version: welcome.version };
-    if (this.enrolled) {
-      this.#welcome = welcome;
-      return;
-    }
+    if (this.enrolled) return;
     this.error = undefined;
     await this.#beginEnrolment(run, ctl, welcome);
   }
@@ -594,7 +562,6 @@ export class PairingSession {
     this.#addrs[welcome.device] = welcome.addrs;
     if (this.#ownerLog) await saveOwner(() => indexedDB, this.#ownerLog, this.#addrs);
     if (!this.#active(run)) return;
-    this.#welcome = welcome;
     this.enrolled = true;
     this.#endWindow();
     void navigator.storage?.persist?.().catch(() => undefined);
@@ -605,14 +572,10 @@ export class PairingSession {
     const info = await ctl.request({ t: 'host.info' }).catch(() => undefined);
     if (!info) return this.#fail(run, 4, 'lost');
     if (info.err) return this.#fail(run, 4, 'refused', info.err.code);
-    if (this.#active(run)) {
-      const { re: _re, ok: _ok, ...state } = info;
-      this.#applyHostInfo(state);
-    }
+    if (this.#active(run)) this.#applyHostInfo(info);
   }
 
-  #applyHostInfo(info: HostInfoPush) {
-    this.#info = info;
+  #applyHostInfo(info: HostInfo | HostInfoPush) {
     this.node = { ...this.node!, name: info.name, os: info.os, version: info.version };
     this.agents = info.agents.filter((agent) => agent.agent !== 'external');
     this.permissions = info.permissions;
@@ -628,6 +591,3 @@ export class PairingSession {
     if (this.#active(run) && !this.agents) this.#fail(run, 3, 'lost');
   }
 }
-
-/** Claims the active onboarding session's open enrolled connection once, destroying onboarding. */
-export const takePairedConnection = (): PairedConnection | undefined => PairingSession.takeActive();

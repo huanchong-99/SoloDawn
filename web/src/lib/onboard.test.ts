@@ -24,11 +24,10 @@ import {
   setAccount,
   signalUrlOf,
   takeLinkSecret,
-  takePairedConnection,
 } from './onboard.svelte';
 import { loadOwner, saveOwner } from './owner';
 import { mac, newSecret, parseSecret, room, shown, verifyPair } from './pairing';
-import type { Connection, Listener, Options, Path } from './peer';
+import type { Listener, Options, Path } from './peer';
 import { choose, textIn } from './prefs.svelte';
 import type { Ctl, Devlog, HostInfo, Pair, Push, Welcome } from './proto';
 import { wireVersion } from './version';
@@ -38,7 +37,6 @@ interface FakePeer {
   listener: Listener;
   onpath: (path: Path | undefined) => void;
   sent: Devlog[];
-  conn: Connection | undefined;
   handle: { unreached: () => void };
 }
 
@@ -79,23 +77,8 @@ vi.mock('./peer', () => ({
         onpath: (path: Path | undefined) => void = () => {},
       ) => {
         const sent: Devlog[] = [];
-        const peer: FakePeer = {
-          target,
-          listener: listen(),
-          onpath,
-          sent,
-          conn: { target } as unknown as Connection,
-          handle: { unreached: () => {} },
-        };
-        const handle = Object.assign(peer.handle, {
-          send: (frame: Devlog) => sent.push(frame),
-          take: () => {
-            const conn = peer.conn;
-            peer.conn = undefined;
-            return conn;
-          },
-        });
-        hub.peers.push(peer);
+        const handle = { send: (frame: Devlog) => sent.push(frame), unreached: () => {} };
+        hub.peers.push({ target, listener: listen(), onpath, sent, handle });
         return handle;
       },
     };
@@ -1408,144 +1391,5 @@ describe('PairingSession live role a and role b flows', () => {
     expect(session.stage).toBe('linking');
     expect(session.error).toBeUndefined();
     session.destroy();
-  });
-
-  it('hands over an enrolled live connection with updated welcome and host info once via takePairedConnection', async () => {
-    // 1. Nothing active yet.
-    expect(takePairedConnection()).toBeUndefined();
-
-    // 2. Mock session is enrolled but has no live connection to hand over.
-    const mock = new PairingSession('mock');
-    await until(() => expect(mock.enrolled).toBe(true));
-    expect(takePairedConnection()).toBeUndefined();
-    mock.destroy();
-
-    const node = await newDevice();
-    const pairOn = async (session: PairingSession) => {
-      const count = hubs.length + 1;
-      await until(() => expect(hubs).toHaveLength(count));
-      const hub = hubs[count - 1];
-      const secret = parseSecret(session.code);
-      const self = { role: 'b' as const, k: node.id, kind: 'node' as const, name: 'mac' };
-      hub.options.heard!(hub.options.urls[0], {
-        t: 'room',
-        room: await room(crypto, secret),
-        data: { t: 'pair', ...self, mac: await mac(crypto, secret, self) },
-      });
-      await until(() => expect(hub.peers).toHaveLength(1));
-      return { hub, peer: hub.peers[0] };
-    };
-
-    const twoAgents: HostInfo['agents'] = [
-      {
-        agent: 'claude',
-        cli_version: '2.1.0',
-        account: null,
-        login_ok: true,
-        driver: { accounts: ['personal', 'team', 'api_key'], takeover: 'new' },
-        models: [],
-        caps: {},
-        groups: [],
-      },
-      {
-        agent: 'codex',
-        cli_version: '0.16.0',
-        account: null,
-        login_ok: true,
-        driver: { accounts: ['personal', 'team', 'api_key'], takeover: 'resume' },
-        models: [],
-        caps: {},
-        groups: [],
-      },
-    ];
-
-    // 3. Not enrolled yet (waiting, dialled, and mid-enrolment) returns undefined without closing.
-    const s1 = new PairingSession('live');
-    await until(() => expect(hubs).toHaveLength(1));
-    expect(takePairedConnection()).toBeUndefined();
-    expect(hubs[0].closed).toBe(0);
-
-    const s2 = new PairingSession('live');
-    const { hub: hub2, peer: peer2 } = await pairOn(s2);
-    const confirmGate = Promise.withResolvers<Welcome>();
-    const infoGate = Promise.withResolvers<HostInfo>();
-    const ctl2 = makeCtl(async (req) => {
-      if (req.t === 'hello') return confirmGate.promise;
-      if (req.t === 'host.info') return infoGate.promise;
-      return { re: 3, ok: true };
-    });
-    peer2.listener.online(ctl2, welcomeOf(node.id, false, 'mac'));
-    expect(takePairedConnection()).toBeUndefined();
-    expect(hub2.closed).toBe(0);
-
-    const enrolledWelcome = welcomeOf(node.id, true, 'mac');
-    confirmGate.resolve(enrolledWelcome);
-    await until(() => expect(s2.enrolled).toBe(true));
-
-    // Destroying an earlier inactive session does not disturb the currently active session.
-    s1.destroy();
-
-    const fullInfo = hostInfoOf(node.id, twoAgents, 'mac');
-    infoGate.resolve(fullInfo);
-    await until(() => expect(s2.stage).toBe('accounts'));
-    await s2.setAccount('claude', 'personal');
-
-    // Reconnect after enrolment updates the welcome handed over.
-    const refreshedWelcome = { ...enrolledWelcome, name: 'mac-reconnected' };
-    peer2.listener.online(ctl2, refreshedWelcome);
-
-    const expectedConn = peer2.conn;
-    const handed = takePairedConnection();
-    const { re: _re, ok: _ok, ...expectedInfo } = fullInfo;
-    expect(handed).toStrictEqual({
-      conn: expectedConn,
-      welcome: refreshedWelcome,
-      info: {
-        ...expectedInfo,
-        agents: [{ ...twoAgents[0], account: 'personal' }, twoAgents[1]],
-      },
-    });
-    expect(hub2.closed).toBe(1);
-    expect(takePairedConnection()).toBeUndefined();
-
-    // 4. Restarting clears welcome and info; taking before host.info arrives yields info: undefined.
-    const restart = s2.start();
-    const { hub: hub3, peer: peer3 } = await pairOn(s2);
-    await restart;
-    expect(takePairedConnection()).toBeUndefined();
-    const pendingInfo = new Promise<HostInfo>(() => {});
-    const ctl3 = makeCtl(async (req) => (req.t === 'hello' ? enrolledWelcome : pendingInfo));
-    peer3.listener.online(ctl3, welcomeOf(node.id, false, 'mac'));
-    await until(() => expect(s2.enrolled).toBe(true));
-    const conn3 = peer3.conn;
-    expect(takePairedConnection()).toStrictEqual({
-      conn: conn3,
-      welcome: enrolledWelcome,
-      info: undefined,
-    });
-    expect(hub3.closed).toBe(1);
-
-    // 5. Destroyed enrolled session cannot be taken.
-    const s3 = new PairingSession('live');
-    const { peer: peer4 } = await pairOn(s3);
-    peer4.listener.online(
-      makeCtl(async (req) => (req.t === 'hello' ? enrolledWelcome : hostInfoOf(node.id, []))),
-      welcomeOf(node.id, false, 'mac'),
-    );
-    await until(() => expect(s3.stage).toBe('ready'));
-    s3.destroy();
-    expect(takePairedConnection()).toBeUndefined();
-
-    // 6. Enrolled session whose peer has no live connection returns undefined and closes hub.
-    const s4 = new PairingSession('live');
-    const { hub: hub5, peer: peer5 } = await pairOn(s4);
-    peer5.listener.online(
-      makeCtl(async (req) => (req.t === 'hello' ? enrolledWelcome : hostInfoOf(node.id, []))),
-      welcomeOf(node.id, false, 'mac'),
-    );
-    await until(() => expect(s4.stage).toBe('ready'));
-    peer5.conn = undefined;
-    expect(takePairedConnection()).toBeUndefined();
-    expect(hub5.closed).toBe(1);
   });
 });

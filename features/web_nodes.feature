@@ -76,3 +76,12 @@ Feature: Connection indicator and my computers and AIs
     Then the card shows "Not sent: the home refused it as too long or malformed."
     When the person presses "I signed in again — check" and the node accepts it and pushes updated info
     Then "workstation" receives a signed "agent.recheck" for "claude" and "Claude Code" shows "No sign-in problem seen" without the warning
+
+  Scenario: A computer being dialled for the first time shows Connecting until welcome or the 10-second timeout
+    Given an owned computer "workstation" and an unreachable owned computer "laptop" are being dialled for the first time
+    When the browser opens "#/nodes"
+    Then both "workstation" and "laptop" are marked "Connecting"
+    When "workstation" answers with its welcome
+    Then "workstation" is marked "Online" and "laptop" is still marked "Connecting"
+    When 10 seconds pass without a welcome from "laptop"
+    Then "laptop" is marked "Offline"

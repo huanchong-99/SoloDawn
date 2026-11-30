@@ -554,7 +554,6 @@ export class Peer {
     this.#lost = undefined;
     this.#end(conn);
     this.#conn = conn;
-    conn.closed.then((open) => this.#ended(conn, open));
     const unanswered = [...this.#asked];
     const listener = (this.#listener = this.#listen());
     conn.onpush = (frame) => listener.push(frame);
@@ -594,16 +593,6 @@ export class Peer {
     this.#conn?.send(frame);
   }
 
-  /** Detaches the connection that serves without closing it or telling its listener offline, so
-   *  another peer can adopt it. */
-  take(): Connection | undefined {
-    const conn = this.#conn;
-    if (!conn) return undefined;
-    this.#conn = undefined;
-    this.#hub.drop(conn);
-    return conn;
-  }
-
   /** Closes every connection it dialled, for good: nothing reconnects, nothing can be dialled
    *  or adopted, and every request rejects. */
   close() {
@@ -615,13 +604,10 @@ export class Peer {
     this.#hub.unlink(this);
   }
 
-  /** Closes every connection the peer dialled (and any adopted foreign connection) but `keep`.
-   *  Their end is then no loss. */
+  /** Closes every connection the peer dialled but `keep`. Their end is then no loss. */
   #end(keep?: Connection) {
-    const current = this.#conn;
-    if (current) this.#offline();
+    if (this.#conn) this.#offline();
     this.#attempt = undefined;
-    if (current && current !== keep) current.close();
     for (const conn of this.#hub.dialled(this)) if (conn !== keep) conn.close();
   }
 

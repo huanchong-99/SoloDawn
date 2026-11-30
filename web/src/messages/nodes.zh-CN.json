@@ -13,6 +13,7 @@
   "nodes.conn.label": "连接状态：{status}",
   "nodes.conn.labelRtt": "连接状态：{status}，{rtt} ms",
   "nodes.status.online": "在线",
+  "nodes.status.connecting": "连接中",
   "nodes.status.offline": "离线",
   "nodes.node": "节点",
   "nodes.sessions": "开着 {open} 个 AI，上限 {max} 个",

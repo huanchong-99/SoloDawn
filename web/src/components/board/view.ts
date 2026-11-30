@@ -375,6 +375,9 @@ export interface BlockTarget {
 
 const firstLine = (text: string) => text.split('\n')[0].trim();
 
+const clipEnd = (text: string, max = 28) =>
+  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+
 function targetOf(item: TaskRow | BoardRow): BlockTarget {
   const raw =
     item.r === 'task'
@@ -382,7 +385,7 @@ function targetOf(item: TaskRow | BoardRow): BlockTarget {
       : item.kind === 'claim'
         ? item.what || firstLine(item.text)
         : firstLine(item.text);
-  return { id: item.id, tag: label(item), summary: shorten(raw, 28) };
+  return { id: item.id, tag: label(item), summary: clipEnd(raw, 28) };
 }
 
 /** Unsettled tasks and entries that a blocked entry may wait on: `req`'s own first (tasks by

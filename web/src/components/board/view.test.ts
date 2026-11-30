@@ -608,6 +608,13 @@ describe('small helpers', () => {
         kind: 'question',
         text: 'Does this cover relay fallback over long paths?\nMore detail',
       }),
+      entry({
+        id: 'e-space',
+        pos: 12.5,
+        req: req3,
+        kind: 'question',
+        text: 'Cannot wire the event       until ready',
+      }),
       entry({ id: 'e-dec', pos: 13, req: req3, kind: 'decision', text: 'Already decided' }),
       entry({
         id: 'e-closed',
@@ -625,11 +632,8 @@ describe('small helpers', () => {
     expect(blockTargets(group, req3)).toEqual([
       { id: 't-open', tag: 'T-12', summary: 'Build path switch' },
       { id: 'e-claim', tag: 'E-8', summary: 'internal/conn/switch.go' },
-      {
-        id: 'e-q',
-        tag: 'E-12',
-        summary: shorten('Does this cover relay fallback over long paths?', 28),
-      },
+      { id: 'e-q', tag: 'E-12', summary: 'Does this cover relay fallb…' },
+      { id: 'e-space', tag: 'E-12.5', summary: 'Cannot wire the event…' },
       { id: 'e-self', tag: 'E-15', summary: 'Self' },
       { id: 't-other', tag: 'T-20', summary: 'Other req task' },
       { id: 'e-other', tag: 'E-25', summary: 'Other agreement' },
@@ -639,11 +643,8 @@ describe('small helpers', () => {
     expect(blockTargets(group, req3, current)).toEqual([
       { id: 't-open', tag: 'T-12', summary: 'Build path switch' },
       { id: 'e-claim', tag: 'E-8', summary: 'internal/conn/switch.go' },
-      {
-        id: 'e-q',
-        tag: 'E-12',
-        summary: shorten('Does this cover relay fallback over long paths?', 28),
-      },
+      { id: 'e-q', tag: 'E-12', summary: 'Does this cover relay fallb…' },
+      { id: 'e-space', tag: 'E-12.5', summary: 'Cannot wire the event…' },
       { id: 't-other', tag: 'T-20', summary: 'Other req task' },
       { id: 'e-other', tag: 'E-25', summary: 'Other agreement' },
       { id: 't-done', tag: 'T-11', summary: 'Finished task' },

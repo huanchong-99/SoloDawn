@@ -95,7 +95,7 @@ Feature: Brief, decision and summary cards of the web client
     Given a summary message of REQ-3 with tasks 4, wakes 57 and minutes 212
     Then its card reads "REQ-3 accepted" with the figures "4", "57" and "3 h 32 min"
     Given a system row "req_over" for REQ-3 with n 200 and cap 200 that mentions Alex
-    Then it reads "REQ-3 has used 200 of 200 wake-ups" with a link to the board section of REQ-3
+    Then it shows "@Alex" and reads "REQ-3 has used 200 of 200 wake-ups" with a link to the board section of REQ-3
     When Alex, an admin, opens the group's details
     Then "Shared repository" reads "Not set" with "Change"
     When Alex saves "git@example.com:team/site.git"

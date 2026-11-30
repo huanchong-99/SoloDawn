@@ -721,7 +721,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   connected, `some` (`Some computers unreachable`) when only some are, `linking` while any connected target has no selected pair yet, `limited` when any
   uses a relay, and `ok` with the first measured `rtt` when all are direct). `routes/Nodes.svelte`
   calls `nodes.sync(net.homes)` to read `host.info` once per online owner connection, lists owned
-  computers with their link path, hosted groups and registered AIs (the state and task of an AI
+  computers with their status (`Connecting` during the 10-second initial dial while `Home.reaching`
+  holds before the first `welcome`, `Online` once connected, and `Offline` after the dial times out
+  or a live connection drops), link path, hosted groups and registered AIs (the state and task of an AI
   in a group from the group's member row when this browser holds it, which follows every change,
   else from `host.info`, which the node does not push for them), sends `agent.set` followed by
   a fresh `host.info` read when the owner chooses an unset AI account type, offering only the

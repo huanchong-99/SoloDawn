@@ -466,6 +466,8 @@ export class Home {
   /** The connection, or undefined while the node cannot be reached: its groups are then shown
    *  from the rows held, read-only. */
   ctl = $state.raw<p.Ctl>();
+  /** This tab dialled the node and has not yet heard whether it can be reached. */
+  reaching = $state(false);
   /** The groups homed here that this person may read, as the node last listed them. */
   groups = $state.raw<Group[]>([]);
   /** The node's device id and name, and whether this person owns it: only then can a group be
@@ -495,6 +497,7 @@ export class Home {
       },
       online: (ctl, welcome) => {
         this.#link = link;
+        this.reaching = false;
         this.ctl = ctl;
         this.device = welcome.device;
         this.name = welcome.name;

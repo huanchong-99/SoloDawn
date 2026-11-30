@@ -8,12 +8,7 @@ import type { DeviceLog } from './devlog';
 import { Home, homes } from './groups.svelte';
 import { loadDevice, type Device } from './identity';
 import { joinGroup, JoinError, presentLog, type Invitation } from './join';
-import {
-  browserName,
-  signalUrlOf,
-  takePairedConnection,
-  type PairedConnection,
-} from './onboard.svelte';
+import { browserName, signalUrlOf } from './onboard.svelte';
 import { loadJoined, loadOwner, saveJoined, saveOwner, type JoinedHomes } from './owner';
 import { nodes } from './nodes.svelte';
 import { connect, type Peer, type Session } from './peer';
@@ -76,6 +71,10 @@ type Joined = Awaited<ReturnType<typeof joinGroup>>;
 type JoinResult = { g: string; notifications: Awaited<Joined['notices']> };
 type Join = NonNullable<Net['join']>;
 type WatchHost = NonNullable<Net['watchHost']>;
+
+/** How long a node's first dial shows as Connecting before falling back to Offline (matches
+ *  `patience` of one offer/hello attempt in peer.ts). */
+const firstDialMs = 10_000;
 
 /** The mock answers in a development server only, and not when the address has `nomock`, nor
  *  in the demo (`demo`), whose world answers behind the live connection (web/features/sim). */
@@ -140,7 +139,6 @@ function startLive(
 ) {
   const activeTab = (device: Device, signal: AbortSignal) => {
     let session: Session | undefined;
-    let opening = false;
     let joining: AbortController | undefined;
     let epoch = 0;
     const homeOf = (log: DeviceLog, id: string, name: string) => {
@@ -153,12 +151,7 @@ function startLive(
       }
       return home;
     };
-    const openSession = (
-      log: DeviceLog,
-      addrs: Record<string, string[]>,
-      joined: JoinedHomes,
-      handover?: PairedConnection,
-    ) => {
+    const openSession = (log: DeviceLog, addrs: Record<string, string[]>, joined: JoinedHomes) => {
       if (!pairedNodes(log).length) return undefined;
       const publish = () => setDevices(ownerDevices(log, device.id));
       publish();
@@ -217,7 +210,11 @@ function startLive(
           },
         };
       };
-      const dial = (id: string, home: Home, adopted?: PairedConnection) => {
+      const dial = (id: string, home: Home) => {
+        home.reaching = true;
+        setTimeout(() => {
+          home.reaching = false;
+        }, firstDialMs);
         const peer = hub.peer(
           id,
           () => {
@@ -236,20 +233,14 @@ function startLive(
           (path) => (path ? paths.set(home, path) : paths.delete(home)),
         );
         peers.set(id, peer);
-        if (adopted) {
-          peer.adopt(adopted.conn, adopted.welcome);
-          if (adopted.info) nodes.receive(home, adopted.info);
-        }
       };
-      const syncPeers = (adopted?: PairedConnection) => {
+      const syncPeers = () => {
         for (const [id, name] of pairedNodes(log)) {
           const home = homeOf(log, id, name);
-          if (!peers.has(id)) {
-            dial(id, home, adopted?.welcome.device === id ? adopted : undefined);
-          }
+          if (!peers.has(id)) dial(id, home);
         }
       };
-      syncPeers(handover);
+      syncPeers();
       for (const [id, { name }] of Object.entries(joined)) {
         if (!peers.has(id)) dial(id, homeOf(log, id, name));
       }
@@ -326,7 +317,6 @@ function startLive(
     };
     const close = () => {
       epoch += 1;
-      opening = false;
       setJoin(undefined);
       setWatchHost(undefined);
       joining?.abort();
@@ -335,20 +325,13 @@ function startLive(
     };
     const syncRoute = async () => {
       if (parse(location.hash).page === 'onboarding') return close();
-      if (session || opening) return;
-      opening = true;
-      const handover = takePairedConnection();
+      if (session) return;
       const run = (epoch += 1);
       const [{ log, addrs }, joined] = await Promise.all([
         loadOwner(crypto, () => indexedDB),
         loadJoined(() => indexedDB),
       ]);
-      if (run !== epoch) {
-        handover?.conn.close();
-        return;
-      }
-      opening = false;
-      if (log) session = openSession(log, addrs, joined, handover);
+      if (run === epoch && log) session = openSession(log, addrs, joined);
     };
     addEventListener('hashchange', () => void syncRoute(), { signal });
     void syncRoute();

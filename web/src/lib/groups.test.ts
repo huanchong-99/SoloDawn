@@ -1172,13 +1172,17 @@ describe('a home', () => {
 
   it('stays online when a connection that was replaced goes, and takes nothing from one that is gone', () => {
     const home = new Home(me);
+    expect(home.reaching).toBe(false);
+    home.reaching = true;
     const first = connect(home);
+    expect(home.reaching).toBe(false);
     const second = connect(home);
     first.link.offline();
     expect(home.ctl).toBe(second.ctl);
 
     second.link.offline();
     expect(home.ctl).toBeUndefined();
+    expect(home.reaching).toBe(false);
     second.link.push(rows(text('a', 2)));
     expect(home.groups[0].rows.size).toBe(0);
   });
