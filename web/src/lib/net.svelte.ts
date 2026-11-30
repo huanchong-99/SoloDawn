@@ -75,6 +75,7 @@ type WatchHost = NonNullable<Net['watchHost']>;
 /** How long a node's first dial shows as Connecting before falling back to Offline (matches
  *  `patience` of one offer/hello attempt in peer.ts). */
 const firstDialMs = 10_000;
+const reachTimers = new WeakMap<Home, ReturnType<typeof setTimeout>>();
 
 /** The mock answers in a development server only, and not when the address has `nomock`, nor
  *  in the demo (`demo`), whose world answers behind the live connection (web/features/sim). */
@@ -212,9 +213,13 @@ function startLive(
       };
       const dial = (id: string, home: Home) => {
         home.reaching = true;
-        setTimeout(() => {
-          home.reaching = false;
-        }, firstDialMs);
+        clearTimeout(reachTimers.get(home));
+        reachTimers.set(
+          home,
+          setTimeout(() => {
+            home.reaching = false;
+          }, firstDialMs),
+        );
         const peer = hub.peer(
           id,
           () => {
@@ -322,6 +327,10 @@ function startLive(
       joining?.abort();
       session?.close();
       session = undefined;
+      for (const home of added.values()) {
+        clearTimeout(reachTimers.get(home));
+        home.reaching = false;
+      }
     };
     const syncRoute = async () => {
       if (parse(location.hash).page === 'onboarding') return close();

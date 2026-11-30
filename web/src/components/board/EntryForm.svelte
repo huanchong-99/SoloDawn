@@ -160,7 +160,7 @@
               >
                 {#if chosen}<Icon name="check" sm />{/if}<span class="mono">
                   {item.tag}
-                </span>{#if item.summary}{' '}{item.summary}{/if}
+                </span>{#if item.summary}{' '}<span class="sum">{item.summary}</span>{/if}
               </button>
             {/each}
           </div>
@@ -220,6 +220,19 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+    min-width: 0;
+  }
+  .ais .toggle {
+    max-width: 100%;
+  }
+  .ais .toggle::after {
+    transform: none;
+  }
+  .sum {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .toggle[aria-pressed='true'] {
     border-color: var(--sky);

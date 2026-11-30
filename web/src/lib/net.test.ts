@@ -1697,4 +1697,79 @@ describe('start (live)', () => {
       vi.useRealTimers();
     }
   });
+
+  it('clears previous first-dial timers on session close and redial', async () => {
+    const browserDev = await loadDevice({ crypto, idb: () => idb });
+    const silentNode = await newDevice();
+    const foreignNode = await newDevice();
+    const log = new DeviceLog(crypto, browserDev.id);
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 1, 'add', browserDev.id, 'browser', 'Web'),
+    );
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 2, 'add', silentNode.id, 'node', 'Offline'),
+    );
+    await saveOwner(() => idb, log, { [silentNode.id]: ['wss://rv-roundtrip.example/rv'] });
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      location.hash = '#/nodes';
+      const { net, stop } = startTracked('live');
+      const settle = async (check: () => boolean) => {
+        for (const end = Date.now() + 3000; !check() && Date.now() < end;) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        expect(check()).toBe(true);
+      };
+
+      await settle(() => homes.length === 1);
+      const silentHome = homes[0];
+      expect(silentHome.reaching).toBe(true);
+
+      // Round trip through #/onboarding 6 s into the first dial: close() clears the first timer
+      // and resets reaching, and the second dial gets a full 10 s window.
+      vi.advanceTimersByTime(6_000);
+      expect(silentHome.reaching).toBe(true);
+      location.hash = '#/onboarding';
+      dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+      expect(silentHome.reaching).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+
+      const beforeClients = clients.length;
+      location.hash = '#/nodes';
+      dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+      await settle(() => clients.length > beforeClients);
+      expect(silentHome.reaching).toBe(true);
+
+      vi.advanceTimersByTime(4_000);
+      expect(silentHome.reaching).toBe(true);
+      vi.advanceTimersByTime(5_999);
+      expect(silentHome.reaching).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(silentHome.reaching).toBe(false);
+
+      // Re-dialling the same unreached home inside one session (via watchHost) clears its
+      // previous dial timer without close() running.
+      const releaseFirst = net.watchHost!(foreignNode.id);
+      const foreignHome = homes.find((h) => h.device === foreignNode.id)!;
+      expect(foreignHome.reaching).toBe(true);
+
+      vi.advanceTimersByTime(6_000);
+      const releaseSecond = net.watchHost!(foreignNode.id);
+      expect(foreignHome.reaching).toBe(true);
+
+      vi.advanceTimersByTime(4_000);
+      expect(foreignHome.reaching).toBe(true);
+      vi.advanceTimersByTime(5_999);
+      expect(foreignHome.reaching).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(foreignHome.reaching).toBe(false);
+
+      releaseFirst();
+      releaseSecond();
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

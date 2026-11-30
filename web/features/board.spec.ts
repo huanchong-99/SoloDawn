@@ -754,12 +754,50 @@ async function measurePhoneLayout(dev: DevServer): Promise<PhoneLayout> {
           scrollWidth: document.documentElement.scrollWidth,
         };
       }, req3Id);
+      await page.evaluate(
+        async ({ g, req, by }) => {
+          const load = (spec: string) => new Function('s', 'return import(s)')(spec);
+          const { homes } = await load('/src/lib/groups.svelte.ts');
+          homes[0].groups
+            .find((grp: { g: string }) => grp.g === g)!
+            .apply([
+              {
+                r: 'board',
+                id: 'cjkLongEntry000000000A',
+                g,
+                seq: 950,
+                pos: 950,
+                req,
+                kind: 'question',
+                status: 'open',
+                rev: 1,
+                by,
+                ed: by,
+                ts: 1763640000000,
+                created: 1763640000000,
+                refs: [],
+                to: [],
+                ok: null,
+                text: '当浏览器通过中继连接并且网络出现抖动时是否需要保留重连前的待发送请求队列',
+              },
+            ]);
+        },
+        { g: website, req: req3Id, by: birchId },
+      );
       await page.locator(`#req-${req3Id} button.write`).click();
       await page.locator('dialog[open] form.write .seg').waitFor();
+      await page.locator('dialog[open] form.write .seg label:has(input[value="blocked"])').click();
+      await page.locator('dialog[open] form.write .ais .toggle').first().waitFor();
       const formScrollWidth = await page.evaluate(() => {
         const dlg = document.querySelector<HTMLElement>('dialog[open]')!;
         const seg = dlg.querySelector<HTMLElement>('form.write .seg')!;
-        return Math.max(document.documentElement.scrollWidth, dlg.scrollWidth, seg.scrollWidth);
+        const ais = dlg.querySelector<HTMLElement>('form.write .ais')!;
+        return Math.max(
+          document.documentElement.scrollWidth,
+          dlg.scrollWidth,
+          seg.scrollWidth,
+          ais.scrollWidth,
+        );
       });
       return { ...base, formScrollWidth };
     },
