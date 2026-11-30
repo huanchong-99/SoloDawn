@@ -6,12 +6,13 @@
   import { t } from '../../lib/prefs.svelte';
   import type { BoardRow } from '../../lib/proto';
   import Icon from '../Icon.svelte';
-  import { fill, partAis, refusalOf, room } from './view';
+  import { blockTargets, fill, partAis, refusalOf, room } from './view';
   import Refusal from './Refusal.svelte';
 
   /** Writes a new entry of a requirement (`req`), or a new version of `entry`: the kind, the text
-   *  with the room left, whom a question asks and what a claim takes. In place under the entries,
-   *  a bottom sheet on a phone. A refusal keeps the form open with its text. */
+   *  with the room left, whom a question asks, what a claim takes and what a blocked entry waits
+   *  on. In place under the entries, a bottom sheet on a phone. A refusal keeps the form open with
+   *  its text. */
   let {
     group,
     req,
@@ -20,12 +21,13 @@
   }: { group: Group; req: string; entry?: BoardRow; onclose: () => void } = $props();
   const uid = $props.id();
 
-  const kinds = ['agreement', 'decision', 'question', 'claim'] as const;
+  const kinds = ['agreement', 'decision', 'question', 'claim', 'blocked'] as const;
   const narrow = new MediaQuery('max-width: 767px');
   let kind = $state<BoardKind>(untrack(() => (entry?.kind as BoardKind) ?? 'agreement'));
   let text = $state(untrack(() => entry?.text ?? ''));
   let what = $state(untrack(() => entry?.what ?? ''));
   let to = $state<string[]>(untrack(() => [...(entry?.to ?? [])]));
+  let refs = $state<string[]>(untrack(() => [...(entry?.refs ?? [])]));
   let busy = $state(false);
   let refusal = $state('');
   let dlg = $state<HTMLDialogElement>();
@@ -33,12 +35,14 @@
 
   const counter = $derived(room(kind, text));
   const ais = $derived(partAis(group, req));
+  const targets = $derived(blockTargets(group, req, entry));
   const ready = $derived(
     Boolean(group.home.ctl) &&
       !busy &&
       text.trim() !== '' &&
       !counter.over &&
-      (kind !== 'claim' || what.trim() !== ''),
+      (kind !== 'claim' || what.trim() !== '') &&
+      (kind !== 'blocked' || (refs.length > 0 && refs.length <= 8)),
   );
 
   onMount(() => field?.focus());
@@ -50,19 +54,25 @@
   const toggle = (id: string) =>
     (to = to.includes(id) ? to.filter((each) => each !== id) : [...to, id]);
 
+  const toggleRef = (id: string) => {
+    if (refs.includes(id)) refs = refs.filter((each) => each !== id);
+    else if (refs.length < 8) refs = [...refs, id];
+  };
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (!ready) return;
     busy = true;
     refusal = '';
+    const namesAis = kind === 'question' || kind === 'agreement' || kind === 'decision';
     const answer = await group.home.command(
       put(group.g, {
         id: entry?.id,
         req,
         kind,
         text: text.trim(),
-        refs: entry?.refs,
-        named: kind === 'question' || entry ? to : [],
+        refs: kind === 'blocked' ? refs : entry?.refs,
+        named: kind === 'question' || (entry && namesAis) ? to : [],
         task: entry?.task,
         what: kind === 'claim' ? what.trim() : undefined,
       }),
@@ -134,6 +144,31 @@
         </div>
       </div>
     {/if}
+    {#if kind === 'blocked'}
+      <div class="field" role="group" aria-labelledby={`${uid}-refs`}>
+        <span id={`${uid}-refs`}>{t('board.form.refs')}</span>
+        {#if targets.length}
+          <div class="ais">
+            {#each targets as item (item.id)}
+              {@const chosen = refs.includes(item.id)}
+              <button
+                type="button"
+                class="btn btn-sm toggle"
+                aria-pressed={chosen}
+                disabled={!chosen && refs.length >= 8}
+                onclick={() => toggleRef(item.id)}
+              >
+                {#if chosen}<Icon name="check" sm />{/if}<span class="mono">
+                  {item.tag}
+                </span>{#if item.summary}{' '}{item.summary}{/if}
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <small class="left">{t('board.form.refs.empty')}</small>
+        {/if}
+      </div>
+    {/if}
     {#if refusal}
       <Refusal text={refusal} id={`${uid}-refusal`} />
     {/if}
@@ -196,6 +231,19 @@
   @media (max-width: 767px) {
     .seg {
       justify-self: stretch;
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .seg::before {
+      display: none;
+    }
+    .seg label {
+      flex: 1 1 auto;
+    }
+    .seg label:has(:checked) {
+      background: var(--raised-2);
+      box-shadow: var(--shadow-1);
+      color: var(--text);
     }
   }
 </style>

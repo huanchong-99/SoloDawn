@@ -121,6 +121,8 @@
   "board.form.to": "问谁",
   "board.form.what": "认领什么",
   "board.form.what.hint": "方案里的模块名，或从仓库根目录算起的路径",
+  "board.form.refs": "等待哪几项",
+  "board.form.refs.empty": "当前没有未结束的任务或条目。",
   "board.form.send": "写上",
   "board.form.save": "保存",
   "board.history.title": "{entry} 的历史",

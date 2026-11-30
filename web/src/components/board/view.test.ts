@@ -5,6 +5,7 @@ import { goldens } from '../../lib/mock';
 import { prefs } from '../../lib/prefs.svelte';
 import * as p from '../../lib/proto';
 import {
+  blockTargets,
   boardNeeds,
   bytesOf,
   counted,
@@ -397,19 +398,39 @@ describe('the stage track', () => {
 });
 
 describe('diffWords', () => {
-  const show = (a: string, b: string) =>
-    diffWords(a, b)
+  const show = (a: string, b: string) => {
+    const pieces = diffWords(a, b);
+    const before = pieces
+      .filter(({ op }) => op !== 'add')
+      .map(({ text }) => text)
+      .join('');
+    const after = pieces
+      .filter(({ op }) => op !== 'del')
+      .map(({ text }) => text)
+      .join('');
+    expect(before).toBe(a);
+    expect(after).toBe(b);
+    return pieces
       .map(({ text, op }) => (op === 'same' ? text : `${op === 'add' ? '+' : '-'}[${text}]`))
       .join('');
+  };
 
   it('keeps the words both have and marks what came and what went', () => {
     expect(show('use fields path and rtt.', 'use fields path, rtt_ms, since.')).toBe(
       'use fields -[path and rtt.]+[path, rtt_ms, since.]',
     );
-    expect(show('a b', 'a b c')).toBe('a -[b]+[b c]');
+    expect(show('a b', 'a b c')).toBe('a b+[ c]');
     expect(show('a b c', 'a c')).toBe('a -[b ]c');
     expect(show('same', 'same')).toBe('same');
     expect(show('x y', 'x ')).toBe('x -[y]');
+  });
+
+  it('does not re-diff unchanged trailing words or lines when text is appended or edited at line end', () => {
+    expect(
+      show('Files use lowercase names.', 'Files use lowercase names. Use .txt and .md only.'),
+    ).toBe('Files use lowercase names.+[ Use .txt and .md only.]');
+    expect(show('Line 1\nLine 2', 'Line 1\nLine 2\nLine 3')).toBe('Line 1\nLine 2+[\nLine 3]');
+    expect(show('Alpha one\nBeta two', 'Alpha two\nBeta two')).toBe('Alpha -[one]+[two]\nBeta two');
   });
 
   it('puts what went before what came when both are as long', () => {
@@ -426,14 +447,16 @@ describe('small helpers', () => {
   it('counts the room left in bytes, 1,200 for an agreement or a decision', () => {
     expect(roomLeft('question', '')).toBe(600);
     expect(roomLeft('claim', 'ab')).toBe(598);
+    expect(roomLeft('claim', '  ab \n')).toBe(598);
     expect(roomLeft('agreement', '')).toBe(1200);
     expect(roomLeft('decision', '字')).toBe(1197);
   });
 
   it('says the room of a text without a negative count, and a text over 6 lines is over', () => {
     expect(room('question', 'ab')).toEqual({ words: '598 left', over: false });
+    expect(room('question', `  ${'a'.repeat(600)}\n`)).toEqual({ words: '0 left', over: false });
     expect(room('question', 'a'.repeat(601))).toEqual({ words: '1 over', over: true });
-    expect(room('question', '1\n2\n3\n4\n5\n6\n')).toEqual({ words: '588 left', over: false });
+    expect(room('question', '1\n2\n3\n4\n5\n6\n')).toEqual({ words: '589 left', over: false });
     expect(room('question', '1\n2\n3\n4\n5\n6\n7')).toEqual({
       words: '7 lines, at most 6',
       over: true,
@@ -541,5 +564,91 @@ describe('small helpers', () => {
       }),
     ]);
     expect(names('req-6', met)).toEqual(['Secretary', 'Birch']);
+  });
+
+  it('lists unsettled tasks and entries for a blocked entry, current section first, and keeps existing refs', () => {
+    const entry = (changes: Partial<p.BoardRow>) =>
+      row<p.BoardRow>('row-board-question', {
+        id: 'e1',
+        pos: 10,
+        req: req3,
+        kind: 'question',
+        status: 'open',
+        text: 'Open question\nsecond line',
+        what: undefined,
+        refs: [],
+        ...changes,
+      });
+    const current = entry({
+      id: 'e-self',
+      pos: 15,
+      kind: 'blocked',
+      text: 'Self',
+      refs: ['t-done', 'e-closed', 'missing-ref-id'],
+    });
+    const group = makeGroup([
+      row('row-req', { id: 'req-4', num: 4, pos: 2000, stage: 'working', cards: [] }),
+      row('row-req', { id: 'req-1', num: 1, pos: 10, stage: 'archived', cards: [] }),
+      task({ id: 't-open', num: 12, req: req3, title: 'Build path switch', state: 'active' }),
+      task({ id: 't-done', num: 11, req: req3, title: 'Finished task', state: 'done' }),
+      task({ id: 't-cancel', num: 13, req: req3, title: 'Dropped task', state: 'cancelled' }),
+      task({ id: 't-other', num: 20, req: 'req-4', title: 'Other req task', state: 'queued' }),
+      entry({
+        id: 'e-claim',
+        pos: 8,
+        req: req3,
+        kind: 'claim',
+        what: 'internal/conn/switch.go',
+        text: 'Taking switch',
+      }),
+      entry({
+        id: 'e-q',
+        pos: 12,
+        req: req3,
+        kind: 'question',
+        text: 'Does this cover relay fallback over long paths?\nMore detail',
+      }),
+      entry({ id: 'e-dec', pos: 13, req: req3, kind: 'decision', text: 'Already decided' }),
+      entry({
+        id: 'e-closed',
+        pos: 14,
+        req: req3,
+        kind: 'question',
+        status: 'closed',
+        text: 'Done',
+      }),
+      current,
+      entry({ id: 'e-other', pos: 25, req: 'req-4', kind: 'agreement', text: 'Other agreement' }),
+      entry({ id: 'e-arch', pos: 3, req: 'req-1', kind: 'question', text: 'Archived question' }),
+    ]);
+
+    expect(blockTargets(group, req3)).toEqual([
+      { id: 't-open', tag: 'T-12', summary: 'Build path switch' },
+      { id: 'e-claim', tag: 'E-8', summary: 'internal/conn/switch.go' },
+      {
+        id: 'e-q',
+        tag: 'E-12',
+        summary: shorten('Does this cover relay fallback over long paths?', 28),
+      },
+      { id: 'e-self', tag: 'E-15', summary: 'Self' },
+      { id: 't-other', tag: 'T-20', summary: 'Other req task' },
+      { id: 'e-other', tag: 'E-25', summary: 'Other agreement' },
+    ]);
+
+    // Editing `current` excludes itself and keeps already-selected refs even when settled or missing.
+    expect(blockTargets(group, req3, current)).toEqual([
+      { id: 't-open', tag: 'T-12', summary: 'Build path switch' },
+      { id: 'e-claim', tag: 'E-8', summary: 'internal/conn/switch.go' },
+      {
+        id: 'e-q',
+        tag: 'E-12',
+        summary: shorten('Does this cover relay fallback over long paths?', 28),
+      },
+      { id: 't-other', tag: 'T-20', summary: 'Other req task' },
+      { id: 'e-other', tag: 'E-25', summary: 'Other agreement' },
+      { id: 't-done', tag: 'T-11', summary: 'Finished task' },
+      { id: 'e-closed', tag: 'E-14', summary: 'Done' },
+      { id: 'missing-ref-id', tag: 'missing', summary: '' },
+    ]);
   });
 });

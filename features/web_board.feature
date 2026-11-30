@@ -43,6 +43,8 @@ Feature: The board of a group
     Then the home receives a signed "board" "put" with kind "question", that text, to "Birch" and the id of REQ-3
     When the home answers "conflict" with the message "Birch takes no part in this requirement: use ask"
     Then the form stays open with its text and says in the reader's words that the board does not allow it now, as an alert
+    When Alex switches to "Blocked", types "Waiting on the path claim", picks "E-812" and presses "Write"
+    Then the home receives a signed "board" "put" with kind "blocked", that text, refs E-812, no named AIs and the id of REQ-3
     When Alex opens the menu of E-830
     Then it offers "Edit", "Close", "Veto", "Approve", "History" and "Add to project memory"
     When Alex presses "Approve" on E-830
@@ -56,7 +58,7 @@ Feature: The board of a group
     When Alex presses "v3" on E-825
     Then the dialog reads "Loading the board…" until the fetch of kind "rev" for E-825 answers
     And it then lists "v3", "v2" and "v1" with their writers, times and texts
-    And between v2 and v3 the word that came is underlined and starts with "+", and the word that went has a line through it
+    And between v2 and v3 the word that came is underlined, and the word that went has a line through it
     When Alex presses "Restore this version" on v1
     Then the home receives a signed "board" "put" for E-825 with the text of v1
     When the fetch fails

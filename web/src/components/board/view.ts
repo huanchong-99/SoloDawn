@@ -1,11 +1,11 @@
 // What the board view says and computes beyond the data layer of lib/board.ts: the words of a task
 // line in the reader's language, the stage track, the diff of two versions, the room left in an
 // entry, and what waits for this person (planning/contracts/board.md sections 2 and 3).
-import { needsYou, sections, type TaskItem } from '../../lib/board';
+import { find, label, needsYou, sections, type TaskItem } from '../../lib/board';
 import type { Group } from '../../lib/groups.svelte';
 import { prefs, t } from '../../lib/prefs.svelte';
 import { aiMembers, workingAis } from '../../lib/members';
-import type { AIMemberRow, MsgRow, ReqRow, Row, TaskRow } from '../../lib/proto';
+import type { AIMemberRow, BoardRow, MsgRow, ReqRow, Row, TaskRow } from '../../lib/proto';
 import { reqTag } from '../../lib/system';
 import { taskBadge } from '../../lib/task';
 import type { Key } from '../../messages/texts';
@@ -185,34 +185,99 @@ function common(a: string[], b: string[]) {
   return lcs;
 }
 
-function step(a: string[], b: string[], lcs: number[][], i: number, j: number): Piece['op'] {
-  if (i === a.length) return 'add';
-  if (j === b.length) return 'del';
-  if (a[i] === b[j]) return 'same';
-  return lcs[i + 1][j] >= lcs[i][j + 1] ? 'del' : 'add';
+interface WordToken {
+  lead: string;
+  word: string;
 }
 
-// Words end after a space; each Chinese character (the CJK ideographs) is a word of its own.
-const words = /(?<=\s)|(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])/;
+// Leading whitespace stays with the following word; each Chinese character (CJK ideograph) is its own word.
+const wordToken = /(\s*)([\u3400-\u9fff]|[^\s\u3400-\u9fff]+)/g;
+
+function tokenize(text: string): { items: WordToken[]; tail: string } {
+  const items: WordToken[] = [];
+  let end = 0;
+  for (const match of text.matchAll(wordToken)) {
+    items.push({ lead: match[1], word: match[2] });
+    end = match.index + match[0].length;
+  }
+  return { items, tail: text.slice(end) };
+}
+
+function commonLeadingSpace(a: string, b: string): number {
+  let n = 0;
+  const max = Math.min(a.length, b.length);
+  while (n < max && a[n] === b[n] && /\s/.test(a[n])) n += 1;
+  return n;
+}
+
+function commonTrailingNewline(a: string, b: string): number {
+  let n = 0;
+  const max = Math.min(a.length, b.length);
+  while (n < max && a[a.length - 1 - n] === b[b.length - 1 - n] && /\s/.test(a[a.length - 1 - n])) {
+    n += 1;
+  }
+  const suffix = a.slice(a.length - n);
+  const nl = suffix.indexOf('\n');
+  return nl === -1 ? 0 : suffix.length - nl;
+}
+
+function emitGap(out: Piece[], delGap: string, addGap: string) {
+  const lead = commonLeadingSpace(delGap, addGap);
+  if (lead) append(out, delGap.slice(0, lead), 'same');
+  const delMid = delGap.slice(lead);
+  const addMid = addGap.slice(lead);
+  const tail = commonTrailingNewline(delMid, addMid);
+  append(out, delMid.slice(0, delMid.length - tail), 'del');
+  append(out, addMid.slice(0, addMid.length - tail), 'add');
+  if (tail) append(out, delMid.slice(delMid.length - tail), 'same');
+}
+
+function gapText(items: WordToken[], from: number, to: number, after: string) {
+  let text = '';
+  for (let k = from; k < to; k += 1) text += items[k].lead + items[k].word;
+  return text + after;
+}
 
 /** The words that went from `before` and came in `after`, in order (a longest common
- *  subsequence of words; spaces stay with the word before them). */
+ *  subsequence of words, keeping shared whitespace outside the diff). */
 export function diffWords(before: string, after: string): Piece[] {
-  const a = before.split(words);
-  const b = after.split(words);
-  const lcs = common(a, b);
+  const a = tokenize(before);
+  const b = tokenize(after);
+  const aWords = a.items.map((item) => item.word);
+  const bWords = b.items.map((item) => item.word);
+  const lcs = common(aWords, bWords);
   const out: Piece[] = [];
-  for (let i = 0, j = 0; i < a.length || j < b.length;) {
-    const op = step(a, b, lcs, i, j);
-    append(out, op === 'add' ? b[j] : a[i], op);
-    i += Number(op !== 'add');
-    j += Number(op !== 'del');
+  let ai = 0;
+  let bj = 0;
+  for (let i = 0, j = 0; i < aWords.length && j < bWords.length;) {
+    if (aWords[i] === bWords[j]) {
+      emitGap(
+        out,
+        gapText(a.items, ai, i, a.items[i].lead),
+        gapText(b.items, bj, j, b.items[j].lead),
+      );
+      append(out, a.items[i].word, 'same');
+      ai = i + 1;
+      bj = j + 1;
+      i += 1;
+      j += 1;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      i += 1;
+    } else {
+      j += 1;
+    }
   }
+  emitGap(
+    out,
+    gapText(a.items, ai, a.items.length, a.tail),
+    gapText(b.items, bj, b.items.length, b.tail),
+  );
   return out;
 }
 
 // A run continues while the words keep the same mark.
 function append(out: Piece[], text: string, op: Piece['op']) {
+  if (!text) return;
   const last = out.at(-1);
   if (last?.op === op) last.text += text;
   else out.push({ text, op });
@@ -226,7 +291,7 @@ export const bytesOf = (text: string) => bytes.encode(text).length;
 /** The room left in an entry's text: 1,200 bytes for an agreement or a decision, 600 else. */
 export function roomLeft(kind: string, text: string) {
   const limit = kind === 'agreement' || kind === 'decision' ? 1200 : 600;
-  return limit - bytesOf(text);
+  return limit - bytesOf(text.trim());
 }
 
 /** The lines an entry's text may have (board.md 13). */
@@ -299,4 +364,66 @@ export function partAis(group: Group, req: string): AIMemberRow[] {
   const part = working.filter((ai) => ids.has(ai.id));
   const secretary = aiMembers(group).filter((ai) => !working.includes(ai));
   return [...secretary, ...(part.length ? part : working)];
+}
+
+/** One task or board entry a `blocked` entry may wait on. */
+export interface BlockTarget {
+  id: string;
+  tag: string;
+  summary: string;
+}
+
+const firstLine = (text: string) => text.split('\n')[0].trim();
+
+function targetOf(item: TaskRow | BoardRow): BlockTarget {
+  const raw =
+    item.r === 'task'
+      ? item.title
+      : item.kind === 'claim'
+        ? item.what || firstLine(item.text)
+        : firstLine(item.text);
+  return { id: item.id, tag: label(item), summary: shorten(raw, 28) };
+}
+
+/** Unsettled tasks and entries that a blocked entry may wait on: `req`'s own first (tasks by
+ *  number, entries by position), then other open sections, plus any ref already held by `current`
+ *  so editing an existing blocked entry keeps its selection. */
+export function blockTargets(group: Group, req: string, current?: BoardRow): BlockTarget[] {
+  const archived = new Set(
+    group.reqs.filter((row) => row.stage === 'archived').map((row) => row.id),
+  );
+  const allTasks = [...group.rows.values()].filter(isTask);
+  const sectionIds = [
+    ...(!archived.has(req) ? [req] : []),
+    ...liveReqs(group)
+      .map((row) => row.id)
+      .filter((id) => id !== req),
+  ];
+  const out: BlockTarget[] = [];
+  const seen = new Set<string>();
+  const add = (item: BlockTarget) => {
+    if (seen.has(item.id)) return;
+    seen.add(item.id);
+    out.push(item);
+  };
+  for (const sec of sectionIds) {
+    const mine = (task: TaskRow) => (sec === group.g ? !task.req : task.req === sec);
+    for (const task of allTasks
+      .filter((task) => mine(task) && task.state !== 'done' && task.state !== 'cancelled')
+      .sort((a, b) => a.num - b.num)) {
+      add(targetOf(task));
+    }
+    for (const row of [...group.entries(sec)]
+      .filter((row) => row.id !== current?.id && row.status !== 'closed' && row.kind !== 'decision')
+      .sort((a, b) => a.pos - b.pos)) {
+      add(targetOf(row));
+    }
+  }
+  for (const id of current?.refs ?? []) {
+    if (seen.has(id)) continue;
+    const row = find(group, id);
+    if (row && (row.r === 'task' || row.r === 'board')) add(targetOf(row));
+    else add({ id, tag: id.slice(0, 7), summary: '' });
+  }
+  return out;
 }

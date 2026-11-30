@@ -51,6 +51,7 @@ interface PhoneLayout {
   beforeTop: number;
   afterTop: number;
   scrollWidth: number;
+  formScrollWidth: number;
 }
 
 interface ContrastEntry {
@@ -738,8 +739,8 @@ async function measurePhoneLayout(dev: DevServer): Promise<PhoneLayout> {
   return withBoardPage(
     dev,
     { width: 375, height: 812, colorScheme: 'light', overCap: false },
-    async (page) =>
-      page.evaluate(async (id) => {
+    async (page) => {
+      const base = await page.evaluate(async (id) => {
         const board = document.querySelector<HTMLElement>('.board')!;
         const head = document.querySelector<HTMLElement>(`#req-${id} .sec-head`)!;
         const beforeTop = head.getBoundingClientRect().top;
@@ -752,7 +753,16 @@ async function measurePhoneLayout(dev: DevServer): Promise<PhoneLayout> {
           afterTop: head.getBoundingClientRect().top,
           scrollWidth: document.documentElement.scrollWidth,
         };
-      }, req3Id),
+      }, req3Id);
+      await page.locator(`#req-${req3Id} button.write`).click();
+      await page.locator('dialog[open] form.write .seg').waitFor();
+      const formScrollWidth = await page.evaluate(() => {
+        const dlg = document.querySelector<HTMLElement>('dialog[open]')!;
+        const seg = dlg.querySelector<HTMLElement>('form.write .seg')!;
+        return Math.max(document.documentElement.scrollWidth, dlg.scrollWidth, seg.scrollWidth);
+      });
+      return { ...base, formScrollWidth };
+    },
   );
 }
 
@@ -775,6 +785,7 @@ const boardTextSelectors = [
   '.entry .chip.ref',
   '.entry .adds .badge',
   '.entry .adds .btn-primary',
+  'form.write .seg label',
   'form.write .refusal[role="alert"]',
   'form.write .toggle[aria-pressed="true"]',
 ];
@@ -1226,6 +1237,47 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         );
       },
     );
+    When(
+      'Alex switches to "Blocked", types "Waiting on the path claim", picks "E-812" and presses "Write"',
+      async () => {
+        home.holdBoardPut = false;
+        [...document.querySelectorAll<HTMLLabelElement>('form.write .seg label')]
+          .find((label) => read(label) === 'Blocked')!
+          .click();
+        flushSync();
+        fill(one<HTMLTextAreaElement>('form.write textarea'), 'Waiting on the path claim');
+        flushSync();
+        const submit = buttonNamed(one('form.write'), 'Write')!;
+        expect(submit.disabled).toBe(true);
+        [...one('form.write .ais').querySelectorAll<HTMLButtonElement>('button')]
+          .find((btn) => read(btn).startsWith('E-812'))!
+          .click();
+        flushSync();
+        expect(submit.disabled).toBe(false);
+        submit.click();
+        flushSync();
+        await vi.waitFor(() => expect(cmdEnvelopes(home, 'board', 'put')).toHaveLength(2));
+      },
+    );
+    Then(
+      'the home receives a signed "board" "put" with kind "blocked", that text, refs E-812, no named AIs and the id of REQ-3',
+      () => {
+        const env = cmdEnvelopes(home, 'board', 'put')[1];
+        expectSigned(env);
+        const cmd = p.decode(p.BoardPut, env.p);
+        expect(cmd).toMatchObject({
+          t: 'board',
+          op: 'put',
+          g: website,
+          req: req3Id,
+          kind: 'blocked',
+          text: 'Waiting on the path claim',
+          refs: [e812Id],
+          named: [],
+        });
+        expect(cmd.what).toBeUndefined();
+      },
+    );
     When('Alex opens the menu of E-830', () => {
       openPopover(one<HTMLButtonElement>(`#b-${e830Id} button.more`));
     });
@@ -1337,17 +1389,17 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       const kept = (li: Element) => {
         const copy = li.querySelector('.text')!.cloneNode(true) as Element;
         for (const gone of copy.querySelectorAll('del, .sr')) gone.remove();
-        return read(copy).replaceAll('+', '');
+        return read(copy);
       };
       expect(items.map(kept)).toEqual([v3Text, v2Text, v1Text]);
     });
     And(
-      'between v2 and v3 the word that came is underlined and starts with "+", and the word that went has a line through it',
+      'between v2 and v3 the word that came is underlined, and the word that went has a line through it',
       () => {
         const v3 = all('dialog[open] .revs li')[0];
         const ins = v3.querySelector('ins')!;
         const del = v3.querySelector('del')!;
-        expect(visibleText(ins)).toBe('+use');
+        expect(visibleText(ins)).toBe('use');
         expect(visibleText(del)).toBe('carry');
       },
     );
@@ -1573,6 +1625,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(layout.headPosition).toBe('static');
           expect(layout.afterTop).toBeLessThan(layout.beforeTop - 50);
           expect(layout.scrollWidth).toBeLessThanOrEqual(375);
+          expect(layout.formScrollWidth).toBeLessThanOrEqual(375);
         },
       );
       And('the actions of an entry open in a bottom sheet', () => {

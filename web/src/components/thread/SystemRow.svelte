@@ -50,7 +50,9 @@
       {systemText(group, msg)}
       {#if doneTask}· <span class="title">{doneTask.title}</span>{/if}
     {:else}
-      {systemText(group, msg)}
+      {#each msg.mentions ?? [] as id (id)}<span class="at">
+          @{group.nameOf(id)}
+        </span>{' '}{/each}{systemText(group, msg)}
       {#if link}
         {' '}<a href={link.href}>{t('thread.sys.open_board')}</a>
       {/if}

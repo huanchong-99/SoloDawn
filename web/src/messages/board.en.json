@@ -121,6 +121,8 @@
   "board.form.to": "Ask whom",
   "board.form.what": "What",
   "board.form.what.hint": "A module of the plan, or a path from the repository root",
+  "board.form.refs": "Waiting on",
+  "board.form.refs.empty": "No open task or entry to wait on.",
   "board.form.send": "Write",
   "board.form.save": "Save",
   "board.history.title": "History of {entry}",

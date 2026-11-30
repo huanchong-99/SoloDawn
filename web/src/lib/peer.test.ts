@@ -1457,6 +1457,68 @@ describe('a probe and a move', () => {
     await wait(120_000);
     expect(pcs()).toHaveLength(1);
   });
+
+  it('detaches a serving connection with take() and hands it over to another peer via adopt()', async () => {
+    start();
+    const beforeOnline = session.peer(node, hearing().listen);
+    expect(beforeOnline.take()).toBeUndefined();
+    beforeOnline.close();
+
+    clients[0].ready([stun, turn]);
+    const heard1 = hearing();
+    const peer1 = session.peer(node, heard1.listen, heard1.onpath);
+    await flush();
+    const pc1 = last();
+    pc1.stats = transportStats('host', 'host', 0.008);
+    await serve(pc1);
+    const conn = peer1.take()!;
+    expect(conn).toBeDefined();
+    expect(peer1.take()).toBeUndefined();
+    session.close();
+    expect(pc1.closes).toBe(0);
+    expect(heard1.listeners[0].offline).not.toHaveBeenCalled();
+
+    const session2 = connect({ urls: [rv], device, known, name: 'second' });
+    const rv2 = clients.at(-1)!;
+    const heard2 = hearing();
+    const peer2 = session2.peer(node, heard2.listen, heard2.onpath);
+    const handed: Welcome = { ...welcome, re: 1 };
+    peer2.adopt(conn, handed);
+    expect(pcs()).toHaveLength(1);
+    expect(heard2.listeners[0].online).toHaveBeenCalledWith(peer2, handed);
+    expect(heard2.onpath).toHaveBeenLastCalledWith({ kind: 'direct', rtt: 8, since: now });
+
+    // Re-adopting the currently serving connection keeps it open.
+    peer2.adopt(conn, next);
+    expect(pc1.closes).toBe(0);
+
+    // Dropping the adopted connection notifies the adopting peer offline and reconnects on session2.
+    rv2.ready([stun, turn]);
+    pc1.ctl.onclose();
+    await flush();
+    expect(heard2.listeners[1].offline).toHaveBeenCalledOnce();
+    await wait(1000);
+    expect(pcs()).toHaveLength(2);
+    session2.close();
+
+    // Closing an adopting peer closes a foreign-owned adopted connection.
+    const session3 = connect({ urls: [rv], device, known, name: 'third' });
+    const rv3 = clients.at(-1)!;
+    rv3.ready([stun, turn]);
+    const peer3 = session3.peer(node, hearing().listen);
+    await flush();
+    const pc3 = last();
+    await serve(pc3, rv3);
+    const conn3 = peer3.take()!;
+    session3.close();
+    expect(pc3.closes).toBe(0);
+
+    const session4 = connect({ urls: [rv], device, known, name: 'fourth' });
+    const peer4 = session4.peer(node, hearing().listen);
+    peer4.adopt(conn3, handed);
+    session4.close();
+    expect(pc3.closes).toBe(1);
+  });
 });
 
 describe('the path', () => {

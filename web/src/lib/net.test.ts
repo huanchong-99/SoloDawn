@@ -10,7 +10,7 @@ import { Device, ed25519, encode, loadDevice } from './identity';
 import { readCode, readInvitation } from './join';
 import { goldens } from './mock';
 import { mockHome, sourceOf, start } from './net.svelte';
-import { browserName } from './onboard.svelte';
+import { browserName, PairingSession } from './onboard.svelte';
 import { nodes } from './nodes.svelte';
 import * as owner from './owner';
 import { loadJoined, loadOwner, saveJoined, saveOwner } from './owner';
@@ -1622,5 +1622,160 @@ describe('start (live)', () => {
     expect(tab1.net.otherTab).toBe(false);
     await unmount(app2);
     host2.remove();
+  });
+
+  it('adopts an enrolled onboarding connection synchronously on route leave and closes it on rapid bounce', async () => {
+    const browserDev = await loadDevice({ crypto, idb: () => idb });
+    const existingNode = await newDevice();
+    const pairedNode = await newDevice();
+
+    // Seed one pre-existing paired node so syncPeers has both a non-matching node and the handed-over node.
+    const log = new DeviceLog(crypto, browserDev.id);
+    await log.apply(
+      await signDeviceEntry(browserDev, browserDev.id, 1, 'add', browserDev.id, 'browser', 'Web'),
+    );
+    await log.apply(
+      await signDeviceEntry(
+        browserDev,
+        browserDev.id,
+        2,
+        'add',
+        existingNode.id,
+        'node',
+        'existing-pc',
+      ),
+    );
+    await saveOwner(() => idb, log, { [existingNode.id]: ['wss://rv-old.example/rv'] });
+
+    const baseInfo = p.decode(p.HostInfoPush, goldens['host-info-push']);
+    const pairAndEnrol = async (
+      target: Device,
+      name: string,
+      withInfo: boolean,
+    ): Promise<{ session: PairingSession; pc: FakePC }> => {
+      const beforeClients = clients.length;
+      const beforePCs = FakePC.made.length;
+      const session = new PairingSession('live');
+      await vi.waitFor(() => expect(clients.length).toBeGreaterThan(beforeClients));
+      const rv = clients.at(-1)!;
+      rv.ready();
+      const secret = parseSecret(session.code);
+      const roomId = await room(crypto, secret);
+      const self = { role: 'b' as const, k: target.id, kind: 'node' as const, name };
+      rv.receive(rv.url, {
+        t: 'room',
+        room: roomId,
+        data: { t: 'pair', ...self, mac: await mac(crypto, secret, self) },
+      });
+      await vi.waitFor(() => expect(rv.offersFor(target.id)).toHaveLength(1));
+      const pc = await answerNode(rv, target, browserDev.id, beforePCs);
+      pc.ctl.deliver({ ...welcomeFrame(1, target.id, name), owner: false });
+      await vi.waitFor(() =>
+        expect(pc.ctl.frames().filter((f) => f.t === 'hello')).toHaveLength(2),
+      );
+      const secondHello = pc.ctl.frames().filter((f) => f.t === 'hello')[1];
+      pc.ctl.deliver(welcomeFrame(secondHello.id, target.id, name));
+      await vi.waitFor(() => expect(session.enrolled).toBe(true));
+      if (withInfo) {
+        await vi.waitFor(() => expect(pc.ctl.frames().some((f) => f.t === 'host.info')).toBe(true));
+        const infoReq = pc.ctl.frames().find((f) => f.t === 'host.info')!;
+        pc.ctl.deliver({
+          ...baseInfo,
+          re: infoReq.id,
+          ok: true,
+          device: target.id,
+          name,
+          agents: baseInfo.agents.map((a) => ({ ...a, account: a.account ?? 'personal' })),
+        });
+        await vi.waitFor(() => expect(session.stage).toBe('ready'));
+      }
+      return { session, pc };
+    };
+
+    location.hash = '#/onboarding';
+    const { net, stop } = startTracked('live');
+    await new Promise((r) => setTimeout(r, 20));
+
+    // 1. Handover with host.info populates home.ctl, nodes.list(net), and net.path(home) with zero new offers.
+    const { pc: pcPaired } = await pairAndEnrol(pairedNode, 'new-mac', true);
+    expect(FakePC.made).toHaveLength(1);
+    const pcsBeforeLeave = FakePC.made.length;
+
+    location.hash = '#/nodes';
+    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    await vi.waitFor(() => expect(homes).toHaveLength(2));
+
+    const existingHome = homes.find((h) => h.device === existingNode.id)!;
+    const pairedHome = homes.find((h) => h.device === pairedNode.id)!;
+    expect(existingHome.ctl).toBeUndefined();
+    expect(pairedHome.ctl).toBeDefined();
+    expect(FakePC.made).toHaveLength(pcsBeforeLeave);
+    expect(pcPaired.closes).toBe(0);
+    expect(net.path(pairedHome)).toMatchObject({ kind: 'direct', rtt: 8 });
+    const listed = nodes.list(net).find((c) => c.home === pairedHome)!;
+    expect(listed.online).toBe(true);
+    expect(listed.info?.device).toBe(pairedNode.id);
+    expect(listed.info?.name).toBe('new-mac');
+
+    // 2. Handover before host.info arrives still adopts conn cleanly with no info.
+    location.hash = '#/onboarding';
+    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    const thirdNode = await newDevice();
+    const { pc: pcNoInfo } = await pairAndEnrol(thirdNode, 'no-info-mac', false);
+    const pcsBeforeSecondLeave = FakePC.made.length;
+
+    location.hash = '#/nodes';
+    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    await vi.waitFor(() => expect(homes).toHaveLength(3));
+    const thirdHome = homes.find((h) => h.device === thirdNode.id)!;
+    expect(thirdHome.ctl).toBeDefined();
+    expect(nodes.infos.get(thirdHome)).toBeUndefined();
+    expect(FakePC.made).toHaveLength(pcsBeforeSecondLeave);
+    expect(pcNoInfo.closes).toBe(0);
+
+    // 3. Rapid bounce #/nodes -> #/onboarding while loadOwner is in flight closes handover.conn.
+    location.hash = '#/onboarding';
+    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    const fourthNode = await newDevice();
+    const { pc: pcBounce } = await pairAndEnrol(fourthNode, 'bounce-mac', false);
+
+    location.hash = '#/nodes';
+    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    location.hash = '#/onboarding';
+    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    await vi.waitFor(() => expect(pcBounce.closes).toBe(1));
+
+    stop();
+
+    // 4. After an unpaired route read finds no owner log, a later route change can still open once paired.
+    idb = new IDBFactory();
+    vi.stubGlobal('indexedDB', idb);
+    homes.length = 0;
+    location.hash = '#/groups';
+    const late = startTracked('live');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(homes).toEqual([]);
+    const lateBrowser = await loadDevice({ crypto, idb: () => idb });
+    const lateNode = await newDevice();
+    const lateLog = new DeviceLog(crypto, lateBrowser.id);
+    await lateLog.apply(
+      await signDeviceEntry(
+        lateBrowser,
+        lateBrowser.id,
+        1,
+        'add',
+        lateBrowser.id,
+        'browser',
+        'Web',
+      ),
+    );
+    await lateLog.apply(
+      await signDeviceEntry(lateBrowser, lateBrowser.id, 2, 'add', lateNode.id, 'node', 'late-pc'),
+    );
+    await saveOwner(() => idb, lateLog, {});
+    location.hash = '#/nodes';
+    dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    await vi.waitFor(() => expect(homes.map((h) => h.device)).toEqual([lateNode.id]));
+    late.stop();
   });
 });

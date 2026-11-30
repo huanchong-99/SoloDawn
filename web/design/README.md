@@ -374,7 +374,7 @@ task strip: a task is an entry of the board.
   picture, Meeting, Work and the sum, the total in 600, and the reminder with an edit button.
 - **The history** is a dialog (a sheet on a phone): the versions newest first, "v3 · Atlas ·
   14:02"; between two neighbours what went is struck through on `--danger-soft`, then what came
-  is underlined on `--ok-soft` and starts with "+".
+  is underlined on `--ok-soft`.
 - **States**: "Loading the board…" in 13 px `--text-3`, nothing pulses; the failure block with
   "Try again"; without the connection one line under the section head with the alert glyph in
   `--dawn-text`, and every action disabled; an empty board is the `.blank` of 3.4.

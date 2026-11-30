@@ -389,7 +389,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       });
 
-      And('"Next: set your AIs\' defaults" leads to "#/nodes"', () => {
+      And('"Next: set your AIs\' defaults" leads to "#/nodes"', async () => {
         const done = one<HTMLAnchorElement>('.done-btn');
         expect(done.textContent!.trim()).toBe("Next: set your AIs' defaults");
         expect(done.getAttribute('href')).toBe('#/nodes');
@@ -400,6 +400,11 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         go('#/nodes');
         expect(location.hash).toBe('#/nodes');
         expect(one('#page-title').textContent).toBe('My computers and AIs');
+        await vi.waitFor(() => {
+          flushSync();
+          expect(one('.node header .st')?.textContent?.trim()).toBe('Online');
+        });
+        expect(FakePC.made).toHaveLength(1);
       });
     },
   );

@@ -83,7 +83,7 @@
               {#if before}
                 {#each diffWords(before.text, rev.text) as piece, k (k)}
                   {#if piece.op === 'add'}
-                    <ins><span class="sr">{t('board.history.added')}</span>+{piece.text}</ins>
+                    <ins><span class="sr">{t('board.history.added')}</span>{piece.text}</ins>
                   {:else if piece.op === 'del'}
                     <del><span class="sr">{t('board.history.removed')}</span>{piece.text}</del>
                   {:else}{piece.text}{/if}
@@ -156,8 +156,8 @@
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
-  /* What came is underlined on the soft green and starts with "+"; what went is struck through
-     on the soft red. The marks and the words say it, not the colour alone. */
+  /* What came is underlined on the soft green; what went is struck through on the soft red. The
+     marks and the words say it, not the colour alone. */
   ins {
     background: var(--ok-soft);
     text-decoration: underline;

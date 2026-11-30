@@ -8,7 +8,12 @@ import type { DeviceLog } from './devlog';
 import { Home, homes } from './groups.svelte';
 import { loadDevice, type Device } from './identity';
 import { joinGroup, JoinError, presentLog, type Invitation } from './join';
-import { browserName, signalUrlOf } from './onboard.svelte';
+import {
+  browserName,
+  signalUrlOf,
+  takePairedConnection,
+  type PairedConnection,
+} from './onboard.svelte';
 import { loadJoined, loadOwner, saveJoined, saveOwner, type JoinedHomes } from './owner';
 import { nodes } from './nodes.svelte';
 import { connect, type Peer, type Session } from './peer';
@@ -135,6 +140,7 @@ function startLive(
 ) {
   const activeTab = (device: Device, signal: AbortSignal) => {
     let session: Session | undefined;
+    let opening = false;
     let joining: AbortController | undefined;
     let epoch = 0;
     const homeOf = (log: DeviceLog, id: string, name: string) => {
@@ -147,7 +153,12 @@ function startLive(
       }
       return home;
     };
-    const openSession = (log: DeviceLog, addrs: Record<string, string[]>, joined: JoinedHomes) => {
+    const openSession = (
+      log: DeviceLog,
+      addrs: Record<string, string[]>,
+      joined: JoinedHomes,
+      handover?: PairedConnection,
+    ) => {
       if (!pairedNodes(log).length) return undefined;
       const publish = () => setDevices(ownerDevices(log, device.id));
       publish();
@@ -206,7 +217,7 @@ function startLive(
           },
         };
       };
-      const dial = (id: string, home: Home) => {
+      const dial = (id: string, home: Home, adopted?: PairedConnection) => {
         const peer = hub.peer(
           id,
           () => {
@@ -225,14 +236,20 @@ function startLive(
           (path) => (path ? paths.set(home, path) : paths.delete(home)),
         );
         peers.set(id, peer);
-      };
-      const syncPeers = () => {
-        for (const [id, name] of pairedNodes(log)) {
-          const home = homeOf(log, id, name);
-          if (!peers.has(id)) dial(id, home);
+        if (adopted) {
+          peer.adopt(adopted.conn, adopted.welcome);
+          if (adopted.info) nodes.receive(home, adopted.info);
         }
       };
-      syncPeers();
+      const syncPeers = (adopted?: PairedConnection) => {
+        for (const [id, name] of pairedNodes(log)) {
+          const home = homeOf(log, id, name);
+          if (!peers.has(id)) {
+            dial(id, home, adopted?.welcome.device === id ? adopted : undefined);
+          }
+        }
+      };
+      syncPeers(handover);
       for (const [id, { name }] of Object.entries(joined)) {
         if (!peers.has(id)) dial(id, homeOf(log, id, name));
       }
@@ -309,6 +326,7 @@ function startLive(
     };
     const close = () => {
       epoch += 1;
+      opening = false;
       setJoin(undefined);
       setWatchHost(undefined);
       joining?.abort();
@@ -317,13 +335,20 @@ function startLive(
     };
     const syncRoute = async () => {
       if (parse(location.hash).page === 'onboarding') return close();
-      if (session) return;
+      if (session || opening) return;
+      opening = true;
+      const handover = takePairedConnection();
       const run = (epoch += 1);
       const [{ log, addrs }, joined] = await Promise.all([
         loadOwner(crypto, () => indexedDB),
         loadJoined(() => indexedDB),
       ]);
-      if (run === epoch && log) session = openSession(log, addrs, joined);
+      if (run !== epoch) {
+        handover?.conn.close();
+        return;
+      }
+      opening = false;
+      if (log) session = openSession(log, addrs, joined, handover);
     };
     addEventListener('hashchange', () => void syncRoute(), { signal });
     void syncRoute();

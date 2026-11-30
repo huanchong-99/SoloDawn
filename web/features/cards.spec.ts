@@ -1033,6 +1033,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'it reads "REQ-3 has used 200 of 200 wake-ups" with a link to the board section of REQ-3',
         () => {
           const rowEl = one('#m-reqOverSysRow0000000A .sys-row');
+          expect(texts('#m-reqOverSysRow0000000A .sys-row .at')).toEqual(['@Alex']);
           expect(read(rowEl)).toContain('REQ-3 has used 200 of 200 wake-ups');
           expect(rowEl.querySelector('a')!.getAttribute('href')).toBe(
             `#/groups/${website}/board/3`,
