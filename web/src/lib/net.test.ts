@@ -384,14 +384,10 @@ it('follows moved to an unknown node on the retained signalling URLs, persists i
   expect((await loadOwner(crypto, () => idb)).log!.valid(target.id)).toBe(false);
   const next = await answerNode(rv, target, browser.id, undefined);
   next.ctl.deliver(welcomeFrame(1, target.id, 'Destination', [], ['wss://new-rv.example/rv']));
-  await vi.waitFor(async () =>
-    expect((await loadOwner(crypto, () => idb)).addrs[target.id]).toEqual([
-      'wss://new-rv.example/rv',
-    ]),
-  );
   await vi.waitFor(() =>
     expect(next.ctl.frames().filter((frame) => frame.t === 'sync')).toHaveLength(1),
   );
+  expect((await loadOwner(crypto, () => idb)).addrs[target.id]).toBeUndefined();
   const first = next.ctl.frames().find((frame) => frame.t === 'sync')!;
   expect({ ...first, id: 1 }).toEqual({
     id: 1,
@@ -723,10 +719,10 @@ it('joins by code on every path, at the home that answers on one of them, and re
   );
   await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own node'));
   const page = 'ws://localhost:3000/rv';
-  const lan = 'ws://192.0.2.10:47800/rv';
-  await saveOwner(() => idb, log, { [own.id]: [lan, page] });
+  const second = 'ws://192.0.2.10:47800/rv';
+  await saveOwner(() => idb, log, { [own.id]: [second, page] });
   const client = startTracked('live');
-  await vi.waitFor(() => expect(clients.map((way) => way.url)).toEqual([page, lan]));
+  await vi.waitFor(() => expect(clients.map((way) => way.url)).toEqual([page, second]));
   const [rv, nodeWay] = clients;
   rv.ready();
   nodeWay.ready();
@@ -1822,5 +1818,124 @@ describe('start (live)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not save or dial welcome.addrs from a foreign home outside the owner log (L1)', async () => {
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const own = await newDevice();
+    const foreign = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+    );
+    await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own'));
+    await saveOwner(() => idb, log, { [own.id]: ['wss://own-rv.example/rv'] });
+    await saveJoined(() => idb, {
+      [foreign.id]: { name: 'Foreign', url: 'wss://joined-rv.example/rv' },
+    });
+
+    const first = startTracked('live');
+    await vi.waitFor(() =>
+      expect(clients.some((way) => way.url === 'wss://joined-rv.example/rv')).toBe(true),
+    );
+    const rv = clients.find((way) => way.url === 'wss://joined-rv.example/rv')!;
+    rv.ready();
+    const pc = await answerNode(rv, foreign, browser.id, undefined);
+    pc.ctl.deliver({
+      ...welcomeFrame(
+        1,
+        foreign.id,
+        'Foreign',
+        [],
+        ['wss://evil.example/rv', 'ws://127.0.0.1:9999/rv'],
+      ),
+      owner: false,
+    });
+    const foreignHome = homes.find((home) => home.device === foreign.id)!;
+    await vi.waitFor(() => expect(foreignHome.ctl).toBeDefined());
+
+    expect((await loadOwner(crypto, () => idb)).addrs).toEqual({
+      [own.id]: ['wss://own-rv.example/rv'],
+    });
+
+    first.stop();
+    clients.length = 0;
+    startTracked('live');
+    await vi.waitFor(() =>
+      expect(clients.some((way) => way.url === 'wss://own-rv.example/rv')).toBe(true),
+    );
+    const nextUrls = clients.map((way) => way.url);
+    expect(nextUrls).not.toContain('wss://evil.example/rv');
+    expect(nextUrls).not.toContain('ws://127.0.0.1:9999/rv');
+  });
+
+  it('accepts and saves ws: (including LAN) and wss: welcome.addrs from owner-log nodes (L1)', async () => {
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const own = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+    );
+    await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own'));
+    await saveOwner(() => idb, log, { [own.id]: ['wss://rv.example/rv'] });
+
+    startTracked('live');
+    await vi.waitFor(() =>
+      expect(clients.some((way) => way.url === 'wss://rv.example/rv')).toBe(true),
+    );
+    const rv = clients.find((way) => way.url === 'wss://rv.example/rv')!;
+    rv.ready();
+    const pc = await answerNode(rv, own, browser.id, 0);
+    const mixed = [
+      'wss://rv.example/rv',
+      'ws://192.0.2.10:47800/rv',
+      'ws://192.168.1.10:47800/rv',
+      'ws://127.0.0.1:47800/rv',
+      'https://rv.example/rv',
+      'http://localhost:47800/rv',
+      'not a url',
+    ];
+    pc.ctl.deliver(welcomeFrame(1, own.id, 'Own', [], mixed));
+    await vi.waitFor(() => expect(homes[0]?.ctl).toBeDefined());
+
+    expect((await loadOwner(crypto, () => idb)).addrs[own.id]).toEqual([
+      'wss://rv.example/rv',
+      'ws://192.0.2.10:47800/rv',
+      'ws://192.168.1.10:47800/rv',
+      'ws://127.0.0.1:47800/rv',
+    ]);
+  });
+
+  it('ignores foreign entries and non-WebSocket URLs stored in owner.addrs on openSession while keeping LAN ws: paths (L1)', async () => {
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const own = await newDevice();
+    const foreign = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+    );
+    await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own'));
+    await saveOwner(() => idb, log, {
+      [own.id]: [
+        'wss://good.example/rv',
+        'ws://192.0.2.10:47800/rv',
+        'ws://127.0.0.1:47800/rv',
+        'https://rv.example/rv',
+        'http://localhost:47800/rv',
+        'not a url',
+      ],
+      [foreign.id]: ['wss://foreign.example/rv', 'ws://192.0.2.99:47800/rv'],
+    });
+
+    startTracked('live');
+    await vi.waitFor(() =>
+      expect(clients.some((way) => way.url === 'wss://good.example/rv')).toBe(true),
+    );
+    expect(clients.map((way) => way.url)).toEqual([
+      `ws://${location.host}/rv`,
+      'wss://good.example/rv',
+      'ws://192.0.2.10:47800/rv',
+      'ws://127.0.0.1:47800/rv',
+    ]);
   });
 });

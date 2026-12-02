@@ -2,7 +2,15 @@ import { IDBDatabase as FakeDatabase, IDBFactory, IDBObjectStore } from 'fake-in
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeviceLog } from './devlog';
 import { Device, ed25519, encode } from './identity';
-import { loadJoined, loadOwner, saveJoined, saveOwner, type StoredOwner } from './owner';
+import {
+  isSignalAddr,
+  loadJoined,
+  loadOwner,
+  saveJoined,
+  saveOwner,
+  signalAddrs,
+  type StoredOwner,
+} from './owner';
 
 const newDevice = async () =>
   Device.of(crypto, await crypto.subtle.generateKey(ed25519, false, ['sign', 'verify']));
@@ -141,5 +149,38 @@ describe('loadOwner and saveOwner', () => {
       req.onblocked = () => resolve('blocked');
     });
     expect(upgraded).toBe('upgraded');
+  });
+});
+
+describe('signalAddrs', () => {
+  it('accepts ws: and wss: URLs and drops other schemes or malformed strings', () => {
+    expect(
+      signalAddrs([
+        'wss://rv.example/rv',
+        'ws://127.0.0.1:47800/rv',
+        'ws://localhost:47800/rv',
+        'ws://[::1]:47800/rv',
+        'ws://192.0.2.10:47800/rv',
+        'ws://192.168.1.10:47800/rv',
+        'ws://selfhost.example/rv',
+        'https://rv.example/rv',
+        'http://localhost:47800/rv',
+        'ftp://rv.example/rv',
+        'not a url',
+        '',
+      ]),
+    ).toEqual([
+      'wss://rv.example/rv',
+      'ws://127.0.0.1:47800/rv',
+      'ws://localhost:47800/rv',
+      'ws://[::1]:47800/rv',
+      'ws://192.0.2.10:47800/rv',
+      'ws://192.168.1.10:47800/rv',
+      'ws://selfhost.example/rv',
+    ]);
+    expect(isSignalAddr('wss://rv.example/rv')).toBe(true);
+    expect(isSignalAddr('ws://192.0.2.10:47800/rv')).toBe(true);
+    expect(isSignalAddr('https://rv.example/rv')).toBe(false);
+    expect(isSignalAddr('not a url')).toBe(false);
   });
 });

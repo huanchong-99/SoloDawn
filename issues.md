@@ -1001,7 +1001,31 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Cause: `wpushValidEndpoint`, `wpushPublicIP`, and `wpushDefaultClient` (`internal/home/webpush.go`, #516) require `https` and a public unicast IP to prevent SSRF from the home node.
 - Status: open, accepted limitation.
 
+### 2026-12-02 · limitation · A level-2 AI is kept from the node's local socket only by its CLI's sandbox (security audit L6)
+
+- Symptom: any unsandboxed process running as the node's OS user can connect to `<data dir>/sock` (`0600`) and run local commands (`status`, `pair-browser`, `group.export`) or speak MCP with an external AI's member id or a live session's `--token`.
+- Cause: `ListenLocal` (`internal/node/socket.go`, `internal/node/socket_unix.go`, `internal/node/socket_windows.go`) draws its boundary at the OS user (`0700` dir, `0600` socket / current-user DACL). At level 2 (`internal/host/claude.go`, `internal/host/codex.go`), only the CLI's own sandbox keeps an AI away from the node's local socket unless the owner approves an unsandboxed command, opens Unix sockets or network access in their own CLI settings (`~/.claude/settings.json` `sandbox.network.allowAllUnixSockets`, `~/.codex/config.toml` `sandbox_workspace_write.network_access`), runs Claude on a Linux architecture without seccomp, or trusts a repository whose hooks run unsandboxed (`K-25`, R-45); at level 3 (kept as the 1.0 default by the owner's decision of 2026-12-02), isolation relies on the owner's confirmation before another person's request runs on the owner's AI.
+- Status: open, accepted limitation (Codex level-2 sandbox check on Windows remains open until level 2 is settable).
+
 ## Resolved
+
+### 2026-11-30 · bug · Signalling addresses from foreign homes or non-WebSocket URLs were saved from welcome.addrs (security audit L1)
+
+- Symptom: any dialled home's `welcome.addrs` — including a foreign home joined via invitation or non-WebSocket URLs — was persisted into the owner's stored `addrs` map and dialled as a permanent signalling URL on future sessions.
+- Cause: `dial` (`web/src/lib/net.svelte.ts`) saved `welcome.addrs` without checking `log.valid(id)` or filtering non-WebSocket URLs, `openSession` dialled all stored `addrs` entries unfiltered, and `PairingSession` (`web/src/lib/onboard.svelte.ts`) saved raw `welcome.addrs` during onboarding.
+- Status: resolved in #522. `isSignalAddr` and `signalAddrs` (`web/src/lib/owner.ts`) keep `ws:` and `wss:` URLs (preserving owner nodes' LAN `ws://<LAN IP>:<port>/rv` paths per R-133) while dropping other schemes and malformed strings; `dial` and `openSession` (`ownAddrs` in `web/src/lib/net.svelte.ts`) accept and dial `addrs` only for nodes valid in the owner's device log (`log.valid(id)`) filtered through `signalAddrs`; and `web/src/lib/onboard.svelte.ts` filters `welcome.addrs` through `signalAddrs`.
+
+### 2026-11-30 · bug · Rendezvous web responses lacked clickjacking and TLS HSTS security headers (security audit L3)
+
+- Symptom: the official rendezvous and local node web pages sent no `X-Frame-Options`, `Content-Security-Policy: frame-ancestors 'none'`, or TLS `Strict-Transport-Security` headers, allowing the web client to be framed by another site.
+- Cause: `handler` (`internal/rendezvous/server.go`, also used by the local node web listener via `rendezvous.Handler` in `internal/node/node.go`) served static files and `/rv` directly through `http.ServeMux` with no security headers.
+- Status: resolved in #521. `webHeaders` (`internal/rendezvous/server.go`) wraps the handler and sets `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` on every response, plus `Strict-Transport-Security: max-age=31536000` when serving TLS (`r.TLS != nil`).
+
+### 2026-11-30 · bug · External-AI setup prompt interpolated unvalidated member ids and unsanitized names into shell, crontab, and plist text (security audit L4)
+
+- Symptom: `setupPrompt` interpolated `ai.id`, `ai.name`, and `group.name` from home rows straight into shell commands, crontab lines, and macOS launchd plist text, allowing a malformed `ai.id` or quotes/metacharacters/control characters in names to break out of quoting.
+- Cause: `setupPrompt` (`web/src/components/external/setup.ts`) replaced `{group}`, `{name}`, and `{member}` placeholders verbatim without validating `member` as an `Id` or stripping quote-breaking characters from `group` and `name`.
+- Status: resolved in #522. `setupPrompt` validates `values.member` against `Id` (`web/src/lib/proto.ts`) and returns `undefined` otherwise (refusing to build the prompt), and strips quotes, backslashes, backticks, `$`, and ASCII control characters from `group` and `name` via `cleanPromptName`.
 
 ### 2026-11-30 · bug · Host pushes did not verify the sending home against the group's recorded home and waits were keyed by id alone (security audit H1)
 

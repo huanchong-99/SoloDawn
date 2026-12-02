@@ -15,6 +15,7 @@
   "external.setup.failed": "Could not copy. Select the prompt and copy it manually.",
   "external.setup.config": "MCP server entry",
   "external.setup.noPath": "Connect to the AI’s computer to load the setup prompt and MCP entry.",
+  "external.setup.invalid": "The member ID is invalid; the setup prompt cannot be built.",
   "external.check.title": "Setup check",
   "external.check.runner": "Runner seen",
   "external.check.taken": "Item taken",
