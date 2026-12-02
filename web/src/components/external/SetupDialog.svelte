@@ -156,15 +156,19 @@
 
 <style>
   .setup {
-    width: min(560px, calc(100vw - 32px));
     overflow: auto;
     overflow-wrap: anywhere;
+  }
+  @media (min-width: 768px) {
+    .setup {
+      width: min(560px, calc(100vw - 32px));
+    }
   }
   .own {
     display: block;
     color: var(--text-3);
     font-size: var(--fs-sm);
-    margin-top: var(--sp-1);
+    margin-top: var(--sp-2);
   }
   .setup-part {
     display: grid;

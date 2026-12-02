@@ -122,6 +122,7 @@ test.each(layouts)(
     const setup = page.getByRole('dialog', { name: `${label('setup')} · Scout` });
     await setup.waitFor();
     await fits(setup, width);
+    if (width < 768) expect((await setup.boundingBox())!.width).toBe(width);
     expect(JSON.parse((await setup.locator('pre').textContent())!)).toEqual({
       solodawn: { command: exe, args: ['mcp', '--member', id] },
     });

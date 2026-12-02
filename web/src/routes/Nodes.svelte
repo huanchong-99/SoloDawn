@@ -471,14 +471,14 @@
                 <ul class="ext-list">
                   {#each externals as item (item.member)}
                     <li class="perm">
-                      <span class="row">
-                        <a href={href('chat', { g: item.g })}>{item.groupName}</a>
-                        {#if item.name}
-                          <span class="muted">· {item.name}</span>
-                          {#if item.tool}<span class="muted">· {item.tool}</span>{/if}
-                        {:else}
-                          <span class="muted">· {t('nodes.ext.unknown')}</span>
-                        {/if}
+                      <span>
+                        <a href={href('chat', { g: item.g })}>
+                          {item.groupName}
+                        </a>{#if item.name}<span class="muted">
+                            {' '}· {item.name}{#if item.tool}{' '}· {item.tool}{/if}
+                          </span>{:else}<span class="muted">
+                            {' '}· {t('nodes.ext.unknown')}
+                          </span>{/if}
                       </span>
                       <span class="st" data-st={stateTone(item.state)}>
                         <i></i>{stateLabel(item.state)}{#if item.task}
@@ -672,6 +672,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
+  }
+  .ext-copy p {
+    max-width: 72ch;
   }
   .ext-title {
     font-size: var(--fs-ui);

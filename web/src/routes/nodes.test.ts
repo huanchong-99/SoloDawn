@@ -455,9 +455,9 @@ it('opens SetupDialog from the External AIs block and returns focus on close', a
   show(Nodes, { net: { source: 'live', homes, path: () => undefined } });
 
   const item = one('section.ai-row.ext ul.ext-list li.perm');
-  expect(item.querySelector('span.row')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-    'Website · Scout · Cursor',
-  );
+  const first = item.querySelector(':scope > span:first-child')!;
+  expect(first.classList.contains('row')).toBe(false);
+  expect(first.textContent).toBe('Website · Scout · Cursor');
   const setupBtn = one<HTMLButtonElement>('section.ai-row.ext button[aria-label]');
   expect(setupBtn.textContent?.trim()).toBe('Setup');
   expect(setupBtn.getAttribute('aria-label')).toBe('Set up Scout in Website');
@@ -533,12 +533,10 @@ it('shows unknown member fallback without a Setup button for an unreadable group
 
   const items = all('section.ai-row.ext ul.ext-list li.perm');
   expect(items).toHaveLength(2);
-  expect(items[0].querySelector('span.row')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+  expect(items[0].querySelector(':scope > span:first-child')?.textContent).toBe(
     'Private · an external AI',
   );
   expect(items[0].querySelector('button')).toBeNull();
-  expect(items[1].querySelector('span.row')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-    'Shared · PeerBot',
-  );
+  expect(items[1].querySelector(':scope > span:first-child')?.textContent).toBe('Shared · PeerBot');
   expect(items[1].querySelector('button')).toBeNull();
 });

@@ -790,7 +790,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'it lists "Website · Scout · Cursor" as "Waiting" in the folder "/home/dev/website"',
         () => {
           const row = one('.card.node section.ai-row.ext ul.ext-list li.perm');
-          expect(row.querySelector('span.row')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+          expect(row.querySelector(':scope > span:first-child')!.textContent).toBe(
             'Website · Scout · Cursor',
           );
           expect(row.querySelector('.st')!.textContent!.trim()).toBe('Waiting');
