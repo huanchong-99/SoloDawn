@@ -166,6 +166,7 @@ func TestWatchItems(t *testing.T) {
 	h.mu.Lock()
 	h.homes["home"] = home
 	h.mu.Unlock()
+	setSavedHomes(t, h.Store, proto.Home{Group: proto.ID(slot.group), Home: "home", Name: "G"})
 	v := verifiedItem{group: slot.group, home: "home", item: proto.Item{Item: 1, AI: proto.ID(slot.member), Why: "watch"}}
 	dispatchArrivedItem(h, nil, v)
 	if home.ackCountFor(1) != 1 {

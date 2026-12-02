@@ -380,12 +380,41 @@ func (d *delivery) finishGroupSync(job syncJob, device string, seq int64, ok boo
 	return true, refresh, unlisted
 }
 
+// groupHomeMatches reports whether home is the recorded home of group,
+// checking in-memory delivery state first (which covers host.join's
+// pre-commit sync window) and then the persisted 'homes' setting.
+func groupHomeMatches(h *Host, d *delivery, home, group string) bool {
+	if home == "" || group == "" {
+		return false
+	}
+	if recorded := d.groupHome(group); recorded != "" {
+		return recorded == home
+	}
+	return savedGroupHomeMatches(h.Store, home, group)
+}
+
+func savedGroupHomeMatches(db *store.Store, home, group string) bool {
+	homes, err := joinSavedHomes(db)
+	if err != nil {
+		return false
+	}
+	for _, entry := range homes {
+		if string(entry.Group) == group {
+			return entry.Home == home
+		}
+	}
+	return false
+}
+
 func pushReset(h *Host, home string, frame json.RawMessage) {
 	var rst proto.Reset
 	if proto.Decode(frame, &rst) != nil || rst.Group == "" {
 		return
 	}
 	d := deliv(h)
+	if !groupHomeMatches(h, d, home, rst.Group) {
+		return
+	}
 	h.Rows.Reset(rst.Group)
 	d.mu.Lock()
 	gs := d.groupLocked(rst.Group, home)
@@ -398,8 +427,11 @@ func pushRows(h *Host, home string, frame json.RawMessage) {
 	if proto.Decode(frame, &batch) != nil || batch.Group == "" {
 		return
 	}
-	h.diag.Info("rows.recv", "g", batch.Group, "home", diagDevice(home), "seq", diagSpan(batch.Rows))
 	d := deliv(h)
+	if !groupHomeMatches(h, d, home, batch.Group) {
+		return
+	}
+	h.diag.Info("rows.recv", "g", batch.Group, "home", diagDevice(home), "seq", diagSpan(batch.Rows))
 	ensureGroupSynced(h, d, home, batch.Group)
 	for _, raw := range batch.Rows {
 		applyGroupRow(h, d, home, batch.Group, raw)
@@ -588,6 +620,9 @@ func pushInbox(h *Host, home string, frame json.RawMessage) {
 	}
 	d := deliv(h)
 	group := string(outer.Group)
+	if !groupHomeMatches(h, d, home, group) {
+		return
+	}
 	ensureGroupSynced(h, d, home, group)
 	for _, rawElem := range outer.Items {
 		handleInboxElem(h, d, home, group, rawElem)
@@ -654,7 +689,7 @@ func tryOpenWait(h *Host, v verifiedItem, agent string) bool {
 	if target == "" {
 		return false
 	}
-	waited, err := h.Hand(target, v.raw)
+	waited, err := h.Hand(v.home, v.group, target, v.raw)
 	if !waited {
 		return false
 	}

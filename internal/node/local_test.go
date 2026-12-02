@@ -369,7 +369,7 @@ func TestAttachLocalAsRegistersWrapperBeforeInbox(t *testing.T) {
 	// push answered then would be answered through the link, not the wrapper.
 	// The wait gives such a push the time to arrive.
 	var wrapper *wrappedLocal
-	link := AttachLocalAs(rig.host, rig.loop, func(l *LocalLink) host.Home {
+	link := AttachLocalAs(rig.host, rig.host.Key.ID(), rig.loop, func(l *LocalLink) host.Home {
 		select {
 		case conn := <-answeredBy:
 			t.Errorf("inbox answered through %T before the wrapper was registered", conn)
@@ -381,6 +381,129 @@ func TestAttachLocalAsRegistersWrapperBeforeInbox(t *testing.T) {
 	t.Cleanup(func() { link.Close() })
 	mustEqual(t, wrapper.LocalLink, link)
 	mustEqual(t, recvFrame(t, answeredBy), host.Home(wrapper))
+}
+
+func newTwoNodeLocalRig(t *testing.T, aiID string) (homeKey, hostKey identity.Key, homeLoop *home.Loop, hostB *host.Host, payload func(string) string) {
+	t.Helper()
+	homeDB, err := store.Open(":memory:")
+	mustNoErr(t, err)
+	t.Cleanup(func() { homeDB.Close() })
+	hostDB, err := store.Open(":memory:")
+	mustNoErr(t, err)
+	t.Cleanup(func() { hostDB.Close() })
+
+	owner, homeKey, hostKey := testSeedKey(1), testSeedKey(10), testSeedKey(11)
+	now := func() time.Time { return time.UnixMilli(localClockMs) }
+	log, err := identity.Replay(owner.ID(), []proto.Envelope{
+		testDeviceAdd(owner, 1, "browser", "owner", owner.ID()),
+		testDeviceAdd(owner, 2, "node", "home-a", homeKey.ID()),
+		testDeviceAdd(owner, 3, "node", "host-b", hostKey.ID()),
+	})
+	mustNoErr(t, err)
+
+	cmds := home.Table{
+		"group/create": testGroupCreate,
+		"note":         testNoteCmd,
+		"jump": func(s *home.State, _ home.Command) (home.Result, *home.Refusal) {
+			ai := proto.AIMemberRow{
+				MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: aiID}, Group: s.ID, Kind: "ai", Name: "RemoteAI", User: s.Owner},
+				Host:      hostKey.ID(),
+			}
+			return home.Result{Rows: []home.Row{home.RowOf(ai)}, Items: []home.Item{{AI: aiID, Why: "mention"}}}, nil
+		},
+	}
+	homeLoop, err = home.StartLoop(home.LoopConfig{
+		Store: homeDB,
+		Home:  homeKey.ID(),
+		Owner: owner.ID(),
+		Logs: func(user string) *identity.Log {
+			if user == owner.ID() {
+				return log
+			}
+			return nil
+		},
+		Tables: home.Tables{Commands: cmds},
+		Now:    now,
+	})
+	mustNoErr(t, err)
+	t.Cleanup(homeLoop.Close)
+
+	hostB, _, err = host.New(hostDB, hostKey, now)
+	mustNoErr(t, err)
+	var seq int64
+	payload = func(fields string) string {
+		seq++
+		return fmt.Sprintf(`{"n":%q,"ts":%d,"g":%q,%s}`, testNonce(500+seq), localClockMs, localGroupID, fields)
+	}
+	return homeKey, hostKey, homeLoop, hostB, payload
+}
+
+// TestAttachLocalAsUsesHomeIDForHostAndPushes verifies a cross-node LocalLink
+// attaches hostB to homeLoopA under hostB's device id, registers the host.Home
+// on hostB under homeA's id before loop.Inbox, and attributes pushes to homeA.
+func TestAttachLocalAsUsesHomeIDForHostAndPushes(t *testing.T) {
+	homeKey, hostKey, homeLoop, hostB, payload := newTwoNodeLocalRig(t, testNonce(52))
+	type pushEvent struct {
+		from string
+		conn host.Home
+	}
+	// Single reader: this test.
+	inboxEvents := make(chan pushEvent, 4)
+	rowsFrom := make(chan string, 4)
+	prevInbox, prevRows := host.Pushes["inbox"], host.Pushes["rows"]
+	host.Pushes["inbox"] = func(h *host.Host, from string, _ json.RawMessage) {
+		conn, _ := h.Home(from)
+		inboxEvents <- pushEvent{from: from, conn: conn}
+	}
+	host.Pushes["rows"] = func(_ *host.Host, from string, _ json.RawMessage) {
+		rowsFrom <- from
+	}
+	t.Cleanup(func() {
+		host.Pushes["inbox"] = prevInbox
+		host.Pushes["rows"] = prevRows
+	})
+
+	first := AttachLocalAs(hostB, homeKey.ID(), homeLoop, func(l *LocalLink) host.Home { return l })
+	gotHome, ok := hostB.Home(homeKey.ID())
+	mustEqual(t, []any{gotHome, ok}, []any{host.Home(first), true})
+	_, hasSelf := hostB.Home(hostKey.ID())
+	mustEqual(t, hasSelf, false)
+
+	ctx := context.Background()
+	_, err := hostB.Command(ctx, homeKey.ID(), payload(`"t":"group","op":"create","name":"CrossNode"`))
+	mustNoErr(t, err)
+	_, err = first.Request(ctx, func(id int64) any {
+		return proto.Sync{Request: proto.Request{Type: "sync", ID: id}, Group: localGroupID, Since: 0, StateOnly: false}
+	})
+	mustNoErr(t, err)
+	mustEqual(t, recvFrame(t, rowsFrom), homeKey.ID())
+
+	// jump adds an AI hosted on hostKey.ID(); receiving its inbox proves
+	// homeLoop attached the link under hostKey.ID() while pushes carry homeKey.ID().
+	_, err = hostB.Command(ctx, homeKey.ID(), payload(`"t":"jump"`))
+	mustNoErr(t, err)
+	mustEqual(t, recvFrame(t, rowsFrom), homeKey.ID())
+	ev := recvFrame(t, inboxEvents)
+	mustEqual(t, []any{ev.from, ev.conn}, []any{homeKey.ID(), host.Home(first)})
+	mustNoErr(t, first.Close())
+
+	// Reconnecting with a wrapper must register under homeKey.ID() before
+	// homeLoop resends the unacked inbox item.
+	var wrapper *wrappedLocal
+	second := AttachLocalAs(hostB, homeKey.ID(), homeLoop, func(l *LocalLink) host.Home {
+		select {
+		case early := <-inboxEvents:
+			t.Errorf("inbox arrived before wrapper registration from %s via %T", early.from, early.conn)
+		case <-time.After(100 * time.Millisecond):
+		}
+		wrapper = &wrappedLocal{l}
+		return wrapper
+	})
+	t.Cleanup(func() { second.Close() })
+	gotWrapped, ok := hostB.Home(homeKey.ID())
+	mustEqual(t, []any{gotWrapped, ok}, []any{host.Home(wrapper), true})
+	resent := recvFrame(t, inboxEvents)
+	mustEqual(t, []any{resent.from, resent.conn}, []any{homeKey.ID(), host.Home(wrapper)})
 }
 
 func syncLocalBarrier(t *testing.T, ctx context.Context, link *LocalLink, seq int64) {

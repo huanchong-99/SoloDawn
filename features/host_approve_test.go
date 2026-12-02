@@ -454,7 +454,7 @@ func (w *approveAccWorld) stepBrowserApproval(verb string) error {
 	if verb == "denies" {
 		status = "denied"
 	}
-	waited, err := w.h.Hand(string(post.Nonce), w.buildApprovalDecidedRaw(w.owner2, post.Nonce, status))
+	waited, err := w.h.Hand(w.homeDev.ID(), w.groupID, string(post.Nonce), w.buildApprovalDecidedRaw(w.owner2, post.Nonce, status))
 	if !waited || err != nil {
 		return fmt.Errorf("Hand waited=%v err=%v", waited, err)
 	}
@@ -557,7 +557,7 @@ func (w *approveAccWorld) handDecisionAnswer(choice, text *string) error {
 	if !ok {
 		return fmt.Errorf("no posted decision card")
 	}
-	waited, err := w.h.Hand(string(post.Nonce), w.buildDecisionDecidedRaw(w.owner2, post.Nonce, choice, text))
+	waited, err := w.h.Hand(w.homeDev.ID(), w.groupID, string(post.Nonce), w.buildDecisionDecidedRaw(w.owner2, post.Nonce, choice, text))
 	if !waited || err != nil {
 		return fmt.Errorf("Hand waited=%v err=%v", waited, err)
 	}

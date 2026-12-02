@@ -415,7 +415,7 @@ func registerDeliverGivenSteps(sc *godog.ScenarioContext, f fixtures, cleanup fu
 		return env.h.Sessions.Move(host.SessionKey{Group: accGroupID, Member: accMember1}, host.Dormant, host.Working)
 	})
 	sc.Step(`^"Claude Code" has an open ask waiting on call "call-1"$`, func() {
-		env.askCh, env.askDone = env.h.Await(accCallID, nil)
+		env.askCh, env.askDone = env.h.Await(env.homeKey.ID(), accGroupID, accCallID, nil)
 	})
 }
 

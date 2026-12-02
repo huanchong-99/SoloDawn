@@ -187,9 +187,8 @@ func (w *m9World) startStory(nodes int) error {
 	}
 	if nodes > 1 {
 		n0, n1 := w.cluster.Nodes[0], w.cluster.Nodes[1]
-		w.remoteLink = node.AttachLocal(n1.Host, n0.Home)
+		w.remoteLink = node.AttachLocalAs(n1.Host, n0.Key.ID(), n0.Home, func(l *node.LocalLink) host.Home { return l })
 		w.cleanup(func() { w.remoteLink.Close() })
-		n1.Host.Attach(n0.Key.ID(), w.remoteLink)
 	}
 	if err := w.createGroup(); err != nil {
 		return err

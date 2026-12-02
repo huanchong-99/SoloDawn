@@ -258,18 +258,24 @@ func seamSoon(t *testing.T, what string, run func()) {
 func TestAnItemGoesToTheCallThatWaitsForIt(t *testing.T) {
 	h, _ := seamHost(t, seamStore(t))
 	item := json.RawMessage(`{"env":{"p":"{}","k":"home-device","s":""}}`)
-	if waited, err := h.Hand("call-1", item); waited || err != nil {
+	if waited, err := h.Hand("home-a", "g1", "call-1", item); waited || err != nil {
 		t.Fatalf("got %v and %v when nothing waits", waited, err)
 	}
-	answer, done := h.Await("call-1", nil)
-	if waited, _ := h.Hand("call-2", item); waited || len(answer) != 0 {
+	answer, done := h.Await("home-a", "g1", "call-1", nil)
+	if waited, _ := h.Hand("home-a", "g1", "call-2", item); waited || len(answer) != 0 {
 		t.Fatal("an item went to a call that waits for another message")
 	}
-	if waited, err := h.Hand("call-1", item); !waited || err != nil {
+	if waited, _ := h.Hand("home-b", "g1", "call-1", item); waited || len(answer) != 0 {
+		t.Fatal("an item from another home went to the wait")
+	}
+	if waited, _ := h.Hand("home-a", "g2", "call-1", item); waited || len(answer) != 0 {
+		t.Fatal("an item from another group went to the wait")
+	}
+	if waited, err := h.Hand("home-a", "g1", "call-1", item); !waited || err != nil {
 		t.Fatalf("got %v and %v, want the item handed over", waited, err)
 	}
 	// The wait has its item: a second one takes its turn in the queue.
-	if waited, err := h.Hand("call-1", item); waited || err != nil {
+	if waited, err := h.Hand("home-a", "g1", "call-1", item); waited || err != nil {
 		t.Fatalf("got %v and %v for a second item", waited, err)
 	}
 	done()
@@ -281,29 +287,29 @@ func TestAnItemGoesToTheCallThatWaitsForIt(t *testing.T) {
 	// call goes on waiting.
 	refusal := errors.New("the cause is not signed by an approver")
 	var checked []string
-	decision, _ := h.Await("card-9", func(got json.RawMessage) error {
+	decision, _ := h.Await("home-a", "g1", "card-9", func(got json.RawMessage) error {
 		checked = append(checked, string(got))
 		if len(checked) == 1 {
 			return refusal
 		}
 		return nil
 	})
-	if waited, err := h.Hand("card-9", item); !waited || err != refusal || len(decision) != 0 {
+	if waited, err := h.Hand("home-a", "g1", "card-9", item); !waited || err != refusal || len(decision) != 0 {
 		t.Fatalf("got %v and %v, want the item refused by the check", waited, err)
 	}
-	if waited, err := h.Hand("card-9", item); !waited || err != nil || len(decision) != 1 {
+	if waited, err := h.Hand("home-a", "g1", "card-9", item); !waited || err != nil || len(decision) != 1 {
 		t.Fatalf("got %v and %v, want the item handed over after its check", waited, err)
 	}
 	if want := []string{string(item), string(item)}; !slices.Equal(checked, want) {
 		t.Fatalf("the check saw %v, want %v", checked, want)
 	}
 
-	// A second wait for an id takes the place of the first, whose end then
-	// ends nothing.
-	first, doneFirst := h.Await("card-3", nil)
-	second, _ := h.Await("card-3", nil)
+	// A second wait for a (home, group, id) takes the place of the first, whose
+	// end then ends nothing.
+	first, doneFirst := h.Await("home-a", "g1", "card-3", nil)
+	second, _ := h.Await("home-a", "g1", "card-3", nil)
 	doneFirst()
-	if waited, _ := h.Hand("card-3", item); !waited || len(first) != 0 || len(second) != 1 {
+	if waited, _ := h.Hand("home-a", "g1", "card-3", item); !waited || len(first) != 0 || len(second) != 1 {
 		t.Fatal("the item did not go to the wait that took the place of the first")
 	}
 }
@@ -315,8 +321,8 @@ func TestHandNeverWaitsForTheReceiver(t *testing.T) {
 	item := json.RawMessage(`{"env":{}}`)
 	// Nobody reads the channel: the 45 seconds of an ask run out just as the
 	// reply arrives.
-	unread, done := h.Await("call-1", nil)
-	seamSoon(t, "Hand, for a receiver that does not read,", func() { h.Hand("call-1", item) })
+	unread, done := h.Await("home-a", "g1", "call-1", nil)
+	seamSoon(t, "Hand, for a receiver that does not read,", func() { h.Hand("home-a", "g1", "call-1", item) })
 	seamSoon(t, "the end of a wait whose item nobody read", done)
 	if len(unread) != 1 {
 		t.Fatal("the item that arrived before the end of the wait is lost")
@@ -325,21 +331,21 @@ func TestHandNeverWaitsForTheReceiver(t *testing.T) {
 	// A check that takes its time holds no lock: the wait can end meanwhile,
 	// and the item then takes its turn in the queue.
 	entered, proceed := make(chan struct{}), make(chan struct{})
-	slow, doneSlow := h.Await("card-9", func(json.RawMessage) error {
+	slow, doneSlow := h.Await("home-a", "g1", "card-9", func(json.RawMessage) error {
 		close(entered)
 		<-proceed
 		return nil
 	})
 	handed := make(chan bool, 1)
 	go func() {
-		waited, _ := h.Hand("card-9", item)
+		waited, _ := h.Hand("home-a", "g1", "card-9", item)
 		handed <- waited
 	}()
 	<-entered
 	seamSoon(t, "the end of a wait whose item is being checked", doneSlow)
 	seamSoon(t, "another wait, while an item is being checked,", func() {
-		other, _ := h.Await("call-2", nil)
-		if waited, err := h.Hand("call-2", item); !waited || err != nil || len(other) != 1 {
+		other, _ := h.Await("home-a", "g1", "call-2", nil)
+		if waited, err := h.Hand("home-a", "g1", "call-2", item); !waited || err != nil || len(other) != 1 {
 			t.Errorf("got %v and %v", waited, err)
 		}
 	})
@@ -364,7 +370,7 @@ func TestHandAndEndOfWaitNeverLoseAnItem(t *testing.T) {
 			if !spinUntil(&turn, r, rounds) {
 				return
 			}
-			waited, _ = h.Hand("call-1", item)
+			waited, _ = h.Hand("home-a", "g1", "call-1", item)
 			doneRound.Store(r)
 		}
 	}()
@@ -374,7 +380,7 @@ func TestHandAndEndOfWaitNeverLoseAnItem(t *testing.T) {
 	}()
 	lost := 0
 	for r := range int64(rounds) {
-		ch, done := h.Await("call-1", nil)
+		ch, done := h.Await("home-a", "g1", "call-1", nil)
 		turn.Store(r)
 		done()
 		read := readHandedItem(ch, item)

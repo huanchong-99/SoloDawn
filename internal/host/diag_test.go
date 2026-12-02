@@ -109,6 +109,10 @@ func TestDiagDeliveryLines(t *testing.T) {
 	g := node + " g=" + testGroup1
 	r.seedGroupAndMembers()
 	r.waitUntil("home sync stopped", func() bool { return d.count(d.is("bg.stop "+node+" name=home_sync")) == 1 })
+	r.setSetting("homes", []proto.Home{
+		{Group: testGroup1, Home: r.homeKey.ID(), Name: "Proj"},
+		{Group: testGroup2, Home: r.homeKey.ID(), Name: "Two"},
+	})
 	r.h.Push(r.homeKey.ID(), json.RawMessage(marshalWire(proto.Rows{Type: "rows", Group: testGroup2, Rows: []json.RawMessage{}})))
 	r.waitGroupLive(testGroup2)
 
@@ -116,7 +120,7 @@ func TestDiagDeliveryLines(t *testing.T) {
 	take7 := "inbox.take " + g + " ai=" + testAI1 + ` task="" took=7 left="" paused=false`
 	r.waitUntil("item 7 taken", func() bool { return d.count(d.is(take7)) == 1 })
 
-	_, done := r.h.Await(testMsg2, nil)
+	_, done := r.h.Await(r.homeKey.ID(), testGroup1, testMsg2, nil)
 	defer done()
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 8, AI: testAI1, Why: "decided", Msg: testMsg2}, nil)
 	if err := recordAudit(r.h, AuditRow{Group: testGroup1, What: AuditDelivered, Item: 9, Home: r.homeKey.ID(), By: r.homeKey.ID()}); err != nil {

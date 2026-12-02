@@ -1381,6 +1381,10 @@ func checkJoinWaitsOnInflightGroupSync(t *testing.T) {
 	rig.setAgent("codex", "0.164.0", joinStr("personal"))
 	fh := rig.addHome("home-1")
 	rig.h.Attach("home-1", fh)
+	setSavedHomes(t, rig.db,
+		proto.Home{Group: joinTestGroup1, Home: "home-1", Name: "Website"},
+		proto.Home{Group: joinTestGroup2, Home: "home-1", Name: "Backend"},
+	)
 	grp1 := makeGroupRow(joinTestGroup1, "home-1", "Website")
 	grp2 := makeGroupRow(joinTestGroup2, "home-1", "Backend")
 	fh.putGroup(grp1)

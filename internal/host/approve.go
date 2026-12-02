@@ -538,7 +538,7 @@ func decodeFetchedApproval(ans json.RawMessage) (proto.MsgRow, bool) {
 }
 
 func postCardAndWait(ctx context.Context, h *Host, s Session, cardID proto.ID, payload string, decided func(string) bool) (*proto.CardState, string, bool) {
-	itemCh, done := h.Await(string(cardID), nil)
+	itemCh, done := h.Await(s.Home, s.Group, string(cardID), nil)
 	defer done()
 	if _, err := h.Command(ctx, s.Home, payload); err != nil {
 		return nil, denyRefusedPrefix + err.Error(), false
