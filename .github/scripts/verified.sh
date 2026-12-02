@@ -15,6 +15,7 @@ repo=${GITHUB_REPOSITORY:-huanchong-99/SoloDawn}
 workflows='Backend
 Browser end-to-end
 Browser vectors
+Apple WebKit
 Service smoke
 macOS app'
 # The jobs of backend.yml that only repeat the result of the jobs they need. They fail when one of
