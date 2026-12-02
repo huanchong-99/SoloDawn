@@ -540,3 +540,130 @@ it('shows unknown member fallback without a Setup button for an unreadable group
   expect(items[1].querySelector(':scope > span:first-child')?.textContent).toBe('Shared · PeerBot');
   expect(items[1].querySelector('button')).toBeNull();
 });
+
+it('keeps managed AI group · member inline inside span.row while preserving flex gap before the Secretary badge', () => {
+  const box = computer('node-managed-dot', 'Workstation');
+  box.ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+  const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const ai = p.decode(p.AIMemberRow, goldens['row-member-ai']);
+  const claude = base.agents.find((a) => a.agent === 'claude')!;
+  const templateEntry = claude.groups[0];
+
+  const groupSec = new Group(box, '111111111111111111111A');
+  groupSec.name = 'Website';
+  groupSec.apply([
+    {
+      ...ai,
+      id: 'sec-member',
+      g: groupSec.g,
+      name: 'Claude',
+      secretary: true,
+      state: 'waiting',
+    },
+  ]);
+
+  const groupPlain = new Group(box, '222222222222222222222A');
+  groupPlain.name = 'Website';
+  groupPlain.apply([
+    {
+      ...ai,
+      id: 'plain-member',
+      g: groupPlain.g,
+      name: 'Claude',
+      secretary: false,
+      state: 'waiting',
+    },
+  ]);
+
+  box.groups = [groupSec, groupPlain];
+  nodes.infos.set(box, {
+    ...base,
+    device: 'node-managed-dot',
+    offline: false,
+    homes: [
+      { g: groupSec.g, home: 'node-managed-dot', name: 'Website' },
+      { g: groupPlain.g, home: 'node-managed-dot', name: 'Website' },
+      { g: '333333333333333333333A', home: 'node-managed-dot', name: 'Website' },
+    ],
+    agents: [
+      {
+        ...claude,
+        groups: [
+          { ...templateEntry, g: groupSec.g, member: 'sec-member' },
+          { ...templateEntry, g: groupPlain.g, member: 'plain-member' },
+          { ...templateEntry, g: '333333333333333333333A', member: 'missing-member' },
+        ],
+      },
+    ],
+  });
+  homes.push(box);
+  show(Nodes, { net: { source: 'live', homes, path: () => undefined } });
+
+  const perms = all('.card.node .ai-row .perm');
+  expect(perms).toHaveLength(3);
+
+  // Member + Secretary badge: first child is inline <span>, second child is <span class="badge">.
+  const secRow = perms[0].querySelector(':scope > span.row')!;
+  expect(secRow.children).toHaveLength(2);
+  expect(secRow.children[0].tagName).toBe('SPAN');
+  expect(secRow.querySelector(':scope > span:first-child')?.textContent).toBe('Website · Claude');
+  expect(secRow.children[1].classList.contains('badge')).toBe(true);
+  expect(secRow.children[1].textContent).toBe('Secretary');
+
+  // Member without Secretary badge.
+  const plainRow = perms[1].querySelector(':scope > span.row')!;
+  expect(plainRow.children).toHaveLength(1);
+  expect(plainRow.querySelector(':scope > span:first-child')?.textContent).toBe('Website · Claude');
+
+  // Unloaded member: group name only, no stray dot.
+  const noMemberRow = perms[2].querySelector(':scope > span.row')!;
+  expect(noMemberRow.children).toHaveLength(1);
+  expect(noMemberRow.querySelector(':scope > span:first-child')?.textContent).toBe('Website');
+});
+
+it('keeps direct and relay link text inline after the leading icon with symmetric middot spacing', async () => {
+  const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const since = Date.now() - 26 * 60_000;
+  const cases = [
+    {
+      id: 'node-direct-rtt',
+      path: { kind: 'direct' as const, rtt: 4, since },
+      selector: '.kv dd .who',
+      expected: 'Direct · 4 ms',
+    },
+    {
+      id: 'node-direct-no-rtt',
+      path: { kind: 'direct' as const, rtt: undefined, since },
+      selector: '.kv dd .who',
+      expected: 'Direct',
+    },
+    {
+      id: 'node-relay-rtt',
+      path: { kind: 'relay' as const, rtt: 210, since },
+      selector: '.kv dd .who.relay-who',
+      expected: 'Relay · 210 ms · 26 min',
+    },
+    {
+      id: 'node-relay-no-rtt',
+      path: { kind: 'relay' as const, rtt: undefined, since },
+      selector: '.kv dd .who.relay-who',
+      expected: 'Relay · 26 min',
+    },
+  ];
+
+  for (const item of cases) {
+    const box = computer(item.id, item.id);
+    box.ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+    nodes.infos.set(box, { ...base, device: item.id, name: item.id, offline: false, agents: [] });
+    homes.push(box);
+    show(Nodes, { net: { source: 'live', homes, path: () => item.path } });
+
+    const who = one(item.selector);
+    expect(who.children).toHaveLength(2);
+    expect(who.querySelector(':scope > span:last-child')?.textContent).toBe(item.expected);
+
+    await closePage();
+    homes.length = 0;
+    nodes.infos.clear();
+  }
+});
