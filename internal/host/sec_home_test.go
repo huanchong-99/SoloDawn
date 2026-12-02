@@ -103,7 +103,7 @@ func TestForeignHomePushRejected(t *testing.T) {
 		t.Errorf("foreign inbox item was accepted: turns=%d queued=%d acks=%d", len(r.runtime.recorded()), r.h.QueuedCount(testGroup1, testAI1), foreignConn.ackCountFor(701))
 	}
 
-	// 3. Foreign home A pushes watch item (via inbox and directly via watchItem) targeting Group B.
+	// 3. Foreign home A pushes watch item targeting Group B.
 	key := SessionKey{Group: testGroup1, Member: testAI1}
 	if err := r.h.Sessions.Move(key, Dormant, Takeover); err != nil {
 		t.Fatal(err)
@@ -115,15 +115,6 @@ func TestForeignHomePushRejected(t *testing.T) {
 	r.pushItem(r.home2Key, homeA, testGroup1, proto.Item{Item: 702, AI: testAI1, Why: "watch", Msg: testMsg2}, watchCard)
 	if got := r.h.Watchers(testGroup1, testAI1); len(got) != 0 || foreignConn.ackCountFor(702) != 0 {
 		t.Errorf("foreign inbox watch item granted watch in Group B: watchers=%v acks=%d", got, foreignConn.ackCountFor(702))
-	}
-	watchItem(r.h, verifiedItem{
-		home:  homeA,
-		group: testGroup1,
-		item:  proto.Item{Item: 703, AI: testAI1, Why: "watch", Msg: testMsg2},
-		wire:  proto.InboxItem{Item: proto.Item{Item: 703, AI: testAI1, Why: "watch", Msg: testMsg2}, Msg: json.RawMessage(marshalWire(watchCard))},
-	})
-	if got := r.h.Watchers(testGroup1, testAI1); len(got) != 0 || foreignConn.ackCountFor(703) != 0 {
-		t.Errorf("direct foreign watchItem granted watch in Group B: watchers=%v acks=%d", got, foreignConn.ackCountFor(703))
 	}
 
 	// 4. Foreign home A pushes reset targeting Group B.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/huanchong-99/SoloDawn/internal/host"
 	"github.com/huanchong-99/SoloDawn/internal/node"
 	"github.com/huanchong-99/SoloDawn/internal/node/nodetest"
 	"github.com/huanchong-99/SoloDawn/internal/proto"
@@ -35,9 +36,8 @@ func (w *s3DriverWorld) remote() error {
 func (w *s3DriverWorld) joinRemote() error {
 	m := w.caps.m3
 	n := m.cluster.Nodes[1]
-	link := node.AttachLocal(n.Host, m.node().Home)
+	link := node.AttachLocalAs(n.Host, m.node().Key.ID(), m.node().Home, func(l *node.LocalLink) host.Home { return l })
 	w.cleanup(func() { link.Close() })
-	n.Host.Attach(m.node().Key.ID(), link)
 	if _, err := n.Host.Agents(context.Background(), false); err != nil {
 		return err
 	}

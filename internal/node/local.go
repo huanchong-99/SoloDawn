@@ -24,10 +24,10 @@ var (
 // into host or home. Each channel in waiting has a single reader, the Request
 // call that registered its id.
 type LocalLink struct {
-	push   func(string, json.RawMessage)
-	loop   *home.Loop
-	conn   *home.Conn
-	device string
+	push func(string, json.RawMessage)
+	loop *home.Loop
+	conn *home.Conn
+	home string
 
 	mu      sync.Mutex
 	next    int64
@@ -37,17 +37,17 @@ type LocalLink struct {
 // AttachLocal connects h to loop over a new LocalLink for this node's device,
 // registers the link on h, and marks it as the inbox taker on loop.
 func AttachLocal(h *host.Host, loop *home.Loop) *LocalLink {
-	return AttachLocalAs(h, loop, func(l *LocalLink) host.Home { return l })
+	return AttachLocalAs(h, h.Key.ID(), loop, func(l *LocalLink) host.Home { return l })
 }
 
-// AttachLocalAs is AttachLocal for a host.Home that wraps the link: as(l) is
-// registered on h in place of l. It is registered before loop is told to send
-// its inbox, so the host answers every item of it, with its ack, through what
-// as returned.
-func AttachLocalAs(h *host.Host, loop *home.Loop, as func(*LocalLink) host.Home) *LocalLink {
-	l := &LocalLink{push: h.Push, loop: loop, device: h.Key.ID(), waiting: make(map[int64]chan json.RawMessage)}
-	l.conn = loop.Attach(l.device, localClient{l})
-	h.Attach(l.device, as(l))
+// AttachLocalAs is AttachLocal for a host.Home that wraps the link or connects
+// to another node's home loop: as(l) is registered on h under homeID before
+// loop is told to send its inbox, and pushes from loop arrive at h under
+// homeID while loop sees h.Key.ID().
+func AttachLocalAs(h *host.Host, homeID string, loop *home.Loop, as func(*LocalLink) host.Home) *LocalLink {
+	l := &LocalLink{push: h.Push, loop: loop, home: homeID, waiting: make(map[int64]chan json.RawMessage)}
+	l.conn = loop.Attach(h.Key.ID(), localClient{l})
+	h.Attach(homeID, as(l))
 	loop.Inbox(l.conn)
 	return l
 }
@@ -214,7 +214,7 @@ func (l *LocalLink) fromHome(data []byte) {
 		l.deliver(*hdr.Re, data)
 		return
 	}
-	l.push(l.device, data)
+	l.push(l.home, data)
 }
 
 func (l *LocalLink) deliver(re int64, data json.RawMessage) {

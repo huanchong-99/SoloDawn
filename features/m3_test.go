@@ -979,7 +979,7 @@ func wrapM3HoldLink(h *host.Host, loop *home.Loop, holdAck bool) *m3HoldLink {
 		// Single reader: awaitAcks in m3HoldLink.
 		ackCh: make(chan proto.Ack, 32),
 	}
-	node.AttachLocalAs(h, loop, func(link *node.LocalLink) host.Home {
+	node.AttachLocalAs(h, h.Key.ID(), loop, func(link *node.LocalLink) host.Home {
 		l.LocalLink = link
 		return l
 	})
