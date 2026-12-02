@@ -120,3 +120,5 @@ func (tx *Tx) counter(query, group string) (int64, error) {
 	err := tx.QueryRow(query, group).Scan(&n)
 	return n, err
 }
+
+// probe: go-only change
