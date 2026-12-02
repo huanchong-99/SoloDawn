@@ -35,7 +35,7 @@ Run these in `web/` with pnpm; versions are pinned in `package.json` and `pnpm-l
 | `pnpm install`     | installs the dependencies                                          |
 | `pnpm dev`         | development server with hot reload                                 |
 | `pnpm build`       | production build into `../internal/node/webdist/` (ignored by Git) |
-| `pnpm check`       | `svelte-check --fail-on-warnings`: types and Svelte warnings       |
+| `pnpm check`       | `svelte-check --fail-on-warnings` then `prettier --check .`        |
 | `pnpm test`        | unit tests in `src/` and the acceptance feature in `features/`     |
 | `pnpm format`      | Prettier                                                           |
 | `pnpm stryker run` | mutation tests of every `.ts` module outside routes and components |
