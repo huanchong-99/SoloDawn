@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -289,6 +290,27 @@ func checkStartBackgroundPreservesRawPath(t *testing.T) {
 	}
 	if err := startBackgroundNode(true); err != nil || gotExe != wantRaw || len(gotArgs) != 1 || gotArgs[0] != "node" {
 		t.Fatalf("startBackgroundNode raw: err=%v exe=%q args=%v; want %q [node]", err, gotExe, gotArgs, wantRaw)
+	}
+}
+
+func TestWaitSocketBackoff(t *testing.T) {
+	sock := filepath.Join(socketRoot(t), "missing.sock")
+	var samples [3]time.Duration
+	for i := range samples {
+		start := time.Now()
+		conn, err := waitSocket(sock, 6*time.Millisecond)
+		samples[i] = time.Since(start)
+		if conn != nil {
+			conn.Close()
+		}
+		var dialErr *net.OpError
+		if !errors.As(err, &dialErr) || dialErr.Op != "dial" {
+			t.Fatalf("waitSocket missing socket = %v, want dial error", err)
+		}
+	}
+	slices.Sort(samples[:])
+	if samples[1] < 20*time.Millisecond {
+		t.Fatalf("waitSocket retry backoff median = %v (samples %v); want >= 20ms", samples[1], samples)
 	}
 }
 
