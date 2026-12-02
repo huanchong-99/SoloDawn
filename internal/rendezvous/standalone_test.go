@@ -119,6 +119,7 @@ func TestStandaloneTLS(t *testing.T) {
 			if err != nil || string(b) != "static beside signalling" {
 				t.Fatalf("HTTPS: %s %v", b, err)
 			}
+			checkSecurityHeaders(t, resp.Header, true)
 		} else {
 			c, err := tls.Dial("tcp", l.Addr().String(), cfg)
 			if err != nil {
@@ -168,6 +169,7 @@ func TestPlainHTTP(t *testing.T) {
 	if err != nil || resp.Header.Get("Content-Type") != "text/html; charset=utf-8" || string(b) != "local" {
 		t.Fatalf("plain HTTP: %s %v", b, err)
 	}
+	checkSecurityHeaders(t, resp.Header, false)
 	l.Close()
 	if err := <-done; !errors.Is(err, net.ErrClosed) {
 		t.Fatal(err)
