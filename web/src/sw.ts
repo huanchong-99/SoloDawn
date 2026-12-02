@@ -1,7 +1,9 @@
 // Service worker for closed-page Web Push reminders (planning/contracts/commands.md section 1.7;
 // planning/steps/step-1-acceptance.md A8.3). Decodes proto.Reminder payloads without message text
-// or commands, shows "group · what happened" and "who: title" in the reader's language, and opens or
-// focuses the group's chat at the card, or the task's thread, when clicked.
+// or commands, verifies that the reminder's group belongs to this scope's home, shows
+// "group · what happened" and "who: title" in the reader's language, and opens or focuses the
+// group's chat at the card, or the task's thread, when clicked.
+import { runTx } from './lib/idbtx';
 import { decode, Reminder } from './lib/proto';
 
 export type ReminderLang = 'en' | 'zh-CN';
@@ -38,8 +40,9 @@ export interface SwLifecycleEvent {
 }
 
 export interface SwScope {
-  readonly location: { readonly search: string };
+  readonly location: { readonly href: string; readonly search: string };
   readonly navigator: { readonly language: string };
+  readonly indexedDB: IDBFactory;
   readonly registration: {
     readonly scope: string;
     showNotification(
@@ -90,6 +93,8 @@ const labels: Record<ReminderLang, Record<string, string>> = {
   },
 };
 
+const appRoot = (scope: SwScope) => new URL('./', scope.location.href).href;
+
 /** Resolves the notification language from the worker's `?lang=` parameter or browser locale. */
 export function resolveReminderLang(search: string, browserLang: string): ReminderLang {
   const chosen = new URLSearchParams(search).get('lang');
@@ -115,6 +120,21 @@ export function formatReminder(reminder: Reminder, lang: ReminderLang) {
   };
 }
 
+async function homeHoldsGroup(scope: SwScope, g: string): Promise<boolean> {
+  const home = new URLSearchParams(scope.location.search).get('home');
+  if (!home) return false;
+  const groups = await runTx<Record<string, string[]> | undefined>(
+    () => scope.indexedDB,
+    'readonly',
+    undefined,
+    (store, set) => {
+      const req = store.get('push-groups');
+      req.onsuccess = () => set(req.result as Record<string, string[]> | undefined);
+    },
+  );
+  return Boolean(groups && Object.hasOwn(groups, home) && groups[home].includes(g));
+}
+
 async function onPush(scope: SwScope, raw: string | undefined): Promise<void> {
   let reminder: Reminder;
   try {
@@ -122,11 +142,12 @@ async function onPush(scope: SwScope, raw: string | undefined): Promise<void> {
   } catch {
     return;
   }
+  if (!(await homeHoldsGroup(scope, reminder.g))) return;
   const lang = resolveReminderLang(scope.location.search, scope.navigator.language);
   const { title, body } = formatReminder(reminder, lang);
   await scope.registration.showNotification(title, {
     body,
-    icon: new URL('icon.svg', scope.registration.scope).href,
+    icon: new URL('icon.svg', appRoot(scope)).href,
     tag: `${reminder.g}/${reminder.msg}`,
     // The next reminder of one thread takes the place of the last, and alerts again.
     renotify: true,
@@ -137,7 +158,7 @@ async function onPush(scope: SwScope, raw: string | undefined): Promise<void> {
 async function onClick(scope: SwScope, notification: SwNotification): Promise<void> {
   notification.close();
   const target = notification.data;
-  const base = scope.registration.scope;
+  const base = appRoot(scope);
   const windows = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const existing = windows.find((win) => win.url.startsWith(base));
   if (existing) {

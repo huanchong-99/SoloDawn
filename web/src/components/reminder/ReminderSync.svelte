@@ -66,12 +66,13 @@
   $effect(() => {
     const active = reminders.enabled;
     const lang = prefs.lang;
+    const ready = !net.loading && route.page !== 'onboarding';
     void reminders.activeKinds;
     for (const home of net.homes) {
       void home.ctl;
       void home.groups;
     }
-    if (active) void reminders.sync(net.homes, undefined, lang);
+    if (active && ready) void reminders.sync(net.homes, undefined, lang);
   });
 
   const opensOn = ({ g, page }: NonNullable<typeof target>) =>

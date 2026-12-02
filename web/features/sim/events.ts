@@ -93,11 +93,12 @@ export class Events {
     const found = this.#newest();
     if (!found) return false;
     const { g, row } = found;
-    const group = this.world.home(g)!.groups.get(g)!.name;
+    const node = this.world.home(g)!;
+    const group = node.groups.get(g)!.name;
     const who = (this.world.find<Row>(g, 'member', row.by as string)?.name as string) ?? '秘书';
     const kind = row.kind === 'text' ? 'mention' : (row.kind as string);
     const reminder: p.Reminder = { g, msg: row.id, group, kind, who, title: this.#title(row) };
-    return remind(reminder, lang);
+    return remind(reminder, lang, node.device);
   }
 
   #newest() {
