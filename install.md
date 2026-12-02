@@ -164,7 +164,11 @@ and run `solodawn service install` so the login agent points at the new place.
 Give an AI only folders of projects you trust, because their `CLAUDE.md`,
 `AGENTS.md` and hooks are used by the AIs that work in them. A Qwen Code AI
 may load a project's own configuration (`.qwen/settings.json`, `QWEN.md`)
-even in a group session: Qwen Code has no known switch to keep it out.
+even in a group session: Qwen Code has no known switch to keep it out. At
+level 2 only the CLI's own sandbox keeps an AI's shell commands away from the
+node's local socket (unless your CLI settings open Unix sockets or network
+access, or you approve an unsandboxed command); at level 3, the 1.0 default,
+another person's request to your AI relies on your confirmation before it runs.
 
 ## Update
 

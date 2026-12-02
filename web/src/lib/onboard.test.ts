@@ -1561,25 +1561,21 @@ describe('PairingSession live role a and role b flows', () => {
     owned.destroy();
   });
 
-  it('saves only wss: and loopback ws: welcome.addrs during role a and role b onboarding (L1)', async () => {
+  it('saves ws: (including LAN) and wss: welcome.addrs during role a and role b onboarding (L1)', async () => {
     const mixed = [
       'wss://rv.example/rv',
-      'ws://127.0.0.1:47800/rv',
-      'ws://localhost:47800/rv',
-      'ws://[::1]:47800/rv',
-      'ws://127.0.0.2:47800/rv',
+      'ws://192.0.2.10:47800/rv',
       'ws://192.168.1.10:47800/rv',
-      'ws://evil.example/rv',
+      'ws://127.0.0.1:47800/rv',
       'https://rv.example/rv',
       'http://localhost:47800/rv',
       'not a url',
     ];
     const accepted = [
       'wss://rv.example/rv',
+      'ws://192.0.2.10:47800/rv',
+      'ws://192.168.1.10:47800/rv',
       'ws://127.0.0.1:47800/rv',
-      'ws://localhost:47800/rv',
-      'ws://[::1]:47800/rv',
-      'ws://127.0.0.2:47800/rv',
     ];
 
     // Role a: initial online (#enrolNode) and confirmOwner (#finishEnrolment).

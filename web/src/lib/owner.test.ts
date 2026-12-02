@@ -153,23 +153,19 @@ describe('loadOwner and saveOwner', () => {
 });
 
 describe('signalAddrs', () => {
-  it('accepts wss: URLs and loopback ws: URLs only', () => {
+  it('accepts ws: and wss: URLs and drops other schemes or malformed strings', () => {
     expect(
       signalAddrs([
         'wss://rv.example/rv',
         'ws://127.0.0.1:47800/rv',
         'ws://localhost:47800/rv',
         'ws://[::1]:47800/rv',
-        'ws://127.0.0.10:47800/rv',
-        'ws://127.0.0.1a:47800/rv',
-        'ws://127.0.0.a1:47800/rv',
-        'ws://127.evil.example/rv',
-        'ws://127.0.0.1.evil.example/rv',
-        'ws://localhost.evil.example/rv',
+        'ws://192.0.2.10:47800/rv',
         'ws://192.168.1.10:47800/rv',
-        'ws://evil.example/rv',
+        'ws://selfhost.example/rv',
         'https://rv.example/rv',
         'http://localhost:47800/rv',
+        'ftp://rv.example/rv',
         'not a url',
         '',
       ]),
@@ -178,11 +174,13 @@ describe('signalAddrs', () => {
       'ws://127.0.0.1:47800/rv',
       'ws://localhost:47800/rv',
       'ws://[::1]:47800/rv',
-      'ws://127.0.0.10:47800/rv',
+      'ws://192.0.2.10:47800/rv',
+      'ws://192.168.1.10:47800/rv',
+      'ws://selfhost.example/rv',
     ]);
     expect(isSignalAddr('wss://rv.example/rv')).toBe(true);
-    expect(isSignalAddr('ws://127.0.0.2:47800/rv')).toBe(true);
-    expect(isSignalAddr('ws://192.168.1.10:47800/rv')).toBe(false);
+    expect(isSignalAddr('ws://192.0.2.10:47800/rv')).toBe(true);
+    expect(isSignalAddr('https://rv.example/rv')).toBe(false);
     expect(isSignalAddr('not a url')).toBe(false);
   });
 });

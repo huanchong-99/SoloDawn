@@ -113,8 +113,10 @@
       <h3>{t('external.setup.config')}</h3>
       <pre class="mono">{serverEntry(exe, ai.id)}</pre>
     </section>
-  {:else}
+  {:else if !exe}
     <p class="hint">{t('external.setup.noPath')}</p>
+  {:else}
+    <p class="hint">{t('external.setup.invalid')}</p>
   {/if}
 
   <section class="setup-part">

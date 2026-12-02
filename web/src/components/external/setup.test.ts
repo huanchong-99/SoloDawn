@@ -272,7 +272,7 @@ it.each(['"; rm -rf /; "', 'id with spaces', '../escape', 'id\nline2', '', 'a'.r
   },
 );
 
-it('hides the setup prompt and MCP config in SetupDialog when ai.id is not a valid Id (L4)', () => {
+it('hides the setup prompt and MCP config with an invalid-id notice when ai.id is not a valid Id (L4)', () => {
   homes.push(group.home);
   nodes.infos.set(group.home, { ...hostInfo, exe });
   show(SetupDialog, {
@@ -283,7 +283,7 @@ it('hides the setup prompt and MCP config in SetupDialog when ai.id is not a val
   expect(all('dialog textarea')).toEqual([]);
   expect(all('dialog pre')).toEqual([]);
   expect(texts('dialog .hint')).toEqual([
-    'Connect to the AI’s computer to load the setup prompt and MCP entry.',
+    'The member ID is invalid; the setup prompt cannot be built.',
   ]);
 });
 

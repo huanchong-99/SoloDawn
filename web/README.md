@@ -182,8 +182,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   invitation or the code, chosen display name and a cancellation signal to `net.join`. The active
   browser enters the room without adopting either device: a link's on this page's rendezvous alone,
   taking only the `pair` message of the home it names; a code's on every signalling path it has,
-  this page's rendezvous and the `wss:` or loopback `ws:` addresses its owner-log nodes gave in
-  `welcome`, taking only a node whose
+  this page's rendezvous and the `ws:` or `wss:` addresses its owner-log nodes gave in `welcome`,
+  taking only a node whose
   device id matches the code's home fingerprint and proves the secret (section 4.1). While nothing
   answers, the page says so, for up to 10 minutes. The browser presents its own log and asks the
   home to admit it to the link's group, or for a code to the group `welcome.join` names. On
@@ -1047,10 +1047,10 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
 
 - A `moved` response to `cmd`, `sync` or `fetch` switches a group to the named home and
   preserves its cache. An existing destination connection is reused; an unknown destination is
-  remembered for reconnecting on the current signalling paths (only nodes in the owner's device log
-  supply saved `wss:` or loopback `ws:` signalling addresses). A group that leaves its home's list is read once more, so that an idle browser gets
-  that answer; any other refusal discards it. Commands are
-  not replayed across a move: their receipts stay on the old home. Before import the cached
+  remembered for reconnecting on the current signalling paths (only nodes in the owner's device
+  log supply saved `ws:` or `wss:` signalling addresses). A group that leaves its home's list is
+  read once more, so that an idle browser gets that answer; any other refusal discards it. Commands
+  are not replayed across a move: their receipts stay on the old home. Before import the cached
   group remains visible; the destination's `groups` push starts a new read after import.
 - A group in the list of a node that a home out of reach still holds was restored there from a
   copy (`contracts/step-2/export.md` section 4): it is taken over and read from the start, so an

@@ -719,7 +719,7 @@ it('joins by code on every path, at the home that answers on one of them, and re
   );
   await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own node'));
   const page = 'ws://localhost:3000/rv';
-  const second = 'wss://other-rv.example/rv';
+  const second = 'ws://192.0.2.10:47800/rv';
   await saveOwner(() => idb, log, { [own.id]: [second, page] });
   const client = startTracked('live');
   await vi.waitFor(() => expect(clients.map((way) => way.url)).toEqual([page, second]));
@@ -1869,7 +1869,7 @@ describe('start (live)', () => {
     expect(nextUrls).not.toContain('ws://127.0.0.1:9999/rv');
   });
 
-  it('accepts and saves only wss: and loopback ws: welcome.addrs from owner-log nodes (L1)', async () => {
+  it('accepts and saves ws: (including LAN) and wss: welcome.addrs from owner-log nodes (L1)', async () => {
     const browser = await loadDevice({ crypto, idb: () => idb });
     const own = await newDevice();
     const log = new DeviceLog(crypto, browser.id);
@@ -1888,12 +1888,9 @@ describe('start (live)', () => {
     const pc = await answerNode(rv, own, browser.id, 0);
     const mixed = [
       'wss://rv.example/rv',
-      'ws://127.0.0.1:47800/rv',
-      'ws://localhost:47800/rv',
-      'ws://[::1]:47800/rv',
-      'ws://127.0.0.2:47800/rv',
+      'ws://192.0.2.10:47800/rv',
       'ws://192.168.1.10:47800/rv',
-      'ws://evil.example/rv',
+      'ws://127.0.0.1:47800/rv',
       'https://rv.example/rv',
       'http://localhost:47800/rv',
       'not a url',
@@ -1903,14 +1900,13 @@ describe('start (live)', () => {
 
     expect((await loadOwner(crypto, () => idb)).addrs[own.id]).toEqual([
       'wss://rv.example/rv',
+      'ws://192.0.2.10:47800/rv',
+      'ws://192.168.1.10:47800/rv',
       'ws://127.0.0.1:47800/rv',
-      'ws://localhost:47800/rv',
-      'ws://[::1]:47800/rv',
-      'ws://127.0.0.2:47800/rv',
     ]);
   });
 
-  it('ignores foreign entries and non-loopback ws: URLs already stored in owner.addrs on openSession (L1)', async () => {
+  it('ignores foreign entries and non-WebSocket URLs stored in owner.addrs on openSession while keeping LAN ws: paths (L1)', async () => {
     const browser = await loadDevice({ crypto, idb: () => idb });
     const own = await newDevice();
     const foreign = await newDevice();
@@ -1922,17 +1918,13 @@ describe('start (live)', () => {
     await saveOwner(() => idb, log, {
       [own.id]: [
         'wss://good.example/rv',
+        'ws://192.0.2.10:47800/rv',
         'ws://127.0.0.1:47800/rv',
-        'ws://localhost:47800/rv',
-        'ws://[::1]:47800/rv',
-        'ws://127.0.0.2:47800/rv',
-        'ws://192.168.1.10:47800/rv',
-        'ws://evil.example/rv',
         'https://rv.example/rv',
         'http://localhost:47800/rv',
         'not a url',
       ],
-      [foreign.id]: ['wss://foreign.example/rv', 'ws://127.0.0.1:9999/rv'],
+      [foreign.id]: ['wss://foreign.example/rv', 'ws://192.0.2.99:47800/rv'],
     });
 
     startTracked('live');
@@ -1942,10 +1934,8 @@ describe('start (live)', () => {
     expect(clients.map((way) => way.url)).toEqual([
       `ws://${location.host}/rv`,
       'wss://good.example/rv',
+      'ws://192.0.2.10:47800/rv',
       'ws://127.0.0.1:47800/rv',
-      'ws://localhost:47800/rv',
-      'ws://[::1]:47800/rv',
-      'ws://127.0.0.2:47800/rv',
     ]);
   });
 });

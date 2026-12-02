@@ -15,6 +15,7 @@
   "external.setup.failed": "复制失败。请选中提示词并手动复制。",
   "external.setup.config": "MCP 服务器配置项",
   "external.setup.noPath": "连接到此 AI 所在的电脑，即可加载提示词和 MCP 配置项。",
+  "external.setup.invalid": "成员 ID 无效，无法生成配置提示词。",
   "external.check.title": "连接检查",
   "external.check.runner": "已检测到运行脚本",
   "external.check.taken": "已领取工作项",

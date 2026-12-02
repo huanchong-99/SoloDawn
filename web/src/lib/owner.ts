@@ -8,25 +8,17 @@ const ownerKey = 'owner';
 const joinedKey = 'joined';
 export type JoinedHomes = Record<string, { name: string; url: string }>;
 
-const isLoopbackHost = (host: string) =>
-  host === 'localhost' ||
-  host === '[::1]' ||
-  (host.startsWith('127.') && host.split('.').every((part) => /^\d+$/.test(part)));
-
-/** Whether a URL may be accepted and saved as a node signalling address: `wss:`, or `ws:` to
- *  loopback only, which the local page needs. */
+/** Whether a URL may be accepted and saved as a node signalling address (`ws:` or `wss:`). */
 export function isSignalAddr(raw: string): boolean {
-  let url: URL;
   try {
-    url = new URL(raw);
+    const { protocol } = new URL(raw);
+    return protocol === 'ws:' || protocol === 'wss:';
   } catch {
     return false;
   }
-  if (url.protocol === 'wss:') return true;
-  return url.protocol === 'ws:' && isLoopbackHost(url.hostname);
 }
 
-/** Keeps only accepted signalling URLs (`wss:` or loopback `ws:`). */
+/** Keeps only `ws:` and `wss:` signalling URLs. */
 export const signalAddrs = (urls: readonly string[]): string[] => urls.filter(isSignalAddr);
 
 /** What the browser stores once enrolled as a device of its owner. */
