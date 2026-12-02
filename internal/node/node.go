@@ -460,6 +460,11 @@ const freePicks = 3
 // of them (Linux), so that listen alone finds an unshadowed port.
 var wildcardExclusive = runtime.GOOS == "linux"
 
+// wildcardFirst is true where a loopback bind with SO_REUSEADDR can shadow an
+// existing wildcard listener (macOS): binding the wildcard address first
+// rejects an already-held fixed port without probing 127.0.0.1 over it.
+var wildcardFirst = runtime.GOOS == "darwin"
+
 func listenFree(picks int) (net.Listener, error) {
 	ln, err := listenUnshadowed("0")
 	if picks > 1 && errors.Is(err, addrInUse) {
@@ -472,11 +477,16 @@ func listenFree(picks int) (net.Listener, error) {
 // 127.0.0.1 only: macOS and Windows still grant the wildcard bind, and the
 // node's own dial to 127.0.0.1 would then reach that process. Port 0 is
 // picked on 127.0.0.1 too, because macOS hands a wildcard bind on port 0 such
-// a port. On Linux a port free on 127.0.0.1 can still be held on another
-// address, as the sockets of pion's ICE-TCP dials are (issues.md).
+// a port. On macOS a fixed port binds the wildcard address first so probing
+// 127.0.0.1 never shadows a running node and resets its loopback connections.
+// On Linux a port free on 127.0.0.1 can still be held on another address, as
+// the sockets of pion's ICE-TCP dials are (issues.md).
 func listenUnshadowed(port string) (net.Listener, error) {
 	if wildcardExclusive {
 		return tcpListen("tcp", ":"+port)
+	}
+	if wildcardFirst && port != "0" {
+		return listenWildcardFirst(port)
 	}
 	probe, err := tcpListen("tcp", "127.0.0.1:"+port)
 	if err != nil {
@@ -484,6 +494,20 @@ func listenUnshadowed(port string) (net.Listener, error) {
 	}
 	probe.Close()
 	return tcpListen("tcp", ":"+strconv.Itoa(probe.Addr().(*net.TCPAddr).Port))
+}
+
+func listenWildcardFirst(port string) (net.Listener, error) {
+	ln, err := tcpListen("tcp", ":"+port)
+	if err != nil {
+		return nil, err
+	}
+	probe, err := tcpListen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		ln.Close()
+		return nil, err
+	}
+	probe.Close()
+	return ln, nil
 }
 
 func (n *nodeRuntime) localWebURL() string {
