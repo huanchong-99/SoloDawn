@@ -18,11 +18,11 @@ A SoloDawn release is built only from a commit on `rebuild` where every required
 
 ### 1. Confirm the commit and tag
 
-Confirm the exact commit SHA to release (normally `git rev-parse origin/rebuild`) and the release tag before touching git or GitHub.
+Confirm the exact commit SHA to release (normally `git rev-parse origin/rebuild`) and the release tag before touching git or GitHub. Publish about one `rc` per day at most, and choose a new tag number — never delete, move, force-push, or re-push a tag (if an earlier tag's `Release` run never started, wait, and if truly stuck leave that tag untouched and cut a new `rc` number later).
 
 ### 2. Verify the commit on `rebuild`
 
-Run the verification script against the target commit:
+Run the verification script against the target commit. The script queries workflow runs on branch `rebuild` only (`push`, rerun, and `--ref rebuild` dispatch); passing on a pull request with the same tree does not count as verified on `rebuild`:
 
 ```sh
 sh .github/scripts/verified.sh <commit>
@@ -48,12 +48,14 @@ The command must print `verified` and exit `0` before you create a tag. Handle a
 
 ### 3. Create and push the annotated tag
 
-Once `verified.sh` prints `verified`, create an annotated tag on that commit and push it:
+Once `verified.sh` prints `verified`, create an annotated tag on that commit and push it (publish about one `rc` per day at most):
 
 ```sh
 git tag -a <tag> <commit> -m "<tag>"
 git push origin <tag>
 ```
+
+Never delete, move, force-push, or re-push a tag after creating or pushing it. If the `Release` run does not start, wait rather than re-pushing; if truly stuck, leave that tag untouched and cut a new `rc` number later.
 
 ### 4. Watch the Release workflow
 
@@ -64,6 +66,8 @@ gh run list --workflow Release --limit 5
 gh run watch <run-id>
 ```
 
+If a `Release` run does not start after the tag push, wait — never delete, move, force-push, or re-push the tag to re-trigger it. If it is truly stuck, leave that tag untouched and cut a new `rc` number later (publishing about one `rc` per day at most).
+
 The `verified` job repeats step 2 inside GitHub before `build` starts. If `build` is cancelled because no macOS runner arrived, rerun only the failed job:
 
 ```sh
@@ -72,12 +76,12 @@ gh run rerun <run-id> --failed
 
 ### 5. Download and check the built artifacts
 
-Download the workflow artifact into an empty directory and verify its contents:
+Download the workflow artifact into an empty scratch directory outside the repository work tree so release binaries are never left inside a git checkout, then verify its contents:
 
 ```sh
-mkdir -p release-artifacts
-gh run download <run-id> -n "solodawn_<tag>" -D release-artifacts
-cd release-artifacts
+dir=$(mktemp -d)
+gh run download <run-id> -n "solodawn_<tag>" -D "$dir"
+cd "$dir"
 shasum -a 256 -c SHA256SUMS
 ```
 
@@ -89,6 +93,8 @@ Confirm all three checks before publishing:
 
 ### 6. Publish the GitHub release
 
+Write `<notes-file>` with a **bilingual (Chinese and English)** release body. Keep to the cadence limit of about one `rc` per day at most, and never delete, move, force-push, or re-push a tag — if a `Release` run did not start, wait, and if truly stuck leave that tag untouched and cut a new `rc` number later.
+
 For a release candidate, publish as a pre-release without changing the "Latest" badge:
 
 ```sh
@@ -99,7 +105,7 @@ gh release create <tag> --prerelease --latest=false \
 
 For a final `vMAJOR.MINOR.PATCH` release, omit `--prerelease` and `--latest=false` so GitHub marks it as the latest release.
 
-Check the published GitHub release page: seven files attached (the six release files and `SHA256SUMS`), the expected pre-release status, and for a release candidate that "Latest" is unchanged.
+Check the published GitHub release page: seven files attached (the six release files and `SHA256SUMS`), the bilingual (Chinese and English) release notes, the expected pre-release status, and for a release candidate that "Latest" is unchanged.
 
 ### 7. Report the release
 
@@ -111,9 +117,11 @@ Record and report:
 
 ### Rules that never bend
 
-- **Never** tag a commit that is not verified.
+- **Never** tag a commit that is not verified on `rebuild` — passing on a pull request with the same tree does not count as verified on `rebuild`.
 - **Never** write in release notes that a check did not run — such a commit is not released.
-- **Never** move or reuse a tag.
+- **Never** delete, move, force-push, or re-push a tag (nor reuse one).
+- **Wait** if a `Release` run does not start after pushing a tag; if truly stuck, leave that tag untouched and cut a new `rc` number later.
+- **Publish about one `rc` per day at most.**
 
 ## Verify
 
@@ -133,9 +141,10 @@ Before closing a release, confirm every item below is true:
 | `verified.sh` prints `FAILED` (exit `1`) | A real test or check job failed. Stop and report; fix the failure on `rebuild` rather than rerunning or tagging. |
 | `verified.sh` prints `missing` (exit `2`) | GitHub has not recorded a run for that workflow on the commit yet (for example right after a push or during a GitHub Actions outage). Wait up to 3 minutes with `--wait`; if still missing, wait for GitHub Actions to recover or tag an earlier verified commit. |
 | `verified.sh` prints `gh api failed after 3 attempts` on stderr (exit `2`) | Transient GitHub API error or missing authentication. Check `gh auth status` and GitHub status, then retry once the API recovers. |
-| `Release` workflow fails in `verified` and skips `build` | The tagged commit is not verified on `rebuild`. Never move or reuse the tag; verify a commit and publish under the next tag number. |
+| `Release` workflow run does not start after tag push | GitHub Actions event delivery may be delayed or degraded. Wait; never delete, move, force-push, or re-push the tag. If truly stuck, leave that tag untouched and cut a new `rc` number later (about one `rc` per day at most). |
+| `Release` workflow fails in `verified` and skips `build` | The tagged commit is not verified on `rebuild`. Never delete, move, force-push, or re-push the tag; verify a commit and publish under the next tag number. |
 | `Release` workflow fails in `build` because no macOS runner arrived | macOS runner queue timed out. Rerun only the failed job with `gh run rerun <run-id> --failed`. |
-| `Release` workflow fails on the tag format check | The tag contains leading zeros or does not match `vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCH-rc.N`. Do not reuse the tag; create a valid new tag on the verified commit. |
+| `Release` workflow fails on the tag format check | The tag contains leading zeros or does not match `vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCH-rc.N`. Never delete, move, force-push, or re-push the tag; leave it untouched and create a valid new tag on the verified commit. |
 
 ## References
 

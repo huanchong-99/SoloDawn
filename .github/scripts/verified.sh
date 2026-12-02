@@ -1,7 +1,8 @@
 #!/bin/sh
 # Says whether a commit of rebuild is verified: each workflow listed below finished its newest run
-# on that commit with success. It only reads. The release workflow runs it on the tagged commit;
-# whoever merges or tags runs it by hand.
+# on rebuild for that commit with success (push, rerun, or --ref rebuild dispatch; pull-request
+# runs do not count). It only reads. The release workflow runs it on the tagged commit; whoever
+# merges or tags runs it by hand.
 #
 #   verified.sh [--wait] [<commit>]      the default commit is the head of rebuild
 #
@@ -42,7 +43,7 @@ sha=$(gh_api "repos/$repo/commits/${1:-rebuild}" --jq .sha)
 minutes=0
 
 verdict() {
-  runs=$(gh_api "repos/$repo/actions/runs?head_sha=$sha&per_page=100" \
+  runs=$(gh_api "repos/$repo/actions/runs?branch=rebuild&head_sha=$sha&per_page=100" \
     --jq '[.workflow_runs[] | {id, name, status, conclusion, created_at, html_url}]')
   failed=false going=false unrun=false
   while IFS= read -r wf; do
