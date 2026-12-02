@@ -1003,6 +1003,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Resolved
 
+### 2026-12-02 · bug · A home answered a command before the group's view showed its result (flaky `TestRunStopsPushingToADeviceTheGroupNoLongerServes`)
+
+- Symptom: `TestRunStopsPushingToADeviceTheGroupNoLongerServes` failed once in CI (Backend run 46466760841, attempt 1, `test` job, `rebuild` ceebfa2f4) at `internal/home/run_push_test.go:100` with `proto: a field that is always present is missing`; the rerun passed. Locally 1 failure in 7,200 runs (8 parallel `-race -count=300 -cpu 1,2,4`); with a 20 ms sleep at the start of `tell` it failed every time.
+- Cause: `settle` (`internal/home/run_group.go`) pushed the rows and queued the answer, then called `tell`, whose first step published the group's view (`g.publish()`, then `internal/home/run_push.go:36`), the map that `Loop.Groups`, `Loop.LogUsers` and a welcome read. Between the answer and the publish, a reader that had the answer saw the groups and device logs from before the result. The test's `watch` helper (`internal/home/run_test.go:294`) read `Groups` right after the visitor's join was answered, found no entry, sent `sync` with `since` 0, got a `reset` frame before `synced` and decoded it as `synced`. The node's answer callbacks (`Forget`, `CodeChanged`, a join's `Admit`) also ran before the publish.
+- Status: resolved on `fix/home-push-flake`. `settle` publishes the view after the hooks and before the row pushes and the answer (`internal/home/run_group.go:180`); `tell` no longer publishes. Test: `TestRunPublishesTheViewBeforeTheAnswer` (`internal/home/run_push_test.go:144`) reads `Groups` and `LogUsers` from the `CodeChanged` callback of the answer and after it; it failed on every run before the fix.
+
 ### 2026-11-30 · bug · Host pushes did not verify the sending home against the group's recorded home and waits were keyed by id alone (security audit H1)
 
 - Symptom: a foreign home connected for Group A could send `reset`, `rows`, `inbox`, or `watch` frames naming Group B to wipe or rewrite Group B's local rows, inject inbox items, or grant terminal watch access; and a `decided` (`approved`) or `reply` item delivered in Group A carrying Group B's pending card/call id could satisfy Group B's open wait.
