@@ -175,7 +175,8 @@ it('waits for the added member row, opens once and posts the check for its exact
   });
   expect(one<HTMLDialogElement>('dialog').open).toBe(true);
   expect(texts('dialog .hint')).toEqual([
-    'Connect to the AI’s computer to load the setup prompt and MCP entry.',
+    'Sign this AI in yourself, with your own account. A personal subscription serves only its owner.',
+    "The prompt shows once this browser can reach the AI's computer.",
   ]);
   one('dialog header button').click();
   await vi.waitFor(() => expect(all('dialog')).toHaveLength(0));
@@ -206,24 +207,32 @@ it('renders live progress, reports duplicate responses and copies the complete p
     group.apply([{ ...member, seq, state }]);
     flushSync();
   };
+  expect(texts('dialog .own')).toEqual([
+    'Sign this AI in yourself, with your own account. A personal subscription serves only its owner.',
+  ]);
   expect(texts('dialog .st')).toEqual(['Offline']);
   expect(done()).toEqual([]);
   update(check.seq + 1, 'waiting');
-  expect(done()).toEqual(['Runner seen']);
+  expect(done()).toEqual(['Its script checked in']);
   update(check.seq + 2, 'working');
-  expect(done()).toEqual(['Runner seen', 'Item taken']);
+  expect(done()).toEqual(['Its script checked in', 'It picked up the check']);
   group.apply([message(check.seq + 3, { by: member.id, thread: null })]);
   flushSync();
-  expect(done()).toEqual(['Runner seen', 'Item taken', 'Member answered']);
+  expect(done()).toEqual(['Its script checked in', 'It picked up the check', 'It answered']);
   update(check.seq + 4, 'waiting');
-  expect(done()).toEqual(['Runner seen', 'Item taken', 'Member answered', 'Run ended']);
+  expect(done()).toEqual([
+    'Its script checked in',
+    'It picked up the check',
+    'It answered',
+    'It finished',
+  ]);
   update(check.seq + 5, 'paused');
   expect(texts('dialog .st')).toEqual(['Paused']);
   group.apply([message(check.seq + 6, { by: member.id, thread: null })]);
   flushSync();
-  expect(done()).toEqual(['Runner seen', 'Item taken']);
+  expect(done()).toEqual(['Its script checked in', 'It picked up the check']);
   expect(texts('dialog p[role=status]')).toEqual([
-    'The member posted more than one response. The check expects one.',
+    'It answered more than once. The check expects one answer.',
   ]);
 
   one('dialog .btn-primary').click();
@@ -283,6 +292,7 @@ it('hides the setup prompt and MCP config with an invalid-id notice when ai.id i
   expect(all('dialog textarea')).toEqual([]);
   expect(all('dialog pre')).toEqual([]);
   expect(texts('dialog .hint')).toEqual([
+    'Sign this AI in yourself, with your own account. A personal subscription serves only its owner.',
     'The member ID is invalid; the setup prompt cannot be built.',
   ]);
 });

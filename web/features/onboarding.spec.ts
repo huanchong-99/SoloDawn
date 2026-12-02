@@ -628,4 +628,82 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
     });
   });
+
+  Scenario('The onboarding page says which AIs can join', ({ Given, When, Then, And }) => {
+    let ws: FakeSocket;
+    let browserDev: Device;
+
+    Given('a fresh browser', async () => {
+      setupBrowser();
+      node = await newDevice();
+      FakeSocket.online.add(node.id);
+    });
+
+    When('it opens "#/onboarding"', async () => {
+      openPage('#/onboarding');
+      ws = await signInSocket();
+      browserDev = await loadDevice({ crypto, idb: () => idb });
+    });
+
+    Then(
+      'the section "Which AIs can join" names Claude Code, Codex, OpenCode and Qwen Code as found by itself, and says the secretary is one of these',
+      () => {
+        const section = one('section.which');
+        expect(section.querySelector('h2#which-h')?.textContent).toBe('Which AIs can join');
+        expect(section.getAttribute('aria-labelledby')).toBe('which-h');
+        const auto = section.querySelectorAll('li')[0].textContent!;
+        expect(auto).toContain('Found by itself: Claude Code, Codex, OpenCode and Qwen Code.');
+        expect(auto).toContain('The secretary is one of these.');
+      },
+    );
+
+    And(
+      'it says any other AI that can use MCP tools, such as Antigravity or Cursor, joins as a working AI',
+      () => {
+        const ext = one('section.which').querySelectorAll('li')[1].textContent!;
+        expect(ext).toContain(
+          'Any other AI that can use MCP tools, such as Antigravity, Cursor or a desktop agent.',
+        );
+        expect(ext).toContain(
+          'It joins a group as a working AI: you give it a prompt and it connects itself.',
+        );
+      },
+    );
+
+    When('the node connects and lists no CLI', async () => {
+      const codeMatch = /([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}/.exec(
+        one('#prompt').textContent!,
+      )!;
+      const secret = parseSecret(codeMatch[0]);
+      const roomId = await room(crypto, secret);
+      await vi.waitFor(() => expect(ws.sent).toContainEqual({ t: 'join', room: roomId }));
+      await ws.deliver({ t: 'joined', room: roomId });
+      const nodeSelf = { role: 'b', k: node.id, kind: 'node', name: "Alex's MacBook" };
+      await ws.deliver({
+        t: 'room',
+        room: roomId,
+        data: { t: 'pair', ...nodeSelf, mac: await mac(crypto, secret, nodeSelf) },
+      });
+      const pc = await answerOffer(ws, browserDev.id);
+      pc.ctl.deliver(welcomeFrame(1, false));
+      await vi.waitFor(() =>
+        expect(pc.ctl.frames().filter((f) => f.t === 'hello')).toHaveLength(2),
+      );
+      const secondHello = pc.ctl.frames().filter((f) => f.t === 'hello')[1];
+      pc.ctl.deliver(welcomeFrame(secondHello.id, true));
+      await vi.waitFor(() => expect(pc.ctl.frames().some((f) => f.t === 'host.info')).toBe(true));
+      const hostReq = pc.ctl.frames().find((f) => f.t === 'host.info')!;
+      pc.ctl.deliver(hostInfoFrame(hostReq.id, []));
+      await vi.waitFor(() => {
+        flushSync();
+        expect(all('.done-btn')).toHaveLength(1);
+      });
+    });
+
+    Then('the status says "No Claude Code, Codex, OpenCode or Qwen Code found yet"', () => {
+      expect(one('.link-steps').textContent).toContain(
+        'No Claude Code, Codex, OpenCode or Qwen Code found yet',
+      );
+    });
+  });
 });

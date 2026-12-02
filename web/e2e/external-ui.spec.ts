@@ -87,7 +87,7 @@ test.each(layouts)(
       .getByRole('radio', { name: new RegExp(`${label('external')} · MCP workstation`) })
       .check();
     await add.getByRole('textbox', { name: label('name') }).fill('Scout');
-    await add.getByRole('textbox', { name: /Tool label|工具标签/ }).fill('ZCode');
+    await add.getByRole('textbox', { name: /Program|用的什么程序/ }).fill('ZCode');
     await add.getByRole('textbox', { name: label('model'), exact: true }).fill('Model X');
     expect(await add.getByRole('checkbox').count()).toBe(0);
     const account = add.getByRole('combobox', { name: /^(Account|账号)$/ });
@@ -122,6 +122,7 @@ test.each(layouts)(
     const setup = page.getByRole('dialog', { name: `${label('setup')} · Scout` });
     await setup.waitFor();
     await fits(setup, width);
+    if (width < 768) expect((await setup.boundingBox())!.width).toBe(width);
     expect(JSON.parse((await setup.locator('pre').textContent())!)).toEqual({
       solodawn: { command: exe, args: ['mcp', '--member', id] },
     });

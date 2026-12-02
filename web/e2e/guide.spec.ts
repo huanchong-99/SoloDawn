@@ -181,7 +181,7 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       expect(await page.locator('.guide-dock .count').textContent()).toContain('Step 4 of 5');
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).waitFor();
       expect(await page.locator('.guide-dock .step.cur .body p').textContent()).toBe(
-        'This group needs 1 more working AI. Click Add AI; you can add the same CLI again with another name.',
+        'This group needs 1 more working AI. Click Add AI: add the same CLI again under another name, or an external AI such as Antigravity or Cursor.',
       );
       expect(await page.locator('.guide-dock .step.cur .tip').count()).toBe(0);
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).click();

@@ -371,3 +371,172 @@ it('shows the Next: create your first group button only when all found non-exter
   flushSync();
   expect(all('.next-step')).toEqual([]);
 });
+
+it('renders the External AIs block after managed rows, excludes external from account pickers, and hides the block on older nodes', () => {
+  const box = computer('node-ext', 'Workstation');
+  box.ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+  const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const extAgent = base.agents.find((a) => a.agent === 'external')!;
+  const managed = base.agents.filter((a) => a.agent !== 'external');
+
+  // Older node without external agent -> no External AIs section.
+  nodes.infos.set(box, { ...base, device: 'node-ext', offline: false, agents: managed });
+  homes.push(box);
+  show(Nodes, { net: { source: 'live', homes, path: () => undefined } });
+  expect(all('section.ai-row.ext')).toEqual([]);
+
+  // Node with external entry (empty groups) -> renders after managed rows with empty hint and no fieldset.acct.
+  nodes.infos.set(box, {
+    ...base,
+    device: 'node-ext',
+    offline: false,
+    agents: [...managed, { ...extAgent, groups: [] }],
+  });
+  flushSync();
+  const rows = all('.card.node .ai-row');
+  expect(rows).toHaveLength(managed.length + 1);
+  const extSection = rows.at(-1)!;
+  expect(extSection.tagName).toBe('SECTION');
+  expect(extSection.classList.contains('ext')).toBe(true);
+  expect(extSection.querySelector('h4.ext-title')?.textContent).toBe('External AIs');
+  expect(extSection.getAttribute('aria-labelledby')).toBe(
+    extSection.querySelector('h4.ext-title')?.id,
+  );
+  expect(extSection.querySelector('fieldset.acct')).toBeNull();
+  expect(extSection.textContent).toContain('None added on this computer yet.');
+  const docs = extSection.querySelector<HTMLAnchorElement>('a.ext-docs')!;
+  expect(docs.getAttribute('href')).toBe(
+    'https://github.com/huanchong-99/SoloDawn/blob/main/install.md#bringing-in-other-ais',
+  );
+  expect(docs.getAttribute('target')).toBe('_blank');
+  expect(docs.getAttribute('rel')).toBe('noopener');
+  expect(docs.querySelector('.sr')?.textContent).toBe('(opens in a new tab)');
+});
+
+it('opens SetupDialog from the External AIs block and returns focus on close', async () => {
+  const extAi = p.decode(p.AIMemberRow, goldens['row-member-ai-external']);
+  const ownerMe = {
+    user: extAi.user,
+    sign: async (payload: string) => ({ p: payload, k: 'k', s: 's' }),
+  };
+  const box = new Home(ownerMe);
+  Object.assign(box, { device: extAi.host, name: 'Workstation', owner: true });
+  box.ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+  const group = new Group(box, extAi.g);
+  group.name = 'Website';
+  group.apply([{ ...extAi, name: 'Scout', tool: 'Cursor', state: 'waiting' }]);
+  box.groups = [group];
+
+  const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const extAgent = base.agents.find((a) => a.agent === 'external')!;
+  nodes.infos.set(box, {
+    ...base,
+    device: extAi.host,
+    offline: false,
+    agents: [
+      ...base.agents.filter((a) => a.agent !== 'external'),
+      {
+        ...extAgent,
+        groups: [
+          {
+            g: extAi.g,
+            member: extAi.id,
+            workspace: '/home/dev/website',
+            level: 3,
+            state: 'waiting',
+            queued: 0,
+            watchers: [],
+          },
+        ],
+      },
+    ],
+  });
+  homes.push(box);
+  show(Nodes, { net: { source: 'live', homes, path: () => undefined } });
+
+  const item = one('section.ai-row.ext ul.ext-list li.perm');
+  const first = item.querySelector(':scope > span:first-child')!;
+  expect(first.classList.contains('row')).toBe(false);
+  expect(first.textContent).toBe('Website · Scout · Cursor');
+  const setupBtn = one<HTMLButtonElement>('section.ai-row.ext button[aria-label]');
+  expect(setupBtn.textContent?.trim()).toBe('Setup');
+  expect(setupBtn.getAttribute('aria-label')).toBe('Set up Scout in Website');
+  setupBtn.focus();
+  setupBtn.click();
+  flushSync();
+
+  const dialog = one<HTMLDialogElement>('dialog.setup');
+  expect(dialog.open).toBe(true);
+  expect(dialog.querySelector('h2')?.textContent).toBe('External AI setup · Scout');
+  expect(dialog.querySelector('textarea')?.value).toContain(extAi.id);
+
+  one<HTMLButtonElement>('dialog.setup header button').click();
+  flushSync();
+  expect(all('dialog.setup')).toEqual([]);
+  expect(document.activeElement).toBe(setupBtn);
+});
+
+it('shows unknown member fallback without a Setup button for an unreadable group or another owner', () => {
+  const box = computer('node-unreadable', 'Workstation');
+  box.ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+  const extAi = p.decode(p.AIMemberRow, goldens['row-member-ai-external']);
+  const otherGroup = new Group(box, 'BBBBBBBBBBBBBBBBBBBBBA');
+  otherGroup.name = 'Shared';
+  otherGroup.apply([
+    {
+      ...extAi,
+      id: '222222222222222222222A',
+      g: otherGroup.g,
+      user: 'someone-else',
+      name: 'PeerBot',
+      tool: undefined,
+      state: 'waiting',
+    },
+  ]);
+  box.groups = [otherGroup];
+
+  const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const extAgent = base.agents.find((a) => a.agent === 'external')!;
+  nodes.infos.set(box, {
+    ...base,
+    device: 'node-unreadable',
+    offline: false,
+    homes: [{ g: extAi.g, home: 'node-unreadable', name: 'Private' }],
+    agents: [
+      {
+        ...extAgent,
+        groups: [
+          {
+            g: extAi.g,
+            member: extAi.id,
+            workspace: '/home/dev/private',
+            level: 3,
+            state: 'waiting',
+            queued: 0,
+            watchers: [],
+          },
+          {
+            g: otherGroup.g,
+            member: '222222222222222222222A',
+            workspace: '/home/dev/shared',
+            level: 3,
+            state: 'waiting',
+            queued: 0,
+            watchers: [],
+          },
+        ],
+      },
+    ],
+  });
+  homes.push(box);
+  show(Nodes, { net: { source: 'live', homes, path: () => undefined } });
+
+  const items = all('section.ai-row.ext ul.ext-list li.perm');
+  expect(items).toHaveLength(2);
+  expect(items[0].querySelector(':scope > span:first-child')?.textContent).toBe(
+    'Private · an external AI',
+  );
+  expect(items[0].querySelector('button')).toBeNull();
+  expect(items[1].querySelector(':scope > span:first-child')?.textContent).toBe('Shared · PeerBot');
+  expect(items[1].querySelector('button')).toBeNull();
+});

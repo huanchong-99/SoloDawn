@@ -5,16 +5,21 @@
   import Failure from '../components/Failure.svelte';
   import Icon from '../components/Icon.svelte';
   import { offeredAccounts } from '../components/driver/driver';
+  import SetupDialog from '../components/external/SetupDialog.svelte';
   import PairBrowserDialog from '../components/nodes/PairBrowserDialog.svelte';
   import Permit from '../components/permit/Permit.svelte';
   import NodeOffline from '../components/stop/NodeOffline.svelte';
-  import { creating, find, recent, type Home } from '../lib/groups.svelte';
+  import { creating, find, recent, type Group, type Home } from '../lib/groups.svelte';
   import type { Net } from '../lib/net.svelte';
-  import { nodes, outdated, type Computer } from '../lib/nodes.svelte';
+  import { externalsOn, nodes, outdated, type Computer } from '../lib/nodes.svelte';
   import { accountLabel, cliName, fingerprintOf, type AccountKind } from '../lib/onboard.svelte';
   import { prefs, t } from '../lib/prefs.svelte';
+  import type { AIMemberRow } from '../lib/proto';
   import { href } from '../lib/route.svelte';
   import { clockOn, now } from '../lib/when';
+
+  const externalDocs =
+    'https://github.com/huanchong-99/SoloDawn/blob/main/install.md#bringing-in-other-ais';
 
   let { net }: { net: Net } = $props();
   const uid = $props.id();
@@ -34,6 +39,12 @@
   );
   const browsers = $derived((net.devices ?? []).filter((device) => device.kind === 'browser'));
   let pairing = $state(false);
+  let setupFor = $state<{ group: Group; ai: AIMemberRow; opener: HTMLElement }>();
+  const setupAi = $derived.by(() => {
+    if (!setupFor) return undefined;
+    const live = setupFor.group.member(setupFor.ai.id);
+    return live?.kind === 'ai' ? live : setupFor.ai;
+  });
   let choosing = $state<Record<string, boolean>>({});
   let busyAcct = $state<Record<string, boolean>>({});
   let acctFailed = $state<Record<string, string>>({});
@@ -125,6 +136,16 @@
     const answer = await nodes.recheck(home, device, agent);
     if (answer.err) recheckFailed[key] = answer.err.code;
     busyRecheck[key] = false;
+  }
+
+  function openSetup(group: Group, ai: AIMemberRow, opener: HTMLElement) {
+    setupFor = { group, ai, opener };
+  }
+
+  function closeSetup() {
+    const opener = setupFor?.opener;
+    setupFor = undefined;
+    opener?.focus();
   }
 </script>
 
@@ -428,6 +449,66 @@
               {/if}
             </div>
           {/each}
+          {#if comp.info.agents.some((entry) => entry.agent === 'external')}
+            {@const externals = externalsOn(comp)}
+            <section class="ai-row ext" aria-labelledby={`${uid}-ext-${idx}`}>
+              <div class="row ext-head">
+                <Avatar id="external" name={t('external.agent')} cli="external" />
+                <div class="grow ext-copy">
+                  <h4 class="ext-title" id={`${uid}-ext-${idx}`}>{t('nodes.ext.title')}</h4>
+                  <p class="hint">{t('nodes.ext.lead')}</p>
+                  <p class="hint">
+                    {t('nodes.ext.how')}{' '}
+                    <a class="ext-docs" href={externalDocs} target="_blank" rel="noopener">
+                      {t('nodes.ext.docs')}<Icon name="arrow" sm /><span class="sr">
+                        {t('nodes.ext.newTab')}
+                      </span>
+                    </a>
+                  </p>
+                </div>
+              </div>
+              {#if externals.length}
+                <ul class="ext-list">
+                  {#each externals as item (item.member)}
+                    <li class="perm">
+                      <span>
+                        <a href={href('chat', { g: item.g })}>
+                          {item.groupName}
+                        </a>{#if item.name}<span class="muted">
+                            {' '}· {item.name}{#if item.tool}{' '}· {item.tool}{/if}
+                          </span>{:else}<span class="muted">
+                            {' '}· {t('nodes.ext.unknown')}
+                          </span>{/if}
+                      </span>
+                      <span class="st" data-st={stateTone(item.state)}>
+                        <i></i>{stateLabel(item.state)}{#if item.task}
+                          {' '}· T-{item.task.num}{/if}
+                      </span>
+                      {#if item.group && item.ai && item.ai.user === item.group.home.me.user}
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          aria-label={t('nodes.ext.setup.of')
+                            .replace('{name}', () => item.name!)
+                            .replace('{group}', () => item.groupName)}
+                          onclick={(event) => openSetup(item.group!, item.ai!, event.currentTarget)}
+                        >
+                          {t('external.setup.open')}
+                        </button>
+                      {/if}
+                      <p class="path-row">
+                        <Icon name="folder" sm />
+                        <span class="sr">{t('nodes.ai.folder')}</span>
+                        <code>{item.workspace}</code>
+                      </p>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="hint ext-none">{t('nodes.ext.none')}</p>
+              {/if}
+            </section>
+          {/if}
         {/if}
       </section>
     {/each}
@@ -474,6 +555,12 @@
 </div>
 
 <PairBrowserDialog bind:open={pairing} {net} />
+
+{#if setupFor && setupAi}
+  {#key `${setupFor.group.g}:${setupFor.ai.id}`}
+    <SetupDialog group={setupFor.group} ai={setupAi} onclose={closeSetup} />
+  {/key}
+{/if}
 
 <style>
   /* The page's actions are small and plain. */
@@ -576,6 +663,47 @@
   .ai-row p.st {
     margin-top: 1px;
     font-size: var(--fs-xs);
+  }
+  .ext-head {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+  }
+  .ext-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+  .ext-copy p {
+    max-width: 72ch;
+  }
+  .ext-title {
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--text);
+  }
+  .ext p.hint {
+    display: block;
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+  .ext-docs {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+  }
+  .ext-list,
+  .ext-none {
+    padding-left: calc(var(--av, 36px) + var(--sp-3));
+  }
+  .ext-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+  .ext p.hint.ext-none {
+    color: var(--text-3);
   }
   .behind {
     align-items: center;

@@ -183,12 +183,12 @@ file in `src/routes/`. It edits neither the shell nor another area:
   browser enters the room without adopting either device: a link's on this page's rendezvous alone,
   taking only the `pair` message of the home it names; a code's on every signalling path it has,
   this page's rendezvous and the `ws:` or `wss:` addresses its owner-log nodes gave in `welcome`,
-  taking only a node whose
-  device id matches the code's home fingerprint and proves the secret (section 4.1). While nothing
-  answers, the page says so, for up to 10 minutes. The browser presents its own log and asks the
-  home to admit it to the link's group, or for a code to the group `welcome.join` names. On
-  success, it remembers the home and that path in IndexedDB (store `device`, key `joined`), notifies
-  its connected own nodes with `home.add`, and starts reading the new group on the same connection.
+  taking only a node whose device id matches the code's home fingerprint and proves the secret
+  (section 4.1). While nothing answers, the page says so, for up to 10 minutes. The browser
+  presents its own log and asks the home to admit it to the link's group, or for a code to the
+  group `welcome.join` names. On success, it remembers the home and that path in IndexedDB (store
+  `device`, key `joined`), notifies its connected own nodes with `home.add`, and starts reading
+  the new group on the same connection.
 - **Homes heard of.** Each `host.info` of an own node names the groups whose home it knows
   (`contracts/step-2/people.md` section 7, point 2): `net.svelte.ts` dials and remembers those
   homes (`Home.onhomes`), so another browser of the person shows the groups they joined. Until its

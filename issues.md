@@ -897,7 +897,19 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: any unsandboxed process running as the node's OS user can connect to `<data dir>/sock` (`0600`) and run local commands (`status`, `pair-browser`, `group.export`) or speak MCP with an external AI's member id or a live session's `--token`.
 - Cause: `ListenLocal` (`internal/node/socket.go`, `internal/node/socket_unix.go`, `internal/node/socket_windows.go`) draws its boundary at the OS user (`0700` dir, `0600` socket / current-user DACL). At level 2 (`internal/host/claude.go`, `internal/host/codex.go`), only the CLI's own sandbox keeps an AI away from the node's local socket unless the owner approves an unsandboxed command, opens Unix sockets or network access in their own CLI settings (`~/.claude/settings.json` `sandbox.network.allowAllUnixSockets`, `~/.codex/config.toml` `sandbox_workspace_write.network_access`), runs Claude on a Linux architecture without seccomp, or trusts a repository whose hooks run unsandboxed (`K-25`, R-45); at level 3 (kept as the 1.0 default by the owner's decision of 2026-12-02), isolation relies on the owner's confirmation before another person's request runs on the owner's AI.
-- Status: open, accepted limitation (Codex level-2 sandbox check on Windows remains open until level 2 is settable).
+- Status: open, accepted limitation (all real-machine checks — Claude and Codex on macOS, Codex on Windows — wait until level 2 can be set; Windows Codex is the only row not settled from source).
+
+### 2026-12-02 · limitation · Migrating from the legacy root Web Push subscription drops reminders for homes that are offline during that sync
+
+- Symptom: on a browser upgrading from the pre-#525 shared root Web Push subscription, once any one home syncs while connected (even a connected home with no groups), the legacy root registration and `vapid` key are removed; any other home that was offline at that moment loses closed-page reminders until this browser next connects to it.
+- Cause: `#finishSync` (`web/src/lib/push.ts:391`, `dropRoot`, #525) unsubscribes the legacy root registration after the first successful sync with any connected home, so an offline home's next push to the old shared endpoint gets `404`/`410` and evicts its row until this browser connects to that home again and sends its per-home subscription.
+- Status: open, accepted limitation.
+
+### 2026-12-02 · limitation · Per-home Web Push (#525) has not been checked on a real iPhone or iPad
+
+- Symptom: per-home Web Push registrations (`./push/<device>/`) have not yet been verified on a real iPhone or iPad Home Screen web app (iOS/iPadOS 16.4+) with two homes connected.
+- Cause: automated tests (`web/features/reminder.spec.ts`, `web/src/lib/push.test.ts`, `web/src/sw.test.ts`) run under happy-dom with fake registrations.
+- Status: open until verified on a real iPhone or iPad for #525 alongside "Web Push VAPID `sub` URL is not yet checked against Apple's push service" (2026-11-22): two per-home registrations, closed-app delivery, tap opening the card, migration from the legacy root registration, leaving a home, and turning reminders off.
 
 ## Resolved
 
@@ -906,6 +918,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: any dialled home's `welcome.addrs` — including a foreign home joined via invitation or non-WebSocket URLs — was persisted into the owner's stored `addrs` map and dialled as a permanent signalling URL on future sessions.
 - Cause: `dial` (`web/src/lib/net.svelte.ts`) saved `welcome.addrs` without checking `log.valid(id)` or filtering non-WebSocket URLs, `openSession` dialled all stored `addrs` entries unfiltered, and `PairingSession` (`web/src/lib/onboard.svelte.ts`) saved raw `welcome.addrs` during onboarding.
 - Status: resolved in #522. `isSignalAddr` and `signalAddrs` (`web/src/lib/owner.ts`) keep `ws:` and `wss:` URLs (preserving owner nodes' LAN `ws://<LAN IP>:<port>/rv` paths per R-133) while dropping other schemes and malformed strings; `dial` and `openSession` (`ownAddrs` in `web/src/lib/net.svelte.ts`) accept and dial `addrs` only for nodes valid in the owner's device log (`log.valid(id)`) filtered through `signalAddrs`; and `web/src/lib/onboard.svelte.ts` filters `welcome.addrs` through `signalAddrs`.
+
+### 2026-11-30 · bug · One browser VAPID private key went to every connected home (security audit L2)
+
+- Symptom: a browser generated one shared P-256 VAPID key pair (`vapid`) and one shared PushManager subscription at scope `./` and handed both to every connected home, allowing a compromised or former home to spoof notifications naming another home's group or keep pushing after the person left.
+- Cause: `loadVapid` and `ensurePushSubscription` (`web/src/lib/push.ts`) kept one key pair and one root registration per browser, and `onPush` (`web/src/sw.ts`) showed any decoded `Reminder` without checking which home's subscription carried it.
+- Status: resolved in #525. Each home now gets its own service-worker scope `./push/<device>/` (`./sw.js?lang=<lang>&home=<device>`), its own `vapid:<device>` key pair, and its own subscription (`web/src/lib/push.ts`); `sw.ts` shows a reminder only when `g` is in `push-groups[home]` (keeping legacy root pushes working until migrated); and leaving the last group of a connected home unsubscribes and unregisters its scope.
 
 ### 2026-11-30 · bug · Rendezvous web responses lacked clickjacking and TLS HSTS security headers (security audit L3)
 

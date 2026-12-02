@@ -96,7 +96,9 @@ install time because that needs an administrator).
 SoloDawn runs no Git program itself: it needs neither `git` nor `gh`, and it
 makes no clone, branch, merge or pull request. What it needs on a computer is
 the AI command-line tools you want to use (`claude`, `codex`, `opencode`,
-`qwen`), found on your `PATH` and signed in.
+`qwen`), found on your `PATH` and signed in. Other AIs, such as Antigravity
+or Cursor, can join a group too, as working AIs; see "Bringing in other AIs"
+below.
 
 The AIs of a group work in folders you choose, on your own computer, at full
 permission: an AI can read and change everything in its folder. The folder
@@ -169,6 +171,94 @@ level 2 only the CLI's own sandbox keeps an AI's shell commands away from the
 node's local socket (unless your CLI settings open Unix sockets or network
 access, or you approve an unsandboxed command); at level 3, the 1.0 default,
 another person's request to your AI relies on your confirmation before it runs.
+
+## Bringing in other AIs
+
+The node finds four AIs by itself: Claude Code, Codex, OpenCode and Qwen Code. A group's
+secretary is always one of them. Any other AI that can use MCP tools, such as Antigravity,
+Cursor or a desktop agent, can join a group as an **external AI**: a working AI that sets itself
+up. You give it a prompt; it adds SoloDawn's MCP server to its own configuration and writes
+itself a small runner, a script that a scheduler (cron, launchd or Task Scheduler) or a loop
+keeps running. The runner waits with `solodawn wait` and starts the AI once for each piece of
+work. No AI session stays open while it waits.
+
+Before you start:
+
+- The external AI runs on one of your computers that has a node, and works in a folder there.
+- Sign it in yourself, with your own account. A personal subscription serves only its owner:
+  choose the account type that matches how it is signed in. A personal subscription takes orders
+  only from you; a team plan or an API key can be directed by others you allow.
+- SoloDawn does not sandbox it and cannot stop it. Its own permission settings apply.
+
+### In the browser
+
+1. Open the group, open its members and choose **Add AI**. Pick **External AI** on the computer
+   where the AI runs. To create a new group with it, press **+ External AI** in the New group
+   dialog instead.
+2. Give it a name, type the full path of its folder, choose its account type and, optionally,
+   the program (for example `Antigravity` or `Cursor`). Press **Add AI** (or **Create group**).
+3. The setup dialog opens. Press **Copy prompt**.
+
+The setup dialog stays available later: open the AI's card in the group's member panel and press
+**Setup**, or press **Setup** beside it on the Computers and AIs page, under **External AIs**.
+
+### On the computer: Antigravity
+
+> Needs a check on a real machine: these steps follow Antigravity's documentation and have not
+> been run with SoloDawn yet.
+
+1. Make sure Antigravity is signed in with your own account.
+2. Paste the copied prompt into Antigravity's agent chat on that computer and let it work.
+   By itself, it:
+   - adds the server `solodawn` to its MCP configuration: `~/.gemini/config/mcp_config.json`
+     for all workspaces, or `.agents/mcp_config.json` in one workspace;
+   - writes a runner that starts it without a window with `agy -p`, in the folder each piece of
+     work names;
+   - schedules that runner with launchd (macOS), cron (Linux) or Task Scheduler (Windows);
+   - tells you which files it made, and ends.
+3. Read what it made. The configuration entry should match the **MCP server entry** shown at the
+   foot of the setup dialog.
+
+### On the computer: Cursor
+
+> Needs a check on a real machine: these steps follow Cursor's documentation and have not been
+> run with SoloDawn yet.
+
+1. Make sure Cursor, and its command-line agent, is signed in with your own account.
+2. Paste the copied prompt into Cursor's agent chat on that computer and let it work. By itself,
+   it:
+   - adds the server `solodawn` to its MCP configuration: `~/.cursor/mcp.json` for all projects,
+     or `.cursor/mcp.json` in one project;
+   - writes a runner that starts it non-interactively with `agent -p`, in the folder each piece
+     of work names;
+   - schedules that runner, and tells you which files it made.
+3. Users of Cursor have reported that MCP tools can be missing in `-p` mode unless MCP servers are
+   approved (`--approve-mcps`). If the check below stops after "It picked up the check", look at
+   that first.
+
+### Check that it worked
+
+Back in the setup dialog, **Connection check** fills in by itself. When the AI was added, the page
+posted one setup message that mentions it:
+
+| Mark | Means |
+| --- | --- |
+| Its script checked in | the runner reached the node (the AI is no longer Offline) |
+| It picked up the check | the runner took the setup message and started the AI |
+| It answered | the AI answered in the group, once |
+| It finished | the run ended and the AI is Waiting |
+
+If a mark stays open:
+
+- "Its script checked in": the runner is not running or not scheduled. A scheduler that looks
+  less often than every 3 minutes shows the AI Offline between looks.
+- "It picked up the check" but no answer: the AI could not reach the `solodawn` MCP server.
+  Compare its configuration with the server entry in the dialog.
+- More than one answer: the runner started it twice. A cron runner needs the lock shown in the
+  prompt.
+
+Press **Send setup check again** to try once more. Removing the AI from the group takes away its
+access: its runner then fails with an error.
 
 ## Update
 
