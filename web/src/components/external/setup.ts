@@ -1,12 +1,21 @@
-import type { MsgRow } from '../../lib/proto';
+import * as v from 'valibot';
+import { Id, type MsgRow } from '../../lib/proto';
 import prompt from './prompt.txt?raw';
 
 export const checkText = 'Setup check: answer here in one line, then finish.';
 
+const cleanPromptName = (text: string) => text.replace(/["'\\`$\u0000-\u001f\u007f]/g, '');
+
 export function setupPrompt(values: Record<'group' | 'name' | 'member' | 'exe', string>) {
+  if (!v.is(Id, values.member)) return undefined;
+  const safe = {
+    ...values,
+    group: cleanPromptName(values.group),
+    name: cleanPromptName(values.name),
+  };
   return prompt.replace(
     /\{(group|name|member|exe)\}/g,
-    (_, field: keyof typeof values) => values[field],
+    (_, field: keyof typeof safe) => safe[field],
   );
 }
 

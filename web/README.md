@@ -182,7 +182,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   invitation or the code, chosen display name and a cancellation signal to `net.join`. The active
   browser enters the room without adopting either device: a link's on this page's rendezvous alone,
   taking only the `pair` message of the home it names; a code's on every signalling path it has,
-  this page's rendezvous and the addresses its nodes gave in `welcome`, taking only a node whose
+  this page's rendezvous and the `wss:` or loopback `ws:` addresses its owner-log nodes gave in
+  `welcome`, taking only a node whose
   device id matches the code's home fingerprint and proves the secret (section 4.1). While nothing
   answers, the page says so, for up to 10 minutes. The browser presents its own log and asks the
   home to admit it to the link's group, or for a code to the group `welcome.join` names. On
@@ -222,7 +223,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
 
   The external AI area adds an account type and optional tool label to the same draft. A part
   at `member.joined` receives `{ group, candidate, name }` after a successful `host.join`; the
-  external AI area uses it to open setup when the new member row reaches the browser.
+  external AI area uses it to open setup when the new member row reaches the browser. Its setup
+  prompt validates `ai.id` as an `Id` (refusing to build otherwise) and strips quoting and control
+  characters from group and member names.
   Removing an external AI takes an inline confirmation, which Escape cancels.
 
   An entry is `{ order, component }`: the lower `order` comes first, then the area's name. A
@@ -1044,8 +1047,8 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
 
 - A `moved` response to `cmd`, `sync` or `fetch` switches a group to the named home and
   preserves its cache. An existing destination connection is reused; an unknown destination is
-  remembered for reconnecting on the current signalling paths. Its welcome supplies its remembered
-  addresses. A group that leaves its home's list is read once more, so that an idle browser gets
+  remembered for reconnecting on the current signalling paths (only nodes in the owner's device log
+  supply saved `wss:` or loopback `ws:` signalling addresses). A group that leaves its home's list is read once more, so that an idle browser gets
   that answer; any other refusal discards it. Commands are
   not replayed across a move: their receipts stay on the old home. Before import the cached
   group remains visible; the destination's `groups` push starts a new read after import.

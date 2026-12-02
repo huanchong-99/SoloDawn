@@ -7,7 +7,7 @@ import { DeviceLog } from './devlog';
 import { lost, newId } from './groups.svelte';
 import { decode, fingerprint, loadDevice, StorageBlocked, type Device } from './identity';
 import type { Source } from './net.svelte';
-import { loadOwner, saveOwner } from './owner';
+import { loadOwner, saveOwner, signalAddrs } from './owner';
 import { mac, newSecret, parseSecret, room, shown, verifyPair } from './pairing';
 import { connect, type Heard, type Path, type Peer, type Session } from './peer';
 import { t, textIn, type Lang } from './prefs.svelte';
@@ -488,10 +488,10 @@ export class PairingSession {
     this.#ctl = ctl;
     this.node = { ...this.node!, name: welcome.name, version: welcome.version };
     if (this.enrolled) {
-      this.#addrs[this.node.id] = welcome.addrs;
+      this.#addrs[this.node.id] = signalAddrs(welcome.addrs);
       return;
     }
-    this.#pendingAddrs = welcome.addrs;
+    this.#pendingAddrs = signalAddrs(welcome.addrs);
     this.error = undefined;
     await this.#beginEnrolment(run, ctl, welcome);
   }
@@ -508,7 +508,7 @@ export class PairingSession {
 
   async #enrolNode(run: symbol, ctl: Ctl, welcome: Welcome) {
     const peer = this.#peer!;
-    this.#addrs[this.node!.id] = welcome.addrs;
+    this.#addrs[this.node!.id] = signalAddrs(welcome.addrs);
     const log = await this.#ensureNodeInLog();
     peer.send({ t: 'devlog', user: log.user, entries: [...log.entries] });
     await this.#confirmOwner(run, ctl);
@@ -598,7 +598,7 @@ export class PairingSession {
   }
 
   async #finishEnrolment(run: symbol, ctl: Ctl, welcome: Welcome) {
-    this.#addrs[this.node!.id] = welcome.addrs;
+    this.#addrs[this.node!.id] = signalAddrs(welcome.addrs);
     await saveOwner(() => indexedDB, this.#ownerLog!, this.#addrs);
     if (!this.#active(run)) return;
     this.enrolled = true;

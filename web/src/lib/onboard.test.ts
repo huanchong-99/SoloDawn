@@ -1560,4 +1560,92 @@ describe('PairingSession live role a and role b flows', () => {
     expect(stored.addrs).toEqual({ [ownNode.id]: ['wss://good.example/rv'] });
     owned.destroy();
   });
+
+  it('saves only wss: and loopback ws: welcome.addrs during role a and role b onboarding (L1)', async () => {
+    const mixed = [
+      'wss://rv.example/rv',
+      'ws://127.0.0.1:47800/rv',
+      'ws://localhost:47800/rv',
+      'ws://[::1]:47800/rv',
+      'ws://127.0.0.2:47800/rv',
+      'ws://192.168.1.10:47800/rv',
+      'ws://evil.example/rv',
+      'https://rv.example/rv',
+      'http://localhost:47800/rv',
+      'not a url',
+    ];
+    const accepted = [
+      'wss://rv.example/rv',
+      'ws://127.0.0.1:47800/rv',
+      'ws://localhost:47800/rv',
+      'ws://[::1]:47800/rv',
+      'ws://127.0.0.2:47800/rv',
+    ];
+
+    // Role a: initial online (#enrolNode) and confirmOwner (#finishEnrolment).
+    const nodeA = await newDevice();
+    const roleA = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    const secretA = parseSecret(roleA.code);
+    const selfA = { role: 'b' as const, k: nodeA.id, kind: 'node' as const, name: 'Mac A' };
+    hubs[0].options.heard!(hubs[0].options.urls[0], {
+      t: 'room',
+      room: await room(crypto, secretA),
+      data: { t: 'pair', ...selfA, mac: await mac(crypto, secretA, selfA) },
+    });
+    await until(() => expect(hubs[0].peers).toHaveLength(1));
+    const ctlA = makeCtl(async (req) =>
+      req.t === 'hello'
+        ? { ...welcomeOf(nodeA.id, true, 'Mac A'), addrs: mixed }
+        : hostInfoOf(nodeA.id, [], 'Mac A'),
+    );
+    hubs[0].peers[0].listener.online(ctlA, {
+      ...welcomeOf(nodeA.id, false, 'Mac A'),
+      addrs: mixed,
+    });
+    await until(() => expect(roleA.stage).toBe('ready'));
+    expect((await loadOwner(crypto, () => idb)).addrs[nodeA.id]).toEqual(accepted);
+    roleA.destroy();
+
+    // Role b: #pendingAddrs persisted on trustComputer() and updated on #finishEnrolment.
+    idb = new IDBFactory();
+    vi.stubGlobal('indexedDB', idb);
+    const owner = await newDevice();
+    const nodeB = await newDevice();
+    const link = newSecret(crypto);
+    location.hash = `#pair=${shown(link)}`;
+    const roleB = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(2));
+    const browserB = await loadDevice({ crypto, idb: () => idb });
+    const selfB = { role: 'a' as const, k: nodeB.id, kind: 'node' as const, name: 'Mac B' };
+    hubs[1].options.heard!(hubs[1].options.urls[0], {
+      t: 'room',
+      room: await room(crypto, link),
+      data: { t: 'pair', ...selfB, mac: await mac(crypto, link, selfB) },
+    });
+    await until(() => expect(hubs[1].peers).toHaveLength(1));
+    const helloGate = Promise.withResolvers<Welcome>();
+    const ctlB = makeCtl(async (req) =>
+      req.t === 'hello' ? helloGate.promise : hostInfoOf(nodeB.id, [], 'Mac B'),
+    );
+    hubs[1].peers[0].listener.online(ctlB, {
+      ...welcomeOf(nodeB.id, false, 'Mac B'),
+      addrs: mixed,
+    });
+    const e1 = await signDeviceAdd(owner, owner.id, 1, owner.id, 'browser', 'main');
+    const e2 = await signDeviceAdd(owner, owner.id, 2, nodeB.id, 'node', 'Mac B');
+    const e3 = await signDeviceAdd(nodeB, owner.id, 3, browserB.id, 'browser', 'Browser');
+    hubs[1].peers[0].listener.push({ t: 'devlog', user: owner.id, entries: [e1, e2, e3] });
+    await until(() => expect(roleB.stage).toBe('confirm'));
+
+    const adopting = roleB.trustComputer();
+    await until(() => expect(ctlB.request).toHaveBeenCalledTimes(1));
+    expect((await loadOwner(crypto, () => idb)).addrs[nodeB.id]).toEqual(accepted);
+
+    helloGate.resolve({ ...welcomeOf(nodeB.id, true, 'Mac B'), addrs: mixed });
+    await adopting;
+    await until(() => expect(roleB.stage).toBe('ready'));
+    expect((await loadOwner(crypto, () => idb)).addrs[nodeB.id]).toEqual(accepted);
+    roleB.destroy();
+  });
 });
