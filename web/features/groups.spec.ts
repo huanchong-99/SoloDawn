@@ -1,11 +1,12 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
-import { flushSync } from 'svelte';
+import { flushSync, tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { devChromium } from './chromium';
 import { homes, type Group } from '../src/lib/groups.svelte';
 import { goldens } from '../src/lib/mock';
 import { nodes } from '../src/lib/nodes.svelte';
 import { codeWithHome } from '../src/lib/pairing';
+import { t } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
 import { browser, example, ownedNode, owner, TestHome, user, type OwnedNode } from './home';
 import CreateGroup from '../src/components/groups/CreateGroup.svelte';
@@ -1112,6 +1113,328 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
     },
   );
+
+  const externalAgentEntry = (): p.HostInfo['agents'][number] => ({
+    agent: 'external',
+    cli_version: '',
+    account: null,
+    login_ok: true,
+    driver: { accounts: ['personal', 'team', 'api_key'], takeover: 'none' },
+    models: [],
+    caps: {},
+    groups: [],
+  });
+
+  Scenario(
+    'A group is created with an external AI, which is set up at once',
+    ({ Given, When, Then, And }) => {
+      let rig: OwnedNode;
+      let createdG: string;
+      let scoutId: string;
+      const aiSection = (cli: string) =>
+        all('dialog div.ai').find((row) => readText(row.querySelector('b')!) === cli)!;
+      const extRow = () => one('dialog div.ai.on[role="group"]');
+      const fieldByLabel = (row: Element, label: string) =>
+        [...row.querySelectorAll('label.field')]
+          .find((el) => readText(el.querySelector('span')!) === label)!
+          .querySelector<HTMLInputElement>('input')!;
+      const submitBtn = () => one<HTMLButtonElement>('dialog > form > footer .btn-primary');
+      const submitReason = () => {
+        const id = submitBtn().getAttribute('aria-describedby');
+        return id ? document.getElementById(id)?.textContent?.trim() : undefined;
+      };
+
+      Given(
+        'an owned computer "workstation" whose Claude Code and Codex have account types',
+        async () => {
+          const base = p.decode(p.HostInfo, goldens['host-info-answer']);
+          rig = ownedNode('workstation', 'workstation-device', {
+            homes: [],
+            agents: [
+              {
+                ...base.agents[0],
+                agent: 'claude',
+                account: 'personal',
+                login_ok: true,
+                groups: [],
+              },
+              {
+                ...base.agents[1],
+                agent: 'codex',
+                account: 'api_key',
+                login_ok: true,
+                groups: [],
+              },
+              externalAgentEntry(),
+            ],
+          });
+          let seqId = 0;
+          rig.home.reply = (payload) => {
+            if (payload.t !== 'host.join') return {};
+            const id = `ai-${++seqId}`;
+            if (payload.agent === 'external') {
+              scoutId = id;
+              rig.home.write(
+                payload.g as string,
+                example('row-member-ai-external', {
+                  id,
+                  g: payload.g,
+                  host: rig.device,
+                  host_name: 'workstation',
+                  user,
+                  cli: 'external',
+                  name: payload.name,
+                  tool: payload.tool,
+                  secretary: false,
+                  state: 'offline',
+                }),
+              );
+            } else {
+              rig.home.write(
+                payload.g as string,
+                example('row-member-ai', {
+                  id,
+                  g: payload.g,
+                  host: rig.device,
+                  host_name: 'workstation',
+                  user,
+                  cli: payload.agent,
+                  name: payload.name,
+                  secretary: payload.secretary,
+                }),
+              );
+            }
+            return { ok: true };
+          };
+          homes.length = 0;
+          homes.push(rig.store);
+          await rig.connect();
+        },
+      );
+
+      When('the person opens "New group" with the name "Website"', async () => {
+        openPage();
+        one('.head button').click();
+        flushSync();
+        await vi.waitFor(() => expect(all('dialog div.ai')).toHaveLength(2));
+        const [groupName, memberName] = all<HTMLInputElement>('dialog .two input');
+        fill(groupName, 'Website');
+        fill(memberName, 'Alex');
+      });
+
+      And('ticks "Claude Code" and "Codex"', async () => {
+        for (const cli of ['Claude Code', 'Codex']) {
+          aiSection(cli).querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+          flushSync();
+        }
+        // Choose /home/dev/website on Claude Code so both managed AIs have folders ready.
+        const claudeRow = aiSection('Claude Code');
+        claudeRow.querySelector<HTMLButtonElement>('.path-row .change')!.click();
+        flushSync();
+        await vi.waitFor(() =>
+          expect(
+            claudeRow.querySelector<HTMLButtonElement>('dialog[open] footer .btn-primary')
+              ?.disabled,
+          ).toBe(false),
+        );
+        claudeRow.querySelector<HTMLButtonElement>('dialog[open] footer .btn-primary')!.click();
+        flushSync();
+        expect(texts('dialog .ai-fields .path-row code')).toEqual([
+          '/home/dev/website',
+          '/home/dev/website',
+        ]);
+      });
+
+      And('presses "External AI"', async () => {
+        all<HTMLButtonElement>('dialog .ext-add button')
+          .find((btn) => readText(btn) === 'External AI')!
+          .click();
+        await tick();
+        flushSync();
+      });
+
+      Then(
+        'a new entry "External AI" on "workstation" is shown with the folder, name, account and program fields, and no secretary choice',
+        () => {
+          const row = extRow();
+          expect(readText(row.querySelector('b')!)).toBe('External AI');
+          expect(readText(row.querySelector('.pick-row small')!)).toBe('External AI · workstation');
+          expect(row.querySelector('.path-row')).not.toBeNull();
+          expect(fieldByLabel(row, 'Name of External AI in the group')).not.toBeNull();
+          expect(row.querySelector('select')).not.toBeNull();
+          expect(fieldByLabel(row, t('external.tool.label'))).not.toBeNull();
+          expect(row.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+        },
+      );
+
+      And('"Create group" is disabled with "Choose an account type for External AI first"', () => {
+        expect(submitBtn().disabled).toBe(true);
+        expect(submitReason()).toBe('Choose an account type for External AI first');
+      });
+
+      When(
+        'the person names it "Scout", types the folder "/home/dev/website", chooses "Personal subscription" and the program "Cursor"',
+        async () => {
+          const row = extRow();
+          fill(fieldByLabel(row, 'Name of External AI in the group'), 'Scout');
+          row.querySelector<HTMLButtonElement>('.path-row .change')!.click();
+          flushSync();
+          await vi.waitFor(() =>
+            expect(row.querySelector<HTMLDialogElement>('dialog[open]')).not.toBeNull(),
+          );
+          const picker = row.querySelector<HTMLDialogElement>('dialog[open]')!;
+          fill(picker.querySelector<HTMLInputElement>('input.mono')!, '/home/dev/website');
+          flushSync();
+          picker.querySelector<HTMLButtonElement>('footer .btn-primary')!.click();
+          flushSync();
+          choose(row.querySelector<HTMLSelectElement>('select')!, 'Personal subscription');
+          fill(fieldByLabel(row, t('external.tool.label')), 'Cursor');
+          flushSync();
+        },
+      );
+
+      Then('the hint "A working group needs 3 AIs" is not shown', () => {
+        expect(all('dialog .three-ais')).toEqual([]);
+      });
+
+      When('the person presses "Create group"', async () => {
+        create();
+        await vi.waitFor(() => expect(location.hash).toMatch(/^#\/groups\/.{22}$/));
+        createdG = location.hash.split('/')[2];
+      });
+
+      Then(
+        '"workstation" receives "host.join" for "claude" with secretary true, for "codex" with secretary false, and for "external" with account "personal", tool "Cursor", secretary false and no follow',
+        () => {
+          const joins = rig.home.asked
+            .filter((req) => req.t === 'cmd')
+            .map(signed)
+            .filter((cmd) => cmd.t === 'host.join') as Record<string, unknown>[];
+          expect(joins).toHaveLength(3);
+          const claudeJoin = joins.find((j) => j.agent === 'claude')!;
+          const codexJoin = joins.find((j) => j.agent === 'codex')!;
+          const extJoin = joins.find((j) => j.agent === 'external')!;
+          expect(claudeJoin).toMatchObject({ agent: 'claude', secretary: true });
+          expect(codexJoin).toMatchObject({ agent: 'codex', secretary: false });
+          expect(extJoin).toMatchObject({
+            agent: 'external',
+            name: 'Scout',
+            workspace: '/home/dev/website',
+            account: 'personal',
+            tool: 'Cursor',
+            secretary: false,
+          });
+          expect('follow' in extJoin).toBe(false);
+        },
+      );
+
+      And('the chat of "Website" opens with the dialog "External AI setup · Scout"', async () => {
+        await vi.waitFor(() =>
+          expect(
+            rig.store.groups.find((each) => each.g === createdG)?.member(scoutId),
+          ).toBeDefined(),
+        );
+        go(location.hash);
+        expect(text('.chat-head h2')).toBe('Website');
+        await vi.waitFor(() =>
+          expect(text('dialog[open] header h2')).toBe('External AI setup · Scout'),
+        );
+      });
+
+      And(
+        'the main line has "Setup check: answer here in one line, then finish." mentioning Scout',
+        async () => {
+          const created = rig.store.groups.find((each) => each.g === createdG)!;
+          await vi.waitFor(() =>
+            expect(
+              created.main.some(
+                (msg) =>
+                  msg.text === 'Setup check: answer here in one line, then finish.' &&
+                  msg.mentions.includes(scoutId),
+              ),
+            ).toBe(true),
+          );
+          expect(texts('.msg .text')).toContain(
+            'Setup check: answer here in one line, then finish.',
+          );
+        },
+      );
+    },
+  );
+
+  Scenario('An external AI is never the secretary', ({ Given, When, Then }) => {
+    let rig: OwnedNode;
+    const aiSection = (cli: string) =>
+      all('dialog div.ai').find((row) => readText(row.querySelector('b')!) === cli)!;
+
+    Given('an owned computer "workstation" whose Claude Code has an account type', async () => {
+      const base = p.decode(p.HostInfo, goldens['host-info-answer']);
+      rig = ownedNode('workstation', 'workstation-device', {
+        homes: [],
+        agents: [
+          {
+            ...base.agents[0],
+            agent: 'claude',
+            account: 'personal',
+            login_ok: true,
+            groups: [],
+          },
+          externalAgentEntry(),
+        ],
+      });
+      homes.length = 0;
+      homes.push(rig.store);
+      await rig.connect();
+    });
+
+    When('the person opens "New group" and presses "External AI"', async () => {
+      openPage();
+      one('.head button').click();
+      flushSync();
+      await vi.waitFor(() => expect(all('dialog .ext-add button')).toHaveLength(1));
+      one<HTMLButtonElement>('dialog .ext-add button').click();
+      await tick();
+      flushSync();
+    });
+
+    Then(
+      'no AI is the secretary and the dialog says "The secretary must be Claude Code, Codex, OpenCode or Qwen Code"',
+      () => {
+        expect(all('dialog input[type="radio"]:checked')).toEqual([]);
+        expect(text('dialog p.warn[role="status"]')).toContain(
+          'The secretary must be Claude Code, Codex, OpenCode or Qwen Code',
+        );
+      },
+    );
+
+    When('the person ticks "Claude Code"', () => {
+      aiSection('Claude Code').querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+      flushSync();
+    });
+
+    Then('"Claude Code" is the secretary', () => {
+      const claudeRadio =
+        aiSection('Claude Code').querySelector<HTMLInputElement>('input[type="radio"]')!;
+      expect(claudeRadio.checked).toBe(true);
+      expect(all('dialog p.warn[role="status"]')).toEqual([]);
+    });
+
+    When('the person removes the external AI and presses "External AI" again', async () => {
+      one<HTMLButtonElement>('dialog div.ai.on[role="group"] .pick-row button.icon-btn').click();
+      await tick();
+      flushSync();
+      one<HTMLButtonElement>('dialog .ext-add button').click();
+      await tick();
+      flushSync();
+    });
+
+    Then('"Claude Code" is still the secretary', () => {
+      const claudeRadio =
+        aiSection('Claude Code').querySelector<HTMLInputElement>('input[type="radio"]')!;
+      expect(claudeRadio.checked).toBe(true);
+      expect(all('dialog div.ai.on[role="group"] input[type="radio"]')).toEqual([]);
+    });
+  });
 });
 
 describe('folder picker layout in Chromium', () => {

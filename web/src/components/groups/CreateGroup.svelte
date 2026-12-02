@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick as nextTick, untrack } from 'svelte';
   import { homes, type Home } from '../../lib/groups.svelte';
   import {
     candidatesOf,
@@ -9,6 +9,7 @@
     knownPeople,
     lifetimes,
     nameClash,
+    secretaryOf,
     unavailable,
     type Candidate,
     type Draft,
@@ -19,11 +20,14 @@
   import { nodes } from '../../lib/nodes.svelte';
   import { cliName } from '../../lib/onboard.svelte';
   import { t, type Key } from '../../lib/prefs.svelte';
+  import { queueSetup } from '../../lib/setup.svelte';
   import Avatar from '../Avatar.svelte';
   import Failure from '../Failure.svelte';
   import FollowSwitch from '../defaults/FollowSwitch.svelte';
   import { defaultsOf, draftOf } from '../defaults/defaults';
+  import Icon from '../Icon.svelte';
   import FolderPicker from '../member/FolderPicker.svelte';
+  import Mount from '../Mount.svelte';
   import CodeCard from '../people/CodeCard.svelte';
   import ModelFields from '../model/ModelFields.svelte';
   import { listedModels } from '../model/model';
@@ -45,10 +49,11 @@
   let name = $state('');
   let member = $state('');
   let people = $state<Record<string, boolean>>({});
-  /** The AIs ticked, by candidate key, with their computer, name, folder, follow flag, model, level and tier. */
-  let ais = $state<
-    Record<string, { home: Home; name: string; workspace: string; follow: boolean; draft: Draft }>
-  >({});
+  type ChosenAI = { home: Home; name: string; workspace: string; follow: boolean; draft: Draft };
+  /** The AIs ticked or added, by candidate key, with their computer, name, folder, follow flag, model, level and tier. */
+  let ais = $state<Record<string, ChosenAI>>({});
+  let extras = $state.raw<Candidate[]>([]);
+  let extraN = 0;
   let secretary = $state('');
   let busy = $state(false);
   let failed = $state('');
@@ -71,14 +76,21 @@
   $effect(() => made?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
 
   const known = $derived(chosen ? knownPeople(chosen) : []);
-  // Agents the node does not start are added from a group's member panel, with their tool.
-  const candidates = $derived(
+  const allListed = $derived(
     candidatesOf(
       undefined,
       homes.filter((home) => home.owner),
       nodes.infos,
-    ).filter((candidate) => candidate.agent !== 'external'),
+    ),
   );
+  // External AIs are added with + External AI; each is a new entry.
+  const candidates = $derived(allListed.filter((candidate) => candidate.agent !== 'external'));
+  const externalSlots = $derived(allListed.filter((candidate) => candidate.agent === 'external'));
+  const allCandidates = $derived([...candidates, ...extras]);
+  const isExternalKey = (key: string) => extras.some((extra) => extra.key === key);
+  const candidateByKey = (key: string) => allCandidates.find((each) => each.key === key);
+  const sharedWorkspace = (home: Home) =>
+    Object.values(ais).find((other) => other.home === home && other.workspace)?.workspace ?? '';
 
   const listed = () => owned.find((home) => home === chosen);
   /** The computer chosen before, when it is still to be had, or else the first. */
@@ -101,26 +113,47 @@
     none = !some;
   });
 
-  /** Ticks or unticks an AI. While any AI is ticked, one of them is the secretary: the first one
-   *  ticked, until the person chooses another. */
+  /** Ticks or unticks a managed AI. While any managed AI is ticked, one of them is the secretary:
+   *  the first one ticked, until the person chooses another. */
   function tick(candidate: Candidate, on: boolean) {
     // A newly ticked AI is named so that no other ticked AI has its name.
-    const taken = Object.values(ais).map((ai) => ai.name);
     if (on) {
-      const name = freeName(taken, cliName(candidate.agent));
-      const defaults = defaultsOf(candidate.home, candidate.agent);
-      const workspace =
-        Object.values(ais).find((other) => other.home === candidate.home && other.workspace)
-          ?.workspace ?? '';
+      const taken = Object.values(ais).map((ai) => ai.name);
       ais[candidate.key] = {
         home: candidate.home,
-        name,
-        workspace,
+        name: freeName(taken, cliName(candidate.agent)),
+        workspace: sharedWorkspace(candidate.home),
         follow: true,
-        draft: draftOf(defaults),
+        draft: draftOf(defaultsOf(candidate.home, candidate.agent)),
       };
     } else delete ais[candidate.key];
-    if (!ais[secretary]) secretary = Object.keys(ais)[0] ?? '';
+    secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+  }
+
+  /** Appends a new external AI entry on `slot`'s computer and moves focus to its name input. */
+  async function addExternal(slot: Candidate) {
+    const taken = Object.values(ais).map((ai) => ai.name);
+    const key = `${slot.device}:external:${++extraN}`;
+    extras = [...extras, { ...slot, key }];
+    ais[key] = {
+      home: slot.home,
+      name: freeName(taken, cliName('external')),
+      workspace: sharedWorkspace(slot.home),
+      follow: false,
+      draft: { ...draftOf(defaultsOf(slot.home, 'external')), account: '', tool: '' },
+    };
+    secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+    await nextTick();
+    document.getElementById(`${uid}-ext-name-${key}`)?.focus();
+  }
+
+  /** Removes an external AI entry and returns focus to its computer's add button. */
+  async function removeExternal(extra: Candidate) {
+    extras = extras.filter((each) => each.key !== extra.key);
+    delete ais[extra.key];
+    secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+    await nextTick();
+    document.getElementById(`${uid}-ext-add-${extra.device}`)?.focus();
   }
 
   /** Sets `candidate`'s folder and fills any ticked AI on the same computer with an empty folder. */
@@ -134,21 +167,59 @@
     }
   }
 
-  const ready = $derived(Object.values(ais).every((ai) => ai.workspace && ai.name.trim()));
-  const submitWhy = $derived.by(() => {
-    if (outcome || busy || !owned.length || ready) return undefined;
+  const cliOf = (key: string) => {
+    const candidate = candidateByKey(key);
+    return candidate ? cliName(candidate.agent) : '';
+  };
+
+  function whyNot(key: string, ai: ChosenAI): string | undefined {
+    const cli = cliOf(key);
+    const trimmed = ai.name.trim();
+    const label = trimmed || cli;
+    if (isExternalKey(key) && !ai.draft.account) {
+      return t('groups.create.why.account').replace('{ai}', () => label);
+    }
+    if (!ai.workspace) return t('groups.create.why.folder').replace('{ai}', () => label);
+    return trimmed ? undefined : t('groups.create.why.name').replace('{ai}', () => cli);
+  }
+
+  const firstWhy = $derived.by(() => {
     for (const [key, ai] of Object.entries(ais)) {
-      if (ai.workspace && ai.name.trim()) continue;
-      const agent = candidates.find((each) => each.key === key)?.agent ?? '';
-      const cli = agent ? cliName(agent) : '';
-      if (!ai.workspace) {
-        return t('groups.create.why.folder').replace('{ai}', () => ai.name.trim() || cli);
-      }
-      return t('groups.create.why.name').replace('{ai}', () => cli);
+      const reason = whyNot(key, ai);
+      if (reason) return reason;
     }
     return undefined;
   });
+  const ready = $derived(!firstWhy);
+  const submitWhy = $derived(outcome || busy || !owned.length ? undefined : firstWhy);
   const workingCount = $derived(Object.keys(ais).filter((key) => key !== secretary).length);
+  const noSecretary = $derived(Object.keys(ais).length > 0 && !secretary);
+
+  function chosenAIs(keys: string[]) {
+    return keys.map((key) => ({
+      candidate: candidateByKey(key)!,
+      name: ais[key].name.trim(),
+      secretary: secretary === key,
+      workspace: ais[key].workspace,
+      follow: ais[key].follow,
+      draft: ais[key].draft,
+    }));
+  }
+
+  function settle(
+    made: { g: string; stopped?: Stop; code?: OpenCode },
+    ids: string[],
+    extNames: string[],
+  ) {
+    if (made.stopped?.step === 'group') {
+      failed = made.stopped.err.code;
+      return;
+    }
+    queueSetup(made.g, extNames);
+    // A code that was made is shown before the dialog closes, so that it can be copied.
+    if (!made.stopped && !made.code) return close(made.g);
+    outcome = after(made, ids);
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -167,25 +238,16 @@
     busy = true;
     const users = known.filter(({ user }) => people[user]);
     const keys = Object.keys(ais);
+    const extNames = extras.map((extra) => ais[extra.key].name.trim());
     const made = await found(home, {
       name: name.trim(),
       member_name: member.trim(),
       people: users,
-      ais: keys.map((key) => ({
-        candidate: candidates.find((each) => each.key === key)!,
-        name: ais[key].name.trim(),
-        secretary: secretary === key,
-        workspace: ais[key].workspace,
-        follow: ais[key].follow,
-        draft: ais[key].draft,
-      })),
+      ais: chosenAIs(keys),
       hours: coded ? hours : undefined,
     });
     busy = false;
-    // A code that was made is shown before the dialog closes, so that it can be copied.
-    if (!made.stopped && !made.code) return close(made.g);
-    if (made.stopped?.step === 'group') failed = made.stopped.err.code;
-    else outcome = after(made, [...users.map((each) => each.user), ...keys]);
+    settle(made, [...users.map((each) => each.user), ...keys], extNames);
   }
 
   /** What became of the people, the AIs and the code of a group that exists. */
@@ -213,6 +275,7 @@
     name = member = secretary = '';
     people = {};
     ais = {};
+    extras = [];
     coded = false;
     outcome = undefined;
     dialog.close();
@@ -320,9 +383,14 @@
     </fieldset>
 
     <fieldset class="part">
-      <legend class="sec-title">{t('groups.create.ais')} · {candidates.length}</legend>
+      <legend class="sec-title">
+        {t('groups.create.ais')} · {candidates.length + extras.length}
+      </legend>
       {#if workingCount < 2}
         <p class="hint three-ais">{t('groups.create.ais.need')}</p>
+      {/if}
+      {#if noSecretary}
+        <p class="hint warn" role="status">{t('groups.create.ais.nosec')}</p>
       {/if}
       {#each candidates as candidate (candidate.key)}
         {@const why = unavailable(candidate)}
@@ -412,9 +480,100 @@
             </div>
           {/if}
         </div>
-      {:else}
-        <p class="hint">{t('groups.create.ais.none')}</p>
       {/each}
+      {#each extras as extra (extra.key)}
+        {@const ai = ais[extra.key]}
+        {@const said = outcome?.words[extra.key]}
+        {@const display = ai.name.trim() || cliName('external')}
+        <div class="ai on" role="group" aria-labelledby={`${uid}-ext-title-${extra.key}`}>
+          <div class="pick-row">
+            <Avatar id={extra.key} name={cliName('external')} cli="external" />
+            <span class="grow">
+              <b id={`${uid}-ext-title-${extra.key}`}>{display}</b>
+              <small>
+                {t('external.agent')} · {extra.hostName}{#if said}{' '}·
+                  <span class:bad={said.bad}>{said.text}</span>{/if}
+              </small>
+            </span>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={t('groups.create.ext.remove').replace('{ai}', () => display)}
+              disabled={Boolean(outcome)}
+              onclick={() => void removeExternal(extra)}
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+          <div class="ai-fields">
+            <FolderPicker
+              home={extra.home}
+              agent="external"
+              ai={display}
+              computer={extra.hostName}
+              bind:workspace={
+                () => ais[extra.key]?.workspace ?? '', (path) => setWorkspace(extra, path)
+              }
+            />
+            <label class="field">
+              <span>
+                {t('groups.create.ai.name').replace('{ai}', () => cliName('external'))}
+              </span>
+              <input
+                id={`${uid}-ext-name-${extra.key}`}
+                class="input"
+                bind:value={ai.name}
+                required
+                pattern=".*\S.*"
+                maxlength="40"
+                disabled={Boolean(outcome)}
+              />
+            </label>
+            <Mount
+              at="group.create.ai"
+              props={{
+                candidate: extra,
+                get draft() {
+                  return ai.draft;
+                },
+                set draft(value) {
+                  ai.draft = value;
+                },
+              }}
+            />
+            <p class="hint">{t('groups.create.ext.note')}</p>
+          </div>
+        </div>
+      {/each}
+      {#if !candidates.length && !extras.length}
+        <p class="hint">{t('groups.create.ais.none')}</p>
+      {/if}
+      {#if externalSlots.length}
+        <div class="ext-add">
+          {#each externalSlots as slot (slot.device)}
+            {@const away = !slot.home.ctl}
+            {@const label =
+              externalSlots.length === 1
+                ? t('groups.create.ext.add')
+                : t('groups.create.ext.addOn').replace('{computer}', () => slot.hostName)}
+            <button
+              id={`${uid}-ext-add-${slot.device}`}
+              type="button"
+              class="btn btn-sm btn-ghost"
+              disabled={away || Boolean(outcome)}
+              title={away ? t('member.join.away') : undefined}
+              aria-describedby={away ? `${uid}-ext-away` : undefined}
+              onclick={() => void addExternal(slot)}
+            >
+              <Icon name="plus" sm />{label}
+            </button>
+          {/each}
+        </div>
+        {#if externalSlots.some((slot) => !slot.home.ctl)}
+          <p id={`${uid}-ext-away`} class="hint">{t('member.join.away')}</p>
+        {/if}
+        <p class="hint">{t('groups.create.ext.hint')}</p>
+      {/if}
     </fieldset>
 
     {#if failed}<Failure code={failed} />{/if}
@@ -489,6 +648,25 @@
   }
   .three-ais {
     margin-bottom: var(--sp-3);
+  }
+  .three-ais:has(+ .warn) {
+    margin-bottom: var(--sp-1);
+  }
+  .part > .warn {
+    margin-bottom: var(--sp-3);
+  }
+  div.pick-row {
+    cursor: default;
+  }
+  .ai + .ext-add {
+    border-top: 1px solid var(--line);
+    padding-top: var(--sp-2);
+  }
+  .ext-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-top: var(--sp-2);
   }
   .pick-row input {
     margin: 0 4px 0 0;
