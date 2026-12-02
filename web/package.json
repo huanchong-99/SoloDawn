@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "svelte-check --fail-on-warnings",
+    "check": "svelte-check --fail-on-warnings && prettier --check .",
     "test": "vitest run",
     "test:vectors": "vitest run --config vitest.vectors.ts",
     "format": "prettier --write ."
