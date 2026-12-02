@@ -331,3 +331,11 @@ func TestConfirmTheCardOfADesignMeeting(t *testing.T) {
 		equal(t, late.Answer.Code, "conflict")
 	}
 }
+
+func TestConfirmDuplicateMsgIDRefused(t *testing.T) {
+	s := cfmState(t)
+	taken := id(146)
+	d := cardDisk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+	_, res := postSend(t, s, d, browser, cfmWatch(146, calB))
+	briefRefused(t, res, "conflict")
+}

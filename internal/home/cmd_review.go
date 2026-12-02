@@ -109,6 +109,9 @@ func (s *State) revApplyReview(c Command, p proto.Post[proto.ReviewSigned]) (Res
 	if refusal != nil {
 		return Result{}, refusal
 	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
+	}
 	msg := s.revBuildMsg(c, p, moved, mentions, score, passed)
 	moved = postAdvanceThread(moved, msg)
 	return s.revFinish(c, moved, fx, msg, store.Outcome{Passed: &passed, Round: moved.Review.Round}), nil

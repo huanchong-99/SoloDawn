@@ -449,8 +449,8 @@ func TestMeetReminderPush(t *testing.T) {
 	wpushFoundGroup(t, w, wpushGroupTwo, "Board", 10)
 
 	// Owner's browser subscribed to meeting receives reminder; second browser subscribed only to mention does not.
-	kOwner := wpushMakeKeys(152, srv.URL+"/owner")
-	kMention := wpushMakeKeys(153, srv.URL+"/mention")
+	kOwner := wpushMakeKeys(152, wpushTestURL(srv.URL, "/owner"))
+	kMention := wpushMakeKeys(153, wpushTestURL(srv.URL, "/mention"))
 	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 154, wpushGroupTwo, kOwner, []string{"meeting"}))
 	wpushCmdOK(t, w, wpushBrowserTwo, wpushSignOn(wpushBrowserTwo, 155, wpushGroupTwo, kMention, []string{"mention"}))
 
@@ -481,4 +481,15 @@ func TestMeetReminderPush(t *testing.T) {
 	})
 	w.loop.Close()
 	equal(t, len(got), 0)
+}
+
+func TestMeetDuplicateMsgIDRefused(t *testing.T) {
+	s := meetState(t)
+	taken := id(157)
+	reqID := id(158)
+	s.Reqs[reqID] = proto.ReqRow{RowHeader: proto.RowHeader{Type: "req", ID: reqID}, Stage: "planning"}
+	d := disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+
+	meetRefused(t, s, d, briefSign(laptop, meetPostPayload(157, "New req dup", "t", []proto.ID{proto.ID(meetA)}, proto.ID(ownerID), "")), "conflict")
+	meetRefused(t, s, d, briefSign(laptop, meetPostPayload(157, "Existing req dup", "t", []proto.ID{proto.ID(meetA)}, proto.ID(ownerID), proto.ID(reqID))), "conflict")
 }

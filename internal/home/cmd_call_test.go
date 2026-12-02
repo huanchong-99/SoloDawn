@@ -476,3 +476,19 @@ func calRunReplyRefusal(t *testing.T, thread string, tc calReplyCase) {
 	}
 	briefRefused(t, calApplyRaw(t, s, disk{callMsg.ID: callMsg}, tc.by, post, tc.raw), tc.code)
 }
+
+func TestCallDuplicateMsgIDRefused(t *testing.T) {
+	s := calState(t)
+	thread := calTaskID
+	taken := id(72)
+	d := disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}}
+	_, callDup := calSend(t, s, d, receipts{}, laptop, calCallCmd(72, calCallTS, calA, &thread, "Ask?", proto.CallBody{To: calB, Depth: 1, Wait: true}))
+	briefRefused(t, callDup, "conflict")
+
+	_, callRes := calSend(t, s, disk{}, receipts{}, laptop, calCallCmd(73, calCallTS, calA, &thread, "Ask?", proto.CallBody{To: calB, Depth: 1, Wait: true}))
+	s.Commit(callRes)
+	callMsg := callRes.Rows[0].Value().(proto.MsgRow)
+	d[callMsg.ID] = callMsg
+	_, replyDup := calSend(t, s, d, receipts{}, laptop, calReplyCmd(72, calReplyTS, calB, &thread, callMsg.ID, "Answer."))
+	briefRefused(t, replyDup, "conflict")
+}

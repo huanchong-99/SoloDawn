@@ -91,7 +91,7 @@ func (s *State) cfmMeetCards(c Command, meeting proto.MsgRow, attendees []string
 // passed over. A card of the same result is not on d yet and counts as not
 // confirmed, which it is.
 func (s *State) cfmMeetAllowed(d Disk, meeting proto.MsgRow, ai string) bool {
-	if ai == s.Group.Secretary || cfmEnough(s.People[*meeting.State.By].User, s.AIs[ai]) {
+	if ai == s.Group.Secretary || (meeting.State != nil && meeting.State.By != nil && cfmEnough(s.People[*meeting.State.By].User, s.AIs[ai])) {
 		return true
 	}
 	card, _ := d.Msg(cfmCardID(proto.ID(meeting.ID), ai))
@@ -177,6 +177,9 @@ func cfmPost(s *State, c Command) (Result, *Refusal) {
 	}
 	ai, refusal := s.cfmWatchTarget(c.Who.User, string(p.Body.AI))
 	if refusal != nil {
+		return Result{}, refusal
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
 		return Result{}, refusal
 	}
 	body := proto.ConfirmBody{What: cfmWhatWatch, AI: ai.ID, To: []string{ai.User}}

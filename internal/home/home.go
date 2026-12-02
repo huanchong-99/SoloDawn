@@ -483,9 +483,13 @@ func (s *State) follow(row any) {
 // enrol applies the device-log entry of a device row to the log of its
 // person, so that the next command is judged by the devices the group has
 // just been shown. A log starts with the first row of a person. An entry
-// that the log refuses is skipped and counts for nothing: it must never make
-// a device known, and a row that is stored is read again at every start.
+// that the log refuses, or that adds a device already valid in another
+// person's log, is skipped and counts for nothing: it must never make a
+// device known, and a row that is stored is read again at every start.
 func (s *State) enrol(r proto.DeviceRow) {
+	if r.Op == "add" && s.deviceTaken(r.User, r.Device) {
+		return
+	}
 	log := s.Logs[r.User]
 	if log == nil {
 		log = &identity.Log{User: r.User}
@@ -493,6 +497,16 @@ func (s *State) enrol(r proto.DeviceRow) {
 	if added, _ := log.Apply(r.Env); added {
 		s.Logs[r.User] = log
 	}
+}
+
+// deviceTaken reports whether another person's log already holds device as valid.
+func (s *State) deviceTaken(user, device string) bool {
+	for other, log := range s.Logs {
+		if other != user && log.Valid(device) {
+			return true
+		}
+	}
+	return false
 }
 
 // drop forgets a member whose row became a marker. The marker of another

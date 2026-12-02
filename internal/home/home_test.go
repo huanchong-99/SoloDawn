@@ -738,3 +738,12 @@ func TestFrameIsTheAnswerOnTheWire(t *testing.T) {
 		})
 	}
 }
+
+func TestEnrolRefusesCrossPersonDevice(t *testing.T) {
+	s := group(t)
+	s.People[id(30)] = person(id(30), guest, "member")
+	steal := devAddRow(t, guest, guest, 2, laptop, "stolen")
+	s.Commit(s.Seal(home.Result{Rows: []home.Row{home.RowOf(steal)}}))
+	equal(t, s.Logs[guest.ID()].Valid(laptop.ID()), false)
+	equal(t, s.Logs[browser.ID()].Valid(laptop.ID()), true)
+}

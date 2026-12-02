@@ -197,7 +197,8 @@ used by one goroutine, the group's.
 holds them. `Commit` applies the entry of each `device` row of a result to the log of its person,
 and starts a log with a person's first row, so a device is known to the group, or no longer known,
 from the row that says so. The same entry in a row again changes nothing. An entry that the log
-refuses is skipped: it makes no device known, leaves the log as it was and starts no log. Its row
+refuses, or an `add` entry for a device already valid in another person's log (`State.deviceTaken`),
+is skipped: it makes no device known, leaves the log as it was and starts no log. Its row
 is still a row of the result, written and numbered like the others.
 
 **Disk.** `Disk` reads what a home keeps on disk only: one message, one note, a page of a thread
@@ -434,8 +435,9 @@ for that device. A client's `Send` must return once the client is done or closed
 **For the node and the local link.** A loop is started with a `LoopConfig`: the store, the node's
 device id, its owner's user id, the tables, and `Logs`, which returns the node's verified log of a
 person as a value of its own (a second `identity.Replay` of the entries, not the log the node
-keeps), or nil. `Now`, `Report`, `Forget`, `CodeChanged` and `Every` may be left out: the machine's clock, the standard
-logger, nothing, nothing, and no ticks but `Tick`. A connection goes through four entries, the same for a
+keeps), or nil. `Now`, `Report`, `Forget`, `CodeChanged`, `Every` and `PushClient` may be left out:
+the machine's clock, the standard logger, nothing, nothing, no ticks but `Tick`, and a hardened Web
+Push HTTP client that refuses redirects and dials only public IP addresses. A connection goes through four entries, the same for a
 `peer.Connection` and for the local link of a host on the same node:
 
 1. `conn := loop.Attach(device, client)`, once the device is authenticated.
@@ -780,7 +782,9 @@ this:
   shared with `cmd_brief.go`, checks the `mentions` rule of
   [commands](../../planning/contracts/commands.md) 1.3. `re` is kept as signed without looking up
   the answered message, which retention or `forget` may have removed.
-- **Rows and items.** Every post writes its `MsgRow` with `ts` as signed and `body` encoded without
+- **Rows and items.** Every command that creates a `MsgRow` under `c.Nonce` checks `tskNonceFree(c)`
+  (`conflict` when `Disk.Msg` already holds that id) so a duplicate nonce never overwrites an
+  existing message row. Every post writes its `MsgRow` with `ts` as signed and `body` encoded without
   HTML escaping; a post in a thread follows it with the updated `TaskRow` (`thread.count` + 1, and
   `thread.last` with `text` cut to at most 200 UTF-8 characters). A post never queues an item for
   its own author ([commands](../../planning/contracts/commands.md) 1.3): `text`, `progress` and
@@ -791,7 +795,8 @@ this:
 - **`note` and `forget`.** `note` is by a person or an AI; a non-null `task` that names no task in
   `State.Tasks` is `not_found`, and the `NoteRow` gets `ts` as signed (`c.Timestamp`). For a
   context note (`type` empty) whose `text` a live context note (`Disk.TypedNotes("")`) already has,
-  `notePut` writes nothing and answers `ok`. When `type` is set (`preset` or `kb`), `notePut` calls
+  `notePut` writes nothing and answers `ok`; otherwise if `Disk.Note(p.ID)` already exists, `notePut`
+  refuses with `conflict`. When `type` is set (`preset` or `kb`), `notePut` calls
   `presetNotePut` (`cmd_note.go`, `preset.go`, `kb.go`) to check `name` and replace an existing
   live note of that `(type, name)`. `forget` is by an admin only (`forbidden`); `r` must be `note`
   or `msg` (`bad_request`); a missing or already forgotten row is `not_found`; a `msg` whose `kind`
@@ -830,8 +835,10 @@ HM-9's `tskPending`, and checks mentions with HM-6's `postMentions`. Where the c
 `ev_device.go` registers `Events["device"]`, which receives a `[]proto.DeviceRow` slice accepted by
 the node for one person ([envelope](../../planning/contracts/envelope.md), section 4;
 [rows](../../planning/contracts/rows.md), section 2). It accepts `State.Owner` and any human
-member of the group (`user != s.Owner && s.human(user) == ""`, `ev_device.go:17`), ignoring other users, appends rows whose `ver` exceeds the
-entries already held in `State.Logs[user]`, and sets `Result.GroupsChanged` when an `Online`
+member of the group (`user != s.Owner && s.human(user) == ""`, `ev_device.go:17`), ignoring other users,
+clones `State.Logs[user]` (`identity.Replay`) and applies each entry whose `ver` exceeds the held log,
+skipping any `add` entry for a device already valid in another person's log (`State.deviceTaken`) and
+emitting only entries accepted by the replayed log. It sets `Result.GroupsChanged` when an `Online`
 device's access (`State.Serves`) changes between served and unserved.
 
 ## Submissions and reviews
@@ -1066,7 +1073,7 @@ files of the loop):
 | `s.repoOK(tasks, req, ais…) *Refusal` | nil, or the `conflict` of [board](../../planning/contracts/board.md) section 10 with its sentence: the assignees and reviewers of the requirement's tasks that are not final (`tasks`, as the command leaves the ones that exist) and `ais` (those of the tasks it adds) are on more than one `host` and the group has no `repo`. Nil for `req` `""` |
 | `s.activity(task) int64` | when a task was last active: the later of its last thread message and of what its assignee wrote of the entries whose `task` it is |
 | `s.cfmMeetCards(c, meeting, attendees) []Row` | what `act start` writes for a meeting: a `direct` confirm card, with the meeting card as its request, for each working AI whose owner's word the starter does not have |
-| `s.cfmMeetAllowed(d, meeting, ai) bool` | whether an AI gets its turn: the secretary always; a working AI when the word of who started the card (`meeting.State.By`) is enough for it, or its card of `cfmMeetCards` is `confirmed` |
+| `s.cfmMeetAllowed(d, meeting, ai) bool` | whether an AI gets its turn: the secretary always; a working AI when `meeting.State` and `meeting.State.By` are non-nil and the starter's word is enough for it, or its card of `cfmMeetCards` is `confirmed` (nil-safe when `State` or `State.By` is nil) |
 | `boardWhy`, `boardMeetWhy` | the two values of `why` of an item of the board, `board` and `meet`: defined here once, for the files that queue such an item (`board_wake.go`, `cmd_meeting.go`) and the one that counts them (`req_cost.go`) |
 | `State.stale` | by entry id, the version of an open blocked entry or question whose `board_stale` the secretary was told: the memory of the timer `board_stale` (`board_timers.go`), which reads it and whose `After` hook writes it once the notice is committed, as `rounds.go` keeps `quiet`. The seam only makes the map |
 | the constants | the stages `reqOffered` to `reqArchived` and `reqOpen`; the kinds `boardClaim` to `boardDecision`; the statuses `boardOpen`, `boardWaiting`, `boardClosed`, `boardVetoed`; `reqCap` |
@@ -1298,8 +1305,10 @@ shutdown hooks ([commands](../../planning/contracts/commands.md) 1.7;
 [storage](../../planning/contracts/storage.md) section 1, `push_sub`):
 
 - **Command.** A payload that decodes as `proto.PushOff` (`off: true`) deletes the signing device's
-  row from `push_sub`; any other payload decodes as `proto.PushOn` (`bad_request` otherwise) and
-  writes `push_sub` through `Result.Writes`.
+  row from `push_sub`; any other payload decodes as `proto.PushOn` (`bad_request` otherwise), checks
+  that `sub.endpoint` is a public `https://` URL without userinfo, `%`/zone, `localhost`/`.localhost`,
+  or non-public/special-purpose IP literal (`bad_request` otherwise), and writes `push_sub` through
+  `Result.Writes`.
 - **Memory, startup and shutdown.** Subscriptions and the active `*Loop` are held per `State.Home`
   under a leaf mutex (`wpushMu`, which never calls `Loop`, `Store` or HTTP). `StartLoop` loads
   `push_sub` from `LoopConfig.Store` for `LoopConfig.Home` before starting group goroutines,
@@ -1308,8 +1317,11 @@ shutdown hooks ([commands](../../planning/contracts/commands.md) 1.7;
 - **Eligibility and delivery.** For each newly created `proto.MsgRow` (`Pos == Seq`), `After["push"]`
   extracts one reminder kind (`approval`, `decision`, `brief`, `confirm`, `meeting`, `done` from `summary`, or `mention`
   from any other message kind), filters for offline subscribed devices of concerned group members
-  that remain valid in `State.Logs`, encrypts `proto.Reminder` JSON (without HTML escaping) via
-  RFC 8291 (`webpush-go`), and sends each request in its own goroutine with a 5 s context timeout.
+  that remain valid in `State.Logs`, re-checks `wpushValidEndpoint` before dialing (skipping legacy
+  or imported non-public endpoints), encrypts `proto.Reminder` JSON (without HTML escaping) via
+  RFC 8291 (`webpush-go`), and sends each request in its own goroutine with a 5 s context timeout
+  using `LoopConfig.PushClient` when set or `wpushDefaultClient` (which refuses HTTP redirects and
+  blocks dials to non-public/special-purpose IPs via `net.Dialer.Control`).
   Confirmation reminders go to `body.to`, name the AI in `who`, and omit `title`. A `system` row that
   mentions people (`task_failed`, `login_invalid`) names the AI of its body, or the assignee of the
   task of its body with that task's title, and carries its code. The `msg` of a message in a task's
@@ -1452,7 +1464,8 @@ propagation, protected rows, and the purge mark with `Loop.Sync` reset.
 `member/add_person` ([people](../../planning/contracts/step-2/people.md) 2.5) is by an admin, else
 `forbidden`. The node holds the log of a person while they are a member of a group homed on it, so
 no entry in `Disk.DeviceLog(user)` is `not_found`; a person who is a member of this group already,
-a taken `name` or a taken member id (`n`) is `conflict`, and an empty `name` is `bad_request`. It
+a taken `name`, a taken member or message id (`n`), or a log containing an `add` for a device
+already valid in another person's log (`State.deviceTaken`) is `conflict`, and an empty `name` is `bad_request`. It
 writes what `join` writes (`peopleEnter`): the member row with `online` true and `last_seen` the
 home's time, as for a person who joined; a `device` row per entry of the log; and `member_joined`
 with `by` the admin. It writes nothing to `device_log`, which holds the log already, and uses no

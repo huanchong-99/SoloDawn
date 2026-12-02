@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +86,17 @@ func (b *homeWebPushBrowser) waitCount(want int) ([][]byte, error) {
 	return b.count(), err
 }
 
+type homeWebPushTransport struct{ base http.RoundTripper }
+
+func (tr homeWebPushTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	if clone.URL.Hostname() == "push.test" {
+		clone.URL.Scheme = "http"
+		clone.URL.Host = "127.0.0.1:" + clone.URL.Port()
+	}
+	return tr.base.RoundTrip(clone)
+}
+
 type homeWebPushWorld struct {
 	now       time.Time
 	db        *store.Store
@@ -140,13 +152,17 @@ func (w *homeWebPushWorld) newBrowser(label string, seed byte, path string) (*ho
 	if err != nil {
 		return nil, err
 	}
+	srvURL, err := url.Parse(w.server.URL)
+	if err != nil {
+		return nil, err
+	}
 	auth := bytes.Repeat([]byte{seed + 20}, 16)
 	return &homeWebPushBrowser{
 		key:    exampleKey("wpush " + label),
 		uaPriv: uaPriv,
 		auth:   auth,
 		sub: proto.PushSubscription{
-			Endpoint: w.server.URL + path,
+			Endpoint: "https://push.test:" + srvURL.Port() + path,
 			P256DH:   p256dh,
 			Auth:     base64.RawURLEncoding.EncodeToString(auth),
 		},
@@ -234,8 +250,9 @@ func (w *homeWebPushWorld) startLoop(cleanup func(func()), attachBrowsers bool) 
 			}
 			return replayed
 		},
-		Tables: home.NodeTables(),
-		Now:    func() time.Time { return w.now },
+		Tables:     home.NodeTables(),
+		Now:        func() time.Time { return w.now },
+		PushClient: &http.Client{Transport: homeWebPushTransport{http.DefaultTransport}},
 	})
 	if err != nil {
 		return err

@@ -91,6 +91,9 @@ func postWrite(s *State, c Command, kind string, aiOnly, inThreadOnly bool) ([]R
 	if refusal != nil {
 		return nil, proto.MsgRow{}, refusal
 	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return nil, proto.MsgRow{}, refusal
+	}
 	msg := proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: string(c.Nonce)}, Group: s.ID, Thread: (*string)(p.Thread),
 		By: c.Who.Member(), Kind: kind, Timestamp: c.Timestamp, Text: p.Text, Mentions: mentions,

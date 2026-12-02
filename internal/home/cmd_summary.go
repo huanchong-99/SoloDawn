@@ -28,8 +28,15 @@ func sumSummary(s *State, c Command) (Result, *Refusal) {
 	if p.Thread == nil && p.Body.Req != "" {
 		return s.sumReq(c, p)
 	}
+	return s.sumTask(c, p)
+}
+
+func (s *State) sumTask(c Command, p proto.Post[proto.SummarySigned]) (Result, *Refusal) {
 	task, mentions, refusal := s.sumSummaryTarget(p)
 	if refusal != nil {
+		return Result{}, refusal
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
 		return Result{}, refusal
 	}
 	msg := s.sumSummaryMsg(c, p, &task.ID, mentions, sumSummaryBody(task))
@@ -45,6 +52,9 @@ func (s *State) sumReq(c Command, p proto.Post[proto.SummarySigned]) (Result, *R
 	}
 	mentions, refusal := s.postMentions(p.Mentions)
 	if refusal != nil {
+		return Result{}, refusal
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
 		return Result{}, refusal
 	}
 	body := s.sumReqBody(req, c.Timestamp)

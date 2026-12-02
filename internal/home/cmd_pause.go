@@ -33,6 +33,9 @@ func pauPause(s *State, c Command) (Result, *Refusal) {
 	if s.Group.Paused != nil {
 		return Result{}, nil
 	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
+	}
 	rows := pauRows(s, c, &proto.GroupPause{By: c.Who.Human, At: c.Now}, pauCodePaused)
 	return Result{Rows: rows}, nil
 }
@@ -46,6 +49,9 @@ func pauResume(s *State, c Command) (Result, *Refusal) {
 	}
 	if s.Group.Paused == nil {
 		return Result{}, nil
+	}
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
 	}
 	rows := pauRows(s, c, nil, pauCodeResumed)
 	return Result{Rows: rows, Items: pauWake(s, c.Disk.Queued())}, nil

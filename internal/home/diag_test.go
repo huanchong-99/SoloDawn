@@ -120,7 +120,7 @@ func TestDiagWebPushDelivery(t *testing.T) {
 	srv, got := wpushServer(t, nil)
 	w := wpushStartWorld(t, runOpen(t), wpushHomeNode, nil)
 	wpushFoundGroup(t, w, wpushGroupTwo, "Two", 10)
-	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 96, wpushGroupTwo, wpushMakeKeys(36, srv.URL+"/one"), []string{"mention"}))
+	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 96, wpushGroupTwo, wpushMakeKeys(36, wpushTestURL(srv.URL, "/one")), []string{"mention"}))
 	wpushPostGroupTwoMention(t, w, 97, "Deliver")
 	wpushRecv(t, got, 1)
 	w.loop.Close()

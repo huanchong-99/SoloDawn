@@ -4,11 +4,16 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/SherClockHolmes/webpush-go"
@@ -44,7 +49,70 @@ var (
 	}
 	wpushMu    sync.Mutex
 	wpushHomes = map[string]*wpushHome{}
+
+	wpushDeniedPrefixes = wpushParsePrefixes(
+		"100.64.0.0/10", "0.0.0.0/8", "192.0.0.0/24", "198.18.0.0/15",
+		"240.0.0.0/4", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
+		"64:ff9b::/96", "64:ff9b:1::/48", "::/96", "::ffff:0:0:0/96",
+		"2002::/16", "2001::/32", "fec0::/10", "2001:db8::/32",
+	)
+
+	wpushDefaultClient = &http.Client{
+		CheckRedirect: wpushNoRedirect,
+		Transport:     &http.Transport{DialContext: (&net.Dialer{Control: wpushControl}).DialContext},
+	}
 )
+
+func wpushParsePrefixes(texts ...string) []netip.Prefix {
+	out := make([]netip.Prefix, 0, len(texts))
+	for _, text := range texts {
+		out = append(out, netip.MustParsePrefix(text))
+	}
+	return out
+}
+
+func wpushPublicIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	return !slices.ContainsFunc(wpushDeniedPrefixes, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+func wpushValidEndpoint(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || !wpushURLShape(u) {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if wpushLocalHost(host) {
+		return false
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return wpushPublicIP(ip)
+	}
+	return true
+}
+
+func wpushURLShape(u *url.URL) bool {
+	return u.Scheme == "https" && u.User == nil && u.Host != "" && !strings.Contains(u.Host, "%")
+}
+
+func wpushLocalHost(host string) bool {
+	return host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost")
+}
+
+func wpushNoRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
+func wpushControl(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil || !wpushPublicIP(ap.Addr()) {
+		return errors.New("push endpoint resolved to a non-public address")
+	}
+	return nil
+}
 
 type wpushHome struct {
 	subs map[string]wpushSub
@@ -136,6 +204,9 @@ func wpushCmd(_ *State, c Command) (Result, *Refusal) {
 	var on proto.PushOn
 	if refusal := c.Decode(&on); refusal != nil {
 		return Result{}, refusal
+	}
+	if !wpushValidEndpoint(on.Sub.Endpoint) {
+		return Result{}, &Refusal{"bad_request", "push subscription endpoint must be a public https URL"}
 	}
 	sub := wpushSub{device: c.Who.Device, user: c.Who.User, sub: on.Sub, vapid: on.VAPID, events: slices.Clone(on.On)}
 	return Result{Writes: []Write{wpushPut{sub: sub}}}, nil
@@ -303,10 +374,19 @@ func wpushSend(s *State, ev wpushEvent, payload []byte) {
 func wpushDeliver(h *wpushHome, loop *Loop, sub wpushSub, payload []byte, group string) {
 	defer loop.wg.Done()
 	defer loop.diagBG("webpush", "g", group)()
+	if !wpushValidEndpoint(sub.sub.Endpoint) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), wpushWindow)
 	defer cancel()
 	dst := &webpush.Subscription{Endpoint: sub.sub.Endpoint, Keys: webpush.Keys{P256dh: sub.sub.P256DH, Auth: sub.sub.Auth}}
-	opts := &webpush.Options{Subscriber: wpushSubscriber, TTL: wpushTTL, VAPIDPublicKey: sub.vapid.Public, VAPIDPrivateKey: sub.vapid.Private}
+	opts := &webpush.Options{
+		HTTPClient:      cmp.Or(loop.cfg.PushClient, wpushDefaultClient),
+		Subscriber:      wpushSubscriber,
+		TTL:             wpushTTL,
+		VAPIDPublicKey:  sub.vapid.Public,
+		VAPIDPrivateKey: sub.vapid.Private,
+	}
 	resp, err := webpush.SendNotificationWithContext(ctx, payload, dst, opts)
 	if err != nil {
 		return

@@ -172,6 +172,19 @@ func TestNotePutRefusals(t *testing.T) {
 	}
 }
 
+func TestNotePutDuplicateIDRefused(t *testing.T) {
+	s := noteState(t)
+	taken := id(178)
+	d := noteDisk{
+		msgs: map[string]proto.MsgRow{},
+		notes: map[string]proto.NoteRow{
+			taken: {RowHeader: proto.RowHeader{Type: "note", ID: taken}, Text: "Existing note"},
+		},
+	}
+	dup := fmt.Sprintf(`{"t":"note","n":%q,"ts":%d,"g":%q,"id":%q,"task":null,"text":"Replacement"}`, id(179), noteTS, groupID, taken)
+	noteRefused(t, noteApply(t, s, d, receipts{}, browser, dup), "conflict")
+}
+
 func TestNoteForgetReplacesNoteAndReviewWithGoneMarker(t *testing.T) {
 	s := noteState(t)
 	d := noteDisk{

@@ -132,3 +132,16 @@ func TestConfirmMeetingCardsAndTurns(t *testing.T) {
 		cardTestSame(t, cfmMeetOver(req), tc.want)
 	}
 }
+
+func TestConfirmMeetAllowedNilState(t *testing.T) {
+	s := NewState("g", "h", "u-alex")
+	s.Group = proto.GroupRow{RowHeader: proto.RowHeader{Type: "group", ID: "g"}, Secretary: "sec"}
+	s.AIs["work"] = proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: "work"}, User: "u-bob"}}
+
+	nilState := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: "meet-nil"}, Kind: "meeting"}
+	nilBy := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: "meet-noby"}, Kind: "meeting", State: &proto.CardState{Status: "started"}}
+	cardTestSame(t, s.cfmMeetAllowed(cardTestDisk{}, nilState, "work"), false)
+	cardTestSame(t, s.cfmMeetAllowed(cardTestDisk{}, nilBy, "work"), false)
+	cardTestSame(t, s.cfmMeetAllowed(cardTestDisk{}, nilState, "sec"), true)
+	cardTestSame(t, s.cfmMeetAllowed(cardTestDisk{}, nilBy, "sec"), true)
+}
