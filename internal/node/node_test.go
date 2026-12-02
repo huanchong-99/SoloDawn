@@ -939,8 +939,9 @@ func checkOwnedBrowserCommands(t *testing.T, dir string, n *nodeRuntime) {
 
 	var pbOut bytes.Buffer
 	mustNoErr(t, (Command{Cmd: "pair-browser"}).send(dir, &pbOut))
-	if !strings.Contains(pbOut.String(), "/#pair=") {
-		t.Fatalf("pair-browser = %q", pbOut.String())
+	pbLines := strings.Split(strings.TrimSuffix(pbOut.String(), "\n"), "\n")
+	if len(pbLines) != 2 || !strings.Contains(pbLines[0], "/#pair=") || pbLines[1] != "fingerprint "+n.key.Fingerprint() {
+		t.Fatalf("pair-browser = %q, want link and fingerprint %q", pbOut.String(), n.key.Fingerprint())
 	}
 
 	var opened string
@@ -950,8 +951,9 @@ func checkOwnedBrowserCommands(t *testing.T, dir string, n *nodeRuntime) {
 	}
 	var openOut bytes.Buffer
 	mustNoErr(t, (Command{Cmd: "open"}).send(dir, &openOut))
-	if !strings.HasPrefix(opened, n.localWebURL()+"/#pair=") || strings.TrimSpace(openOut.String()) != opened {
-		t.Fatalf("open = %q (opened %q)", openOut.String(), opened)
+	wantOpen := opened + "\nfingerprint " + n.key.Fingerprint() + "\n"
+	if !strings.HasPrefix(opened, n.localWebURL()+"/#pair=") || openOut.String() != wantOpen {
+		t.Fatalf("open = %q (opened %q), want %q", openOut.String(), opened, wantOpen)
 	}
 
 	openURL = func(string) error { return errors.New("browser launch failed") }

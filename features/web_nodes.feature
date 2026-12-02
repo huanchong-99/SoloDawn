@@ -59,7 +59,7 @@ Feature: Connection indicator and my computers and AIs
     Then the "Add a computer" link leads to "#/onboarding"
     When the person opens "Add a browser" and creates a pairing link on "workstation"
     Then "workstation" receives a signed "pair.browser" command for its device id
-    And the dialog shows the pairing link "https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N" with a copy button
+    And the dialog shows the pairing link "https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N", the computer's fingerprint, and a copy button
 
   Scenario: An empty computers page shows a single Add a computer action and updates when a computer connects
     When the browser opens "#/nodes"

@@ -52,7 +52,7 @@
   "pairing.step.connect_ready": "Enrolled as your device",
   "pairing.step.connect_confirm": "Waiting for you to confirm this computer",
   "pairing.confirm.title": "Confirm this is your computer",
-  "pairing.confirm.body": "Only trust \"{name}\" if you opened this pairing link yourself and its fingerprint matches your computer.",
+  "pairing.confirm.body": "Only trust \"{name}\" if you opened this pairing link yourself and the fingerprint below matches the computer fingerprint shown where the link was created.",
   "pairing.confirm.trust": "Trust this computer",
   "pairing.step.ai": "Register the AIs on this computer",
   "pairing.step.ai_wait": "Checked after connecting",

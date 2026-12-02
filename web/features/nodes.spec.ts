@@ -6,6 +6,7 @@ import { expect, vi } from 'vitest';
 import { find, Home, homes } from '../src/lib/groups.svelte';
 import type { Path, Source } from '../src/lib/net.svelte';
 import { nodes } from '../src/lib/nodes.svelte';
+import { fingerprintOf } from '../src/lib/onboard.svelte';
 import { prefs } from '../src/lib/prefs.svelte';
 import { example, ownedNode, type OwnedNode } from './home';
 import { all, closePage, go, one, openPage, texts } from './page';
@@ -507,11 +508,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       });
       And(
-        'the dialog shows the pairing link "https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N" with a copy button',
+        'the dialog shows the pairing link "https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N", the computer\'s fingerprint, and a copy button',
         async () => {
           const writeText = vi.fn().mockResolvedValue(undefined);
           vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
           expect(texts('dialog .cmd')).toEqual(['https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N']);
+          const print = await fingerprintOf(workstation.device);
+          await vi.waitFor(() => expect(texts('dialog .pair-box .muted code')).toEqual([print]));
           const copyBtn = one<HTMLButtonElement>('dialog .pair-box button');
           expect(copyBtn.textContent!.trim()).toBe('Copy link');
           copyBtn.click();

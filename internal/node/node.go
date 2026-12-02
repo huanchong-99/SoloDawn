@@ -836,7 +836,7 @@ func (n *nodeRuntime) cmdPairBrowser() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []string{link.Link}, nil
+	return []string{link.Link, "fingerprint " + n.key.Fingerprint()}, nil
 }
 
 func (n *nodeRuntime) cmdOpen() ([]string, error) {
@@ -847,5 +847,5 @@ func (n *nodeRuntime) cmdOpen() ([]string, error) {
 	if err := openURL(link.Link); err != nil {
 		return nil, err
 	}
-	return []string{link.Link}, nil
+	return []string{link.Link, "fingerprint " + n.key.Fingerprint()}, nil
 }

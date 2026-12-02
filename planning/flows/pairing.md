@@ -91,11 +91,14 @@ Used for a phone, a second browser, or after site data was cleared.
 
 1. On any of the owner's nodes: `solodawn pair-browser` creates a secret,
    joins the room, and prints a link
-   `https://<web client>/#pair=<secret>` (no QR code). The web client is
+   `https://<web client>/#pair=<secret>` (no QR code) followed by
+   `fingerprint <fingerprint>` on the next line so the person can check
+   the computer's fingerprint at step 4. The web client is
    the host of the node's first rendezvous, so a node that saved the
    official rendezvous at pairing (step A.7) gives a link to the official
    web client, `https://app.solodawn.ai/#pair=<secret>`. From the
-   web client the owner can ask a node to do the same and display the link.
+   web client the owner can ask a node to do the same and display the link
+   alongside that computer's fingerprint.
    That dialog marks the link used and shows the joining browser's
    fingerprint when the `add` entry that the node signed arrives (step 5).
 2. The new browser opens the link, generates its key, joins the room. If it hears no `pair` message from the node within 10 seconds of reaching the rendezvous, pairing ends as used or expired.
@@ -117,7 +120,8 @@ Used for a phone, a second browser, or after site data was cleared.
    nodes refuse the new browser (`risks.md` K-24).
 
 `solodawn open` on a node does the same for the local browser in one step: it
-creates a secret and opens `http://localhost:47800/#pair=<secret>`. The page
+creates a secret, opens `http://localhost:47800/#pair=<secret>`, and prints
+the link followed by `fingerprint <fingerprint>` on the next line. The page
 uses the node's own handler, where the node joins the room
 (`contracts/rendezvous.md` section 1, "Local delivery").
 

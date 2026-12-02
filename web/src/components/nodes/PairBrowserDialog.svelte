@@ -26,7 +26,7 @@
   let copied = $state(false);
   // The computer that made the link, and the owner's browsers then: the browser that joined with
   // the link is one that this computer added since (planning/flows/pairing.md C.4).
-  let maker = '';
+  let maker = $state('');
   let known = $state.raw<string[]>([]);
   const browsers = $derived((net.devices ?? []).filter((device) => device.kind === 'browser'));
   const joined = $derived(
@@ -115,6 +115,10 @@
       <div class="pair-box">
         <span class="sec-title">{t('nodes.pair.link')}</span>
         <pre class="cmd mono">{result.link}</pre>
+        <p class="muted">
+          <span>{t('nodes.pair.fingerprint')}</span>
+          {#await fingerprintOf(maker) then print}<code>{print}</code>{/await}
+        </p>
         <div class="row">
           <button type="button" class="btn btn-dawn btn-sm" onclick={copyLink}>
             {#if copied}

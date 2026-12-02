@@ -176,7 +176,9 @@ it('shows node name, fingerprint and Trust this computer action in confirm stage
   expect(all('.link-steps li')[2].querySelector('.step-dot')?.getAttribute('data-st')).toBe(
     'needyou',
   );
-  expect(text('section[aria-labelledby="confirm-h"] .confirm-body')).toContain('Work Mac $&');
+  expect(text('section[aria-labelledby="confirm-h"] .confirm-body')).toBe(
+    'Only trust "Work Mac $&" if you opened this pairing link yourself and the fingerprint below matches the computer fingerprint shown where the link was created.',
+  );
   expect(text('section[aria-labelledby="confirm-h"] code')).toBe('3F9A 0C21 77BE');
   const btn = all<HTMLButtonElement>('.trust-btn');
   expect(btn).toHaveLength(1);
@@ -187,6 +189,9 @@ it('shows node name, fingerprint and Trust this computer action in confirm stage
   prefs.lang = 'zh-CN';
   flushSync();
   expect(text('section[aria-labelledby="st-h"] .badge')).toContain('等你确认');
-  expect(text('section[aria-labelledby="confirm-h"] .confirm-body')).toContain('Work Mac $&');
+  expect(text('section[aria-labelledby="confirm-h"] .confirm-body')).toBe(
+    '只有在你亲自打开了这个配对链接，且下方指纹与生成链接处显示的「Work Mac $&」电脑指纹一致时，才点信任。',
+  );
+  expect(text('section[aria-labelledby="confirm-h"] code')).toBe('3F9A 0C21 77BE');
   expect(btn[0].textContent?.trim()).toBe('信任这台电脑');
 });

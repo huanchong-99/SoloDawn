@@ -734,10 +734,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
   else from `host.info`, which the node does not push for them), sends `agent.set` followed by
   a fresh `host.info` read when the owner chooses an unset AI account type, offering only the
   types in the AI's `driver.accounts` (`offeredAccounts`, as the pairing cards do), and opens
-  `PairBrowserDialog` (`pair.browser`). The dialog says of a `localhost` link that it opens only
-  on the computer that created it. Once a browser that the link's computer added, and that was
-  not among the owner's when the link was made, appears in `net.devices`, the dialog marks the
-  link used and shows that browser's fingerprint. Under the computers the page lists the owner's
+  `PairBrowserDialog` (`pair.browser`). The dialog shows the issuing computer's fingerprint
+  alongside the link (for confirmation in the new browser) and says of a `localhost` link that it
+  opens only on the computer that created it. Once a browser that the link's computer added, and
+  that was not among the owner's when the link was made, appears in `net.devices`, the dialog marks
+  the link used and shows that browser's fingerprint. Under the computers the page lists the owner's
   browsers ("Browsers and phones") from `net.devices`, each with its name, its fingerprint and when
   it was added; the list is read-only. A browser pairs under the name of its browser and system
   ("Chrome · macOS", `browserLabel` in `src/lib/browserlabel.ts`, from its user agent; "Browser"

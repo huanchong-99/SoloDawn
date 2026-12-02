@@ -50,6 +50,7 @@
   "nodes.pair.computer": "Computer",
   "nodes.pair.create": "Create pairing link",
   "nodes.pair.link": "One-time pairing link",
+  "nodes.pair.fingerprint": "Computer fingerprint",
   "nodes.pair.copy": "Copy link",
   "nodes.pair.copied": "Copied",
   "nodes.pair.expires": "Expires in {n} min ({time}) and works once.",

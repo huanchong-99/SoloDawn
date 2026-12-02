@@ -52,7 +52,7 @@
   "pairing.step.connect_ready": "已登记为你的设备",
   "pairing.step.connect_confirm": "等待你确认这台电脑",
   "pairing.confirm.title": "确认这是你的电脑",
-  "pairing.confirm.body": "只有在你亲自打开了这个配对链接，且下方指纹与你的电脑「{name}」一致时，才点信任。",
+  "pairing.confirm.body": "只有在你亲自打开了这个配对链接，且下方指纹与生成链接处显示的「{name}」电脑指纹一致时，才点信任。",
   "pairing.confirm.trust": "信任这台电脑",
   "pairing.step.ai": "登记这台电脑上的 AI",
   "pairing.step.ai_wait": "接通后自动检测",
