@@ -59,7 +59,10 @@ var (
 
 	wpushDefaultClient = &http.Client{
 		CheckRedirect: wpushNoRedirect,
-		Transport:     &http.Transport{DialContext: (&net.Dialer{Control: wpushControl}).DialContext},
+		Transport: &http.Transport{
+			DialContext:     (&net.Dialer{Control: wpushControl}).DialContext,
+			IdleConnTimeout: 90 * time.Second,
+		},
 	}
 )
 
