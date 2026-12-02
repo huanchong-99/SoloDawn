@@ -46,3 +46,11 @@ Feature: Onboarding and pairing in the web client
     Given a fresh browser and a fresh node on a rendezvous
     When the person opens a pairing link with secret "not-a-secret"
     Then the page shows that the pairing code in the link is not valid
+
+  Scenario: The onboarding page says which AIs can join
+    Given a fresh browser
+    When it opens "#/onboarding"
+    Then the section "Which AIs can join" names Claude Code, Codex, OpenCode and Qwen Code as found by itself, and says the secretary is one of these
+    And it says any other AI that can use MCP tools, such as Antigravity or Cursor, joins as a working AI
+    When the node connects and lists no CLI
+    Then the status says "No Claude Code, Codex, OpenCode or Qwen Code found yet"

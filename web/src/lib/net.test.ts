@@ -719,10 +719,10 @@ it('joins by code on every path, at the home that answers on one of them, and re
   );
   await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own node'));
   const page = 'ws://localhost:3000/rv';
-  const second = 'ws://192.0.2.10:47800/rv';
-  await saveOwner(() => idb, log, { [own.id]: [second, page] });
+  const lan = 'ws://192.0.2.10:47800/rv';
+  await saveOwner(() => idb, log, { [own.id]: [lan, page] });
   const client = startTracked('live');
-  await vi.waitFor(() => expect(clients.map((way) => way.url)).toEqual([page, second]));
+  await vi.waitFor(() => expect(clients.map((way) => way.url)).toEqual([page, lan]));
   const [rv, nodeWay] = clients;
   rv.ready();
   nodeWay.ready();

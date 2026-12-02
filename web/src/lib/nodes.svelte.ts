@@ -2,7 +2,7 @@
 // (planning/contracts/datachannel.md section 7, planning/contracts/commands.md section 2), and
 // the four states of the connection indicator (planning/flows/connect.md step 8 and section E).
 import { SvelteMap } from 'svelte/reactivity';
-import { homes, lost, newId, type Group, type Home } from './groups.svelte';
+import { find, homes, lost, newId, type Group, type Home } from './groups.svelte';
 import { addHome } from './join';
 import { aiMembers } from './members';
 import type { Net, Path } from './net.svelte';
@@ -43,6 +43,71 @@ export interface Folder {
 export interface PairLink {
   link: string;
   expires: number;
+}
+
+/** One external AI membership on a computer, combining `host.info` with its live group row. */
+export interface ExternalMembership {
+  g: string;
+  groupName: string;
+  member: string;
+  name: string | undefined;
+  tool: string | undefined;
+  state: string;
+  task: p.TaskRow | undefined;
+  workspace: string;
+  group: Group | undefined;
+  ai: p.AIMemberRow | undefined;
+}
+
+type HostGroupEntry = p.HostInfoPush['agents'][number]['groups'][number];
+
+function groupTitle(homes: p.HostInfoPush['homes'], g: string, group?: Group): string {
+  if (group) return group.name;
+  return homes.find((h) => h.g === g)?.name ?? g;
+}
+
+function aiRow(group: Group | undefined, id: string): p.AIMemberRow | undefined {
+  const row = group?.member(id);
+  return row?.kind === 'ai' ? row : undefined;
+}
+
+function liveState(online: boolean, ai: p.AIMemberRow | undefined, entry: HostGroupEntry) {
+  const live = ai ?? entry;
+  return { state: online ? live.state : 'offline', taskId: live.task };
+}
+
+function externalEntry(
+  info: p.HostInfoPush,
+  online: boolean,
+  entry: HostGroupEntry,
+  group: Group | undefined,
+): ExternalMembership {
+  const ai = aiRow(group, entry.member);
+  const { state, taskId } = liveState(online, ai, entry);
+  return {
+    g: entry.g,
+    groupName: groupTitle(info.homes, entry.g, group),
+    member: entry.member,
+    name: ai?.name,
+    tool: ai?.tool,
+    state,
+    task: group?.task(taskId),
+    workspace: entry.workspace,
+    group,
+    ai,
+  };
+}
+
+/** The external AI memberships listed in `comp.info`, resolved against live group rows. */
+export function externalsOn(
+  comp: Pick<Computer, 'info' | 'online'>,
+  findGroup: (g: string) => Group | undefined = find,
+): ExternalMembership[] {
+  const info = comp.info;
+  if (!info) return [];
+  const ext = info.agents.find((entry) => entry.agent === 'external');
+  if (!ext) return [];
+  return ext.groups.map((entry) => externalEntry(info, comp.online, entry, findGroup(entry.g)));
 }
 
 function summary(paths: (Path | undefined)[]): ConnStatus {

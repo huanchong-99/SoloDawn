@@ -593,7 +593,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         openPage('#/nodes');
         await vi.waitFor(() => {
           flushSync();
-          expect(all('.card.node .ai-row')).toHaveLength(2);
+          expect(all('.card.node .ai-row')).toHaveLength(3);
         });
       });
       Then(
@@ -733,4 +733,143 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
     },
   );
+
+  Scenario(
+    'External AIs are listed under their computer and can be set up from there',
+    ({ Given, And, When, Then }) => {
+      const scoutId = 'NgjkvQ5pMXc2nhf0jN91Dg';
+
+      Given(
+        'an owned computer "workstation" on "macOS 15.2" running "v0.3.1" with direct path 4 ms and group "Website"',
+        async () => {
+          workstation = ownedNode('workstation', 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q', {
+            relay: null,
+          });
+          workstation.home.add(website, 'Website');
+          homes.push(workstation.store);
+          await workstation.connect();
+          paths.set(workstation.store, { kind: 'direct', rtt: 4, since: Date.now() });
+          await vi.waitFor(() => expect(find(website)?.info).toBeDefined());
+        },
+      );
+      And(
+        '"workstation" has the external AI "Scout" with tool "Cursor" in "Website" in the folder "/home/dev/website", waiting',
+        async () => {
+          workstation.home.write(
+            website,
+            example('row-member-ai-external', {
+              id: scoutId,
+              g: website,
+              name: 'Scout',
+              tool: 'Cursor',
+              host: workstation.device,
+              host_name: 'workstation',
+              workspace: '/home/dev/website',
+              state: 'waiting',
+            }),
+          );
+          await vi.waitFor(() => expect(find(website)?.member(scoutId)).toBeDefined());
+        },
+      );
+      When('the browser opens "#/nodes"', async () => {
+        openPage('#/nodes');
+        await vi.waitFor(() => {
+          flushSync();
+          expect(all('.card.node section.ai-row.ext')).toHaveLength(1);
+        });
+      });
+      Then(
+        '"workstation" has the section "External AIs" saying "such as Antigravity, Cursor or a desktop agent"',
+        () => {
+          const ext = one('.card.node section.ai-row.ext');
+          expect(ext.querySelector('h4')?.textContent).toBe('External AIs');
+          expect(ext.textContent).toContain('such as Antigravity, Cursor or a desktop agent');
+        },
+      );
+      And(
+        'it lists "Website · Scout · Cursor" as "Waiting" in the folder "/home/dev/website"',
+        () => {
+          const row = one('.card.node section.ai-row.ext ul.ext-list li.perm');
+          expect(row.querySelector('span.row')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+            'Website · Scout · Cursor',
+          );
+          expect(row.querySelector('.st')!.textContent!.trim()).toBe('Waiting');
+          expect(row.querySelector('.path-row code')!.textContent).toBe('/home/dev/website');
+        },
+      );
+      And(
+        'the "Step-by-step guide" link leads to the "bringing-in-other-ais" section of install.md in a new tab',
+        () => {
+          const link = all<HTMLAnchorElement>('.card.node section.ai-row.ext a').find((a) =>
+            a.textContent?.includes('Step-by-step guide'),
+          )!;
+          expect(link).toBeDefined();
+          expect(link.getAttribute('href')).toBe(
+            'https://github.com/huanchong-99/SoloDawn/blob/main/install.md#bringing-in-other-ais',
+          );
+          expect(link.getAttribute('target')).toBe('_blank');
+          expect(link.getAttribute('rel')).toBe('noopener');
+        },
+      );
+      And('no account choice is offered for the external AI', () => {
+        expect(all('.card.node section.ai-row.ext fieldset.acct')).toEqual([]);
+      });
+      When('the person presses "Set up Scout in Website"', () => {
+        one<HTMLButtonElement>('button[aria-label="Set up Scout in Website"]').click();
+        flushSync();
+      });
+      Then('the dialog "External AI setup · Scout" shows the prompt for "workstation"', () => {
+        const dlg = one<HTMLDialogElement>('dialog.setup');
+        expect(dlg.open).toBe(true);
+        expect(dlg.querySelector('h2')!.textContent).toBe('External AI setup · Scout');
+        expect(dlg.textContent).toContain('workstation');
+        expect(dlg.querySelector('textarea')!.value).toContain(scoutId);
+        one<HTMLButtonElement>('dialog.setup header button').click();
+        flushSync();
+      });
+      When('"workstation" stops', () => {
+        workstation.drop();
+        flushSync();
+      });
+      Then('"Website · Scout · Cursor" is "Offline"', () => {
+        const row = one('.card.node section.ai-row.ext ul.ext-list li.perm');
+        expect(row.querySelector('.st')!.getAttribute('data-st')).toBe('offline');
+        expect(row.querySelector('.st')!.textContent!.trim()).toBe('Offline');
+      });
+    },
+  );
+
+  Scenario('A computer without external AIs says how to add one', ({ Given, When, Then }) => {
+    Given(
+      'an owned computer "workstation" on "macOS 15.2" running "v0.3.1" with direct path 4 ms and group "Website"',
+      async () => {
+        workstation = ownedNode('workstation', 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q', {
+          relay: null,
+        });
+        workstation.info.agents = workstation.info.agents.map((a) =>
+          a.agent === 'external' ? { ...a, groups: [] } : a,
+        );
+        workstation.home.add(website, 'Website');
+        homes.push(workstation.store);
+        await workstation.connect();
+        paths.set(workstation.store, { kind: 'direct', rtt: 4, since: Date.now() });
+        await vi.waitFor(() => expect(find(website)?.info).toBeDefined());
+      },
+    );
+    When('the browser opens "#/nodes"', async () => {
+      openPage('#/nodes');
+      await vi.waitFor(() => {
+        flushSync();
+        expect(all('.card.node section.ai-row.ext')).toHaveLength(1);
+      });
+    });
+    Then(
+      '"workstation" has the section "External AIs" saying "None added on this computer yet."',
+      () => {
+        const ext = one('.card.node section.ai-row.ext');
+        expect(ext.querySelector('h4')?.textContent).toBe('External AIs');
+        expect(ext.textContent).toContain('None added on this computer yet.');
+      },
+    );
+  });
 });

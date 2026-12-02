@@ -897,7 +897,13 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: any unsandboxed process running as the node's OS user can connect to `<data dir>/sock` (`0600`) and run local commands (`status`, `pair-browser`, `group.export`) or speak MCP with an external AI's member id or a live session's `--token`.
 - Cause: `ListenLocal` (`internal/node/socket.go`, `internal/node/socket_unix.go`, `internal/node/socket_windows.go`) draws its boundary at the OS user (`0700` dir, `0600` socket / current-user DACL). At level 2 (`internal/host/claude.go`, `internal/host/codex.go`), only the CLI's own sandbox keeps an AI away from the node's local socket unless the owner approves an unsandboxed command, opens Unix sockets or network access in their own CLI settings (`~/.claude/settings.json` `sandbox.network.allowAllUnixSockets`, `~/.codex/config.toml` `sandbox_workspace_write.network_access`), runs Claude on a Linux architecture without seccomp, or trusts a repository whose hooks run unsandboxed (`K-25`, R-45); at level 3 (kept as the 1.0 default by the owner's decision of 2026-12-02), isolation relies on the owner's confirmation before another person's request runs on the owner's AI.
-- Status: open, accepted limitation (Codex level-2 sandbox check on Windows remains open until level 2 is settable).
+- Status: open, accepted limitation (all real-machine checks — Claude and Codex on macOS, Codex on Windows — wait until level 2 can be set; Windows Codex is the only row not settled from source).
+
+### 2026-12-02 · limitation · Per-home Web Push (#525) has not been checked on a real iPhone or iPad
+
+- Symptom: per-home Web Push registrations (`./push/<device>/`) have not yet been verified on a real iPhone or iPad Home Screen web app (iOS/iPadOS 16.4+) with two homes connected.
+- Cause: automated tests (`web/features/reminder.spec.ts`, `web/src/lib/push.test.ts`, `web/src/sw.test.ts`) run under happy-dom with fake registrations.
+- Status: open until verified on a real iPhone or iPad alongside the open 2026-11-22 Apple Web Push VAPID `sub` URL check (`BLACKBOARD-1129/pr525.review.md`).
 
 ## Resolved
 

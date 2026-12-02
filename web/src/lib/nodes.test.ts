@@ -3,7 +3,7 @@ import { watch } from '../../features/watch.svelte';
 import { Group, Home, homes, lost } from './groups.svelte';
 import { goldens } from './mock';
 import type { Net, Path } from './net.svelte';
-import { indicator, Nodes, nodes, outdated } from './nodes.svelte';
+import { externalsOn, indicator, Nodes, nodes, outdated } from './nodes.svelte';
 import * as p from './proto';
 
 const user = 'akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs';
@@ -838,5 +838,276 @@ describe('Nodes', () => {
     link.offline();
     expect(await dropped).toStrictEqual(lost());
     expect(await store.permit(home)).toStrictEqual(lost());
+  });
+});
+
+describe('externalsOn', () => {
+  const extMemberId = 'NgjkvQ5pMXc2nhf0jN91Dg';
+  const secondMemberId = '222222222222222222222A';
+  const secondGroupId = 'BBBBBBBBBBBBBBBBBBBBBA';
+
+  afterEach(() => {
+    homes.length = 0;
+  });
+
+  function makeInfo(changes: Partial<p.HostInfoPush> = {}): p.HostInfoPush {
+    return {
+      ...p.decode(p.HostInfoPush, goldens['host-info-push']),
+      ...changes,
+    };
+  }
+
+  it('returns [] when info is missing or has no external agent', () => {
+    expect(externalsOn({ info: undefined, online: true })).toEqual([]);
+    const base = makeInfo();
+    const managedOnly = makeInfo({
+      agents: base.agents.filter((entry) => entry.agent !== 'external'),
+    });
+    expect(externalsOn({ info: managedOnly, online: true })).toEqual([]);
+  });
+
+  it('returns one entry per external membership with name, tool, live state and task from the live AI row', () => {
+    const home = new Home(me);
+    const group = new Group(home, website);
+    group.name = 'Website Live';
+    const task = p.decode(p.TaskRow, goldens['row-task']);
+    const ai = {
+      ...p.decode(p.AIMemberRow, goldens['row-member-ai-external']),
+      id: extMemberId,
+      g: website,
+      name: 'Scout',
+      tool: 'Cursor',
+      state: 'working',
+      task: task.id,
+    };
+    const otherAi = {
+      ...p.decode(p.AIMemberRow, goldens['row-member-ai-external']),
+      id: secondMemberId,
+      g: secondGroupId,
+      name: 'Atlas',
+      tool: undefined,
+      state: 'waiting',
+      task: undefined,
+    };
+    const secondGroup = new Group(home, secondGroupId);
+    secondGroup.name = 'Blog';
+    group.apply([task, ai]);
+    secondGroup.apply([otherAi]);
+
+    const base = makeInfo();
+    const ext = base.agents.find((entry) => entry.agent === 'external')!;
+    const info = makeInfo({
+      agents: [
+        ...base.agents.filter((entry) => entry.agent !== 'external'),
+        {
+          ...ext,
+          groups: [
+            {
+              g: website,
+              member: extMemberId,
+              workspace: '/home/dev/website',
+              level: 3,
+              state: 'offline',
+              queued: 0,
+              watchers: [],
+            },
+            {
+              g: secondGroupId,
+              member: secondMemberId,
+              workspace: '/home/dev/blog',
+              level: 3,
+              state: 'offline',
+              queued: 0,
+              watchers: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const groupsById = new Map<string, Group>([
+      [website, group],
+      [secondGroupId, secondGroup],
+    ]);
+    expect(externalsOn({ info, online: true }, (g) => groupsById.get(g))).toEqual([
+      {
+        g: website,
+        groupName: 'Website Live',
+        member: extMemberId,
+        name: 'Scout',
+        tool: 'Cursor',
+        state: 'working',
+        task,
+        workspace: '/home/dev/website',
+        group,
+        ai,
+      },
+      {
+        g: secondGroupId,
+        groupName: 'Blog',
+        member: secondMemberId,
+        name: 'Atlas',
+        tool: undefined,
+        state: 'waiting',
+        task: undefined,
+        workspace: '/home/dev/blog',
+        group: secondGroup,
+        ai: otherAi,
+      },
+    ]);
+  });
+
+  it('marks every membership offline when the computer is offline', () => {
+    const home = new Home(me);
+    const group = new Group(home, website);
+    group.name = 'Website';
+    const ai = {
+      ...p.decode(p.AIMemberRow, goldens['row-member-ai-external']),
+      id: extMemberId,
+      g: website,
+      name: 'Scout',
+      tool: 'Cursor',
+      state: 'waiting',
+    };
+    group.apply([ai]);
+    home.groups = [group];
+    homes.push(home);
+
+    const base = makeInfo();
+    const ext = base.agents.find((entry) => entry.agent === 'external')!;
+    const info = makeInfo({
+      agents: [
+        ...base.agents.filter((entry) => entry.agent !== 'external'),
+        {
+          ...ext,
+          groups: [
+            {
+              g: website,
+              member: extMemberId,
+              workspace: '/home/dev/website',
+              level: 3,
+              state: 'working',
+              queued: 0,
+              watchers: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    // Uses the default `find` resolver against `homes`.
+    expect(externalsOn({ info, online: false })).toEqual([
+      {
+        g: website,
+        groupName: 'Website',
+        member: extMemberId,
+        name: 'Scout',
+        tool: 'Cursor',
+        state: 'offline',
+        task: undefined,
+        workspace: '/home/dev/website',
+        group,
+        ai,
+      },
+    ]);
+  });
+
+  it('falls back groupName to info.homes then g, and ignores a non-AI member row', () => {
+    const home = new Home(me);
+    const humanGroup = new Group(home, secondGroupId);
+    humanGroup.name = 'Humans';
+    const task = p.decode(p.TaskRow, goldens['row-task']);
+    const human = {
+      ...p.decode(p.HumanMemberRow, goldens['row-member-human']),
+      id: secondMemberId,
+      g: secondGroupId,
+    };
+    humanGroup.apply([task, human]);
+
+    const base = makeInfo();
+    const ext = base.agents.find((entry) => entry.agent === 'external')!;
+    const unknownGroupId = 'CCCCCCCCCCCCCCCCCCCCCA';
+    const info = makeInfo({
+      homes: [
+        { g: 'DDDDDDDDDDDDDDDDDDDDDA', home: deviceId, name: 'Unrelated' },
+        { g: website, home: deviceId, name: 'Website From Info' },
+      ],
+      agents: [
+        {
+          ...ext,
+          groups: [
+            {
+              g: website,
+              member: extMemberId,
+              workspace: '/home/dev/website',
+              level: 3,
+              state: 'waiting',
+              queued: 0,
+              watchers: [],
+            },
+            {
+              g: unknownGroupId,
+              member: '333333333333333333333A',
+              workspace: '/home/dev/raw',
+              level: 3,
+              state: 'paused',
+              queued: 0,
+              watchers: [],
+            },
+            {
+              g: secondGroupId,
+              member: secondMemberId,
+              workspace: '/home/dev/human',
+              level: 3,
+              state: 'working',
+              task: task.id,
+              queued: 0,
+              watchers: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(
+      externalsOn({ info, online: true }, (g) => (g === secondGroupId ? humanGroup : undefined)),
+    ).toEqual([
+      {
+        g: website,
+        groupName: 'Website From Info',
+        member: extMemberId,
+        name: undefined,
+        tool: undefined,
+        state: 'waiting',
+        task: undefined,
+        workspace: '/home/dev/website',
+        group: undefined,
+        ai: undefined,
+      },
+      {
+        g: unknownGroupId,
+        groupName: unknownGroupId,
+        member: '333333333333333333333A',
+        name: undefined,
+        tool: undefined,
+        state: 'paused',
+        task: undefined,
+        workspace: '/home/dev/raw',
+        group: undefined,
+        ai: undefined,
+      },
+      {
+        g: secondGroupId,
+        groupName: 'Humans',
+        member: secondMemberId,
+        name: undefined,
+        tool: undefined,
+        state: 'working',
+        task,
+        workspace: '/home/dev/human',
+        group: humanGroup,
+        ai: undefined,
+      },
+    ]);
   });
 });

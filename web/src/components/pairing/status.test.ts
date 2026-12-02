@@ -195,3 +195,63 @@ it('shows node name, fingerprint and Trust this computer action in confirm stage
   expect(text('section[aria-labelledby="confirm-h"] code')).toBe('3F9A 0C21 77BE');
   expect(btn[0].textContent?.trim()).toBe('信任这台电脑');
 });
+
+it('lists the four managed CLIs in ai_none and shows Which AIs can join only for owner pairing', async () => {
+  prefs.lang = 'en';
+  show(StatusPanel, {
+    session: {
+      stage: 'ready',
+      role: 'a',
+      enrolled: true,
+      agents: [],
+    } as unknown as PairingSession,
+  });
+  expect(all('.link-steps li').at(-1)!.textContent).toContain(
+    'No Claude Code, Codex, OpenCode or Qwen Code found yet',
+  );
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(all('.link-steps li').at(-1)!.textContent).toContain(
+    '还没发现 Claude Code、Codex、OpenCode 或 Qwen Code',
+  );
+  await closePage();
+
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
+  prefs.lang = 'en';
+  show(Onboarding, {
+    params: {},
+    net: { source: 'mock', homes: [], path: () => undefined },
+  });
+  expect(all('section.which')).toHaveLength(1);
+  expect(text('section.which h2#which-h')).toBe('Which AIs can join');
+  expect(texts('section.which li b')).toEqual([
+    'Found by itself: Claude Code, Codex, OpenCode and Qwen Code.',
+    'Any other AI that can use MCP tools, such as Antigravity, Cursor or a desktop agent.',
+  ]);
+  expect(texts('section.which li > div > span')).toEqual([
+    'The secretary is one of these.',
+    'It joins a group as a working AI: you give it a prompt and it connects itself.',
+  ]);
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(text('section.which h2#which-h')).toBe('哪些 AI 能加入');
+  await closePage();
+
+  // Browser pairing (role === 'b') hides the "Which AIs can join" section.
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('location', new URL('https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N'));
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      close() {}
+    },
+  );
+  prefs.lang = 'en';
+  show(Onboarding, {
+    params: {},
+    net: { source: 'live', homes: [], path: () => undefined },
+  });
+  expect(all('section.browser-card')).toHaveLength(1);
+  expect(all('section.which')).toEqual([]);
+});

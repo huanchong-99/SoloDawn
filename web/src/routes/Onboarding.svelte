@@ -160,6 +160,25 @@
             </div>
           </li>
         </ol>
+        <section class="which" aria-labelledby="which-h">
+          <h2 class="kind" id="which-h">{t('pairing.which.title')}</h2>
+          <ul>
+            <li>
+              <span class="which-mark"><Icon name="check" sm /></span>
+              <div>
+                <b>{t('pairing.which.auto.title')}</b>
+                <span>{t('pairing.which.auto.body')}</span>
+              </div>
+            </li>
+            <li>
+              <span class="which-mark"><Icon name="plus" sm /></span>
+              <div>
+                <b>{t('pairing.which.ext.title')}</b>
+                <span>{t('pairing.which.ext.body')}</span>
+              </div>
+            </li>
+          </ul>
+        </section>
         <SystemAsks {local} />
       {/if}
     </div>
@@ -254,6 +273,42 @@
     font-weight: 500;
   }
   .howto span {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+  }
+  .which {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding-top: var(--sp-4);
+    padding-inline: var(--sp-1);
+    border-top: 1px solid var(--line);
+  }
+  .which ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+  .which li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+  .which-mark {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--surface-3);
+    color: var(--text-3);
+  }
+  .which b {
+    display: block;
+    font-size: var(--fs-ui);
+    font-weight: 500;
+  }
+  .which li > div > span {
     color: var(--text-2);
     font-size: var(--fs-sm);
   }

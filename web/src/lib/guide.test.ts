@@ -422,7 +422,7 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     expect(pillText(connect)).toEqual({ say: 'Connect your computer', go: 'Connect' });
     expect(pillText(ais)).toEqual({ say: 'Check the AIs found', go: 'Check them' });
     expect(pillText({ ...ais, count: 0, none: true })).toEqual({
-      say: 'No AI found yet',
+      say: 'No secretary AI found yet',
       go: 'Check again',
     });
     // An offline or connecting computer leaves nothing to do from the pill: a press opens the list.
@@ -456,6 +456,10 @@ describe('step intents, Escape guard, labels, and announcements', () => {
     expect(pillText(undefined)).toEqual({ say: "You're all set" });
 
     prefs.lang = 'zh-CN';
+    expect(pillText({ ...ais, count: 0, none: true })).toEqual({
+      say: '还没找到能当秘书的 AI',
+      go: '重新检测',
+    });
     expect(pillText({ ...noGroup, g: 'g1', need: 1 })).toEqual({
       say: '还差 1 个工作 AI',
       go: '添加 AI',
@@ -573,17 +577,17 @@ describe('step intents, Escape guard, labels, and announcements', () => {
       stepBodyText({ id: 'group', done: false, name: undefined, g: undefined, need: 0 }),
     ).toContain('Pick a computer');
     expect(stepBodyText({ id: 'group', done: false, name: undefined, g: 'g-1', need: 1 })).toBe(
-      'This group needs 1 more working AI. Click Add AI; you can add the same CLI again with another name.',
+      'This group needs 1 more working AI. Click Add AI: add the same CLI again under another name, or an external AI such as Antigravity or Cursor.',
     );
     expect(stepBodyText({ id: 'group', done: false, name: undefined, g: 'g-1', need: 2 })).toBe(
-      'This group needs 2 more working AIs. Click Add AI; you can add the same CLI again with another name.',
+      'This group needs 2 more working AIs. Click Add AI: add the same CLI again under another name, or an external AI such as Antigravity or Cursor.',
     );
     prefs.lang = 'zh-CN';
     expect(stepBodyText({ id: 'group', done: false, name: undefined, g: 'g-1', need: 1 })).toBe(
-      '这个群还差 1 个工作 AI。点「添加 AI」，同一个 CLI 可以换个名字再加一次。',
+      '这个群还差 1 个工作 AI。点「添加 AI」：同一个 CLI 可以换个名字再加一次，也可以加 Antigravity、Cursor 这类外部 AI。',
     );
     expect(stepBodyText({ id: 'group', done: false, name: undefined, g: 'g-1', need: 2 })).toBe(
-      '这个群还差 2 个工作 AI。点「添加 AI」，同一个 CLI 可以换个名字再加一次。',
+      '这个群还差 2 个工作 AI。点「添加 AI」：同一个 CLI 可以换个名字再加一次，也可以加 Antigravity、Cursor 这类外部 AI。',
     );
     prefs.lang = 'en';
   });

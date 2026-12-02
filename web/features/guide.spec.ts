@@ -297,6 +297,15 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       expect(one('.guide-dock .step.cur b').textContent).toContain('Check the AIs found');
     });
 
+    And(
+      'step 2 says "Other AIs, such as Antigravity or Cursor, can join a group later as working AIs"',
+      () => {
+        expect(one('.guide-dock .step.cur .body p.other').textContent).toContain(
+          'Other AIs, such as Antigravity or Cursor, can join a group later as working AIs',
+        );
+      },
+    );
+
     When('Claude Code gets the account type personal', () => {
       setHostAgents([makeAgent({ account: 'personal' })], 'workstation', workstation);
     });
@@ -392,7 +401,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         expect(one('.guide-dock .count').textContent?.trim()).toBe('Step 4 of 5');
         expect(one('.guide-dock .step.cur b').textContent).toContain('Give your group enough AIs');
         expect(one('.guide-dock .step.cur .body p').textContent?.trim()).toBe(
-          'This group needs 1 more working AI. Click Add AI; you can add the same CLI again with another name.',
+          'This group needs 1 more working AI. Click Add AI: add the same CLI again under another name, or an external AI such as Antigravity or Cursor.',
         );
         expect(all('.guide-dock .step.cur .tip')).toHaveLength(0);
         expect(one('.guide-dock .step.cur button').textContent?.trim()).toBe('Add AI');
@@ -568,7 +577,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     });
   });
 
-  Scenario('No AI found, and a computer that is offline (G.4)', ({ Given, Then, When }) => {
+  Scenario('No AI found, and a computer that is offline (G.4)', ({ Given, Then, And, When }) => {
     let refreshed: Home[] = [];
 
     Given('the guide is open and the computer "workstation" lists no CLI', async () => {
@@ -585,15 +594,40 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       openPage('#/groups', 1440, 'fine');
       await waitDone(() =>
         expect(one('.guide-dock .step.cur').textContent).toContain(
-          'No AI coding assistant found yet.',
+          'No AI that can be the secretary was found',
         ),
       );
     });
 
-    Then('step 2 says no AI coding assistant was found and offers "Check again"', () => {
-      expect(one('.guide-dock .step.cur').textContent).toContain(
-        'No AI coding assistant found yet.',
-      );
+    Then(
+      'step 2 says "No AI that can be the secretary was found" and names Claude Code, Codex, OpenCode and Qwen Code',
+      () => {
+        const text = one('.guide-dock .step.cur .body p').textContent ?? '';
+        expect(text).toContain('No AI that can be the secretary was found');
+        for (const cli of ['Claude Code', 'Codex', 'OpenCode', 'Qwen Code']) {
+          expect(text).toContain(cli);
+        }
+      },
+    );
+
+    And(
+      'step 2 says "Any other AI, such as Antigravity or Cursor, can join later as a working AI."',
+      () => {
+        expect(one('.guide-dock .step.cur .body p.other').textContent).toBe(
+          'Any other AI, such as Antigravity or Cursor, can join later as a working AI.',
+        );
+      },
+    );
+
+    And('the collapsed pill says "No secretary AI found yet"', () => {
+      one<HTMLButtonElement>('.guide-dock button[aria-label="Collapse"]').click();
+      flushSync();
+      expect(one('.guide-pill .say').textContent).toBe('No secretary AI found yet');
+      one<HTMLButtonElement>('.guide-more').click();
+      flushSync();
+    });
+
+    And('step 2 offers "Check again"', () => {
       expect(one('.guide-dock .step.cur button').textContent?.trim()).toBe('Check again');
     });
 
@@ -621,6 +655,23 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       await workstation!.connect();
       await waitDone(() => expect(nodes.list(currentNet)[0]?.online).toBe(true));
       expect(announcement.text).toBe('');
+    });
+
+    Given(
+      'the guide is open and the computer "workstation" lists only the external entry',
+      async () => {
+        setHostAgents(
+          [makeAgent({ agent: 'external', account: null, defaults: undefined })],
+          'workstation',
+          workstation,
+        );
+      },
+    );
+
+    Then('step 2 says "No AI that can be the secretary was found"', () => {
+      expect(one('.guide-dock .step.cur .body p').textContent).toContain(
+        'No AI that can be the secretary was found',
+      );
     });
   });
 

@@ -296,11 +296,15 @@
                 <p>{t('guide.step.ais.offline').replace('{name}', step.offline)}</p>
               {:else if step.id === 'ais' && step.none}
                 <p>{t('guide.step.ais.none')}</p>
+                <p class="other">{t('guide.step.ais.none.other')}</p>
                 <button type="button" class="btn btn-sm btn-primary" onclick={() => act(step)}>
                   {stepActionLabel(step)}
                 </button>
               {:else}
                 <p>{stepBodyText(step)}</p>
+                {#if step.id === 'ais'}
+                  <p class="other">{t('guide.step.ais.other')}</p>
+                {/if}
                 {#if step.id === 'defaults' && step.left.length > 0}
                   <span class="left">{defaultsLeft(step)}</span>
                 {/if}
@@ -606,6 +610,10 @@
   .body .tip {
     font-size: var(--fs-xs);
     color: var(--text-3);
+  }
+  .body .other {
+    color: var(--text-3);
+    margin-top: var(--sp-1);
   }
   .body .btn {
     justify-self: start;

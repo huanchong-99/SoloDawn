@@ -46,7 +46,7 @@ async function joinExternal(page: Page, nodes: Node[], folder: string) {
     .check();
   await form.getByRole('textbox', { name: 'Name in the group' }).fill('Scout');
   await form.getByRole('combobox', { name: /^Account/ }).selectOption('api_key');
-  await form.getByRole('textbox', { name: 'Tool label' }).fill('ZCode');
+  await form.getByRole('textbox', { name: 'Program' }).fill('ZCode');
   await chooseFolder(form, folder);
   await form.getByRole('button', { name: 'Add AI' }).click();
 }
@@ -137,7 +137,7 @@ test('external setup, usage and removal (A10.17, A10.18, A10.20, A10.25, A10.27)
       0,
     );
     const panel = page.getByRole('dialog', { name: /external AI setup/i });
-    const setup = await panel.getByRole('textbox', { name: 'Self-setup prompt' }).inputValue();
+    const setup = await panel.getByRole('textbox', { name: 'Prompt for the AI' }).inputValue();
     const exe = join(inject('e2e').bin, 'solodawn');
     expect(setup).toContain(exe);
     const serverText = await panel.locator('pre').last().innerText();
