@@ -74,7 +74,7 @@ it('shows the 3-AI hint in CreateGroup while workingCount < 2 without blocking c
 
   prefs.lang = 'zh-CN';
   flushSync();
-  expect(hint()?.textContent).toContain('3 个 AI：1 个秘书 + 至少 2 个干活 AI');
+  expect(hint()?.textContent).toContain('3 个 AI：1 个秘书 + 至少 2 个工作 AI');
   expect(hint()?.textContent).toContain('添加 AI');
   prefs.lang = 'en';
   flushSync();
@@ -209,7 +209,7 @@ it('explains the 3-AI rule and shared-folder choice in guide step 4, CreateGroup
   expect(t('guide.step.group.body')).toContain('再加一次');
   expect(t('guide.step.group.body')).toContain('共用一个，任务会排队');
   expect(t('guide.step.group.body')).toContain('同时干活');
-  expect(t('groups.create.ais.need')).toContain('共用同一个文件夹');
+  expect(t('groups.create.ais.need')).toContain('共用一个文件夹');
   expect(t('chat.need_working_ais')).toContain('执行和复核不能是同一个');
   expect(t('chat.need_working_ais')).toContain('同一个 CLI 可以再加一次');
 });

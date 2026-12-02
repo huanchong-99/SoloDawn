@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { Points } from '../../lib/mounts.svelte';
+  import type { Candidate, Draft } from '../../lib/members';
   import { accountLabel, accounts } from '../../lib/onboard.svelte';
   import { t } from '../../lib/prefs.svelte';
 
-  let { candidate, draft = $bindable() }: Points['member.add'] = $props();
+  let { candidate, draft = $bindable() }: { candidate: Candidate | undefined; draft: Draft } =
+    $props();
 </script>
 
 {#if candidate?.agent === 'external'}

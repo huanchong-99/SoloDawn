@@ -56,6 +56,7 @@ describe('gather', () => {
         'chat.side': [at(1, 'Side')],
         'member.ai': [at(1, 'AI')],
         'member.add': [at(1, 'Add')],
+        'group.create.ai': [at(1, 'CreateAI')],
       },
     });
     expect(placed(found.at['chat.head'])).toEqual(['Head@member:1']);
@@ -64,6 +65,8 @@ describe('gather', () => {
     expect(placed(found.at['chat.side'])).toEqual(['Side@member:1']);
     expect(placed(found.at['member.ai'])).toEqual(['AI@member:1']);
     expect(placed(found.at['member.add'])).toEqual(['Add@member:1']);
+    expect(placed(found.at['group.create.ai'])).toEqual(['CreateAI@member:1']);
+    expect(points).toContain('group.create.ai');
   });
 
   it('mounts the people panel in the chat sidebar', () => {

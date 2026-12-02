@@ -345,6 +345,17 @@ export const selectableCandidates = (candidates: readonly Candidate[]): Candidat
 /** Whether the add-AI dialog offers making the new AI the group's secretary. */
 export const canMakeSecretary = (group: Group): boolean => !group.info?.secretary || isAdmin(group);
 
+/** Chooses the group's secretary among `keys`: keeps `current` while it is still a managed key,
+ *  else takes the first managed key, else empty. An external key is never the secretary. */
+export function secretaryOf(
+  keys: readonly string[],
+  current: string,
+  external: (key: string) => boolean,
+): string {
+  const managed = keys.filter((key) => !external(key));
+  return managed.includes(current) ? current : (managed[0] ?? '');
+}
+
 /** `base`, or else `base 2`, `base 3` and on: the first of them that is not among `taken`. */
 export function freeName(taken: Iterable<string>, base: string): string {
   const used = new Set(taken);

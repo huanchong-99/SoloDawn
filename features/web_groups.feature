@@ -144,3 +144,26 @@ Feature: Group list and group cache of the web client
     Then Codex on "desk" uses that folder too, "laptop" still has no folder, and the reason names the AI on "laptop"
     When the owner chooses a folder for the AI on "laptop"
     Then "Create group" is enabled without a hint
+
+  Scenario: A group is created with an external AI, which is set up at once
+    Given an owned computer "workstation" whose Claude Code and Codex have account types
+    When the person opens "New group" with the name "Website"
+    And ticks "Claude Code" and "Codex"
+    And presses "External AI"
+    Then a new entry "External AI" on "workstation" is shown with the folder, name, account and program fields, and no secretary choice
+    And "Create group" is disabled with "Choose an account type for External AI first"
+    When the person names it "Scout", types the folder "/home/dev/website", chooses "Personal subscription" and the program "Cursor"
+    Then the hint "A working group needs 3 AIs" is not shown
+    When the person presses "Create group"
+    Then "workstation" receives "host.join" for "claude" with secretary true, for "codex" with secretary false, and for "external" with account "personal", tool "Cursor", secretary false and no follow
+    And the chat of "Website" opens with the dialog "External AI setup · Scout"
+    And the main line has "Setup check: answer here in one line, then finish." mentioning Scout
+
+  Scenario: An external AI is never the secretary
+    Given an owned computer "workstation" whose Claude Code has an account type
+    When the person opens "New group" and presses "External AI"
+    Then no AI is the secretary and the dialog says "The secretary must be Claude Code, Codex, OpenCode or Qwen Code"
+    When the person ticks "Claude Code"
+    Then "Claude Code" is the secretary
+    When the person removes the external AI and presses "External AI" again
+    Then "Claude Code" is still the secretary
