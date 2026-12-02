@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestWebPushPublicIPAndPrefixes(t *testing.T) {
@@ -81,5 +82,15 @@ func TestWebPushControlAndNoRedirect(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusFound || hits.Load() != 1 {
 		t.Fatalf("got status %d and hits %d; want 302 and 1", resp.StatusCode, hits.Load())
+	}
+}
+
+func TestWebPushDefaultClientIdleConnTimeout(t *testing.T) {
+	tr, ok := wpushDefaultClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("wpushDefaultClient.Transport = %T; want *http.Transport", wpushDefaultClient.Transport)
+	}
+	if tr.IdleConnTimeout != 90*time.Second {
+		t.Fatalf("wpushDefaultClient IdleConnTimeout = %v; want %v", tr.IdleConnTimeout, 90*time.Second)
 	}
 }
