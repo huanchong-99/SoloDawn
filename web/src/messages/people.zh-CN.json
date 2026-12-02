@@ -60,7 +60,7 @@
   "people.join.open": "打开群聊",
   "people.join.code": "邀请码",
   "people.join.code.body": "输入邀请码，再选一个你在群里显示的名字。",
-  "people.join.code.invalid": "这不是邀请码：邀请码有 16 个字符，不含字母 I、L、O、U。",
+  "people.join.code.invalid": "这不是邀请码：邀请码有 28 个字符，不含字母 I、L、O、U。",
   "people.join.code.waiting": "正在找群的家……没有回应时：先核对邀请码；没输错的话，可能是群的家没开机，或者邀请码已经失效。最多等 10 分钟。",
   "people.join.code.forbidden": "这个邀请码已经失效（到期、被关闭或换了新码）。请管理员发一个新的。",
   "people.join.code.timeout": "群的家一直没有回应。核对邀请码，或者请管理员确认群的家开着、邀请码还有效。"

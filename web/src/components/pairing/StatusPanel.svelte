@@ -10,6 +10,7 @@
 
   const tones: Partial<Record<Stage, string>> = {
     linking: 'sky',
+    confirm: 'dawn',
     accounts: 'dawn',
     ready: 'ok',
     expired: 'danger',
@@ -18,6 +19,7 @@
   const dots: Record<Stage, string> = {
     waiting: 'waiting',
     linking: 'linking',
+    confirm: 'needyou',
     accounts: 'needyou',
     ready: 'ok',
     expired: 'down',
@@ -40,7 +42,13 @@
     ),
   );
   const connectLine = $derived(
-    t(session.enrolled ? 'pairing.step.connect_ready' : 'pairing.step.connect_try'),
+    t(
+      session.enrolled
+        ? 'pairing.step.connect_ready'
+        : session.stage === 'confirm'
+          ? 'pairing.step.connect_confirm'
+          : 'pairing.step.connect_try',
+    ),
   );
   const foundLine = $derived.by(() => {
     if (!session.agents) return t('pairing.step.ai_wait');
@@ -60,6 +68,7 @@
     }
     if (n === 3) {
       if (session.enrolled) return 'done';
+      if (session.stage === 'confirm') return 'needyou';
       return session.node && session.stage === 'linking' ? 'active' : 'todo';
     }
     if (session.stage === 'ready') return 'done';
@@ -158,6 +167,28 @@
     </p>
   {/if}
 </section>
+
+{#if session.stage === 'confirm' && session.node}
+  <section class="card need" aria-labelledby="confirm-h">
+    <header class="card-head">
+      <h2 class="kind" id="confirm-h">{t('pairing.confirm.title')}</h2>
+    </header>
+    <p class="confirm-body">
+      {t('pairing.confirm.body').replace('{name}', () => session.node!.name)}
+    </p>
+    <p class="muted">
+      <span>{t('pairing.step.fingerprint')}</span>
+      <code>{session.node.fingerprint}</code>
+    </p>
+    <button
+      type="button"
+      class="btn btn-dawn trust-btn"
+      onclick={() => void session.trustComputer()}
+    >
+      {t('pairing.confirm.trust')}
+    </button>
+  </section>
+{/if}
 
 <Permit
   name={session.node?.name ?? ''}
@@ -277,7 +308,12 @@
       transform: rotate(360deg);
     }
   }
-  .done-btn {
+  .confirm-body {
+    font-size: var(--fs-ui);
+    color: var(--text-2);
+  }
+  .done-btn,
+  .trust-btn {
     width: 100%;
     height: 44px;
   }

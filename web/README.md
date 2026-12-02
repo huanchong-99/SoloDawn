@@ -176,18 +176,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `ts`) and `self`; it is set when the live session opens and after each accepted `devlog`, and
   is empty before a session opens and in the mock.
 - **Joining a group.** `readInvitation` in `src/lib/join.ts` reads a `#join=` fragment without
-  contacting its home; `readCode` reads a typed invitation code: it removes white space and reads
-  the rest as a typed pairing secret, and the page refuses any other text before anything is sent
-  (`contracts/step-2/people.md` 2.6). The join page (U2-1) passes the invitation or the code,
-  chosen display name and a cancellation signal to `net.join`. The active browser enters the
-  room without adopting either device: a link's on this page's rendezvous alone, taking only the
-  `pair` message of the home it names; a code's on every signalling path it has, this page's
-  rendezvous and the addresses its nodes gave in `welcome`, taking the first node that proves the
-  code as the home and the path it answered on (section 4.1). While nothing answers, the page says
-  so, for up to 10 minutes. The browser presents its own log and asks the home to admit it to the
-  link's group, or for a code to the group `welcome.join` names. On success, it remembers the home
-  and that path in IndexedDB (store `device`, key `joined`), notifies its connected own nodes with
-  `home.add`, and starts reading the new group on the same connection.
+  contacting its home; `readCode` reads a typed 28-character invitation code (16-character pairing
+  secret plus the home's 12-hex-digit fingerprint): it removes white space and rejects any other
+  text before anything is sent (`contracts/step-2/people.md` 2.6). The join page (U2-1) passes the
+  invitation or the code, chosen display name and a cancellation signal to `net.join`. The active
+  browser enters the room without adopting either device: a link's on this page's rendezvous alone,
+  taking only the `pair` message of the home it names; a code's on every signalling path it has,
+  this page's rendezvous and the addresses its nodes gave in `welcome`, taking only a node whose
+  device id matches the code's home fingerprint and proves the secret (section 4.1). While nothing
+  answers, the page says so, for up to 10 minutes. The browser presents its own log and asks the
+  home to admit it to the link's group, or for a code to the group `welcome.join` names. On
+  success, it remembers the home and that path in IndexedDB (store `device`, key `joined`), notifies
+  its connected own nodes with `home.add`, and starts reading the new group on the same connection.
 - **Homes heard of.** Each `host.info` of an own node names the groups whose home it knows
   (`contracts/step-2/people.md` section 7, point 2): `net.svelte.ts` dials and remembers those
   homes (`Home.onhomes`), so another browser of the person shows the groups they joined. Until its
@@ -636,8 +636,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
     none open, a lifetime of 1 hour, 24 hours (chosen) or 7 days and "Create code"; with one open,
     the code (`CodeCard.svelte`), until when it is valid, "Copy code", "Copy invitation" (one line
     of instructions with the date, the code on a line of its own), "New code", which says first
-    that the current code stops working, and "Turn off". `sendCode` in `src/lib/members.ts` follows
-    a `new` answered without the code, a repeat answered from its receipt, with `show`. Below the
+    that the current code stops working, and "Turn off". `sendCode` in `src/lib/members.ts` appends
+    the home's 12-hex-digit fingerprint (`codeWithHome` in `src/lib/pairing.ts`) to the 16-character
+    wire secret and follows a `new` answered without the code, a repeat answered from its receipt,
+    with `show`. Below the
     code come the people of the person's other groups, then a one-time link with a countdown. The
     confirmation of removing another person says that an open code is ended with it; leaving says
     nothing of it. The owner's row has no role or removal action. Owners can promote, demote, and
@@ -732,10 +734,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
   else from `host.info`, which the node does not push for them), sends `agent.set` followed by
   a fresh `host.info` read when the owner chooses an unset AI account type, offering only the
   types in the AI's `driver.accounts` (`offeredAccounts`, as the pairing cards do), and opens
-  `PairBrowserDialog` (`pair.browser`). The dialog says of a `localhost` link that it opens only
-  on the computer that created it. Once a browser that the link's computer added, and that was
-  not among the owner's when the link was made, appears in `net.devices`, the dialog marks the
-  link used and shows that browser's fingerprint. Under the computers the page lists the owner's
+  `PairBrowserDialog` (`pair.browser`). The dialog shows the issuing computer's fingerprint
+  alongside the link (for confirmation in the new browser) and says of a `localhost` link that it
+  opens only on the computer that created it. Once a browser that the link's computer added, and
+  that was not among the owner's when the link was made, appears in `net.devices`, the dialog marks
+  the link used and shows that browser's fingerprint. Under the computers the page lists the owner's
   browsers ("Browsers and phones") from `net.devices`, each with its name, its fingerprint and when
   it was added; the list is read-only. A browser pairs under the name of its browser and system
   ("Chrome · macOS", `browserLabel` in `src/lib/browserlabel.ts`, from its user agent; "Browser"
@@ -1086,10 +1089,11 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
 - Safari deletes the site's storage, and with it the device key, after seven days of use without
   a visit, unless the client was added to the home screen (`issues.md`).
 - Onboarding (`routes/Onboarding.svelte`, `lib/onboard.svelte.ts`, `lib/owner.ts`,
-  `components/pairing/`) pairs a node or joins from a `#pair=<secret>` link, stores the owner's
-  device log in IndexedDB (`solodawn`, store `device`, key `owner`), asks for persistent storage
-  once enrolled, and sends `agent.set`; the other pages reach their nodes through `peer.ts`, by way
-  of `net.svelte.ts`.
+  `components/pairing/`) pairs a node or joins from a `#pair=<secret>` link (requiring explicit
+  confirmation via "Trust this computer" with the node's name and fingerprint before an unowned
+  browser adopts and saves the device log), stores the owner's device log in IndexedDB (`solodawn`,
+  store `device`, key `owner`), asks for persistent storage once enrolled, and sends `agent.set`;
+  the other pages reach their nodes through `peer.ts`, by way of `net.svelte.ts`.
 - `peer.ts` runs against real nodes in the end-to-end tests (`e2e/connect.spec.ts`), in the three
   browsers.
 - The manifest has an SVG icon only.

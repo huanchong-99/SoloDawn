@@ -60,7 +60,7 @@
   "people.join.open": "Open group",
   "people.join.code": "Invitation code",
   "people.join.code.body": "Enter the code, then choose the name people in the group will see.",
-  "people.join.code.invalid": "This is not an invitation code: a code has 16 characters and never the letters I, L, O or U.",
+  "people.join.code.invalid": "This is not an invitation code: a code has 28 characters and never the letters I, L, O or U.",
   "people.join.code.waiting": "Looking for the group's home… If nothing answers: check the code; if it is right, the group's home may be off, or the code may have ended. This waits up to 10 minutes.",
   "people.join.code.forbidden": "This code has ended: it expired, was turned off or was replaced. Ask an admin for a new one.",
   "people.join.code.timeout": "The group's home never answered. Check the code, or ask an admin whether the group's home is on and the code is still valid."

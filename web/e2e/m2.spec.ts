@@ -222,6 +222,7 @@ async function pairSecondBrowser(firstPage: Page, secondPage: Page, surface: Dir
 
   await secondPage.goto(link);
   await poll(() => secondPage.url()).toContain('#/onboarding');
+  await secondPage.getByRole('button', { name: 'Trust this computer' }).click();
   await poll(() =>
     secondPage.locator('section[aria-labelledby="st-h"] .badge').textContent(),
   ).toContain('Connected');

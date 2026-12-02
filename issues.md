@@ -953,13 +953,6 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Cause: `web/src/components/chat/Chat.svelte`, `.scroller` (`flex-direction: column-reverse`). The reversed scroller is what keeps a page added above from moving anything, in every browser.
 - Status: open. No correction in script was added, because it could not be tried in Safari here.
 
-### 2026-11-20 · limitation · A device in the logs of two people is read as the device of the lower user id
-
-- Symptom: nothing stops a person from adding to their own log a device that another person's log already holds. A home then reads that device's commands as coming from whichever of the two people has the lower user id (`planning/contracts/commands.md`, "Who"). A member could so turn the commands of another member's device into their own, which that device's person did not ask for.
-- Cause: `(*State).user` walks the logs in the order of their user ids and returns the first that holds the device as valid (`internal/home/check.go:92`). `planning/contracts/envelope.md` section 4 says nothing about one device in two logs.
-- Status: open, without effect in step 1, where a group has one person. Step 2, which adds people, has to settle it.
-- 2026-11-26: `watchDeviceUser` (`internal/host/watch.go:107`) treats a revoke of the device in anyone's log as blocking it for a watch, unlike the home's check, which takes the first log that holds it as valid (`internal/home/check.go:92`). Accepted by the coordinator.
-
 ### 2026-11-20 · limitation · A member of another group on the same home is answered `unknown_device`, not `forbidden`
 
 - Symptom: check 2 of `planning/contracts/envelope.md` section 3 knows a device of "a member of a group it homes". A command for group A from a device whose person is a member only of group B, homed on the same node, is answered `unknown_device`, where `forbidden` is the code for a known signer that may not do this.
@@ -996,7 +989,56 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Cause: `Paging.more` becomes `false` and `Group.gap` drops to `0` (`web/src/lib/groups.svelte.ts`) in the same reactive update that inserts the last page's rows, so `.above` leaves the card and its day before Firefox chooses an anchor; keeping `.above` for one extra layout frame would add cross-read lifecycle state. On a reconnect read (`cursor > 0`), `Group` also clears `#floor` to `0` so contiguous paged history is never marked `.above`, meaning a card fetched alone before a reconnect is unmarked until the next `older()` page sets `paging.before`.
 - Status: open, accepted limitation.
 
+### 2026-12-02 · limitation · An unused device id added to another person's log blocks its owner's later add
+
+- Symptom: someone who knows a device's public key (device id) before its owner has added it to their own device log can add it to their own log first; the owner's later `add` is then refused.
+- Cause: "first held wins" cross-log guard in `internal/node/devlog.go` (`dvlDeviceTaken` / `dvlWriteAdd`, #518) and `internal/home` (`deviceTaken`, #516).
+- Status: open, accepted limitation (low risk: requires knowing an unused device's public key before pairing).
+
+### 2026-12-02 · limitation · A Web Push service on a private network cannot be subscribed
+
+- Symptom: subscribing a browser whose Web Push endpoint resolves to `localhost`, loopback, RFC 1918 private, link-local, or CGNAT addresses (such as a self-hosted LAN push server) is refused with `bad_request` and delivery to non-public addresses is blocked.
+- Cause: `wpushValidEndpoint`, `wpushPublicIP`, and `wpushDefaultClient` (`internal/home/webpush.go`, #516) require `https` and a public unicast IP to prevent SSRF from the home node.
+- Status: open, accepted limitation.
+
 ## Resolved
+
+### 2026-11-30 · bug · Host pushes did not verify the sending home against the group's recorded home and waits were keyed by id alone (security audit H1)
+
+- Symptom: a foreign home connected for Group A could send `reset`, `rows`, `inbox`, or `watch` frames naming Group B to wipe or rewrite Group B's local rows, inject inbox items, or grant terminal watch access; and a `decided` (`approved`) or `reply` item delivered in Group A carrying Group B's pending card/call id could satisfy Group B's open wait.
+- Cause: `pushReset`, `pushRows`, and `pushInbox` (`internal/host/deliver.go`, through which `watch` items arrive) trusted the group id in incoming frames without verifying the sender matched that group's recorded home, and `Host.waits` (`internal/host/host.go`, `internal/host/approve.go`, `internal/host/tools_ask.go`) was keyed by `id` alone.
+- Status: resolved in #517. `groupHomeMatches` / `savedGroupHomeMatches` guard `pushReset`, `pushRows`, and `pushInbox` against the group's recorded home, and `Host.waits` is scoped by `(home, group, id)`.
+
+### 2026-11-30 · bug · Message and note commands could overwrite existing rows by reusing an id, and nil meeting state could panic (security audit H2)
+
+- Symptom: thirteen message-creating home commands could overwrite an existing `msg` row (such as a card's state or history) by reusing an existing id as `n`, `note put` could overwrite an existing `note` row, and `cfmMeetAllowed` / `meetEnd` dereferenced `State` / `State.By` without nil checks.
+- Cause: those thirteen command paths (`internal/home/cmd_post.go`, `cmd_call.go`, `cmd_brief.go`, `cmd_confirm.go`, `cmd_meeting.go`, `cmd_summary.go`, `cmd_review.go`, `cmd_people.go`, `cmd_member.go`, `cmd_pause.go`, `cmd_hostev.go`) wrote `proto.MsgRow` keyed by `c.Nonce` without `tskNonceFree(c)`; `noteContextPut` (`internal/home/cmd_note.go`) wrote `proto.NoteRow` without checking `c.Disk.Note`; `cfmMeetAllowed` (`internal/home/cmd_confirm.go`) and `meetEnd` (`internal/home/cmd_meeting.go`) omitted nil guards on `State`.
+- Status: resolved in #516. All thirteen sites enforce `tskNonceFree(c)` (`conflict`), `noteContextPut` refuses existing note ids, and both meeting state dereferences are nil-guarded.
+
+### 2026-11-20 · limitation · A device in the logs of two people is read as the device of the lower user id
+
+- Symptom: nothing stops a person from adding to their own log a device that another person's log already holds. A home then reads that device's commands as coming from whichever of the two people has the lower user id (`planning/contracts/commands.md`, "Who"). A member could so turn the commands of another member's device into their own, which that device's person did not ask for.
+- Cause: `(*State).user` walks the logs in the order of their user ids and returns the first that holds the device as valid (`internal/home/check.go:92`). `planning/contracts/envelope.md` section 4 says nothing about one device in two logs.
+- Status: resolved in #516 and #518 (2026-11-30 security audit H3). Both `internal/home` (`peopleEnter` / `peopleLogRows` in `internal/home/cmd_people.go`, `devRows` / `devAccept` in `internal/home/ev_device.go`, and `(*State).enrol` in `internal/home/home.go` via `(*State).deviceTaken`) and `internal/node` (`internal/node/devlog.go`) now refuse an `add` of a device already valid in another person's log.
+- 2026-11-26: `watchDeviceUser` (`internal/host/watch.go:107`) treats a revoke of the device in anyone's log as blocking it for a watch, unlike the home's check, which takes the first log that holds it as valid (`internal/home/check.go:92`). Accepted by the coordinator.
+
+### 2026-11-30 · bug · Web Push endpoints were not restricted to public HTTPS targets or protected against redirects (security audit M1)
+
+- Symptom: a group member could register a `push.on` endpoint pointing to `http://`, loopback, RFC 1918, link-local/metadata, or special-purpose IP addresses, or an external HTTPS endpoint redirecting to internal targets, causing the home node to issue server-side HTTP requests to internal services.
+- Cause: `wpushCmd` (`internal/home/webpush.go`) accepted arbitrary endpoint URLs and `wpushDeliver` used `webpush-go`'s default HTTP client, which dialed private addresses and followed HTTP redirects.
+- Status: resolved in #516. `wpushValidEndpoint` and `wpushPublicIP` enforce HTTPS-only public targets on registration and delivery, and `wpushDefaultClient` disables redirects and checks resolved addresses in `net.Dialer.Control` (with `LoopConfig.PushClient` for test harnesses).
+
+### 2026-11-30 · bug · Open invitation codes did not bind the home's identity, letting a code holder impersonate the home (security audit M2)
+
+- Symptom: any holder of an open group invitation code knew the 16-character secret and could host the rendezvous room with their own node before the real home did, causing code joiners to dial and join the holder's node instead of the group's home.
+- Cause: `sendCode` (`web/src/lib/members.ts`) returned the bare 16-character wire secret, `readCode` (`web/src/lib/join.ts`) accepted 16 characters with no home binding, and `invitationPair` (`web/src/lib/join.ts`) accepted any node proving the secret.
+- Status: resolved in #519. `codeWithHome`, `parseInvitationCode`, and `matchesHomeFp` (`web/src/lib/pairing.ts`) append the home's 12-hex-digit SHA-256 fingerprint (`planning/contracts/envelope.md` section 2) to shared codes (28 characters in seven groups of four); `sendCode` emits the 28-character code, `readCode` requires all 28 characters, and `invitationPair` rejects any `pair` card whose device id does not match the fingerprint (`planning/contracts/step-2/people.md` sections 2.6, 4.1, and 7.8).
+
+### 2026-11-30 · bug · Opening a `#pair=` link automatically adopted the remote node's device log without user confirmation (security audit M3)
+
+- Symptom: clicking an attacker's `#pair=<secret>` link in an unowned browser automatically persisted the attacker's device log to IndexedDB as soon as `devlog` arrived, binding the browser to the attacker's identity with no confirmation; and a lying node sending `welcome.owner: true` in role `b` skipped the devlog check on an unowned browser and could overwrite stored node addresses on an already-owned browser.
+- Cause: `#onDevlog` (`web/src/lib/onboard.svelte.ts`) called `#adoptLog` / `saveOwner` immediately once `log.valid(device.id)` held, and `#beginEnrolment` accepted `welcome.owner` without verifying an existing `#ownerLog` containing the dialled node.
+- Status: resolved in #519. `#onDevlog` holds the verified log in `#pendingLog` and transitions to stage `confirm`, where `StatusPanel.svelte` displays the node's name and fingerprint and waits for the person to click "Trust this computer" (`trustComputer()`) before saving the log, while `PairBrowserDialog.svelte`, `solodawn pair-browser`, and `solodawn open` display the issuing computer's fingerprint alongside the link; `#beginEnrolment` accepts `welcome.owner` in role `b` only when `#ownerLog` already exists and validates the dialled node, refusing otherwise (`unadopted`) without overwriting `addrs` (`planning/flows/pairing.md` section C steps 1 and 4).
 
 ### 2026-11-30 · deviation · The contract named an official default rendezvous that the node did not have
 

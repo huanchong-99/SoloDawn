@@ -5,6 +5,7 @@ import { devChromium } from './chromium';
 import { homes, type Group } from '../src/lib/groups.svelte';
 import { goldens } from '../src/lib/mock';
 import { nodes } from '../src/lib/nodes.svelte';
+import { codeWithHome } from '../src/lib/pairing';
 import * as p from '../src/lib/proto';
 import { browser, example, ownedNode, owner, TestHome, user, type OwnedNode } from './home';
 import CreateGroup from '../src/components/groups/CreateGroup.svelte';
@@ -528,7 +529,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       And(
         'the dialog shows the code with "Copy code", and its one button reads "Open the group"',
         async () => {
-          await vi.waitFor(() => expect(text('dialog .code-card output')).toBe(coded.code));
+          const homeDevice = (JSON.parse(goldens.welcome) as { device: string }).device;
+          const expected = await codeWithHome(crypto, coded.code, homeDevice);
+          await vi.waitFor(() => expect(text('dialog .code-card output')).toBe(expected));
           expect(texts('dialog .code-card button')).toEqual(['Copy code', 'Copy invitation']);
           expect(footer()).toEqual(['Open the group']);
           expect(one<HTMLDialogElement>('dialog').open).toBe(true);

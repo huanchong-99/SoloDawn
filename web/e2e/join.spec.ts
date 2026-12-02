@@ -124,7 +124,7 @@ function watchJoins(page: Page) {
   return sent;
 }
 
-const codeShape = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/;
+const codeShape = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}(-[0-9A-F]{4}){3}$/;
 
 /** The code as a person pastes it: lower case, in groups with spaces, with no hyphens. */
 const pasted = (code: string) =>

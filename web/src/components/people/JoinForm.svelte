@@ -78,7 +78,7 @@
           required
           bind:value={code}
           oninput={() => (notCode = false)}
-          placeholder="XXXX-XXXX-XXXX-XXXX"
+          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
           autocomplete="off"
           autocapitalize="characters"
           spellcheck="false"

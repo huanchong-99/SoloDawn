@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mac, newSecret, parseSecret, room, shown, verifyPair } from './pairing';
+import {
+  codeWithHome,
+  mac,
+  matchesHomeFp,
+  newSecret,
+  parseInvitationCode,
+  parseSecret,
+  room,
+  shown,
+  verifyPair,
+} from './pairing';
 import type { Pair } from './proto';
 
 /** A WebCrypto whose random bytes are the given ones. */
@@ -70,6 +80,44 @@ describe('parseSecret', () => {
 describe('shown', () => {
   it('shows four groups of four', () => {
     expect(shown('0123456789ABCDEF')).toBe('0123-4567-89AB-CDEF');
+  });
+});
+
+describe('codeWithHome, parseInvitationCode and matchesHomeFp', () => {
+  const device = 'akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs';
+  const other = 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q';
+
+  it('appends the home fingerprint in three groups of four and parses it back', async () => {
+    const full = await codeWithHome(crypto, '7K2M-9QXD-4F8T-WB3N', device);
+    expect(full).toMatch(/^7K2M-9QXD-4F8T-WB3N-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    const expectedFp = full.slice('7K2M-9QXD-4F8T-WB3N-'.length).replaceAll('-', '');
+
+    expect(parseInvitationCode(full)).toEqual({ secret: '7K2M9QXD4F8TWB3N', fp: expectedFp });
+    expect(parseInvitationCode(full.toLowerCase())).toEqual({
+      secret: '7K2M9QXD4F8TWB3N',
+      fp: expectedFp,
+    });
+    expect(parseInvitationCode(full.replaceAll('-', ''))).toEqual({
+      secret: '7K2M9QXD4F8TWB3N',
+      fp: expectedFp,
+    });
+
+    expect(await matchesHomeFp(crypto, device, expectedFp)).toBe(true);
+    expect(await matchesHomeFp(crypto, other, expectedFp)).toBe(false);
+    expect(await matchesHomeFp(crypto, 'not-a-device', expectedFp)).toBe(false);
+    expect(await matchesHomeFp(crypto, 'A'.repeat(43), expectedFp)).toBe(false);
+  });
+
+  it.each([
+    ['bare 16-char secret', '7K2M-9QXD-4F8T-WB3N'],
+    ['27 characters', '7K2M-9QXD-4F8T-WB3N-3F9A-0C21-77B'],
+    ['29 characters', '7K2M-9QXD-4F8T-WB3N-3F9A-0C21-77BEE'],
+    ['non-hex in fingerprint', '7K2M-9QXD-4F8T-WB3N-3F9A-0C21-77BG'],
+    ['bad secret letter O', '7K2M-9QXD-4F8T-WB3O-3F9A-0C21-77BE'],
+    ['sharp s in fingerprint', '7K2M9QXD4F8TWB3N3F9A0C2177ß'],
+    ['empty', ''],
+  ])('refuses %s', (_, text) => {
+    expect(() => parseInvitationCode(text)).toThrow();
   });
 });
 

@@ -3,6 +3,7 @@
 import { lost, newId, type Group, type Home, type NewGroup } from './groups.svelte';
 import type { Net } from './net.svelte';
 import { cliName } from './onboard.svelte';
+import { codeWithHome } from './pairing';
 import { t, type Key } from './prefs.svelte';
 import type {
   AIMemberRow,
@@ -492,7 +493,14 @@ export async function sendCode(
 ): Promise<{ err?: Refusal; open?: OpenCode }> {
   const answer = await home.command({ t: 'code', g, op, hours });
   if (answer.err) return { err: answer.err };
-  if (answer.code) return { open: { code: answer.code, expires: answer.expires! } };
+  if (answer.code) {
+    return {
+      open: {
+        code: await codeWithHome(crypto, answer.code, home.device),
+        expires: answer.expires!,
+      },
+    };
+  }
   return op === 'new' ? sendCode(home, g, 'show') : {};
 }
 

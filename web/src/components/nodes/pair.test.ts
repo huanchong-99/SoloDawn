@@ -64,6 +64,17 @@ it('says nothing more of a link that other devices can open', async () => {
   expect(all('dialog .pair-box .note')).toEqual([]);
 });
 
+it('shows the issuing computer fingerprint next to the pairing link', async () => {
+  await createLink('https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N');
+  const print = await fingerprintOf(info.device);
+  expect(print).toMatch(/^[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}$/);
+  await vi.waitFor(() => expect(texts('dialog .pair-box .muted code')).toEqual([print]));
+  expect(texts('dialog .pair-box .muted')).toEqual([`Computer fingerprint ${print}`]);
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(texts('dialog .pair-box .muted')).toEqual([`电脑指纹 ${print}`]);
+});
+
 it('shows that the link was used, with the fingerprint of the browser that joined', async () => {
   const phone = 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q';
   device('akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs', 'browser');

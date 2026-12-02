@@ -201,7 +201,10 @@ secret in form (`contracts/envelope.md` section 6).
 | `off` | the group's code ends; with none open, nothing changes | — |
 | `show` | nothing | `code`, `expires` while a code is open, no field otherwise |
 
-- `code` is the secret as shown, with hyphens.
+- `code` on the wire carries the 16-character secret as shown, with hyphens.
+  The shared code shown and typed by people appends the home's 12-hex-digit
+  fingerprint (`contracts/envelope.md` section 2) in three groups of four
+  (28 characters total, e.g. `7K2M-9QXD-4F8T-WB3N-3F9A-0C21-77BE`).
 - A code is **open** from `new` until it **ends**: `off`; a later `new`;
   the home's clock reaches `expires`; a person is removed by another
   (2.4); the group moves (`contracts/step-2/export.md` section 3). Ending
@@ -215,8 +218,11 @@ secret in form (`contracts/envelope.md` section 6).
 - The receipt of a `code` command records that it succeeded, never the
   code. A repeat is answered `ok` with no field; the client sends a new
   `show`.
-- The field a person types a code into removes white space; the result is
-  read as `contracts/envelope.md` section 6 reads a typed secret.
+- The field a person types a code into removes white space; `readCode`
+  requires all 28 characters (16 pairing-secret characters followed by 12
+  uppercase hex fingerprint digits, with hyphens ignored and `a`–`z`
+  upper-cased) and accepts only a `pair` card whose `k` matches that
+  fingerprint.
 
 ## 3. The invitation is not a device pairing
 
@@ -274,12 +280,14 @@ connection; the invitation stays open until its time is reached.
    while it is open.
 2. P opens "Join a group" in the web client P uses and types the code and
    the name P takes. B must belong to a person (step 3).
-3. B contacts nobody unless the text is a secret. B joins the room of the
-   secret on every signalling path it has: its own rendezvous and the
-   addresses its nodes gave in `welcome`.
+3. B contacts nobody unless the text is a valid 28-character invitation
+   code (16-character secret plus 12-hex-digit home fingerprint). B joins
+   the room of the secret on every signalling path it has: its own
+   rendezvous and the addresses its nodes gave in `welcome`.
 4. On a path where H hosts the room, RV answers `joined` and H's `pair`
    message, and passes B's to H. B accepts a message of role `a` and kind
-   `node` with the right `mac`; its `k` is the home.
+   `node` whose `k` matches the home fingerprint carried in the code and
+   whose `mac` verifies under the secret; its `k` is the home.
 5. Steps 6 to 10 follow, with two differences: B reads the group id from
    `join` in the `welcome` (`contracts/datachannel.md` section 3), and B
    stores H with the signalling URL on which the room answered.
@@ -368,10 +376,11 @@ A role change writes no message: the row shows it.
    3).
 8. **Who holds a code.** Everyone who joined by it knows it and can pass it
    on while it is open. A holder who hosts the room on a rendezvous before the
-   home does keeps it there for as long as they stay connected, and the home
-   cannot host there meanwhile: who types the code on that rendezvous joins a
-   group of the holder's making. A link cannot be used so, because it names
-   the home's device. Nothing is built against it.
+   home does can still occupy that room slot while staying connected, but can
+   no longer impersonate the home to code joiners: the shared code appends
+   the home's 12-hex-digit fingerprint (`contracts/envelope.md` section 2),
+   and a joining client rejects any `pair` card whose device id does not
+   match that fingerprint.
 
 ## 8. Where this goes after step 1
 

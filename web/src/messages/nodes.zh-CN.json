@@ -50,6 +50,7 @@
   "nodes.pair.computer": "生成链接的电脑",
   "nodes.pair.create": "生成配对链接",
   "nodes.pair.link": "一次性配对链接",
+  "nodes.pair.fingerprint": "电脑指纹",
   "nodes.pair.copy": "复制链接",
   "nodes.pair.copied": "已复制",
   "nodes.pair.expires": "{n} 分钟后过期（{time}），只能用一次。",

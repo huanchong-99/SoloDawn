@@ -155,3 +155,43 @@ it('shows link_expired on step 1 for an unpaired browser without Go to chats, an
   ]);
   expect(goGroups[0].textContent?.trim()).toBe('Go to chats');
 });
+
+it('shows node name, fingerprint and Trust this computer action in confirm stage (M3)', () => {
+  const trustComputer = vi.fn(async () => {});
+  prefs.lang = 'en';
+  show(StatusPanel, {
+    session: {
+      stage: 'confirm',
+      role: 'b',
+      enrolled: false,
+      node: { id: 'node-1', name: 'Work Mac $&', fingerprint: '3F9A 0C21 77BE' },
+      agents: undefined,
+      trustComputer,
+    } as unknown as PairingSession,
+  });
+  expect(text('section[aria-labelledby="st-h"] .badge')).toContain('Confirm computer');
+  expect(all('.link-steps li')[2].querySelector('.muted')!.textContent).toBe(
+    'Waiting for you to confirm this computer',
+  );
+  expect(all('.link-steps li')[2].querySelector('.step-dot')?.getAttribute('data-st')).toBe(
+    'needyou',
+  );
+  expect(text('section[aria-labelledby="confirm-h"] .confirm-body')).toBe(
+    'Only trust "Work Mac $&" if you opened this pairing link yourself and the fingerprint below matches the computer fingerprint shown where the link was created.',
+  );
+  expect(text('section[aria-labelledby="confirm-h"] code')).toBe('3F9A 0C21 77BE');
+  const btn = all<HTMLButtonElement>('.trust-btn');
+  expect(btn).toHaveLength(1);
+  expect(btn[0].textContent?.trim()).toBe('Trust this computer');
+  btn[0].click();
+  expect(trustComputer).toHaveBeenCalledOnce();
+
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(text('section[aria-labelledby="st-h"] .badge')).toContain('等你确认');
+  expect(text('section[aria-labelledby="confirm-h"] .confirm-body')).toBe(
+    '只有在你亲自打开了这个配对链接，且下方指纹与生成链接处显示的「Work Mac $&」电脑指纹一致时，才点信任。',
+  );
+  expect(text('section[aria-labelledby="confirm-h"] code')).toBe('3F9A 0C21 77BE');
+  expect(btn[0].textContent?.trim()).toBe('信任这台电脑');
+});

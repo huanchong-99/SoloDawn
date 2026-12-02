@@ -504,7 +504,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    "A new browser opened from a pairing link adopts the node's device log",
+    "A new browser opened from a pairing link asks to confirm before adopting the node's device log",
     ({ Given, When, Then }) => {
       let ws: FakeSocket;
       let pc: FakePC;
@@ -566,6 +566,26 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         const e2 = await signDeviceAdd(owner, owner.id, 2, node.id, 'node', 'workstation');
         const e3 = await signDeviceAdd(node, owner.id, 3, browserDev.id, 'browser', 'Browser');
         pc.ctl.deliver({ t: 'devlog', user: owner.id, entries: [e1, e2, e3] });
+        await vi.waitFor(() => {
+          flushSync();
+          expect(all('.trust-btn')).toHaveLength(1);
+        });
+      });
+
+      Then(
+        "the page shows the computer's name and fingerprint and waits for confirmation before saving the log",
+        async () => {
+          const confirm = one('section[aria-labelledby="confirm-h"]');
+          expect(confirm.textContent).toContain("Alex's MacBook");
+          expect(confirm.querySelector('code')?.textContent).toBe(node.fingerprint);
+          expect(one('.trust-btn').textContent?.trim()).toBe('Trust this computer');
+          expect((await loadOwner(crypto, () => idb)).log).toBeUndefined();
+          expect(pc.ctl.frames().filter((f) => f.t === 'hello')).toHaveLength(1);
+        },
+      );
+
+      When('the person clicks "Trust this computer"', async () => {
+        one<HTMLButtonElement>('.trust-btn').click();
         await vi.waitFor(() =>
           expect(pc.ctl.frames().filter((f) => f.t === 'hello')).toHaveLength(2),
         );

@@ -143,7 +143,7 @@ async function openMock(onpush: (push: Push) => void) {
   return { device, ctl, welcome, nodeFp };
 }
 
-export type Stage = 'waiting' | 'linking' | 'accounts' | 'ready' | 'expired' | 'failed';
+export type Stage = 'waiting' | 'linking' | 'confirm' | 'accounts' | 'ready' | 'expired' | 'failed';
 export type ErrorKey =
   | 'bad_secret'
   | 'link_expired'
@@ -192,6 +192,8 @@ export class PairingSession {
   #device: Device | undefined;
   #ownerLog: DeviceLog | undefined;
   #candidateLog: DeviceLog | undefined;
+  #pendingLog: DeviceLog | undefined;
+  #pendingAddrs: string[] | undefined;
   #addrs: Record<string, string[]> = {};
   #session: Session | undefined;
   #peer: Peer | undefined;
@@ -240,6 +242,17 @@ export class PairingSession {
     return ctl ? ctl.request({ t: 'host.permit', ...body }).catch(lost) : Promise.resolve(lost());
   }
 
+  /** Confirms that the node met over a `#pair=` link is the person's computer and adopts its log. */
+  async trustComputer() {
+    const log = this.#pendingLog;
+    if (this.stage !== 'confirm' || !log) return;
+    this.#pendingLog = undefined;
+    this.#addrs[this.node!.id] = this.#pendingAddrs!;
+    this.#pendingAddrs = undefined;
+    this.stage = 'linking';
+    await this.#adoptLog(this.#runId, log);
+  }
+
   /** Stops timers and closes any open signalling session. */
   destroy() {
     this.#stop();
@@ -279,6 +292,8 @@ export class PairingSession {
     this.alreadyPaired = false;
     this.error = undefined;
     this.#candidateLog = undefined;
+    this.#pendingLog = undefined;
+    this.#pendingAddrs = undefined;
   }
 
   #startCountdown() {
@@ -307,6 +322,8 @@ export class PairingSession {
   #stop() {
     this.#runId = Symbol();
     this.#endWindow();
+    this.#pendingLog = undefined;
+    this.#pendingAddrs = undefined;
     this.#session?.close();
     this.#session = undefined;
     this.#peer = undefined;
@@ -469,21 +486,29 @@ export class PairingSession {
   async #onOnline(run: symbol, ctl: Ctl, welcome: Welcome) {
     if (!this.#active(run)) return;
     this.#ctl = ctl;
-    this.#addrs[welcome.device] = welcome.addrs;
     this.node = { ...this.node!, name: welcome.name, version: welcome.version };
-    if (this.enrolled) return;
+    if (this.enrolled) {
+      this.#addrs[this.node.id] = welcome.addrs;
+      return;
+    }
+    this.#pendingAddrs = welcome.addrs;
     this.error = undefined;
     await this.#beginEnrolment(run, ctl, welcome);
   }
 
   async #beginEnrolment(run: symbol, ctl: Ctl, welcome: Welcome) {
-    if (this.role === 'a') return this.#enrolNode(run, ctl);
-    if (welcome.owner) return this.#finishEnrolment(run, ctl, welcome);
-    if (this.#ownerLog) this.#fail(run, 3, 'unadopted');
+    if (this.role === 'a') return this.#enrolNode(run, ctl, welcome);
+    if (this.#ownerLog) {
+      if (welcome.owner && this.#ownerLog.valid(this.node!.id)) {
+        return this.#finishEnrolment(run, ctl, welcome);
+      }
+      return this.#fail(run, 3, 'unadopted');
+    }
   }
 
-  async #enrolNode(run: symbol, ctl: Ctl) {
+  async #enrolNode(run: symbol, ctl: Ctl, welcome: Welcome) {
     const peer = this.#peer!;
+    this.#addrs[this.node!.id] = welcome.addrs;
     const log = await this.#ensureNodeInLog();
     peer.send({ t: 'devlog', user: log.user, entries: [...log.entries] });
     await this.#confirmOwner(run, ctl);
@@ -540,7 +565,13 @@ export class PairingSession {
   }
 
   #canAdopt(): boolean {
-    return !this.enrolled && this.role === 'b' && !this.#ownerLog && Boolean(this.#ctl);
+    return (
+      !this.enrolled &&
+      this.role === 'b' &&
+      !this.#ownerLog &&
+      !this.#pendingLog &&
+      Boolean(this.#ctl)
+    );
   }
 
   async #onDevlog(run: symbol, frame: Devlog) {
@@ -553,18 +584,22 @@ export class PairingSession {
         return this.#fail(run, 3, 'unadopted');
       }
     }
-    if (log.valid(this.#device!.id)) await this.#adoptLog(run, log);
+    if (log.valid(this.#device!.id)) {
+      this.#pendingLog = log;
+      this.stage = 'confirm';
+    }
   }
 
   async #adoptLog(run: symbol, log: DeviceLog) {
     this.#ownerLog = log;
     await saveOwner(() => indexedDB, log, this.#addrs);
+    if (!this.#active(run)) return;
     await this.#confirmOwner(run, this.#ctl!);
   }
 
   async #finishEnrolment(run: symbol, ctl: Ctl, welcome: Welcome) {
-    this.#addrs[welcome.device] = welcome.addrs;
-    if (this.#ownerLog) await saveOwner(() => indexedDB, this.#ownerLog, this.#addrs);
+    this.#addrs[this.node!.id] = welcome.addrs;
+    await saveOwner(() => indexedDB, this.#ownerLog!, this.#addrs);
     if (!this.#active(run)) return;
     this.enrolled = true;
     this.#endWindow();
