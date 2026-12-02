@@ -427,3 +427,201 @@ func TestSyncOneSendsEveryFrameUntilASendFails(t *testing.T) {
 	mustEqual(t, whole.sends, 3)
 	mustEqual(t, broken.sends, 2)
 }
+
+func sesOrderedKeys(a, b string) (low, high identity.Key) {
+	k1, k2 := sesKey(a), sesKey(b)
+	if k1.ID() > k2.ID() {
+		return k2, k1
+	}
+	return k1, k2
+}
+
+func sesDeviceLogCount(t *testing.T, db *store.Store, user string) int {
+	t.Helper()
+	var n int
+	mustNoErr(t, db.Write(func(tx *store.Tx) error {
+		return tx.QueryRow("SELECT COUNT(*) FROM device_log WHERE user = ?", user).Scan(&n)
+	}))
+	return n
+}
+
+func TestLogsRefuseTakenDeviceOnReceive(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, extraDev, oldDev := sesKey("h3-recv-node"), sesKey("h3-recv-extra"), sesKey("h3-recv-old")
+	attacker, owner := sesOrderedKeys("h3-recv-a", "h3-recv-b")
+	logs := seedOwnedLogs(t, db, nodeKey, owner)
+
+	genesis := sesAddEntry(attacker, attacker.ID(), 1, attacker.ID(), "browser", "Attacker")
+	mustNoErr(t, db.Write(func(tx *store.Tx) error {
+		return dvlPutEntries(tx, attacker.ID(), []proto.DeviceRow{dvlRowOf(genesis)})
+	}))
+	attLog, err := identity.Replay(attacker.ID(), []proto.Envelope{genesis})
+	mustNoErr(t, err)
+	mustNoErr(t, logs.dvlKeep(attLog, nil))
+
+	var changeCalls int
+	logs.mu.Lock()
+	logs.onChange = func(string, []proto.DeviceRow, bool, *sesConn) { changeCalls++ }
+	logs.mu.Unlock()
+
+	claim := sesAddEntry(attacker, attacker.ID(), 2, owner.ID(), "browser", "Hijack")
+	after := sesAddEntry(attacker, attacker.ID(), 3, extraDev.ID(), "node", "After")
+	mustNoErr(t, logs.dvlReceive(proto.Devlog{Type: "devlog", User: attacker.ID(), Entries: []proto.Envelope{claim, after}}, nil))
+	if changeCalls != 0 || logs.UserOf(owner.ID()) != owner.ID() || logs.Log(attacker.ID()).Valid(owner.ID()) || len(logs.Log(attacker.ID()).Entries) != 1 || sesDeviceLogCount(t, db, attacker.ID()) != 1 {
+		t.Fatalf("taken device add accepted: calls=%d userOf=%q entries=%d dbRows=%d", changeCalls, logs.UserOf(owner.ID()), len(logs.Log(attacker.ID()).Entries), sesDeviceLogCount(t, db, attacker.ID()))
+	}
+
+	// Case-folded duplicate keys ("OP"/"DEV") must not bypass the taken-device check.
+	bypassPayload := fmt.Sprintf(`{"t":"device","n":%q,"ts":1,"user":%q,"ver":2,"op":"add","OP":"revoke","dev":%q,"DEV":%q,"kind":"browser","name":"Bypass"}`, sesID("h3-bypass"), attacker.ID(), owner.ID(), extraDev.ID())
+	mustNoErr(t, logs.dvlReceive(proto.Devlog{Type: "devlog", User: attacker.ID(), Entries: []proto.Envelope{attacker.Sign(bypassPayload)}}, nil))
+	if changeCalls != 0 || logs.UserOf(owner.ID()) != owner.ID() || len(logs.Log(attacker.ID()).Entries) != 1 {
+		t.Fatalf("case-folded taken device add bypassed check: calls=%d userOf=%q entries=%d", changeCalls, logs.UserOf(owner.ID()), len(logs.Log(attacker.ID()).Entries))
+	}
+
+	// Renaming own valid device, revoking a device valid in another log, and adding a device revoked by another person still work.
+	mustNoErr(t, logs.dvlReceive(proto.Devlog{User: owner.ID(), Entries: []proto.Envelope{
+		sesAddEntry(owner, owner.ID(), 3, oldDev.ID(), "browser", "Old"),
+		sesRevokeEntry(owner, owner.ID(), 4, oldDev.ID()),
+	}}, nil))
+	changeCalls = 0
+	mustNoErr(t, logs.dvlReceive(proto.Devlog{User: attacker.ID(), Entries: []proto.Envelope{
+		sesAddEntry(attacker, attacker.ID(), 2, attacker.ID(), "browser", "Renamed"),
+		sesRevokeEntry(attacker, attacker.ID(), 3, owner.ID()),
+		sesAddEntry(attacker, attacker.ID(), 4, oldDev.ID(), "browser", "Reused"),
+	}}, nil))
+	if changeCalls != 1 || logs.UserOf(owner.ID()) != owner.ID() || logs.UserOf(oldDev.ID()) != attacker.ID() || len(logs.Log(attacker.ID()).Entries) != 4 {
+		t.Fatalf("legitimate entries after refusal failed: calls=%d owner=%q old=%q entries=%d", changeCalls, logs.UserOf(owner.ID()), logs.UserOf(oldDev.ID()), len(logs.Log(attacker.ID()).Entries))
+	}
+}
+
+func TestLogsRefuseTakenDeviceInWithKeepAndAppend(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, extraDev := sesKey("h3-wk-node"), sesKey("h3-wk-extra")
+	attacker, owner := sesOrderedKeys("h3-wk-a", "h3-wk-b")
+	logs := seedOwnedLogs(t, db, nodeKey, owner)
+
+	if logs.dvlWith(nil) != nil {
+		t.Fatal("dvlWith(nil) != nil")
+	}
+	att1 := sesAddEntry(attacker, attacker.ID(), 1, attacker.ID(), "browser", "Attacker")
+	att2 := sesAddEntry(attacker, attacker.ID(), 2, owner.ID(), "browser", "Hijack")
+	att3 := sesAddEntry(attacker, attacker.ID(), 3, extraDev.ID(), "node", "After")
+	poisoned, err := identity.Replay(attacker.ID(), []proto.Envelope{att1, att2, att3})
+	mustNoErr(t, err)
+	takenGenesis, err := identity.Replay(nodeKey.ID(), []proto.Envelope{sesAddEntry(nodeKey, nodeKey.ID(), 1, nodeKey.ID(), "node", "Fake")})
+	mustNoErr(t, err)
+
+	// Brand-new user: dvlWith refuses taken adds and trailing entries after them.
+	staged := logs.dvlWith(poisoned)
+	if staged == nil || len(staged.Entries) != 1 || staged.Valid(owner.ID()) || staged.Valid(extraDev.ID()) || !staged.Valid(attacker.ID()) {
+		t.Fatalf("dvlWith(new poisoned) = %+v", staged)
+	}
+	stagedGen := logs.dvlWith(takenGenesis)
+	if stagedGen.Valid(nodeKey.ID()) || len(stagedGen.Entries) != 0 {
+		t.Fatalf("dvlWith(taken genesis) = %+v", stagedGen)
+	}
+
+	// Brand-new user: dvlKeep filters taken genesis and taken adds without aliasing.
+	mustNoErr(t, logs.dvlKeep(takenGenesis, nil))
+	if logs.Log(nodeKey.ID()) != nil || logs.UserOf(nodeKey.ID()) != owner.ID() {
+		t.Fatalf("dvlKeep accepted taken genesis: log=%v userOf=%q", logs.Log(nodeKey.ID()), logs.UserOf(nodeKey.ID()))
+	}
+	mustNoErr(t, db.Write(func(tx *store.Tx) error { return dvlPutEntries(tx, attacker.ID(), []proto.DeviceRow{dvlRowOf(att1)}) }))
+	mustNoErr(t, logs.dvlKeep(poisoned, nil))
+	if logs.UserOf(owner.ID()) != owner.ID() || logs.Log(attacker.ID()).Valid(owner.ID()) || len(logs.Log(attacker.ID()).Entries) != 1 {
+		t.Fatalf("dvlKeep(new poisoned) hijacked device: userOf=%q entries=%d", logs.UserOf(owner.ID()), len(logs.Log(attacker.ID()).Entries))
+	}
+
+	// Held user: dvlWith and dvlKeep continue refusing taken adds.
+	if got := logs.dvlWith(poisoned); len(got.Entries) != 1 || got.Valid(owner.ID()) {
+		t.Fatalf("dvlWith(held poisoned) = %+v", got)
+	}
+	mustNoErr(t, logs.dvlKeep(poisoned, nil))
+	if logs.UserOf(owner.ID()) != owner.ID() || len(logs.Log(attacker.ID()).Entries) != 1 {
+		t.Fatalf("dvlKeep(held poisoned) hijacked device: userOf=%q entries=%d", logs.UserOf(owner.ID()), len(logs.Log(attacker.ID()).Entries))
+	}
+
+	// dvlAppendAdd refuses adding a device already valid in another person's log.
+	if err := logs.dvlAppendAdd(nodeKey, attacker.ID(), "browser", "Stolen", 1, nil); err == nil {
+		t.Fatal("dvlAppendAdd accepted another user's valid device")
+	}
+	if logs.IsOwner(attacker.ID()) || logs.UserOf(attacker.ID()) != attacker.ID() {
+		t.Fatalf("dvlAppendAdd corrupted ownership: isOwner=%v userOf=%q", logs.IsOwner(attacker.ID()), logs.UserOf(attacker.ID()))
+	}
+}
+
+func TestOpenLogsRefusesTakenDeviceOnReload(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, extraDev := sesKey("h3-load-node"), sesKey("h3-load-extra")
+	attacker, owner := sesOrderedKeys("h3-load-a", "h3-load-b")
+	owner1 := sesAddEntry(owner, owner.ID(), 1, owner.ID(), "browser", "Owner")
+	owner2 := sesAddEntry(owner, owner.ID(), 2, nodeKey.ID(), "node", "Node")
+	att1 := sesAddEntry(attacker, attacker.ID(), 1, attacker.ID(), "browser", "Attacker")
+	att2 := sesAddEntry(attacker, attacker.ID(), 2, owner.ID(), "browser", "Hijack")
+	att3 := sesAddEntry(attacker, attacker.ID(), 3, extraDev.ID(), "node", "After")
+	nodeFake := sesAddEntry(nodeKey, nodeKey.ID(), 1, nodeKey.ID(), "node", "FakeUser")
+
+	mustNoErr(t, db.Write(func(tx *store.Tx) error {
+		if _, err := tx.Exec("INSERT INTO setting(key, value) VALUES('owner', ?)", string(dvlMustEncode(owner.ID()))); err != nil {
+			return err
+		}
+		for _, r := range []proto.DeviceRow{dvlRowOf(owner1), dvlRowOf(owner2), dvlRowOf(att1), dvlRowOf(att2), dvlRowOf(att3), dvlRowOf(nodeFake)} {
+			if _, err := tx.Exec("INSERT INTO device_log(user, ver, env) VALUES(?, ?, ?)", r.User, r.Version, string(dvlMustEncode(r.Env))); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+
+	logs, err := OpenLogs(db, nodeKey.ID())
+	mustNoErr(t, err)
+	if logs.Owner() != owner.ID() || logs.UserOf(owner.ID()) != owner.ID() || !logs.IsOwner(owner.ID()) || logs.UserOf(nodeKey.ID()) != owner.ID() {
+		t.Fatalf("reload let lower user hijack owner: owner=%q userOf(owner)=%q userOf(node)=%q", logs.Owner(), logs.UserOf(owner.ID()), logs.UserOf(nodeKey.ID()))
+	}
+	if att := logs.Log(attacker.ID()); att == nil || len(att.Entries) != 1 || att.Valid(owner.ID()) || att.Valid(extraDev.ID()) {
+		t.Fatalf("reloaded attacker log = %+v, want only entry 1", att)
+	}
+	if logs.Log(nodeKey.ID()) != nil {
+		t.Fatalf("reloaded taken genesis as separate user: %+v", logs.Log(nodeKey.ID()))
+	}
+}
+
+func TestJoiningPeerCannotHijackOwnerDevice(t *testing.T) {
+	attacker, owner := sesOrderedKeys("h3-admit-a", "h3-admit-b")
+	extraDev := sesKey("h3-admit-extra")
+	ph := newPairHarness(t, &owner, true)
+	tables := home.Tables{
+		Commands: home.Table{
+			"group/create": testGroupCreate,
+			"invite": func(_ *home.State, c home.Command) (home.Result, *home.Refusal) {
+				return home.Result{InviteBy: c.Who.Human}, nil
+			},
+			"join": testJoin,
+		},
+		Events: home.Events,
+	}
+	loop, err := home.StartLoop(home.LoopConfig{Store: ph.db, Home: ph.nodeKey.ID(), Owner: owner.ID(), Logs: ph.logs.Log, Tables: tables, Now: ph.clock.Now, Invite: ph.pairer})
+	mustNoErr(t, err)
+	t.Cleanup(loop.Close)
+	ph.sessions.cfg.Home = loop
+	ph.sessions.cfg.Known = func(device string) bool { return ph.logs.Known(device) || ph.pairer.Known(device) }
+	ownerCtl := serveConn(t, ph.sessions, owner.ID(), false)
+	checkInviteHello(t, ownerCtl, 1, true, 0)
+	ownerCtl.next(t)
+
+	poisoned := []proto.Envelope{
+		sesAddEntry(attacker, attacker.ID(), 1, attacker.ID(), "browser", "Attacker"),
+		sesAddEntry(attacker, attacker.ID(), 2, owner.ID(), "browser", "Hijack"),
+		sesAddEntry(attacker, attacker.ID(), 3, extraDev.ID(), "node", "After"),
+	}
+	// Device added only after a refused taken add cannot join.
+	blocked := joinWithLog(t, ph, ownerCtl, owner, extraDev, "h3-blocked", poisoned)
+	expectErr(t, blocked.next(t), 2, "forbidden")
+
+	// Joining from attacker's own genesis device strips the taken add before storing or admitting.
+	joining := joinWithLog(t, ph, ownerCtl, owner, attacker, "h3-stripped", poisoned)
+	mustEqual(t, bool(inviteJoinResult(t, joining).OK), true)
+	if ph.logs.UserOf(owner.ID()) != owner.ID() || ph.logs.Log(attacker.ID()).Valid(owner.ID()) || len(ph.logs.Log(attacker.ID()).Entries) != 1 || sesDeviceLogCount(t, ph.db, attacker.ID()) != 1 {
+		t.Fatalf("joining peer hijacked owner device: userOf=%q entries=%d dbRows=%d", ph.logs.UserOf(owner.ID()), len(ph.logs.Log(attacker.ID()).Entries), sesDeviceLogCount(t, ph.db, attacker.ID()))
+	}
+}
