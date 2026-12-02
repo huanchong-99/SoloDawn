@@ -713,6 +713,86 @@ func TestPauseAndOfflineAreReportedOfEveryHostedAI(t *testing.T) {
 	})
 }
 
+// Pausing a group whose AI is already in a turn must not send a redundant
+// member/status from reportPause: the turn exit itself reports the post-turn
+// paused state with turn_interrupted, and skipping the extra write keeps the
+// interrupt report under the 2-second budget even when home writes serialize
+// slowly (e.g. Windows FlushFileBuffers).
+func TestPausingGroupWithWorkingAIDoesNotSendRedundantWorkingStatus(t *testing.T) {
+	saveRuntimeGlobals(t)
+	base := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		h, rh, drv, shutdown := setupLimBubble(t, base)
+		defer shutdown()
+		drv.endOnInterrupt = true
+		d := deliv(h)
+		d.mu.Lock()
+		d.groupLocked(runGroup1, "home-dev").live = true
+		d.mu.Unlock()
+		putLimLocalAI(h, runGroup1, runAI1, "codex")
+		putLimLocalAI(h, runGroup1, runAI2, "claude")
+		key := SessionKey{Group: runGroup1, Member: runAI2}
+		h.Sessions.Create(makeRunSession(key, GroupSession, runFolder("repo")))
+		mustLimTurn(t, h, key, Turn{Kind: ItemsTurn})
+		synctest.Wait()
+
+		n := len(rh.snapshotCmds())
+		writeSem := make(chan struct{}, 1)
+		var timeMu sync.Mutex
+		var lastWriteAt time.Time
+		rh.mu.Lock()
+		rh.cmdFn = func(map[string]any) (json.RawMessage, error) {
+			writeSem <- struct{}{}
+			defer func() { <-writeSem }()
+			time.Sleep(700 * time.Millisecond)
+			timeMu.Lock()
+			lastWriteAt = time.Now()
+			timeMu.Unlock()
+			return json.RawMessage(`{"re":1,"ok":true}`), nil
+		}
+		rh.mu.Unlock()
+
+		start := time.Now()
+		pushLimRows(h, runGroup1, proto.GroupRow{
+			RowHeader: proto.RowHeader{Type: "group", ID: runGroup1, Seq: 4},
+			Name:      "Proj", Home: "home-dev",
+			Paused: &proto.GroupPause{By: "owner", At: 1},
+		})
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+
+		rh.mu.Lock()
+		rh.cmdFn = nil
+		rh.mu.Unlock()
+
+		timeMu.Lock()
+		elapsed := lastWriteAt.Sub(start)
+		timeMu.Unlock()
+
+		var ai1Cmds, ai2Cmds []recordedCmd
+		for _, c := range rh.snapshotCmds()[n:] {
+			if c.payload["op"] != "status" || c.payload["g"] != runGroup1 {
+				continue
+			}
+			switch c.payload["id"] {
+			case runAI1:
+				ai1Cmds = append(ai1Cmds, c)
+			case runAI2:
+				ai2Cmds = append(ai2Cmds, c)
+			}
+		}
+		if len(ai2Cmds) != 1 || ai2Cmds[0].payload["state"] != "paused" || eventOf(ai2Cmds[0]) != [3]any{"turn_interrupted", "stop", nil} {
+			t.Fatalf("working AI status commands: got %d (%+v), want 1 paused/turn_interrupted/stop", len(ai2Cmds), ai2Cmds)
+		}
+		if len(ai1Cmds) != 1 || ai1Cmds[0].payload["state"] != "paused" || ai1Cmds[0].payload["event"] != nil {
+			t.Fatalf("dormant AI status commands: got %d (%+v), want 1 paused with nil event", len(ai1Cmds), ai1Cmds)
+		}
+		if elapsed >= 2*time.Second {
+			t.Fatalf("serialized home writes took %v, want < 2s", elapsed)
+		}
+	})
+}
+
 // A turn that begins while the state is on its way reports its own, which may
 // arrive first: the state is reported again.
 func TestStateThatChangesWhileItIsReportedIsReportedAgain(t *testing.T) {
