@@ -222,19 +222,21 @@
                 {#if comp.path?.kind === 'direct'}
                   <span class="who">
                     <span class="ok-ico"><Icon name="direct" sm /></span>
-                    <span>{t('nodes.conn.ok')}</span>
-                    {#if comp.path.rtt !== undefined}
-                      <span class="muted">· {comp.path.rtt} ms</span>
-                    {/if}
+                    <span>
+                      {t('nodes.conn.ok')}{#if comp.path.rtt !== undefined}<span class="muted">
+                          {' '}· {comp.path.rtt} ms
+                        </span>{/if}
+                    </span>
                   </span>
                 {:else if comp.path?.kind === 'relay'}
                   {@const mins = Math.max(1, Math.round((now() - comp.path.since) / 60_000))}
                   <span class="who relay-who">
-                    <Icon name="relay" sm /><b>{t('nodes.relay')}</b>
-                    <span class="muted">
-                      {#if comp.path.rtt !== undefined}· {comp.path.rtt} ms{' '}{/if}· {t(
-                        'nodes.relay.for',
-                      ).replace('{n}', String(mins))}
+                    <Icon name="relay" sm /><span>
+                      <b>{t('nodes.relay')}</b><span class="muted">
+                        {#if comp.path.rtt !== undefined}{' '}· {comp.path.rtt} ms{/if}{' '}· {t(
+                          'nodes.relay.for',
+                        ).replace('{n}', String(mins))}
+                      </span>
                     </span>
                   </span>
                 {:else}
@@ -418,8 +420,13 @@
                   {@const taskRow = group?.task(live.task)}
                   <div class="perm">
                     <span class="row">
-                      <a href={href('chat', { g: entry.g })}>{groupName}</a>
-                      {#if member}<span class="muted">· {member.name}</span>{/if}
+                      <span>
+                        <a href={href('chat', { g: entry.g })}>{groupName}</a>{#if member}<span
+                            class="muted"
+                          >
+                            {' '}· {member.name}
+                          </span>{/if}
+                      </span>
                       {#if isSec}
                         <span class="badge">{t('nodes.ai.secretary')}</span>
                       {/if}

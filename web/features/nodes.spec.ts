@@ -209,9 +209,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(card.querySelector('.sub')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
             'macOS 15.2 · Node v0.3.1 · 2 of 4 AIs open',
           );
-          expect(card.querySelector('.kv dd')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-            'Direct · 4 ms',
-          );
+          const who = card.querySelector('.kv dd .who')!;
+          expect(who.children).toHaveLength(2);
+          expect(who.querySelector(':scope > span:last-child')!.textContent).toBe('Direct · 4 ms');
         },
       );
       And('"workstation" warns "This computer is the home of 1 group — keep it on."', () => {
@@ -229,6 +229,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(ai.textContent).toContain('No sign-in problem seen');
           expect(ai.querySelector('.st')!.hasAttribute('data-st')).toBe(false);
           expect(ai.querySelector('.acct')).toBeNull();
+          expect(ai.querySelector('.perm > span.row > span:first-child')!.textContent).toBe(
+            'Website',
+          );
           expect(ai.querySelector('.perm')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
             'Website Working · T-12 Folder: /home/dev/website',
           );
@@ -276,7 +279,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           const card = all('.card.node')[1];
           expect(card.querySelector('h3')!.textContent).toBe('windows-box');
           expect(card.querySelector('header .st')!.textContent!.trim()).toBe('Online');
-          expect(card.querySelector('.kv dd')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+          const relayWho = card.querySelector('.kv dd .who.relay-who')!;
+          expect(relayWho.children).toHaveLength(2);
+          expect(relayWho.querySelector(':scope > span:last-child')!.textContent).toBe(
             'Relay · 210 ms · 26 min',
           );
           expect(card.querySelector('.note b')!.textContent!.trim()).toBe(
@@ -285,6 +290,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           const permSt = card.querySelector('.perm .st')!;
           expect(permSt.getAttribute('data-st')).toBe('limited');
           expect(permSt.textContent!.trim()).toBe('Limited');
+          expect(card.querySelector('.perm > span.row > span:first-child')!.textContent).toBe(
+            'Website',
+          );
           expect(card.querySelector('.perm')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
             'Website Limited Folder: /home/dev/office',
           );
