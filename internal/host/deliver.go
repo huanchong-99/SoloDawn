@@ -449,7 +449,11 @@ func reportPause(h *Host, d *delivery, home, group string) {
 		return
 	}
 	slots := idleGroupSlots(h, home, group)
-	h.bg(d.wg.Go, "member_status", func() { reportSlots(h, slots) }, "g", group)
+	h.bg(d.wg.Go, "member_status", func() {
+		for _, slot := range slots {
+			reportState(context.Background(), h, slot, nil)
+		}
+	}, "g", group)
 }
 
 func idleGroupSlots(h *Host, home, group string) []memberHomeSlot {
@@ -460,12 +464,6 @@ func idleGroupSlots(h *Host, home, group string) []memberHomeSlot {
 		}
 	}
 	return slots
-}
-
-func reportSlots(h *Host, slots []memberHomeSlot) {
-	for _, slot := range slots {
-		reportState(context.Background(), h, slot, nil)
-	}
 }
 
 func (d *delivery) pauseChanged(home, group string, paused bool) bool {

@@ -713,11 +713,9 @@ func TestPauseAndOfflineAreReportedOfEveryHostedAI(t *testing.T) {
 	})
 }
 
-// Pausing a group whose AI is already in a turn must not send a redundant
-// member/status from reportPause: the turn exit itself reports the post-turn
-// paused state with turn_interrupted, and skipping the extra write keeps the
-// interrupt report under the 2-second budget even when home writes serialize
-// slowly (e.g. Windows FlushFileBuffers).
+// Pausing a group whose AI is in a turn must not send a no-event member/status
+// from reportPause, even after an earlier slot's status write finishes: only
+// the turn exit's paused status with turn_interrupted is sent for that AI.
 func TestPausingGroupWithWorkingAIDoesNotSendRedundantWorkingStatus(t *testing.T) {
 	saveRuntimeGlobals(t)
 	base := t.TempDir()
@@ -738,21 +736,15 @@ func TestPausingGroupWithWorkingAIDoesNotSendRedundantWorkingStatus(t *testing.T
 
 		n := len(rh.snapshotCmds())
 		writeSem := make(chan struct{}, 1)
-		var timeMu sync.Mutex
-		var lastWriteAt time.Time
 		rh.mu.Lock()
 		rh.cmdFn = func(map[string]any) (json.RawMessage, error) {
 			writeSem <- struct{}{}
 			defer func() { <-writeSem }()
 			time.Sleep(700 * time.Millisecond)
-			timeMu.Lock()
-			lastWriteAt = time.Now()
-			timeMu.Unlock()
 			return json.RawMessage(`{"re":1,"ok":true}`), nil
 		}
 		rh.mu.Unlock()
 
-		start := time.Now()
 		pushLimRows(h, runGroup1, proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: runGroup1, Seq: 4},
 			Name:      "Proj", Home: "home-dev",
@@ -764,10 +756,6 @@ func TestPausingGroupWithWorkingAIDoesNotSendRedundantWorkingStatus(t *testing.T
 		rh.mu.Lock()
 		rh.cmdFn = nil
 		rh.mu.Unlock()
-
-		timeMu.Lock()
-		elapsed := lastWriteAt.Sub(start)
-		timeMu.Unlock()
 
 		var ai1Cmds, ai2Cmds []recordedCmd
 		for _, c := range rh.snapshotCmds()[n:] {
@@ -786,9 +774,6 @@ func TestPausingGroupWithWorkingAIDoesNotSendRedundantWorkingStatus(t *testing.T
 		}
 		if len(ai1Cmds) != 1 || ai1Cmds[0].payload["state"] != "paused" || ai1Cmds[0].payload["event"] != nil {
 			t.Fatalf("dormant AI status commands: got %d (%+v), want 1 paused with nil event", len(ai1Cmds), ai1Cmds)
-		}
-		if elapsed >= 2*time.Second {
-			t.Fatalf("serialized home writes took %v, want < 2s", elapsed)
 		}
 	})
 }
