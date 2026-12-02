@@ -1,40 +1,64 @@
 // Browser reminders in the demo (contracts/commands.md 1.7). A development server has no service
-// worker and the demo no push service, so a registration of this page stands in for both: the
-// client subscribes as it would, its `push` command reaches the demo computers, and a reminder is
-// shown with the browser's own notification and the service worker's wording. A click opens its
-// card as a click on a real one does (ReminderSync).
+// worker and the demo no push service, so per-scope registrations on this page stand in for both:
+// the client subscribes per home as it would, its `push` command reaches the demo computers, and a
+// reminder is shown with the browser's own notification and the service worker's wording. A click
+// opens its card as a click on a real one does (ReminderSync).
 import { encode } from '../../src/lib/identity';
 import type * as p from '../../src/lib/proto';
 import { formatReminder } from '../../src/sw';
 
 const events = new EventTarget();
-let subscribed: { key: ArrayBuffer } | undefined;
 
 const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(n)).buffer;
 const p256dh = bytes(65);
 const auth = bytes(16);
 
-function subscription(key: ArrayBuffer) {
+interface ScopeReg {
+  readonly scope: string;
+  readonly active: boolean;
+  readonly pushManager: {
+    getSubscription(): Promise<ReturnType<typeof makeSub> | null>;
+    subscribe(init: { applicationServerKey: Uint8Array }): Promise<ReturnType<typeof makeSub>>;
+  };
+  unregister(): Promise<boolean>;
+}
+
+const scopes = new Map<string, ScopeReg>();
+
+function makeSub(endpoint: string, key: ArrayBuffer, clear: () => void) {
   return {
-    endpoint: `https://push.demo.invalid/${encode(new Uint8Array(bytes(8)))}`,
+    endpoint,
     options: { applicationServerKey: key },
     getKey: (name: 'p256dh' | 'auth') => (name === 'p256dh' ? p256dh : auth),
     unsubscribe: async () => {
-      subscribed = undefined;
+      clear();
       return true;
     },
   };
 }
 
-const registration = {
-  pushManager: {
-    getSubscription: async () => (subscribed ? subscription(subscribed.key) : null),
-    subscribe: async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
-      subscribed = { key: applicationServerKey.slice().buffer };
-      return subscription(subscribed.key);
+function makeScopeReg(scope: string): ScopeReg {
+  let subscribed: { endpoint: string; key: ArrayBuffer } | undefined;
+  const clear = () => (subscribed = undefined);
+  return {
+    scope,
+    get active() {
+      return subscribed !== undefined;
     },
-  },
-};
+    pushManager: {
+      getSubscription: async () =>
+        subscribed ? makeSub(subscribed.endpoint, subscribed.key, clear) : null,
+      subscribe: async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
+        subscribed = {
+          endpoint: `https://push.demo.invalid/${encode(new Uint8Array(bytes(8)))}`,
+          key: applicationServerKey.slice().buffer,
+        };
+        return makeSub(subscribed.endpoint, subscribed.key, clear);
+      },
+    },
+    unregister: async () => scopes.delete(scope),
+  };
+}
 
 const permissionKey = 'sd-demo-notify';
 
@@ -85,12 +109,22 @@ class DemoNotification {
   }
 }
 
-/** Puts the stand-in registration where the client looks for a service worker, and the demo's
+/** Puts the stand-in registrations where the client looks for a service worker, and the demo's
  *  notifications where it looks for the browser's. */
 export function installReminders() {
   const container = {
-    register: async () => registration,
-    getRegistration: async () => registration,
+    register: async (_scriptURL: string, opts?: { scope?: string }) => {
+      const scope = new URL(opts?.scope ?? './', location.href).href;
+      let reg = scopes.get(scope);
+      if (!reg) {
+        reg = makeScopeReg(scope);
+        scopes.set(scope, reg);
+      }
+      return reg;
+    },
+    getRegistration: async (clientURL?: string) =>
+      scopes.get(new URL(clientURL ?? './', location.href).href),
+    getRegistrations: async () => [...scopes.values()],
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
   };
@@ -103,8 +137,14 @@ export function installReminders() {
 }
 
 /** Shows a reminder as the service worker would, once the person turned reminders on. */
-export function remind(reminder: p.Reminder, lang: 'en' | 'zh-CN') {
-  if (!subscribed || permission() !== 'granted') return false;
+export function remind(reminder: p.Reminder, lang: 'en' | 'zh-CN', homeDevice?: string) {
+  const active = homeDevice
+    ? Boolean(
+        scopes.get(new URL(`./push/${encodeURIComponent(homeDevice)}/`, location.href).href)
+          ?.active,
+      )
+    : [...scopes.values()].some((reg) => reg.active);
+  if (!active || permission() !== 'granted') return false;
   const { title, body } = formatReminder(reminder, lang);
   const shown = new DemoNotification(title, { body });
   shown.onclick = () => {

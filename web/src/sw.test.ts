@@ -1,4 +1,7 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
+import { runTx } from './lib/idbtx';
 import { goldens } from './lib/mock';
 import { decode, Reminder } from './lib/proto';
 import {
@@ -9,15 +12,33 @@ import {
   type SwScope,
 } from './sw';
 
+const sampleGroup = 'rZNvy-1jH6Z-BcPqA5U5BQ';
+const otherGroup = 'DrtCn6htSBwmMPrFPbHJHA';
+
+function seedPushGroups(idb: IDBFactory, groups: Record<string, string[]>) {
+  return runTx<void>(
+    () => idb,
+    'readwrite',
+    undefined,
+    (store, set) => {
+      store.put(groups, 'push-groups');
+      set(undefined);
+    },
+  );
+}
+
 const defaultScopeOpts = {
-  search: '',
+  href: 'https://app.example/sub/sw.js',
+  search: '?lang=en&home=dev-1',
   language: 'en-US',
-  scope: 'https://app.example/sub/',
+  scope: 'https://app.example/sub/push/dev-1/',
   windows: [] as SwClient[],
+  idb: undefined as IDBFactory | undefined,
 };
 
 function makeScope(opts: Partial<typeof defaultScopeOpts> = {}) {
   const cfg = { ...defaultScopeOpts, ...opts };
+  const idb = cfg.idb ?? new IDBFactory();
   const listeners = new Map<string, (ev: unknown) => void>();
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: string[] = [];
@@ -26,8 +47,9 @@ function makeScope(opts: Partial<typeof defaultScopeOpts> = {}) {
   const matchAll = vi.fn(() => Promise.resolve(cfg.windows));
 
   const scope: SwScope = {
-    location: { search: cfg.search },
+    location: { href: `${cfg.href}${cfg.search}`, search: cfg.search },
     navigator: { language: cfg.language },
+    indexedDB: idb,
     registration: {
       scope: cfg.scope,
       showNotification: vi.fn((title, options) => {
@@ -61,7 +83,7 @@ function makeScope(opts: Partial<typeof defaultScopeOpts> = {}) {
     return waitUntil;
   }
 
-  return { shown, opened, claimed, skipped, matchAll, fire };
+  return { idb, shown, opened, claimed, skipped, matchAll, fire };
 }
 
 describe('resolveReminderLang', () => {
@@ -163,8 +185,15 @@ describe('service worker events', () => {
     expect(rig.claimed).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a localized notification for a valid push payload and ignores invalid ones', async () => {
-    const rig = makeScope({ search: '?lang=zh-CN', scope: 'https://app.example/client/' });
+  it('shows a localized notification for a valid push owned by its home and ignores invalid ones', async () => {
+    const idb = new IDBFactory();
+    await seedPushGroups(idb, { 'dev-1': [sampleGroup] });
+    const rig = makeScope({
+      href: 'https://app.example/client/sw.js',
+      search: '?lang=zh-CN&home=dev-1',
+      scope: 'https://app.example/client/push/dev-1/',
+      idb,
+    });
     await rig.fire('push', {});
     await rig.fire('push', { data: null });
     await rig.fire('push', { data: { text: () => '' } });
@@ -192,7 +221,49 @@ describe('service worker events', () => {
     ]);
   });
 
-  it('focuses an open window in scope and posts the reminder target', async () => {
+  it('shows pushes on a legacy worker without ?home= and drops pushes when the scope home or map does not hold the group', async () => {
+    const payload = { data: { text: () => goldens['push-reminder'] } };
+
+    // Missing push-groups entry in IndexedDB
+    const emptyIdb = makeScope({ search: '?lang=en&home=dev-1' });
+    await emptyIdb.fire('push', payload);
+    expect(emptyIdb.shown).toEqual([]);
+
+    const idb = new IDBFactory();
+    await seedPushGroups(idb, { 'dev-1': [sampleGroup], 'dev-2': [otherGroup] });
+
+    // Missing or empty ?home= (legacy root worker before migration) shows the notification without opening IndexedDB
+    const openSpy = vi.spyOn(idb, 'open');
+    try {
+      for (const search of ['?lang=en', '?lang=en&home=']) {
+        const noHome = makeScope({ search, scope: 'https://app.example/sub/', idb });
+        await noHome.fire('push', payload);
+        expect(noHome.shown).toHaveLength(1);
+        expect(noHome.shown[0].title).toBe('Website · Approval');
+      }
+      expect(openSpy).not.toHaveBeenCalled();
+    } finally {
+      openSpy.mockRestore();
+    }
+
+    // Home not in push-groups, including an inherited Object.prototype property name
+    for (const home of ['dev-unknown', 'toString']) {
+      const foreign = makeScope({ search: `?lang=en&home=${home}`, idb });
+      await foreign.fire('push', payload);
+      expect(foreign.shown).toEqual([]);
+    }
+
+    // Home dev-2 pushing a reminder naming dev-1's group
+    const spoofed = makeScope({
+      search: '?lang=en&home=dev-2',
+      scope: 'https://app.example/sub/push/dev-2/',
+      idb,
+    });
+    await spoofed.fire('push', payload);
+    expect(spoofed.shown).toEqual([]);
+  });
+
+  it('focuses an open window at the app root (not the push scope) and posts the reminder target', async () => {
     const outside: SwClient = {
       url: 'https://other.example/?ref=https://app.example/sub/',
       focus: vi.fn(() => Promise.resolve()),
@@ -203,7 +274,12 @@ describe('service worker events', () => {
       focus: vi.fn(() => Promise.resolve()),
       postMessage: vi.fn(),
     };
-    const rig = makeScope({ windows: [outside, inside] });
+    const rig = makeScope({
+      href: 'https://app.example/sub/sw.js',
+      search: '?lang=en&home=dev-1',
+      scope: 'https://app.example/sub/push/dev-1/',
+      windows: [outside, inside],
+    });
     const close = vi.fn();
 
     await rig.fire('notificationclick', {
@@ -226,8 +302,12 @@ describe('service worker events', () => {
     expect(rig.opened).toEqual([]);
   });
 
-  it('opens a new window at the group and message query when no window in scope is open', async () => {
-    const rig = makeScope({ scope: 'https://app.example/sub/' });
+  it('opens a new window at the app root (not the push scope) when no window is open', async () => {
+    const rig = makeScope({
+      href: 'https://app.example/sub/sw.js',
+      search: '?lang=en&home=dev-1',
+      scope: 'https://app.example/sub/push/dev-1/',
+    });
     const close = vi.fn();
     await rig.fire('notificationclick', {
       notification: { data: { g: 'g/1', msg: 'm/2', kind: 'k/3' }, close },

@@ -256,10 +256,13 @@ By a browser, for itself: `{"sub":{"endpoint":"…","p256dh":"…","auth":"…"}
 "vapid":{"pub":"…","priv":"…"},"on":["mention","approval","decision",
 "brief","done","confirm","meeting"]}`, or `{"off":true}`. A `push` whose `off` is `true` is the
 second form, whatever else it holds; any other `push` is read as the first,
-and its `off` is not read. The browser creates the VAPID key pair
-and hands it to each home it wants reminders from. `g` routes the command,
+and its `off` is not read. The browser creates one VAPID key pair and one
+service-worker subscription per home (at scope `./push/<home device id>/`),
+and hands each home its own subscription and key pair. `g` routes the command,
 as in every home command; the subscription covers all of that browser's
-groups on that home.
+groups on that home, and the service worker shows a reminder only if `g`
+belongs to that scope's home. When the browser holds no group of a home any
+more, it unsubscribes and unregisters that home's scope.
 
 A reminder is sent to a subscribed browser when an event in its `on`
 concerns its person and **that browser** is not connected to this home at

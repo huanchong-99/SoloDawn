@@ -868,19 +868,29 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `routes/Settings.svelte` turns browser notifications on or off, selects which of the six
   event kinds (`mention`, `approval`, `decision`, `brief`, `confirm`, `done`, kept via
   `preference`) send reminders, in a group named by "Notify me when", and shows the iPhone/iPad Home Screen hint
-  (`risks.md` K-20). `loadVapid` keeps a
-  P-256 VAPID key pair in IndexedDB (`solodawn`, store `device`, key `vapid`); `Reminders`
-  subscribes through `PushManager` and sends `push` (`PushOn` or `{ off: true }`) to connected
-  homes, while `ReminderSync.svelte` (mounted at `layer`) keeps newly connected homes in sync and
+  (`risks.md` K-20). `loadVapid` keeps one
+  P-256 VAPID key pair per home in IndexedDB (`solodawn`, store `device`, key `vapid:<device>`);
+  `Reminders` registers `./sw.js?lang=<lang>&home=<device>` at scope `./push/<device>/`, subscribes
+  each home separately through `PushManager`, maintains the `push-groups` (`{ <device>: [g, ...] }`)
+  map in IndexedDB (`syncHomeGroups`), sends `push` (`PushOn` or `{ off: true }`) to connected
+  homes, prunes `./push/<device>/` and `vapid:<device>` once a connected home holds no group any
+  more (keeping offline or not-yet-loaded homes), and migrates away any legacy root registration
+  and `vapid` key after per-home subscriptions succeed. `ReminderSync.svelte` (mounted at `layer`)
+  keeps newly connected homes in sync and
   jumps to `#m-<msg>` when a notification is clicked, in the chat or, for a request to watch, on the
   terminal page that is open, fetching that one message when the read did not bring it
   (`Group.seek`); of a task's card the thread opens. A request chosen on the terminal page that this
   browser does not hold is fetched, if need be after the home is reached again, before the page is
   left.
-  `sw.ts` decodes `Reminder`, displays `group · kind` with `who: title` in the reader's language,
+  `sw.ts` decodes `Reminder`, when `?home=` is set checks `push-groups` in IndexedDB and drops
+  any reminder whose `g` does not belong to that device (a legacy root worker without `?home=`
+  shows reminders until migrated), displays `group · kind` with `who: title` in the reader's
+  language,
   with words for `code` in place of the kind when it has some (without a code, a mention with a title
   is the notice of a task that stopped, and says so), alerts again for another reminder of the same
-  message or thread, and focuses an open tab or opens `#/groups/<g>` at the card.
+  message or thread, and resolves the icon, open-window match, and `openWindow` against the app root
+  (`new URL('./', self.location.href)`) so clicking focuses an open tab or opens `#/groups/<g>` at
+  the card.
 - **First-run guide.** `guide` is mounted at `bar` (`GuideChip`) and `layer` (`Welcome` and
   `GuideDock`), persisting `sd-guide-state` (`new`, `open`, `closed`, `done`) via `preference`.
   Step state is derived in `src/lib/guide.svelte.ts` from live computers and groups; `Welcome`
