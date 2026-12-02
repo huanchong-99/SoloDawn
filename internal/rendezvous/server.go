@@ -43,7 +43,19 @@ func handler(web fs.FS, wait time.Duration, r *relay) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rv", s.serve)
 	mux.Handle("/", http.FileServerFS(web))
-	return mux
+	return webHeaders(mux)
+}
+
+func webHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		if r.TLS != nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Browsers can signal through a different origin. Authentication uses the
