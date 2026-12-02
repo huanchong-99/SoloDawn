@@ -22,6 +22,12 @@ name: Changes
 #   smoke   service smoke tests: non-test files of internal/node/service* and cmd/solodawn/
 #   macos   macOS app bundle and helper: macos/, go.mod, go.sum, and non-test, non-Windows,
 #           non-Linux files of cmd/ and internal/node/
+#   apple   Apple WebKit, which stands in for Safari and needs a macOS runner: the tests that job
+#           runs (web/e2e/, web/features/e2e.ts, features/web_e2e.feature, web/vitest.vectors.ts,
+#           web/src/lib/vectors.test.ts, web/features/browser-crypto.ts,
+#           internal/proto/testdata/crypto.json) and the packages that bring its browser
+#           (web/package.json, web/pnpm-lock.yaml). Every other change meets Apple WebKit on the
+#           push to rebuild.
 #
 # Documentation changes (*.md, planning/, docs/, issues.md) touch none of them, except the *.md
 # files that are built into the binary (internal/host/instructions/) and install.md.
@@ -47,6 +53,9 @@ on:
       macos:
         description: Whether the macOS app bundle checks apply.
         value: ${{ jobs.detect.outputs.macos }}
+      apple:
+        description: Whether the Apple WebKit browser checks apply.
+        value: ${{ jobs.detect.outputs.apple }}
 
 permissions:
   contents: read
@@ -65,6 +74,7 @@ jobs:
       netsim: ${{ steps.files.outputs.netsim }}
       smoke: ${{ steps.files.outputs.smoke }}
       macos: ${{ steps.files.outputs.macos }}
+      apple: ${{ steps.files.outputs.apple }}
     steps:
       - id: files
         env:
@@ -73,8 +83,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          go=false web=false e2e=false netsim=false smoke=false macos=false
-          everything() { go=true web=true e2e=true netsim=true smoke=true macos=true; }
+          go=false web=false e2e=false netsim=false smoke=false macos=false apple=false
+          everything() { go=true web=true e2e=true netsim=true smoke=true macos=true apple=true; }
 
           if [[ "$EVENT" != pull_request ]]; then
             everything
@@ -109,6 +119,9 @@ jobs:
                 internal/proto/* | internal/node/* | cmd/* | go.mod | go.sum | internal/home/* | internal/host/* | internal/peer/* | internal/store/* | internal/identity/* | internal/rendezvous/*) e2e=true ;;
               esac
               case "$f" in
+                web/e2e/* | web/features/e2e.ts | features/web_e2e.feature | web/vitest.vectors.ts | web/src/lib/vectors.test.ts | web/features/browser-crypto.ts | internal/proto/testdata/crypto.json | web/package.json | web/pnpm-lock.yaml) apple=true ;;
+              esac
+              case "$f" in
                 features/netsim/*) netsim=true known=true ;;
                 *_test.go) ;;
                 internal/peer/* | internal/rendezvous/* | go.mod | go.sum) netsim=true known=true ;;
@@ -136,6 +149,7 @@ jobs:
             echo "netsim=$netsim"
             echo "smoke=$smoke"
             echo "macos=$macos"
+            echo "apple=$apple"
           } >> "$GITHUB_OUTPUT"
-          printf '| Checks | Run |\n| --- | --- |\n| go | %s |\n| web | %s |\n| e2e | %s |\n| netsim | %s |\n| smoke | %s |\n| macos | %s |\n' \
-            "$go" "$web" "$e2e" "$netsim" "$smoke" "$macos" >> "$GITHUB_STEP_SUMMARY"
+          printf '| Checks | Run |\n| --- | --- |\n| go | %s |\n| web | %s |\n| e2e | %s |\n| netsim | %s |\n| smoke | %s |\n| macos | %s |\n| apple | %s |\n' \
+            "$go" "$web" "$e2e" "$netsim" "$smoke" "$macos" "$apple" >> "$GITHUB_STEP_SUMMARY"

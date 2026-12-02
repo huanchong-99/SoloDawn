@@ -6,6 +6,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-03 · limitation · A change outside Apple WebKit's own tests meets Apple WebKit only after the merge
+
+- Symptom: a pull request that changes product code (for example `web/src/components/` or `internal/`) without changing Apple WebKit's test files, crypto vectors, `web/package.json`, `web/pnpm-lock.yaml`, or `.github/` does not run Apple WebKit before merging; a Safari-only regression from such a change is detected only on the post-merge `rebuild` run.
+- Cause: `.github/workflows/changes.yml` sets `apple=true` on pull requests only for `web/e2e/*`, `web/features/e2e.ts`, `features/web_e2e.feature`, `web/vitest.vectors.ts`, `web/src/lib/vectors.test.ts`, `web/features/browser-crypto.ts`, `internal/proto/testdata/crypto.json`, `web/package.json`, `web/pnpm-lock.yaml`, and `.github/*`; `.github/workflows/e2e.yml` and `.github/workflows/browser-vectors.yml` run Chrome 137, Edge 137, and Firefox 136 on Linux, while `.github/workflows/apple-webkit.yml` runs Apple WebKit vectors and end-to-end tests on macOS on every push to `rebuild` and on pull requests where `apple=true`.
+- Status: open, accepted ([2026-12-03-linux-gated-pull-requests-and-uncurtailed-rebuild.md](docs/decisions/implemented/process/2026-12-03-linux-gated-pull-requests-and-uncurtailed-rebuild.md)): every push to `rebuild` runs `Apple WebKit` without being cancelled once started, and `.github/scripts/verified.sh` prevents releasing a commit on which `Apple WebKit` did not pass. If two Apple-WebKit-only regressions reach `rebuild` in a month, widen `apple` in `changes.yml`.
+
 ### 2026-11-30 · deviation · Board entry numbers start at E-26 in a new group and skip numbers between consecutive entries (F-3)
 
 - Symptom: clean-machine test of v3.0.0-rc.8 (`rc8实测-1130/发现.md`, F-3, step M6): in a brand-new group, the first written board entries of `REQ-1` were numbered `E-26` and `E-28` rather than `E-1` and `E-2`, with further gaps (`E-112`, `E-175`, `E-235`) as messages, revisions and tasks arrived.
