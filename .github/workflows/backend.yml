@@ -71,9 +71,7 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
-            cmd/**/*.go
-            internal/**/*.go
-            features/**/*.go
+            features/cmd.feature
       - name: Folder for the diagnostics of failed scenarios
         run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
       - run: go test -race -tags acceptance -count=1 -timeout 30m -run "$SHARD_RUN" ./features/...
@@ -112,9 +110,7 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
-            cmd/**/*.go
-            internal/**/*.go
-            features/**/*.go
+            features/cmd.feature
       - name: Folder for the diagnostics of failed scenarios
         run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
       - run: go test -tags acceptance -count=1 -timeout 30m ./features/...
@@ -154,9 +150,7 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
-            cmd/**/*.go
-            internal/**/*.go
-            features/**/*.go
+            features/cmd.feature
       - name: Folder for the diagnostics of failed scenarios
         run: echo "SOLODAWN_TEST_ARTIFACTS=$RUNNER_TEMP/diagnostics" >> "$GITHUB_ENV"
       - run: go test -tags acceptance -count=1 -timeout 30m -run "$SHARD_RUN" ./features/...
@@ -186,8 +180,6 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
-            cmd/**/*.go
-            internal/**/*.go
             .github/scripts/go-uncovered.sh
       - run: out=$(gofmt -l cmd internal features); echo "$out"; test -z "$out"
       - run: go vet ./...
@@ -230,8 +222,6 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
-            cmd/**/*.go
-            internal/**/*.go
             .github/scripts/go-uncovered.sh
       - run: out=$(gofmt -l cmd internal features); echo "$out"; test -z "$out"
       - run: go vet ./...
@@ -286,8 +276,6 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
-            cmd/**/*.go
-            internal/**/*.go
             .github/scripts/go-uncovered.sh
       - run: go vet ./...
       - run: go vet -tags acceptance ./features/...
