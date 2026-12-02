@@ -6,13 +6,13 @@ kind: tutorial
 
 ## Summary
 
-The owner runs these steps on his own computers, phones, CLI accounts and networks against the official service at `https://app.solodawn.ai/` with release `<rc>` before version 1 is called done. Each step says what to do, what to see and what to write. CI runs everything else.
+The owner runs these steps on his own computers, CLI accounts and networks against the official service at `https://app.solodawn.ai/` with release `<rc>` before version 1 is called done. Each step says what to do, what to see and what to write. CI runs everything else.
 
 The checklist is ordered for the owner's test sequence:
 
 - **Part 1 (steps 1 to 10): two-computer test** — one owner `P` on `P1` and `P2` at `https://app.solodawn.ai/`. Covers install and pairing from the official page's prompt, macOS permissions, **Computers** defaults and **External AIs** onboarding (including **`+ External AI`** in **New group** and the setup dialog's four **Connection check** marks), folder rules, the **Board** (**Design meeting**, **Task brief**, five written entry kinds, history, wake-ups, **Shared repository**, whole **Acceptance**, and **Archive**), shared-folder queueing, pausing/reassignment/**Stop AIs**, and terminal takeover.
 - **Part 2 (steps 11 to 16): three-computer test** — adds a second person `Q` on `Q1` at `https://app.solodawn.ai/`. Covers invitations by one-time link and by 28-character **Invitation code**, **In your other groups here**, **Confirmation** cards when another person asks your AI (direct mention, **Design meeting**, **Task brief**, admin **Reassign**, cross-owner `ask`, and terminal watch), **Allow list** and **Approval delegates**, watching a terminal and relay switches, and moving or restoring a group.
-- **Part 3 (steps 17 to 21): networks, phones, logs, live CLIs, and updates** — macOS Application Firewall, logs and Windows archive, browser pairing (`#pair=` with **Trust this computer**) and per-home Web Push, live CLI models/hooks/questions/sign-in expiry/footprint, and node updates.
+- **Part 3 (steps 17 to 21): networks, browsers, logs, live CLIs, and updates** — macOS Application Firewall, logs and Windows archive, browser pairing (`#pair=` with **Trust this computer**) and per-home Web Push on desktop Chrome and Safari (phones are optional), live CLI models/hooks/questions/sign-in expiry/footprint, and node updates.
 
 Do Part 1 first, then Part 2, in order: each step uses what the one before it made.
 
@@ -36,7 +36,7 @@ Do not record personal user names, host names, company network names or private 
   - `F3`: another plain folder on `P1`.
   - `F4`: on `P1`, a second clone of the **same** scratch Git repository as `F2` (used in step 7 for multi-computer **Shared repository** requirements and cross-computer reviews).
   Commit or set aside anything of your own in a folder you use for real: the AIs work in it at full permission.
-- **Browsers** ([baseline](../decisions/implemented/architecture/2026-11-20-browser-baseline.md)): macOS Safari 17.5+ and Chrome 137+; Windows Chrome 137+ (and Edge 137+ for one look, step 19); Linux Chrome 137+; iOS Safari 17.5+ (a tab, and added to the Home Screen); Android Chrome 137+. Firefox is covered by CI (decision of 2026-11-22).
+- **Browsers** ([baseline](../decisions/implemented/architecture/2026-11-20-browser-baseline.md)): macOS Safari 17.5+ and Chrome 137+; Windows Chrome 137+ (and Edge 137+ for one look, step 19); Linux Chrome 137+; Firefox is covered by CI (decision of 2026-11-22). Optional (phone), not part of the owner's run: iOS Safari 17.5+ (a tab, and added to the Home Screen) and Android Chrome 137+.
 - **AIs signed in:** `claude` and `codex`; `opencode` and `qwen` if you hold an API key; at least one external MCP agent (such as Antigravity or Cursor) for steps 3 and 4.
 - **Two networks.** A home or open LAN where direct UDP and ICE-TCP (`47801`) work, and a restricted or company network (or a host firewall that blocks them) that forces the encrypted relay on port `443`.
 - **The permission level.** Version 1 has no control for it; the level is 3. The checks that need level 1 or 2 are in the [last table](#sentences-with-no-real-machine-step).
@@ -127,7 +127,7 @@ Run once per OS (`cron` on Linux, `launchd` on macOS, `schtasks` on Windows) wit
   - In item 4, saving switches the member to **Own setting in this group**, and **Restore defaults** returns it to **Follows defaults**. In item 5, **Defaults** displays **Saving also updates *n* group members that follow these** and updates the following member in `Alpha` without touching any member that has its own setting.
 - **Write:** `A2.9`, `A2.10`, `A3.12`, `A3.13`, `A10.31` to `A10.34`.
 
-### 6. The board on one computer: meeting, brief, entries, history, and wake-ups (`A5.1`, `A5.4`, `A12.1`, `A12.3` to `A12.28`, `A12.44` to `A12.46`, `A12.66`, `A12.67`, `A12.69` to `A12.78`)
+### 6. The board on one computer: meeting, brief, entries, history, and wake-ups (`A5.1`, `A5.4`, `A12.1`, `A12.4`, `A12.6` to `A12.13`, `A12.16` to `A12.21`, `A12.23` to `A12.28`, `A12.44` to `A12.46`, `A12.66`, `A12.67`, `A12.69` to `A12.78`)
 
 Use working AIs on `P1` (never the secretary) so this step exercises the board on one computer before adding **Shared repository** across two computers in step 7.
 
@@ -155,7 +155,7 @@ Use working AIs on `P1` (never the secretary) so this step exercises the board o
   - **History of `E-n`** shows a word diff (`added` / `removed`) and **Restore this version** restores the earlier text as a new version. **Veto** marks the entry **Vetoed by `<who>`**. **Add to project memory** says **Added to project memory** and adds a `REQ-1: …` note in **Group info** › **Project memory**.
   - **Wake-ups of `REQ-1`** breaks counts down by AI across **Meeting**, **Work**, **Sum**, and **Total**, and shows **Remind at `<cap>`**.
   - Tasks pass review (`Done · <score>`) and no `solodawn/…` branch or worktree is created by SoloDawn.
-- **Write:** `A5.1`, `A5.4` (if a review sent a task back; otherwise note none occurred and CI covers it), `A12.1`, `A12.3` to `A12.28`, `A12.44` to `A12.46`, `A12.66`, `A12.67`, `A12.69` to `A12.78`.
+- **Write:** `A5.1`, `A5.4` (if a review sent a task back; otherwise note none occurred and CI covers it), `A12.1`, `A12.4`, `A12.6` to `A12.13`, `A12.16` to `A12.21`, `A12.23` to `A12.28`, `A12.44` to `A12.46`, `A12.66`, `A12.67`, `A12.69` to `A12.78`.
 
 ### 7. Shared repository across two computers, whole acceptance, rework, and archive (`A5.21`, `A10.5` to `A10.7`, `A12.2`, `A12.29`, `A12.31` to `A12.36`, `A12.47`, `A12.48`, `A12.63` to `A12.65`, `A12.68`)
 
@@ -169,14 +169,14 @@ Use working AIs on `P1` (never the secretary) so this step exercises the board o
   4. Now ask the secretary for a 2-task requirement across `F4` (`P1`) and `F2` (`P2`) referencing the new style preset, with cross-computer review (`P1` reviews `P2` and vice versa) and an **Acceptance** task. Confirm the brief (**Confirm & start**).
   5. Watch both tasks work, push branches, submit reports, and pass review, then watch the **Acceptance** task run automatically. (If you want to exercise whole-acceptance failure and rework live, intentionally leave one criterion unmet in the first attempt so acceptance scores below pass, then let the secretary's rework task and second acceptance pass finish.)
   6. Once accepted, ask the secretary to archive the requirement (keeping one chosen board entry in project memory), or press **Actions on `REQ-n`** › **Archive**. Expand **Archived (*n*)** at the bottom of **Board**, and inspect **Group info** › **Project memory**.
-  7. Separately, test a single-task review across two **plain** folders with no shared remote (`F1` on `P1` and a plain folder on `P2`, outside a multi-computer shared-repo requirement if needed) to check `A5.21`'s no-remote behavior.
+  7. Separately, in a new group `Epsilon` with **no** **Shared repository** (home `P1`), add a working AI on `P1` with `F1` and one on `P2` with a plain folder, and ask the secretary for a single task reviewed by the AI on the other computer, with no requirement (a brief without a requirement makes tasks without one, `A12.27`), to check `A5.21`'s no-remote behavior.
 - **See:**
   - In item 2, a requirement that puts assignees or reviewers on more than one computer while **Shared repository** is **Not set** is refused (`conflict`).
   - In item 3, the preset and knowledge-base document save and **Search** finds the document; the confirmed brief expands the named **Style preset**.
   - In item 4–5, because **Shared repository** is set, each task submission includes `branch` and a 7–40 hex `commit` (shown on its **Done** line on **Board**). Reviewers fetch the branch from the remote and score without altering their own working tree. Once both tasks pass, the **Acceptance** task (which showed **waits for the other tasks**) runs, checks the branches together against every criterion, and ends as **`REQ-n` accepted** (stage **Accepted**). On a failed acceptance (`not passed, <score> of <pass>`), the secretary adds **`Rework of T-n`** and a new **Acceptance** task (stopping after a third failure). SoloDawn merges nothing itself.
   - In item 6, archiving moves `REQ-n` into folded **Archived (*n*)** where its entries stay readable (read-only), and kept entries appear as `REQ-n: …` notes in **Project memory**.
-  - In item 7 (plain folders with no shared remote), the reviewer reports it cannot see the work and asks the assignee instead of scoring what it has not read ([issues.md](../../issues.md)).
-- **Write:** `A5.21` (both shared-repo and plain-folder cases), `A10.5` to `A10.7`, `A12.2`, `A12.29`, `A12.31` to `A12.36`, `A12.47`, `A12.48`, `A12.63` to `A12.65`, `A12.68`.
+  - In item 7 (`Epsilon`: plain folders, no **Shared repository**, no requirement), the reviewer reports it cannot see the work and asks the assignee instead of scoring what it has not read ([issues.md](../../issues.md)).
+- **Write:** `A5.21` (shared-repo case in `Alpha`, no-remote case in `Epsilon`), `A10.5` to `A10.7`, `A12.2`, `A12.29`, `A12.31` to `A12.36`, `A12.47`, `A12.48`, `A12.63` to `A12.65`, `A12.68`.
 
 ### 8. A second task waits for its folder (`A5.20`, `A5.24`)
 
@@ -218,7 +218,7 @@ Use real `claude` and `codex` members on the home LAN (direct). Relay and watchi
 
 Cast: `P` owns `P1` (the group home) and `P2`; `Q` owns `Q1` with their own browser, both on `https://app.solodawn.ai/`.
 
-### 11. Invite `Q` by one-time link (`A9.1`, `A9.2`, `A10.22`)
+### 11. Invite `Q` by one-time link (`A9.1`, `A9.2`)
 
 - **Do:**
   1. On `Q1`, `Q` installs and pairs `Q1` from `https://app.solodawn.ai/` using step 1.
@@ -226,12 +226,12 @@ Cast: `P` owns `P1` (the group home) and `P2`; `Q` owns `Q1` with their own brow
   3. `Q` opens the link in `Q`'s browser, enters **Your name in this group**, and presses **Join group**.
   4. On `Q`'s browser, open **Members** in `Alpha` and inspect `P`'s external AI from step 3.
   5. Open the same link a second time; create another link, let its 10-minute timer expire, and open it.
-- **See:** `Q` joins `Alpha` as a member and both browsers show the group and its history with no reload. `Q` does **not** see `P`'s external AI **Program** label (only the owner sees it, `A10.22`). A used or expired link is refused (**This invitation is no longer open: it has expired, has been used or is for another group. Ask for a new link.**).
-- **Write:** `A9.1`, `A9.2`, `A10.22`.
+- **See:** `Q` joins `Alpha` as a member and both browsers show the group and its history with no reload. `Q` sees the same `External AI · <program>` on `P`'s external AI member card as every member does; only `P` can change it. A used or expired link is refused (**This invitation is no longer open: it has expired, has been used or is for another group. Ask for a new link.**).
+- **Write:** `A9.1`, `A9.2`.
 
 ### 12. Invite by 28-character invitation code (`A9.47` to `A9.52`, `A9.54`)
 
-Every computer must run `<rc>`. Because joining a group requires the joiner to have their own paired computer (**Connect a computer before joining. Then return to this invitation.**), the offline-home and post-**Leave** joins below can either reuse `Q` on `Q1` after `P` removes `Q` / `Q` leaves, or use a second guest `R` with their own node `R1` (for example in a second OS user account or VM).
+Every computer must run `<rc>`. Because joining a group requires the joiner to have their own paired computer (**Connect a computer before joining. Then return to this invitation.**), the offline-home and post-**Leave** joins below reuse `Q` on `Q1` after `P` removes `Q` / `Q` leaves (the default; `R` needs no new computer). A second guest `R` with their own node `R1` is only needed if you want two guests at once.
 
 - **Do:**
   1. `P` opens **Chats**, presses **New group**, names it `Delta`, ticks **Also make an invitation code**, and presses **Create group**. Read the code before pressing **Open the group**.
@@ -248,7 +248,7 @@ Every computer must run `<rc>`. Because joining a group requires the joiner to h
   - In item 4, the replaced code and turned-off code get no answer (the joiner stays on **Looking for the group's home…**).
   - In item 5, the removal dialog says **If the group has an invitation code open, it is ended as well.** and ends the code. While `P1` is stopped, the join page shows **Looking for the group's home…** and completes automatically once `P1` restarts; the single-character typo keeps waiting and never gets an answer.
   - In item 6, **Leave** does **not** end the open code. In item 7, the expired 1-hour code gets no answer.
-- **Write:** `A9.47` to `A9.52`, `A9.54` (note whether a second guest node `R1` or reused `Q1` was used).
+- **Write:** `A9.47` to `A9.52`, `A9.54` (note whether reused `Q1` or a second guest node `R1` was used).
 
 ### 13. People you already know, and a people-only group (`A9.22`, `A9.46`)
 
@@ -315,7 +315,7 @@ Group `G1` is `Alpha` (`P1` is home, `P2` is `P`'s second computer, `Q` has join
 - **See:** after item 3, both browsers and `Q1` follow `P2` automatically with no reload; the next task/requirement in `G1` takes the next number; `Q1`'s import and `P1`'s second export fail; **Move group** commands appear to `P` only; AI folders stay on their own computers. After item 4, `P2` hosts `G2` up to the backup (without the last message). After item 5, `Q` is listed once under **People** and follows `P2`.
 - **Write:** `A9.27`, `A9.28`.
 
-## Part 3: networks, phones, logs, live CLIs, and updates
+## Part 3: networks, browsers, logs, live CLIs, and updates
 
 ### 17. macOS Application Firewall (`A1.3`, `A11.2`, `install.md`)
 
@@ -341,21 +341,25 @@ Run on macOS with Firewall enabled (System Settings › Network › Firewall) wh
 
 Pair each node OS with the browsers in the table:
 
+Required pairs:
+
 | Node OS | Browsers |
 | --- | --- |
-| macOS | macOS Safari and Chrome; iOS Safari (tab and Home Screen); Android Chrome |
+| macOS | macOS Safari and Chrome |
 | Windows | Windows Chrome; macOS Safari |
-| Linux | Linux Chrome; iOS Safari |
+| Linux | Linux Chrome |
+
+Optional (phone), not part of the owner's run: iOS Safari (a tab, and added to the Home Screen) and Android Chrome against any node OS. Run them only if you choose to; skip every phone line below otherwise.
 
 - **Do:**
   1. On a paired browser, open **Computers** and press **Add a browser** (**Add a browser or phone**). Choose the computer and press **Create pairing link** (or run `solodawn pair-browser`). Copy the **One-time pairing link** (`https://app.solodawn.ai/#pair=<secret>`) and note the **Computer fingerprint**.
-  2. Open the link in the target browser or phone. Read **Confirm this is your computer**, verify the computer name and fingerprint match the dialog, and press **Trust this computer**. Check **This browser** and **Browsers and phones** on **Computers**, check `solodawn status`, and reload to verify it signs in with its stored key.
+  2. Open the link in the target browser (or, optionally, a phone). Read **Confirm this is your computer**, verify the computer name and fingerprint match the dialog, and press **Trust this computer**. Check **This browser** and **Browsers and phones** on **Computers**, check `solodawn status`, and reload to verify it signs in with its stored key.
   3. On Windows, also open the page once in Edge and confirm it loads and signs in.
   4. Open a second tab of the same browser and press **Use here** (`A1.12`).
   5. **One-person group (`A9.40`, `A9.41`):** in a group with only you, run a board brief, task, and review in **Light** and **Dark** themes and in **English** and **简体中文** (**Settings**), and verify live messages appear in both paired browsers with no reload.
-  6. **Web Push (`A8.3`):** on desktop Chrome, Android Chrome, and iOS Safari added to the Home Screen, open **Settings** › **Notifications**, enable **Browser notifications**, and check all seven **Notify me when** items (**I am @mentioned**, **A decision is needed**, **An approval is needed**, **A brief awaits confirmation**, **Someone wants to use my AI**, **A task is done**, **Design meeting**). Close the page, leave the node running, trigger a mention (and a **Design meeting** or **Task brief**), read the notification, and tap it. On a browser connected to **two homes** (for example `P1` and `Q1` via `Alpha` and a group hosted on `Q1`), trigger a closed-page notification from each home to verify per-home push subscriptions do not overwrite one another.
-- **See:** no upgrade notice on supported browsers; `#pair=` stops at **Confirm this is your computer** until **Trust this computer** is pressed; the second tab shows **SoloDawn is open in another tab.** and **Use here** moves the connection; no `confirm` card appears in the one-person group; no layout break in either theme or language. Closed-page notifications show `<group> · Mention` (or `Approval`, `Decision`, `Task brief`, `Request for your AI`, `Task done`, `Design meeting`, `Task stopped`, `Sign-in no longer valid`) with only who and the one-line title (never message body or commands), tapping opens the item, iOS accepts the VAPID `sub` claim, and both homes push independently to the same browser.
-- **Write:** `A8.5` per node/browser pair (OS, browser and version); `A1.12`; `A8.3` per device (including the two-home push check); `A9.40`; `A9.41` per pair.
+  6. **Web Push (`A8.3`):** on desktop Chrome and desktop Safari (optionally also Android Chrome and iOS Safari added to the Home Screen), open **Settings** › **Notifications**, enable **Browser notifications**, and check all seven **Notify me when** items (**I am @mentioned**, **A decision is needed**, **An approval is needed**, **A brief awaits confirmation**, **Someone wants to use my AI**, **A task is done**, **Design meeting**). Close the page, leave the node running, trigger a mention (and a **Design meeting** or **Task brief**), read the notification, and tap it. On a browser connected to **two homes** (for example `P1` and `Q1` via `Alpha` and a group hosted on `Q1`), trigger a closed-page notification from each home to verify per-home push subscriptions do not overwrite one another.
+- **See:** no upgrade notice on supported browsers; `#pair=` stops at **Confirm this is your computer** until **Trust this computer** is pressed; the second tab shows **SoloDawn is open in another tab.** and **Use here** moves the connection; no `confirm` card appears in the one-person group; no layout break in either theme or language. Closed-page notifications show `<group> · Mention` (or `Approval`, `Decision`, `Task brief`, `Request for your AI`, `Task done`, `Design meeting`, `Task stopped`, `Sign-in no longer valid`) with only who and the one-line title (never message body or commands), tapping opens the item, and both homes push independently to the same browser.
+- **Write:** `A8.5` per required node/browser pair (OS, browser and version; phone pairs only if run); `A1.12`; `A8.3` per desktop browser (including the two-home push check; phones only if run); `A9.40`; `A9.41` per pair.
 
 ### 20. Live CLI models, repository hooks, questions, sign-in expiry, and footprint (`A1.4`, `A3.1`, `A3.4`, `A3.6`, `A3.8`, `A4.1`, `A4.11`, `A8.6`, `A10.4`, `A10.13` to `A10.16`)
 
@@ -365,7 +369,7 @@ Pair each node OS with the browsers in the table:
   3. **Sign-in expiry:** Sign out of `claude` (then `codex`), mention that member, inspect the thread and **Computers**, then sign in again and press **I signed in again — check**.
   4. **Repository hooks (`A3.8`, `A10.4`):** In `F2`, add a hook that writes a marker file. Run one group mention, one task turn, and one review turn per real CLI. For Qwen Code, record all four cells (group/task × unapproved/approved hook) and whether `QWEN.md` loaded ([issues.md](../../issues.md), "A Qwen Code group session may load the repository's configuration").
   5. **Questions (`A4.1`, `A4.11`):** Ask Claude Code to use `AskUserQuestion` and verify a **Your call** (`decision`) card reaches the browser and **Send answer** reaches the CLI. For Codex with `-c features.default_mode_request_user_input=true`, check whether it sends `item/tool/requestUserInput` or asks via `request_decision` ([drivers.md](../../planning/contracts/drivers.md) 1.2).
-  6. **Direct link without rendezvous (`A1.4`) and footprint (`A8.6`):** With an open **Direct** connection on LAN answering `host.info`, block `app.solodawn.ai` in the host firewall or `/etc/hosts` (or stop `solodawn-rendezvous` if testing a self-hosted rendezvous), wait 10 minutes, confirm `host.info` still answers, then remove the block. Record CLI versions, node binary size (target ≤ 30 MB), idle node memory (target ≤ 40 MB), and peak memory per open CLI session.
+  6. **Direct link without rendezvous (`A1.4`) and footprint (`A8.6`):** With an open **Direct** connection on LAN answering `host.info`, block `app.solodawn.ai` for 10 minutes on both the node's computer and the browser's computer (host firewall or `/etc/hosts`; this is a stand-in for stopping the rendezvous, which applies only to a self-hosted rendezvous), keep the direct connection open, wait, confirm `host.info` still answers, then remove the block (and any `/etc/hosts` line). Record CLI versions, node binary size (target ≤ 30 MB), idle node memory (target ≤ 40 MB), and peak memory per open CLI session.
 - **See:** pickers match each CLI; **Refresh the models** preserves **Work share**, **Skills**, **Model**, and **Thinking level** (removed models show **Not listed**); each member runs its chosen model; the invalid model ends as `turn_interrupted` (`crash`) without replacing the session; sign-in expiry posts **`<AI>`'s sign-in is no longer valid.** in the thread, marks the AI **Sign-in expired** on **Computers** (**Limited · sign-in expired** in **Members**), and clears after **I signed in again — check**. Hooks fire in task and review sessions and not in group sessions for Claude Code and Codex. The direct connection survives 10 minutes without the rendezvous.
 - **Write:** `A10.13` to `A10.16` per CLI and version; `A3.1`, `A3.4`, `A3.6`, `A3.8`, `A10.4`; `A4.1`, `A4.11`; `A1.4`; `A8.6`; and sanitized sign-in failure captures if any differed.
 
@@ -373,7 +377,7 @@ Pair each node OS with the browsers in the table:
 
 - **Do:**
   1. **Protocol `v` 4 in-place update (`v3.0.0-rc.8` or later -> `<rc>`):** On a computer running an earlier `v` 4 release with at least one group, board entries, project memory, pairings, and defaults, follow "Update" in [install.md](../../install.md): download `<rc>` and `SHA256SUMS`, verify the digest, stop the node, replace the app/binary (on macOS: unpack `SoloDawn.app` into `~/Applications`, refresh `~/.local/bin/solodawn`, run `solodawn service install`, and bootstrap the LaunchAgent), start it again, run `solodawn version`, and reload the browser. Repeat once while running `solodawn node` in a terminal (stop with Ctrl+C before replacing).
-  2. **Clean-break check from `v3.0.0-rc.1` (`A8.7`, run if an `rc.1` node is in scope):** Before updating, note **Computers** (pairings and account types) and export one group with `solodawn group export <group id> <file>`. Update only `P1` to `<rc>` while a second node stays on `rc.1`; reload **Computers** and **Chats**; run `solodawn group import <file>` with the `rc.1` export; then update the second node.
+  2. **Clean-break check from `v3.0.0-rc.1` (`A8.7`, conditional: not part of this two- and three-computer run; do it only if an `rc.1` node exists):** Before updating, note **Computers** (pairings and account types) and export one group with `solodawn group export <group id> <file>`. Update only `P1` to `<rc>` while a second node stays on `rc.1`; reload **Computers** and **Chats**; run `solodawn group import <file>` with the `rc.1` export; then update the second node.
 - **See:**
   - In item 1, `solodawn version` is `<rc>`, the node is **Online**, and existing groups, messages, board entries, tasks, project memory, knowledge-base documents, pairings, devices, account types, and defaults remain intact. On Windows, the binary replaces cleanly after the stop block. (On macOS, note macOS may ask **Permissions on this Mac** again after an update.)
   - In item 2 (`A8.7`), pairings and account types stay, old `rc.1` groups are gone, the old `projects/` folder is left untouched, `solodawn group import` refuses the `rc.1` file in one line, the un-updated `rc.1` node gets `version` until updated, and both nodes work together after both are on `<rc>`.
@@ -404,9 +408,11 @@ If a direct path fails on macOS, check **Permissions on this Mac** on **Computer
 | `A4.5` | Contradicted by [drivers.md](../../planning/contracts/drivers.md) 1.1: at level 3 the CLIs still ask and it becomes a card; step 20 shows the question cards. |
 | `A8.2` self-update | Not in version 1; step 21 is the update by hand. |
 | `A8.5` on Firefox | CI, Firefox 136, every pull request. |
+| `A8.3`, `A8.5` on phones (iOS Safari, Android Chrome), including the VAPID `sub` claim on iOS | Optional (phone): not part of the owner's run; step 19 lists them as optional. Desktop Chrome and Safari are the required pairs. |
 | `A9.53`, `A9.55` | The rendezvous's hosted rooms and a node on a rendezvous that cannot host for it: CI runs them in `features/rendezvous.feature` and `features/node_pair.feature`. |
 | `A4.1` at levels 1 and 2, `A4.4`, `A4.10`, the level 1 checks of OpenCode and Qwen Code | Need a permission level other than 3. Version 1 has no control for it (`perm.set` is postponed, [commands.md](../../planning/contracts/commands.md) section 2); only a row in the node's database sets it. |
 | `A5.22`, `A5.24` exact timing, second half of `A2.9` (two joins at once) | Need a secret pattern in a summary or exact race timing of two turns/joins; CI runs them with fake CLIs. |
+| `A12.3`, `A12.5`, `A12.14`, `A12.15`, `A12.22` | The 90-day retention timer, the 601-byte / 7-line / 9-reference limits, no board item for a meeting attendee, ten AI-to-AI rounds pausing a task, and 15 minutes of silence passing over an attendee: no step in this checklist exercises them; CI runs them in `features/board*.feature`. |
 | `A12.37` to `A12.43`, `A12.49` to `A12.60`, `A12.62` | Exact wire schemas, 6 KB board-snapshot truncation, 24 h / 90-day retention timers, wake-cap edge timings, and concurrent entry-version conflicts; CI runs them in `features/board*.feature` and Go/web tests. |
 | `A8.6`, rendezvous memory with 100 idle connections | The repository has no load generator for 100 live nodes; run with a dedicated load tool on a test rendezvous. |
 | Exhausted usage limit of a CLI | Cannot be forced on demand; attach sanitized output when one happens ([issues.md](../../issues.md)). |
