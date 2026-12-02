@@ -164,20 +164,13 @@ function buildHomeGroups(
   homes: readonly Home[],
   prev: Record<string, string[]>,
 ): Record<string, string[]> {
-  const next: Record<string, string[]> = {};
+  const next: Record<string, string[]> = { ...prev };
   for (const home of homes) {
     if (home.groups.length > 0) next[home.device] = home.groups.map((grp) => grp.g);
-    else if (!home.ctl && Object.hasOwn(prev, home.device)) next[home.device] = prev[home.device];
+    else if (home.ctl) delete next[home.device];
   }
   return next;
 }
-
-const canonicalGroups = (map: Record<string, string[]>) =>
-  JSON.stringify(
-    Object.keys(map)
-      .sort()
-      .map((key) => [key, map[key]]),
-  );
 
 /** Writes `push-groups` (`{ <device>: [g, ...] }`) into IndexedDB when it changes. */
 export function syncHomeGroups(
@@ -189,7 +182,7 @@ export function syncHomeGroups(
     req.onsuccess = () => {
       const prev = (req.result ?? {}) as Record<string, string[]>;
       const next = buildHomeGroups(homes, prev);
-      if (canonicalGroups(prev) !== canonicalGroups(next)) store.put(next, pushGroupsKey);
+      if (JSON.stringify(prev) !== JSON.stringify(next)) store.put(next, pushGroupsKey);
       set(next);
     };
   });
@@ -208,7 +201,7 @@ async function dropReg(reg: BrowserPushReg): Promise<void> {
   await reg.unregister();
 }
 
-async function deleteStoredKeys(idb: () => IDBFactory, names: readonly string[]): Promise<void> {
+async function deleteStoredKeys(idb: () => IDBFactory, names: Iterable<string>): Promise<void> {
   const present = await runTx<string[]>(idb, 'readonly', undefined, (store, set) => {
     const found: string[] = [];
     set(found);
@@ -227,23 +220,26 @@ async function deleteStoredKeys(idb: () => IDBFactory, names: readonly string[])
 
 function keepsDevice(homes: readonly Home[], device: string): boolean {
   const home = homes.find((item) => item.device === device);
-  return Boolean(home && (home.groups.length > 0 || !home.ctl));
+  return !home || !home.ctl || home.groups.length > 0;
 }
 
 async function prunePushState(
   env: PushEnv,
   shouldDrop: (device: string) => boolean,
-  extraKeys: readonly string[],
+  dropRoot: boolean,
+  clearGroups: boolean,
 ): Promise<void> {
   const root = new URL('./', location.href).href;
-  const obsolete = [...extraKeys];
+  const obsolete = new Set<string>();
+  if (dropRoot) obsolete.add(legacyVapidKey);
+  if (clearGroups) obsolete.add(pushGroupsKey);
   for (const reg of await env.serviceWorker!.getRegistrations()) {
     const full = new URL(reg.scope, root).href;
     const device = scopeDevice(full, root);
-    if (full === root) await dropReg(reg);
+    if (full === root && dropRoot) await dropReg(reg);
     else if (device && shouldDrop(device)) {
       await dropReg(reg);
-      obsolete.push(vapidKey(device));
+      obsolete.add(vapidKey(device));
     }
   }
   await deleteStoredKeys(env.idb, obsolete);
@@ -253,7 +249,7 @@ async function prunePushState(
  *  stored VAPID keys and group map. */
 export async function dropPushSubscription(env: PushEnv): Promise<void> {
   if (!env.serviceWorker) return;
-  await prunePushState(env, () => true, [legacyVapidKey, pushGroupsKey]);
+  await prunePushState(env, () => true, true, true);
 }
 
 function connectedGroupHomes(homes: readonly Home[]) {
@@ -391,8 +387,10 @@ export class Reminders {
     env: PushEnv,
   ): Promise<{ ok: true } | { code: string }> {
     const result = await this.#pushOnAll(active, subs, this.activeKinds);
-    if (this.enabled)
-      await prunePushState(env, (device) => !keepsDevice(homes, device), [legacyVapidKey]);
+    if (this.enabled) {
+      const dropRoot = 'ok' in result && homes.some((home) => Boolean(home.ctl));
+      await prunePushState(env, (device) => !keepsDevice(homes, device), dropRoot, false);
+    }
     return result;
   }
 

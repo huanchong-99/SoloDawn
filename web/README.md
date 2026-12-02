@@ -873,17 +873,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `Reminders` registers `./sw.js?lang=<lang>&home=<device>` at scope `./push/<device>/`, subscribes
   each home separately through `PushManager`, maintains the `push-groups` (`{ <device>: [g, ...] }`)
   map in IndexedDB (`syncHomeGroups`), sends `push` (`PushOn` or `{ off: true }`) to connected
-  homes, prunes `./push/<device>/` and `vapid:<device>` once a home holds no group any more (not
-  when merely offline), and migrates away any legacy root registration and `vapid` key after
-  per-home subscriptions are sent. `ReminderSync.svelte` (mounted at `layer`) keeps newly connected
-  homes in sync and
+  homes, prunes `./push/<device>/` and `vapid:<device>` once a connected home holds no group any
+  more (keeping offline or not-yet-loaded homes), and migrates away any legacy root registration
+  and `vapid` key after per-home subscriptions succeed. `ReminderSync.svelte` (mounted at `layer`)
+  keeps newly connected homes in sync and
   jumps to `#m-<msg>` when a notification is clicked, in the chat or, for a request to watch, on the
   terminal page that is open, fetching that one message when the read did not bring it
   (`Group.seek`); of a task's card the thread opens. A request chosen on the terminal page that this
   browser does not hold is fetched, if need be after the home is reached again, before the page is
   left.
-  `sw.ts` decodes `Reminder`, checks `push-groups` in IndexedDB and drops any reminder whose `g`
-  does not belong to its `?home=` device, displays `group · kind` with `who: title` in the reader's
+  `sw.ts` decodes `Reminder`, when `?home=` is set checks `push-groups` in IndexedDB and drops
+  any reminder whose `g` does not belong to that device (a legacy root worker without `?home=`
+  shows reminders until migrated), displays `group · kind` with `who: title` in the reader's
   language,
   with words for `code` in place of the kind when it has some (without a code, a mention with a title
   is the notice of a task that stopped, and says so), alerts again for another reminder of the same

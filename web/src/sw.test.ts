@@ -221,7 +221,7 @@ describe('service worker events', () => {
     ]);
   });
 
-  it('drops a push whose group does not belong to this scope home, or when home or map is absent', async () => {
+  it('shows pushes on a legacy worker without ?home= and drops pushes when the scope home or map does not hold the group', async () => {
     const payload = { data: { text: () => goldens['push-reminder'] } };
 
     // Missing push-groups entry in IndexedDB
@@ -232,13 +232,14 @@ describe('service worker events', () => {
     const idb = new IDBFactory();
     await seedPushGroups(idb, { 'dev-1': [sampleGroup], 'dev-2': [otherGroup] });
 
-    // Missing or empty ?home= query parameter returns early without opening IndexedDB
+    // Missing or empty ?home= (legacy root worker before migration) shows the notification without opening IndexedDB
     const openSpy = vi.spyOn(idb, 'open');
     try {
       for (const search of ['?lang=en', '?lang=en&home=']) {
-        const noHome = makeScope({ search, idb });
+        const noHome = makeScope({ search, scope: 'https://app.example/sub/', idb });
         await noHome.fire('push', payload);
-        expect(noHome.shown).toEqual([]);
+        expect(noHome.shown).toHaveLength(1);
+        expect(noHome.shown[0].title).toBe('Website · Approval');
       }
       expect(openSpy).not.toHaveBeenCalled();
     } finally {

@@ -475,6 +475,12 @@ describe('syncHomeGroups', () => {
       expect(await readIdbKey(idb, 'push-groups')).toEqual({
         'dev-a': [sampleGroup, secondGroup],
       });
+
+      // Empty homes list (e.g. second tab right after "Use here") keeps prev untouched without rewriting.
+      expect(await syncHomeGroups(() => idb, [])).toEqual({
+        'dev-a': [sampleGroup, secondGroup],
+      });
+      expect(putSpy).toHaveBeenCalledTimes(3);
     } finally {
       putSpy.mockRestore();
     }
@@ -670,7 +676,7 @@ describe('Reminders', () => {
     });
   });
 
-  it('prunes a home scope on leaving its last group or removal, but not when merely offline', async () => {
+  it('prunes a home scope only when connected with no groups, keeping offline or absent homes', async () => {
     const store = new Reminders();
     const rig = makeEnv({ permission: 'granted' });
     const unrelatedSub = makeSub(new ArrayBuffer(65), { endpoint: 'https://push.example/other' });
@@ -718,9 +724,22 @@ describe('Reminders', () => {
     });
     expect(unrelatedReg.unregistered).toBe(0);
 
-    // Removing homeA from homes prunes homeA too.
+    // An empty homes list (e.g. second tab right after "Use here") keeps stored scopes and push-groups.
     const regA = rig.regs.get(new URL(`./push/${homeA.device}/`, location.href).href)!;
+    const subA = regA.activeSub as BrowserPushSub & { readonly unsubscribed: number };
     expect(await store.sync([], rig.env)).toEqual({ ok: true });
+    expect(subA.unsubscribed).toBe(0);
+    expect(regA.unregistered).toBe(0);
+    expect(await readIdbKey(rig.idb(), `vapid:${homeA.device}`)).toBeDefined();
+    expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({
+      [homeA.device]: [sampleGroup],
+    });
+
+    // Leaving the last group on connected homeA prunes homeA too.
+    homeA.setGroups([]);
+    await vi.waitFor(() => expect(homeA.home.groups).toHaveLength(0));
+    expect(await store.sync([homeA.home], rig.env)).toEqual({ ok: true });
+    expect(subA.unsubscribed).toBe(1);
     expect(regA.unregistered).toBe(1);
     expect(await readIdbKey(rig.idb(), `vapid:${homeA.device}`)).toBeUndefined();
     expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({});
@@ -739,6 +758,7 @@ describe('Reminders', () => {
     await writeIdbKey(rig.idb(), 'vapid', { pub: 'old-pub', priv: 'old-priv' });
 
     const home = makeHomeRig([sampleGroup]);
+    const offlineHome = makeHomeRig([secondGroup], false);
     const origCommand = home.home.command.bind(home.home);
     home.home.command = async (fields, n) => {
       order.push(`push:${home.device}`);
@@ -750,7 +770,22 @@ describe('Reminders', () => {
     const deleteSpy = vi.spyOn(IDBObjectStore.prototype, 'delete');
     const txSpy = vi.spyOn(IDBDatabase.prototype, 'transaction');
     try {
-      expect(await store.sync([home.home], rig.env)).toEqual({ ok: true });
+      // Empty homes, offline-only homes, or a refused push keep the legacy root subscription alive.
+      expect(await store.sync([], rig.env)).toEqual({ ok: true });
+      expect(await store.sync([offlineHome.home], rig.env)).toEqual({ ok: true });
+      home.setRefuse('forbidden');
+      expect(await store.sync([home.home, offlineHome.home], rig.env)).toEqual({
+        code: 'forbidden',
+      });
+      expect(rootSub.unsubscribed).toBe(0);
+      expect(rootReg.unregistered).toBe(0);
+      expect(await readIdbKey(rig.idb(), 'vapid')).toBeDefined();
+      expect(rig.regs.has(new URL('./', location.href).href)).toBe(true);
+
+      home.setRefuse(undefined);
+      order.length = 0;
+      deleteSpy.mockClear();
+      expect(await store.sync([home.home, offlineHome.home], rig.env)).toEqual({ ok: true });
 
       expect(order).toEqual([`push:${home.device}`, 'root:unsub']);
       expect(rootSub.unsubscribed).toBe(1);
@@ -765,7 +800,7 @@ describe('Reminders', () => {
       // A subsequent sync with nothing obsolete does not open a readwrite delete transaction.
       deleteSpy.mockClear();
       txSpy.mockClear();
-      expect(await store.sync([home.home], rig.env)).toEqual({ ok: true });
+      expect(await store.sync([home.home, offlineHome.home], rig.env)).toEqual({ ok: true });
       expect(deleteSpy).not.toHaveBeenCalled();
       const rwModes = txSpy.mock.calls.filter(([, mode]) => mode === 'readwrite');
       // Only loadVapid (`keep`) and `syncHomeGroups` open readwrite; `deleteStoredKeys` skips it.

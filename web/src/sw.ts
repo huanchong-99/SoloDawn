@@ -1,6 +1,7 @@
 // Service worker for closed-page Web Push reminders (planning/contracts/commands.md section 1.7;
 // planning/steps/step-1-acceptance.md A8.3). Decodes proto.Reminder payloads without message text
-// or commands, verifies that the reminder's group belongs to this scope's home, shows
+// or commands, verifies that the reminder's group belongs to this scope's home (when `?home=` is
+// set; a legacy root worker without `?home=` shows reminders until migrated), shows
 // "group · what happened" and "who: title" in the reader's language, and opens or focuses the
 // group's chat at the card, or the task's thread, when clicked.
 import { runTx } from './lib/idbtx';
@@ -122,7 +123,7 @@ export function formatReminder(reminder: Reminder, lang: ReminderLang) {
 
 async function homeHoldsGroup(scope: SwScope, g: string): Promise<boolean> {
   const home = new URLSearchParams(scope.location.search).get('home');
-  if (!home) return false;
+  if (!home) return true;
   const groups = await runTx<Record<string, string[]> | undefined>(
     () => scope.indexedDB,
     'readonly',
