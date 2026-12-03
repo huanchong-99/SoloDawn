@@ -66,7 +66,7 @@ Run fresh on clean user accounts across macOS, Linux and Windows (`P1` and `P2` 
 - **See:** the AI downloads the `<rc>` archive and `SHA256SUMS`, verifies the SHA-256 checksum (clearing quarantine on macOS only after it matches), installs the node and login service, and runs `solodawn pair`, printing `<label> (<fingerprint>) direct` or `relay`. The browser steps complete through **Node is running**, **Identity verified** (matching **Fingerprint**), **Direct connection established** (or **Connected through encrypted relay**), **Enrolled as your device**, and **Register the AIs on this computer** (**Found: …**). `solodawn version` is `<rc>`. On macOS, **Permissions on this Mac** updates each item as allowed (`Ready` once done), and a denied protected folder shows **macOS has not allowed SoloDawn to use this folder. Press Change, choose it again and answer macOS's question.** After re-login and reboot, both nodes run with no terminal window, `solodawn status` answers, and **Computers** shows both **Online** and **Direct** on LAN.
 - **Write:** `A1.1`, `A1.2`, `A8.1` per system (`<rc>`, OS version, anything the AI had to ask); `A11.1` to `A11.7` on macOS.
 
-### 2. Computers page: account types, defaults, and the External AIs block (`A10.1` to `A10.3`, `A10.29` to `A10.34`)
+### 2. Computers page: account types, defaults, and the External AIs block (`A10.2`, `A10.29` to `A10.34`)
 
 - **Do:**
   1. Open **Computers**. Under `P1` and `P2`, check every discovered CLI (`claude`, `codex`, and `opencode` / `qwen` if installed).
@@ -74,14 +74,14 @@ Run fresh on clean user accounts across macOS, Linux and Windows (`P1` and `P2` 
   3. Under one AI's **Defaults** section, press **Set defaults** (after saving, the button reads **Edit**), set **Model**, **Thinking level**, **Work share** (**Less**, **Normal**, **More**) and **Skills**, and press **Save**.
   4. Under each computer, read the **External AIs** block.
 - **See:** each signed-in CLI shows **No sign-in problem seen** (not `Signed in`) and its chosen account type; the unconfigured one shows **Account type not set** and cannot be chosen when creating a group (step 3). **Defaults** saves and shows the chosen summary (**Model: …**, **Thinking: …**). **External AIs** shows the short explanation, the **Step-by-step guide** link, and **None added on this computer yet.**
-- **Write:** `A10.1` to `A10.3`, `A10.29`, `A10.30`; the list of AIs per computer, and whether the unset AI was refused in step 3.
+- **Write:** `A10.2`, `A10.29`, `A10.30`; the list of AIs per computer, and whether the unset AI was refused in step 3.
 
 ### 3. Create group `Alpha` with `+ External AI` and pass the four setup checks (`A2.1`, `A2.8`, `A3.11`, `A10.17` to `A10.28`)
 
 - **Do:**
   1. Open **Chats** and press **New group**. Fill **Group name** (`Alpha`), **Your name in the group**, and **Home computer** (`P1`). Look under **People** and at the unset AI under **AIs**.
   2. Before ticking any managed AI, press **`+ External AI on <P1>`** (when only one computer is connected the button reads **`+ External AI`**). Read the warning above the submit button.
-  3. Now tick one managed AI on `P1` and mark **Make `<AI>` the secretary**; press **Choose** (**Choose a folder**) and pick `F1`. Tick one managed working AI on `P1` (pick `F1` or `F3`, or add a second one on `P1` in step 5) and one on `P2` (type `F2` under **Another folder**). Note the **Use this computer's defaults** switch on the AI that has defaults set in step 2.
+  3. **New group** lists each installed CLI (**Claude Code**, **Codex**, **OpenCode**, **Qwen Code**) once per computer. Tick two different managed CLIs on `P1` — for example **Claude Code** with **Make Claude Code the secretary** (`F1` via **Choose** / **Choose a folder**) and **Codex** as a working AI on `P1` (`F1` or `F3`; if `P1` has only one CLI installed, add the second member of that CLI after creation via **Members** › **Add AI**) — plus one managed working AI on `P2` (type `F2` under **Another folder**). Note the **Use this computer's defaults** switch on the AI whose defaults you set in step 2.
   4. On the external AI row added in item 2, choose `F3` as its folder, fill **Name of External AI in the group**, leave **Account** on **Choose an account type** first to verify **Create group** is disabled with the reason, then pick an account type (e.g. **Personal subscription**) and fill **Program (optional)** (for example `Antigravity` or `Cursor`).
   5. Press **Create group**.
   6. When `Alpha` opens with the **External AI setup · `<name>`** dialog already on screen, read **Prompt for the AI**, **To set it up by hand: the MCP server entry**, and the four rows under **Connection check**. Press **Copy prompt**, paste it unedited into your external AI on `P1`, and watch the four rows.
@@ -103,7 +103,7 @@ Run fresh on clean user accounts across macOS, Linux and Windows (`P1` and `P2` 
 
 ### 4. External AI scheduled runners (`A10.28`, [external.md](../../planning/contracts/step-3/external.md))
 
-Run once per OS (`cron` on Linux, `launchd` on macOS, `schtasks` on Windows) with `solodawn wait --member <id> --timeout 0` once a minute.
+Run each scheduler on whichever computer in the cast (`P1`, `P2`, or `Q1` once paired in step 11) runs that operating system — `cron` on the Linux computer, `launchd` on the macOS computer, and `schtasks` on the Windows computer (run the OSes of `P1` and `P2` here, and the third OS on `Q1` in Part 2 if your three computers span all three OSes) — polling `solodawn wait --member <id> --timeout 0` once a minute.
 
 - **Do:** For each scheduler, exercise four cases: an idle tick (exit `3`), a normal mention answered via MCP `post` followed by `solodawn done --member <id> --run <run>`, a turn longer than 65 seconds, and a failed exit (`solodawn done ... --failed "exit <code>"`).
   - **Linux (`cron` with `flock`):** `* * * * * flock -n /tmp/solodawn-<member>.lock /bin/sh /path/to/runner.sh` with absolute paths (cron's `PATH` is minimal).
@@ -144,11 +144,11 @@ Use working AIs on `P1` (never the secretary) so this step exercises the board o
      - **Blocked**: select an open task or entry under **Waiting on** and press **Write**; let that target settle.
      - **Question**: choose an AI (or the secretary) under **Ask whom** and press **Write**; then write an **Agreement** or **Decision** that references that question.
      - **Decision**: write one and press **Write**.
-  8. Open the entry menu (**Actions on `E-n`**) on entries of `REQ-1` and test: **Edit** -> **Save**; **History** (**History of `E-n`**) -> **Restore this version**; **Approve** (on an AI-written entry); **Veto** (**Veto `E-n`**, enter **Reason (optional)** -> **Veto**); **Add to project memory**; and **Close**.
-  9. Click the wake-up counter (`<n> wake-ups`) on `REQ-1` to open **Wake-ups of `REQ-1`**, read **Meeting**, **Work**, **Sum**, **Total**, and press **Change the reminder** to adjust **Remind at (0 for none)** -> **Save**; also open **Actions on `REQ-1`** (`⋯`) and check **Rename**, **Remind at**, and **Archive** (leave `REQ-1` unarchived until done, or archive `REQ-2` here).
+  8. Open the entry menu (**Actions on `E-n`**) on entries of `REQ-1` and test: **Edit** › **Save**; **History** (**History of `E-n`**) › **Restore this version**; **Approve** (on an AI-written entry); **Veto** (**Veto `E-n`**, enter **Reason (optional)** › **Veto**); **Add to project memory**; and **Close**.
+  9. Click the wake-up counter (`<n> wake-ups`) on `REQ-1` to open **Wake-ups of `REQ-1`**, read **Meeting**, **Work**, **Sum**, **Total**, and press **Change the reminder** to adjust **Remind at (0 for none)** › **Save**; also open **Actions on `REQ-1`** (`⋯`) and check **Rename**, **Remind at**, and **Archive** (leave `REQ-1` unarchived until done, or archive `REQ-2` here).
 - **See:**
   - **Board** opens beside **Chat** with `{n} needs you` when a meeting, brief, or card awaits you. There is no task strip above **Chat**: each task in **Chat** is a single line with **Open board**.
-  - Each requirement shows the five-step stage track: **Meeting**, **Plan**, **Work**, **Acceptance**, **Archive**. On `REQ-1`, **Start the meeting** runs up to 3 rounds with AIs reading code and changing nothing, ending with **`<n>` rounds · the plan follows**. On `REQ-2`, **No meeting, go to the plan** marks the card **Not held** and the stage track **Meeting · not held**. While both are open, **Requirements** appears at the top of **Board**.
+  - Each requirement shows the five-step stage track: **Meeting**, **Plan**, **Work**, **Acceptance**, **Archive**. On `REQ-1`, **Start the meeting** runs up to 3 rounds with AIs reading code and changing nothing, ending with **`<n>` rounds · the plan follows**. On `REQ-2`, **No meeting, go to the plan** marks the card **Not held** and leaves the **Meeting** step on the stage track hollow (**Meeting · not held** under the segment on wide screens). While both are open, **Requirements** appears at the top of **Board**.
   - Revising the brief marks the first brief **Superseded**; confirming folds the plan on **Board** to **`Plan · confirmed by <who> · …`**.
   - The six entry groups appear on **Board**: **Blocked**, **Questions**, **Decisions**, **Claims**, **Agreements**, **Done** (plus folded **Closed (*n*)**, and **General** for any task outside a requirement).
   - Overlapping **Claim** shows **Waiting · `<who>` has it**. Person-written or approved **Agreement** / **Decision** shows **Approved by `<who>`**; AI-written shows **By `<who>` · no person yet** until approved. **Blocked** closes automatically and wakes its author when what it waits on settles. **Question** moves to **Closed (*n*)** when an **Agreement** or **Decision** references it.
@@ -162,7 +162,7 @@ Use working AIs on `P1` (never the secretary) so this step exercises the board o
 - **Do:**
   1. In `Alpha`, press **Add AI** to add a working AI on `P1` with folder `F4` (the second clone of the scratch Git repository in `F2` on `P2`).
   2. Before setting **Shared repository**, ask the secretary for a requirement whose tasks or reviews span `P1` (`F4`) and `P2` (`F2`).
-  3. Open **Group info** (via **People and details** -> **Group info**):
+  3. Open **Group info** (via **People and details** › **Group info**):
      - Under **Group details**, see **Shared repository** is **Not set**; press **Change shared repository**, enter the scratch repository URL, and **Save**.
      - Under **Style presets**, press **New preset**, create one preset, and save.
      - Under **Knowledge base**, press **New document**, create one document, save, and test **Search**.
@@ -376,7 +376,7 @@ Optional (phone), not part of the owner's run: iOS Safari (a tab, and added to t
 ### 21. Updating a node (`A8.7`, `install.md`)
 
 - **Do:**
-  1. **Protocol `v` 4 in-place update (`v3.0.0-rc.8` or later -> `<rc>`):** On a computer running an earlier `v` 4 release with at least one group, board entries, project memory, pairings, and defaults, follow "Update" in [install.md](../../install.md): download `<rc>` and `SHA256SUMS`, verify the digest, stop the node, replace the app/binary (on macOS: unpack `SoloDawn.app` into `~/Applications`, refresh `~/.local/bin/solodawn`, run `solodawn service install`, and bootstrap the LaunchAgent), start it again, run `solodawn version`, and reload the browser. Repeat once while running `solodawn node` in a terminal (stop with Ctrl+C before replacing).
+  1. **Protocol `v` 4 in-place update (`v3.0.0-rc.8` or later to `<rc>`):** On a computer running an earlier `v` 4 release with at least one group, board entries, project memory, pairings, and defaults, follow "Update" in [install.md](../../install.md): download `<rc>` and `SHA256SUMS`, verify the digest, stop the node, replace the app/binary (on macOS: unpack `SoloDawn.app` into `~/Applications`, refresh `~/.local/bin/solodawn`, run `solodawn service install`, and bootstrap the LaunchAgent), start it again, run `solodawn version`, and reload the browser. Repeat once while running `solodawn node` in a terminal (stop with Ctrl+C before replacing).
   2. **Clean-break check from `v3.0.0-rc.1` (`A8.7`, conditional: not part of this two- and three-computer run; do it only if an `rc.1` node exists):** Before updating, note **Computers** (pairings and account types) and export one group with `solodawn group export <group id> <file>`. Update only `P1` to `<rc>` while a second node stays on `rc.1`; reload **Computers** and **Chats**; run `solodawn group import <file>` with the `rc.1` export; then update the second node.
 - **See:**
   - In item 1, `solodawn version` is `<rc>`, the node is **Online**, and existing groups, messages, board entries, tasks, project memory, knowledge-base documents, pairings, devices, account types, and defaults remain intact. On Windows, the binary replaces cleanly after the stop block. (On macOS, note macOS may ask **Permissions on this Mac** again after an update.)
@@ -417,6 +417,7 @@ If a direct path fails on macOS, check **Permissions on this Mac** on **Computer
 | `A8.6`, rendezvous memory with 100 idle connections | The repository has no load generator for 100 live nodes; run with a dedicated load tool on a test rendezvous. |
 | Exhausted usage limit of a CLI | Cannot be forced on demand; attach sanitized output when one happens ([issues.md](../../issues.md)). |
 | `A9.12`, `A9.42`, header of `A9.13` | Header text written by the node; covered by fake CLI logs in CI. |
+| `A10.1`, `A10.3` | Driver capability-table declarations and the step-1 fake-CLI suite (`M3`, `M4`, `M7`) run against the OpenCode and Qwen Code drivers: CI runs them in `features/host_caps.feature`, `features/s3_drivers.feature` and `features/web_driver.feature` (step 20 is the real-CLI `A10.4` counterpart). |
 | `A10.4` for OpenCode and Qwen Code | No level 2 and no takeover: only `A3.8` (step 20) and level 1 apply. |
 | Qwen Code and OpenCode MCP connection | Not asked, left as it is ([issues.md](../../issues.md), 2026-11-26). |
 | Windows `AF_UNIX` shim EOF | Accepted limitation ([issues.md](../../issues.md), 2026-11-21). |
