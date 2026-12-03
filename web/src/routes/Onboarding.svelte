@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import AccountFlow from '../components/account/AccountFlow.svelte';
+  import Admit from '../components/account/Admit.svelte';
   import StatusPanel from '../components/pairing/StatusPanel.svelte';
   import SystemAsks from '../components/permit/SystemAsks.svelte';
+  import { accounts } from '../lib/account';
   import type { Net } from '../lib/net.svelte';
   import { isLocal, PairingSession, promptFor } from '../lib/onboard.svelte';
   import {
@@ -27,12 +30,19 @@
   };
   const session = new PairingSession(untrack(() => net.source));
   let copied = $state(false);
+  let askBack = $state(true);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   onDestroy(() => {
     clearTimeout(copyTimer);
     session.destroy();
   });
+
+  // On the official service the login comes first, except for a pairing link: a computer adds
+  // this browser by its own key (the recovery path).
+  const accountFirst = $derived(
+    accounts.on && accounts.state.phase !== 'in' && session.role !== 'b',
+  );
 
   const promptText = $derived(promptFor(prefs.lang, session.code || maskedCode));
 
@@ -71,137 +81,159 @@
     <button class="icon-btn" onclick={toggleTheme} aria-label={t('bar.theme')}>
       {#key isDark()}<span class="swap"><Icon name={isDark() ? 'sun' : 'moon'} /></span>{/key}
     </button>
-    <a class="btn btn-sm only-wide" href={href('groups')}>{t('pairing.have_node')}</a>
+    {#if !accountFirst}
+      <a class="btn btn-sm only-wide" href={href('groups')}>{t('pairing.have_node')}</a>
+    {/if}
   </header>
 
-  <section class="hero">
-    {#if session.role === 'b'}
-      <span class="badge">{t('pairing.browser.step')}</span>
-      <h1>{t('pairing.browser.title')}</h1>
-      <p>{t('pairing.browser.body')}</p>
-    {:else}
-      <span class="badge">{t('pairing.hero.step')}</span>
-      <h1>{t('pairing.hero.title')}</h1>
-      <p>{t(local ? 'pairing.hero.body_local' : 'pairing.hero.body')}</p>
-    {/if}
-  </section>
-
-  <div class="wrap">
-    <div>
+  {#if accountFirst}
+    <!-- The account flow has no hero or columns: one card under the line of first light. -->
+    <div class="account-flow"><AccountFlow /></div>
+  {:else}
+    <section class="hero">
       {#if session.role === 'b'}
-        <section class="card browser-card" aria-labelledby="browser-h">
-          <h2 class="kind" id="browser-h">{t('pairing.browser.card')}</h2>
-          {#if session.browserFingerprint}
-            <p class="muted">
-              <span>{t('pairing.step.fingerprint')}</span>
-              <code>{session.browserFingerprint}</code>
-            </p>
-          {/if}
-          <p class="hint">{t('pairing.browser.hint')}</p>
-        </section>
+        <span class="badge">{t('pairing.browser.step')}</span>
+        <h1>{t('pairing.browser.title')}</h1>
+        <p>{t('pairing.browser.body')}</p>
       {:else}
-        <section class="card prompt" aria-labelledby="prompt-h">
-          <header class="row">
-            <h2 class="kind grow" id="prompt-h">{t('pairing.prompt.title')}</h2>
-            {#if session.code || !session.enrolled}
-              <button
-                type="button"
-                class="btn btn-dawn"
-                onclick={() => void (session.code ? copyPrompt() : session.start())}
-              >
-                {#if session.code}<Icon name={copied ? 'check' : 'copy'} sm />{/if}
-                <span>
-                  {t(
-                    session.code
-                      ? copied
-                        ? 'pairing.prompt.copied'
-                        : 'pairing.prompt.copy'
-                      : 'pairing.prompt.renew',
-                  )}
-                </span>
-              </button>
-            {/if}
-          </header>
-          <pre
-            id="prompt"
-            use:focusable
-            role="region"
-            aria-labelledby="prompt-h"
-            class:muted={!session.code}>{promptText}</pre>
-          <footer class="hint">
-            <Icon name="clock" sm />
-            <span>{countdownText}</span>
-          </footer>
-        </section>
-
-        <ol class="howto" aria-label={t('pairing.howto.label')}>
-          <li>
-            <div>
-              <b>{t('pairing.howto.1.title')}</b>
-              <span>{t('pairing.howto.1.body')}</span>
-            </div>
-          </li>
-          <li>
-            <div>
-              <b>{t('pairing.howto.2.title')}</b>
-              <span>{t('pairing.howto.2.body')}</span>
-            </div>
-          </li>
-          <li>
-            <div>
-              <b>{t(local ? 'pairing.howto.3.title_local' : 'pairing.howto.3.title')}</b>
-              <span>{t(local ? 'pairing.howto.3.body_local' : 'pairing.howto.3.body')}</span>
-            </div>
-          </li>
-          <li>
-            <div>
-              <b>{t('pairing.howto.4.title')}</b>
-              <span>{t('pairing.howto.4.body')}</span>
-            </div>
-          </li>
-        </ol>
-        <section class="which" aria-labelledby="which-h">
-          <h2 class="kind" id="which-h">{t('pairing.which.title')}</h2>
-          <ul>
-            <li>
-              <span class="which-mark"><Icon name="check" sm /></span>
-              <div>
-                <b>{t('pairing.which.auto.title')}</b>
-                <span>{t('pairing.which.auto.body')}</span>
-              </div>
-            </li>
-            <li>
-              <span class="which-mark"><Icon name="plus" sm /></span>
-              <div>
-                <b>{t('pairing.which.ext.title')}</b>
-                <span>{t('pairing.which.ext.body')}</span>
-              </div>
-            </li>
-          </ul>
-        </section>
-        <SystemAsks {local} />
+        <span class="badge">{t('pairing.hero.step')}</span>
+        <h1>{t('pairing.hero.title')}</h1>
+        <p>{t(local ? 'pairing.hero.body_local' : 'pairing.hero.body')}</p>
       {/if}
-    </div>
+    </section>
 
-    <div>
-      <StatusPanel {session} />
-    </div>
+    <div class="wrap">
+      <div>
+        {#if session.role === 'b'}
+          <section class="card browser-card" aria-labelledby="browser-h">
+            <h2 class="kind" id="browser-h">{t('pairing.browser.card')}</h2>
+            {#if session.browserFingerprint}
+              <p class="muted">
+                <span>{t('pairing.step.fingerprint')}</span>
+                <code>{session.browserFingerprint}</code>
+              </p>
+            {/if}
+            <p class="hint">{t('pairing.browser.hint')}</p>
+          </section>
+        {:else}
+          <section class="card prompt" aria-labelledby="prompt-h">
+            <header class="row">
+              <h2 class="kind grow" id="prompt-h">{t('pairing.prompt.title')}</h2>
+              {#if session.code || !session.enrolled}
+                <button
+                  type="button"
+                  class="btn btn-dawn"
+                  onclick={() => void (session.code ? copyPrompt() : session.start())}
+                >
+                  {#if session.code}<Icon name={copied ? 'check' : 'copy'} sm />{/if}
+                  <span>
+                    {t(
+                      session.code
+                        ? copied
+                          ? 'pairing.prompt.copied'
+                          : 'pairing.prompt.copy'
+                        : 'pairing.prompt.renew',
+                    )}
+                  </span>
+                </button>
+              {/if}
+            </header>
+            <!-- Under the copy button: the AI may stop in its own chat to ask. It can be put away. -->
+            {#if askBack}
+              <p class="note ask-back">
+                <Icon name="chat" sm /><span class="grow">{t('pairing.prompt.ask_back')}</span>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label={t('pairing.prompt.ask_back_hide')}
+                  onclick={() => (askBack = false)}
+                >
+                  <Icon name="x" sm />
+                </button>
+              </p>
+            {/if}
+            <pre
+              id="prompt"
+              use:focusable
+              role="region"
+              aria-labelledby="prompt-h"
+              class:muted={!session.code}>{promptText}</pre>
+            <footer class="hint">
+              <Icon name="clock" sm />
+              <span>{countdownText}</span>
+            </footer>
+          </section>
 
-    <ul class="trust">
-      <li>
-        <b><Icon name="home" sm /><span>{t('pairing.trust.1.title')}</span></b>
-        <span>{t('pairing.trust.1.body')}</span>
-      </li>
-      <li>
-        <b><Icon name="direct" sm /><span>{t('pairing.trust.2.title')}</span></b>
-        <span>{t('pairing.trust.2.body')}</span>
-      </li>
-      <li>
-        <b><Icon name="key" sm /><span>{t('pairing.trust.3.title')}</span></b>
-        <span>{t('pairing.trust.3.body')}</span>
-      </li>
-    </ul>
-  </div>
+          <ol class="howto" aria-label={t('pairing.howto.label')}>
+            <li>
+              <div>
+                <b>{t('pairing.howto.1.title')}</b>
+                <span>{t('pairing.howto.1.body')}</span>
+              </div>
+            </li>
+            <li>
+              <div>
+                <b>{t('pairing.howto.2.title')}</b>
+                <span>{t('pairing.howto.2.body')}</span>
+              </div>
+            </li>
+            <li>
+              <div>
+                <b>{t(local ? 'pairing.howto.3.title_local' : 'pairing.howto.3.title')}</b>
+                <span>{t(local ? 'pairing.howto.3.body_local' : 'pairing.howto.3.body')}</span>
+              </div>
+            </li>
+            <li>
+              <div>
+                <b>{t('pairing.howto.4.title')}</b>
+                <span>{t('pairing.howto.4.body')}</span>
+              </div>
+            </li>
+          </ol>
+          <section class="which" aria-labelledby="which-h">
+            <h2 class="kind" id="which-h">{t('pairing.which.title')}</h2>
+            <ul>
+              <li>
+                <span class="which-mark"><Icon name="check" sm /></span>
+                <div>
+                  <b>{t('pairing.which.auto.title')}</b>
+                  <span>{t('pairing.which.auto.body')}</span>
+                </div>
+              </li>
+              <li>
+                <span class="which-mark"><Icon name="plus" sm /></span>
+                <div>
+                  <b>{t('pairing.which.ext.title')}</b>
+                  <span>{t('pairing.which.ext.body')}</span>
+                </div>
+              </li>
+            </ul>
+          </section>
+          <SystemAsks {local} />
+        {/if}
+      </div>
+
+      <div>
+        <StatusPanel {session} />
+        <Admit {session} />
+      </div>
+
+      <ul class="trust">
+        <li>
+          <b><Icon name="home" sm /><span>{t('pairing.trust.1.title')}</span></b>
+          <span>{t('pairing.trust.1.body')}</span>
+        </li>
+        <li>
+          <b><Icon name="direct" sm /><span>{t('pairing.trust.2.title')}</span></b>
+          <span>{t(accounts.on ? 'pairing.trust.2.body' : 'pairing.trust.2.body_self')}</span>
+        </li>
+        <li>
+          <b><Icon name="key" sm /><span>{t('pairing.trust.3.title')}</span></b>
+          <span>{t('pairing.trust.3.body')}</span>
+        </li>
+      </ul>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -219,6 +251,46 @@
   }
   .prompt > header {
     padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  }
+  /* The reminder sits between the head and the prompt, inset like the prompt, its close button
+     small in its corner. */
+  .ask-back {
+    align-items: flex-start;
+    margin: 0 var(--sp-3) var(--sp-2);
+
+    .icon-btn {
+      width: 24px;
+      height: 24px;
+      margin: -2px -4px 0 0;
+      color: var(--text-3);
+    }
+  }
+  /* On the official service the account comes first: one narrow column, under the same line of
+     first light as the hero. */
+  .account-flow {
+    position: relative;
+    overflow: clip;
+  }
+  .account-flow::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 96px;
+    width: 2400px;
+    height: 2400px;
+    translate: -50% 0;
+    border-radius: 50%;
+    border-top: 1px solid color-mix(in srgb, var(--dawn) 45%, transparent);
+    background: radial-gradient(
+      closest-side at 50% 0,
+      color-mix(in srgb, var(--dawn) 8%, transparent),
+      transparent 18%
+    );
+    mask-image: linear-gradient(90deg, transparent 36%, #000 46%, #000 54%, transparent 64%);
+    pointer-events: none;
+  }
+  .account-flow > :global(*) {
+    position: relative;
   }
   .prompt pre {
     margin: 0 var(--sp-3);
