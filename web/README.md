@@ -276,7 +276,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   imported as a key, so one that is no point of the curve is added; the entry already held at a
   version is recognised by `p` as it is signed, a lone surrogate counting as U+FFFD, as a Go node
   reads it, and by `k` and `s`; `adopts` is the log's half of
-  adoption; a pairing secret is read by removing hyphens and upper-casing a to z only; the `mac`
+  adoption; a pairing secret is read by removing hyphens and upper-casing a to z only
+  (`parseInvitationCode` shares that `normalize`, while `readCode` in `join.ts` strips white space
+  from the join field first); the `mac`
   of a pair message covers its `role`, `k`, `kind` and `name` as `TextEncoder` encodes them, and
   `verifyPair` ignores a message whose `kind` is neither `node` nor `browser`.
   `src/lib/payload.ts` reads the fields those checks need, with `JSON.parse`: exact names, the
@@ -926,7 +928,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/lib/idbtx.ts`             | IndexedDB open, transaction and close for `solodawn` store `device`                 |
 | `src/lib/identity.ts`          | device key in IndexedDB, base64url, sign, verify, open                              |
 | `src/lib/devlog.ts`            | `DeviceLog`: apply, replay, valid devices, adoption                                 |
-| `src/lib/pairing.ts`           | pairing secret, room id, mac, pair message check                                    |
+| `src/lib/pairing.ts`           | pairing secret, invitation code, room id, mac, pair message check                   |
 | `src/lib/owner.ts`             | owner device log and node signalling URLs in IndexedDB                              |
 | `src/lib/join.ts`              | invitation reader, room pairing, log presentation, `join` and `home.add`            |
 | `src/lib/version.ts`           | hello protocol version 4, the shared `wireVersion`                                  |

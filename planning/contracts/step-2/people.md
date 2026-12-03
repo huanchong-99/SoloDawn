@@ -218,11 +218,11 @@ secret in form (`contracts/envelope.md` section 6).
 - The receipt of a `code` command records that it succeeded, never the
   code. A repeat is answered `ok` with no field; the client sends a new
   `show`.
-- The field a person types a code into removes white space; `readCode`
-  requires all 28 characters (16 pairing-secret characters followed by 12
-  uppercase hex fingerprint digits, with hyphens ignored and `a`–`z`
-  upper-cased) and accepts only a `pair` card whose `k` matches that
-  fingerprint.
+- `readCode` removes white space from what a person typed or pasted into the
+  join field, then `parseInvitationCode` requires all 28 characters (16
+  pairing-secret characters followed by 12 uppercase hex fingerprint digits,
+  with hyphens ignored and `a`–`z` upper-cased) and the client accepts only
+  a `pair` card whose `k` matches that fingerprint.
 
 ## 3. The invitation is not a device pairing
 
