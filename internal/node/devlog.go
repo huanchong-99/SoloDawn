@@ -26,7 +26,7 @@ type Logs struct {
 	writeMu     sync.Mutex
 	mu          sync.RWMutex
 	log         map[string]*identity.Log
-	onChange    func(user string, rows []proto.DeviceRow, adopted bool, skip *sesConn)
+	onChange    func(user string, rows []proto.DeviceRow, adopted bool, from any)
 }
 
 // OpenLogs loads the owner setting and verified device logs from db.
@@ -140,10 +140,13 @@ func (l *Logs) frames(limit int, user string) []proto.Devlog {
 	return nil
 }
 
-func (l *Logs) dvlReceive(dl proto.Devlog, skip *sesConn) error {
+// dvlReceive commits the entries that from sent: a browser connection
+// (*sesConn), an account service (*peer.Path) or nil. They are not sent back
+// to from.
+func (l *Logs) dvlReceive(dl proto.Devlog, from any) error {
 	rows, err := l.dvlCommit(dl.User, dl.Entries)
 	if len(rows) > 0 {
-		l.dvlNotify(dl.User, rows, false, skip)
+		l.dvlNotify(dl.User, rows, false, from)
 	}
 	return err
 }
@@ -343,12 +346,12 @@ func dvlPutEntries(tx *store.Tx, user string, rows []proto.DeviceRow) error {
 	return nil
 }
 
-func (l *Logs) dvlNotify(user string, rows []proto.DeviceRow, adopted bool, skip *sesConn) {
+func (l *Logs) dvlNotify(user string, rows []proto.DeviceRow, adopted bool, from any) {
 	l.mu.RLock()
 	fn := l.onChange
 	l.mu.RUnlock()
 	if fn != nil {
-		fn(user, rows, adopted, skip)
+		fn(user, rows, adopted, from)
 	}
 }
 
@@ -420,7 +423,8 @@ func (s *Sessions) sesFinishAdoption(c *sesConn, dl proto.Devlog, cand *identity
 	}
 }
 
-func (s *Sessions) sesLogChanged(user string, rows []proto.DeviceRow, adopted bool, skip *sesConn) {
+func (s *Sessions) sesLogChanged(user string, rows []proto.DeviceRow, adopted bool, from any) {
+	skip, _ := from.(*sesConn)
 	if adopted {
 		s.sesAdopted(user, skip)
 	}
@@ -437,7 +441,7 @@ func (s *Sessions) sesLogChanged(user string, rows []proto.DeviceRow, adopted bo
 		}
 		s.sesSyncOne(c, user, frames, skip)
 	}
-	s.cfg.OnLog(user, envs, adopted)
+	s.cfg.OnLog(user, envs, adopted, from)
 }
 
 func (s *Sessions) sesAdopted(user string, skip *sesConn) {

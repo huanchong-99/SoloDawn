@@ -87,7 +87,7 @@ func TestOpenLogsReceiveAndReload(t *testing.T) {
 
 	var changeCalls int
 	logs.mu.Lock()
-	logs.onChange = func(string, []proto.DeviceRow, bool, *sesConn) { changeCalls++ }
+	logs.onChange = func(string, []proto.DeviceRow, bool, any) { changeCalls++ }
 	logs.mu.Unlock()
 
 	// Unrelated user, duplicate entries and gaps leave log unchanged without notifying.
@@ -461,7 +461,7 @@ func TestLogsRefuseTakenDeviceOnReceive(t *testing.T) {
 
 	var changeCalls int
 	logs.mu.Lock()
-	logs.onChange = func(string, []proto.DeviceRow, bool, *sesConn) { changeCalls++ }
+	logs.onChange = func(string, []proto.DeviceRow, bool, any) { changeCalls++ }
 	logs.mu.Unlock()
 
 	claim := sesAddEntry(attacker, attacker.ID(), 2, owner.ID(), "browser", "Hijack")

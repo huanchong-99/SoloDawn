@@ -421,7 +421,11 @@ func TestPathPassesOnlyTheNamedPersonsAccountFrames(t *testing.T) {
 		{"devlog", `{"t":"devlog","user":"u1","entries":[]}`},
 		{"login", `{"t":"login","user":"u1"}`},
 	}
-	for _, f := range frames {
+	// Before a person is named, no frame passes, not even one for no person.
+	for _, f := range append(frames,
+		[2]string{"devlog", `{"t":"devlog","user":"","entries":[]}`},
+		[2]string{"login", `{"t":"login"}`},
+	) {
 		check(t, p.handle(ctx, f[0], []byte(f[1]), nil, event))
 	}
 	eq(t, got, []string(nil))

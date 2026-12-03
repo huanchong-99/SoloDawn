@@ -56,8 +56,9 @@ type SessionConfig struct {
 	Known       func(device string) bool // whether device may be connected; nil: any device
 	OnAdopt     func(owner string)
 	// OnLog is told of the entries a device log gained, after the sessions
-	// were; adopted is true for the log of a new owner.
-	OnLog func(user string, entries []proto.Envelope, adopted bool)
+	// were; adopted is true for the log of a new owner, and from is where
+	// the entries came from (see dvlReceive).
+	OnLog func(user string, entries []proto.Envelope, adopted bool, from any)
 	Spawn func(func())
 }
 
@@ -135,7 +136,7 @@ func sesDefaultConfig(cfg SessionConfig) SessionConfig {
 		cfg.Spawn = func(fn func()) { go fn() }
 	}
 	if cfg.OnLog == nil {
-		cfg.OnLog = func(string, []proto.Envelope, bool) {}
+		cfg.OnLog = func(string, []proto.Envelope, bool, any) {}
 	}
 	return cfg
 }

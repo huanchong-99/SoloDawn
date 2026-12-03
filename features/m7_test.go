@@ -812,7 +812,7 @@ type m7World struct {
 	cliLogPath  string
 	rvURL       string
 	rvPTY       bool       // the node's rendezvous says pty
-	secondRV    *peer.Path // a second rendezvous of the node, which does not say pty
+	secondRV    *peer.Path // the path to a second rendezvous of the node, which does not say pty
 	turnAddr    string
 	relayIP     net.IP
 	iceServers  []proto.ICEServer
@@ -867,7 +867,11 @@ func registerM7GivenSteps(sc *godog.ScenarioContext, w *m7World) {
 		return w.givenRelayedSingleAI(aiName)
 	})
 	sc.Step(`^the M7 node also uses a second rendezvous that does not say pty$`, w.givenSecondRendezvous)
-	sc.Step(`^the M7 node stops using that second rendezvous$`, func() { w.pn.Cut(w.secondRV) })
+	sc.Step(`^the M7 node's connection to that second rendezvous drops$`, func() { w.pn.Cut(w.secondRV) })
+	sc.Step(`^the M7 node stops using that second rendezvous$`, func() error {
+		w.pn.Cut(w.secondRV)
+		return w.pn.Configure(w.rvURL)
+	})
 	sc.Step(`^an M7 group on a direct path with configured AI "([^"]+)" and no tasks$`, w.givenDirectSingleAINoTask)
 	sc.Step(`^an M7 group with configured AI "([^"]+)" on an active task over a direct path with TURN reachable$`, w.givenDirectWithTURNTask)
 }
@@ -1344,7 +1348,11 @@ func (w *m7World) givenRelayedSingleAI(aiName string) error {
 func (w *m7World) givenSecondRendezvous() error {
 	srv := httptest.NewServer(rendezvous.Handler(fstest.MapFS{}))
 	w.cleanup(srv.Close)
-	path, err := w.pn.Connect("ws" + strings.TrimPrefix(srv.URL, "http") + "/rv")
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/rv"
+	if err := w.pn.Configure(w.rvURL, url); err != nil {
+		return err
+	}
+	path, err := w.pn.Connect(url)
 	w.secondRV = path
 	return err
 }

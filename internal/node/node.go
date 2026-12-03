@@ -344,7 +344,7 @@ func (n *nodeRuntime) rvEvents(ctx context.Context, path *peer.Path) func(string
 	return func(kind string, data []byte) error {
 		switch kind {
 		case "devlog":
-			n.acctDevlog(data)
+			n.acctDevlog(path, data)
 		default:
 			n.pairer.HandleEvent(ctx, path, kind, data)
 		}
@@ -365,12 +365,16 @@ func (n *nodeRuntime) acctHello(path *peer.Path) {
 
 // acctLog keeps the account services current with the owner's log: a new
 // owner is named again with the whole log, and a new entry of the owner's log
-// is sent. A node sends no other person's log.
-func (n *nodeRuntime) acctLog(user string, entries []proto.Envelope, adopted bool) {
+// is sent to each service but the one it came from. A node sends no other
+// person's log.
+func (n *nodeRuntime) acctLog(user string, entries []proto.Envelope, adopted bool, from any) {
 	if user != n.logs.Owner() {
 		return
 	}
 	for _, path := range n.remoteRVPaths() {
+		if path == from {
+			continue
+		}
 		if adopted {
 			n.acctHello(path)
 		} else {
@@ -382,31 +386,38 @@ func (n *nodeRuntime) acctLog(user string, entries []proto.Envelope, adopted boo
 // acctDevlog applies the entries an account service sends to the log this
 // node keeps of that person; dvlCommit starts no log but the owner's, which a
 // node with an owner holds already. An accepted entry is passed on as any
-// accepted entry is.
-func (n *nodeRuntime) acctDevlog(data []byte) {
+// accepted entry is, except back to path.
+func (n *nodeRuntime) acctDevlog(path *peer.Path, data []byte) {
 	var dl proto.Devlog
 	if proto.Decode(data, &dl) != nil {
 		return
 	}
-	if err := n.logs.dvlReceive(dl, nil); err != nil {
+	if err := n.logs.dvlReceive(dl, path); err != nil {
 		log.Printf("node: device log from the account service: %v", err)
 	}
 }
 
-// RelayTerminal reports whether a node that uses the rendezvous paths may
-// carry a terminal over a relayed connection: it uses one, and every one it
-// uses said pty in its latest ready or answer to ice (contracts/rendezvous.md
-// section 3).
-func RelayTerminal(paths []*peer.Path) bool {
-	for _, p := range paths {
-		if !p.PTY() {
+// RelayTerminal reports whether a node may carry a terminal over a relayed
+// connection: it is configured with a rendezvous, and each one it is
+// configured with has a live path in live whose latest ready or answer to ice
+// said pty (contracts/rendezvous.md section 3). A rendezvous that is still
+// connecting or reconnecting says no.
+func RelayTerminal(configured []string, live map[string]*peer.Path) bool {
+	for _, url := range configured {
+		if p := live[url]; p == nil || !p.PTY() {
 			return false
 		}
 	}
-	return len(paths) > 0
+	return len(configured) > 0
 }
 
-func (n *nodeRuntime) relayTerminal() bool { return RelayTerminal(n.remoteRVPaths()) }
+func (n *nodeRuntime) relayTerminal() bool {
+	configured := ReadRendezvous(n.db)
+	n.mu.Lock()
+	live := maps.Clone(n.rvPaths)
+	n.mu.Unlock()
+	return RelayTerminal(configured, live)
+}
 
 func (n *nodeRuntime) stepStartup() error {
 	if _, err := n.host.Agents(n.ctx, false); err != nil {

@@ -468,7 +468,8 @@ type peerNode struct {
 	serving  sync.WaitGroup
 	mu       sync.Mutex
 	closing  bool
-	paths    []*peer.Path // the node's rendezvous paths now, under mu
+	paths    []*peer.Path          // the node's rendezvous paths now, under mu
+	urls     map[*peer.Path]string // the rendezvous each path is to, under mu
 }
 
 func startPeerNode(t testing.TB, cleanup func(func()), cfg peerNodeConfig) (*peerNode, error) {
@@ -661,6 +662,7 @@ func (n *peerNode) initTransport(cfg peerNodeConfig) error {
 	ctx, cancel := context.WithCancel(cfg.Ctx)
 	n.ctx, n.cancel = cfg.Ctx, cancel
 	n.Sockets, n.Path, n.paths = socks, rvPath, []*peer.Path{rvPath}
+	n.urls = map[*peer.Path]string{rvPath: cfg.Rendezvous}
 	n.Pairer = node.NewPairer(node.PairConfig{
 		Key: n.Key, Store: n.Store, Logs: n.Logs, Sessions: n.Sessions,
 		Paths: n.livePaths, Now: cfg.Now, After: cfg.After,
@@ -680,7 +682,7 @@ func (n *peerNode) initTransport(cfg peerNodeConfig) error {
 	channels := peer.Channels{"pty:": func(s *peer.Stream) { n.Host.ServeTerminal(s) }}
 	n.Peer = peer.New(n.Key, socks, n.Store, known, routes, inbound, channels)
 	n.Pairer.Peer = n.Peer
-	n.Host.RelayTerminal = func() bool { return node.RelayTerminal(n.livePaths()) }
+	n.Host.RelayTerminal = func() bool { return node.RelayTerminal(node.ReadRendezvous(n.Store), n.liveByURL()) }
 	n.Pairer.CodeChanged("")
 	n.servePath(rvPath)
 	return nil
@@ -700,6 +702,25 @@ func (n *peerNode) livePaths() []*peer.Path {
 	return slices.Clone(n.paths)
 }
 
+func (n *peerNode) liveByURL() map[string]*peer.Path {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := make(map[string]*peer.Path, len(n.urls))
+	for p, url := range n.urls {
+		out[url] = p
+	}
+	return out
+}
+
+// Configure sets the rendezvous addresses the node is configured with.
+func (n *peerNode) Configure(urls ...string) error {
+	raw, _ := json.Marshal(urls)
+	return n.Store.Write(func(tx *store.Tx) error {
+		_, err := tx.Exec(`INSERT OR REPLACE INTO setting(key, value) VALUES('rendezvous', ?)`, string(raw))
+		return err
+	})
+}
+
 // Connect dials a rendezvous as the node's runtime does when a path connects:
 // the path becomes one of the node's and the open codes are hosted on it.
 func (n *peerNode) Connect(url string) (*peer.Path, error) {
@@ -709,6 +730,7 @@ func (n *peerNode) Connect(url string) (*peer.Path, error) {
 	}
 	n.mu.Lock()
 	n.paths = append(n.paths, path)
+	n.urls[path] = url
 	n.mu.Unlock()
 	n.Pairer.HostCodes(path)
 	n.servePath(path)
@@ -719,6 +741,7 @@ func (n *peerNode) Connect(url string) (*peer.Path, error) {
 func (n *peerNode) Cut(path *peer.Path) {
 	n.mu.Lock()
 	n.paths = slices.DeleteFunc(n.paths, func(p *peer.Path) bool { return p == path })
+	delete(n.urls, path)
 	n.mu.Unlock()
 	path.Close()
 }

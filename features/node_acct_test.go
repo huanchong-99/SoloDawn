@@ -112,6 +112,7 @@ type nodeAcctWorld struct {
 	nodeID  string
 	conn    *peer.Connection
 	tablet  proto.Envelope
+	phone   proto.Envelope
 }
 
 func nodeAcctSteps(sc *godog.ScenarioContext, f fixtures) {
@@ -122,6 +123,8 @@ func nodeAcctSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the node sends that rendezvous a devlog holding just the tablet's entry$`, w.thenSendsTabletEntry)
 	sc.Step(`^that rendezvous sends the node a devlog of another person, an append signed by no device of the owner, and a valid append of a tablet$`, w.whenServiceSendsDevlogs)
 	sc.Step(`^the node keeps (\d+) entries of its owner's log and no log of the other person$`, w.thenNodeKeeps)
+	sc.Step(`^the owner's browser adds a phone to the owner's log over its ctl connection$`, w.whenBrowserAddsPhone)
+	sc.Step(`^the next devlog the node sends that rendezvous after the owner's whole log holds just the phone's entry, so the tablet's entry did not go back$`, w.thenSendsOnlyPhoneEntry)
 }
 
 func (w *nodeAcctWorld) owner() identity.Key { return w.n.browser.key }
@@ -151,6 +154,7 @@ func (w *nodeAcctWorld) givenPairedNode() error {
 	}
 	w.nodeID = w.conn.Device
 	w.tablet = nodetest.SignDeviceAdd(b.key, b.key.ID(), len(w.n.entries)+1, "browser", "Tablet", exampleKey("acct-tablet").ID(), time.Now().UnixMilli())
+	w.phone = nodetest.SignDeviceAdd(b.key, b.key.ID(), len(w.n.entries)+2, "browser", "Phone", exampleKey("acct-phone").ID(), time.Now().UnixMilli())
 	return nil
 }
 
@@ -212,7 +216,26 @@ func (w *nodeAcctWorld) whenServiceSendsDevlogs() error {
 	return nil
 }
 
+func (w *nodeAcctWorld) whenBrowserAddsPhone() error {
+	return w.conn.Send(proto.Devlog{Type: "devlog", User: w.owner().ID(), Entries: []proto.Envelope{w.phone}})
+}
+
+func (w *nodeAcctWorld) thenSendsOnlyPhoneEntry() error {
+	owner := w.owner().ID()
+	s, err := w.rv.next(w.n.ctx, w.nodeID, "a devlog after the owner's whole log", func(s acctSent) bool {
+		return strings.Contains(s.frame, `"t":"devlog"`) && !acctDevlogHolds(s, owner, w.n.entries)
+	})
+	if err == nil && !acctDevlogHolds(s, owner, []proto.Envelope{w.phone}) {
+		err = fmt.Errorf("the node sent %s, want a devlog of just the phone's entry", s.frame)
+	}
+	return err
+}
+
 func (w *nodeAcctWorld) thenNodeKeeps(want int) error {
+	return waitUntil(10*time.Second, "the node to keep the service's valid append", func() error { return w.countEntries(want) })
+}
+
+func (w *nodeAcctWorld) countEntries(want int) error {
 	db, err := store.Open(filepath.Join(filepath.Dir(w.node.sock), "node.db"))
 	if err != nil {
 		return err
