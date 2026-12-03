@@ -118,10 +118,12 @@ describe('jumpToMessage', () => {
     };
 
     click(link, 'ap-2');
+    expect(el.dataset.landing).toBe('1');
     vi.advanceTimersByTime(1000);
     click(link, 'ap-2');
+    expect(el.dataset.landing).toBe('2');
     vi.advanceTimersByTime(1000);
-    expect(el.hasAttribute('data-landing')).toBe(true);
+    expect(el.dataset.landing).toBe('2');
     vi.advanceTimersByTime(600);
     expect(el.hasAttribute('data-landing')).toBe(false);
 
@@ -816,5 +818,68 @@ describe('jumpToMessage to the board', () => {
     env.jumpToMessage(new MouseEvent('click'), 'txt-1', 'text');
     expect(location.hash).toBe(`#/groups/${env.group.g}`);
     expect(document.activeElement).toBe(txtEl);
+  });
+
+  // Two General tasks with a thread message each, and two main-line texts. Only `#b-t-1` and
+  // `#m-txt-1` are on the page, so a jump to `th-2` or `txt-2` lands nowhere.
+  async function loadMarkEnv(page: 'board' | 'chat') {
+    const env = await loadBoardEnv();
+    const text = env.row('row-msg-text') as Extract<
+      Parameters<typeof env.group.apply>[0][number],
+      { kind: 'text' }
+    >;
+    env.group.apply([
+      env.row('row-task', { id: 't-1', req: undefined, num: 1 }),
+      env.row('row-task', { id: 't-2', req: undefined, num: 2 }),
+      { ...text, id: 'th-1', thread: 't-1', main: false },
+      { ...text, id: 'th-2', thread: 't-2', main: false },
+      { ...text, id: 'txt-1', thread: null, main: true },
+      { ...text, id: 'txt-2', thread: null, main: true },
+    ]);
+    const sec = document.body.appendChild(makeBoardNode('section'));
+    sec.id = `req-${env.group.g}`;
+    const entry = sec.appendChild(makeBoardNode());
+    entry.id = 'b-t-1';
+    const txt = document.body.appendChild(makeBoardNode());
+    txt.id = 'm-txt-1';
+    const bar = document.body.appendChild(document.createElement('nav'));
+    bar.className = 'needbar';
+    const link = bar.appendChild(document.createElement('a'));
+    const strip = (id: string) => {
+      link.addEventListener('click', (event) => env.jumpToMessage(event, id, 'text'), {
+        once: true,
+      });
+      link.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+    };
+    location.hash = page === 'board' ? `#/groups/${env.group.g}/board` : `#/groups/${env.group.g}`;
+    await vi.waitFor(() => expect(env.route.page).toBe(page));
+    return { ...env, entry, txt, strip };
+  }
+
+  it.each([
+    { by: 'the board', page: 'chat', earlier: 'th-1', nowhere: 'th-2' },
+    { by: 'the chat', page: 'board', earlier: 'txt-1', nowhere: 'txt-2' },
+    { by: 'the page in view', page: 'board', earlier: 'txt-1', nowhere: 'gone' },
+  ] as const)(
+    'a strip jump by $by that lands nowhere leaves no mark for an earlier jump landing later',
+    async ({ page, earlier, nowhere }) => {
+      const env = await loadMarkEnv(page);
+      const target = earlier === 'th-1' ? env.entry : env.txt;
+      env.jumpToMessage(new MouseEvent('click'), earlier, 'text');
+      env.strip(nowhere);
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(target));
+      expect(target.hasAttribute('data-landing')).toBe(false);
+    },
+  );
+
+  it('keeps the mark of a later strip jump when an earlier one settles first', async () => {
+    const env = await loadMarkEnv('board');
+    env.strip('th-2');
+    env.strip('txt-1');
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(env.txt));
+    expect(env.txt.dataset.landing).toBe('1');
+    expect(env.entry.hasAttribute('data-landing')).toBe(false);
   });
 });
