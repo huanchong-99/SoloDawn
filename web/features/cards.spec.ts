@@ -591,6 +591,95 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
+    'A decision the secretary has first reminds no one, and the person may still answer it (rc.16)',
+    ({ Given, Then, And, When }) => {
+      const askedCard = (id: string) =>
+        example('row-msg-decision-asked', {
+          id,
+          body: {
+            task: taskId,
+            question: 'Which browsers count?',
+            options: [
+              { id: 'A', label: 'Modern only', effect: 'Faster.' },
+              { id: 'B', label: 'Old Safari too', effect: 'Ten more minutes.' },
+            ],
+            recommended: 'B',
+            to: [user],
+          },
+        });
+      Given('an AI has posted a decision for the owner that the secretary has first', () => {
+        home.write(website, askedCard('askedDecisionCard0000A'));
+        flushSync();
+      });
+      Then(
+        'the decision card says "With the secretary" in a neutral pill and that the owner is not reminded yet',
+        () => {
+          expect(texts('.msg-body .card .card-head .badge')).toEqual(['With the secretary']);
+          expect(one('.msg-body .card .card-head .badge').dataset.tone).toBeUndefined();
+          expect(read(one('.msg-body .card .first'))).toContain(
+            'You are reminded only then, or after 5 minutes; you can also decide now.',
+          );
+          expect(
+            all<HTMLButtonElement>('.msg-body .card button.opt').map((b) => b.disabled),
+          ).toEqual([false, false]);
+        },
+      );
+      And('the chat shows no waiting strip and the card is not marked as waiting', () => {
+        expect(document.querySelector('nav.needbar')).toBeNull();
+        expect(document.querySelector('.msg-body .card.need')).toBeNull();
+      });
+      When('the owner picks option "B" on the card the secretary has first', async () => {
+        buttonNamed(one('.msg-body .card'), 'B · Old Safari too').click();
+        flushSync();
+        await settled(1);
+      });
+      Then('the home receives a signed "choose" act with arg "B" on that card', () => {
+        expect(acts()[0]).toMatchObject({
+          t: 'act',
+          msg: 'askedDecisionCard0000A',
+          action: 'choose',
+          arg: 'B',
+        });
+      });
+      And('that decision card shows "Alex decided" and marks option "B" as "Chosen"', () => {
+        expect(one('.msg-body .card .card-head .badge').textContent).toContain('Alex decided ·');
+        expect(texts('.msg-body .card .opt.chosen b')).toEqual(['B · Old Safari too']);
+        expect(document.querySelector('.msg-body .card .first')).toBeNull();
+      });
+      Given('an AI has posted a second decision for the owner that the secretary has first', () => {
+        home.write(website, askedCard('askedDecisionCard0000B'));
+        flushSync();
+        expect(document.querySelector('nav.needbar')).toBeNull();
+      });
+      When(
+        'the secretary refers it to the owner with the opinion "You know the users."',
+        async () => {
+          const held = home.groups.get(website)!.rows.get('msg askedDecisionCard0000B')!;
+          home.write(website, {
+            ...held,
+            body: { ...(held.body as object), opinion: 'You know the users.' },
+            state: { status: 'pending' },
+          } as p.Row & Record<string, unknown>);
+          await new Promise((applied) => setTimeout(applied, 5));
+          flushSync();
+        },
+      );
+      Then(
+        `the waiting strip reads "Waiting on you · 1" and the card says "Needs you" under the secretary's opinion`,
+        () => {
+          expect(texts('nav.needbar b')).toEqual(['Waiting on you · 1']);
+          const card = one('.msg-body .card.need');
+          expect(texts('.msg-body .card.need .card-head .badge')).toEqual(['Needs you']);
+          expect(read(card.querySelector('.opinion p')!)).toBe(
+            "The secretary's opinion You know the users.",
+          );
+          expect(card.querySelector('.first')).toBeNull();
+        },
+      );
+    },
+  );
+
+  Scenario(
     'Summary cards show the done task, review score, rounds and formatted duration',
     ({ Given, And, Then }) => {
       Given(
