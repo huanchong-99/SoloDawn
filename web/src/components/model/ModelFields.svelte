@@ -6,13 +6,21 @@
   /** Model and level of a draft: chosen from what the CLI lists, or typed when it lists nothing
    *  (contracts/step-3/profiles.md section 2a). The level is always shown, offering the chosen
    *  model's levels, and a stored level that is not among them. With `suggest`, choosing a model
-   *  sets its tier. */
+   *  sets its tier. `unset` names the empty choice of each list where it means something else than
+   *  the CLI's own default, as on a task (contracts/step-3/profiles.md section 9). */
   let {
     draft = $bindable(),
     models,
     suggest = false,
     disabled = false,
-  }: { draft: Draft; models: Listed[]; suggest?: boolean; disabled?: boolean } = $props();
+    unset,
+  }: {
+    draft: Draft;
+    models: Listed[];
+    suggest?: boolean;
+    disabled?: boolean;
+    unset?: { model: string; effort: string };
+  } = $props();
   const uid = $props.id();
 
   const chosen = $derived(models.find((model) => model.model === (draft.model || 'default')));
@@ -42,7 +50,7 @@
         onchange={pick}
         {disabled}
       >
-        <option value="">{t('model.default')}</option>
+        <option value="">{unset?.model ?? t('model.default')}</option>
         {#each models.filter((model) => model.model !== 'default' || model.model === draft.model) as model (model.model)}
           <option value={model.model}>{model.name}</option>
         {/each}
@@ -59,7 +67,7 @@
         disabled={disabled || (!efforts.length && !stray)}
         aria-describedby={why && !efforts.length ? `${uid}-why` : undefined}
       >
-        <option value="">{t('model.default')}</option>
+        <option value="">{unset?.effort ?? t('model.default')}</option>
         {#each efforts as effort (effort)}<option value={effort}>{effort}</option>{/each}
         {#if stray}<option value={stray}>{stray} · {t('model.notlisted')}</option>{/if}
       </select>

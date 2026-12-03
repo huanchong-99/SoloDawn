@@ -21,5 +21,8 @@
   "decision.settled": "Settled by the secretary: {choice}",
   "decision.settled.badge": "Settled by the secretary",
   "decision.report.kind": "For your information",
-  "decision.report.asked": "{name} asked: {question}"
+  "decision.report.asked": "{name} asked: {question}",
+  "decision.asked": "With the secretary",
+  "decision.asked.note": "The secretary looks first: it may settle this or pass it to you. You are reminded only then, or after 5 minutes; you can also decide now.",
+  "decision.asked.other": "The secretary looks first: it may settle this or pass it to {name}."
 }

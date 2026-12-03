@@ -1082,3 +1082,24 @@ func TestAIWithNothingHeldCanBeTakenOverWhileDeliveryLooks(t *testing.T) {
 		}
 	})
 }
+
+// A relayed path carries a terminal only while every rendezvous of the node
+// says pty; a local path never does.
+func TestTakeoverOverRelayNeedsPTYFromEveryRendezvous(t *testing.T) {
+	r := newTkRig(t)
+	tkCode(t, r.startFrom(newTkOwner("local"), tkSec, ""), "relay")
+	var pty atomic.Bool
+	pty.Store(true)
+	r.h.RelayTerminal = pty.Load
+	relayed := newTkOwner("relay")
+	if err := r.startFrom(relayed, tkSec, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !r.open(tkSec) {
+		t.Fatal("no terminal over a relay that every rendezvous allows")
+	}
+	pty.Store(false)
+	relayed.changed <- struct{}{}
+	r.waitReleased(tkSec)
+	tkCode(t, r.startFrom(newTkOwner("relay"), tkSec, ""), "relay")
+}

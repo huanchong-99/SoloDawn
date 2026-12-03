@@ -326,6 +326,42 @@ func proxyAcceptanceRV(rw http.ResponseWriter, r *http.Request, backURL, iceJSON
 	})
 }
 
+// startPTYRV is a rendezvous in front of backURL that says pty in ready and
+// in every answer to ice.
+func startPTYRV(cleanup func(func()), backURL string) string {
+	front := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		client, err := websocket.Accept(rw, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer client.CloseNow()
+		back, _, err := websocket.Dial(r.Context(), backURL, &websocket.DialOptions{HTTPClient: http.DefaultClient})
+		if err != nil {
+			return
+		}
+		defer back.CloseNow()
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		go pumpAcceptanceWS(ctx, cancel, client, back, nil)
+		pumpAcceptanceWS(ctx, cancel, back, client, saying("pty"))
+	}))
+	cleanup(front.Close)
+	return "ws" + strings.TrimPrefix(front.URL, "http") + "/rv"
+}
+
+// saying adds "flag":true to ready and to every answer to ice
+// (contracts/rendezvous.md 2.1).
+func saying(flag string) func([]byte) []byte {
+	return func(b []byte) []byte {
+		for _, head := range []string{`{"t":"ready",`, `{"t":"ice",`} {
+			if rest, ok := bytes.CutPrefix(b, []byte(head)); ok {
+				return append([]byte(head+`"`+flag+`":true,`), rest...)
+			}
+		}
+		return b
+	}
+}
+
 func rewriteAcceptanceRVFrame(b []byte, fallbackICE string) []byte {
 	if bytes.Contains(b, []byte(`"ice":[]`)) {
 		return bytes.Replace(b, []byte(`"ice":[]`), []byte(`"ice":`+fallbackICE), 1)
