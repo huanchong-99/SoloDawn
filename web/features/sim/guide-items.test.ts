@@ -215,6 +215,40 @@ describe('finding each fix on the page', () => {
     expect(found(item('task-status'))).toEqual(['status']);
   });
 
+  it('opens the card with the relay mark even when the task link shows first', async () => {
+    page(`<aside id="chat-side">
+      <section class="card member" id="claude"><a class="status"></a>
+        <button class="toggle" aria-expanded="false" id="claude-toggle"></button></section>
+      <section class="card member" id="codex"><a class="status"></a>
+        <button class="toggle" aria-expanded="false" id="codex-toggle"></button></section></aside>`);
+    const opened: string[] = [];
+    for (const toggle of document.querySelectorAll('button.toggle'))
+      toggle.addEventListener('click', () => opened.push(toggle.id));
+    // The mark of the relayed AI comes a moment after the cards.
+    setTimeout(() => {
+      const mark = document.createElement('span');
+      mark.className = 'relay-hint';
+      mark.getBoundingClientRect = () => ({ width: 10, height: 10 }) as DOMRect;
+      document.getElementById('codex')!.append(mark);
+    }, 150);
+    const ctx = {
+      selfHosted: vi.fn(),
+      route: async () => {},
+      side: async () => {},
+      wait: async (target: Item['target'], ms = 5000) => {
+        const end = Date.now() + ms;
+        for (;;) {
+          const hits = target(document.body);
+          if (hits.length || Date.now() >= end) return hits;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      },
+    } as unknown as Ctx;
+    await item('relay-hint').go!(ctx);
+    expect(ctx.selfHosted).toHaveBeenCalledWith(false);
+    expect(opened).toEqual(['codex-toggle']);
+  });
+
   it('finds the account parts by their classes', () => {
     page(`<a class="manage" href="#/settings" id="manage"></a>
       <section class="card set account-card" id="account"></section>

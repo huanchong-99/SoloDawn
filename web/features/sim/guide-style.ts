@@ -64,7 +64,7 @@ export const css = `
 }
 .sdfg-mark svg { width: 14px; height: 14px; }
 .sdfg-name { font-weight: 600; font-size: 14px; }
-.sdfg-count { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 12px; }
+.sdfg-count { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 500; }
 .sdfg-grow { flex: 1; min-width: 0; }
 .sdfg-icon {
   width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px;
