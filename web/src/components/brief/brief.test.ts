@@ -165,7 +165,7 @@ describe('BriefCard task choices', () => {
     show(BriefCard, { group, msg: pendingBrief({ online: true, at: lookupAt }) });
     expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Run the tests');
     expect(read(settings(1))).toBe(
-      "Model Sonnet Thinking level The CLI's default Review method Try it in a browser",
+      "Model Sonnet Thinking level Not set The CLI's default Review method Try it in a browser",
     );
     expect(texts('.split .consent-note')).toEqual([
       'Needs your consent: uses your browser or screen',
@@ -231,10 +231,11 @@ describe('BriefCard task choices', () => {
     expect(document.activeElement).toBe(edit.querySelector('select'));
     const [model, effort, check] = [...edit.querySelectorAll('select')];
     expect([...model.options].map((o) => o.textContent)).toEqual([
-      "The CLI's default",
+      "Not set (the AI's own setting)",
       'Sonnet',
       'Opus',
     ]);
+    expect(effort.options[0].textContent).toBe("Not set (the CLI's default for this model)");
     choose(model, 'Opus');
     choose(effort, 'max');
     expect([...check.options].map((o) => o.textContent)).toEqual([
@@ -245,7 +246,7 @@ describe('BriefCard task choices', () => {
     choose(check, 'Read the code');
     expect(read(settings(1))).toBe('Model Opus Thinking level max Review method Read the code');
     expect(texts('.split .was')).toEqual([
-      "Changed The secretary chose Sonnet · The CLI's default · Try it in a browser",
+      'Changed The secretary chose Sonnet · Not set · Try it in a browser',
     ]);
     expect(document.querySelector('.split .consent-note')).toBeNull();
     expect(read(one('.card-foot .hint'))).toBe(
@@ -279,7 +280,7 @@ describe('BriefCard task choices', () => {
     show(BriefCard, { group, msg: { ...base, body: { ...base.body, tasks } } });
     expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Not chosen');
     expect(read(settings(1))).toBe(
-      "Model Sonnet Thinking level The CLI's default Review method pair",
+      "Model Sonnet Thinking level Not set The CLI's default Review method pair",
     );
     expect(all('.split .check svg')).toEqual([]);
     expect(all('.split .check.muted')).toHaveLength(1);
@@ -302,6 +303,106 @@ describe('BriefCard task choices', () => {
     prefs.lang = 'zh-CN';
     flushSync();
     expect(read(settings(0))).toContain('复核方式 未定');
+    prefs.lang = 'en';
+    done();
+  });
+
+  it('says what a task with no model or level runs with, in the values and in the lists', () => {
+    const { group, done } = setup();
+    const base = pendingBrief();
+    const tasks = [choiceTasks[0], { ...choiceTasks[1], model: '', effort: '' }];
+    show(BriefCard, { group, msg: { ...base, body: { ...base.body, tasks } } });
+    expect(read(settings(1))).toBe(
+      "Model Not set The AI's own setting Thinking level Not set The AI's own setting Review method Try it in a browser",
+    );
+    expect(all('.split li')[1].querySelectorAll('.settings dd.muted')).toHaveLength(2);
+    changeButton('Show the path').click();
+    flushSync();
+    const [model, effort] = [...all('.split .edit')[0].querySelectorAll('select')];
+    expect([model.value, model.options[0].textContent]).toEqual([
+      '',
+      "Not set (the AI's own setting)",
+    ]);
+    expect([effort.disabled, effort.options[0].textContent]).toEqual([
+      true,
+      "Not set (the AI's own setting)",
+    ]);
+    choose(model, 'Sonnet');
+    expect([effort.disabled, effort.options[0].textContent]).toEqual([
+      false,
+      "Not set (the CLI's default for this model)",
+    ]);
+    expect(read(settings(1))).toContain("Thinking level Not set The CLI's default");
+    expect(texts('.split .was')).toEqual([
+      'Changed The secretary chose Not set · Not set · Try it in a browser',
+    ]);
+    expect(document.querySelector('.split .typed')).toBeNull();
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(effort.options[0].textContent).toBe('不指定（用这个模型的 CLI 默认）');
+    expect(model.options[0].textContent).toBe('不指定（用这个 AI 自己的设置）');
+    expect(read(settings(1))).toContain('思考等级 不指定 用 CLI 默认');
+    prefs.lang = 'en';
+    done();
+  });
+
+  it("offers a colleague's AI what its member row lists, and lets it be typed when it lists nothing", async () => {
+    const { group, request, done } = setup();
+    const offers = row<p.AIMemberRow>('row-member-ai-offers').offers!;
+    // The two AIs stand on a colleague's computer, whose models this browser cannot read.
+    const seq = 1 + Math.max(...[...group.rows.values()].map((each) => each.seq));
+    group.apply([
+      row('row-member-ai', {
+        id: atlasId,
+        name: 'Atlas',
+        cli: 'codex',
+        host: 'colleague',
+        offers,
+        seq,
+      }),
+      row('row-member-ai', { id: birchId, name: 'Birch', cli: 'claude', host: 'colleague', seq }),
+    ]);
+    show(BriefCard, { group, msg: pendingBrief() });
+    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Run the tests');
+    changeButton('Report path changes').click();
+    flushSync();
+    const [model, effort] = [...one('.split .edit').querySelectorAll('select')];
+    expect([...model.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['', "Not set (the AI's own setting)"],
+      ['gpt-5.4', 'GPT-5.4'],
+      ['gpt-5.4-mini', 'GPT-5.4 mini'],
+    ]);
+    expect([...effort.options].map((o) => o.textContent)).toEqual([
+      "Not set (the CLI's default for this model)",
+      'low',
+      'medium',
+      'high',
+    ]);
+    choose(model, 'GPT-5.4 mini');
+    expect([effort.disabled, effort.value]).toEqual([true, '']);
+    expect(document.querySelector('.split .typed')).toBeNull();
+    changeButton('Show the path').click();
+    flushSync();
+    expect(one('.split .edit').querySelectorAll('select')).toHaveLength(1);
+    const [typedModel, typedEffort] = [
+      ...one('.split .edit').querySelectorAll<HTMLInputElement>('input'),
+    ];
+    expect([typedModel.value, typedEffort.value]).toEqual(['sonnet', '']);
+    expect(read(one('.split .typed'))).toBe(
+      "Leave a field empty to not set it: the model is then the AI's own setting, and a model without a level runs at its CLI's default level.",
+    );
+    one<HTMLButtonElement>('.card-foot .btn-dawn').click();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+    const sent = JSON.parse(request.mock.calls[0][0].env.p);
+    expect(JSON.parse(sent.arg)).toEqual([
+      { model: 'gpt-5.4-mini', effort: '', check: 'test' },
+      { model: 'sonnet', effort: '', check: 'browser' },
+    ]);
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(read(one('.split .typed'))).toBe(
+      '留空就是不指定：模型用这个 AI 自己的设置；只填了模型时，思考等级用这个模型的 CLI 默认。',
+    );
     prefs.lang = 'en';
     done();
   });
