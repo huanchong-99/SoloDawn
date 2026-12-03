@@ -3,6 +3,7 @@
   import { t } from '../../lib/prefs.svelte';
   import type { HumanMemberRow } from '../../lib/proto';
   import Failure from '../Failure.svelte';
+  import AccountTag from '../account/AccountTag.svelte';
 
   let { group, person }: { group: Group; person: HumanMemberRow } = $props();
   const authority = $derived(group.me?.role);
@@ -46,6 +47,7 @@
   }
 </script>
 
+<AccountTag id={person.user} />
 {#if canRemove}
   <div class="person-actions row">
     {#if canSet}

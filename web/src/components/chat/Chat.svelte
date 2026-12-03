@@ -15,6 +15,7 @@
   import { boardNeeds, counted } from '../board/view';
   import Icon from '../Icon.svelte';
   import Mount from '../Mount.svelte';
+  import { Arrivals } from './arrivals.svelte';
   import Composer from './Composer.svelte';
   import Message from './Message.svelte';
   import Replying from './Replying.svelte';
@@ -28,8 +29,21 @@
     net,
     board = false,
     num,
-  }: { group: Group; net: Net; board?: boolean; num?: string } = $props();
+    taskId,
+  }: { group: Group; net: Net; board?: boolean; num?: string; taskId?: string } = $props();
   const needs = $derived(boardNeeds(group).length);
+  // Each card that comes to wait for the person sends one pulse through the waiting strip; the
+  // two names alternate so that the next arrival starts the animation again.
+  // The baseline waits for the group to be read (arrivals.svelte.ts); the cursor is not watched.
+  const arrivals = new Arrivals();
+  $effect(() =>
+    arrivals.see(
+      group.live,
+      group.waiting,
+      untrack(() => group.cursor),
+    ),
+  );
+  const pulse = $derived(arrivals.count ? ['a', 'b'][arrivals.count % 2] : undefined);
   // Chat and board have changed places since the chat opened: the one that comes in arrives as a
   // page does. What the chat opens with arrives with the chat.
   let switched = $state(false);
@@ -143,7 +157,14 @@
 
 <section class="chat" class:keys class:sided aria-label={group.name}>
   <header class="chat-head" inert={covered}>
-    <a class="icon-btn back" href="#/groups" aria-label={t('chat.back')}><Icon name="back" /></a>
+    <a
+      class="icon-btn"
+      class:back={!board}
+      href={board ? href('chat', { g: group.g }) : href('groups')}
+      aria-label={t(board ? 'chat.back.conversation' : 'chat.back')}
+    >
+      <Icon name="back" />
+    </a>
     <Avatar id={group.g} name={group.name} group size="sm" />
     <div class="bar-title">
       <h2>{group.name}</h2>
@@ -181,13 +202,13 @@
       </button>
     {/if}
   </header>
-  <div class="top" inert={covered}>
+  <div class="top" data-pulse={pulse} inert={covered}>
     <Mount at="chat.top" props={{ group }} />
   </div>
 
   {#if board}
     <div class="board-place" class:turn={switched} inert={covered}>
-      <BoardView {group} {num} />
+      <BoardView {group} {num} {taskId} />
     </div>
     <!-- What is above the composer holds on the board too: a paused group says so, with Resume. -->
     <div class="dock under-board" inert={covered}><Mount at="chat.write" props={{ group }} /></div>
@@ -298,6 +319,205 @@
   }
   .top {
     min-width: 0;
+  }
+  /* While something waits for the person, the strip under the head asks for them (the person
+     once missed a card that had scrolled away under a thin strip): a band of soft dawn, and at its
+     start the count as a filled dawn pill with a dot, the one filled dawn of the page. The chips
+     stay neutral, raised off the band. */
+  .top :global(.needbar) {
+    position: relative;
+    isolation: isolate;
+    min-height: 48px;
+    border-bottom-color: var(--need-line);
+    background: var(--dawn-soft);
+  }
+  /* The count stays at the start while the chips scroll under it, as after a jump to the last
+     one: the strip never hides what it is for. */
+  .top :global(.needbar b) {
+    position: sticky;
+    /* The sticking edge is inside the strip's padding: the band behind the pill reaches back out
+       to the strip's own edge. */
+    left: calc(-1 * var(--sp-4));
+    z-index: 1;
+    margin-left: calc(-1 * var(--sp-4));
+    padding: 0 var(--sp-2) 0 var(--sp-4);
+    background: var(--dawn-soft);
+  }
+  .top :global(.needbar b a) {
+    gap: 8px;
+    height: 32px;
+    padding: 0 14px 0 12px;
+    border-radius: var(--r-full);
+    background: var(--dawn);
+    color: var(--on-dawn);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .top :global(.needbar b a span::before) {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    vertical-align: 0.1em;
+  }
+  /* Hover darkens the pill by a layer, as every press and hover does. */
+  .top :global(.needbar b a::after) {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--on-dawn);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .top :global(.needbar b a:active::after) {
+    opacity: 0.14;
+  }
+  .top :global(.needbar b a:focus-visible) {
+    outline: var(--focus);
+    outline-offset: 2px;
+  }
+  .top :global(.needbar a:not(.lead)) {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  @media (hover: hover) {
+    .top :global(.needbar b a:hover::after) {
+      opacity: 0.08;
+    }
+  }
+  /* Under a finger the layer is the pill's hit area again, the whole height of the strip (as
+     base.css gives every chip), and a press sinks the pill instead. */
+  @media (pointer: coarse) {
+    .top :global(.needbar b a) {
+      transition: transform var(--dur-1) var(--ease);
+    }
+    .top :global(.needbar b a::after) {
+      inset: -8px 0;
+      background: none;
+    }
+    .top :global(.needbar b a:active) {
+      transform: scale(0.96);
+    }
+  }
+  /* A card that comes to wait sends one pulse through the strip, once: the band glows and settles,
+     the pill lands with the spring and a ring leaves it. Opacity and transform only; under reduced
+     motion (base.css) nothing moves and the strip simply holds its stronger look. */
+  .top :global(.needbar::after),
+  .top :global(.needbar b::before),
+  .top :global(.needbar b a::before) {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .top :global(.needbar::after),
+  .top :global(.needbar b::before) {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    z-index: -1;
+    background: var(--dawn);
+  }
+  .top :global(.needbar b a::before) {
+    inset: -3px;
+    border: 2px solid var(--dawn);
+    border-radius: inherit;
+    background: none;
+    transition: none;
+  }
+  .top[data-pulse='a'] :global(.needbar::after),
+  .top[data-pulse='a'] :global(.needbar b::before) {
+    animation: need-glow-a 1400ms var(--ease-out);
+  }
+  .top[data-pulse='b'] :global(.needbar::after),
+  .top[data-pulse='b'] :global(.needbar b::before) {
+    animation: need-glow-b 1400ms var(--ease-out);
+  }
+  .top[data-pulse='a'] :global(.needbar b a) {
+    animation: need-land-a var(--dur-4) var(--spring);
+  }
+  .top[data-pulse='b'] :global(.needbar b a) {
+    animation: need-land-b var(--dur-4) var(--spring);
+  }
+  .top[data-pulse='a'] :global(.needbar b a::before) {
+    animation: need-ring-a 900ms var(--ease-out) 120ms;
+  }
+  .top[data-pulse='b'] :global(.needbar b a::before) {
+    animation: need-ring-b 900ms var(--ease-out) 120ms;
+  }
+  @keyframes need-glow-a {
+    20% {
+      opacity: 0.3;
+    }
+  }
+  @keyframes need-glow-b {
+    20% {
+      opacity: 0.3;
+    }
+  }
+  @keyframes need-land-a {
+    from {
+      transform: scale(0.9);
+    }
+  }
+  @keyframes need-land-b {
+    from {
+      transform: scale(0.9);
+    }
+  }
+  @keyframes need-ring-a {
+    from {
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(1.12, 1.45);
+    }
+  }
+  @keyframes need-ring-b {
+    from {
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(1.12, 1.45);
+    }
+  }
+  /* The card a jump from the strip landed on (in a message of the main line, the card in it): its
+     border lights in dawn and fades. Under reduced motion the light stays still for as long. */
+  .chat :global([data-landing]:not(:has(> .card))),
+  .chat :global([data-landing] > .card) {
+    position: relative;
+  }
+  .chat :global([data-landing]:not(:has(> .card))::after),
+  .chat :global([data-landing] > .card::after) {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 2px solid var(--dawn);
+    border-radius: inherit;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--dawn) 22%, transparent);
+    pointer-events: none;
+    animation: landing 1600ms var(--ease) forwards;
+  }
+  @keyframes landing {
+    0% {
+      opacity: 0;
+      transform: scale(1.015);
+    }
+    12%,
+    55% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+    }
   }
   /* The board stands where the main line stands, above the dock, which keeps what is above the
      composer and not the composer. */

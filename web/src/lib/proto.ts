@@ -227,6 +227,9 @@ export const GroupRow = v.object({
   created: int,
   reqs: optionalInt,
   repo: optionalText,
+  /** Front end only until the back end sends it: the thinking level the secretary coordinates
+   *  the group with, apart from its own default for chat. */
+  secretary_effort: optionalText,
 });
 export type GroupRow = v.InferOutput<typeof GroupRow>;
 
@@ -364,6 +367,12 @@ const BriefTask = v.object({
   depends: v.array(int),
   after: v.optional(strs),
   accept: v.optional(v.literal(true)),
+  // Front end only until the back end sends them: the secretary's choice for this task.
+  model: optionalText,
+  effort: optionalText,
+  /** How the reviewer checks the work (secretary.ts `checks`). */
+  check: optionalText,
+  why: optionalText,
 });
 
 const BriefBody = v.object({
@@ -378,6 +387,9 @@ const BriefBody = v.object({
   preset: optionalText,
   req: optionalText,
   agreements: v.optional(v.array(BriefAgreement)),
+  /** Front end only until the back end sends it: whether the secretary read the models' notes
+   *  online before choosing, and when. */
+  lookup: v.optional(v.object({ online: bool, at: optionalInt })),
 });
 
 const TaskSummaryBody = v.object({ task: str, score: int, rounds: int, minutes: int });
@@ -389,7 +401,14 @@ const ReqSummaryBody = v.object({
   wakes: int,
   minutes: int,
 });
-const SummaryBody = v.union([TaskSummaryBody, ReqSummaryBody]);
+/** Front end only until the back end sends it: a small task the secretary added on its own. */
+const AddedSummaryBody = v.object({
+  added: str,
+  model: optionalText,
+  effort: optionalText,
+  why: str,
+});
+const SummaryBody = v.union([TaskSummaryBody, ReqSummaryBody, AddedSummaryBody]);
 
 const MeetingBody = v.object({
   req: str,
@@ -397,6 +416,9 @@ const MeetingBody = v.object({
   topic: str,
   attendees: strs,
   requester: str,
+  // Front end only until the back end sends them: what the secretary recommends, and why.
+  recommend: v.optional(v.picklist(['start', 'skip'])),
+  reason: optionalText,
 });
 
 const ReportBody = record({ branch: optionalText, commit: optionalText });
@@ -419,6 +441,10 @@ const DecisionBody = v.object({
   options: v.array(v.object({ id: str, label: str, effect: str })),
   recommended: optionalText,
   to: strs,
+  // Front end only until the back end sends them: the secretary's opinion, and whether it
+  // settled the question itself within its authority.
+  opinion: optionalText,
+  settled: v.optional(v.literal(true)),
 });
 
 const CallBody = v.object({ to: str, depth: int, wait: bool });
@@ -784,6 +810,8 @@ export const GroupSet = v.object({
   limits: v.optional(Limits),
   secretary: v.optional(Id),
   repo: optionalText,
+  /** Front end only until the back end reads it (GroupRow `secretary_effort`). */
+  secretary_effort: optionalText,
 });
 export type GroupSet = v.InferOutput<typeof GroupSet>;
 

@@ -7,6 +7,15 @@
   import { href } from '../../lib/route.svelte';
 
   let { session }: { session: PairingSession } = $props();
+  // A link from `solodawn pair-browser` to a computer already set up: every AI's account type is
+  // declared, so nothing is asked again and the groups are all there.
+  const rejoined = $derived(
+    session.role === 'b' &&
+      session.stage === 'ready' &&
+      Boolean(session.agents?.length) &&
+      session.agents!.every((each) => each.account !== null),
+  );
+  const declaring = $derived(rejoined ? [] : (session.agents ?? []));
 
   const tones: Partial<Record<Stage, string>> = {
     linking: 'sky',
@@ -199,7 +208,7 @@
   open
 />
 
-{#each session.agents ?? [] as item (item.agent)}
+{#each declaring as item (item.agent)}
   {@const label = cliName(item.agent)}
   <section class="card" class:need={item.account === null} aria-labelledby={`acct-h-${item.agent}`}>
     <header class="card-head">
@@ -229,7 +238,16 @@
   </section>
 {/each}
 
-{#if session.stage === 'ready'}
+{#if rejoined}
+  <!-- A computer already set up took this browser back: nothing is asked again. -->
+  <p class="rejoined" role="status">
+    <span class="rejoined-mark"><Icon name="check" /></span>
+    <b>{t('pairing.rejoined')}</b>
+  </p>
+  <a class="btn btn-dawn done-btn" href={href('groups')}>
+    {t('pairing.go_groups')}
+  </a>
+{:else if session.stage === 'ready'}
   <a class="btn btn-dawn done-btn" href={href('nodes')}>
     {t('pairing.done')}
   </a>
@@ -311,6 +329,31 @@
   .confirm-body {
     font-size: var(--fs-ui);
     color: var(--text-2);
+  }
+  /* Rejoined: a round tick that lands, and one line in the result's colour, on its soft fill. */
+  .rejoined {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+    border-radius: var(--r-lg);
+    background: var(--ok-soft);
+
+    b {
+      font-size: var(--fs-md);
+      font-weight: 600;
+    }
+  }
+  .rejoined-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--ok);
+    color: var(--on-ok);
+    animation: done var(--dur-4) var(--spring);
   }
   .done-btn,
   .trust-btn {

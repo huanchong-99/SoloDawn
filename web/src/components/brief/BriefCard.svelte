@@ -3,14 +3,23 @@
   import { actTextLimit, jsonBytes } from '../../lib/compose';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
+  import {
+    choiceOf,
+    choicesArg,
+    confirmedChoices,
+    hasChoice,
+    sameChoice,
+  } from '../../lib/secretary';
   import { reqTag } from '../../lib/system';
-  import { clock } from '../../lib/when';
+  import { clock, now, shortWhen } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
   import Failure from '../Failure.svelte';
   import { changed } from '../changed';
   import Icon from '../Icon.svelte';
   import BriefPreset from '../preset/BriefPreset.svelte';
+  import { newDraft } from '../profile/profile';
   import { agreementItem, taskDeps } from './agreements';
+  import TaskChoice, { type TaskDraft } from './TaskChoice.svelte';
 
   /** A secretary's task brief in all four states (contracts/messages.md 2.1, 3.1). */
   let { group, msg }: CardProps<'brief'> = $props();
@@ -23,6 +32,9 @@
   let note = $state('');
   let busy = $state(false);
   let failed = $state('');
+  /** The person's changes to the secretary's choices, by brief and task, and the task open. */
+  let drafts = $state<Record<string, TaskDraft>>({});
+  let open = $state('');
 
   const readonly = $derived(!group.home.ctl);
   const pending = $derived(msg.state.status === 'pending');
@@ -48,6 +60,52 @@
     }
     return t('brief.pass').replace('{n}', String(msg.body.pass));
   });
+
+  /** Whether the secretary read the models' notes online: only with the time it did. The words,
+   *  the glyph and the tone all follow this one value. */
+  const lookedUp = $derived.by(() => {
+    const lookup = msg.body.lookup;
+    return lookup?.online && lookup.at !== undefined ? lookup.at : undefined;
+  });
+  const lookupText = $derived.by(() => {
+    if (!msg.body.lookup) return '';
+    if (lookedUp === undefined) return t('brief.lookup.offline');
+    return t('brief.lookup.online').replace('{date}', () => shortWhen(lookedUp, now(), prefs.lang));
+  });
+
+  const keyOf = (i: number) => `${msg.id} ${i}`;
+  const decided = $derived(confirmedChoices(msg));
+  const choices = () =>
+    msg.body.tasks.map((task, i) => {
+      const draft = drafts[keyOf(i)];
+      return draft
+        ? { model: draft.model, effort: draft.effort, check: draft.check }
+        : choiceOf(task);
+    });
+
+  /** How many tasks the person changed: one confirmation applies them with the rest. */
+  const changedCount = $derived(
+    msg.body.tasks.filter((task, i) => {
+      const draft = drafts[keyOf(i)];
+      return draft !== undefined && !sameChoice(draft, choiceOf(task));
+    }).length,
+  );
+  const hint = $derived.by(() => {
+    if (!canAct) return t('brief.waiting_hint').replace('{name}', () => nameOf(msg.body.requester));
+    if (!changedCount) return t('brief.hint');
+    return t('brief.hint.changed').replace('{n}', String(changedCount));
+  });
+
+  function toggle(i: number) {
+    const key = keyOf(i);
+    drafts[key] ??= { ...newDraft(), ...choiceOf(msg.body.tasks[i]) };
+    open = open === key ? '' : key;
+  }
+
+  const confirm = () => {
+    const arg = choicesArg(msg.body.tasks, choices());
+    return act({ action: 'confirm', ...(arg ? { arg } : {}) });
+  };
 
   const takeNoteFocus = (el: HTMLElement) => {
     if (!focusNote) return;
@@ -83,7 +141,9 @@
     next.focus({ preventScroll: true });
   }
 
-  async function act(fields: { action: 'confirm' } | { action: 'revise'; text: string }) {
+  async function act(
+    fields: { action: 'confirm'; arg?: string } | { action: 'revise'; text: string },
+  ) {
     const hadFocus = cardEl.contains(document.activeElement);
     busy = true;
     failed = '';
@@ -142,7 +202,7 @@
               {#if msg.body.req && item.accept}<span class="badge">{t('brief.accept')}</span>{/if}
               {#if deps.length}
                 <span class="muted">
-                  ({t('brief.after').replace('{tasks}', deps.join(', '))})
+                  ({t('brief.after').replace('{tasks}', () => deps.join(', '))})
                 </span>
               {/if}
             </span>
@@ -158,6 +218,19 @@
                 nameOf(item.reviewer),
               )}
             </span>
+            {#if hasChoice(item)}
+              <TaskChoice
+                {group}
+                title={item.title}
+                assignee={item.assignee}
+                why={item.why}
+                choice={decided[i]}
+                bind:draft={drafts[keyOf(i)]}
+                editing={!folded && open === keyOf(i)}
+                disabled={readonly || busy}
+                ontoggle={!folded && canAct ? () => toggle(i) : undefined}
+              />
+            {/if}
           </li>
         {/each}
         <li>
@@ -166,6 +239,12 @@
         </li>
       </ul>
     </dd>
+    {#if lookupText}
+      <dt>{t('brief.lookup')}</dt>
+      <dd class="lookup" class:offline={lookedUp === undefined}>
+        <Icon name={lookedUp === undefined ? 'info' : 'check'} sm />{lookupText}
+      </dd>
+    {/if}
     {#if msg.body.req && msg.body.agreements?.length}
       <dt>{t('brief.agreements')}</dt>
       <dd>
@@ -222,20 +301,22 @@
         <span class="badge solid" data-tone="dawn">{t('brief.needs_you')}</span>
       {:else}
         <span class="badge">
-          {t('brief.waiting_on').replace('{name}', nameOf(msg.body.requester))}
+          {t('brief.waiting_on').replace('{name}', () => nameOf(msg.body.requester))}
         </span>
       {/if}
     {:else if msg.state.status === 'confirmed'}
+      {@const who = nameOf(msg.state.by)}
       <span class="badge" data-tone="ok">
         <Icon name="check" sm />
         {t('brief.confirmed')
-          .replace('{name}', nameOf(msg.state.by))
+          .replace('{name}', () => who)
           .replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
     {:else if msg.state.status === 'revise'}
+      {@const who = nameOf(msg.state.by)}
       <span class="badge">
         {t('brief.revised')
-          .replace('{name}', nameOf(msg.state.by))
+          .replace('{name}', () => who)
           .replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
     {:else}
@@ -288,7 +369,7 @@
           type="button"
           class="btn btn-dawn"
           disabled={!canAct || readonly || busy}
-          onclick={() => void act({ action: 'confirm' })}
+          onclick={() => void confirm()}
         >
           <Icon name="check" sm />{t('brief.confirm')}
         </button>
@@ -301,10 +382,8 @@
         >
           {t('brief.change')}
         </button>
-        <span class="hint">
-          {canAct
-            ? t('brief.hint')
-            : t('brief.waiting_hint').replace('{name}', nameOf(msg.body.requester))}
+        <span class="hint" class:changed={canAct && changedCount > 0} aria-live="polite">
+          {hint}
         </span>
       </footer>
     {/if}
@@ -369,6 +448,10 @@
     color: var(--text-3);
     font-size: var(--fs-xs);
   }
+  /* The title of a task that carries the secretary's settings leads its block. */
+  .split li:has(> :global(.choice)) > .grow {
+    font-weight: 500;
+  }
   .who {
     display: inline-flex;
     align-items: center;
@@ -390,6 +473,37 @@
   }
   .over {
     color: var(--danger);
+  }
+  /* A task with the secretary's settings: they take the width under its title and its people. */
+  .split li > :global(.choice) {
+    grid-column: 2 / -1;
+  }
+  .split li:has(> :global(.choice)) {
+    padding: 12px 0;
+
+    &:first-child {
+      padding-top: 0;
+    }
+  }
+  /* Whether the secretary read the models' notes online: a quiet fact with its glyph. */
+  .lookup {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+
+    :global(.i) {
+      flex: none;
+      margin-top: 3px;
+      color: var(--ok);
+    }
+    &.offline :global(.i) {
+      color: var(--text-3);
+    }
+  }
+  .hint.changed {
+    color: var(--sky);
   }
   .who :global(.av) {
     align-self: center;
