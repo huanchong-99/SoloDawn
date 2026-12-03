@@ -44,7 +44,12 @@ func accountSteps(sc *godog.ScenarioContext, w *rvWorld, device string) {
 		return a.signIn(name, strings.ToLower(provider), "?link=1")
 	})
 	sc.Step(`^the `+device+` asks where it stands and is told "([^"]*)"$`, a.stands)
-	sc.Step(`^the `+device+` starts a device log and binds the account to it$`, a.bind)
+	sc.Step(`^the `+device+` starts a device log and binds the account to it$`, func(name string) error {
+		return a.bind(name, name, "browser")
+	})
+	sc.Step(`^the `+device+` adds the `+device+` to that device log and binds the account again$`, func(name, added string) error {
+		return a.bind(name, added, "browser")
+	})
 	sc.Step(`^the `+device+` is shown the (\d+) entr(?:y|ies) of that device log$`, func(_ string, n int) error {
 		if a.state.User != a.user || len(a.log) != n || !reflect.DeepEqual(a.state.Entries, a.log) {
 			return fmt.Errorf("shown the log of %q with %d entries; want %d of %q", a.state.User, len(a.state.Entries), n, a.user)
@@ -209,24 +214,26 @@ func (a *rvAccounts) stands(name, kind string) error {
 	return nil
 }
 
-// bind writes entry 1 of a device log for the device and binds the account
-// of its session to that person (contracts/account.md 4.2).
-func (a *rvAccounts) bind(name string) error {
+// bind appends to the device log of a device's person an entry that adds a
+// device, entry 1 when the device starts the log for itself, and binds the
+// account of its session to that person with the whole log
+// (contracts/account.md 4.2).
+func (a *rvAccounts) bind(name, added, kind string) error {
 	key := exampleKey(name)
-	first, err := json.Marshal(proto.DeviceEntry{
+	entry, err := json.Marshal(proto.DeviceEntry{
 		PayloadHeader: proto.PayloadHeader{Type: "device", Nonce: proto.NewNonce(), Timestamp: time.Now().UnixMilli()},
-		DeviceChange:  proto.DeviceChange{User: key.ID(), Version: 1, Op: "add", Device: key.ID(), Kind: "browser", Name: name},
+		DeviceChange:  proto.DeviceChange{User: key.ID(), Version: len(a.log) + 1, Op: "add", Device: exampleKey(added).ID(), Kind: kind, Name: added},
 	})
 	if err != nil {
 		return err
 	}
-	a.user, a.log = key.ID(), []proto.Envelope{key.Sign(string(first))}
+	a.user, a.log = key.ID(), append(a.log, key.Sign(string(entry)))
 	claim := proto.AcctBind{AcctPayload: a.header("acct.bind"), Account: a.account.ID, User: a.user}
 	if err := a.answered(a.signed(name, "/api/bind", claim, a.log)); err != nil {
 		return err
 	}
-	if a.state.Kind != "in" || a.state.User != a.user {
-		return fmt.Errorf("the bind answered %q for %q", a.state.Kind, a.state.User)
+	if a.state.Kind != "in" || a.state.User != a.user || !reflect.DeepEqual(a.state.Entries, a.log) {
+		return fmt.Errorf("the bind answered %q for %q with %d entries", a.state.Kind, a.state.User, len(a.state.Entries))
 	}
 	return nil
 }

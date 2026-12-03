@@ -187,7 +187,7 @@ Feature: Rendezvous signalling
     And a POST of "/api/me" is not found
     And no account database was made
 
-  Scenario: A person signs in, binds the account to a device log, and a second browser waits to be added
+  Scenario: A person signs in, binds the account to a device log, and a second browser waits until it is added
     Given a sign-in provider that stands in for Google and GitHub
     And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
     When the browser answers the challenge with its signature of that challenge
@@ -199,6 +199,9 @@ Feature: Rendezvous signalling
     When the tablet signs in with Google
     Then the tablet asks where it stands and is told "pending"
     And the tablet is shown the 1 entry of that device log
+    When the browser adds the tablet to that device log and binds the account again
+    Then the tablet asks where it stands and is told "in"
+    And the tablet is shown the 2 entries of that device log
     When the browser adds GitHub to the account
     Then the browser asks where it stands and is told "in"
     And the account has the logins "google" and "github"
