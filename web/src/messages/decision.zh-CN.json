@@ -15,5 +15,11 @@
   "decision.hint": "点一个选项（可附补充说明），或直接发送你的回答。",
   "decision.hint.free": "发送回答后 AI 继续干活。",
   "decision.waiting_hint": "正在等 {name} 拍板",
-  "decision.too_long": "回答太长：请缩短到 1 KB 以内。"
+  "decision.too_long": "回答太长：请缩短到 1 KB 以内。",
+  "decision.opinion": "秘书的意见",
+  "decision.asked_by": "{name} 提出",
+  "decision.settled": "秘书已处理：{choice}",
+  "decision.settled.badge": "秘书已处理",
+  "decision.report.kind": "知会你",
+  "decision.report.asked": "{name} 问：{question}"
 }

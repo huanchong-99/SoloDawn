@@ -73,5 +73,6 @@
   "nodes.ext.newTab": "（在新标签页打开）",
   "nodes.ext.none": "这台电脑上还没有添加外部 AI。",
   "nodes.ext.unknown": "一个外部 AI",
-  "nodes.ext.setup.of": "设置「{group}」里的 {name}"
+  "nodes.ext.setup.of": "设置「{group}」里的 {name}",
+  "nodes.browsers.manage": "管理我的设备"
 }

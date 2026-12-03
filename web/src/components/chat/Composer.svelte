@@ -44,7 +44,7 @@
   // keyboard Enter breaks the line and the button sends.
   const touch = new MediaQuery('pointer: coarse');
 
-  const readonly = $derived(!group.home.ctl);
+  const readonly = $derived(!group.home.ctl || task?.state === 'done');
   const people = $derived(task ? threadMembers(group, task) : group.members);
   const mention = $derived(typing(text, caret));
   const found = $derived(
@@ -71,7 +71,11 @@
     if (!group.info || group.info.secretary) return 'chat.compose.hint';
     return hasAI(group) ? 'chat.compose.hint.solo' : 'chat.compose.hint.people';
   });
-  const hint = $derived(intoThread('thread.reply.hint') ?? t(mainHint));
+  // A finished task's thread is read, not written to: its field says so where the hint stands.
+  const hint = $derived.by(() => {
+    if (task?.state === 'done') return t('chat.compose.done').replace('{task}', `T-${task.num}`);
+    return intoThread('thread.reply.hint') ?? t(mainHint);
+  });
 
   // The field is as tall as its text, up to its limit in the styles.
   $effect(() => {

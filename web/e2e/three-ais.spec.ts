@@ -141,7 +141,10 @@ describe('V3: Three AIs requirement', () => {
       await chooseFolder(codexRow, codexFolder);
 
       // 1 secretary + 1 working AI => workingCount is 1 < 2: hint stays visible, submit stays enabled.
-      expect(await dialog.locator('.three-ais').textContent()).toContain('Add AI');
+      // The hint points at the dialog's own way to another one of a CLI: "+ Add" beside it.
+      expect(await dialog.locator('.three-ais').textContent()).toContain(
+        'press “+ Add” beside a CLI',
+      );
       const submitBtn = dialog.getByRole('button', { name: 'Create group' });
       expect(await submitBtn.isDisabled()).toBe(false);
 

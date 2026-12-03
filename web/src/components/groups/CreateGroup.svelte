@@ -32,6 +32,7 @@
   import ModelFields from '../model/ModelFields.svelte';
   import { listedModels } from '../model/model';
   import ProfileFields from '../profile/ProfileFields.svelte';
+  import { computersOf, crossComputer, crossGuide, overLimit, shareRepo, split } from './create';
 
   /** The create-group dialog (contracts/commands.md 1.1): a name, the person's own name, the
    *  people already in one of their groups on the chosen computer, and their connected AIs, each
@@ -54,6 +55,11 @@
   let ais = $state<Record<string, ChosenAI>>({});
   let extras = $state.raw<Candidate[]>([]);
   let extraN = 0;
+  /** Further instances of a computer's CLI, each under the key of the one it was added from. */
+  let copies = $state.raw<(Candidate & { base: string })[]>([]);
+  let copyN = 0;
+  /** The shared repository of a group across computers, set with `group set` once it exists. */
+  let repo = $state('');
   let secretary = $state('');
   let busy = $state(false);
   let failed = $state('');
@@ -68,6 +74,8 @@
     code?: OpenCode;
     /** The refusal of `code new`. */
     codeFailed?: string;
+    /** The refusal of the `group set` that sets the shared repository. */
+    repoFailed?: string;
   }>();
   let clashing = $state(false);
   /** Where the code that was made, or why not, is shown. The footer sticks to the dialog's lower
@@ -86,11 +94,36 @@
   // External AIs are added with + External AI; each is a new entry.
   const candidates = $derived(allListed.filter((candidate) => candidate.agent !== 'external'));
   const externalSlots = $derived(allListed.filter((candidate) => candidate.agent === 'external'));
-  const allCandidates = $derived([...candidates, ...extras]);
+  const allCandidates = $derived([...candidates, ...extras, ...copies]);
   const isExternalKey = (key: string) => extras.some((extra) => extra.key === key);
   const candidateByKey = (key: string) => allCandidates.find((each) => each.key === key);
   const sharedWorkspace = (home: Home) =>
     Object.values(ais).find((other) => other.home === home && other.workspace)?.workspace ?? '';
+
+  const chosenList = $derived(
+    Object.entries(ais).map(([key, ai]) => ({ home: ai.home, external: isExternalKey(key) })),
+  );
+  /** How many sessions `home` runs at once, when more of the chosen AIs are on it: the others take
+   *  turns, which the dialog says once under the computer's CLIs and never refuses. */
+  const turnsOn = (home: Home) => {
+    const max = nodes.infos.get(home)?.max_open;
+    return overLimit(chosenList, home, max) ? max : undefined;
+  };
+  const cross = $derived(crossComputer(chosenList));
+  /** The computers of a group across computers, in the order their AIs were chosen. */
+  const spanned = $derived(computersOf(Object.keys(ais).map(candidateByKey)));
+  const copiesOf = (key: string) => copies.filter((copy) => copy.base === key);
+  const repoExample = 'https://github.com/<you>/<project>';
+  /** Whether the live region of the shared repository, in the page since the inset came, may speak. */
+  let heard = $state(false);
+  $effect(() => {
+    if (!cross) return;
+    const wait = setTimeout(() => (heard = true), 100);
+    return () => {
+      clearTimeout(wait);
+      heard = false;
+    };
+  });
 
   const listed = () => owned.find((home) => home === chosen);
   /** The computer chosen before, when it is still to be had, or else the first. */
@@ -117,17 +150,49 @@
    *  the first one ticked, until the person chooses another. */
   function tick(candidate: Candidate, on: boolean) {
     // A newly ticked AI is named so that no other ticked AI has its name.
-    if (on) {
-      const taken = Object.values(ais).map((ai) => ai.name);
-      ais[candidate.key] = {
-        home: candidate.home,
-        name: freeName(taken, cliName(candidate.agent)),
-        workspace: sharedWorkspace(candidate.home),
-        follow: true,
-        draft: draftOf(defaultsOf(candidate.home, candidate.agent)),
-      };
-    } else delete ais[candidate.key];
+    if (on) choose(candidate.key, candidate);
+    else drop(candidate.key);
     secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+  }
+
+  /** Takes back the CLI chosen under `key` with every instance added from it: an instance stands
+   *  under its first and is not chosen on its own. */
+  function drop(key: string) {
+    for (const copy of copiesOf(key)) delete ais[copy.key];
+    copies = copies.filter((copy) => copy.base !== key);
+    delete ais[key];
+  }
+
+  /** Chooses `candidate`'s CLI under `key`, named so that no other chosen AI has its name. */
+  function choose(key: string, candidate: Candidate) {
+    const taken = Object.values(ais).map((ai) => ai.name);
+    ais[key] = {
+      home: candidate.home,
+      name: freeName(taken, cliName(candidate.agent)),
+      workspace: sharedWorkspace(candidate.home),
+      follow: true,
+      draft: draftOf(defaultsOf(candidate.home, candidate.agent)),
+    };
+  }
+
+  /** Adds another instance of `candidate`'s CLI, with its own name, folder and settings; the first
+   *  is ticked when it is not yet. Focus moves to the new name. */
+  async function addCopy(candidate: Candidate) {
+    if (!ais[candidate.key]) return tick(candidate, true);
+    const key = `${candidate.key}:copy:${++copyN}`;
+    copies = [...copies, { ...candidate, key, base: candidate.key }];
+    choose(key, candidate);
+    await nextTick();
+    document.getElementById(`${uid}-name-${key}`)?.focus();
+  }
+
+  /** Removes an added instance and returns focus to the add button it came from. */
+  async function removeCopy(copy: Candidate & { base: string }) {
+    copies = copies.filter((each) => each.key !== copy.key);
+    delete ais[copy.key];
+    secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+    await nextTick();
+    document.getElementById(`${uid}-copy-add-${copy.base}`)?.focus();
   }
 
   /** Appends a new external AI entry on `slot`'s computer and moves focus to its name input. */
@@ -206,7 +271,8 @@
     }));
   }
 
-  function settle(
+  async function settle(
+    home: Home,
     made: { g: string; stopped?: Stop; code?: OpenCode },
     ids: string[],
     extNames: string[],
@@ -216,9 +282,17 @@
       return;
     }
     queueSetup(made.g, extNames);
+    const repoFailed = cross ? await shared(home, made.g) : '';
     // A code that was made is shown before the dialog closes, so that it can be copied.
-    if (!made.stopped && !made.code) return close(made.g);
-    outcome = after(made, ids);
+    if (!made.stopped && !made.code && !repoFailed) return close(made.g);
+    outcome = { ...after(made, ids), repoFailed };
+  }
+
+  /** Sets the shared repository of a new group across computers, when one was given, and notes
+   *  that this browser made such a group: the refusal code, or an empty string. */
+  async function shared(home: Home, g: string) {
+    crossGuide.value = 'seen';
+    return repo.trim() ? shareRepo(home, g, repo.trim()) : '';
   }
 
   async function submit(event: SubmitEvent) {
@@ -246,8 +320,8 @@
       ais: chosenAIs(keys),
       hours: coded ? hours : undefined,
     });
+    await settle(home, made, [...users.map((each) => each.user), ...keys], extNames);
     busy = false;
-    settle(made, [...users.map((each) => each.user), ...keys], extNames);
   }
 
   /** What became of the people, the AIs and the code of a group that exists. */
@@ -272,10 +346,11 @@
 
   /** Closes the dialog and opens the new group's chat, which shows as soon as it is listed. */
   function close(g = outcome!.g) {
-    name = member = secretary = '';
+    name = member = secretary = repo = '';
     people = {};
     ais = {};
     extras = [];
+    copies = [];
     coded = false;
     outcome = undefined;
     dialog.close();
@@ -288,6 +363,74 @@
     return worded ?? `${t('chat.error.other')} ${err.code}`;
   }
 </script>
+
+<!-- The folder, name, settings and secretary choice of a chosen CLI. -->
+{#snippet managed(candidate: Candidate, ai: ChosenAI)}
+  {@const key = candidate.key}
+  <div class="ai-fields">
+    <FolderPicker
+      home={candidate.home}
+      agent={candidate.agent}
+      ai={ai.name || cliName(candidate.agent)}
+      computer={candidate.hostName}
+      bind:workspace={() => ais[key]?.workspace ?? '', (path) => setWorkspace(candidate, path)}
+    />
+    <label class="field">
+      <span>
+        {t('groups.create.ai.name').replace('{ai}', () => cliName(candidate.agent))}
+      </span>
+      <input
+        id={`${uid}-name-${key}`}
+        class="input"
+        bind:value={ai.name}
+        required
+        pattern=".*\S.*"
+        maxlength="40"
+        disabled={Boolean(outcome)}
+      />
+    </label>
+    <FollowSwitch
+      bind:follow={ai.follow}
+      defaults={defaultsOf(candidate.home, candidate.agent)}
+      models={listedModels(candidate.home, candidate.agent) ?? []}
+      disabled={Boolean(outcome)}
+      onchange={(on) => {
+        if (!on) ai.draft = draftOf(defaultsOf(candidate.home, candidate.agent));
+      }}
+    />
+    {#if !ai.follow}
+      <div class="ai-custom">
+        <ModelFields
+          bind:draft={ai.draft}
+          models={listedModels(candidate.home, candidate.agent) ?? []}
+          suggest
+          disabled={Boolean(outcome)}
+        />
+        <ProfileFields
+          bind:draft={ai.draft}
+          skills={false}
+          share={secretary !== key}
+          disabled={Boolean(outcome)}
+        />
+      </div>
+    {/if}
+    <label class="check">
+      <input
+        type="radio"
+        name={`${uid}-secretary`}
+        checked={secretary === key}
+        disabled={Boolean(outcome)}
+        onchange={() => (secretary = key)}
+      />
+      <span>
+        {t('groups.create.ai.secretary').replace(
+          '{ai}',
+          () => ai.name.trim() || cliName(candidate.agent),
+        )}
+      </span>
+    </label>
+  </div>
+{/snippet}
 
 <dialog
   bind:this={dialog}
@@ -384,7 +527,7 @@
 
     <fieldset class="part">
       <legend class="sec-title">
-        {t('groups.create.ais')} · {candidates.length + extras.length}
+        {t('groups.create.ais')} · {candidates.length + extras.length + copies.length}
       </legend>
       {#if workingCount < 2}
         <p class="hint three-ais">{t('groups.create.ais.need')}</p>
@@ -392,94 +535,92 @@
       {#if noSecretary}
         <p class="hint warn" role="status">{t('groups.create.ais.nosec')}</p>
       {/if}
-      {#each candidates as candidate (candidate.key)}
+      {#each candidates as candidate, at (candidate.key)}
         {@const why = unavailable(candidate)}
         {@const ai = ais[candidate.key]}
         {@const said = outcome?.words[candidate.key]}
+        {@const label = cliName(candidate.agent)}
+        {@const family = copiesOf(candidate.key)}
+        {@const checkId = `${uid}-pick-${candidate.key}`}
+        <!-- The head of a CLI is one row: who it is, "+ Add" for another instance of it, and its
+             tick. The label names the tick and leaves the button out of the tick's name. -->
         <div class="ai" class:on={ai}>
-          <label class="pick-row" class:dim={why}>
-            <Avatar id={candidate.key} name={cliName(candidate.agent)} cli={candidate.agent} />
-            <span class="grow">
-              <b>{cliName(candidate.agent)}</b>
-              <small>
-                {candidate.hostName}{#if why ?? said}{' '}·
-                  <span class:bad={said?.bad}>{why ?? said?.text}</span>{/if}
-              </small>
-            </span>
+          <div class="pick-row ai-head" class:dim={why}>
+            <label class="who" for={checkId}>
+              <Avatar id={candidate.key} name={label} cli={candidate.agent} />
+              <span class="grow">
+                <b>{label}</b>
+                <small>
+                  {candidate.hostName}{#if why ?? said}{' '}·
+                    <span class:bad={said?.bad}>{why ?? said?.text}</span>{/if}
+                </small>
+              </span>
+            </label>
+            {#if !why}
+              <button
+                id={`${uid}-copy-add-${candidate.key}`}
+                type="button"
+                class="btn btn-sm btn-ghost add"
+                aria-label={t('groups.create.copy.addOf')
+                  .replace('{cli}', () => label)
+                  .replace('{computer}', () => candidate.hostName)}
+                disabled={Boolean(outcome)}
+                onclick={() => void addCopy(candidate)}
+              >
+                <Icon name="plus" sm />{t('groups.create.copy.add')}
+              </button>
+            {/if}
             <input
+              id={checkId}
               type="checkbox"
               checked={Boolean(ai)}
               disabled={Boolean(why || outcome)}
               onchange={(event) => tick(candidate, event.currentTarget.checked)}
             />
-          </label>
-          {#if ai}
-            <div class="ai-fields">
-              <FolderPicker
-                home={candidate.home}
-                agent={candidate.agent}
-                ai={ai.name || cliName(candidate.agent)}
-                computer={candidate.hostName}
-                bind:workspace={
-                  () => ais[candidate.key]?.workspace ?? '', (path) => setWorkspace(candidate, path)
-                }
-              />
-              <label class="field">
-                <span>
-                  {t('groups.create.ai.name').replace('{ai}', () => cliName(candidate.agent))}
-                </span>
-                <input
-                  class="input"
-                  bind:value={ai.name}
-                  required
-                  pattern=".*\S.*"
-                  maxlength="40"
-                  disabled={Boolean(outcome)}
-                />
-              </label>
-              <FollowSwitch
-                bind:follow={ai.follow}
-                defaults={defaultsOf(candidate.home, candidate.agent)}
-                models={listedModels(candidate.home, candidate.agent) ?? []}
-                disabled={Boolean(outcome)}
-                onchange={(on) => {
-                  if (!on) ai.draft = draftOf(defaultsOf(candidate.home, candidate.agent));
-                }}
-              />
-              {#if !ai.follow}
-                <div class="ai-custom">
-                  <ModelFields
-                    bind:draft={ai.draft}
-                    models={listedModels(candidate.home, candidate.agent) ?? []}
-                    suggest
-                    disabled={Boolean(outcome)}
-                  />
-                  <ProfileFields
-                    bind:draft={ai.draft}
-                    skills={false}
-                    share={secretary !== candidate.key}
-                    disabled={Boolean(outcome)}
-                  />
-                </div>
-              {/if}
-              <label class="check">
-                <input
-                  type="radio"
-                  name={`${uid}-secretary`}
-                  checked={secretary === candidate.key}
-                  disabled={Boolean(outcome)}
-                  onchange={() => (secretary = candidate.key)}
-                />
-                <span>
-                  {t('groups.create.ai.secretary').replace(
-                    '{ai}',
-                    () => ai.name.trim() || cliName(candidate.agent),
-                  )}
-                </span>
-              </label>
-            </div>
-          {/if}
+          </div>
+          {#if ai}{@render managed(candidate, ai)}{/if}
         </div>
+        <!-- Another instance of the CLI above: its own name, folder and settings, joined to the
+             first by a thread down the column of the pictures. -->
+        {#each family as copy (copy.key)}
+          {@const twin = ais[copy.key]}
+          {@const twinSaid = outcome?.words[copy.key]}
+          {@const display = twin.name.trim() || label}
+          <div class="ai on copy" role="group" aria-labelledby={`${uid}-copy-title-${copy.key}`}>
+            <div class="pick-row">
+              <Avatar id={copy.key} name={label} cli={copy.agent} />
+              <span class="grow">
+                <b id={`${uid}-copy-title-${copy.key}`}>{display}</b>
+                <small>
+                  {label} · {copy.hostName}{#if twinSaid}{' '}·
+                    <span class:bad={twinSaid.bad}>{twinSaid.text}</span>{/if}
+                </small>
+              </span>
+              <button
+                type="button"
+                class="icon-btn drop"
+                aria-label={t('groups.create.ext.remove').replace('{ai}', () => display)}
+                disabled={Boolean(outcome)}
+                onclick={() => void removeCopy(copy)}
+              >
+                <Icon name="x" sm />
+              </button>
+            </div>
+            {@render managed(copy, twin)}
+          </div>
+        {/each}
+        <!-- Under the last CLI of a computer, once, when more of the chosen AIs are on it than it
+             runs at once: they all join, and take turns. -->
+        {#if candidates[at + 1]?.home !== candidate.home}
+          {@const max = turnsOn(candidate.home)}
+          {#if max !== undefined}
+            <p class="hint turns">
+              <Icon name="clock" sm />{t('groups.create.turns')
+                .replace('{computer}', () => candidate.hostName)
+                .replace('{max}', () => String(max))}
+            </p>
+          {/if}
+        {/if}
       {/each}
       {#each extras as extra (extra.key)}
         {@const ai = ais[extra.key]}
@@ -576,11 +717,58 @@
       {/if}
     </fieldset>
 
+    <!-- The shared repository of a group across computers: an inset that comes with the second
+         computer, naming the computers it joins. The first time it says why and what goes in it;
+         after that, one line under the field. -->
+    {#if cross}
+      {@const guide = crossGuide.value === 'new'}
+      {@const whyId = `${uid}-repo-why`}
+      {@const unsetId = `${uid}-repo-unset`}
+      <section class="repo" aria-labelledby={`${uid}-repo`}>
+        <div class="repo-head">
+          <label id={`${uid}-repo`} class="repo-title" for={`${uid}-repo-in`}>
+            <Icon name="fork" sm /><span>{t('groups.create.repo')}</span>
+          </label>
+          <ul class="spans" aria-label={t('groups.create.repo.computers')}>
+            {#each spanned as computer (computer.device)}
+              <li><Icon name="pc" sm /><span>{computer.name}</span></li>
+            {/each}
+          </ul>
+        </div>
+        {#if guide}
+          {@const [before, after] = split(t('groups.create.repo.guide'), '{example}')}
+          <p id={whyId} class="repo-why">{before}<code>{repoExample}</code>{after}</p>
+        {/if}
+        <input
+          id={`${uid}-repo-in`}
+          class="input"
+          bind:value={repo}
+          maxlength="300"
+          placeholder={repoExample}
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          aria-describedby={heard && !repo.trim() ? `${whyId} ${unsetId}` : whyId}
+          disabled={Boolean(outcome)}
+        />
+        {#if !guide}<p id={whyId} class="hint">{t('groups.create.repo.hint')}</p>{/if}
+        <!-- A live region is in the page before it speaks: it mounts empty with the inset and
+             takes its words a moment later, so that screen readers announce them. -->
+        <p id={unsetId} class="hint warn" role="status">
+          {#if heard && !repo.trim()}{t('groups.create.repo.unset')}{/if}
+        </p>
+      </section>
+    {/if}
+
     {#if failed}<Failure code={failed} />{/if}
     {#if clashing}<p class="hint bad" role="alert">{t('groups.create.names')}</p>{/if}
     <!-- Not when everyone was added and only the code was refused: that is said on its own. -->
-    {#if outcome && !outcome.code && !outcome.codeFailed}
+    {#if outcome && !outcome.code && !outcome.codeFailed && !outcome.repoFailed}
       <p class="hint warn" role="status">{t('groups.create.partly')}</p>
+    {/if}
+    {#if outcome?.repoFailed}
+      <p class="hint warn" role="status">{t('groups.create.repo.failed')}</p>
+      <Failure code={outcome.repoFailed} />
     {/if}
     <!-- The code that was made, or why not, beside the button the person just pressed. -->
     {#if outcome?.code || outcome?.codeFailed}
@@ -671,16 +859,102 @@
   .pick-row input {
     margin: 0 4px 0 0;
   }
+  /* The head of a CLI: its label (picture and words) takes the press and the width, then "+ Add"
+     and the tick. A name keeps one line, so that the picture stays where the thread meets it. */
+  .who {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--sp-3);
+    min-width: 0;
+    cursor: pointer;
+  }
+  .pick-row .grow {
+    min-width: 0;
+  }
+  .pick-row b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* "+ Add" is a quiet word beside the tick, not a second button bar: ghost, and once the group
+     exists only the word stays, faded. */
+  .add {
+    gap: 4px;
+    padding-inline: 8px 10px;
+  }
+  .add[disabled] {
+    background: none;
+    opacity: 0.6;
+  }
+  /* More AIs on a computer than it runs at once: a neutral line under its CLIs, in the column of
+     their words, with the clock. It informs and blocks nothing. */
+  .turns {
+    padding: 0 var(--sp-1) var(--sp-3) calc(var(--av) + var(--sp-3) + var(--sp-1));
+    animation: appear var(--dur-2) var(--ease-out);
+  }
+  .turns + .ai {
+    border-top: 1px solid var(--line);
+  }
+  @media (max-width: 480px) {
+    .turns {
+      padding-left: var(--sp-1);
+    }
+  }
   /* A row that cannot be ticked fades its person or AI; the reason beside it stays in full. */
-  .pick-row.dim {
+  .pick-row.dim,
+  .pick-row.dim .who {
     cursor: not-allowed;
   }
   .pick-row.dim b,
   .pick-row.dim :global(.av) {
     opacity: 0.55;
   }
-  .ai + .ai {
+  .ai {
+    position: relative;
+    isolation: isolate;
+  }
+  .ai + .ai:not(.copy) {
     border-top: 1px solid var(--line);
+  }
+  /* Another instance of a CLI arrives under the one it came from, and a 2 px thread runs down
+     the column of the pictures from the first to the last, behind them, through the empty
+     margin beside the fields. It draws itself downward as the instance arrives. */
+  .copy {
+    animation:
+      rise var(--dur-2) var(--ease-out),
+      appear var(--dur-2) var(--ease-out);
+  }
+  .copy::before,
+  .ai:has(+ .copy)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--sp-1) + var(--av) / 2 - 1px);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--line);
+    transform-origin: top;
+    animation: thread var(--dur-3) var(--ease-out) backwards;
+  }
+  .copy::before {
+    top: 0;
+    height: 26px;
+    animation-delay: var(--dur-1);
+  }
+  .ai:has(+ .copy)::after {
+    top: 24px;
+    bottom: 0;
+  }
+  @keyframes thread {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  /* The remove button of an instance stands where the tick of its first stands. */
+  .drop {
+    margin-right: -5px;
   }
   .ai-fields {
     display: grid;
@@ -690,10 +964,106 @@
       rise var(--dur-2) var(--ease-out),
       appear var(--dur-2) var(--ease-out);
   }
+  /* On a phone the fields take the whole width, so there is no margin for the thread: the
+     instances keep together by having no hairline between them. */
   @media (max-width: 480px) {
     .ai-fields {
       padding-left: var(--sp-1);
     }
+    .copy::before,
+    .ai:has(+ .copy)::after {
+      display: none;
+    }
+  }
+  /* The shared repository: an inset on the second surface that comes with the second
+     computer, the computers it joins as pills on its head. */
+  .repo {
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4) var(--sp-4);
+    border-radius: var(--r-lg);
+    background: var(--surface-2);
+    animation:
+      rise var(--dur-3) var(--ease-out),
+      appear var(--dur-2) var(--ease-out);
+  }
+  .repo-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-3);
+    min-height: 28px;
+  }
+  .repo-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-ui);
+    font-weight: 500;
+  }
+  .repo-title :global(.i) {
+    color: var(--text-3);
+  }
+  .spans {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1) 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+  }
+  /* Each computer a pill on the card colour; a short line joins one to the next. */
+  .spans li {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 9px 0 7px;
+    border-radius: var(--r-full);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    animation: land var(--dur-4) var(--spring) backwards;
+  }
+  .spans li :global(.i) {
+    width: 14px;
+    height: 14px;
+    color: var(--text-3);
+  }
+  .spans li + li::before {
+    content: '';
+    position: absolute;
+    right: calc(100% + 3px);
+    width: 12px;
+    height: 1px;
+    background: var(--line-strong);
+  }
+  .repo-why {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .repo-why code {
+    padding: 1px 5px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+  }
+  /* The empty live region takes no room: its gap is taken back. */
+  .repo .warn:empty {
+    margin-top: calc(-1 * var(--sp-2));
+  }
+  .repo .input {
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
   }
   .bad {
     color: var(--danger);

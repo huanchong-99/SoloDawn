@@ -18,5 +18,8 @@
   "meeting.stop": "End the meeting",
   "meeting.on_board": "Open board",
   "meeting.hint": "In a meeting AIs read code and change nothing.",
-  "meeting.waiting_hint": "Waiting for {name} to start or skip the meeting"
+  "meeting.waiting_hint": "Waiting for {name} to start or skip the meeting",
+  "meeting.recommended": "Recommended",
+  "meeting.advice.start": "The secretary recommends a meeting",
+  "meeting.advice.skip": "The secretary recommends going straight to the plan"
 }

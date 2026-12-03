@@ -1,8 +1,11 @@
 <script lang="ts">
+  import AccountSettings from '../components/account/AccountSettings.svelte';
+  import DeviceSettings from '../components/account/DeviceSettings.svelte';
   import GuideCard from '../components/guide/GuideCard.svelte';
   import ReminderCard from '../components/reminder/ReminderCard.svelte';
   import { accents, choose, langs, prefs, t, themes } from '../lib/prefs.svelte';
   import type { PageProps } from '../lib/route.svelte';
+  import { accounts } from '../lib/account';
 
   let { net }: PageProps<'settings'> = $props();
 </script>
@@ -14,6 +17,11 @@
       <p>{t('settings.lead')}</p>
     </div>
   </div>
+
+  {#if accounts.on && accounts.state.account}
+    <AccountSettings />
+    <DeviceSettings />
+  {/if}
 
   <ReminderCard {net} />
 

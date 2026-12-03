@@ -1,0 +1,288 @@
+// The account state of a browser: where a sign-in leads, which pages wait for it, what the labels
+// and counters read, and what each step asks the server and makes of its answer.
+import { describe, expect, it, vi } from 'vitest';
+import {
+  Accounts,
+  daysLeft,
+  gated,
+  LastDevice,
+  loginLabel,
+  phaseOf,
+  removable,
+  secondsLeft,
+  seenAgo,
+  shortLabel,
+  type AccountDevice,
+  type AccountServer,
+  type SignIn,
+} from './account';
+
+const account = {
+  name: 'Lin',
+  logins: [{ provider: 'google' as const, handle: 'lin@example.com' }],
+};
+const dev = (id: string, self = false): AccountDevice => ({
+  id,
+  kind: 'browser',
+  name: id,
+  online: true,
+  seen: 0,
+  fingerprint: 'AAAA BBBB CCCC',
+  self,
+});
+const two = [dev('this', true), dev('phone')];
+const pending = { code: 47, deadline: 1000 };
+
+function server(found: Partial<SignIn> = {}) {
+  return {
+    signIn: vi.fn(async () => ({ kind: 'in', account, devices: two, ...found }) as SignIn),
+    bind: vi.fn(async () => two),
+    resend: vi.fn(async () => ({ code: 48, deadline: 2000 })),
+    answer: vi.fn(async (_: string, code?: number) => code === 47),
+    remove: vi.fn(async (id: string) => two.filter((each) => each.id !== id)),
+    signOut: vi.fn(async () => {}),
+    restart: vi.fn(async () => [dev('this', true)]),
+    link: vi.fn(async () => ({ ...account, logins: [...account.logins] })),
+    find: vi.fn(async (query: string) =>
+      query === 'kai'
+        ? { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } }
+        : undefined,
+    ),
+    invite: vi.fn(async (g: string, person) => ({ id: 'i2', g, person, expires: 9 })),
+    withdraw: vi.fn(async () => {}),
+    accept: vi.fn(async () => 'g1'),
+    ignore: vi.fn(async () => {}),
+    admitted: vi.fn(async () => ({ account, devices: two })),
+  } satisfies AccountServer;
+}
+
+/** Accounts over a fake server, started with `start`. */
+function made(api = server(), start = {}) {
+  const state = new Accounts();
+  const heard = state.provide(api, start, { u1: { avatar: 'a.svg', login: account.logins[0] } });
+  return { state, heard, api };
+}
+
+describe('the pure rules', () => {
+  it('leads each kind of sign-in to its screen', () => {
+    expect(
+      ['new', 'in', 'bind', 'conflict', 'pending'].map((kind) => phaseOf(kind as never)),
+    ).toEqual(['welcome', 'in', 'bind', 'conflict', 'waiting']);
+  });
+
+  it('holds back every page but onboarding and an invitation until the browser is in', () => {
+    expect(gated(true, 'login', 'groups')).toBe(true);
+    expect(gated(true, 'waiting', 'settings')).toBe(true);
+    expect(gated(true, 'login', 'onboarding')).toBe(false);
+    expect(gated(true, 'login', 'join')).toBe(false);
+    expect(gated(true, 'in', 'groups')).toBe(false);
+    expect(gated(false, 'login', 'groups')).toBe(false);
+  });
+
+  it('never lets the last device go', () => {
+    expect(removable(two)).toBe(true);
+    expect(removable([dev('this', true)])).toBe(false);
+  });
+
+  it('counts whole days and seconds left', () => {
+    const day = 86_400_000;
+    expect(daysLeft(7 * day, 0)).toBe(7);
+    expect(daysLeft(6 * day - 1, 0)).toBe(6);
+    expect(secondsLeft(20_000, 0)).toBe(20);
+    expect(secondsLeft(1500, 1000)).toBe(1);
+    expect(secondsLeft(0, 5000)).toBe(0);
+  });
+
+  it('says how long ago a device was seen', () => {
+    const now = 10 * 86_400_000;
+    expect(seenAgo(now - 3 * 86_400_000, now, 'en')).toBe('3 days ago');
+    expect(seenAgo(now - 2 * 3_600_000, now, 'en')).toBe('2 hours ago');
+    expect(seenAgo(now - 5 * 60_000, now, 'en')).toBe('5 minutes ago');
+    expect(seenAgo(now - 2 * 3_600_000, now, 'zh-CN')).toBe('2小时前');
+  });
+
+  it('labels a login', () => {
+    expect(loginLabel({ provider: 'google', handle: 'lin@example.com' })).toBe(
+      'Google · lin@example.com',
+    );
+    expect(loginLabel({ provider: 'github', handle: '@lin' })).toBe('GitHub @lin');
+    expect(shortLabel({ provider: 'google', handle: 'lin@example.com' })).toBe('Google');
+    expect(shortLabel({ provider: 'github', handle: '@kai-dev' })).toBe('GitHub @kai-dev');
+  });
+});
+
+describe('a browser and its account', () => {
+  it('is off, and at the login, until a server with accounts is provided', () => {
+    const state = new Accounts();
+    expect(state.on).toBe(false);
+    expect(state.state.phase).toBe('login');
+    const { state: provided } = made();
+    expect(provided.on).toBe(true);
+    expect(provided.known('u1')?.avatar).toBe('a.svg');
+    expect(provided.known('u2')).toBeUndefined();
+  });
+
+  it('signs in through the consent to what the server knows', async () => {
+    const { state, api } = made(server({ kind: 'pending', pending }));
+    state.choose('github');
+    expect(state.state).toMatchObject({ phase: 'consent', provider: 'github' });
+    await state.agree(true);
+    expect(api.signIn).toHaveBeenCalledWith('github', true);
+    expect(state.state).toMatchObject({
+      phase: 'waiting',
+      account,
+      devices: two,
+      bound: [],
+      pending,
+    });
+  });
+
+  it('keeps the devices of a conflict apart, and binds again when asked', async () => {
+    const { state, api } = made(server({ kind: 'conflict', bound: [dev('old')] }));
+    state.choose('google');
+    await state.agree(true);
+    expect(state.state.phase).toBe('conflict');
+    expect(state.state.bound.map((each) => each.id)).toEqual(['old']);
+    state.go('rebind');
+    await state.bind(true);
+    expect(api.bind).toHaveBeenCalledWith(true);
+    expect(state.state).toMatchObject({ phase: 'in', devices: two, bound: [] });
+  });
+
+  it('ends a wait as the other device settles it, or by its deadline', () => {
+    const { state, heard } = made(server(), { phase: 'waiting' });
+    heard.settled('denied');
+    expect(state.state.phase).toBe('denied');
+    heard.settled('confirmed');
+    expect(state.state.phase).toBe('denied');
+    state.timeout();
+    expect(state.state.phase).toBe('denied');
+    const other = made(server(), { phase: 'waiting' }).state;
+    other.timeout();
+    expect(other.state.phase).toBe('timeout');
+  });
+
+  it('asks again with a new number', async () => {
+    const { state } = made(server(), { phase: 'timeout', pending });
+    await state.resend();
+    expect(state.state).toMatchObject({ phase: 'waiting', pending: { code: 48, deadline: 2000 } });
+  });
+
+  it('goes back from recovery to where it came from, and starts again with this browser', async () => {
+    const { state } = made(server(), { phase: 'denied' });
+    state.go('recovery');
+    state.go('restart');
+    state.go('recovery');
+    expect(state.state.back).toBe('denied');
+    await state.restart();
+    expect(state.state.phase).toBe('welcome');
+    expect(state.state.devices.map((each) => each.id)).toEqual(['this']);
+  });
+
+  it('answers a login on another device by the number picked', async () => {
+    const { state, heard, api } = made(server(), { phase: 'in' });
+    const request = {
+      id: 'r1',
+      device: 'iPad',
+      browser: 'Safari',
+      place: 'x',
+      at: 0,
+      fingerprint: 'f',
+      choices: [47, 12, 85],
+    };
+    heard.request(request);
+    await state.answer(47);
+    expect(api.answer).toHaveBeenCalledWith('r1', 47);
+    expect(state.state.answered).toBe('added');
+    heard.request(request);
+    expect(state.state.answered).toBeUndefined();
+    await state.answer(undefined);
+    expect(state.state.answered).toBe('refused');
+    state.dismiss();
+    expect(state.state.request).toBeUndefined();
+  });
+
+  it('follows the device list the server sends', () => {
+    const { state, heard } = made(server(), { phase: 'in' });
+    heard.devices(two);
+    expect(state.state.devices).toEqual(two);
+  });
+
+  it('removes another device, and is logged out when it removes itself', async () => {
+    const { state } = made(server(), { phase: 'in', account, devices: two });
+    await state.remove('phone');
+    expect(state.state.devices.map((each) => each.id)).toEqual(['this']);
+    expect(state.state.phase).toBe('in');
+    const other = made(server(), { phase: 'in', account, devices: two }).state;
+    await other.remove('this');
+    expect(other.state).toEqual({ phase: 'login', devices: [], bound: [], sent: [], received: [] });
+  });
+
+  it('logs out, with or without removing this device', async () => {
+    const { state, api } = made(server(), { phase: 'in', account, devices: two });
+    await state.signOut(true);
+    expect(api.signOut).toHaveBeenCalledWith(true);
+    expect(state.state).toEqual({ phase: 'login', devices: [], bound: [], sent: [], received: [] });
+  });
+
+  it('adds a login to the account', async () => {
+    const { state, api } = made(server(), { phase: 'in', account });
+    await state.link('github');
+    expect(api.link).toHaveBeenCalledWith('github');
+    expect(state.state.account).toEqual(account);
+  });
+
+  it('finds, invites and withdraws by account', async () => {
+    const { state, api } = made(server(), { phase: 'in' });
+    expect(await state.find('  kai ')).toMatchObject({ name: 'Kai' });
+    expect(api.find).toHaveBeenCalledWith('kai');
+    expect(await state.find('nobody')).toBeUndefined();
+    const kai = (await state.find('kai'))!;
+    await state.invite('g1', kai);
+    expect(state.state.sent).toEqual([{ id: 'i2', g: 'g1', person: kai, expires: 9 }]);
+    await state.withdraw('i2');
+    expect(api.withdraw).toHaveBeenCalledWith('i2');
+    expect(state.state.sent).toEqual([]);
+  });
+
+  it('accepts or ignores an invitation, which then leaves the list', async () => {
+    const received = [
+      { id: 'a', from: 'W', group: 'Site', expires: 9 },
+      { id: 'b', from: 'X', group: 'Blog', expires: 9 },
+    ];
+    const { state, api } = made(server(), { phase: 'in', received });
+    expect(await state.accept('a', 'Lin')).toBe('g1');
+    expect(api.accept).toHaveBeenCalledWith('a', 'Lin');
+    await state.ignore('b');
+    expect(api.ignore).toHaveBeenCalledWith('b');
+    expect(state.state.received).toEqual([]);
+  });
+});
+
+describe('the last device', () => {
+  it('is never removed, by removal or by logging out with it, even past the button', async () => {
+    const { state, api } = made(server(), { phase: 'in', account, devices: [dev('this', true)] });
+    await expect(state.remove('this')).rejects.toBeInstanceOf(LastDevice);
+    await expect(state.signOut(true)).rejects.toBeInstanceOf(LastDevice);
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(api.signOut).not.toHaveBeenCalled();
+    expect(state.state.phase).toBe('in');
+    await state.signOut(false);
+    expect(api.signOut).toHaveBeenCalledWith(false);
+  });
+
+  it('may go once another device is there', async () => {
+    const { state, api } = made(server(), { phase: 'in', account, devices: two });
+    await state.remove('phone');
+    expect(api.remove).toHaveBeenCalledWith('phone');
+  });
+});
+
+describe('a browser added by a computer of the account', () => {
+  it('is in without a number, with the account as it now stands', async () => {
+    const { state, api } = made(server(), { phase: 'login' });
+    await state.admitted();
+    expect(api.admitted).toHaveBeenCalled();
+    expect(state.state).toMatchObject({ phase: 'in', account, devices: two });
+  });
+});

@@ -113,8 +113,54 @@ function currentMark(group: Group, task: TaskRow): StepMark {
   return waitsOnViewer(group, task) ? 'wait' : 'now';
 }
 
-/** Computes the three-step bar segments, trailing step text, and accessible summary. A done task
- *  has every segment done; a queued one, none. */
+/** How the step a task stands at stands, for the step track in the chat's task line, in the
+ *  order of `taskBadge`: only `now` is a step that moves; every other kind has the badge's words. */
+export type TrackKind =
+  | 'now'
+  | 'you'
+  | 'held'
+  | 'stuck'
+  | 'stalled'
+  | 'rejected'
+  | 'takeover'
+  | 'paused'
+  | 'fail'
+  | 'cancelled'
+  | 'queued'
+  | 'done';
+
+function trackKind(group: Group, task: TaskRow): TrackKind {
+  if (task.state === 'failed') return 'fail';
+  if (task.state === 'done' || task.state === 'cancelled') return task.state;
+  if (takenOver(group, task)) return 'takeover';
+  if (task.state === 'queued') return 'queued';
+  if (group.info?.paused || task.state === 'paused') return 'paused';
+  return activeKind(group, task);
+}
+
+// An active task moves unless its AI's turn failed, it waits on a person or for a reviewer, it
+// must ask a stronger AI first, or its last review sent it back (`activeBadge`).
+function activeKind(group: Group, task: TaskRow): TrackKind {
+  if (aiMembers(group).some((ai) => stalled(group, task, ai))) return 'stalled';
+  if (waitBadge(group, task.wait)) return waitsOnViewer(group, task) ? 'you' : 'held';
+  if (task.stuck?.ask) return 'stuck';
+  return task.review?.ok === false ? 'rejected' : 'now';
+}
+
+/** The words of the step track in the chat's task line: the step's place, then what is being
+ *  done while the step moves, else the task's status. */
+function stepLine(task: TaskRow, at: number, kind: TrackKind, status: string): string {
+  if (task.state === 'queued' || task.state === 'done') {
+    return t(`task.track.${task.state}`).replace('{status}', () => status);
+  }
+  const phase = kind === 'now' ? t(at ? 'task.track.now.review' : 'task.track.now.work') : status;
+  return t('task.track.at')
+    .replace('{n}', `${at + 1}`)
+    .replace('{phase}', () => phase);
+}
+
+/** Computes the three-step bar segments, trailing step text, accessible summary, and the words
+ *  and kind of the chat line's track. A done task has every segment done; a queued one, none. */
 export function taskSteps(group: Group, task: TaskRow, status: string) {
   const at = task.state === 'done' ? stepKeys.length : Number(task.step === 'review');
   const cur = task.state === 'queued' ? undefined : currentMark(group, task);
@@ -123,20 +169,22 @@ export function taskSteps(group: Group, task: TaskRow, status: string) {
     label: t(`task.step.${key}`),
     mark: (i < at ? 'done' : i === at && cur) || undefined,
   }));
+  const kind = trackKind(group, task);
+  const line = stepLine(task, at, kind, status);
   if (task.state === 'queued') {
     const aria = t('task.steps.queued').replace('{status}', status);
-    return { items, summary: `${t('task.step.queued')} · 0 / 3`, aria };
+    return { items, summary: `${t('task.step.queued')} · 0 / 3`, aria, line, kind };
   }
   if (task.state === 'done') {
     const aria = t('task.steps.done').replace('{status}', status);
-    return { items, summary: `${items[2].label} · 3 / 3`, aria };
+    return { items, summary: `${items[2].label} · 3 / 3`, aria, line, kind };
   }
   const step = items[at].label;
   const aria = t('task.steps.at')
     .replace('{n}', `${at + 1}`)
     .replace('{step}', step)
     .replace('{status}', status);
-  return { items, summary: `${step} · ${at + 1} / 3`, aria };
+  return { items, summary: `${step} · ${at + 1} / 3`, aria, line, kind };
 }
 
 /** Formats the review line of `<dl class="kv">` from `task.review`, `task.reviewer` and `task.pass`. */

@@ -75,6 +75,12 @@ afterEach(closePage);
 
 it("keeps a reply being written when the AI's submission moves the task to another group", async () => {
   const { group } = board();
+  group.apply([
+    row('row-msg-progress', { thread: 't12', by: 'atlas', seq: 3001 }),
+    row('row-msg-report', { thread: 't12', by: 'atlas', seq: 3002 }),
+    row('row-msg-review', { thread: 't12', by: 'atlas', seq: 3003 }),
+    row('row-msg-system', { thread: 't12', seq: 3004 }),
+  ]);
   expect(partOf('t12')).toBe('claims');
   await toggle('t12');
   type('t12', 'Also check the relayed path');
@@ -87,6 +93,16 @@ it("keeps a reply being written when the AI's submission moves the task to anoth
 
   await toggle('t12');
   expect(field('t12')!.value).toBe('Also check the relayed path');
+  expect(field('t12')!.disabled).toBe(true);
+  expect(one<HTMLButtonElement>('#b-t12 .composer .send').disabled).toBe(true);
+  expect(one<HTMLDetailsElement>('#b-t12 .thread-fold').open).toBe(true);
+  expect(
+    Array.from(document.querySelectorAll('#b-t12 .ti .text'), (line) => line.textContent?.trim()),
+  ).toEqual([
+    'Added the path indicator.',
+    'Added the path indicator and its test; go test ./... passed. The work is on branch path-indicator at 9f2c1ab, pushed.',
+  ]);
+  expect(one('#b-t12 .ti.sys').textContent).toContain('Turn deadline reached.');
   // The draft is the task's: the card of another task has none.
   await toggle('t13');
   expect(field('t13')!.value).toBe('');

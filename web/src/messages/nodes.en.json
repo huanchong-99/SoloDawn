@@ -73,5 +73,6 @@
   "nodes.ext.newTab": "(opens in a new tab)",
   "nodes.ext.none": "None added on this computer yet.",
   "nodes.ext.unknown": "an external AI",
-  "nodes.ext.setup.of": "Set up {name} in {group}"
+  "nodes.ext.setup.of": "Set up {name} in {group}",
+  "nodes.browsers.manage": "Manage my devices"
 }

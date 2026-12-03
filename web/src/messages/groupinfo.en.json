@@ -72,5 +72,9 @@
   "groupinfo.note.text": "Note",
   "groupinfo.repo": "Shared repository",
   "groupinfo.repo.edit": "Change shared repository",
-  "groupinfo.repo.unset": "Not set"
+  "groupinfo.repo.unset": "Not set",
+  "groupinfo.secretary_effort": "Secretary thinking level",
+  "groupinfo.secretary_effort.edit": "Change the secretary thinking level",
+  "groupinfo.secretary_effort.unset": "The secretary's own default",
+  "groupinfo.secretary_effort.hint": "The secretary coordinates this group at this level; when @-mentioned in chat it keeps its own default."
 }

@@ -8,6 +8,7 @@ import { fingerprintOf } from '../lib/onboard.svelte';
 import { nodes } from '../lib/nodes.svelte';
 import { prefs } from '../lib/prefs.svelte';
 import * as p from '../lib/proto';
+import { href } from '../lib/route.svelte';
 import { clockOn } from '../lib/when';
 import Nodes from './Nodes.svelte';
 
@@ -255,6 +256,15 @@ it("lists the owner's browsers, each with its fingerprint and when it was added"
     `Phone Fingerprint ${prints[1]} Added ${clockOn(added, Date.now(), 'en')}`,
   ]);
   expect(all('.browsers h3').map((el) => el.textContent)).toEqual(['Browsers and phones']);
+  const manage = one<HTMLAnchorElement>('.browsers header a');
+  expect([manage.textContent!.trim(), manage.getAttribute('href')]).toEqual([
+    'Manage my devices',
+    href('settings'),
+  ]);
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(manage.textContent!.trim()).toBe('管理我的设备');
+  prefs.lang = 'en';
 });
 
 it('shows no list of browsers before the owner has devices', () => {
