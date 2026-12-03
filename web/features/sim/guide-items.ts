@@ -192,14 +192,12 @@ const openRelayCard = async (ctx: Ctx) => {
   ctx.selfHosted(false);
   await ctx.route(chat);
   await ctx.side();
-  // The card with the relay mark; the one with a task link when the mark is not there (the
-  // computer or its AI is offline, which says so in place of the mark).
-  const card = (root: ParentNode) => {
-    const cards = relayCard(root);
-    const found = cards.find((each) => each.querySelector('.relay-hint')) ?? cards[0];
-    return found ? [found] : [];
-  };
-  const [found] = await ctx.wait(card, 3000);
+  // The card with the relay mark, once it shows; else the one with a task link, when the mark
+  // never comes (the computer or its AI is offline, which says so in place of the mark).
+  const marked = (root: ParentNode) =>
+    relayCard(root).filter((each) => each.querySelector('.relay-hint'));
+  const hinted = await ctx.wait(marked, 3000);
+  const [found] = hinted.length ? hinted : await ctx.wait(relayCard, 1000);
   found?.querySelector<HTMLButtonElement>('button.toggle[aria-expanded="false"]')?.click();
 };
 

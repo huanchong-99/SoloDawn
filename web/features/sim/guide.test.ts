@@ -303,6 +303,99 @@ describe('the demo panel with the fix guide', () => {
   });
 });
 
+describe('the frame of a fix in a dialog', () => {
+  /** Gives an element a box on the page, as a browser lays it out. */
+  const at = (element: Element, x: number, y: number, w: number, h: number) => {
+    element.getBoundingClientRect = () =>
+      ({ x, y, width: w, height: h, left: x, top: y, right: x + w, bottom: y + h }) as DOMRect;
+    return element;
+  };
+
+  it('frames a fix in a dialog whose markup stands in a scrolled column elsewhere', async () => {
+    // As the invitation dialog: written inside the side column, which scrolls, and drawn in the
+    // middle of the window, where the column is not.
+    const side = at(document.createElement('aside'), 900, 0, 124, 700);
+    side.setAttribute('style', 'overflow-x: auto; overflow-y: auto');
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    dialog.setAttribute('style', 'position: fixed; overflow-x: auto; overflow-y: auto');
+    at(dialog, 250, 150, 400, 300);
+    const target = at(document.createElement('div'), 300, 200, 120, 40);
+    target.className = 'first';
+    dialog.append(target);
+    side.append(dialog);
+    document.body.append(side);
+    const guide = make();
+    guide.go(0);
+    await vi.waitFor(() => expect(guide.status).toBe('found'));
+    guide.draw();
+    const layer = document.querySelector<HTMLElement>('[data-demo=fix-guide-layer]')!;
+    expect(layer.hidden).toBe(false);
+    const frame = layer.querySelector<HTMLElement>('.sdfg-frame')!;
+    expect([frame.style.left, frame.style.top, frame.style.width, frame.style.height]).toEqual([
+      '294px',
+      '194px',
+      '132px',
+      '52px',
+    ]);
+  });
+
+  it('still keeps a frame inside the dialog’s own scrolled body', async () => {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    dialog.setAttribute('style', 'position: fixed; overflow-x: auto; overflow-y: auto');
+    at(dialog, 250, 150, 400, 100);
+    const target = at(document.createElement('div'), 300, 200, 120, 200);
+    target.className = 'first';
+    dialog.append(target);
+    document.body.append(dialog);
+    const guide = make();
+    guide.go(0);
+    await vi.waitFor(() => expect(guide.status).toBe('found'));
+    guide.draw();
+    const frame = document.querySelector<HTMLElement>('.sdfg-frame')!;
+    // Cut at the dialog's bottom edge (250, with 2 px of room), not at the target's own end.
+    expect(frame.style.top).toBe('194px');
+    expect(frame.style.height).toBe('58px');
+  });
+});
+
+describe('the fix guide’s clicks', () => {
+  it('waits until a control can take the click', async () => {
+    const guide = make();
+    const button = draw('<button class="first" disabled></button>') as HTMLButtonElement;
+    const clicked = vi.fn();
+    button.addEventListener('click', clicked);
+    // The page enables it once it has what it acts on.
+    setTimeout(() => (button.disabled = false), 150);
+    const done = await guide.ctx(0).click(one('.first'), 2000);
+    expect(done).toBe(true);
+    expect(clicked).toHaveBeenCalledOnce();
+  });
+
+  it('gives up on a control that never becomes usable', async () => {
+    const guide = make();
+    const button = draw('<button class="first" disabled></button>');
+    const clicked = vi.fn();
+    button.addEventListener('click', clicked);
+    expect(await guide.ctx(0).click(one('.first'), 300)).toBe(false);
+    expect(clicked).not.toHaveBeenCalled();
+  });
+});
+
+describe('the fix guide’s count', () => {
+  it('counts the same total in the intro and on every item', async () => {
+    const guide = make();
+    expect(dock().textContent).toContain(`${list.length} 处修复和新增`);
+    for (let i = 0; i < list.length; i++) {
+      guide.go(i);
+      await vi.waitFor(() => expect(guide.status).not.toBe('going'));
+      expect(dock().querySelector('.sdfg-count')!.textContent).toBe(`${i + 1} / ${list.length}`);
+      expect(dock().querySelectorAll('.sdfg-track i')).toHaveLength(list.length);
+    }
+  });
+});
+
 describe('the fix guide’s safety', () => {
   /** A page address whose reloads and assignments are only counted. */
   function address() {

@@ -191,8 +191,12 @@ function modal(dialog: Element) {
 function scrollers(element: Element) {
   const found: Element[] = [];
   for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) {
-    const { overflowX, overflowY } = getComputedStyle(at);
+    const { overflowX, overflowY, position } = getComputedStyle(at);
     if (/auto|scroll/.test(overflowX + overflowY)) found.push(at);
+    // A fixed part (a modal dialog, a popover, a sheet: the top layer) is drawn over the page,
+    // not inside its parents: what scrolls around it in the document does not clip it. The
+    // invitation dialog stands in the side column's markup, yet shows in the middle of the window.
+    if (position === 'fixed') break;
   }
   return found;
 }
@@ -480,7 +484,12 @@ export class Guide {
       },
       wait,
       click: async (target, ms) => {
-        const [found] = await wait(target, ms);
+        // Only once it can take the click: a page that just opened holds some controls disabled
+        // until it has what they act on (the invitation button, before the group's details),
+        // and a click on a disabled control is lost without a trace.
+        const usable: Target = (root) =>
+          target(root).filter((each) => !each.matches(':disabled') && !each.closest('[inert]'));
+        const [found] = await wait(usable, ms);
         if (!found || !live()) return false;
         (found as HTMLElement).click();
         await sleep(160);
