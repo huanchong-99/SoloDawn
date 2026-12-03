@@ -104,10 +104,14 @@ solodawn rendezvous --domain rv.example --turn-domain turn.rv.example \
 **State.** `state` is 16 random bytes in base64url. The service remembers,
 for 10 minutes and in memory, the provider it was made for, whether it is a
 link and, for a link, the account of the session that started it. The
-browser gets it in a cookie of 10 minutes (`HttpOnly`, `SameSite=Lax`,
-`Path=/auth`). A callback is accepted when its `state` parameter equals
-that cookie, is remembered for this provider and was not used before; for a
-link, the request must also carry a live session of the remembered account.
+browser gets it in a cookie of 10 minutes: over HTTPS
+`__Host-solodawn-state` with `Secure; HttpOnly; SameSite=Lax; Path=/`, over
+plain HTTP `solodawn-state` without `Secure`, for the reason the session
+cookie below has two names. A callback is accepted when its `state`
+parameter equals that cookie, is remembered for this provider and was not
+used before; for a link, the request must also carry a live session of the
+remembered account. The service remembers at most 4,096 states at a time:
+while it holds that many, a start makes none and fails as a callback does.
 
 **Callback.** In this order:
 
@@ -329,8 +333,10 @@ logs of the members of its groups.
 3. The appended entries go, in `devlog` frames, to every connection of P
    but the sender's, and to every connection that was one before them: a
    device that an entry revokes gets that entry.
-4. For a `revoke`, the service then deletes the sessions pinned to the
-   revoked device and closes its connection.
+4. For a `revoke`, the service then deletes the sessions of P's account
+   that are pinned to the revoked device, and closes its connection of P.
+   A session of another account stays: anyone can write a device into a
+   log of their own and revoke it there.
 5. When the device of an open login request of P's account is now valid,
    the request ends with `login.done` (section 6).
 
@@ -600,7 +606,9 @@ type AccountStore interface {
 	// pinned to afterwards: the caller answers 401 when it is another.
 	PinSession(hash []byte, device string) (pinned string, err error)
 	CloseSession(hash []byte) error
-	CloseSessionsOf(device string) error
+	// CloseSessionsOf deletes the sessions of account that are pinned to
+	// device, and no session of another account.
+	CloseSessionsOf(device, account string) error
 
 	// Bound is the person an account is bound to; AccountOf the reverse.
 	Bound(account string) (user string, err error)
