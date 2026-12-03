@@ -333,8 +333,9 @@ Additions to `features/web_cards.feature`.
 Changes to `features/web_task.feature`.
 
 - **A12.69** A task message is one line in the main line, with the task's
-  state as it is now and a link to its entry on the board; it has no menu,
-  no steps and no thread.
+  state as it is now and a link to its card on the board
+  (`#/groups/<g>/board?task=<id>`); it has no menu and no thread, and the
+  task's three steps stand under it as a track that follows the task.
 - **A12.70** The chat has no task strip, and its head offers "Board".
 
 ## Web: the board (units W3 and W4)

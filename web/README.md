@@ -31,7 +31,14 @@ HTML mockups beside it show the first design and are superseded.
 Link to a task card with `#/groups/<g>/board?task=<taskId>`. Use the task's stable ID,
 not its displayed `T-` number. The board opens the task's requirement and card and scrolls
 it into view. In TypeScript, build the address with `href('board', { g, task: taskId })`
-from `src/lib/route.svelte.ts`.
+from `src/lib/route.svelte.ts`. The chat's task line links there.
+
+- The card opens and takes the focus once per address: the address keeps `?task=`, but a
+  card that later moves to another group (claims to done) mounts closed and leaves the focus
+  where it is (`src/components/board/link.svelte.ts`).
+- A task of an archived requirement: the board unfolds the archive and the section, which
+  reads its entries from the home first (`Group.archived`); the card opens when they have
+  arrived, and stays closed if the read fails.
 
 Run these in `web/` with pnpm; versions are pinned in `package.json` and `pnpm-lock.yaml`.
 

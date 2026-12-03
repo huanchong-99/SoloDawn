@@ -1,15 +1,27 @@
-/** Counts the cards that came to wait for the person: each id not seen before, not those it had
- *  when the chat opened, nor those that left. One that leaves as another comes still counts. */
+import { untrack } from 'svelte';
+
+type Card = { id: string; seq: number };
+
+/** Counts the cards that came to wait for the person after the group was read. Until the group is
+ *  live its rows are still arriving, so nothing counts; when it first is, what waits then is the
+ *  baseline, with the group's cursor. After that a card counts once, when its id is new and its
+ *  row is newer than that cursor: a page of older messages brings cards that waited all along. */
 export class Arrivals {
   count = $state(0);
-  #seen: Set<string>;
+  #seen = new Set<string>();
+  #floor: number | undefined;
 
-  constructor(ids: readonly string[]) {
-    this.#seen = new Set(ids);
+  see(live: boolean, cards: readonly Card[], cursor: number): void {
+    if (this.#floor === undefined) {
+      if (!live) return;
+      this.#floor = cursor;
+    } else if (cards.some((card) => this.#fresh(card))) {
+      untrack(() => this.count++);
+    }
+    this.#seen = new Set(cards.map((card) => card.id));
   }
 
-  see(ids: readonly string[]): void {
-    if (ids.some((id) => !this.#seen.has(id))) this.count++;
-    this.#seen = new Set(ids);
+  #fresh(card: Card): boolean {
+    return !this.#seen.has(card.id) && card.seq > this.#floor!;
   }
 }

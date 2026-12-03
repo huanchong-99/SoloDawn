@@ -6,6 +6,7 @@
   import type { ReqRow } from '../../lib/proto';
   import Icon from '../Icon.svelte';
   import Overview from './Overview.svelte';
+  import { provideTaskLink, TaskLink } from './link.svelte';
   import Section from './Section.svelte';
   import { fill, liveReqs, needWords } from './view';
 
@@ -15,6 +16,11 @@
   let { group, num, taskId }: { group: Group; num?: string; taskId?: string } = $props();
 
   let region = $state<HTMLElement>();
+  // Each new address hands its task to the board once (link.svelte.ts).
+  const link = provideTaskLink(new TaskLink(untrack(() => taskId)));
+  $effect.pre(() => {
+    link.target = taskId;
+  });
   const all = $derived(sections(group));
   const live = $derived(liveReqs(group));
   const held = $derived(live.length + all.archived.length > 0);
@@ -88,7 +94,13 @@
       {/if}
       <div class="sections">
         {#each live as req (req.id)}
-          <Section {group} {req} {taskId} open={opened.has(req.id)} ontoggle={() => toggle(req)} />
+          <Section
+            {group}
+            {req}
+            taskId={link.target}
+            open={opened.has(req.id)}
+            ontoggle={() => toggle(req)}
+          />
         {/each}
       </div>
       {#if all.archived.length}
@@ -107,7 +119,7 @@
               <Section
                 {group}
                 {req}
-                {taskId}
+                taskId={link.target}
                 open={opened.has(req.id)}
                 ontoggle={() => toggle(req)}
               />

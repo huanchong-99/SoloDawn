@@ -30,6 +30,8 @@ describe('parse', () => {
     ['#/groups', 'groups', {}],
     ['#/groups/', 'groups', {}],
     ['#/groups/a-group', 'chat', { g: 'a-group' }],
+    // Current behaviour, not a requirement: only the board reads `?task=`; on a chat address the
+    // query stays part of the group id.
     ['#/groups/a-group?task=t1', 'chat', { g: 'a-group?task=t1' }],
     ['#/groups/a-group/board', 'board', { g: 'a-group' }],
     ['#/groups/a-group/board?task=t1', 'board', { g: 'a-group', task: 't1' }],

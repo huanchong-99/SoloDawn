@@ -141,14 +141,27 @@ function show(el: HTMLElement, h: Held | undefined, behavior: ScrollBehavior) {
 }
 
 // A jump from the waiting strip marks the card it lands on for a moment, so the eye finds it.
-let marking = false;
+// Each such jump holds its own token, and one that lands nowhere gives it up (`unmark`); each mark
+// has its own number, so the timer of an earlier mark never ends a later one.
+let marking: object | undefined;
+let marks = 0;
 const markMs = 1600;
 
 function mark(el: HTMLElement): void {
   if (!marking) return;
-  marking = false;
-  el.dataset.landing = '';
-  setTimeout(() => delete el.dataset.landing, markMs);
+  marking = undefined;
+  const id = String(++marks);
+  // Off and on again across a layout, so that a second mark lights the card again.
+  delete el.dataset.landing;
+  void el.offsetWidth;
+  el.dataset.landing = id;
+  setTimeout(() => {
+    if (el.dataset.landing === id) delete el.dataset.landing;
+  }, markMs);
+}
+
+function unmark(token: object | undefined): void {
+  if (marking === token) marking = undefined;
 }
 
 function focusElement(el: HTMLElement, kind?: string): void {
@@ -351,17 +364,21 @@ async function jumpToChat(g: string, id: string, kind?: string): Promise<void> {
  *  `data-landing` for a moment. */
 export function jumpToMessage(event: Event, id: string, kind?: string): void {
   event.preventDefault();
-  marking =
-    event.currentTarget instanceof Element && event.currentTarget.closest('.needbar') !== null;
+  const token = fromStrip(event) ? {} : undefined;
+  marking = token;
   const match = findBoardMatch(id, kind);
   if (match) {
-    void jumpToBoard(match);
+    void jumpToBoard(match).finally(() => unmark(token));
     return;
   }
   const chatGroup = route.page === 'board' ? findChatGroup(id) : undefined;
   if (chatGroup) {
-    void jumpToChat(chatGroup.g, id, kind);
+    void jumpToChat(chatGroup.g, id, kind).finally(() => unmark(token));
     return;
   }
   jumpInDom(id, kind);
+  unmark(token);
 }
+
+const fromStrip = (event: Event) =>
+  event.currentTarget instanceof Element && event.currentTarget.closest('.needbar') !== null;

@@ -91,13 +91,40 @@ describe('jumpToMessage', () => {
     click(elsewhere);
     expect(el.hasAttribute('data-landing')).toBe(false);
     click(link);
-    expect(el.getAttribute('data-landing')).toBe('');
+    expect(el.hasAttribute('data-landing')).toBe(true);
     vi.advanceTimersByTime(1599);
     expect(el.hasAttribute('data-landing')).toBe(true);
     vi.advanceTimersByTime(1);
     expect(el.hasAttribute('data-landing')).toBe(false);
     click(elsewhere);
     expect(el.hasAttribute('data-landing')).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('gives a second mark within 1.6 s its full time', async () => {
+    vi.useFakeTimers();
+    const { jumpToMessage } = await load();
+    const el = document.body.appendChild(document.createElement('article'));
+    el.id = 'm-ap-2';
+    el.scrollIntoView = vi.fn();
+    const bar = document.body.appendChild(document.createElement('nav'));
+    bar.className = 'needbar';
+    const link = bar.appendChild(document.createElement('a'));
+    const click = (from: Element, id: string) => {
+      from.addEventListener('click', (event) => jumpToMessage(event, id, 'approval'), {
+        once: true,
+      });
+      from.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+    };
+
+    click(link, 'ap-2');
+    vi.advanceTimersByTime(1000);
+    click(link, 'ap-2');
+    vi.advanceTimersByTime(1000);
+    expect(el.hasAttribute('data-landing')).toBe(true);
+    vi.advanceTimersByTime(600);
+    expect(el.hasAttribute('data-landing')).toBe(false);
+
     vi.useRealTimers();
   });
 

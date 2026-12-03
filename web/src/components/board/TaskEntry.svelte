@@ -6,6 +6,7 @@
   import { taskArtifact, taskBadge, taskKindBadges } from '../../lib/task';
   import Avatar from '../Avatar.svelte';
   import { changed } from '../changed';
+  import { taskLink } from './link.svelte';
   import TaskView from '../task/TaskView.svelte';
   import { fill, taskWords } from './view';
 
@@ -36,12 +37,15 @@
     if (selected) void reveal();
   });
 
+  const link = taskLink();
+
   async function reveal() {
     open = true;
     await tick();
     if (!selected || !button) return;
     button.scrollIntoView({ block: 'center' });
     button.focus({ preventScroll: true });
+    if (link) link.target = undefined;
   }
 
   async function toggle() {

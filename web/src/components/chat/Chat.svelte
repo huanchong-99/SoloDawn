@@ -34,9 +34,15 @@
   const needs = $derived(boardNeeds(group).length);
   // Each card that comes to wait for the person sends one pulse through the waiting strip; the
   // two names alternate so that the next arrival starts the animation again.
-  const waitingIds = () => group.waiting.map((msg) => msg.id);
-  const arrivals = new Arrivals(untrack(waitingIds));
-  $effect(() => arrivals.see(waitingIds()));
+  // The baseline waits for the group to be read (arrivals.svelte.ts); the cursor is not watched.
+  const arrivals = new Arrivals();
+  $effect(() =>
+    arrivals.see(
+      group.live,
+      group.waiting,
+      untrack(() => group.cursor),
+    ),
+  );
   const pulse = $derived(arrivals.count ? ['a', 'b'][arrivals.count % 2] : undefined);
   // Chat and board have changed places since the chat opened: the one that comes in arrives as a
   // page does. What the chat opens with arrives with the chat.
@@ -383,6 +389,20 @@
   @media (hover: hover) {
     .top :global(.needbar b a:hover::after) {
       opacity: 0.08;
+    }
+  }
+  /* Under a finger the layer is the pill's hit area again, the whole height of the strip (as
+     base.css gives every chip), and a press sinks the pill instead. */
+  @media (pointer: coarse) {
+    .top :global(.needbar b a) {
+      transition: transform var(--dur-1) var(--ease);
+    }
+    .top :global(.needbar b a::after) {
+      inset: -8px 0;
+      background: none;
+    }
+    .top :global(.needbar b a:active) {
+      transform: scale(0.96);
     }
   }
   /* A card that comes to wait sends one pulse through the strip, once: the band glows and settles,
