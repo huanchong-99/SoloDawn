@@ -18,6 +18,15 @@ type BriefBody struct {
 	Preset     string           `json:"preset,omitempty"`
 	Req        string           `json:"req,omitempty"`
 	Agreements []BriefAgreement `json:"agreements,omitempty"`
+	Lookup     *BriefLookup     `json:"lookup,omitempty"`
+}
+
+// BriefLookup says whether the secretary read the models' notes online before
+// it chose, and At when it read them: there exactly when Online is true
+// (contracts/messages.md 2.1).
+type BriefLookup struct {
+	Online bool  `json:"online"`
+	At     int64 `json:"at,omitempty"`
 }
 
 // BriefAgreement is either a new agreement with optional bound AIs or an
@@ -41,6 +50,21 @@ type BriefTask struct {
 	Depends    []int    `json:"depends"`
 	After      []string `json:"after,omitempty"`
 	Accept     True     `json:"accept,omitempty"`
+	// The secretary's choice for the task: the model and thinking level of
+	// its assignee's session, how its reviewer checks the work, and why.
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Check  string `json:"check,omitempty"`
+	Why    string `json:"why,omitempty"`
+}
+
+// TaskChoice is one entry of the arg of a brief's confirm: what the person
+// chose for the task at that place of the brief, "" where the member's own
+// setting stays (contracts/commands.md 1.4).
+type TaskChoice struct {
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
+	Check  string `json:"check"`
 }
 
 type TaskBody struct {
@@ -58,6 +82,9 @@ type ApprovalBody struct {
 	Approvers []string `json:"approvers"`
 }
 
+// DecisionBody is the body of a decision card. Opinion and Settled are not
+// signed: the home writes them when the secretary answers the card, and may
+// then replace Recommended (contracts/messages.md 2.4).
 type DecisionBody struct {
 	Task        *string          `json:"task,omitempty"`
 	Question    string           `json:"question"`
@@ -65,6 +92,8 @@ type DecisionBody struct {
 	Options     []DecisionOption `json:"options"`
 	Recommended *string          `json:"recommended,omitempty"`
 	To          []string         `json:"to"`
+	Opinion     string           `json:"opinion,omitempty"`
+	Settled     True             `json:"settled,omitempty"`
 }
 
 type DecisionOption struct {
@@ -90,13 +119,28 @@ type ReqSummaryBody struct {
 	Minutes int    `json:"minutes"`
 }
 
-// MeetingBody is the body of a design-meeting card.
+// AddedSummaryBody is the body of the report the home writes when the
+// secretary adds a task: Added is the task, Model and Effort what the
+// secretary chose for it, and Why its reason, "" when it gave none
+// (contracts/messages.md 2.5).
+type AddedSummaryBody struct {
+	Added  string `json:"added"`
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Why    string `json:"why"`
+}
+
+// MeetingBody is the body of a design-meeting card. Recommend is what the
+// secretary recommends, start or skip, and Reason why in one line; the card
+// has no default (contracts/board.md 4.2).
 type MeetingBody struct {
 	Req       string   `json:"req"`
 	Title     string   `json:"title"`
 	Topic     string   `json:"topic"`
 	Attendees []string `json:"attendees"`
 	Requester string   `json:"requester"`
+	Recommend string   `json:"recommend,omitempty"`
+	Reason    string   `json:"reason,omitempty"`
 }
 
 // ReportBody carries the optional Git branch and commit of a task submission.

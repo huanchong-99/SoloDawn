@@ -23,6 +23,7 @@ var (
 	task11ID       = id("task 11")
 	task15ID       = id("accept task")
 	task19ID       = id("added task")
+	task20ID       = id("added task choice")
 	claimID        = id("board claim")
 	claimWaitingID = id("board claim waiting")
 	agreementID    = id("board agreement")

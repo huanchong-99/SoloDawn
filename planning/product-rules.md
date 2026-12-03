@@ -80,17 +80,37 @@ By the owner's decision of 2026-11-26
   meeting (R-175) and writes its outcome as the brief, with the agreements
   the parts share; a requirement with several tasks is accepted as a whole
   (R-176); a finished requirement is archived with what is kept (R-179).
+  (2026-12-03) The secretary is a standing coordinator. Within its
+  authority it decides and reports; beyond it, it recommends and a person
+  decides. It chooses, for each task, the AI's model and thinking level,
+  only from what that AI's CLI lists and after reading what is known about
+  those models now, and how the reviewer checks the work, in proportion to
+  the task; what the person names comes first. A decision that a working
+  AI asks of a person goes to the secretary first, which settles it or
+  hands it on with its opinion; a secretary that does not answer within 5
+  minutes, or is not there, is passed by. A group may set the thinking
+  level the secretary coordinates with; mentioned in the chat, every AI
+  answers with its own setting
+  ([record](../docs/decisions/proposed/feature/2026-12-03-how-the-secretary-decides.md)).
 - **R-23** `[S1]` Nothing starts before the brief is confirmed. `[B]` This
   holds for the first work of a requirement and for every brief. Inside a
   requirement whose brief was confirmed, the secretary may add up to 3 tasks
   without a new confirmation; each is shown in the main line and on the
   board, and a person can cancel it. A larger addition is a new brief.
+  (2026-12-03) The brief shows, for each task, the model, the thinking
+  level and the review method the secretary chose, and why; the person may
+  change them and confirms once, which applies all of them. For a task it
+  adds itself the secretary asks nobody: the platform reports in the main
+  line what was added, to whom, with which model and level, and why.
 - **R-24** `[S1]` When the review passes, the task is done, without a human
   click and without an AI turn; the platform shows it under the secretary's
   name. The platform merges nothing: the secretary arranges the closing step
   the project needs, such as a merge. `[B]` For a requirement with several
   tasks it arranges that step once, after the whole acceptance has passed
-  (R-176); a requirement with one task is as before.
+  (R-176); a requirement with one task is as before. (2026-12-03) No last
+  step is fixed: a merge is not always wanted, and the secretary decides
+  by the task and the project whether there is one and what it is. Inside
+  a requirement it adds that step as a task of the requirement.
 
 ## Main line and threads
 
@@ -314,8 +334,14 @@ By the owner's decision of 2026-11-26
 
 ## Data, network, security
 
-- **R-130** `[S1]` The official server stores nothing. It serves the website
-  and the rendezvous service.
+- **R-130** `[S1]` The official server serves the website and the rendezvous
+  service, and stores no chat, task, note, code or group. (2026-12-03) It
+  has accounts: people sign in with Google or GitHub, and it stores the
+  accounts and, for each, the signed device list it is bound to, and
+  nothing else (`contracts/account.md` section 9). An account is for
+  convenience and gives no right: only a device's key does (R-138). On the
+  official service signing in is required; a service run without accounts
+  stores nothing and asks for none, as before (R-153).
 - **R-131** `[S1]` Several paths are tried at once (UDP hole punching, TCP,
   IPv6); the first to work is used; ICE may move to a better one by itself (R-132).
   In 1.0, TCP means a direct connection to a port the other node has
@@ -326,7 +352,11 @@ By the owner's decision of 2026-11-26
   moves to a direct pair only when ICE finds one or at its next reconnect;
   no separate attempt is made (cut 2026-11-21). Relay carries small data
   only (chat, tasks); terminal streams are direct only. Relay content is
-  end-to-end encrypted. The user is told when relayed.
+  end-to-end encrypted. The user is told when relayed. (2026-12-03) A
+  rendezvous service that someone runs themselves may let the terminal
+  pass its relay, by a switch at its start; the official service does not,
+  and the disabled button says that a self-hosted service can
+  (`flows/takeover.md` H).
 - **R-133** `[S1]` The system must work without the server: existing direct
   connections continue, and self-hosters run the same programs. Local-network
   discovery is not built (cut 2026-11-21), nor a node's remembered addresses
@@ -367,7 +397,11 @@ By the owner's decision of 2026-11-26
   unless chosen otherwise. An admin turns it off or replaces it, and
   removing a person turns it off. It has the 16 characters of the pairing
   code (R-152). Unlike a link it does not name the home, so a holder can
-  stand in for the home; nothing is built against that.
+  stand in for the home; nothing is built against that. (2026-12-03) On a
+  service with accounts an admin also invites a person by their account:
+  the Google address or the GitHub name finds the person, the invitation
+  is valid 7 days, and that person's devices are told and accept it
+  (`contracts/step-2/people.md` 2.7). Links and codes stay.
 
 ## Distribution
 
@@ -378,7 +412,13 @@ By the owner's decision of 2026-11-26
   (`install.md`).
 - **R-152** `[S1]` Onboarding: the website shows a prompt; the user gives it
   to their AI; the AI installs the node and pairs it. The pairing code in
-  the prompt has 16 characters (Q-2).
+  the prompt has 16 characters (Q-2). (2026-12-03) On a service with
+  accounts the first step is signing in with Google or GitHub, and on the
+  official service nothing is shown before it. A new browser or phone of
+  a person who has devices is added by signing in and choosing a
+  two-digit number on a device that is signed in already; pairing by key
+  stays for self-hosted services without accounts and for getting back in
+  when no device is at hand (`flows/pairing.md` E).
 - **R-153** `[S1]` Self-hosting is documented: the rendezvous service is one
   program file ([self-hosting](../docs/cookbook/self-hosting.md)).
 
@@ -388,7 +428,10 @@ By the owner's decision of 2026-11-26
   responsive web client; it can be added to a phone's home screen.
 - **R-161** `[S1]` Pages: onboarding, group list, group chat (the main
   line), task and approval cards, AI member cards (state, usage, open
-  terminal), my computers and AIs, settings. `[B]` And the board of a
+  terminal), my computers and AIs, settings. (2026-12-03) With accounts:
+  the sign-in page, the page of a new device that waits to be confirmed,
+  the "is this you" card on a device that is signed in, and in settings
+  the account and the list of the person's devices, where one is removed. `[B]` And the board of a
   group, a second view beside its chat: every requirement with how far it
   is, who works on what, what is stuck and who must decide, on a phone
   too. Task cards and their threads open there; the chat has no task

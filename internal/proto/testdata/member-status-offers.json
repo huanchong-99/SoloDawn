@@ -1,0 +1,27 @@
+{
+  "t": "member",
+  "n": "v8-FavLZHB7S00cf6e-ioQ",
+  "ts": 1763600000000,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "op": "status",
+  "id": "1PC8WineBrUQ-apCjx7tug",
+  "state": "waiting",
+  "path": "local",
+  "usage": {},
+  "offers": [
+    {
+      "model": "gpt-5.4",
+      "name": "GPT-5.4",
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    {
+      "model": "gpt-5.4-mini",
+      "name": "GPT-5.4 mini",
+      "efforts": []
+    }
+  ]
+}

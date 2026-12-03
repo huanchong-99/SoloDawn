@@ -14,7 +14,9 @@ can mix row types, so its elements stay as JSON until the consumer reads `r`
 shape, e.g. an answered call, use `MessageRow[CallBody, CallAnsweredState]`;
 a card's state is never `null`. A message that is not a card has the state
 `NoCard`, which is `null` and nothing else. The body is fixed at creation; only
-the card state changes.
+the card state changes. One body is written to once more: the home adds `opinion`
+and `settled` to a `DecisionBody`, and may replace its `recommended`, when the
+secretary answers the card.
 
 ## Commands and items
 
@@ -183,6 +185,20 @@ the type does not name, not with `Decode`.
   on `CmdResult`, a pointer so that the answer to `list` holds `[]` when there is none, and the
   signalling payload `Invited`. A person's account in a group (`step-2/people.md` 2.8) adds
   `MemberAcct` as `acct` on `HumanMemberRow` and on `MemberSet`.
+- The secretary's choices (rc.16; [messages.md](../../planning/contracts/messages.md) 2.1, 2.4, 2.5
+  and 3.3, [profiles.md](../../planning/contracts/step-3/profiles.md) sections 9 and 10) add, all
+  optional: `recommend` and `reason` on `MeetingBody` and `MeetingSigned`; `model`, `effort`, `check`
+  and `why` on `BriefTask` and `TaskAdd`, the first three on `TaskRow`, and `lookup` (`BriefLookup`)
+  on `BriefBody`; `opinion` and `settled` (`True`) on `DecisionBody`; `secretary_effort` on `GroupRow`
+  and, as a pointer, on `GroupSet`; `offers` (`ModelOffer`) on `AIMemberRow` and, as a pointer so that
+  `[]` is told from left out, on `MemberStatus`. `AddedSummaryBody` is the third body of a summary,
+  which the home writes. `TaskChoice` is an entry of the `arg` of a brief's `confirm`: that `arg` is
+  JSON text, which its reader decodes with `Decode` into `[]TaskChoice`. A decision card that waits
+  for the secretary has the state `{"status":"asked"}`, a `StatusOnly`; its task waits with the kind
+  `secretary`. The secretary's `settle` and `refer` are an `Act` with `as`. `hello` and `welcome`
+  carry `v` 5. `testdata/tools.json` does not hold the new tool arguments yet: the host's tests hold
+  its live lists to that file, so it changes with the host
+  ([mcp-tools.md](../../planning/contracts/mcp-tools.md), section 7).
 - Presets and knowledge-base documents (`step-3/knowledge.md`) add optional `type`
   (the field `NoteType`, JSON `type`) and `name` on `NoteRow` and `Note` (answered with `id` and `replaced`
   in `CmdResult`), `preset` on `BriefBody`, and `q` on `FetchKind`. The tool lists in

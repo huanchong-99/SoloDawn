@@ -51,7 +51,7 @@ Conventions:
 | `start_task` | `title`; `plan` (what is to be done, for the task session) | `{"task":"T-14","moved":true}`, the number being the command's result: the work continues in a new task session; end this turn. Or `{"task":"T-14","queued":true}`, when the task row the command made is `queued`: the folder is in use by another task, and this one starts by itself when that one is done; end this turn | `task start`. Group sessions of working AIs only |
 | `submit_task` | `summary`: what was changed, what was run and how it ended, and where the work is; `branch` and `commit` (optional: the branch and commit that hold the work) | `{"ok":true}` | `post` kind `report` in the task's thread, with `summary` as its text and `branch` and `commit` as its body: the submission (`contracts/task-machine.md` row 5). The node adds nothing to it. Task sessions only |
 | `submit_review` | `score` (0 to 100); `items`: list of `{text, file, line, veto, task}`, `task` (`T-…`, optional) being the part a remark of an acceptance review faults | `{"passed":false,"round":1}`, the command's result | `post` kind `review`; the node adds the id of the report that this review session was given. Review sessions only |
-| `request_decision` | `question`; `options`: list of `{label, effect}`; `recommended` (index); `context`; `to` (names of people, default the group's people) | `{"id":"…"}`; the answer arrives later as a turn | `post` kind `decision` |
+| `request_decision` | `question`; `options`: list of `{label, effect}`; `recommended` (index); `context`; `to` (names of people, default the group's people) | `{"id":"…"}`; the answer arrives later as a turn, from a person or from the secretary (`contracts/messages.md` 3.3) | `post` kind `decision` |
 | `net_status` | — | `{"paths":[{"peer":"…","path":"relay","rtt_ms":210}],"nat":{"udp":true,"mapped_ports":false,"ipv6":false},"rendezvous":[{"url":"…","ok":true}]}` | local |
 
 Notes:
@@ -100,8 +100,9 @@ Listed by the server only when the calling session is the group's secretary.
 
 | Tool | Arguments | Returns | Maps to |
 | --- | --- | --- | --- |
-| `propose_brief` | `title`; `goal`; `criteria` (list); `scope_in`, `scope_out` (lists); `tasks`: list of `{title, assignee, reviewer, foundation, depends, after, accept}`, `after` being a list of `T-…` and `accept` a boolean; `requester` (name, default the author of the request); `replaces` (id of an earlier brief); `req` (`REQ-…`); `agreements`: list of `{text, to}` or `{entry}` (`contracts/board.md` 8.3) | `{"id":"…"}`; confirmation arrives later as a turn (or local `conflict` if `< 2` working AIs besides the secretary) | `post` kind `brief` |
+| `propose_brief` | `title`; `goal`; `criteria` (list); `scope_in`, `scope_out` (lists); `tasks`: list of `{title, assignee, reviewer, foundation, depends, after, accept, model, effort, check, why}`, `after` being a list of `T-…`, `accept` a boolean, `check` one of `read`, `test`, `browser` and `why` one line; `requester` (name, default the author of the request); `replaces` (id of an earlier brief); `req` (`REQ-…`); `agreements`: list of `{text, to}` or `{entry}`; `lookup`: `{online, date}` (`contracts/board.md` 8.3) | `{"id":"…"}`; confirmation arrives later as a turn (or local `conflict` if `< 2` working AIs besides the secretary) | `post` kind `brief` |
 | `set_task` | `task`; any of `assignee`, `reviewer`; `action` = `pause`, `resume`, `cancel` | `{"ok":true}` | `task assign`, `task pause`, `task resume`, `task cancel` |
+| `answer_decision` | `decision` (the id of the card, as the turn shows it); `opinion` (its opinion, a line or two); `choice` (the `id` of one of the card's options: the secretary settles the question with it); `recommended` (the `id` of an option, without `choice` only: what it recommends to the people) | `{"status":"decided"}` with `choice`, `{"status":"pending"}` without: the card's status as the home answered | `act` `settle` with `choice`, else `act` `refer` (`contracts/commands.md` 1.4) |
 
 `propose_brief` has no `pass` argument: the host fills the brief's `pass`
 from `group.pass`. When fewer than two working AIs exist besides the
@@ -118,6 +119,22 @@ in list order, maps `recommended` from its 0-based index to that option's
 addressed people (refusing an empty `to` with `bad_request` and a non-person
 or unknown name with `not_found` listing the group's people), and defaults
 an omitted `to` to the group's people.
+
+`answer_decision` is the secretary's answer to a `decision_asked` notice: a
+decision card another AI posted, which the secretary has before any person
+is asked (`contracts/messages.md` 3.3). `decision` and `opinion` are
+required. With `choice` the secretary settles the question within its
+authority, and the people only read a report; without it the question goes
+to the people with the opinion beside it, and with the option the
+secretary recommends when `recommended` is given. The host refuses, with
+`bad_request` and before it sends anything: an empty `opinion`, or one of
+more than 512 bytes as JSON text; `choice` together with `recommended`;
+and a `choice` or a `recommended` that is no option of the card as the
+host holds it, naming the options. `not_found` is a `decision` that names
+no decision card of the group. What the home answers is the tool's answer:
+`conflict` when the card is no longer `asked`, because a person answered
+it or the five minutes passed, and the text says which status it has. A
+question without options cannot be settled: the secretary hands it on.
 
 The secretary has the tools of section 1 too, except `start_task`,
 `submit_task` and `submit_review` (R-21).
@@ -246,6 +263,15 @@ What the file settles where the tables above leave it open:
   section names, after the tools of sections 1 and 2; `submit_task`,
   `submit_review`, `propose_brief` and the secretary's `post` have the
   arguments the tables above give them.
+- **The secretary's choices (rc.16).** `offer_meeting` requires
+  `recommend`, one of `start` and `skip`, and `reason`; `add_task`
+  requires `why`; `model`, `effort`, `check` and `why` of a task of
+  `propose_brief`, `model`, `effort` and `check` of `add_task`, and
+  `lookup` are optional; `check` is one of `read`, `test` and `browser`;
+  `lookup` requires `online` and takes no member but `online` and `date`.
+  `answer_decision` is in the secretary's list alone, after `set_task`,
+  and requires `decision` and `opinion`. Section 7 gives these schemas as
+  they are written into the file.
 
 ## 6. Tools of the group board
 
@@ -257,10 +283,60 @@ section 8.
 | `board_put` | writes an entry of the board, or a new version of one | `board put` | every kind of session |
 | `board_read` | reads a requirement's section: the written entries and the tasks as entries; or one entry with its versions | the rows the host holds; `fetch` kind `rev`, and kind `board` for an archived requirement | every kind of session |
 | `meeting_pass` | ends the caller's part of a round of a design meeting | `req pass` | `secretary`, `group`, `external` |
-| `offer_meeting` | opens a requirement and asks its requester whether to hold a design meeting | `post` kind `meeting` | `secretary` |
-| `add_task` | adds a task to a requirement, also its acceptance task or a rework task | `task add` | `secretary` |
+| `offer_meeting` | opens a requirement and asks its requester whether to hold a design meeting, with the secretary's recommendation and its reason | `post` kind `meeting` | `secretary` |
+| `add_task` | adds a task to a requirement, also its acceptance task or a rework task, with the model, level and review method the secretary chose and why; the home reports it in the main line | `task add` | `secretary` |
 | `archive_requirement` | archives a requirement and keeps the named entries as notes | `req archive` | `secretary` |
 
 In a task or review session `req` is the requirement of the session's task
 and is not needed; in a group session `board_put` and `board_read` require
 it, as `read_thread` requires `task` there.
+
+## 7. What rc.16 adds to `tools.json`
+
+The file changes in the pull request that registers these tools in the
+host (unit S-HOST of rc.16): the tests of the host hold its live lists to
+the file, so the two cannot change apart. Nothing but the secretary's list
+changes. The members to add, as JSON Schema, are these and no others.
+
+In `offer_meeting`, two properties, and both names appended to `required`
+(`["topic","attendees","recommend","reason"]`):
+
+```json
+"recommend":{"type":"string","enum":["start","skip"]},
+"reason":{"type":"string"}
+```
+
+In `add_task`, four properties, and `why` appended to `required`
+(`["req","title","plan","assignee","reviewer","why"]`):
+
+```json
+"model":{"type":"string"},
+"effort":{"type":"string"},
+"check":{"type":"string","enum":["read","test","browser"]},
+"why":{"type":"string"}
+```
+
+In `propose_brief`, the same four properties in the object of `tasks`
+(its `required` stays `["title","assignee","reviewer"]`), and one property
+of the tool (its `required` stays as it is):
+
+```json
+"lookup":{"type":"object",
+          "properties":{"date":{"type":"string"},"online":{"type":"boolean"}},
+          "required":["online"],"additionalProperties":false}
+```
+
+One new tool, in the list between `set_task` and `board_put`:
+
+```json
+{"name":"answer_decision",
+ "inputSchema":{"type":"object",
+   "properties":{"choice":{"type":"string"},"decision":{"type":"string"},
+                 "opinion":{"type":"string"},"recommended":{"type":"string"}},
+   "required":["decision","opinion"],"additionalProperties":false}}
+```
+
+In `internal/proto/tools_test.go` that is `hsTools`, the `brief` tool of
+`toolLists`, one more tool in the secretary's list and one more name in
+`TestToolListsFollowTheSessionKinds`; `go test ./internal/proto -update`
+then writes the file.

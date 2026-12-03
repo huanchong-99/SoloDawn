@@ -84,7 +84,7 @@ func actExampleAt(t *testing.T, kind, action, arg, text string, at int64) Envelo
 func decisionExample() (messageExample, DecisionBody) {
 	return messageExample{kind: "decision", author: agent, thread: &taskID, main: true, text: "Choose a location."},
 		DecisionBody{&taskID, "Where should the path appear?", new("Only space for one label."),
-			[]DecisionOption{{"A", "Header", "Always visible."}}, new("A"), []string{user}}
+			[]DecisionOption{{"A", "Header", "Always visible."}}, new("A"), []string{user}, "", false}
 }
 
 func decidedExample(t *testing.T) MessageRow[DecisionBody, DecisionDecidedState] {
@@ -99,6 +99,65 @@ func TestDecisionGoldens(t *testing.T) {
 	golden(t, "row-msg-decision-decided", decidedExample(t))
 	// The task it names was done or cancelled while it was pending (contracts/messages.md 3.3).
 	golden(t, "row-msg-decision-expired", exampleRow(t, m, body, TimedState{"expired", ts}, 814))
+}
+
+// secretaryAct is an act of the secretary on the example decision card, signed by its host.
+func secretaryAct(t *testing.T, action, arg, text string) Envelope {
+	t.Helper()
+	act := Act{HomeCommand{"act", ID(id("act decision " + action)), ts, ID(group), ID(secretary)}, ID(id("decision")), action, arg, text}
+	golden(t, "act-"+action, act)
+	return signed(node, string(wireJSON(t, act)))
+}
+
+// A decision of a working AI goes to the secretary first (contracts/messages.md 3.3).
+func TestDecisionThroughTheSecretaryGoldens(t *testing.T) {
+	m, body := decisionExample()
+	body.Options = append(body.Options, DecisionOption{"B", "Only on the indicator", "Quiet; easy to miss."})
+	// The post is the example post of a decision: the row alone is new.
+	row := func(body DecisionBody, state any, seq int64) json.RawMessage {
+		signedBody := body
+		signedBody.Opinion, signedBody.Settled, signedBody.Recommended = "", false, new("A")
+		post := wireJSON(t, Post[DecisionBody]{
+			HomeCommand{"post", ID(id("decision")), ts - 500, ID(group), ID(agent)},
+			"decision", (*ID)(&taskID), true, m.text, []ID{}, nil, signedBody,
+		})
+		return wireJSON(t, MessageRow[DecisionBody, any]{
+			RowHeader: RowHeader{"msg", id("decision"), seq}, Pos: 790, Group: group, Thread: &taskID, Main: true,
+			By: agent, Kind: "decision", Timestamp: ts - 500, Text: m.text, Mentions: []string{},
+			Body: body, State: state, Env: new(signed(node, string(post))),
+		})
+	}
+	goldenJSON(t, "row-msg-decision-asked", row(body, StatusOnly{"asked"}, 790))
+	// The secretary gave it to the person with its opinion, and recommends the other option.
+	referred := body
+	referred.Opinion, referred.Recommended = "The header is already full on a phone.", new("B")
+	secretaryAct(t, "refer", "B", referred.Opinion)
+	goldenJSON(t, "row-msg-decision-opinion", row(referred, StatusOnly{"pending"}, 812))
+	// The secretary settled it within its authority: the card is a report.
+	settled := body
+	settled.Opinion, settled.Settled = "A label is a detail the brief leaves to us; the header is where people look.", true
+	state := DecisionDecidedState{Status: "decided", By: secretary, At: ts, Choice: new("A"),
+		Act: secretaryAct(t, "settle", "A", settled.Opinion)}
+	goldenJSON(t, "row-msg-decision-settled", row(settled, state, 813))
+}
+
+// What the home writes on a decision card is left out until it is there, and settled is only ever true.
+func TestADecisionBodyHoldsTheSecretarysWordOnlyOnceGiven(t *testing.T) {
+	_, body := decisionExample()
+	encoded := wireJSON(t, body)
+	fields := jsonValue(t, encoded).(map[string]any)
+	if _, there := fields["opinion"]; there || fields["settled"] != nil {
+		t.Errorf("a decision as it is posted: %s", encoded)
+	}
+	fields["settled"] = false
+	if err := Decode(wireJSON(t, fields), new(DecisionBody)); err != errNotTrue {
+		t.Errorf("settled false: %v, want %v", err, errNotTrue)
+	}
+	fields["settled"], fields["opinion"] = true, "Fits the brief."
+	var read DecisionBody
+	if err := Decode(wireJSON(t, fields), &read); err != nil || !bool(read.Settled) || read.Opinion != "Fits the brief." {
+		t.Errorf("read %+v, %v", read, err)
+	}
 }
 
 func TestBriefGoldens(t *testing.T) {
@@ -148,6 +207,43 @@ func TestBriefGoldens(t *testing.T) {
 			{Entry: agreementID},
 		},
 	}
+	// The secretary chose a model, a level and a review method for each task, after reading the
+	// models' notes online; the person changed one task and confirmed once (contracts/messages.md 2.1).
+	choiceBrief := body
+	choiceBrief.Tasks = []BriefTask{
+		{Title: "Report path changes", Assignee: agent, Reviewer: reviewer, Foundation: true, Depends: []int{},
+			Model: "gpt-5.4", Effort: "high", Check: "test", Why: "Protocol work: the strong model, and its tests decide."},
+		{Title: "Show the path", Assignee: reviewer, Reviewer: agent, Foundation: false, Depends: []int{0},
+			Model: "gpt-5.4-mini", Check: "browser", Why: "A small view; what it looks like is checked in a browser."},
+	}
+	choiceBrief.Lookup = &BriefLookup{Online: true, At: ts - 86_400_000}
+	choiceID := id("brief choice")
+	choicePost := wireJSON(t, Post[BriefBody]{
+		HomeCommand{"post", ID(choiceID), ts - 500, ID(group), ID(secretary)},
+		"brief", nil, false, "", []ID{}, nil, choiceBrief,
+	})
+	chosen := wireJSON(t, []TaskChoice{{"gpt-5.4", "high", "test"}, {"gpt-5.4", "low", "read"}})
+	choiceAct := Act{HomeCommand{Type: "act", Nonce: ID(id("act brief confirm choice")), Timestamp: ts, Group: ID(group)}, ID(choiceID), "confirm", string(chosen), ""}
+	golden(t, "act-confirm-choice", choiceAct)
+	golden(t, "row-msg-brief-choice", MessageRow[BriefBody, ActedState]{
+		RowHeader: RowHeader{"msg", choiceID, 906}, Pos: 904, Group: group,
+		By: secretary, Kind: "brief", Timestamp: ts - 500, Mentions: []string{},
+		Body: choiceBrief, State: ActedState{"confirmed", person, ts, signed(browser, string(wireJSON(t, choiceAct)))},
+		Env: new(signed(node, string(choicePost))),
+	})
+	// The secretary could not look online: the brief says so, and holds no time.
+	if got := string(wireJSON(t, BriefLookup{})); got != `{"online":false}` {
+		t.Errorf("a lookup that was not online = %s", got)
+	}
+	var choices []TaskChoice
+	if err := Decode([]byte(choiceAct.Arg), &choices); err != nil || len(choices) != len(choiceBrief.Tasks) || choices[1] != (TaskChoice{"gpt-5.4", "low", "read"}) {
+		t.Errorf("the arg of the confirm read as %+v, %v", choices, err)
+	}
+	// A choice names all three, "" where the member's own setting stays.
+	if err := Decode([]byte(`[{"model":"","effort":""}]`), &choices); err != errMissing {
+		t.Errorf("a choice without check: %v, want %v", err, errMissing)
+	}
+
 	reqBriefID := id("brief req")
 	reqBriefPost := wireJSON(t, Post[BriefBody]{
 		HomeCommand{"post", ID(reqBriefID), boardTS + 40000, ID(group), ID(secretary)},
@@ -186,6 +282,27 @@ func TestMeetingGoldens(t *testing.T) {
 		End: "ready", Rounds: 2,
 	}, 963))
 	actExampleAt(t, "meeting", "stop", "", "", boardTS+800000)
+
+	// The secretary recommends one of the two and says why; the card has no default (contracts/board.md 6.1).
+	advised := body
+	advised.Recommend, advised.Reason = "skip", "One page and one button: a brief is enough."
+	advisedID := id("meeting recommend")
+	advisedPost := Post[MeetingSigned]{
+		HomeCommand{"post", ID(advisedID), boardTS + 250000, ID(group), ID(secretary)},
+		"meeting", nil, false, "", []ID{ID(person)}, nil,
+		MeetingSigned{Title: body.Title, Topic: body.Topic, Attendees: []ID{ID(agent), ID(reviewer)}, Requester: ID(person),
+			Recommend: advised.Recommend, Reason: advised.Reason},
+	}
+	golden(t, "post-meeting-recommend", advisedPost)
+	golden(t, "row-msg-meeting-recommend", MessageRow[MeetingBody, StatusOnly]{
+		RowHeader: RowHeader{"msg", advisedID, 964}, Pos: 964, Group: group,
+		By: secretary, Kind: "meeting", Timestamp: boardTS + 250000, Mentions: []string{person},
+		Body: advised, State: StatusOnly{"pending"}, Env: new(signed(node, string(wireJSON(t, advisedPost)))),
+	})
+	// A card from before the recommendation holds neither field.
+	if got := jsonValue(t, wireJSON(t, body)).(map[string]any); got["recommend"] != nil || got["reason"] != nil {
+		t.Errorf("a meeting without a recommendation: %v", got)
+	}
 }
 
 func TestApprovalGoldens(t *testing.T) {
@@ -322,6 +439,16 @@ func TestNonCardGoldens(t *testing.T) {
 		Body:     ReqSummaryBody{Req: reqID, Num: 3, Title: "Show the connection path; warn when relayed", Tasks: 4, Wakes: 57, Minutes: 212},
 		Env:      new(signed(node, string(reqSummaryPost))),
 	})
+	// The home reports a task the secretary added, in the transaction of its task add (contracts/messages.md 2.5).
+	golden(t, "row-msg-summary-added", MessageRow[AddedSummaryBody, NoCard]{
+		RowHeader: RowHeader{"msg", id("summary added"), 986}, Pos: 986, Group: group, Main: true,
+		By: "system", Kind: "summary", Timestamp: boardTS + 950000, Mentions: []string{},
+		Body: AddedSummaryBody{Added: task20ID, Model: "gpt-5.4-mini", Why: "A page of text: the small model is enough, and reading it is the review."},
+	})
+	// A report always says why, also when the secretary gave no reason.
+	if got := string(wireJSON(t, AddedSummaryBody{Added: task20ID})); got != `{"added":"`+task20ID+`","why":""}` {
+		t.Errorf("a report without a choice = %s", got)
+	}
 	golden(t, "row-msg-system-req_over", MessageRow[ReqOverBody, NoCard]{
 		RowHeader: RowHeader{"msg", id("system req_over"), 913}, Pos: 913, Group: group,
 		By: "system", Kind: "system", Timestamp: boardTS + 1000000, Mentions: []string{person},

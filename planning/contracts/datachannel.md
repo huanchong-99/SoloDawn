@@ -38,8 +38,8 @@ messages it accepts from a peer depends on who the peer is (section 8).
 The client's first message, `hello`, and the node's answer, `welcome`:
 
 ```json
-{"t":"hello","id":1,"v":4,"kind":"browser","name":"phone browser","addrs":[]}
-{"t":"welcome","re":1,"ok":true,"v":4,"device":"<node device id>",
+{"t":"hello","id":1,"v":5,"kind":"browser","name":"phone browser","addrs":[]}
+{"t":"welcome","re":1,"ok":true,"v":5,"device":"<node device id>",
  "name":"workstation","version":"v0.3.1","time":1763600000000,
  "addrs":["ws://192.0.2.10:47800/rv","wss://rv.example/rv"],
  "groups":[{"g":"Qm1…","name":"Website","seq":812}],"owner":true}
@@ -47,7 +47,7 @@ The client's first message, `hello`, and the node's answer, `welcome`:
 
 | Field | Meaning |
 | --- | --- |
-| `v` | protocol version: 4, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, whose rows this version would misread, and 3 is the version before the group board, whose browsers refuse the board's row types and whose hosts cannot compose a turn from its items (`contracts/board.md` 2.8). A client, a browser or a node that connects to a home, sends 4 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 4 |
+| `v` | protocol version: 5, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, whose rows this version would misread, 3 is the version before the group board, whose browsers refuse the board's row types and whose hosts cannot compose a turn from its items, and 4 is the version before the secretary's choices, whose browsers refuse a decision card that is `asked` and whose hosts start a task without the model its row names (`contracts/board.md` 2.8). A client, a browser or a node that connects to a home, sends 5 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 5 |
 | `kind` | `browser` or `host` |
 | `addrs` | where the sender can be signalled. In `hello`, URLs at which this node may be reachable, `[]` from a browser. In `welcome`, what reaches the node without the rendezvous: its own `ws://<address>:<port>/rv` URLs, then its rendezvous URLs (`contracts/rendezvous.md` section 4) |
 | `time` | the node's clock, in Unix milliseconds, when it sends `welcome` |
@@ -114,7 +114,9 @@ requirement is not archived (`contracts/board.md` 2.6).
 
 With `state_only: false`, what step 2 carries depends on `since`. From 0,
 or after a `reset`: the state rows, the pending cards and the newest page
-of the main line. From a cursor the home still serves: every row written
+of the main line. A decision card that is `asked` is sent with the pending
+ones: it is open, and a person may answer it (`contracts/messages.md`
+3.3). From a cursor the home still serves: every row written
 since. Step 4 carries every row of every change. So a full reader also
 receives the `rev` rows of the board, in step 4 and in a read from a
 cursor, and such a read can hold `board` rows of a requirement that was
@@ -225,7 +227,7 @@ frame has none.
 | `resume` | always | — | — |
 | `decided` | when the card names a task | the card | — |
 | `confirmed` | — | the brief; or the meeting card that was skipped | — |
-| `notice` | when the case is about a task | the message that records the case, when there is one | `code`; `detail` where the case has one (`contracts/task-machine.md` section 5); `req`, and `entry` where the case has one, for a case about a requirement (`contracts/board.md` 4.3) |
+| `notice` | when the case is about a task | the message that records the case, when there is one; for `decision_asked`, the `decision` card the secretary is asked about | `code`; `detail` where the case has one (`contracts/task-machine.md` section 5); `req`, and `entry` where the case has one, for a case about a requirement (`contracts/board.md` 4.3) |
 | `board` | the entry's task when the recipient is its assignee or reviewer; else the recipient's oldest `active` or `paused` task of that requirement; else absent | — | `entry`, `req`, and `code`: `asked`, `answered`, `changed`, `unblocked`, `claim_free`, `vetoed` (`contracts/board.md` 5.4) |
 | `meet` | — | the meeting card | `req` (`contracts/board.md` 6.3) |
 
@@ -239,7 +241,10 @@ frame has none.
   the task is active, the AI still has that role, and for `review` the
   task is at step `review` and its `report` is the item's `msg`. If not, the host
   refuses it (audit `refused`, then `ack`). A `notice` is delivered
-  whatever the task has become. The home pushes a row change before the
+  whatever the task has become, with one exception: a `decision_asked`
+  whose card, in the copy the frame carries, is no longer `asked` is
+  refused like a work item that is no longer true, because the secretary
+  can no longer answer it. The home pushes a row change before the
   items it produces, and deletes items that a later change made pointless.
 - The host answers `{"t":"ack","g":"…","item":4411}` when it delivers the
   item to the session or refuses it. The home deletes an acknowledged item

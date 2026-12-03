@@ -30,7 +30,7 @@ CREATE TABLE row (
   mt      INTEGER NOT NULL,   -- time of last change
   thread  TEXT,               -- msg: task id, NULL for main line
   in_main INTEGER NOT NULL DEFAULT 0,  -- msg: 1 if shown in the main line
-  pending INTEGER NOT NULL DEFAULT 0,  -- msg: 1 while its card state is pending
+  pending INTEGER NOT NULL DEFAULT 0,  -- msg: 1 while its card is open: pending, or asked (messages.md 3.3)
   final   INTEGER NOT NULL DEFAULT 0,  -- task: 1 if done or cancelled; req: 1 if archived
   keep    INTEGER NOT NULL DEFAULT 0,  -- 1 for notes and review messages: exempt from retention
   gone    INTEGER NOT NULL DEFAULT 0,  -- 1 for the marker of a row removed on purpose
