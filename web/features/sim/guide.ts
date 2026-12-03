@@ -487,8 +487,7 @@ export class Guide {
         // Only once it can take the click: a page that just opened holds some controls disabled
         // until it has what they act on (the invitation button, before the group's details),
         // and a click on a disabled control is lost without a trace.
-        const usable: Target = (root) =>
-          target(root).filter((each) => !each.matches(':disabled') && !each.closest('[inert]'));
+        const usable: Target = (root) => target(root).filter((each) => !each.matches(':disabled'));
         const [found] = await wait(usable, ms);
         if (!found || !live()) return false;
         (found as HTMLElement).click();
