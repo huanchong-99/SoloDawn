@@ -30,5 +30,19 @@
   "brief.too_long": "Too long: shorten the note to fit 1 KB.",
   "brief.agreements": "Agreements",
   "brief.agreement.missing": "An entry of the board",
-  "brief.accept": "Acceptance"
+  "brief.accept": "Acceptance",
+  "brief.check": "Review method",
+  "brief.check.read": "Read the code",
+  "brief.check.test": "Run the tests",
+  "brief.check.browser": "Try it in a browser",
+  "brief.check.none": "Not chosen",
+  "brief.check.consent": "Needs your consent: uses your browser or screen",
+  "brief.choice.edit": "Change",
+  "brief.choice.done": "Done",
+  "brief.lookup": "Model notes",
+  "brief.lookup.online": "Read the models' notes online · {date}",
+  "brief.lookup.offline": "Could not look online: these are the secretary's own judgement",
+  "brief.choice.changed": "Changed",
+  "brief.hint.changed": "You changed {n} of the tasks; one confirmation starts them all",
+  "brief.choice.was": "The secretary chose {choice}"
 }

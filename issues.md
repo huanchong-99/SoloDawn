@@ -6,6 +6,54 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
+
+- Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, and its thinking level in the group details (the table in PR #553's description); the "open the terminal over the relay" switch; and every account screen. They work only in the demo.
+- Cause: the fields are optional front-end shapes that no Go code writes: `recommend` and `reason` (`web/src/lib/proto.ts:420-421`), `model`, `effort`, `check` and `why` of a brief task (`web/src/lib/proto.ts:371-375`), `lookup` (`web/src/lib/proto.ts:392`), the added-task summary (`web/src/lib/proto.ts:403-410`), `opinion` and `settled` (`web/src/lib/proto.ts:446-447`), `secretary_effort` (`web/src/lib/proto.ts:232,814`) and the person's choices in a brief's `confirm` argument. `relayTerminal.allowed` (`web/src/lib/terminal.svelte.ts:23`) is set only by the demo panel. No real `AccountServer` (`web/src/lib/account.ts:95`) exists; only the demo's `AccountSim` (`web/features/sim/rc16-account.ts:399-400`) provides one.
+- Status: open; fixed by the rc.16 back-end work, which freezes each field in a golden file under `internal/proto/testdata/`.
+
+### 2026-12-04 · limitation · The account screens work only in the demo
+
+- Symptom: a production build shows no login, no account menu and no account tab; onboarding is the key pairing it was before rc.16.
+- Cause: `accounts.on` is true only once an `AccountServer` is provided (`web/src/lib/account.ts:243-246,261-262`), and the only caller of `provide` is the demo (`web/features/sim/rc16-account.ts:400`), which the production bundle does not contain.
+- Status: open.
+
+### 2026-12-04 · limitation · An HTTPS page tries plain-HTTP LAN addresses, so the address bar says "not secure"
+
+- Symptom: opened over HTTPS, the web client also tries the plain-HTTP addresses its computers gave on the local network, and the browser marks the page "not secure".
+- Cause: the addresses the nodes gave are tried beside the page's own rendezvous (`ownAddrs`, `web/src/lib/net.svelte.ts:132-135`, used at `web/src/lib/net.svelte.ts:178`), whatever the page's own scheme.
+- Status: open.
+
+### 2026-12-04 · deviation · Closing tasks such as a merge land under "General" instead of inside their requirement
+
+- Symptom: a closing step the secretary requests after a review passes (for example the merge of the task's branch) appears as a direct task in the board's "General" section (其他), not in the requirement it closes.
+- Cause: the secretary's instructions have it request the closing step from the assignee (`internal/host/instructions/secretary.md:37,53`) without saying which requirement the work belongs to; the closing task is then opened as a direct task, which names no requirement (`Re: nil`, `Origin: "direct"`, `internal/host/tools_task.go:109-115`), and the board files such tasks under the group's own row (`generalRow`, `web/src/lib/board.ts:163-176`; `web/src/components/board/Section.svelte:37`).
+- Status: open; to be fixed in the secretary's instructions.
+
+### 2026-12-04 · limitation · A closed private window stays in the "Browsers and phones" list and cannot be removed
+
+- Symptom: a private browser window that paired and was then closed keeps its row under "Browsers and phones" on the computers page, and there is no way to remove it.
+- Cause: the list shows every browser device of the person's device log (`web/src/routes/Nodes.svelte:40,545`); the "Manage my devices" link leads to the settings page, whose device removal has no back end yet (`web/src/routes/Nodes.svelte:538-542`).
+- Status: open; fixed when device removal gets its back end.
+
+### 2026-12-04 · limitation · The demo's fix guide cannot find two of its targets once the demo's tasks have finished
+
+- Symptom: in the `?demo` fix guide, two items cannot frame their change after the demo's tasks have run to done.
+- Cause: not investigated, since the entry is accepted; the items and their targets are in `web/features/sim/guide-items.ts`.
+- Status: accepted. The demo is not maintained, and the owner decided that demo-only code gets no robustness fixes ([2026-12-03-front-end-demo-before-back-end.md](docs/decisions/implemented/process/2026-12-03-front-end-demo-before-back-end.md)).
+
+### 2026-12-04 · deviation · The test home applies an answer to a card that is no longer pending
+
+- Symptom: the demo can show a reply twice: an `act` on a card that was already answered is applied again.
+- Cause: the test home's `#act` (`web/features/home.ts:336-344`) writes the new state onto any card it finds, whatever the card's current state; the real node refuses an act on a card that is no longer pending with `conflict` (`internal/home/cmd_confirm.go:226`). PR #553 made the demo's secretary follow each state of a card once, which hides the case for the brief, not the test home's behaviour.
+- Status: open, low priority.
+
+### 2026-12-04 · limitation · Open points from the rc.16 front-end preview
+
+- Symptom: from PR #553: confirming a brief also counts as the person's consent to a review in their browser; there is a mark (`web/src/components/brief/TaskChoice.svelte:89,132`) but no separate consent. The secretary's report of an added task shows the model id as sent (`sonnet`), not its catalogue name (`web/src/components/summary/SummaryCard.svelte:46`). Not verified, from PR #554: a fresh rejoin through a real `solodawn pair-browser` link (`web/src/components/pairing/StatusPanel.svelte:10-18`, covered by `status.test.ts` only); from PR #555: real computers and a real relay, only the demo was used.
+- Cause: the preview was built and reviewed in the demo with mock data only.
+- Status: open.
+
 ### 2026-12-03 · limitation · Parallel pull requests conflict in `issues.md` because every entry is added at the top of its section
 
 - Symptom: when parallel pull requests add entries to `issues.md`, merging one makes the others conflict on GitHub (`CONFLICTING`); on 2026-12-03, pull requests #523 and #531 each conflicted with `rebuild` twice in `issues.md`.

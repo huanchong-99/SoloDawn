@@ -72,5 +72,9 @@
   "groupinfo.note.text": "笔记",
   "groupinfo.repo": "共享代码库",
   "groupinfo.repo.edit": "更改共享代码库",
-  "groupinfo.repo.unset": "未设置"
+  "groupinfo.repo.unset": "未设置",
+  "groupinfo.secretary_effort": "秘书的思考等级",
+  "groupinfo.secretary_effort.edit": "修改秘书的思考等级",
+  "groupinfo.secretary_effort.unset": "跟随秘书自己的默认",
+  "groupinfo.secretary_effort.hint": "秘书协调本群时用这个等级；在聊天里 @ 它时仍用它自己的默认设置。"
 }

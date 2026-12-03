@@ -14,6 +14,7 @@ import {
   linkBadgeOf,
   phoneKeys,
   ptyLabel,
+  relayTerminal,
   sendResize,
   sessionTaskOf,
   startTakeover,
@@ -21,6 +22,7 @@ import {
   takeoverBarState,
   takeoverErrorText,
   targetOf,
+  terminalPath,
   terminalTask,
   toTerminalChunk,
 } from './terminal.svelte';
@@ -524,6 +526,26 @@ describe('a takeover', () => {
     expect(tk.phase).toBe('starting');
     await pc.answer();
     expect([tk.phase, pc.channels.length]).toEqual(['active', 1]);
+  });
+
+  it('starts and stays on a relayed path where the relay carries terminals', async () => {
+    const pc = computer();
+    relayTerminal.allowed = true;
+    try {
+      expect(terminalPath(relay)).toBe(true);
+      const tk = new Takeover(gid, memberId, undefined, () => {});
+      tk.follow(pc.target, relay);
+      expect(tk.phase).toBe('starting');
+      await pc.answer();
+      tk.follow(pc.target, relay);
+      expect([tk.phase, pc.channels[0].fake.closes]).toEqual(['active', 0]);
+      const ai = row<p.AIMemberRow>('row-member-ai', { state: 'working' });
+      const idle = { phase: 'idle' as const, ai, online: true, path: relay, errorCode: '' };
+      expect(takeoverBarState({ ...idle, startedAt: 0, nowMs: 0 }).title).toBe('Opening terminal…');
+    } finally {
+      relayTerminal.allowed = false;
+    }
+    expect([terminalPath(relay), terminalPath(direct)]).toEqual([false, true]);
   });
 
   it('starts again when a path refused as relayed turns relay and recovers to direct', async () => {

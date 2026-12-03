@@ -9,6 +9,7 @@ import type { SimNode } from './node';
 import { Ops } from './ops';
 import { noteEdit, notePut } from './memory';
 import { People } from './people';
+import { Secretary } from './rc16-secretary';
 import { group, person, type Fields } from './rows';
 import { Scene, type AI, type Msg } from './scene';
 import { Talk } from './talk';
@@ -32,6 +33,7 @@ export class Director extends Scene implements Hands {
     this.people = new People(world);
     this.host = new Host(world, this.tasks, this.talk, this.people);
     world.hands = this;
+    new Secretary(world, this).install();
   }
 
   /** What was going on when the page was loaded again goes on. */
