@@ -40,8 +40,11 @@ func (a *Accounts) CloseSession(hash []byte) error {
 	return err
 }
 
-func (a *Accounts) CloseSessionsOf(device string) error {
-	_, err := a.db.Exec(`DELETE FROM session WHERE device = ?`, device)
+// CloseSessionsOf deletes the sessions of account that are pinned to device,
+// and those alone: a session of another account that is pinned to the same
+// device stays.
+func (a *Accounts) CloseSessionsOf(device, account string) error {
+	_, err := a.db.Exec(`DELETE FROM session WHERE device = ? AND account = ?`, device, account)
 	return err
 }
 

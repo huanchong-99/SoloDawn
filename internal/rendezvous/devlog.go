@@ -118,13 +118,15 @@ func gain(l *identity.Log, entries []proto.Envelope) []proto.Envelope {
 // (section 5, points 3 to 5). The entries go to every connection of the
 // person but the one they came from, also to one that was a connection of
 // the person before them: a device that an entry revokes gets that entry. A
-// device they revoke then loses its sessions and its connection. And a login
-// request whose device the log now holds as valid ends. before are the
-// devices that were valid before the entries; l is the log with them.
+// device they revoke then loses its sessions in the person's account, and
+// its connection of the person; what it has in another account is not this
+// person's to end. And a login request whose device the log now holds as
+// valid ends. before are the devices that were valid before the entries; l
+// is the log with them.
 func (a *accounts) spread(account string, before []string, l *identity.Log, gained []proto.Envelope, from *client) {
 	for _, device := range before {
 		if !l.Valid(device) {
-			logFailure(a.store.CloseSessionsOf(device))
+			logFailure(a.store.CloseSessionsOf(device, account))
 		}
 	}
 	frames := logFrames(l.User, gained)

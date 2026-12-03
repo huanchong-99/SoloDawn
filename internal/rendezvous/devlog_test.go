@@ -361,11 +361,22 @@ func TestARevokeReachesOnlyAConnectionOfThatPerson(t *testing.T) {
 	if _, b, err := read(t, carols); err != nil || !strings.HasPrefix(string(b), `{"t":"devlog","user":"`+carol.ID()+`"`) {
 		t.Fatalf("carol was sent %s, %v", b, err)
 	}
+	// The node has a session in Alice's account, and one in Carol's.
+	inAlices, inCarols := w.second("alice"), w.second("bob")
+	if a, c := w.me(inAlices, aliceNode, alice.ID()).state(), w.me(inCarols, aliceNode, alice.ID()).state(); a.Kind != "in" || c.Kind != "in" || len(w.store.sessions) != 4 {
+		t.Fatalf("the node stands as %q and %q, with %d sessions", a.Kind, c.Kind, len(w.store.sessions))
+	}
 	send(t, carols, proto.Devlog{Type: "devlog", User: carol.ID(), Entries: []proto.Envelope{entry(carol, carol.ID(), 3, "revoke", aliceNode.ID(), "")}})
 	still(t, carols)
 	still(t, node)
 	if got := w.store.valid[carol.ID()]; !reflect.DeepEqual(got, []string{carol.ID()}) {
 		t.Fatalf("valid %v", got)
+	}
+	// The revoke in Carol's log ends the node's session in Carol's account,
+	// and not the one in Alice's: that is not Carol's to end.
+	w.me(inCarols, aliceNode, alice.ID()).refused(errUnauthorized)
+	if got := w.me(inAlices, aliceNode, alice.ID()).state(); got.Kind != "in" || len(w.store.sessions) != 3 {
+		t.Fatalf("in Alice's account the node stands as %q, with %d sessions", got.Kind, len(w.store.sessions))
 	}
 	// A revoke of a device that never was in the log removes nothing.
 	sessions := len(w.store.sessions)

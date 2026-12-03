@@ -332,8 +332,10 @@ logs of the members of its groups.
 3. The appended entries go, in `devlog` frames, to every connection of P
    but the sender's, and to every connection that was one before them: a
    device that an entry revokes gets that entry.
-4. For a `revoke`, the service then deletes the sessions pinned to the
-   revoked device and closes its connection.
+4. For a `revoke`, the service then deletes the sessions of P's account
+   that are pinned to the revoked device, and closes its connection of P.
+   A session of another account stays: anyone can write a device into a
+   log of their own and revoke it there.
 5. When the device of an open login request of P's account is now valid,
    the request ends with `login.done` (section 6).
 
@@ -603,7 +605,9 @@ type AccountStore interface {
 	// pinned to afterwards: the caller answers 401 when it is another.
 	PinSession(hash []byte, device string) (pinned string, err error)
 	CloseSession(hash []byte) error
-	CloseSessionsOf(device string) error
+	// CloseSessionsOf deletes the sessions of account that are pinned to
+	// device, and no session of another account.
+	CloseSessionsOf(device, account string) error
 
 	// Bound is the person an account is bound to; AccountOf the reverse.
 	Bound(account string) (user string, err error)

@@ -220,11 +220,11 @@ func (m *memStore) CloseSession(hash []byte) error {
 	return err
 }
 
-func (m *memStore) CloseSessionsOf(device string) error {
+func (m *memStore) CloseSessionsOf(device, account string) error {
 	done, err := m.begin("CloseSessionsOf")
 	defer done()
 	for hash, s := range m.sessions {
-		if err == nil && s.device == device {
+		if err == nil && s.device == device && s.account == account {
 			delete(m.sessions, hash)
 		}
 	}

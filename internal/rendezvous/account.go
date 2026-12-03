@@ -44,7 +44,9 @@ type AccountStore interface {
 	// pinned to afterwards: the caller answers 401 when it is another.
 	PinSession(hash []byte, device string) (pinned string, err error)
 	CloseSession(hash []byte) error
-	CloseSessionsOf(device string) error
+	// CloseSessionsOf deletes the sessions of account that are pinned to
+	// device, and no session of another account.
+	CloseSessionsOf(device, account string) error
 
 	// Bound is the person an account is bound to; AccountOf the reverse.
 	Bound(account string) (user string, err error)

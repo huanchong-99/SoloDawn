@@ -122,9 +122,12 @@ What the service does is [account](../../planning/contracts/account.md) and
   the complete set of valid devices. They are then sent, in frames of at most 16 KiB, to the
   connections of the person from before and after them, except the one they came from.
 - **A revoked device** is one that was valid in the copy before the entries and is not after
-  them. Its sessions are deleted (`CloseSessionsOf`), and its connection of that person is sent
-  the entry and then closed: a closing frame is queued behind the entry, so the entry is written
-  first. A `revoke` of a device that was not valid in the copy removes nothing.
+  them. Its sessions in the person's account are deleted (`CloseSessionsOf` with that account),
+  and its connection of that person is sent the entry and then closed: a closing frame is queued
+  behind the entry, so the entry is written first. Its sessions in another account, and a
+  connection that names another owner, are left: anyone can write a device id into a log of
+  their own and revoke it there. A `revoke` of a device that was not valid in the copy removes
+  nothing.
 - **Last connected.** `Seen` is called when a device that is valid in some copy authenticates
   and when its connection ends, under the server's lock.
 - **Login requests** are in memory, one per account, for 10 minutes; a new one replaces the one
@@ -142,10 +145,6 @@ What the service does is [account](../../planning/contracts/account.md) and
 
 ## Limitations
 
-- A `revoke` deletes every session that is pinned to the revoked device, in whatever account
-  (`AccountStore.CloseSessionsOf` takes a device alone). Anyone can write a device id into a log
-  of their own and revoke it there, which signs that device out of its own account; it stays a
-  valid device of its person and signs in again.
 - With `--listen` alone the service's origin is `http://` and the request's `Host`, and the
   session cookie has no `Secure`: a service behind a proxy that ends TLS for it is not served by
   this.
