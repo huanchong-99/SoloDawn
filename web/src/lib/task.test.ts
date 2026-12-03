@@ -299,49 +299,93 @@ describe('task helpers', () => {
 
   it("words the chat track by the step's place and how the step stands", () => {
     const { group, owner } = makeGroup(false);
-    const base = row<TaskRow>('row-task-waiting', { wait: null });
-    const track = (task: TaskRow, status: string) => {
-      const { line, mark } = taskSteps(group, task, status);
-      return [line, mark];
+    const base = row<TaskRow>('row-task-waiting', { wait: null, review: undefined });
+    // The words come with the badge the card shows, as TaskCard passes it.
+    const track = (task: TaskRow) => {
+      const { line, kind } = taskSteps(group, task, taskBadge(group, task).text);
+      return [line, kind];
     };
 
-    expect(track({ ...base, state: 'queued', step: 'work' }, 'Queued')).toEqual([
+    expect(track({ ...base, state: 'queued', step: 'work' })).toEqual([
       '0 of 3 steps · Queued',
-      undefined,
+      'queued',
     ]);
-    expect(track({ ...base, step: 'work' }, 'In progress')).toEqual([
-      'Step 1 of 3 · Working',
-      'now',
-    ]);
-    expect(track({ ...base, step: 'review' }, 'Sent back · round 1')).toEqual([
-      'Step 2 of 3 · In review',
-      'now',
-    ]);
-    const wait = { kind: 'decision', who: [owner.user], since: 1 };
-    expect(track({ ...base, step: 'work', wait }, 'Waiting for your decision')).toEqual([
+    expect(track({ ...base, step: 'work' })).toEqual(['Step 1 of 3 · Working', 'now']);
+    expect(track({ ...base, step: 'review' })).toEqual(['Step 2 of 3 · In review', 'now']);
+    const mine = { kind: 'decision', who: [owner.user], since: 1 };
+    expect(track({ ...base, wait: mine })).toEqual([
       'Step 1 of 3 · Waiting for your decision',
-      'wait',
+      'you',
     ]);
-    expect(track({ ...base, state: 'failed', step: 'review' }, 'Stopped after $& 2')).toEqual([
-      'Step 2 of 3 · Stopped after $& 2',
+    // Waiting on another person, or for a reviewer, holds the step: not "working".
+    const mina = { kind: 'confirm', who: ['mina-user'], since: 1 };
+    expect(track({ ...base, wait: mina })).toEqual([
+      "Step 1 of 3 · Waiting for Mina's confirmation",
+      'held',
+    ]);
+    expect(track({ ...base, step: 'review', wait: { kind: 'reviewer', since: 1 } })).toEqual([
+      'Step 2 of 3 · Waiting for a reviewer',
+      'held',
+    ]);
+    expect(track({ ...base, stuck: { kind: 'review', n: 2, ask: true } })).toEqual([
+      'Step 1 of 3 · Must ask a stronger AI',
+      'stuck',
+    ]);
+    const rejected = row<TaskRow>('row-task', { state: 'active', step: 'work', wait: null });
+    expect(track(rejected)).toEqual(['Step 1 of 3 · Sent back · round 1', 'rejected']);
+    expect(track({ ...base, state: 'failed', step: 'review', failures: 2 })).toEqual([
+      'Step 2 of 3 · Stopped after 2 failures',
       'fail',
     ]);
-    expect(track({ ...base, state: 'paused', step: 'review' }, 'Paused')).toEqual([
+    expect(track({ ...base, state: 'paused', step: 'review' })).toEqual([
       'Step 2 of 3 · Paused',
-      undefined,
+      'paused',
     ]);
-    expect(track({ ...base, state: 'done', step: 'review' }, 'Done · $1 94')).toEqual([
-      '3 of 3 steps · Done · $1 94',
+    expect(track({ ...base, state: 'cancelled' })).toEqual([
+      'Step 1 of 3 · Cancelled',
+      'cancelled',
+    ]);
+    expect(track({ ...base, state: 'done', step: 'review' })).toEqual([
+      '3 of 3 steps · Done',
       'done',
     ]);
+    // A status with "$" patterns is put in as it is.
+    expect(taskSteps(group, { ...base, state: 'done' }, 'Done · $1 $&').line).toBe(
+      '3 of 3 steps · Done · $1 $&',
+    );
 
     prefs.lang = 'zh-CN';
-    expect(track({ ...base, step: 'review' }, '进行中')[0]).toBe('第 2 / 3 步 · 评审中');
-    expect(track({ ...base, step: 'work' }, '进行中')[0]).toBe('第 1 / 3 步 · 执行中');
-    expect(track({ ...base, state: 'queued', step: 'work' }, '排队中')[0]).toBe(
-      '0 / 3 步 · 排队中',
-    );
+    expect(track({ ...base, step: 'review' })[0]).toBe('第 2 / 3 步 · 评审中');
+    expect(track({ ...base, step: 'work' })[0]).toBe('第 1 / 3 步 · 执行中');
+    expect(track({ ...base, state: 'queued', step: 'work' })[0]).toBe('0 / 3 步 · 排队中');
+    expect(track(rejected)[0]).toBe('第 1 / 3 步 · 打回 · 第 1 轮');
     prefs.lang = 'en';
+  });
+
+  it('gives the chat track the kind of a stalled turn, a takeover and a paused group', () => {
+    const { group } = makeGroup();
+    const base = row<TaskRow>('row-task', { state: 'active', step: 'work', wait: null });
+    const kind = (task: TaskRow) => taskSteps(group, task, taskBadge(group, task).text).kind;
+    const reviewer = 'LXCZmuGAXkvO-bSrOkuCfw';
+    group.apply([
+      row('row-msg-system', {
+        id: 'sys-failed',
+        seq: 9000,
+        pos: 9000,
+        thread: base.id,
+        body: { code: 'turn_interrupted', ai: reviewer, reason: 'crash', task: base.id },
+      }),
+      row('row-member-ai', { id: reviewer, name: 'Claude Code', seq: 9001, state: 'waiting' }),
+    ]);
+    expect(kind(base)).toBe('stalled');
+    expect(taskSteps(group, base, taskBadge(group, base).text).line).toBe(
+      "Step 1 of 3 · Stuck · Claude Code's turn failed",
+    );
+    group.apply([row('row-member-ai', { seq: 9002, state: 'takeover', task: base.id })]);
+    expect(kind(base)).toBe('takeover');
+    group.apply([row('row-member-ai', { seq: 9003, state: 'waiting', task: undefined })]);
+    group.apply([row('row-group-paused')]);
+    expect(kind({ ...base, review: undefined })).toBe('paused');
   });
 
   it('formats review metadata and thread previews across present and missing members', () => {

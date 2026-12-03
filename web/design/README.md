@@ -237,12 +237,17 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
   assignee, the task's words, "Open board" in the accent), and under a hairline, a line of its own
   for its progress: the three steps of its board card as 6 px segments, 4 px apart (done ok,
   current accent, waiting for the person dawn in diagonal stripes, failed red, later an empty
-  groove of 20% `--text-3`), and at the line's end where the task is in words, 12/600 in the
-  current step's colour after a 14 px glyph ("Step 2 of 3 · In review", 「第 2 / 3 步 · 评审中」;
-  a waiting, stopped or paused step says the task's status instead of what is being done). The
-  glyph tells the states apart without colour: a live dot for a moving step, a bell for one that
-  waits for the person, a cross for a stopped one, a tick when done, a clock when queued, pause
-  bars when idle. It follows the task live; "Open board" leads to the task's card (`?task=`).
+  groove of 20% `--text-3`), and at the line's end where the task is in words, 12/600 after a
+  14 px glyph. Only a step that moves says what is being done ("Step 2 of 3 · In review",
+  「第 2 / 3 步 · 评审中」), in the accent with a live dot; every other step says the task's
+  status, the badge's words ("Step 1 of 3 · Sent back · round 1"). The glyph tells them apart
+  without colour: a bell when it waits on the person (dawn), a clock when it waits on someone
+  else, for a reviewer or in the queue, a warning when it must ask a stronger AI (dawn) or its
+  AI's turn failed (red), arrows when its review sent it back (red), a terminal while the AI's
+  owner drives, pause bars when paused, a cross when stopped (red) or cancelled, a tick when
+  done (ok). The words are never cut: they take the room they need and the track shrinks to
+  120 px (96 on a phone), then they wrap beside it. It follows the task live; "Open board"
+  leads to the task's card (`?task=`).
 - **The waiting strip** under the head, while something waits for the person: 48 px of
   `--dawn-soft` with a `--need-line` edge; first the count, "Waiting on you · 3", as a 32 px
   filled dawn pill with a dot, which stays at the start while the chips scroll under it; then a
@@ -346,7 +351,7 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | A menu, the stop panel, the mention list                 | fade and scale from 0.96 from the trigger's corner, 160 ms                                                                                                                               |
 | A notice                                                 | down from the top, fades out in 140 ms                                                                                                                                                   |
 | A task stage advances                                    | its segment fills from the left, on the card and in the track of the task's line in the chat; a stage taken back empties toward the left                                                 |
-| The step of a task's line in the chat moves              | a light sweeps along its segment (2.4 s, then a rest), a ring leaves the live dot (1.8 s); none under reduced motion                                                                     |
+| The step of a task's line in the chat moves              | a light sweeps along its segment (2.4 s, then a rest), a ring leaves the live dot (1.8 s); only while it moves, not under reduced motion                                                 |
 | The send button can send                                 | its glyph lands with the spring                                                                                                                                                          |
 | Another instance of a CLI arrives (create-group dialog)  | fade and rise `--rise`; the thread to it draws downward from the instance above (`scaleY` from the top, `--dur-3`)                                                                       |
 | The shared repository inset comes with a second computer | fade and rise (`--dur-3`); each computer's pill lands with the spring                                                                                                                    |

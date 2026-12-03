@@ -18,13 +18,20 @@
   // The address opens the board on this task's card (`?task=`), as a copied link does; a click
   // takes the jump, which also opens the card's thread.
   const boardHref = $derived(href('board', { g: group.g, task: task?.id }));
-  // The glyph before the track's words, so that how the step stands does not rest on colour.
+  // The glyph before the track's words, so that how the step stands does not rest on colour; a
+  // step that moves has the live dot instead. A cross ends: stopped or cancelled.
   const stepGlyph = {
-    done: 'check',
-    wait: 'bell',
+    you: 'bell',
+    held: 'clock',
+    stuck: 'alert',
+    stalled: 'alert',
+    rejected: 'refresh',
+    takeover: 'terminal',
+    paused: 'pause',
     fail: 'x',
+    cancelled: 'x',
     queued: 'clock',
-    idle: 'pause',
+    done: 'check',
   } as const;
 </script>
 
@@ -38,7 +45,6 @@
   {@const badge = taskBadge(group, task)}
   {@const dot = badge.dot ?? (task.state === 'done' ? 'ok' : 'waiting')}
   {@const steps = taskSteps(group, task, badge.text)}
-  {@const at = steps.mark ?? (task.state === 'queued' ? 'queued' : 'idle')}
   <div class="task">
     <div class="task-row">
       <span class="st" data-st={dot} aria-hidden="true"><i></i></span>
@@ -64,18 +70,28 @@
         <Icon name="arrow" sm />
       </a>
     </div>
-    <div class="task-steps" role="img" aria-label={steps.aria}>
+    <div
+      class="task-steps"
+      role="img"
+      aria-label={steps.aria}
+      data-live={steps.kind === 'now' || undefined}
+    >
       {#each steps.items as step (step.key)}
         <i data-s={step.mark}></i>
       {/each}
     </div>
-    <span class="step-words" data-at={at} aria-hidden="true">
-      {#if at === 'now'}
+    <span
+      class="step-words"
+      data-at={steps.kind}
+      data-glyph={steps.kind === 'now' ? 'live' : stepGlyph[steps.kind]}
+      aria-hidden="true"
+    >
+      {#if steps.kind === 'now'}
         <span class="live"></span>
       {:else}
-        <Icon name={stepGlyph[at]} sm />
+        <Icon name={stepGlyph[steps.kind]} sm />
       {/if}
-      <span class="cut">{steps.line}</span>
+      <span>{steps.line}</span>
     </span>
   </div>
 {/if}
@@ -94,7 +110,9 @@
   }
   .task {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* The words take the room they need, whole; the track keeps at least 120 px (96 on a phone)
+       and the words wrap beside it when they need more. */
+    grid-template-columns: minmax(var(--track-min, 120px), 1fr) auto;
     align-items: center;
     overflow: hidden;
 
@@ -157,13 +175,13 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    max-width: 30ch;
-    padding: 0 12px 0 14px;
+    padding: 7px 12px 7px 14px;
     color: var(--text-2);
     font-size: var(--fs-xs);
     font-weight: 600;
+    line-height: 1.35;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    text-wrap: pretty;
 
     &[data-at='now'] {
       color: var(--sky);
@@ -171,10 +189,13 @@
     &[data-at='done'] {
       color: var(--ok);
     }
-    &[data-at='wait'] {
+    &[data-at='you'],
+    &[data-at='stuck'] {
       color: var(--dawn-text);
     }
-    &[data-at='fail'] {
+    &[data-at='fail'],
+    &[data-at='stalled'],
+    &[data-at='rejected'] {
       color: var(--danger);
     }
     :global(.i) {
@@ -204,7 +225,7 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .task-steps i[data-s='now']::after {
+    .task-steps[data-live] i[data-s='now']::after {
       content: '';
       position: absolute;
       inset: 0;
@@ -321,13 +342,16 @@
       display: none;
     }
 
+    .task {
+      --track-min: 96px;
+    }
+
     .task-steps {
       padding-left: 10px;
     }
 
     .step-words {
-      max-width: 22ch;
-      padding: 0 10px 0 12px;
+      padding: 7px 10px 7px 12px;
     }
   }
 </style>
