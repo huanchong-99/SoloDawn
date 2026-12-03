@@ -34,8 +34,10 @@ order of the fields is their order on the wire. Member names in examples
    that passed its review. The home checks the form of an entry and wakes
    an AI in six cases, each judged without reading text (R-2).
 5. **The design meeting** is a card the secretary posts for every new
-   requirement. The requester starts it or skips it. Its outcome is one
-   brief that also carries the interface agreements.
+   requirement. The card has no default: the secretary recommends holding
+   the meeting or going without, with its reason, and the requester starts
+   it or skips it. Its outcome is one brief that also carries the
+   interface agreements.
 6. **The task machine keeps one assignee and one reviewer per task.** New:
    a task belongs to a requirement; it may come after any existing task;
    the secretary may add a task to a confirmed requirement; a requirement
@@ -341,8 +343,9 @@ stage. General has no stages.
 
 ### 2.7 The group row and the task row (adds to `contracts/rows.md` sections 1 and 4)
 
-The group row gains two optional fields, after `created`.
-`row-group-repo.json`:
+The group row gains two optional fields, after `created`; a third,
+`secretary_effort`, follows them since rc.16 (`contracts/rows.md` section
+1, `contracts/step-3/profiles.md` section 10). `row-group-repo.json`:
 
 ```json
 {"r":"group","id":"Qm1…","seq":940,"name":"Website",
@@ -426,21 +429,35 @@ and one value of `origin`.
 requirement (7.2). An added task has `brief`, the newest confirmed brief of
 its requirement, and `plan`.
 
+Since rc.16 three more optional fields follow `commit`: `model`, `effort`
+and `check`, what the secretary or the person chose for the task (7.1,
+7.2; `contracts/rows.md` section 4, with `row-task-choice.json`).
+
 ### 2.8 Protocol version and older data (adds to `contracts/datachannel.md` section 3)
 
-**The protocol version is 4.** A `hello` with another `v` is answered
+**The protocol version is 5.** A `hello` with another `v` is answered
 `version`, so a group works again when all its nodes and browsers are
-updated. Two reasons make the step necessary:
+updated. Two reasons made the step to 4 necessary, with the board:
 
 - a browser of the release before refuses a `rows` frame that holds a row
   type it does not know: its row union is closed;
 - a host of the release before cannot compose a turn from an item whose
   `why` it does not know, holds the batch and tries it again for good.
 
+And two the step to 5, with the secretary's choices (rc.16):
+
+- a browser of the release before refuses a `rows` frame that holds a
+  decision card in the state `asked`: its card states are closed too, so
+  the whole frame is lost and not only that card;
+- a host of the release before starts a task with its member's own model
+  and tells a reviewer no review method: the person's choice on the brief
+  would be dropped without a word.
+
 **No migration.** The new fields of the group row and the task row are
 optional and no member of `limits` is added, so stored rows decode as they
 are, and an export file of the release before is still accepted
-(`contracts/step-2/export.md` section 5).
+(`contracts/step-2/export.md` section 5). The same holds for version 5:
+every field it adds to a row, a body or a command is optional.
 
 ## 3. Tasks on the board
 
@@ -732,7 +749,8 @@ Section 7.2.
 ```json
 {"req":"<requirement id>","title":"Show the connection path; warn when relayed",
  "topic":"Where the path is read, which event carries it, how the client learns of a change.",
- "attendees":["<member id>","<member id>"],"requester":"<member id>"}
+ "attendees":["<member id>","<member id>"],"requester":"<member id>",
+ "recommend":"start","reason":"Three parts share one event; settle its fields first."}
 ```
 
 | Field | Value |
@@ -742,10 +760,24 @@ Section 7.2.
 | `topic` | what the meeting has to settle |
 | `attendees` | member ids of working AIs, 1 to 4, each once; the secretary always attends and is not listed |
 | `requester` | member id of the person who is asked |
+| `recommend` | optional: what the secretary recommends, `start` (hold the meeting) or `skip` (go without, straight to the brief). The values are the two actions the requester has |
+| `reason` | optional, with `recommend` only: why, in one line of at most 200 Unicode code points, without `\r` or `\n` |
 
-Signed: `title`, `topic`, `attendees`, `requester`, and `req` when the
-meeting is for an existing requirement. Added by the home: `req` for a new
-one.
+Signed: `title`, `topic`, `attendees`, `requester`, `recommend` and
+`reason`, and `req` when the meeting is for an existing requirement. Added
+by the home: `req` for a new one.
+
+**No default (the owner's decision of 2026-12-03).** The card preselects
+neither action. The secretary judges how large the request is and
+recommends one of the two with its reason; the card marks that action as
+recommended and shows the reason; the requester chooses. The home stores
+`recommend` and `reason` and judges neither: it never starts or skips a
+meeting because of them, and a card without them (one from before rc.16)
+is shown with no recommendation. A `recommend` that is neither value, a
+`reason` outside its bounds and a `reason` without `recommend` are
+`bad_request`. `row-msg-meeting-recommend.json` and
+`post-meeting-recommend.json` are a pending card with both and the command
+behind it; the four state examples below have neither.
 
 Its states (`row-msg-meeting-pending.json`, `-started.json`,
 `-skipped.json`, `-ended.json`):
@@ -920,7 +952,9 @@ For a **new** entry (no `board` row has `id`):
    fewer than 1,000 in all: else `limit`.
 8. `card`, when sent by an AI on an agreement or a decision, is a decision
    card that a person decided: `ok` is then that person and that card. Any
-   other `card` is `conflict`.
+   other `card` is `conflict`, and so is a card the secretary settled
+   (`body.settled`, `contracts/messages.md` 3.3): its `by` is an AI, and
+   only a person approves (R-172).
 
 The entry's `to` is the command's `named`. A person's agreement or
 decision is approved by its writer: `ok` is that person. A `blocked` entry
@@ -1124,6 +1158,14 @@ By the secretary: else `forbidden`. `attendees` outside the rule of 4.2 is
 `bad_request`. The card is the question to the requester. It is pending
 until they act.
 
+The card carries the secretary's recommendation and its reason (4.2):
+whether this request is worth a meeting. A request an AI can do in one go
+gets `skip`; one whose parts must agree on something first gets `start`.
+Which it is, is the secretary's judgement (R-2); what happens is the
+requester's choice, and the secretary neither chooses for them nor leaves
+the card out. A meeting that is held ends as soon as it can: when every
+attendee is ready in the first round, it has one round (6.4).
+
 ### 6.2 Start or skip
 
 | `act` | By | Effect |
@@ -1134,7 +1176,9 @@ until they act.
 
 `arg` of `start` names 1 to 4 working AIs of the group, each once: else
 `bad_request`. The defaults are the secretary's proposal in the card: two
-working AIs on different CLIs; the home does not judge the choice. `start`
+working AIs on different CLIs; the home does not judge the choice. That
+is the one default the card has, and it is about who attends: between
+`start` and `skip` there is none (4.2). `start`
 and `skip` on a card that is not pending, and `stop` on one that is not
 started, are `conflict`; by anyone else than the requester or an admin,
 `forbidden`.
@@ -1245,6 +1289,19 @@ brief runs the same timers and events as before.
   task of `after` that is not `done`; for an acceptance entry, 7.4.
 - The shared-repository check of section 10 is made with the checks of the
   post and again on confirmation.
+- **Model, level and review method** (rc.16). Each entry may carry `model`,
+  `effort`, `check` and `why`, and the brief `lookup`
+  (`contracts/messages.md` 2.1): the secretary chooses them task by task,
+  from what each assignee's CLI lists (`offers`, `contracts/rows.md`
+  section 2), after it read the models' notes online where it can. The
+  person changes any of the first three on the card and confirms once;
+  the choices travel in the `arg` of that `confirm`
+  (`contracts/commands.md` 1.4) and the home writes them into the task
+  rows (`contracts/task-machine.md` row 1). The home checks their form
+  only. What a host does with them is in `contracts/step-3/profiles.md`
+  section 9: the assignee's task session starts with the task's model and
+  level, and the reviewer's turn names the review method. The reviewer
+  runs on its own member's model and level: a brief names none for it.
 
 ### 7.2 Adding a task
 
@@ -1280,9 +1337,24 @@ with no new confirmation.
 - A role for another person's AI asks that AI's owner by a `direct` card
   with the brief as its request (`contracts/step-2/confirm.md` section 6).
 - A person stops an added task with `task cancel`.
+- **No confirmation, and a report** (the owner's decision of 2026-12-03).
+  `task add` may carry `model`, `effort`, `check` and `why`, as an entry
+  of a brief does; the task row gets the first three. In the transaction
+  of a `task add` by the secretary the home also writes one message into
+  the main line, the report of the added task: a `summary` whose body is
+  `{"added":"<task id>","model":…,"effort":…,"why":…}`
+  (`contracts/messages.md` 2.5). Its card says what was added, to whom,
+  with which model and level, and why. Nobody is asked: the secretary
+  reports as an employee does, and a person who disagrees cancels the
+  task. The acceptance task that the home adds itself (7.4) has no
+  report.
 
 The secretary judges small from large (R-2): small goes here, large goes
-into a brief for the same requirement, which the requester confirms.
+into a brief for the same requirement, which the requester confirms. The
+last step of a requirement is not fixed either: whether its work is
+merged, handed over or left as it is depends on the project, and the
+secretary arranges that step with `add_task` inside the requirement, so
+that it is counted and shown there and not as a direct task in General.
 
 ### 7.3 Depending on any task
 
@@ -1397,7 +1469,8 @@ row 23.
 
 Members are named by name, tasks `T-12`, requirements `REQ-3`, entries
 `E-812`. An unknown name is `not_found` with the valid ones. Six new tools,
-four changed.
+four changed. Rc.16 adds arguments to three of them (below) and one tool
+of the secretary, `answer_decision` (`contracts/mcp-tools.md` section 2).
 
 ### 8.1 For every AI: `board_put`, `board_read`
 
@@ -1433,8 +1506,8 @@ four changed.
 | Tool | Arguments | Returns | Maps to | Listed for |
 | --- | --- | --- | --- | --- |
 | `meeting_pass` | `req`; `ready` (boolean) | `{"ok":true}` | `req pass` | group sessions (the secretary's too), external |
-| `offer_meeting` | `title` (for a new requirement); `topic`; `attendees` (names of working AIs, 1 to 4); `requester` (default as `propose_brief`); `req` (for a meeting inside a requirement) | `{"id":"…","req":"REQ-3"}`; the answer arrives later as a turn | `post` kind `meeting` | the secretary |
-| `add_task` | `req`; `title`; `plan`; `assignee`; `reviewer`; `after`; `accept`; `fixes` (`T-…`); `foundation` | `{"task":"T-19"}` | `task add` | the secretary |
+| `offer_meeting` | `title` (for a new requirement); `topic`; `attendees` (names of working AIs, 1 to 4); `requester` (default as `propose_brief`); `req` (for a meeting inside a requirement); `recommend` (`start` or `skip`) and `reason` (one line), both required | `{"id":"…","req":"REQ-3"}`; the answer arrives later as a turn | `post` kind `meeting` | the secretary |
+| `add_task` | `req`; `title`; `plan`; `assignee`; `reviewer`; `after`; `accept`; `fixes` (`T-…`); `foundation`; `model`; `effort`; `check` (`read`, `test` or `browser`); `why` (one line, required) | `{"task":"T-19"}` | `task add` | the secretary |
 | `archive_requirement` | `req`; `keep` (list of `E-…`) | `{"ok":true}` | `req archive` | the secretary |
 
 `offer_meeting` without `title` and without `req`, or with the secretary
@@ -1443,11 +1516,18 @@ to the requester. In `add_task`, `after` defaults to `[]` and `foundation`
 and `accept` to `false`; the host sends `after` and `foundation` always,
 and `accept` only when it is `true`.
 
+The host sends `recommend` and `reason` of `offer_meeting`, and `model`,
+`effort`, `check` and `why` of `add_task`, as given: an argument that was
+not given, and one given as `""`, is left out of the command. It checks no
+model and no level against a list; a `reason` or a `why` of more than one
+line or of more than 200 code points is `bad_request`, and nothing is
+sent.
+
 ### 8.3 Changed tools
 
 | Tool | Change |
 | --- | --- |
-| `propose_brief` | adds `req`; `agreements`: list of `{text, to}` or `{entry}`; in each task `after` (list of `T-…`) and `accept` (boolean) |
+| `propose_brief` | adds `req`; `agreements`: list of `{text, to}` or `{entry}`; in each task `after` (list of `T-…`) and `accept` (boolean). Rc.16: in each task `model`, `effort`, `check` (`read`, `test` or `browser`) and `why` (one line); and `lookup`: `{online, date}`, `online` a boolean and `date` the day the secretary read the models' notes, `YYYY-MM-DD`, by default today. The host sends `lookup.at` as that day's 00:00 UTC, or as the command's `ts` when no `date` was given, and leaves `at` out when `online` is `false`; a `date` of another form, or one given with `online` `false`, is `bad_request` |
 | `submit_task` | adds `branch` and `commit`; with a shared repository the host refuses a call without them with `bad_request` before it sends |
 | `submit_review` | each item gains optional `task` (`T-…`) |
 | `post` | kind `summary` takes `req` in place of `task` (the secretary) |
@@ -1459,7 +1539,7 @@ In `internal/proto/testdata/tools.json` (`contracts/mcp-tools.md` section
 
 | Session | New tools |
 | --- | --- |
-| `secretary` | `board_put`, `board_read`, `meeting_pass`, `offer_meeting`, `add_task`, `archive_requirement` |
+| `secretary` | `board_put`, `board_read`, `meeting_pass`, `offer_meeting`, `add_task`, `archive_requirement`; and since rc.16 `answer_decision`, with the tools of the secretary alone, after `set_task` |
 | `group` | `board_put`, `board_read`, `meeting_pass` |
 | `task` | `board_put`, `board_read` |
 | `review` | `board_put`, `board_read` |
@@ -1629,6 +1709,25 @@ example this file gives under its name, with ids and envelopes written out.
 Stored rows of the release before still decode: `row-group.json`,
 `row-task.json` and `group-set.json` do not change.
 
+**Rc.16 (unit K-S)** freezes the secretary's shapes the same way. Every
+golden file of the table above stays as it is, but `hello.json` and the
+two `welcome` examples, which have `v` 5.
+
+| Shapes | Golden files |
+| --- | --- |
+| the meeting card's recommendation (4.2) | `row-msg-meeting-recommend.json`, `post-meeting-recommend.json` |
+| a brief with the secretary's choices, and the person's (`contracts/messages.md` 2.1, `contracts/commands.md` 1.4) | `row-msg-brief-choice.json`, `act-confirm-choice.json` |
+| the task row with `model`, `effort`, `check`; the wait `secretary` (`contracts/rows.md` section 4) | `row-task-choice.json`, `row-task-asked.json` |
+| an added task and its report (7.2) | `task-add-choice.json`, `row-msg-summary-added.json` |
+| a decision through the secretary (`contracts/messages.md` 2.4, 3.3) | `row-msg-decision-asked.json`, `row-msg-decision-opinion.json`, `row-msg-decision-settled.json`, `act-settle.json`, `act-refer.json` |
+| the secretary's thinking level (`contracts/step-3/profiles.md` section 10) | `row-group-effort.json`, `group-set-effort.json` |
+| what a CLI lists (`contracts/rows.md` section 2, `contracts/commands.md` 1.9) | `row-member-ai-offers.json`, `member-status-offers.json` |
+| changed | `hello.json`, `welcome.json`, `welcome-joining.json` with `v` 5; `wire.json` |
+
+`tools.json` is not among them. The live tool lists of a host are held to
+that file by the tests of the host, so it changes in the pull request that
+registers the tools (unit S-HOST), from `contracts/mcp-tools.md` section 7.
+
 ## 15. Not verified, decided
 
 Nothing here was run. `[unverified]`:
@@ -1650,6 +1749,16 @@ per requirement; an admin may change any entry; the secretary adds 3 tasks
 between two confirmations; a requirement of one task has no acceptance;
 meeting turns go one after another; the numbers of section 13 are
 constants; `v` 4 and no migration; brief confirmation unchanged.
+
+Decided by the owner on 2026-12-03 and written here for rc.16 (the
+[record](../../docs/decisions/proposed/feature/2026-12-03-how-the-secretary-decides.md)
+has his words): the meeting card has no default and carries the
+secretary's recommendation; the secretary chooses model, level and review
+method per task and the person confirms once; what the secretary adds
+needs no confirmation and is reported; the last step of a requirement is
+not fixed. Decided by the coordinator under his delegation: `v` 5; the
+shape of each field; that the home checks the form of a choice and not
+whether a CLI lists it.
 
 Defined in this file, where the design left a detail open: `round <n> of
 <limit>` of a sent-back task line is `review.failed` of

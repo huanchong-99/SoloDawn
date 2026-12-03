@@ -1,0 +1,21 @@
+{
+  "r": "msg",
+  "id": "8eSfGjEWcc7WGRoxp3RYoA",
+  "seq": 986,
+  "pos": 986,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "thread": null,
+  "main": true,
+  "by": "system",
+  "kind": "summary",
+  "ts": 1763700950000,
+  "text": "",
+  "mentions": [],
+  "re": null,
+  "body": {
+    "added": "dohy8iFYGBazkV3Gck0G1A",
+    "model": "gpt-5.4-mini",
+    "why": "A page of text: the small model is enough, and reading it is the review."
+  },
+  "state": null
+}

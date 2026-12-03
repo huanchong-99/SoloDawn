@@ -28,7 +28,7 @@ func TestRESTLifetime(t *testing.T) {
 		check := func(kind, user, pass string) {
 			t.Helper()
 			want := proto.ICEConfig{Type: kind, TTL: 3600, Hosts: true, ICE: []proto.ICEServer{{URLs: []string{"stun:rv:3478"}}, {URLs: r.urls, Username: user, Credential: pass}}}
-			if got := r.ice(kind, "device"); !reflect.DeepEqual(got, want) {
+			if got := r.ice(kind, "device", nil); !reflect.DeepEqual(got, want) {
 				t.Fatalf("ice = %+v; want %+v", got, want)
 			}
 		}
@@ -334,7 +334,7 @@ func testOmittedFamily(t *testing.T, host string) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	cred := r.ice("ready", "device").ICE[1]
+	cred := r.ice("ready", "device", nil).ICE[1]
 	// Pion omits REQUESTED-ADDRESS-FAMILY for an IPv4 allocation.
 	c, err := turn.NewClient(&turn.ClientConfig{Conn: turn.NewSTUNConn(conn), TURNServerAddr: l.Addr().String(), Username: cred.Username, Password: cred.Credential, RequestedAddressFamily: turn.RequestedAddressFamilyIPv4})
 	if err != nil {

@@ -27,6 +27,10 @@ type GroupRow struct {
 	Created        int64       `json:"created"`
 	Reqs           int         `json:"reqs,omitempty"`
 	Repo           string      `json:"repo,omitempty"`
+	// SecretaryEffort is the thinking level the secretary coordinates the
+	// group with, there while the group has one set
+	// (contracts/step-3/profiles.md section 10).
+	SecretaryEffort string `json:"secretary_effort,omitempty"`
 }
 
 type Limits struct {
@@ -93,6 +97,18 @@ type AIMemberRow struct {
 	Usage     Usage    `json:"usage"`
 	Profile
 	Follow True `json:"follow,omitempty"`
+	// Offers is what the AI's CLI lists on its host, there once the host
+	// reported it (contracts/rows.md section 2).
+	Offers []ModelOffer `json:"offers,omitempty"`
+}
+
+// ModelOffer is one model an AI's CLI lists, with the thinking levels it takes,
+// [] when it has none: an entry of offers on an AI's member row and in
+// member status.
+type ModelOffer struct {
+	Model   string   `json:"model"`
+	Name    string   `json:"name"`
+	Efforts []string `json:"efforts"`
 }
 
 // Profile is what the owner chose for an AI member: the CLI's model and
@@ -152,6 +168,8 @@ type MessageRow[B, S any] struct {
 	Env       *Envelope `json:"env,omitempty"`
 }
 
+// CardState reads the state of any card. A decision card that waits for the
+// secretary's word is asked and holds nothing else (contracts/messages.md 3.3).
 type CardState struct {
 	Status    string    `json:"status"`
 	By        *string   `json:"by,omitempty"`

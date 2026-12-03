@@ -38,6 +38,10 @@ Optional:
 | `secretary` | while the group has one |
 | `reqs` | once a requirement was created: the last requirement number given out (`contracts/board.md` 2.7) |
 | `repo` | while the group has a shared repository declared: one line of text, at most 300 characters, which the platform stores and never uses (R-174, `contracts/board.md` section 10) |
+| `secretary_effort` | while the group has one set: the thinking level the secretary coordinates the group with, as its CLI names it, within the bounds of a member's `effort`. Without it the secretary uses its own member row's `effort` for everything (`contracts/step-3/profiles.md` section 10) |
+
+`reqs`, `repo` and `secretary_effort` follow `created` on the wire, in this
+order. `row-group-effort.json` is a group row with all three.
 
 There is one kind of group (R-10): the row names no kind, no branch, no
 forge and no check command. A group with people and no AI is an ordinary
@@ -112,6 +116,32 @@ changes `state`, and when a closed host connection sets `state = offline`
 and clears `task`. `last_seen` on an AI member row is set when the AI joins
 and on each accepted `member status`.
 
+Optional, AI only: `offers`, what the AI's CLI lists on its host, there
+once the host reported it (`contracts/commands.md` 1.9) and while that list
+is not empty. It follows `follow` on the wire. `row-member-ai-offers.json`:
+
+```json
+"offers":[{"model":"gpt-5.4","name":"GPT-5.4","efforts":["low","medium","high"]},
+          {"model":"gpt-5.4-mini","name":"GPT-5.4 mini","efforts":[]}]
+```
+
+| Field | Values |
+| --- | --- |
+| `offers` | at most 24 entries, in the CLI's order; every field of an entry is always present |
+| `offers[].model` | the model's id as the CLI names it: what `model` of a member, of a brief's task and of a task row holds |
+| `offers[].name` | the name the CLI shows for it, at most 100 Unicode code points |
+| `offers[].efforts` | the thinking levels that model takes, at most 8, `[]` when it has none |
+
+It is the `models` of that CLI in its host's `host.info`
+(`contracts/step-3/drivers.md` section 10) without `fast` and `tier`. The
+host cuts it to the three limits of the table before it sends it, the
+first 24 models, the first 8 levels of each and 100 code points of a name
+(`contracts/commands.md` 1.9), so that no status is refused for a long
+list. Only the owner's browser reads `host.info`; the row is how the
+secretary and the other members' browsers learn what can be chosen for
+that AI. The home stores it as the host sent it and compares nothing with
+it. An external AI has none.
+
 `[unverified]` Which usage figures each CLI exposes in structured mode.
 Spikes S-2 and S-3 record them; the card shows what exists: the host sends
 `window`, `window_pct` and `window_resets` from the CLI's latest rate-limit
@@ -157,7 +187,7 @@ does not.
 | `step` | `work`, `review`. The card draws three positions: work, review, done (`contracts/task-machine.md` section 1) |
 | `depends` | list of **task ids**: the tasks that must be done before this one starts. (In a brief the same relation is written as indexes, `depends`, and as ids of tasks that exist already, `after`; the home puts both here as ids when it creates the tasks.) An acceptance task stores none (`contracts/board.md` 7.4) |
 | `wait` | `{"kind":…,"msg":"<msg id>","who":["<user id>"],"since":<time>}`, the latest reason the task is not moving, or `null` |
-| `wait.kind` | while `queued`: `depends`, `busy` (the assignee's folder is in use by another task); while `active`: `approval`, `decision`, `reviewer`, and `confirm` (the role of an AI waits for its owner's card: `contracts/step-2/confirm.md` section 6); while `paused`: `manual`, `rounds`, `preempted` |
+| `wait.kind` | while `queued`: `depends`, `busy` (the assignee's folder is in use by another task); while `active`: `approval`, `decision`, `secretary` (a decision card of the task is `asked`: the secretary has it first, `contracts/messages.md` 3.3), `reviewer`, and `confirm` (the role of an AI waits for its owner's card: `contracts/step-2/confirm.md` section 6); while `paused`: `manual`, `rounds`, `preempted` |
 | `failures` | consecutive failures (R-63) |
 | `review.failed` | failed reviews since the task was created or a person last resumed or reassigned it from `failed`; the stop of R-63 counts it (`contracts/task-machine.md` row 7) |
 | `thread.rounds` | AI-to-AI exchanges since the last human message in the thread (R-60) |
@@ -176,16 +206,23 @@ Optional:
 | `asked` | while it names any: those of the assignee and the reviewer whose role in this task needs their owner's `confirm` card (`contracts/step-2/confirm.md` section 6) |
 | `review` | after the first review; `review.failed` counts from 0 before it. `review.report` is the report that review was about |
 | `thread.last` | when the thread has a message |
-| `wait.msg`, `wait.who` | when the wait is about a card, and about people |
+| `wait.msg`, `wait.who` | when the wait is about a card, and about people. A `secretary` wait has `msg` and no `who`: no person is asked yet (`row-task-asked.json`) |
 | `wait.kept` | on a wait of a paused task (`manual`, `rounds`, `preempted`) that replaced a `reviewer` wait: that `kind`, restored when the pause ends (`contracts/task-machine.md` section 2) |
 | `wait.by` | exactly on a wait of kind `manual`: the member id of whoever paused the task, the secretary or a person, written by the home from the sender of `task pause` (`contracts/task-machine.md` row 12). A wait that replaces it takes it away. The waits `rounds` and `preempted` have none: nobody chose them |
 | `req` | when the task belongs to a requirement: its id. Absent for a task of General |
 | `accept` | `true` on an acceptance task |
 | `fixes` | on a rework task: the id of the task it reworks |
 | `branch`, `commit` | once a report gave them: those of the task's latest report (`contracts/task-machine.md` row 5) |
+| `model`, `effort` | when the task was given one: what the task's session of its assignee starts with in place of the member's own `model` and `effort` (`contracts/step-3/profiles.md` section 9). Never `""` |
+| `check` | when the task was given one: how its reviewer checks the work, `read`, `test` or `browser` (`contracts/messages.md` 2.1) |
 
-The last five follow `created` on the wire, in this order; their examples
-and rules are in `contracts/board.md` 2.7 and section 7.
+The last eight follow `created` on the wire, in this order; the examples
+and rules of the first five are in `contracts/board.md` 2.7 and section 7.
+The last three are written when the task is created and never change: from
+its entry of the brief or, when the person changed them, from the `arg` of
+the `confirm` (`contracts/commands.md` 1.4); for an added task, from its
+`task add`. A direct task has none. `row-task-choice.json` is an added task
+with `model` and `check`.
 
 What the mock-up badges map to. A task shows one badge: the first row,
 from the top, whose condition holds. This is the badge of the task card; on
@@ -203,6 +240,7 @@ with the words of `contracts/board.md` 3.1.
 | stuck after an AI's failed turn, naming the AI | `state = active`; the assignee or the reviewer is idle (member `state` `waiting` or `dormant`), and the last message of the task's thread that is by that AI, about it (a notice with that `ai`) or mentions it is `turn_interrupted` with `reason` `crash` or `timeout` (2026-11-29) |
 | waiting for your approval / for someone's approval | `wait.kind = approval`, viewer in `wait.who` or not |
 | waiting for your decision / for someone's decision | `wait.kind = decision`, viewer in `wait.who` or not |
+| the secretary is looking at a question | `wait.kind = secretary` |
 | waiting for a reviewer | `wait.kind = reviewer` |
 | sent back by review | `state = active`, `review.ok = false` |
 | in progress | `state = active` |
@@ -241,7 +279,7 @@ failed turn in the main line has its notice there and no badge.
 | `text` | plain text with Markdown code spans; `""` when the message is only a card. How long it can be is below |
 | `mentions` | member ids |
 | `re` | the message this one answers, or `null` |
-| `body` | always an object, fixed after creation; its shape depends on `kind`, and it is `{}` for kinds without one |
+| `body` | always an object, fixed after creation; its shape depends on `kind`, and it is `{}` for kinds without one. One exception: the home writes the secretary's word into a `decision` (`contracts/messages.md` 2.4) |
 | `state` | the only mutable part, changed by `act` commands and by the home; `null` for a message that is not a card. A decided card keeps the signed `act` that decided it in `state.act` |
 | `env` | the author's envelope |
 

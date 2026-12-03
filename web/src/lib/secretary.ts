@@ -27,10 +27,12 @@ const Choices = v.pipe(
 export const hasChoice = (task: BriefTask) =>
   task.model !== undefined || task.effort !== undefined || task.check !== undefined;
 
+const orEmpty = (text: string | undefined) => text ?? '';
+
 export const choiceOf = (task: BriefTask): Choice => ({
-  model: task.model ?? '',
-  effort: task.effort ?? '',
-  check: task.check ?? '',
+  model: orEmpty(task.model),
+  effort: orEmpty(task.effort),
+  check: orEmpty(task.check),
 });
 
 /** Whether two choices are the same model, level and review method. */
@@ -44,20 +46,16 @@ export function choicesArg(tasks: BriefTask[], choices: Choice[]): string | unde
   return JSON.stringify(choices);
 }
 
-/** The `arg` of a signed `act`, or none when its payload cannot be read. */
-function signedArg(payload: string): unknown {
-  try {
-    return (JSON.parse(payload) as { arg?: unknown } | null)?.arg;
-  } catch {
-    return undefined;
-  }
-}
+/** A signed `act` payload whose `arg` holds choices. */
+const Signed = v.pipe(v.string(), v.parseJson(), v.object({ arg: Choices }));
 
 /** The choices of a confirmed brief: those the person signed with `confirm`, or the secretary's
  *  when the person kept them. */
 export function confirmedChoices(brief: Brief): Choice[] {
   const secretary = brief.body.tasks.map(choiceOf);
   if (brief.state.status !== 'confirmed') return secretary;
-  const signed = v.safeParse(Choices, signedArg(brief.state.act.p));
-  return signed.success && signed.output.length === secretary.length ? signed.output : secretary;
+  const signed = v.safeParse(Signed, brief.state.act.p);
+  return signed.success && signed.output.arg.length === secretary.length
+    ? signed.output.arg
+    : secretary;
 }

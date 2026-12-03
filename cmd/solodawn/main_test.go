@@ -66,6 +66,8 @@ func TestMainUsesCommandExitCode(t *testing.T) {
 func TestRun(t *testing.T) {
 	const usage = "usage: solodawn <command> [arguments]\n"
 	flags := strings.ReplaceAll(`Usage of rendezvous:
+  -accounts file
+	account database file, with --oauth
   -acme-ca string
 	PEM roots for the ACME server's HTTPS only
   -acme-directory string
@@ -80,10 +82,14 @@ func TestRun(t *testing.T) {
 	signalling address (TLS :443 or local HTTP 127.0.0.1:8080)
   -no-relay
 	offer STUN but no relay
+  -oauth file
+	sign-in provider configuration file, with --accounts
   -relay-ports first-last
 	relay allocation UDP ports, first-last (default 20000-29999)
   -relay-quota-mb int
 	per-device UTC daily limit in MiB (default 50)
+  -relay-terminal
+	let terminal bytes pass the relay
   -turn-domain string
 	TURN-over-TLS hostname
   -udp-port int
@@ -262,7 +268,7 @@ func TestRelayFlags(t *testing.T) {
 		want node.RendezvousOptions
 	}{
 		{nil, node.RendezvousOptions{UDPPort: 3478, QuotaMB: 50}},
-		{strings.Fields("--listen :443 --domain a --turn-domain b --cert c --key d --udp-port 123 --relay-quota-mb 9 --no-relay --acme-directory e --acme-ca f --relay-ports 30000-30010"), node.RendezvousOptions{Listen: ":443", Domain: "a", TurnDomain: "b", Cert: "c", Key: "d", ACMEDirectory: "e", ACMECA: "f", UDPPort: 123, QuotaMB: 9, NoRelay: true}},
+		{strings.Fields("--listen :443 --domain a --turn-domain b --cert c --key d --udp-port 123 --relay-quota-mb 9 --no-relay --acme-directory e --acme-ca f --relay-ports 30000-30010 --accounts g --oauth h --relay-terminal"), node.RendezvousOptions{Listen: ":443", Domain: "a", TurnDomain: "b", Cert: "c", Key: "d", ACMEDirectory: "e", ACMECA: "f", Accounts: "g", OAuth: "h", UDPPort: 123, QuotaMB: 9, NoRelay: true, RelayTerminal: true}},
 	} {
 		if len(tc.args) != 0 {
 			tc.want.RelayPorts.First, tc.want.RelayPorts.Last = 30000, 30010

@@ -36,6 +36,9 @@ func TestGroupGoldens(t *testing.T) {
 		Reqs: 3, Repo: "git@example.com:team/website.git",
 	}
 	golden(t, "row-group-repo", repoGroup)
+	effortGroup := repoGroup
+	effortGroup.Seq, effortGroup.SecretaryEffort = 941, "high"
+	golden(t, "row-group-effort", effortGroup)
 	golden(t, "row-member-human", HumanMemberRow{
 		MemberRow: MemberRow{RowHeader{"member", human, 3}, group, "human", user, "owner", ts},
 		Role:      "owner", Online: true,
@@ -56,6 +59,9 @@ func TestGroupGoldens(t *testing.T) {
 	aiFollow := aiRow
 	aiFollow.Follow = true
 	golden(t, "row-member-ai-follow", aiFollow)
+	aiOffers := aiRow
+	aiOffers.Seq, aiOffers.Offers = 791, offers
+	golden(t, "row-member-ai-offers", aiOffers)
 	golden(t, "row-member-ai-external", AIMemberRow{
 		MemberRow: MemberRow{RowHeader{"member", id("scout"), 812}, group, "ai", user, "Scout", ts},
 		CLI:       "external", Tool: "ZCode", Host: host, HostName: "workstation", Workspace: workspace, Account: "api_key",
@@ -122,6 +128,21 @@ func TestGroupGoldens(t *testing.T) {
 		Stats: TaskStats{boardTS + 900000, nil}, Created: boardTS + 900000,
 		Req: reqID, Fixes: taskID,
 	})
+
+	// The task the secretary added with its own choice (contracts/board.md 7.2).
+	golden(t, "row-task-choice", TaskRow{
+		RowHeader: RowHeader{"task", task20ID, 985}, Group: group, Num: 20, Title: "Docs: the path event",
+		Origin: "added", Brief: briefID, Plan: "Describe the path event in the README.",
+		State: "active", Step: "work", Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{task11ID},
+		Stats: TaskStats{boardTS + 950000, nil}, Created: boardTS + 950000,
+		Req: reqID, Model: "gpt-5.4-mini", Check: "read",
+	})
+	// Its AI asked for a decision, and the secretary has the card first: nobody is asked yet
+	// (contracts/task-machine.md row 19).
+	asked := waiting
+	asked.ID, asked.Seq, asked.Num = id("asked task"), 821, 16
+	asked.Wait = &TaskWait{Kind: "secretary", Msg: id("decision"), Since: ts - 500}
+	golden(t, "row-task-asked", asked)
 
 	msg := decidedExample(t)
 	note := NoteRow{

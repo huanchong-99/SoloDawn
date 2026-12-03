@@ -53,7 +53,7 @@ func TestHTTPTimeouts(t *testing.T) {
 	web := fstest.MapFS{"index.html": {Data: []byte("x")}}
 	for name, serve := range map[string]func(net.Listener){
 		"shared TLS port": func(l net.Listener) { httpServer(Handler(web)).Serve(l) },
-		"plain HTTP":      func(l net.Listener) { Options{}.serve(web, l) },
+		"plain HTTP":      func(l net.Listener) { Options{}.serve(web, l, nil) },
 	} {
 		t.Run(name, func(t *testing.T) { testHTTPTimeouts(t, serve) })
 	}
@@ -136,7 +136,7 @@ func TestTURNByALPN(t *testing.T) {
 		o.NoRelay, o.Domain, o.TurnDomain = noRelay, "localhost", "turn.example.com"
 		l := listenLocal(t)
 		done := make(chan error, 1)
-		go func() { done <- o.serveICE(fstest.MapFS{}, l) }()
+		go func() { done <- o.serveICE(fstest.MapFS{}, l, nil) }()
 		c, err := tls.Dial("tcp", l.Addr().String(), &tls.Config{ServerName: "example.com", RootCAs: roots, NextProtos: []string{"stun.turn"}})
 		if err != nil {
 			t.Fatal(err)
