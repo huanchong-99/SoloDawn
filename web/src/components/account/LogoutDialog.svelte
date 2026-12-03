@@ -5,19 +5,20 @@
   import { href } from '../../lib/route.svelte';
   import { t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
 
   let { open = $bindable() }: { open: boolean } = $props();
   const uid = $props.id();
   let dialog: HTMLDialogElement;
-  let busy = $state(false);
+  const busy = new Busy();
   const last = $derived(!removable(accounts.state.devices));
 
   $effect(() => dialog.showModal());
 
   async function leave(removeThis: boolean) {
-    busy = true;
+    if (!(await busy.run(() => accounts.signOut(removeThis)))) return;
     // Logged out, the menu and the settings that opened this dialog draw no account any more.
-    await accounts.signOut(removeThis);
     location.hash = href('onboarding');
   }
 </script>
@@ -31,7 +32,7 @@
   <header><h2 id={`${uid}-title`}>{t('account.logout.title')}</h2></header>
   <!-- Two ways out, as two large choices; each says what stays and what goes. -->
   <div class="account-logout">
-    <button type="button" class="way" disabled={busy} onclick={() => leave(false)}>
+    <button type="button" class="way" disabled={busy.on} onclick={() => leave(false)}>
       <span class="tile"><Icon name="power" sm /></span>
       <span class="grow">
         <b>{t('account.logout.keep')}</b>
@@ -42,7 +43,7 @@
     <button
       type="button"
       class="way out"
-      disabled={busy || last}
+      disabled={busy.on || last}
       aria-describedby={last ? `${uid}-last` : undefined}
       onclick={() => leave(true)}
     >
@@ -53,6 +54,7 @@
       </span>
       <Icon name="arrow" sm />
     </button>
+    <Failed {busy} />
     {#if last}
       <p class="hint" id={`${uid}-last`}><Icon name="info" sm />{t('account.logout.last')}</p>
     {/if}

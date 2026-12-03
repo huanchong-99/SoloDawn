@@ -40,7 +40,8 @@ export interface AccountDevice {
 }
 
 /** A new device logging in to the account, shown on the devices already in it. Its name and
- *  browser are what it says of itself. `choices` holds the number it shows and two others. */
+ *  browser are what it says of itself. `choices` holds the number it shows and two others, in
+ *  an order the server shuffles for each request: the right one has no fixed place. */
 export interface LoginRequest {
   id: string;
   device: string;
@@ -109,6 +110,10 @@ export interface AccountServer {
   restart(): Promise<AccountDevice[]>;
   /** Adds another login to the account. */
   link(provider: Provider): Promise<Account>;
+  /** This browser was added by a computer of the account with the computer's own key (the
+   *  pairing link of `solodawn pair-browser`, the way back when no device is at hand): the
+   *  account and its devices as they now stand, this browser among them. */
+  admitted(): Promise<{ account: Account; devices: AccountDevice[] }>;
   find(query: string): Promise<Person | undefined>;
   invite(g: string, person: Person): Promise<SentInvite>;
   withdraw(id: string): Promise<void>;
@@ -180,6 +185,14 @@ export const gated = (on: boolean, phase: Phase, page: string) =>
 
 /** Whether a device may be removed: never the last one. */
 export const removable = (devices: AccountDevice[]) => devices.length > 1;
+
+/** Removing the last device of an account is refused here too, not only by a disabled button:
+ *  the list may shrink while a confirmation is open. */
+export class LastDevice extends Error {
+  constructor() {
+    super('the last device of an account cannot be removed');
+  }
+}
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -319,6 +332,7 @@ export class Accounts {
   }
 
   async remove(device: string) {
+    if (!removable(this.#state.devices)) throw new LastDevice();
     const self = this.#state.devices.find((each) => each.id === device)?.self;
     const devices = await this.#api.remove(device);
     if (self) this.#reset();
@@ -326,8 +340,15 @@ export class Accounts {
   }
 
   async signOut(removeThis: boolean) {
+    if (removeThis && !removable(this.#state.devices)) throw new LastDevice();
     await this.#api.signOut(removeThis);
     this.#reset();
+  }
+
+  /** This browser was added by a computer's key: it is in, without a confirmation by number. */
+  async admitted() {
+    const { account, devices } = await this.#api.admitted();
+    this.#set({ phase: 'in', account, devices, pending: undefined, bound: [] });
   }
 
   async link(provider: Provider) {

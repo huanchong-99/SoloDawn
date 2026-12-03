@@ -8,18 +8,19 @@
   import { href } from '../../lib/route.svelte';
   import Icon from '../Icon.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   let { paired }: { paired: () => Promise<boolean> } = $props();
   const uid = $props.id();
   const chosen = $derived(accounts.state.provider!);
   const provider = $derived(providerName[chosen]);
-  let busy = $state(false);
+  const busy = new Busy();
 
   async function agree() {
-    busy = true;
-    await accounts.agree(await paired());
-    if (accounts.state.phase === 'in') location.hash = href('groups');
+    const done = await busy.run(async () => accounts.agree(await paired()));
+    if (done && accounts.state.phase === 'in') location.hash = href('groups');
   }
 </script>
 
@@ -40,16 +41,17 @@
     <li><Icon name="check" sm />{t('account.consent.avatar')}</li>
     <li><Icon name="check" sm />{t('account.consent.email')}</li>
   </ul>
+  <Failed {busy} />
   <footer class="row">
     <button
       type="button"
       class="btn btn-ghost"
-      disabled={busy}
+      disabled={busy.on}
       onclick={() => accounts.go('login')}
     >
       {t('account.cancel')}
     </button>
-    <button type="button" class="btn btn-dawn" disabled={busy} onclick={agree}>
+    <button type="button" class="btn btn-dawn" disabled={busy.on} onclick={agree}>
       {t('account.consent.agree')}
     </button>
   </footer>

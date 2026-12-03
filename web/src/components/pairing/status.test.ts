@@ -271,6 +271,14 @@ it('tells a browser that rejoins a computer already set up that everything is ke
   expect(text('.rejoined')).toBe('已接回，你的群和 AI 都在');
 });
 
+it('does not call a browser that joins a computer without AIs a rejoin', () => {
+  show(StatusPanel, {
+    session: { stage: 'ready', role: 'b', enrolled: true, agents: [] } as unknown as PairingSession,
+  });
+  expect(document.querySelector('.rejoined')).toBeNull();
+  expect(one<HTMLAnchorElement>('.done-btn').getAttribute('href')).toBe('#/nodes');
+});
+
 it('still asks for an undeclared AI account when a browser joins a computer by link', () => {
   const driver = { accounts: ['personal', 'team', 'api_key'] };
   const agents = [{ agent: 'claude', account: null, driver }];

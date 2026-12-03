@@ -6,6 +6,8 @@
   import { now } from '../../lib/when';
   import { prefs, t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   const uid = $props.id();
@@ -13,19 +15,17 @@
   const last = $derived(!removable(devices));
   let asked = $state<AccountDevice>();
   let dialog = $state<HTMLDialogElement>();
-  let busy = $state(false);
+  const busy = new Busy();
 
   $effect(() => {
     if (asked) dialog!.showModal();
   });
 
   async function remove() {
-    busy = true;
     const self = asked!.self;
-    await accounts.remove(asked!.id);
+    if (!(await busy.run(() => accounts.remove(asked!.id)))) return;
     // Removing this device logs it out: the settings page draws no account any more.
     if (self) return void (location.hash = href('onboarding'));
-    busy = false;
     dialog!.close();
   }
 
@@ -101,12 +101,24 @@
     {#if asked.self}
       <p class="note"><Icon name="power" sm />{t('account.remove.self')}</p>
     {/if}
+    <Failed {busy} />
+    {#if last}<p class="hint">{t('account.devices.last')}</p>{/if}
     <footer class="row">
       <span class="grow"></span>
-      <button type="button" class="btn btn-ghost" disabled={busy} onclick={() => dialog!.close()}>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        disabled={busy.on}
+        onclick={() => dialog!.close()}
+      >
         {t('account.cancel')}
       </button>
-      <button type="button" class="btn btn-danger solid" disabled={busy} onclick={remove}>
+      <button
+        type="button"
+        class="btn btn-danger solid"
+        disabled={busy.on || last}
+        onclick={remove}
+      >
         {t('account.remove.confirm')}
       </button>
     </footer>

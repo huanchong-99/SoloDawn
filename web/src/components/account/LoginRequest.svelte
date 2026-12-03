@@ -2,11 +2,15 @@
   // On a device already in the account: a new device is logging in. The person picks the number
   // it shows, or "not me". Its name and browser are only what it says of itself. The card comes
   // down from the top of the screen (up from the bottom edge on a phone), and its three numbers
-  // land one after another: the numbers are what the person looks at.
-  import { accounts } from '../../lib/account';
+  // land one after another: the numbers are what the person looks at. Focus starts on the
+  // title, never on a number, so a stray Enter answers nothing. Put away unanswered (Escape), the
+  // request stays: a small dawn pill under the top bar opens it again.
+  import { accounts, type LoginRequest } from '../../lib/account';
   import { clock } from '../../lib/when';
   import { prefs, t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   const uid = $props.id();
@@ -15,32 +19,40 @@
   );
   const answered = $derived(accounts.state.answered);
   let dialog = $state<HTMLDialogElement>();
-  let busy = $state(false);
+  let title = $state<HTMLElement>();
+  const busy = new Busy();
   let picked = $state<number>();
+  /** The request the person put away unanswered: it waits under the pill. */
+  let later = $state.raw<LoginRequest>();
 
   $effect(() => {
-    if (request && !dialog!.open) dialog!.showModal();
+    if (request && later !== request && !dialog!.open) open();
   });
 
+  function open() {
+    later = undefined;
+    dialog!.showModal();
+    title!.focus();
+  }
+
   async function answer(code: number | undefined) {
-    busy = true;
     picked = code;
-    await accounts.answer(code);
-    busy = false;
+    await busy.run(() => accounts.answer(code));
+  }
+
+  /** Answered, the request is done; unanswered, it is only put away. */
+  function closed() {
+    if (answered) accounts.dismiss();
+    else later = request;
   }
 </script>
 
 {#if request}
-  <dialog
-    bind:this={dialog}
-    class="dlg ask"
-    aria-labelledby={`${uid}-title`}
-    onclose={() => accounts.dismiss()}
-  >
+  <dialog bind:this={dialog} class="dlg ask" aria-labelledby={`${uid}-title`} onclose={closed}>
     <header>
       <span class="tile" aria-hidden="true"><Icon name="shield" /></span>
       <div>
-        <h2 id={`${uid}-title`}>{t('account.ask.title')}</h2>
+        <h2 id={`${uid}-title`} tabindex="-1" bind:this={title}>{t('account.ask.title')}</h2>
         <p>{say('account.ask.lead', { device: request.device, browser: request.browser })}</p>
       </div>
     </header>
@@ -54,14 +66,14 @@
         <span><b>{t('account.ask.refused')}</b> {t('account.ask.advice')}</span>
       </div>
     {:else}
-      <fieldset class="account-choices" disabled={busy}>
+      <fieldset class="account-choices" disabled={busy.on}>
         <legend>{t('account.ask.pick')}</legend>
         <div class="numbers">
           {#each request.choices as choice, i (choice)}
             <button
               type="button"
               class="number"
-              class:picked={busy && picked === choice}
+              class:picked={busy.on && picked === choice}
               style:--i={i}
               onclick={() => answer(choice)}
             >
@@ -86,6 +98,7 @@
       <dt>{t('account.ask.fingerprint')}</dt>
       <dd><code>{request.fingerprint}</code></dd>
     </dl>
+    <Failed {busy} />
     <footer class="row">
       {#if answered}
         <span class="grow"></span>
@@ -96,7 +109,7 @@
         <button
           type="button"
           class="btn btn-danger not-me"
-          disabled={busy}
+          disabled={busy.on}
           onclick={() => answer(undefined)}
         >
           {t('account.ask.not_me')}
@@ -104,9 +117,47 @@
       {/if}
     </footer>
   </dialog>
+  {#if later === request && !answered}
+    <button type="button" class="later" onclick={open}>
+      <span class="dot" aria-hidden="true"></span>{t('account.ask.later')}
+    </button>
+  {/if}
 {/if}
 
 <style>
+  /* The heading takes the first focus without a ring: it is not a control. */
+  h2:focus {
+    outline: none;
+  }
+  /* A request put away: one soft dawn pill under the top bar (a person is needed). */
+  .later {
+    position: fixed;
+    top: calc(var(--bar-h) + var(--sp-2));
+    left: 50%;
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: 32px;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--need-line);
+    border-radius: var(--r-full);
+    background: var(--dawn-soft);
+    box-shadow: var(--shadow-pop);
+    color: var(--dawn-text);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    translate: -50% 0;
+    animation:
+      drop var(--dur-4) var(--spring),
+      appear var(--dur-2) var(--ease-out);
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dawn);
+  }
   .ask {
     display: grid;
     gap: var(--sp-4);

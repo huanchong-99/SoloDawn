@@ -7,17 +7,17 @@
   import { href } from '../../lib/route.svelte';
   import Icon from '../Icon.svelte';
   import DeviceList from './DeviceList.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   const uid = $props.id();
   const acct = $derived(accounts.state);
   const names = $derived(acct.bound.map((each) => each.name).join('、'));
-  let busy = $state(false);
+  const busy = new Busy();
 
   async function bind(replace: boolean) {
-    busy = true;
-    await accounts.bind(replace);
-    location.hash = href('groups');
+    if (await busy.run(() => accounts.bind(replace))) location.hash = href('groups');
   }
 </script>
 
@@ -27,16 +27,17 @@
     <h1 id={`${uid}-title`}>{t('account.bind.title')}</h1>
     <p>{t('account.bind.body')}</p>
     <DeviceList devices={acct.devices} />
+    <Failed {busy} />
     <footer class="row">
       <button
         type="button"
         class="btn btn-ghost"
-        disabled={busy}
+        disabled={busy.on}
         onclick={() => accounts.go('login')}
       >
         {t('account.cancel')}
       </button>
-      <button type="button" class="btn btn-dawn" disabled={busy} onclick={() => bind(false)}>
+      <button type="button" class="btn btn-dawn" disabled={busy.on} onclick={() => bind(false)}>
         {t('account.bind.confirm')}
       </button>
     </footer>
@@ -72,16 +73,22 @@
     <span class="mark" data-tone="danger" aria-hidden="true"><Icon name="alert" /></span>
     <h1 id={`${uid}-title`}>{t('account.rebind.title')}</h1>
     <p>{say('account.rebind.body', { names })}</p>
+    <Failed {busy} />
     <footer class="row">
       <button
         type="button"
         class="btn btn-ghost"
-        disabled={busy}
+        disabled={busy.on}
         onclick={() => accounts.go('conflict')}
       >
         {t('account.back')}
       </button>
-      <button type="button" class="btn btn-danger solid" disabled={busy} onclick={() => bind(true)}>
+      <button
+        type="button"
+        class="btn btn-danger solid"
+        disabled={busy.on}
+        onclick={() => bind(true)}
+      >
         {t('account.rebind.confirm')}
       </button>
     </footer>

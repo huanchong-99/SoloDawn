@@ -56,6 +56,7 @@
   {#if mark}
     <svg viewBox="0 0 24 24">{@html mark}</svg>
   {:else if picture}
+    <!-- Drawn from the URL as given: the real back end must proxy account pictures or send data URIs. -->
     <img src={picture} alt="" />
   {:else}
     {initial}

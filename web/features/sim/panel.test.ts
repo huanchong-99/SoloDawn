@@ -132,6 +132,28 @@ describe('the demo panel account group', () => {
     expect(panel.textContent).toContain('它显示的数字是 47');
   });
 
+  it('lets a computer of the person take this browser back by a pairing link', async () => {
+    const home = { name: 'MacBook Pro', device: 'mbp', paired: true, down: false };
+    vi.spyOn(events, 'computers').mockReturnValue([home] as never);
+    const panel = open('');
+    const reload = vi.fn();
+    vi.stubGlobal(
+      'location',
+      Object.assign(new URL('http://demo.test/?demo#/onboarding'), { reload }),
+    );
+    button(panel, '在电脑上运行 solodawn pair-browser（设备都不在手边时）').click();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(location.hash).toMatch(/^#pair=[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/);
+    const secret = location.hash.slice('#pair='.length).replaceAll('-', '');
+    vi.unstubAllGlobals();
+    // The page opened again: its panel answers for the computer, once.
+    document.body.replaceChildren();
+    open('');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answerRoom).toHaveBeenCalledExactlyOnceWith(home, secret, 'a');
+    expect(sessionStorage.getItem('sd-demo-recover')).toBeNull();
+  });
+
   it('offers a server without accounts when there is none', () => {
     history.replaceState(null, '', '/?demo');
     installAccounts(world, new URLSearchParams('demo&noaccounts'));

@@ -5,6 +5,7 @@ import {
   Accounts,
   daysLeft,
   gated,
+  LastDevice,
   loginLabel,
   phaseOf,
   removable,
@@ -51,6 +52,7 @@ function server(found: Partial<SignIn> = {}) {
     withdraw: vi.fn(async () => {}),
     accept: vi.fn(async () => 'g1'),
     ignore: vi.fn(async () => {}),
+    admitted: vi.fn(async () => ({ account, devices: two })),
   } satisfies AccountServer;
 }
 
@@ -254,5 +256,33 @@ describe('a browser and its account', () => {
     await state.ignore('b');
     expect(api.ignore).toHaveBeenCalledWith('b');
     expect(state.state.received).toEqual([]);
+  });
+});
+
+describe('the last device', () => {
+  it('is never removed, by removal or by logging out with it, even past the button', async () => {
+    const { state, api } = made(server(), { phase: 'in', account, devices: [dev('this', true)] });
+    await expect(state.remove('this')).rejects.toBeInstanceOf(LastDevice);
+    await expect(state.signOut(true)).rejects.toBeInstanceOf(LastDevice);
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(api.signOut).not.toHaveBeenCalled();
+    expect(state.state.phase).toBe('in');
+    await state.signOut(false);
+    expect(api.signOut).toHaveBeenCalledWith(false);
+  });
+
+  it('may go once another device is there', async () => {
+    const { state, api } = made(server(), { phase: 'in', account, devices: two });
+    await state.remove('phone');
+    expect(api.remove).toHaveBeenCalledWith('phone');
+  });
+});
+
+describe('a browser added by a computer of the account', () => {
+  it('is in without a number, with the account as it now stands', async () => {
+    const { state, api } = made(server(), { phase: 'login' });
+    await state.admitted();
+    expect(api.admitted).toHaveBeenCalled();
+    expect(state.state).toMatchObject({ phase: 'in', account, devices: two });
   });
 });

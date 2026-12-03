@@ -6,25 +6,26 @@
   import { now } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
   import Icon from '../Icon.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   let { invite }: { invite: ReceivedInvite } = $props();
   const uid = $props.id();
   let naming = $state(false);
   let name = $state(accounts.state.account?.name ?? '');
-  let busy = $state(false);
+  const busy = new Busy();
 
   async function join(event: SubmitEvent) {
     event.preventDefault();
-    busy = true;
-    const g = await accounts.accept(invite.id, name.trim());
+    const joining = name.trim();
+    if (!joining) return;
+    let g: string | undefined;
+    await busy.run(async () => (g = await accounts.accept(invite.id, joining)));
     if (g) location.hash = href('chat', { g });
   }
 
-  async function ignore() {
-    busy = true;
-    await accounts.ignore(invite.id);
-  }
+  const ignore = () => busy.run(() => accounts.ignore(invite.id));
 </script>
 
 <!-- One line under the top bar: the group's mark, who invites to what, and the two answers;
@@ -44,7 +45,7 @@
     </div>
     {#if !naming}
       <div class="row answers">
-        <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={ignore}>
+        <button type="button" class="btn btn-ghost btn-sm" disabled={busy.on} onclick={ignore}>
           {t('account.received.ignore')}
         </button>
         <button type="button" class="btn btn-dawn btn-sm" onclick={() => (naming = true)}>
@@ -53,6 +54,7 @@
       </div>
     {/if}
   </div>
+  <Failed {busy} />
   {#if naming}
     <form class="name" onsubmit={join}>
       <label class="field grow">
@@ -63,7 +65,7 @@
         <button type="button" class="btn btn-ghost" onclick={() => (naming = false)}>
           {t('account.cancel')}
         </button>
-        <button class="btn btn-dawn" disabled={busy || !name.trim()}>
+        <button class="btn btn-dawn" disabled={busy.on || !name.trim()}>
           {t('account.received.join')}
         </button>
       </div>

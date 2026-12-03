@@ -12,6 +12,8 @@
   import Avatar from '../Avatar.svelte';
   import Icon from '../Icon.svelte';
   import DeviceList from './DeviceList.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   /** This device's fingerprint, from its own key: the device asked shows the same one. */
@@ -39,25 +41,22 @@
   const computers = $derived(acct.devices.filter((each) => each.kind === 'node'));
   /** The groups the computers bring, once this device may read them; four at most are named. */
   const groups = $derived(acct.phase === 'confirmed' ? recent() : []);
-  let busy = $state(false);
+  const busy = new Busy();
 
   $effect(() => {
     if (acct.phase === 'waiting' && left === 0) accounts.timeout();
   });
 
-  async function resend() {
-    busy = true;
-    await accounts.resend();
-    busy = false;
-  }
+  const resend = () => busy.run(() => accounts.resend());
 </script>
 
 {#snippet again(main: boolean)}
+  <Failed {busy} />
   <footer class="row">
     <button type="button" class="btn btn-ghost away" onclick={() => accounts.go('recovery')}>
       {t('account.wait.away')}
     </button>
-    <button type="button" class="btn" class:btn-dawn={main} disabled={busy} onclick={resend}>
+    <button type="button" class="btn" class:btn-dawn={main} disabled={busy.on} onclick={resend}>
       {t('account.wait.resend')}
     </button>
   </footer>
@@ -79,7 +78,8 @@
       <p>{t('account.wait.body')}</p>
       <!-- The number is the one thing to carry to the other device: two large figures. -->
       <div class="code">
-        <p class="account-code" aria-label={`${t('account.wait.number')}: ${acct.pending!.code}`}>
+        <p class="account-code">
+          <span class="sr">{`${t('account.wait.number')}: ${acct.pending!.code}`}</span>
           <span class="label" aria-hidden="true">{t('account.wait.number')}</span>
           {#key acct.pending!.code}
             <strong aria-hidden="true">

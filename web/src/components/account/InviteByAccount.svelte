@@ -8,20 +8,20 @@
   import Avatar from '../Avatar.svelte';
   import Icon from '../Icon.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   let { g }: { g: string } = $props();
   const uid = $props.id();
   let query = $state('');
   let found = $state.raw<Person | null>();
-  let busy = $state(false);
+  const busy = new Busy();
   const sent = $derived(accounts.state.sent.filter((each) => each.g === g));
 
   async function find() {
     if (!query.trim()) return;
-    busy = true;
-    found = (await accounts.find(query)) ?? null;
-    busy = false;
+    await busy.run(async () => (found = (await accounts.find(query)) ?? null));
   }
 
   function enter(event: KeyboardEvent) {
@@ -31,9 +31,7 @@
   }
 
   async function send(person: Person) {
-    busy = true;
-    await accounts.invite(g, person);
-    busy = false;
+    if (!(await busy.run(() => accounts.invite(g, person)))) return;
     found = undefined;
     query = '';
   }
@@ -56,7 +54,7 @@
       oninput={() => (found = undefined)}
       onkeydown={enter}
     />
-    <button type="button" class="btn" disabled={busy || !query.trim()} onclick={find}>
+    <button type="button" class="btn" disabled={busy.on || !query.trim()} onclick={find}>
       {t('account.invite.find')}
     </button>
   </div>
@@ -74,7 +72,7 @@
         <button
           type="button"
           class="btn btn-dawn btn-sm"
-          disabled={busy}
+          disabled={busy.on}
           onclick={() => send(found!)}
         >
           <Icon name="send" sm /><span>{t('account.invite.send')}</span>
@@ -84,6 +82,7 @@
       <p class="hint none"><Icon name="info" sm />{t('account.invite.none')}</p>
     {/if}
   </div>
+  <Failed {busy} />
   {#if sent.length}
     <section aria-labelledby={`${uid}-sent`}>
       <h4 class="sec-title" id={`${uid}-sent`}>{t('account.invite.pending')} · {sent.length}</h4>

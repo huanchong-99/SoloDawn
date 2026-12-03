@@ -11,6 +11,7 @@ import {
   avatarOf,
   installAccounts,
   ownDevices,
+  shuffled,
   start,
 } from './rc16-account';
 import type { World } from './world';
@@ -149,6 +150,26 @@ describe('logging in', () => {
     expect(accounts.state.devices.filter((each) => each.self)).toHaveLength(1);
   });
 
+  it('waits only for the answer to the newest number when it is sent again', async () => {
+    await waiting('confirmed');
+    await vi.advanceTimersByTimeAsync(3000);
+    await settled(accounts.resend());
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(accounts.state.phase).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(accounts.state.phase).toBe('confirmed');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(accounts.state.devices.filter((each) => each.id === 'this')).toHaveLength(1);
+  });
+
+  it('lets in a browser a computer of the account added by its own key (recovery)', async () => {
+    const made = sim('signedout');
+    await settled(accounts.admitted());
+    expect(accounts.state.phase).toBe('in');
+    expect(accounts.state.devices.filter((each) => each.self)).toHaveLength(1);
+    expect(made.saved.in).toBe(true);
+  });
+
   it('refuses a new device another device turned down', async () => {
     await waiting('denied');
     await vi.advanceTimersByTimeAsync(6000);
@@ -172,8 +193,8 @@ describe('a signed-in browser', () => {
       device: 'iPad',
       browser: 'Safari',
       place: '泰国 曼谷',
-      choices: [47, 12, 85],
     });
+    expect([...accounts.state.request!.choices].sort()).toEqual([12, 47, 85]);
     await settled(accounts.answer(12));
     expect(accounts.state.answered).toBe('refused');
     expect(names()).not.toContain('iPad · Safari');
@@ -245,5 +266,26 @@ describe('installing', () => {
     installAccounts(world, new URLSearchParams('demo&reset'));
     expect(accountSim()?.saved.identity).toBe('signedin');
     expect(accounts.on).toBe(true);
+  });
+});
+
+describe('the three numbers', () => {
+  it('come in a new order each time, the same three', () => {
+    const steps = [0.1, 0.9];
+    let at = 0;
+    const random = () => steps[at++ % steps.length];
+    expect(shuffled([47, 12, 85], random)).toEqual([85, 12, 47]);
+    expect(shuffled([47, 12, 85], () => 0.99)).toEqual([47, 12, 85]);
+    expect(shuffled([47, 12, 85], () => 0)).toEqual([12, 85, 47]);
+  });
+});
+
+describe('the last device', () => {
+  it('is never removed by the server either', async () => {
+    const made = sim('signedin');
+    made.saved.devices = made.saved.devices.filter((each) => each.self);
+    await expect(made.remove('mac')).rejects.toThrow('last device');
+    await expect(made.signOut(true)).rejects.toThrow('last device');
+    expect(made.saved.devices.map((each) => each.id)).toEqual(['mac']);
   });
 });

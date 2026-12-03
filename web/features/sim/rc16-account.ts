@@ -6,6 +6,8 @@
 // shapes, never photos; every address is at example.com.
 import {
   accounts,
+  LastDevice,
+  removable,
   type Account,
   type AccountDevice,
   type AccountServer,
@@ -137,12 +139,25 @@ function knownOf(world: World): Record<string, Known> {
   };
 }
 
+/** The number shown and two others, in a new order each time: the server shuffles them, so the
+ *  right one has no fixed place (and a stray Enter cannot count on it). */
+export function shuffled(numbers: number[], random = Math.random) {
+  const order = [...numbers];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
 const wait = <T>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 300));
 
 /** The server of the demo: what it answers, and what the panel sets off. */
 export class AccountSim implements AccountServer {
   saved: Saved;
   heard!: Heard;
+  /** The confirmation or refusal on another device that the current number waits for. */
+  #settling: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     readonly world: World,
@@ -202,7 +217,7 @@ export class AccountSim implements AccountServer {
       place: '泰国 曼谷',
       at: Date.now(),
       fingerprint: 'B81F 2E6C 94D3',
-      choices: [47, 12, 85],
+      choices: shuffled([47, 12, 85]),
     });
   }
 
@@ -240,16 +255,24 @@ export class AccountSim implements AccountServer {
   #pending() {
     const { outcome } = this.saved;
     const deadline = Date.now() + (outcome === 'timeout' ? 20_000 : 10 * minute);
-    if (outcome !== 'timeout') setTimeout(() => this.#settle(outcome), 6000);
+    // A number sent again replaces the one before: only its answer is still to come.
+    clearTimeout(this.#settling);
+    if (outcome !== 'timeout') this.#settling = setTimeout(() => this.#settle(outcome), 6000);
     return { code: 47, deadline };
   }
 
   #settle(outcome: 'confirmed' | 'denied') {
     if (outcome === 'confirmed') {
-      this.#set({ in: true, devices: [...this.saved.devices, thisBrowser()] });
+      this.#set({ in: true, devices: this.#withThis() });
       this.heard.devices(this.saved.devices);
     }
     this.heard.settled(outcome);
+  }
+
+  /** The devices with this browser among them, once. */
+  #withThis() {
+    const { devices } = this.saved;
+    return devices.some((each) => each.self) ? devices : [...devices, thisBrowser()];
   }
 
   async bind() {
@@ -273,6 +296,7 @@ export class AccountSim implements AccountServer {
   /** Removes a device for good. Removing this browser forgets its pairing as well: it can no
    *  longer reach the computers. */
   async remove(id: string) {
+    if (!removable(this.saved.devices)) throw new LastDevice();
     const self = this.saved.devices.find((each) => each.id === id)!.self;
     this.#set({ devices: this.saved.devices.filter((each) => each.id !== id) });
     if (self) await this.#revoke();
@@ -280,6 +304,7 @@ export class AccountSim implements AccountServer {
   }
 
   async signOut(removeThis: boolean) {
+    if (removeThis && !removable(this.saved.devices)) throw new LastDevice();
     this.#set({ in: false });
     if (removeThis) await this.remove(this.saved.devices.find((each) => each.self)!.id);
   }
@@ -292,6 +317,12 @@ export class AccountSim implements AccountServer {
   async restart() {
     this.#set({ in: true, devices: [thisBrowser()] });
     return wait(this.saved.devices);
+  }
+
+  /** A computer of the account added this browser by its own key (recovery): it is in. */
+  async admitted() {
+    this.#set({ exists: true, in: true, devices: this.#withThis() });
+    return wait({ account: this.account, devices: this.saved.devices });
   }
 
   async link(provider: Provider) {

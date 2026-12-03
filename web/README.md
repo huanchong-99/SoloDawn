@@ -356,7 +356,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
   account picks the number it shows. Only the demo provides an `AccountServer`
   (`features/sim/rc16-account.ts`, the "账号" group of the demo panel); without one nothing of
   it shows and the browser pairs by key as before, which `?demo&noaccounts` (a self-hosted server
-  without accounts) shows. The simulated consent page is loaded only in development.
+  without accounts) shows. The simulated consent page is loaded only in development. What a real
+  back end must keep: it shuffles the three numbers of each login request (the right one has no
+  fixed place); it refuses to remove an account's last device, as the client does; it lets in a
+  browser that a computer of the account added by its own key (`admitted`, the recovery link);
+  and it proxies account pictures or sends them as data URIs, since they go into `<img src>`.
 - **Mock connection.** `mockCtl(onpush)` in `src/lib/mock.ts` is a `Ctl` that answers from the
   files of `internal/proto/testdata`: `hello` with `welcome`; `sync` with the pushes `reset` and
   `rows`, then `synced`; `fetch` with `fetched`; `host.info` from the examples' node;

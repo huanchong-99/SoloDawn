@@ -5,12 +5,14 @@
   import { accounts } from '../../lib/account';
   import { announcement, t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   const uid = $props.id();
   const commands = ['solodawn pair-browser', 'solodawn open'];
   let copied = $state('');
-  let busy = $state(false);
+  const busy = new Busy();
   const phase = $derived(accounts.state.phase);
 
   async function copy(text: string) {
@@ -19,10 +21,7 @@
     announcement.text = t('account.copied');
   }
 
-  async function restart() {
-    busy = true;
-    await accounts.restart();
-  }
+  const restart = () => busy.run(() => accounts.restart());
 </script>
 
 {#if phase === 'recovery'}
@@ -73,16 +72,17 @@
     <p class="note" data-tone="danger">
       <Icon name="alert" sm /><span>{t('account.restart.warn')}</span>
     </p>
+    <Failed {busy} />
     <footer class="row">
       <button
         type="button"
         class="btn btn-ghost"
-        disabled={busy}
+        disabled={busy.on}
         onclick={() => accounts.go('recovery')}
       >
         {t('account.back')}
       </button>
-      <button type="button" class="btn btn-danger solid" disabled={busy} onclick={restart}>
+      <button type="button" class="btn btn-danger solid" disabled={busy.on} onclick={restart}>
         {t('account.recover.start')}
       </button>
     </footer>

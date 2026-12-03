@@ -78,6 +78,7 @@ function server() {
     withdraw: vi.fn(async () => {}),
     accept: vi.fn(async () => 'g1'),
     ignore: vi.fn(async () => {}),
+    admitted: vi.fn(async () => ({ account, devices })),
   } satisfies AccountServer;
 }
 
@@ -186,9 +187,7 @@ describe('a new device waiting', () => {
       expect(text('.account-waiting .print code')).toMatch(/^[0-9A-F]{4}( [0-9A-F]{4})+$/),
     );
     expect(text('h1')).toBe("Confirm it's you on a device that is logged in");
-    expect(one('.account-code').getAttribute('aria-label')).toBe(
-      'Pick this number on the other device: 47',
-    );
+    expect(text('.account-code .sr')).toBe('Pick this number on the other device: 47');
     expect(texts('.account-waiting li b')).toEqual(['Desk', 'Home']);
     expect(text('.account-waiting [role=timer]')).toBe('Expires in 10 min 0 s');
     expect(texts('.account-waiting li .hint')).toEqual([
@@ -310,6 +309,45 @@ describe('a device already in the account', () => {
     expect(accounts.state.request).toBeUndefined();
   });
 
+  it('starts with focus on the question, never on a number', async () => {
+    provide({ phase: 'in', account, devices });
+    show(LoginRequest, {});
+    heard.request(request);
+    await settle();
+    expect(document.activeElement).toBe(one('dialog h2'));
+  });
+
+  it('keeps a request put away unanswered under a pill, which opens it again', async () => {
+    provide({ phase: 'in', account, devices });
+    show(LoginRequest, {});
+    heard.request(request);
+    await settle();
+    one<HTMLDialogElement>('dialog').close();
+    await settle();
+    expect(one<HTMLDialogElement>('dialog').open).toBe(false);
+    expect(accounts.state.request).toBe(request);
+    expect(text('.later')).toBe('A login is waiting for your answer');
+    one<HTMLButtonElement>('.later').click();
+    await settle();
+    expect(one<HTMLDialogElement>('dialog').open).toBe(true);
+    expect(document.querySelector('.later')).toBeNull();
+  });
+
+  it('says when an answer fails, and lets the person answer again', async () => {
+    provide({ phase: 'in', account, devices });
+    api.answer.mockRejectedValueOnce(new Error('lost'));
+    show(LoginRequest, {});
+    heard.request(request);
+    await settle();
+    button('47').click();
+    await vi.waitFor(() =>
+      expect(text('dialog [role=alert]')).toBe('That did not work. Try again.'),
+    );
+    expect(one<HTMLFieldSetElement>('.account-choices').disabled).toBe(false);
+    button('47').click();
+    await vi.waitFor(() => expect(text('dialog [role=status]')).toBe('iPad added'));
+  });
+
   it('asks nothing of a device that is not in', () => {
     provide({ phase: 'waiting', account, devices, request });
     show(LoginRequest, {});
@@ -372,6 +410,18 @@ describe('settings', () => {
     all<HTMLButtonElement>('dialog button').at(-1)!.click();
     await vi.waitFor(() => expect(location.hash).toBe('#/onboarding'));
     expect(accounts.state.phase).toBe('login');
+  });
+
+  it('cannot confirm a removal once the list is down to one, and says why', async () => {
+    provide({ phase: 'in', account, devices });
+    show(DeviceSettings, {});
+    one('[aria-label="Remove Phone"]').click();
+    await settle();
+    heard.devices([devices[2]]);
+    await settle();
+    const confirm = all<HTMLButtonElement>('dialog button').at(-1)!;
+    expect(confirm.disabled).toBe(true);
+    expect(text('dialog .hint')).toBe('The last device cannot be removed');
   });
 
   it('never removes the last device, and says why', () => {
@@ -453,6 +503,20 @@ describe('invitations by account', () => {
     button('Join').click();
     await vi.waitFor(() => expect(api.accept).toHaveBeenCalledWith('w', 'Lin'));
     await vi.waitFor(() => expect(location.hash).toBe('#/groups/g1'));
+  });
+
+  it('joins under no blank name', async () => {
+    const invite = { id: 'w', from: 'Wang', group: 'Website', expires: Date.now() };
+    provide({ phase: 'in', account, devices, received: [invite] });
+    show(ReceivedCard, { invite });
+    button('Accept').click();
+    await settle();
+    fill(one<HTMLInputElement>('.account-received input'), '   ');
+    await settle();
+    expect(button('Join').disabled).toBe(true);
+    one<HTMLFormElement>('.account-received form').requestSubmit();
+    await settle();
+    expect(api.accept).not.toHaveBeenCalled();
   });
 
   it('ignores a received invitation', async () => {

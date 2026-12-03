@@ -12,7 +12,8 @@
   const rejoined = $derived(
     session.role === 'b' &&
       session.stage === 'ready' &&
-      (session.agents ?? []).every((each) => each.account !== null),
+      Boolean(session.agents?.length) &&
+      session.agents!.every((each) => each.account !== null),
   );
   const declaring = $derived(rejoined ? [] : (session.agents ?? []));
 

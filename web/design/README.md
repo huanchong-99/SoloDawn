@@ -454,7 +454,11 @@ accent only on what can be acted on, red only for what cannot be undone.
   sent; the others dim. What the new device says of itself (tagged "as the device reports"), the
   place, the time and the fingerprint follow as a compact grid of 13 px. "Not me" is the plain
   danger button the dialog's width. The outcome replaces the numbers: an ok note, or the danger
-  note with the advice to secure the provider account.
+  note with the advice to secure the provider account. Focus starts on the title, never on a
+  number. Put away unanswered (Escape), the request stays: a 32 px soft dawn pill under the top
+  bar ("A login is waiting for your answer") opens it again.
+- **A call that fails** leaves its buttons usable and says so in one red line with the alert
+  glyph under the actions.
 - **Settings.** The account card: a 44 px picture, the name, one line of what the account is
   for, "Log out" as a plain button; the logins with their neutral marks, "Add another" as a
   small button with the missing provider's mark. My devices: 36 px tiles, the dot and the state,

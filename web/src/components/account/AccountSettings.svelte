@@ -5,6 +5,8 @@
   import Avatar from '../Avatar.svelte';
   import LogoutDialog from './LogoutDialog.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import { say } from './say';
 
   const uid = $props.id();
@@ -13,13 +15,9 @@
     providers.filter((each) => !account.logins.some((login) => login.provider === each)),
   );
   let leaving = $state(false);
-  let busy = $state(false);
+  const busy = new Busy();
 
-  async function link(provider: (typeof providers)[number]) {
-    busy = true;
-    await accounts.link(provider);
-    busy = false;
-  }
+  const link = (provider: (typeof providers)[number]) => busy.run(() => accounts.link(provider));
 </script>
 
 <section class="card set account-card" aria-labelledby={`${uid}-title`}>
@@ -49,7 +47,7 @@
       <button
         type="button"
         class="btn btn-sm"
-        disabled={busy}
+        disabled={busy.on}
         aria-label={say('account.settings.link_to', { provider: providerName[provider] })}
         onclick={() => link(provider)}
       >
@@ -57,6 +55,7 @@
       </button>
     {/each}
   </div>
+  <div class="fail"><Failed {busy} /></div>
 </section>
 {#if leaving}<LogoutDialog bind:open={leaving} />{/if}
 
@@ -70,6 +69,9 @@
     b {
       font-size: var(--fs-md);
     }
+  }
+  .fail:not(:empty) {
+    padding: 0 var(--sp-4) var(--sp-3);
   }
   .logins {
     align-items: flex-start;

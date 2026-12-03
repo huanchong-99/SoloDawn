@@ -43,6 +43,16 @@
     accounts.on && accounts.state.phase !== 'in' && session.role !== 'b',
   );
 
+  // A computer of the account took this browser back by its own key (the recovery link of
+  // `solodawn pair-browser`): the browser is in, with no number to confirm.
+  let admitting = false;
+  $effect(() => {
+    if (admitting || !accounts.on || accounts.state.phase === 'in') return;
+    if (session.role !== 'b' || session.stage !== 'ready') return;
+    admitting = true;
+    void accounts.admitted().finally(() => (admitting = false));
+  });
+
   const promptText = $derived(promptFor(prefs.lang, session.code || maskedCode));
 
   const countdownText = $derived.by(() => {
