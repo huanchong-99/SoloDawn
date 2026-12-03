@@ -305,9 +305,16 @@ func (p *Path) handle(ctx context.Context, kind string, data []byte, node *Peer,
 	case "ice":
 		return p.refresh(data)
 	case "devlog", "login":
-		if !p.forNamed(data) {
-			return nil
-		}
+		return p.named(kind, data, event)
+	}
+	return event(kind, data)
+}
+
+// named passes on an account frame for the person the latest Hello named,
+// and drops one for anyone else.
+func (p *Path) named(kind string, data []byte, event func(string, []byte) error) error {
+	if !p.forNamed(data) {
+		return nil
 	}
 	return event(kind, data)
 }

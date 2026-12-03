@@ -129,6 +129,10 @@ func sesDefaultConfig(cfg SessionConfig) SessionConfig {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	return sesDefaultHooks(cfg)
+}
+
+func sesDefaultHooks(cfg SessionConfig) SessionConfig {
 	if cfg.Report == nil {
 		cfg.Report = func(err error) { log.Printf("node: %v", err) }
 	}
