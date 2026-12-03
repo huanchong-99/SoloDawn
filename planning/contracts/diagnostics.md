@@ -112,7 +112,12 @@ What each of the failures of 2026-11-23 would have shown (`issues.md`):
    and what it saw: the frames it received (their `t`, `re`, group and
    `seq`), or the last value it read. The form is
    `timed out after 10s waiting for <what>; saw <n>: <list>`, the list cut
-   to its last 20. `features/` has one helper for this; each package under
+   to its last 20. A wait whose time comes from a deadline that had already
+   passed when it began did not wait at all, and says so:
+   `timed out after 0s waiting for <what>: no time was left, its deadline had
+   passed 4.2s before the wait began; saw <n>: <list>`. A wait that had time
+   never reads "after 0s": under 50 ms it is given in milliseconds.
+   `features/` has one helper for this; each package under
    `internal/` uses its own existing helpers. A root test beside
    `imports_test.go` fails when a string in a test file starts with
    `timed out` and has no `; saw `.
@@ -125,7 +130,9 @@ What each of the failures of 2026-11-23 would have shown (`issues.md`):
      pion's own lines from the test process: the debug lines of the test
      TURN server (`turn`), of the TURN clients (`turnc`) and of the ICE
      agents (`ice`) of every `peer.Listen` there, and pion's errors
-     (`peer.PionLog`). The pion browser of A7.9 and A9.21
+     (`peer.PionLog`). The harness also logs a line for each step when
+     it ends, `step <passed|failed|skipped> after <time>: <step text>`, so
+     the time each step took is there. The pion browser of A7.9 and A9.21
      (`buildPeerConnection`, `features/m7_test.go`) logs there too: it is
      the end that renominates, and each of its checks is a line
      `Evaluating automatic renomination` with the round trip of the

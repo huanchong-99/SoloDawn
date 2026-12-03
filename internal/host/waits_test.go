@@ -42,7 +42,26 @@ func poll(t testing.TB, d time.Duration, what string, check func() string) {
 		select {
 		case <-tick.C:
 		case <-timeout:
-			t.Fatal(timedOut(d, what, saw))
+			t.Fatal(pollTimedOut(d, what, saw))
 		}
+	}
+}
+
+// pollTimedOut is the failure of poll. A d of 0 or less comes from a deadline
+// that had passed before the wait began, and the failure says so rather than
+// "after -1s" (issues.md 2026-12-03, A8.1).
+func pollTimedOut(d time.Duration, what string, saw []string) string {
+	if d <= 0 {
+		return timedOut(0, fmt.Sprintf("%s: no time was left, its deadline had passed %s before the wait began", what, (-d).Round(time.Millisecond)), saw)
+	}
+	return timedOut(d, what, saw)
+}
+
+func TestPollTimedOutSaysWhenNoTimeWasLeft(t *testing.T) {
+	if got, want := pollTimedOut(-1200*time.Millisecond, "x", []string{"n"}), "timed out after 0s waiting for x: no time was left, its deadline had passed 1.2s before the wait began; saw 1: n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got, want := pollTimedOut(time.Second, "x", nil), "timed out after 1s waiting for x; saw 0: "; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
