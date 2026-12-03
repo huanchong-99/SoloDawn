@@ -35,7 +35,7 @@ Run these in `web/` with pnpm; versions are pinned in `package.json` and `pnpm-l
 | `pnpm install`     | installs the dependencies                                          |
 | `pnpm dev`         | development server with hot reload                                 |
 | `pnpm build`       | production build into `../internal/node/webdist/` (ignored by Git) |
-| `pnpm check`       | `svelte-check --fail-on-warnings`: types and Svelte warnings       |
+| `pnpm check`       | `svelte-check --fail-on-warnings` then `prettier --check .`        |
 | `pnpm test`        | unit tests in `src/` and the acceptance feature in `features/`     |
 | `pnpm format`      | Prettier                                                           |
 | `pnpm stryker run` | mutation tests of every `.ts` module outside routes and components |
@@ -52,8 +52,11 @@ against a temporary production build in Chromium.
 Chromium and Firefox with `pnpm exec playwright install --with-deps --only-shell chromium firefox`;
 on macOS also install `webkit`. Select one engine with `--project chromium|firefox|webkit`.
 WebKit is available only on macOS. CI pins Chrome for Testing and Edge 137 (`CHROMIUM_PATH`),
-and Playwright Firefox 136 (`FIREFOX136_PATH`) on Linux; on macOS it uses Playwright's bundled
-WebKit, not a version-matched Safari release. Firefox 136 needs a separate Playwright driver:
+and Playwright Firefox 136 (`FIREFOX136_PATH`) on Linux (`.github/workflows/browser-vectors.yml`
+and `.github/workflows/e2e.yml`); on macOS it uses Playwright's bundled WebKit, not a
+version-matched Safari release, running both suites together in `.github/workflows/apple-webkit.yml`
+(on every push to `rebuild`, and on pull requests that touch its tests, crypto vectors, browser
+packages, or `.github/`). Firefox 136 needs a separate Playwright driver:
 the current driver's viewport and WebSocket protocol differs from that build's.
 
 `pnpm exec vitest run --config e2e/config.ts --project chromium|firefox|webkit` runs the
@@ -1171,8 +1174,10 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   `internal/proto/testdata/crypto.json` (`planning/contracts/vectors.md`). It never compares
   signature bytes, since Safari's signatures are random: it verifies the vectors' signatures and
   the ones the client makes itself. `vitest.vectors.ts` runs only `src/lib/vectors.test.ts` and
-  `features/browser-crypto.ts` in Chromium (Chrome 137 and Edge 137 in CI), Firefox 136 and (on
-  macOS) WebKit (`.github/workflows/browser-vectors.yml`); neither file touches IndexedDB. The
+  `features/browser-crypto.ts` in Chromium (Chrome 137 and Edge 137 in CI) and Firefox 136
+  (`.github/workflows/browser-vectors.yml`), and (on macOS) WebKit
+  (`.github/workflows/apple-webkit.yml`, on every push to `rebuild` and on pull requests that
+  change its tests, vectors, browser packages, or `.github/`); neither file touches IndexedDB. The
   other identity tests, and IndexedDB, run in Node only (`fake-indexeddb`).
 - Importing `decode` and `Frame` adds about 7.6 KiB to the bundle, 2.6 KiB gzipped (measured
   with `valibot` 1.5.0 on 2026-11-20). `peer.ts` imports `Frame`.
