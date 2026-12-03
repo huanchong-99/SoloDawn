@@ -44,7 +44,7 @@ how such a function regresses, passes review and mutation testing that only nega
 
 ## Examples
 
-`web/src/lib/task.test.ts:393-530`, "where conditions overlap, the track takes the kind of the
+`web/src/lib/task.test.ts:393-551`, "where conditions overlap, the track takes the kind of the
 badge": a table of 22 cases (takeover with queued, a paused group, a paused task, a stalled turn or
 a wait; a final state over takeover, a stalled turn or a paused group; queued over a paused group;
 a paused group over a stalled turn and a wait; a stalled turn over waits and asks; a wait over an

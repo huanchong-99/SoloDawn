@@ -42,7 +42,7 @@ computer was full (`full()`, `create.ts`).
 
 `max_open` only informs (`overLimit`, `web/src/components/groups/create.ts:6-16`): the dialog never
 disables a choice, and when more chosen AIs are on a computer than it runs at once, one neutral
-line under its CLIs says the others take turns (`CreateGroup.svelte:109`). The test
+line under its CLIs says the others take turns (`CreateGroup.svelte:614-621`). The test
 "never stops at max_open" (`create_copies.test.ts:143`) adds past the limit.
 
 ## Why this works
