@@ -1,0 +1,78 @@
+{
+  "r": "msg",
+  "id": "Vffsjx_pVLtl6QhE2FZZLQ",
+  "seq": 906,
+  "pos": 904,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "thread": null,
+  "main": false,
+  "by": "qBSFMsr2hHYKOMblEA_kdA",
+  "kind": "brief",
+  "ts": 1763599999500,
+  "text": "",
+  "mentions": [],
+  "re": null,
+  "body": {
+    "title": "Show connection paths",
+    "goal": "People can see how a peer is connected.",
+    "criteria": [
+      "Show a path change within 1 s."
+    ],
+    "scope": {
+      "in": [
+        "node events",
+        "web indicator"
+      ],
+      "out": [
+        "relay service"
+      ]
+    },
+    "tasks": [
+      {
+        "title": "Report path changes",
+        "assignee": "1PC8WineBrUQ-apCjx7tug",
+        "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
+        "foundation": true,
+        "depends": [],
+        "model": "gpt-5.4",
+        "effort": "high",
+        "check": "test",
+        "why": "Protocol work: the strong model, and its tests decide."
+      },
+      {
+        "title": "Show the path",
+        "assignee": "LXCZmuGAXkvO-bSrOkuCfw",
+        "reviewer": "1PC8WineBrUQ-apCjx7tug",
+        "foundation": false,
+        "depends": [
+          0
+        ],
+        "model": "gpt-5.4-mini",
+        "check": "browser",
+        "why": "A small view; what it looks like is checked in a browser."
+      }
+    ],
+    "pass": 90,
+    "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
+    "replaces": null,
+    "lookup": {
+      "online": true,
+      "at": 1763513600000
+    }
+  },
+  "state": {
+    "status": "confirmed",
+    "by": "4xq2Q8RPeg7IJLWdEZTWDQ",
+    "at": 1763600000000,
+    "act": {
+      "p": "{\"t\":\"act\",\"n\":\"y0CdsGSkab7Nf7ybea-vAA\",\"ts\":1763600000000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"msg\":\"Vffsjx_pVLtl6QhE2FZZLQ\",\"action\":\"confirm\",\"arg\":\"[{\\\"model\\\":\\\"gpt-5.4\\\",\\\"effort\\\":\\\"high\\\",\\\"check\\\":\\\"test\\\"},{\\\"model\\\":\\\"gpt-5.4\\\",\\\"effort\\\":\\\"low\\\",\\\"check\\\":\\\"read\\\"}]\"}",
+      "k": "akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs",
+      "s": "7GIfm0BE9lNuS5OgBxvnkC_IzHCMXCTLDpThWEdVYA8xRCuuCvSJvvG8B4e6GHdA_rVfJvPSSgM_poS2HHA-AQ"
+    }
+  },
+  "env": {
+    "p": "{\"t\":\"post\",\"n\":\"Vffsjx_pVLtl6QhE2FZZLQ\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show connection paths\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Show a path change within 1 s.\"],\"scope\":{\"in\":[\"node events\",\"web indicator\"],\"out\":[\"relay service\"]},\"tasks\":[{\"title\":\"Report path changes\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"reviewer\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"foundation\":true,\"depends\":[],\"model\":\"gpt-5.4\",\"effort\":\"high\",\"check\":\"test\",\"why\":\"Protocol work: the strong model, and its tests decide.\"},{\"title\":\"Show the path\",\"assignee\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"reviewer\":\"1PC8WineBrUQ-apCjx7tug\",\"foundation\":false,\"depends\":[0],\"model\":\"gpt-5.4-mini\",\"check\":\"browser\",\"why\":\"A small view; what it looks like is checked in a browser.\"}],\"pass\":90,\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"replaces\":null,\"lookup\":{\"online\":true,\"at\":1763513600000}}}",
+    "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+    "s": "mv0AaWIGfWk64JmrYqtBWk-_5wgP4ySz41DJdaxoJKbKBgkZCIKRvidsvgzoJJgzGosWoaD5D8eiag3Kj09kDg"
+  }
+}

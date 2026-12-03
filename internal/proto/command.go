@@ -37,6 +37,9 @@ type GroupSet struct {
 	Limits         *Limits `json:"limits,omitempty"`
 	Secretary      ID      `json:"secretary,omitempty"`
 	Repo           *string `json:"repo,omitempty"`
+	// SecretaryEffort sets the thinking level the secretary coordinates
+	// with; "" removes it.
+	SecretaryEffort *string `json:"secretary_effort,omitempty"`
 }
 
 // MemberCommand names the member a member command is about; alone it is
@@ -82,6 +85,9 @@ type MemberStatus[E any] struct {
 	Path  string `json:"path"`
 	Usage Usage  `json:"usage"`
 	Event *E     `json:"event,omitempty"`
+	// Offers replaces what the member row lists of the AI's CLI; [] removes
+	// it, and a status without it leaves the row's as it is.
+	Offers *[]ModelOffer `json:"offers,omitempty"`
 }
 
 // MemberSet carries only the fields being changed.
@@ -243,6 +249,8 @@ type MeetingSigned struct {
 	Attendees []ID   `json:"attendees"`
 	Requester ID     `json:"requester"`
 	Req       ID     `json:"req,omitempty"`
+	Recommend string `json:"recommend,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // SummarySigned is what the secretary signs for a summary post: empty for a
@@ -252,7 +260,9 @@ type SummarySigned struct {
 }
 
 // Act decides a card. Which action has arg and text is in
-// contracts/commands.md 1.4.
+// contracts/commands.md 1.4. The arg of a brief's confirm is a list of
+// TaskChoice as JSON text; settle and refer are the secretary's, with as,
+// and refer has text alone.
 type Act struct {
 	HomeCommand
 	Msg    ID     `json:"msg"`
@@ -313,6 +323,12 @@ type TaskAdd struct {
 	Foundation bool   `json:"foundation"`
 	Accept     True   `json:"accept,omitempty"`
 	Fixes      ID     `json:"fixes,omitempty"`
+	// The secretary's choice for the task, as in an entry of a brief, and
+	// why it added the task.
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Check  string `json:"check,omitempty"`
+	Why    string `json:"why,omitempty"`
 }
 
 type Note struct {

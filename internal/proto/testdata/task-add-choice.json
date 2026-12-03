@@ -1,0 +1,21 @@
+{
+  "t": "task",
+  "n": "7OydmEhvJ-knGC1iEVo3LA",
+  "ts": 1763700950000,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "as": "qBSFMsr2hHYKOMblEA_kdA",
+  "op": "add",
+  "id": "dohy8iFYGBazkV3Gck0G1A",
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
+  "title": "Docs: the path event",
+  "plan": "Describe the path event in the README.",
+  "assignee": "1PC8WineBrUQ-apCjx7tug",
+  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
+  "after": [
+    "L9B9YjOaMg_DDo33YLJPkA"
+  ],
+  "foundation": false,
+  "model": "gpt-5.4-mini",
+  "check": "read",
+  "why": "A page of text: the small model is enough, and reading it is the review."
+}

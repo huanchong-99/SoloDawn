@@ -27,10 +27,15 @@ not start it, and a `takeover.start` that names one is answered `conflict`.
 ## B. Taking over
 
 1. O taps "open terminal" on the card of one of their own AIs. The button is
-   disabled unless B's path to N is `direct` (`flows/connect.md` step 8).
+   disabled unless B's path to N is `direct` (`flows/connect.md` step 8),
+   with one exception: on a `relay` path it is offered when the
+   rendezvous service allows the terminal over its relay (section H). A
+   disabled button has a mark beside it whose hint says that a self-hosted
+   service can turn this on.
 2. B sends the signed host command `takeover.start` to N.
 3. N checks the signer is its owner and picks S (section A). It answers
-   `busy` while another takeover of this AI is open, or N is giving the AI a
+   `relay` when its path to B is `relay` and section H does not allow it,
+   and `busy` while another takeover of this AI is open, or N is giving the AI a
    turn that has not begun. If the AI is running a turn in this group, N
    interrupts it and waits for its end.
 4. N closes the structured CLI process of S, if one is open, and waits for
@@ -92,7 +97,7 @@ account of a group session goes to the main line, and no item follows it.
 | --- | --- |
 | the interactive CLI cannot start or resume the session, or S's folder is gone | N answers `takeover.start` with `cli` and the CLI's error text, for a missing folder a text that names it; S becomes `dormant` |
 | the pseudo-terminal process exits by itself (O typed the CLI's exit command) | same as step 12 |
-| the path of B or of N becomes `relay` during takeover | that end closes the `pty` channel (`flows/connect.md` step 9): same as step 12 |
+| the path of B or of N becomes `relay` during takeover | that end closes the `pty` channel (`flows/connect.md` step 9): same as step 12. Where section H allows the terminal over the relay, the channel stays open |
 | N restarts during takeover | on start, a session recorded as `takeover` is treated as handed back from step 14 |
 
 ## F. What spike S-4 showed, and what is still open
@@ -115,3 +120,30 @@ Someone other than the owner may ask to watch. The owner confirms on their
 own device; the watcher's browser then opens a receive-only terminal channel
 to N (`contracts/step-2/watch-team.md`, `internal/host/watch.go`,
 `web/src/components/watch/`).
+
+## H. The terminal over a relay (self-hosted services)
+
+The terminal runs on a direct connection: a relay carries small data only,
+and the relay of the official service is paid for by the project (R-132).
+A rendezvous service that someone runs themselves may allow it (the
+owner's decision of 2026-12-03;
+[record](../../docs/decisions/proposed/feature/2026-12-03-terminal-over-relay-switch.md)).
+
+- **The switch** is `solodawn rendezvous --relay-terminal`. A service
+  started with it says `"pty": true` in `ready` and in every answer to
+  `ice` (`contracts/rendezvous.md` sections 2.1, 3 and 6). The official
+  service is started without it.
+- **The node** notes for each rendezvous it uses whether that service said
+  `pty`. On a `relay` path it accepts `takeover.start`, and keeps a `pty`
+  channel open, only when every rendezvous it uses said so: a node cannot
+  tell whose relay carries a connection, so one service that does not say
+  it keeps the terminal direct. Otherwise it answers `relay`, as before.
+- **The browser** reads the same mark from the services it uses and, when
+  all say `pty`, offers "open terminal" on a `relay` path too. Otherwise
+  the button stays disabled there, with the mark and its hint (step 1).
+- On a `direct` path nothing changes in either case.
+- **Watching** (section G) is not changed by this: it stays on direct
+  connections.
+- An operator who turns the switch on will want a larger relay quota
+  (`--relay-quota-mb`): a terminal sends far more than chat does
+  ([self-hosting](../../docs/cookbook/self-hosting.md)).

@@ -121,7 +121,7 @@
           .replace('{name}', () => who)
           .replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
-    {:else}
+    {:else if msg.state.status === 'expired'}
       <span class="badge">
         {t('decision.expired').replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>

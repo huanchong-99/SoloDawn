@@ -99,6 +99,14 @@ For Claude Code `AskUserQuestion` and Codex `item/tool/requestUserInput`:
    `annotations` for Claude Code; `answers[id]` slice for Codex). If H
    refuses a card or the wait runs out, Claude Code receives the
    corresponding denial message and Codex receives `Ask.Reply(nil)`.
+4. A card of a working AI goes to the secretary first, like every
+   decision a working AI asks for (`contracts/messages.md` 3.3): H creates
+   it `asked`, and the secretary settles it or hands it to the people,
+   or 5 minutes pass and H hands it on. N's wait of step 3 runs through
+   all of it and needs nothing new: a card the secretary settled arrives
+   as the same `decided` item, with `choice` and without `text`. With
+   `limits.approval_wait_s` at its 600 seconds, the people have at least
+   5 minutes left after a card was handed on by the timer.
 
 ## D. Decided while the CLI is still waiting
 
