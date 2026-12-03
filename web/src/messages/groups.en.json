@@ -31,7 +31,7 @@
   "groups.create.people.hint": "Anyone else can join by an invitation code or link once the group exists.",
   "groups.create.code": "Also make an invitation code",
   "groups.create.ais": "AIs",
-  "groups.create.ais.need": "A working group needs 3 AIs: 1 secretary + at least 2 working AIs, so that a task's assignee and reviewer are different AIs. Mix CLIs, add an external AI, or add the same CLI again under another name with Add beside it. AIs can share one folder (tasks there take turns) or use separate folders to work at the same time.",
+  "groups.create.ais.need": "A working group needs 3 AIs: 1 secretary + at least 2 working AIs, so that a task's assignee and reviewer are different AIs. Mix CLIs, add an external AI, or press “+ Add” beside a CLI for another one of it under another name. AIs can share one folder (tasks there take turns) or use separate folders to work at the same time.",
   "groups.create.ais.nosec": "The secretary must be Claude Code, Codex, OpenCode or Qwen Code: tick one of them.",
   "groups.create.ais.none": "No AI is connected yet. Connect a computer and choose an account type for its AI on the Computers page.",
   "groups.create.ai.name": "Name of {ai} in the group",
