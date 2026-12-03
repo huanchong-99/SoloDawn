@@ -102,8 +102,8 @@ Feature: Task card in the chat main line
     Given a group "Website" open in a browser of Alex in English
     When the home writes T-12 "Show connection path" of REQ-3 at work with "Atlas" on it, with its task message
     Then the main line shows one row for the task that reads "T-12", "Show connection path", "Atlas" and "working"
-    And the row has no menu, no steps and no thread
-    And its link "Open board" has the address "#/groups/<g>/board/3"
+    And the row has no menu and no thread, and the task's three steps stand under it as a track
+    And its link "Open board" has the address "#/groups/<g>/board?task=<T-12>"
     When the home writes T-12 at review
     Then the row reads 'submitted · in review by "Birch"'
     When the home writes T-12 done with score 94 of 90

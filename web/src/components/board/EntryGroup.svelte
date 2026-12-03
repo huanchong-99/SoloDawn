@@ -19,7 +19,14 @@
     part,
     born,
     held = [],
-  }: { group: Group; part: BoardGroup; born: number; held?: readonly BoardRow[] } = $props();
+    taskId,
+  }: {
+    group: Group;
+    part: BoardGroup;
+    born: number;
+    held?: readonly BoardRow[];
+    taskId?: string;
+  } = $props();
   const uid = $props.id();
 
   let all = $state(false);
@@ -35,6 +42,14 @@
   const done = $derived(part.key === 'done');
   // Done is newest first, three of it until all are asked for.
   const tasks = $derived(done ? part.tasks.toReversed().slice(0, all ? undefined : 3) : part.tasks);
+  const inOlder = $derived(done && part.tasks.slice(0, -3).some(({ task }) => task.id === taskId));
+  const inClosed = $derived(part.closedTasks.some(({ task }) => task.id === taskId));
+  $effect(() => {
+    if (inOlder) all = true;
+  });
+  $effect(() => {
+    if (inClosed) closed = true;
+  });
   const move = $derived({ duration: prefersReducedMotion.current ? 0 : 240 });
   const live = () => Date.now() - born > 600;
   const Card = (msg: MsgRow) => card(msg.kind);
@@ -51,7 +66,9 @@
   </h4>
   <ul class="lines" id={`${uid}-lines`}>
     {#each tasks as item (item.task.id)}
-      <li animate:flip={move}><TaskEntry {group} {item} live={live()} /></li>
+      <li animate:flip={move}>
+        <TaskEntry {group} {item} live={live()} selected={item.task.id === taskId} />
+      </li>
     {/each}
     {#each part.cards as msg (msg.id)}
       {@const Mounted = Card(msg)}
@@ -85,7 +102,7 @@
     {#if closed}
       <ul class="lines closed" id={`${uid}-closed`}>
         {#each part.closedTasks as item (item.task.id)}
-          <li><TaskEntry {group} {item} /></li>
+          <li><TaskEntry {group} {item} selected={item.task.id === taskId} /></li>
         {/each}
         {#each part.closedEntries as entry (entry.id)}
           <li><EntryRow {group} {entry} {held} /></li>
