@@ -713,6 +713,71 @@ func TestPauseAndOfflineAreReportedOfEveryHostedAI(t *testing.T) {
 	})
 }
 
+// Pausing a group whose AI is in a turn must not send a no-event member/status
+// from reportPause, even after an earlier slot's status write finishes: only
+// the turn exit's paused status with turn_interrupted is sent for that AI.
+func TestPausingGroupWithWorkingAIDoesNotSendRedundantWorkingStatus(t *testing.T) {
+	saveRuntimeGlobals(t)
+	base := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		h, rh, drv, shutdown := setupLimBubble(t, base)
+		defer shutdown()
+		drv.endOnInterrupt = true
+		d := deliv(h)
+		d.mu.Lock()
+		d.groupLocked(runGroup1, "home-dev").live = true
+		d.mu.Unlock()
+		putLimLocalAI(h, runGroup1, runAI1, "codex")
+		putLimLocalAI(h, runGroup1, runAI2, "claude")
+		key := SessionKey{Group: runGroup1, Member: runAI2}
+		h.Sessions.Create(makeRunSession(key, GroupSession, runFolder("repo")))
+		mustLimTurn(t, h, key, Turn{Kind: ItemsTurn})
+		synctest.Wait()
+
+		n := len(rh.snapshotCmds())
+		writeSem := make(chan struct{}, 1)
+		rh.mu.Lock()
+		rh.cmdFn = func(map[string]any) (json.RawMessage, error) {
+			writeSem <- struct{}{}
+			defer func() { <-writeSem }()
+			time.Sleep(700 * time.Millisecond)
+			return json.RawMessage(`{"re":1,"ok":true}`), nil
+		}
+		rh.mu.Unlock()
+
+		pushLimRows(h, runGroup1, proto.GroupRow{
+			RowHeader: proto.RowHeader{Type: "group", ID: runGroup1, Seq: 4},
+			Name:      "Proj", Home: "home-dev",
+			Paused: &proto.GroupPause{By: "owner", At: 1},
+		})
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+
+		rh.mu.Lock()
+		rh.cmdFn = nil
+		rh.mu.Unlock()
+
+		var ai1Cmds, ai2Cmds []recordedCmd
+		for _, c := range rh.snapshotCmds()[n:] {
+			if c.payload["op"] != "status" || c.payload["g"] != runGroup1 {
+				continue
+			}
+			switch c.payload["id"] {
+			case runAI1:
+				ai1Cmds = append(ai1Cmds, c)
+			case runAI2:
+				ai2Cmds = append(ai2Cmds, c)
+			}
+		}
+		if len(ai2Cmds) != 1 || ai2Cmds[0].payload["state"] != "paused" || eventOf(ai2Cmds[0]) != [3]any{"turn_interrupted", "stop", nil} {
+			t.Fatalf("working AI status commands: got %d (%+v), want 1 paused/turn_interrupted/stop", len(ai2Cmds), ai2Cmds)
+		}
+		if len(ai1Cmds) != 1 || ai1Cmds[0].payload["state"] != "paused" || ai1Cmds[0].payload["event"] != nil {
+			t.Fatalf("dormant AI status commands: got %d (%+v), want 1 paused with nil event", len(ai1Cmds), ai1Cmds)
+		}
+	})
+}
+
 // A turn that begins while the state is on its way reports its own, which may
 // arrive first: the state is reported again.
 func TestStateThatChangesWhileItIsReportedIsReportedAgain(t *testing.T) {
