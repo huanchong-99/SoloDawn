@@ -55,7 +55,11 @@ type SessionConfig struct {
 	Report      func(error)
 	Known       func(device string) bool // whether device may be connected; nil: any device
 	OnAdopt     func(owner string)
-	Spawn       func(func())
+	// OnLog is told of the entries a device log gained, after the sessions
+	// were; adopted is true for the log of a new owner, and from is where
+	// the entries came from (see dvlReceive).
+	OnLog func(user string, entries []proto.Envelope, adopted bool, from any)
+	Spawn func(func())
 }
 
 // Sessions serves ctl connections, dispatches home and host surfaces, forwards
@@ -125,11 +129,18 @@ func sesDefaultConfig(cfg SessionConfig) SessionConfig {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	return sesDefaultHooks(cfg)
+}
+
+func sesDefaultHooks(cfg SessionConfig) SessionConfig {
 	if cfg.Report == nil {
 		cfg.Report = func(err error) { log.Printf("node: %v", err) }
 	}
 	if cfg.Spawn == nil {
 		cfg.Spawn = func(fn func()) { go fn() }
+	}
+	if cfg.OnLog == nil {
+		cfg.OnLog = func(string, []proto.Envelope, bool, any) {}
 	}
 	return cfg
 }
