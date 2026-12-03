@@ -140,7 +140,19 @@ function show(el: HTMLElement, h: Held | undefined, behavior: ScrollBehavior) {
   if (h.top === 0) release();
 }
 
+// A jump from the waiting strip marks the card it lands on for a moment, so the eye finds it.
+let marking = false;
+const markMs = 1600;
+
+function mark(el: HTMLElement): void {
+  if (!marking) return;
+  marking = false;
+  el.dataset.landing = '';
+  setTimeout(() => delete el.dataset.landing, markMs);
+}
+
 function focusElement(el: HTMLElement, kind?: string): void {
+  mark(el);
   // At once where a thread opens: the card grows while a smooth scroll is under way, whose end
   // Firefox does not correct.
   const jump = prefersReducedMotion.current || el.querySelector('.thread-fold:not([open])');
@@ -335,9 +347,12 @@ async function jumpToChat(g: string, id: string, kind?: string): Promise<void> {
 /** Routes task cards, approvals, decisions, task-bound confirmations, and thread messages to the
  *  board (`#/groups/<g>/board[/<num>]`), opens the requirement section and task entry, then scrolls
  *  and focuses the target. Plain chat messages, briefs, watch confirmations, and unmounted DOM
- *  tests keep chat behavior. */
+ *  tests keep chat behavior. A jump from the waiting strip (`.needbar`) marks its target with
+ *  `data-landing` for a moment. */
 export function jumpToMessage(event: Event, id: string, kind?: string): void {
   event.preventDefault();
+  marking =
+    event.currentTarget instanceof Element && event.currentTarget.closest('.needbar') !== null;
   const match = findBoardMatch(id, kind);
   if (match) {
     void jumpToBoard(match);

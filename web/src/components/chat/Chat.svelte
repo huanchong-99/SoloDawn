@@ -15,6 +15,7 @@
   import { boardNeeds, counted } from '../board/view';
   import Icon from '../Icon.svelte';
   import Mount from '../Mount.svelte';
+  import { Arrivals } from './arrivals.svelte';
   import Composer from './Composer.svelte';
   import Message from './Message.svelte';
   import Replying from './Replying.svelte';
@@ -31,6 +32,11 @@
     taskId,
   }: { group: Group; net: Net; board?: boolean; num?: string; taskId?: string } = $props();
   const needs = $derived(boardNeeds(group).length);
+  // Each card that comes to wait for the person sends one pulse through the waiting strip; the
+  // two names alternate so that the next arrival starts the animation again.
+  const arrivals = new Arrivals(untrack(() => group.waiting.length));
+  $effect(() => arrivals.see(group.waiting.length));
+  const pulse = $derived(arrivals.count ? ['a', 'b'][arrivals.count % 2] : undefined);
   // Chat and board have changed places since the chat opened: the one that comes in arrives as a
   // page does. What the chat opens with arrives with the chat.
   let switched = $state(false);
@@ -189,7 +195,7 @@
       </button>
     {/if}
   </header>
-  <div class="top" inert={covered}>
+  <div class="top" data-pulse={pulse} inert={covered}>
     <Mount at="chat.top" props={{ group }} />
   </div>
 
@@ -306,6 +312,106 @@
   }
   .top {
     min-width: 0;
+  }
+  /* While something waits for the person, the strip under the head is dawn: a tinted band with an
+     accent edge, and its count a filled pill, large enough to hit at a glance. */
+  .top :global(.needbar) {
+    min-height: 46px;
+    border-bottom-color: var(--need-line);
+    background: var(--dawn-soft);
+    box-shadow: inset 3px 0 0 var(--dawn);
+  }
+  .top :global(.needbar b) {
+    color: var(--on-dawn);
+    font-weight: 600;
+  }
+  .top :global(.needbar b::before) {
+    display: none;
+  }
+  .top :global(.needbar b a) {
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px 0 10px;
+    border-radius: var(--r-full);
+    background: var(--dawn);
+    color: var(--on-dawn);
+    font-size: var(--fs-ui);
+  }
+  .top :global(.needbar b a::before) {
+    content: '';
+    position: static;
+    z-index: auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--on-dawn);
+    opacity: 0.85;
+  }
+  .top :global(.needbar b a:hover) {
+    background: color-mix(in srgb, var(--dawn) 88%, var(--on-dawn));
+  }
+  .top :global(.needbar b a:focus-visible) {
+    outline: var(--focus);
+    outline-offset: 2px;
+  }
+  .top :global(.needbar a:not(.lead)) {
+    background: var(--surface);
+  }
+  .top[data-pulse='a'] :global(.needbar) {
+    animation: need-arrive-a 1100ms var(--ease-out);
+  }
+  .top[data-pulse='b'] :global(.needbar) {
+    animation: need-arrive-b 1100ms var(--ease-out);
+  }
+  .top[data-pulse='a'] :global(.needbar b a) {
+    animation: need-ring-a 1100ms var(--ease-out);
+  }
+  .top[data-pulse='b'] :global(.needbar b a) {
+    animation: need-ring-b 1100ms var(--ease-out);
+  }
+  @keyframes need-arrive-a {
+    from {
+      background: color-mix(in srgb, var(--dawn) 34%, var(--surface));
+    }
+  }
+  @keyframes need-arrive-b {
+    from {
+      background: color-mix(in srgb, var(--dawn) 34%, var(--surface));
+    }
+  }
+  @keyframes need-ring-a {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--dawn) 70%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 10px transparent;
+    }
+  }
+  @keyframes need-ring-b {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--dawn) 70%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 10px transparent;
+    }
+  }
+  /* The card a jump from the strip landed on (in a message of the main line, the card in it): a
+     dawn ring that fades. With reduced motion the ring stays still for as long, then goes. */
+  .chat :global([data-landing]:not(:has(> .card))),
+  .chat :global([data-landing] > .card) {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dawn) 55%, transparent);
+    animation: landing 1600ms var(--ease) forwards;
+  }
+  @keyframes landing {
+    0%,
+    35% {
+      box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--dawn) 70%, transparent),
+        0 0 0 8px color-mix(in srgb, var(--dawn) 18%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 3px transparent;
+    }
   }
   /* The board stands where the main line stands, above the dock, which keeps what is above the
      composer and not the composer. */

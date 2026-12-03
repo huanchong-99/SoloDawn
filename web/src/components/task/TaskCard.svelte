@@ -4,7 +4,7 @@
   import type { CardProps } from '../../lib/mounts.svelte';
   import { t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
-  import { taskBadge } from '../../lib/task';
+  import { taskBadge, taskSteps } from '../../lib/task';
   import Avatar from '../Avatar.svelte';
   import { taskWords } from '../board/view';
   import Icon from '../Icon.svelte';
@@ -25,34 +25,92 @@
 {:else}
   {@const view = taskLine(group, task)}
   {@const words = taskWords(group, { task, view })}
-  {@const dot = taskBadge(group, task).dot ?? (task.state === 'done' ? 'ok' : 'waiting')}
-  <div class="task-row">
-    <span class="st" data-st={dot} aria-hidden="true"><i></i></span>
-    <span class="mono" id={`${uid}-num`}>T-{task.num}</span>
-    <span class="title cut" id={`${uid}-title`}>{task.title}</span>
-    <span class="who">
-      <Avatar
-        id={assignee?.kind === 'human' ? assignee.user : task.assignee}
-        name={assigneeName}
-        cli={assignee?.kind === 'ai' ? assignee.cli : undefined}
-        size="sm"
-      />
-      <span class="name cut">{assigneeName}</span>
-    </span>
-    <span class="words cut" data-tone={view.tone}>{words}</span>
-    <a
-      class="board-link"
-      href={boardHref}
-      aria-describedby={`${uid}-num ${uid}-title`}
-      onclick={(e) => jumpToMessage(e, msg.id, 'task')}
-    >
-      {t('task.on_board')}
-      <Icon name="arrow" sm />
-    </a>
+  {@const badge = taskBadge(group, task)}
+  {@const dot = badge.dot ?? (task.state === 'done' ? 'ok' : 'waiting')}
+  {@const steps = taskSteps(group, task, badge.text)}
+  <div class="task">
+    <div class="task-row">
+      <span class="st" data-st={dot} aria-hidden="true"><i></i></span>
+      <span class="mono" id={`${uid}-num`}>T-{task.num}</span>
+      <span class="title cut" id={`${uid}-title`}>{task.title}</span>
+      <span class="who">
+        <Avatar
+          id={assignee?.kind === 'human' ? assignee.user : task.assignee}
+          name={assigneeName}
+          cli={assignee?.kind === 'ai' ? assignee.cli : undefined}
+          size="sm"
+        />
+        <span class="name cut">{assigneeName}</span>
+      </span>
+      <span class="words cut" data-tone={view.tone}>{words}</span>
+      <a
+        class="board-link"
+        href={boardHref}
+        aria-describedby={`${uid}-num ${uid}-title`}
+        onclick={(e) => jumpToMessage(e, msg.id, 'task')}
+      >
+        {t('task.on_board')}
+        <Icon name="arrow" sm />
+      </a>
+    </div>
+    <div class="task-steps" role="img" aria-label={steps.aria}>
+      {#each steps.items as step (step.key)}
+        <i data-s={step.mark}></i>
+      {/each}
+    </div>
   </div>
 {/if}
 
 <style>
+  .task {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* The board card's three stages, reduced to a hairline under the row: no words, the row already
+     says the state. */
+  .task-steps {
+    display: flex;
+    gap: 3px;
+    padding: 0 2px;
+
+    i {
+      position: relative;
+      flex: 1;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--surface-3);
+      overflow: hidden;
+    }
+    i::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--fill, transparent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform var(--dur-3) var(--ease-out);
+    }
+    i[data-s]::before {
+      transform: none;
+    }
+    i[data-s='done'] {
+      --fill: var(--ok);
+    }
+    i[data-s='now'] {
+      --fill: var(--sky);
+    }
+    i[data-s='wait'] {
+      --fill: var(--dawn);
+    }
+    i[data-s='fail'] {
+      --fill: var(--danger);
+    }
+  }
+
   .task-row {
     box-sizing: border-box;
     display: flex;
