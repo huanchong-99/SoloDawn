@@ -140,39 +140,103 @@ describe('another instance of a CLI', () => {
     ]);
   });
 
-  it("stops at the computer's limit, says why, and takes an instance back to its add button", async () => {
-    makeNode('dev-ws', 'workstation', ['claude', 'codex'], 2);
+  it('never stops at max_open: past it, one line under the computer says the others take turns', async () => {
+    const ws = makeNode('dev-ws', 'workstation', ['claude', 'codex'], 2);
     show(CreateGroup, { open: true });
+    named();
+    const turns = () => document.querySelector('dialog .turns');
     const claude = rows()[0];
     addOf(claude).click();
     flushSync();
     addOf(claude).click();
     await tick();
     flushSync();
+    expect(turns()).toBeNull();
     const codex = rows()[2];
     const codexTick = codex.querySelector<HTMLInputElement>('input[type=checkbox]')!;
-    for (const button of [addOf(claude), addOf(codex)]) {
-      expect(button.disabled).toBe(true);
-      expect(described(button)).toBe('full: runs at most 2 AIs at once');
-    }
-    expect(codexTick.disabled).toBe(true);
-    expect(described(codexTick)).toBe('full: runs at most 2 AIs at once');
-
+    expect([addOf(claude).disabled, addOf(codex).disabled, codexTick.disabled]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    codexTick.click();
+    flushSync();
+    expect(read(turns()!)).toBe('workstation runs at most 2 AIs at once; the others take turns');
+    // Once, after the last CLI of the computer, and nothing waits on it.
+    expect(all('dialog .turns')).toHaveLength(1);
+    expect(turns()!.previousElementSibling).toBe(rows().at(-1)!);
+    expect(turns()!.getAttribute('role')).toBeNull();
     prefs.lang = 'zh-CN';
     flushSync();
-    expect(described(codexTick)).toBe('已满：最多同时开 2 个 AI');
+    expect(read(turns()!)).toBe('workstation 最多同时跑 2 个 AI，超出的会轮流工作');
     expect(read(addOf(claude))).toBe('添加');
     expect(addOf(claude).getAttribute('aria-label')).toBe('再添加一个 Claude Code（workstation）');
     prefs.lang = 'en';
     flushSync();
 
+    for (const [row, path] of [
+      [0, '/home/dev/site'],
+      [2, '/home/dev/docs'],
+    ] as const)
+      await pickFolder(rows()[row], path);
+    submit();
+    await vi.waitFor(() => expect(location.hash).toMatch(/^#\/groups\/.{22}$/));
+    expect(joins(ws).map(({ agent, name }) => [agent, name])).toEqual([
+      ['claude', 'Claude Code'],
+      ['codex', 'Codex'],
+      ['claude', 'Claude Code 2'],
+    ]);
+  });
+
+  it('takes an instance back to its add button, and the line away with it', async () => {
+    makeNode('dev-ws', 'workstation', ['claude'], 1);
+    show(CreateGroup, { open: true });
+    addOf(rows()[0]).click();
+    flushSync();
+    addOf(rows()[0]).click();
+    await tick();
+    flushSync();
+    expect(document.querySelector('dialog .turns')).not.toBeNull();
     rows()[1].querySelector<HTMLButtonElement>('.pick-row .icon-btn')!.click();
     await tick();
     flushSync();
-    expect(rows()).toHaveLength(2);
+    expect(rows()).toHaveLength(1);
     await vi.waitFor(() => expect(document.activeElement).toBe(addOf(rows()[0])));
-    expect([addOf(rows()[0]).disabled, codexTick.disabled]).toEqual([false, false]);
-    expect(addOf(rows()[0]).hasAttribute('aria-describedby')).toBe(false);
+    expect(document.querySelector('dialog .turns')).toBeNull();
+  });
+
+  it('takes the instances away with the CLI they came from when it is unticked', async () => {
+    const ws = makeNode('dev-ws', 'workstation', ['claude', 'codex']);
+    show(CreateGroup, { open: true });
+    named();
+    addOf(rows()[0]).click();
+    flushSync();
+    addOf(rows()[0]).click();
+    await tick();
+    flushSync();
+    addOf(rows()[0]).click();
+    await tick();
+    flushSync();
+    expect(rows()).toHaveLength(4);
+    rows()[0].querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    flushSync();
+    expect(rows()).toHaveLength(2);
+    expect(all('dialog div.copy')).toEqual([]);
+    expect(read(all('dialog legend.sec-title')[1])).toBe('AIs · 2');
+
+    // The next instance starts afresh from the CLI, ticked again.
+    rows()[1].querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    flushSync();
+    addOf(rows()[0]).click();
+    flushSync();
+    await pickFolder(rows()[0], '/home/dev/site');
+    await pickFolder(rows()[1], '/home/dev/site');
+    submit();
+    await vi.waitFor(() => expect(location.hash).toMatch(/^#\/groups\/.{22}$/));
+    expect(joins(ws).map(({ agent, name }) => [agent, name])).toEqual([
+      ['claude', 'Claude Code'],
+      ['codex', 'Codex'],
+    ]);
   });
 
   it('refuses two instances under one name', async () => {
@@ -208,13 +272,15 @@ describe('a group across computers', () => {
     expect(repo()).toBeNull();
     rows()[1].querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     flushSync();
+    // What the live region holds the moment it comes into the page.
+    const mounted = read(one('dialog .repo [role=status]'));
     await pickFolder(rows()[0], '/home/dev/site');
     await pickFolder(rows()[1], '/home/dev/site');
-    return { ws, repo: repo()! };
+    return { ws, repo: repo()!, mounted };
   }
 
   it('asks for the shared repository, explains it the first time, and sets it on the new group', async () => {
-    const { ws, repo } = await crossed();
+    const { ws, repo, mounted } = await crossed();
     const field = one(`label[for="${repo.id}"]`);
     expect(read(field)).toBe('Shared repository');
     expect(texts('dialog .repo .spans li')).toEqual(['workstation', 'laptop']);
@@ -224,10 +290,15 @@ describe('a group across computers', () => {
       'a private GitHub repository https://github.com/<you>/<project>.',
     );
     expect(described(repo)).toContain('own git or gh login');
-    expect(described(repo)).toContain('the secretary will refuse cross-computer tasks');
-    expect(read(one('dialog [role=status]'))).toBe(
-      'You can create the group without it, but the secretary will refuse cross-computer tasks until it is set.',
+    // The live region is in the page empty, and speaks a moment later.
+    const status = one('dialog .repo [role=status]');
+    expect(mounted).toBe('');
+    await vi.waitFor(() =>
+      expect(read(status)).toBe(
+        'You can create the group without it, but the secretary will refuse cross-computer tasks until it is set.',
+      ),
     );
+    expect(described(repo)).toContain('the secretary will refuse cross-computer tasks');
     prefs.lang = 'zh-CN';
     flushSync();
     expect(read(field)).toBe('共享代码库');
@@ -237,7 +308,7 @@ describe('a group across computers', () => {
 
     fill(repo, ' https://github.com/you/project ');
     flushSync();
-    expect(document.querySelector('dialog [role=status]')).toBeNull();
+    expect(read(status)).toBe('');
     expect(described(repo)).not.toContain('the secretary will refuse');
     submit();
     await vi.waitFor(() => expect(location.hash).toMatch(/^#\/groups\/.{22}$/));
@@ -252,6 +323,7 @@ describe('a group across computers', () => {
   it('shows only a one-line hint once this browser made such a group, and sends no repository when none is given', async () => {
     crossGuide.value = 'seen';
     const { ws, repo } = await crossed();
+    await vi.waitFor(() => expect(read(one('dialog .repo [role=status]'))).not.toBe(''));
     expect(described(repo)).toBe(
       'AIs on different computers hand work over through this repository; every computer must be able to reach it. You can create the group without it, but the secretary will refuse cross-computer tasks until it is set.',
     );

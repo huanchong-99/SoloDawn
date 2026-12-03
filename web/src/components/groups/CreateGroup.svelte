@@ -32,7 +32,7 @@
   import ModelFields from '../model/ModelFields.svelte';
   import { listedModels } from '../model/model';
   import ProfileFields from '../profile/ProfileFields.svelte';
-  import { computersOf, crossComputer, crossGuide, full, shareRepo, split } from './create';
+  import { computersOf, crossComputer, crossGuide, overLimit, shareRepo, split } from './create';
 
   /** The create-group dialog (contracts/commands.md 1.1): a name, the person's own name, the
    *  people already in one of their groups on the chosen computer, and their connected AIs, each
@@ -103,13 +103,27 @@
   const chosenList = $derived(
     Object.entries(ais).map(([key, ai]) => ({ home: ai.home, external: isExternalKey(key) })),
   );
-  /** Whether `home` runs as many of the chosen AIs as its host may run at once. */
-  const fullOf = (home: Home) => full(chosenList, home, nodes.infos.get(home)!.max_open);
+  /** How many sessions `home` runs at once, when more of the chosen AIs are on it: the others take
+   *  turns, which the dialog says once under the computer's CLIs and never refuses. */
+  const turnsOn = (home: Home) => {
+    const max = nodes.infos.get(home)?.max_open;
+    return overLimit(chosenList, home, max) ? max : undefined;
+  };
   const cross = $derived(crossComputer(chosenList));
   /** The computers of a group across computers, in the order their AIs were chosen. */
   const spanned = $derived(computersOf(Object.keys(ais).map(candidateByKey)));
   const copiesOf = (key: string) => copies.filter((copy) => copy.base === key);
   const repoExample = 'https://github.com/<you>/<project>';
+  /** Whether the live region of the shared repository, in the page since the inset came, may speak. */
+  let heard = $state(false);
+  $effect(() => {
+    if (!cross) return;
+    const wait = setTimeout(() => (heard = true), 100);
+    return () => {
+      clearTimeout(wait);
+      heard = false;
+    };
+  });
 
   const listed = () => owned.find((home) => home === chosen);
   /** The computer chosen before, when it is still to be had, or else the first. */
@@ -137,8 +151,16 @@
   function tick(candidate: Candidate, on: boolean) {
     // A newly ticked AI is named so that no other ticked AI has its name.
     if (on) choose(candidate.key, candidate);
-    else delete ais[candidate.key];
+    else drop(candidate.key);
     secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+  }
+
+  /** Takes back the CLI chosen under `key` with every instance added from it: an instance stands
+   *  under its first and is not chosen on its own. */
+  function drop(key: string) {
+    for (const copy of copiesOf(key)) delete ais[copy.key];
+    copies = copies.filter((copy) => copy.base !== key);
+    delete ais[key];
   }
 
   /** Chooses `candidate`'s CLI under `key`, named so that no other chosen AI has its name. */
@@ -513,32 +535,24 @@
       {#if noSecretary}
         <p class="hint warn" role="status">{t('groups.create.ais.nosec')}</p>
       {/if}
-      {#each candidates as candidate (candidate.key)}
+      {#each candidates as candidate, at (candidate.key)}
         {@const why = unavailable(candidate)}
         {@const ai = ais[candidate.key]}
         {@const said = outcome?.words[candidate.key]}
-        {@const busyHere = fullOf(candidate.home)}
         {@const label = cliName(candidate.agent)}
         {@const family = copiesOf(candidate.key)}
-        {@const fullId = `${uid}-full-${candidate.key}`}
         {@const checkId = `${uid}-pick-${candidate.key}`}
         <!-- The head of a CLI is one row: who it is, "+ Add" for another instance of it, and its
              tick. The label names the tick and leaves the button out of the tick's name. -->
         <div class="ai" class:on={ai}>
-          <div class="pick-row ai-head" class:dim={why || (busyHere && !ai)}>
+          <div class="pick-row ai-head" class:dim={why}>
             <label class="who" for={checkId}>
               <Avatar id={candidate.key} name={label} cli={candidate.agent} />
               <span class="grow">
                 <b>{label}</b>
                 <small>
                   {candidate.hostName}{#if why ?? said}{' '}·
-                    <span class:bad={said?.bad}>{why ?? said?.text}</span>
-                  {:else if busyHere}{' '}·
-                    <span id={fullId}>
-                      {t('groups.create.full').replace('{max}', () =>
-                        String(nodes.infos.get(candidate.home)!.max_open),
-                      )}
-                    </span>{/if}
+                    <span class:bad={said?.bad}>{why ?? said?.text}</span>{/if}
                 </small>
               </span>
             </label>
@@ -550,8 +564,7 @@
                 aria-label={t('groups.create.copy.addOf')
                   .replace('{cli}', () => label)
                   .replace('{computer}', () => candidate.hostName)}
-                aria-describedby={busyHere && !said ? fullId : undefined}
-                disabled={Boolean(outcome || busyHere)}
+                disabled={Boolean(outcome)}
                 onclick={() => void addCopy(candidate)}
               >
                 <Icon name="plus" sm />{t('groups.create.copy.add')}
@@ -561,8 +574,7 @@
               id={checkId}
               type="checkbox"
               checked={Boolean(ai)}
-              disabled={Boolean(why || outcome || (busyHere && !ai))}
-              aria-describedby={busyHere && !ai && !why && !said ? fullId : undefined}
+              disabled={Boolean(why || outcome)}
               onchange={(event) => tick(candidate, event.currentTarget.checked)}
             />
           </div>
@@ -597,6 +609,18 @@
             {@render managed(copy, twin)}
           </div>
         {/each}
+        <!-- Under the last CLI of a computer, once, when more of the chosen AIs are on it than it
+             runs at once: they all join, and take turns. -->
+        {#if candidates[at + 1]?.home !== candidate.home}
+          {@const max = turnsOn(candidate.home)}
+          {#if max !== undefined}
+            <p class="hint turns">
+              <Icon name="clock" sm />{t('groups.create.turns')
+                .replace('{computer}', () => candidate.hostName)
+                .replace('{max}', () => String(max))}
+            </p>
+          {/if}
+        {/if}
       {/each}
       {#each extras as extra (extra.key)}
         {@const ai = ais[extra.key]}
@@ -724,13 +748,15 @@
           spellcheck="false"
           autocomplete="off"
           autocapitalize="off"
-          aria-describedby={repo.trim() ? whyId : `${whyId} ${unsetId}`}
+          aria-describedby={heard && !repo.trim() ? `${whyId} ${unsetId}` : whyId}
           disabled={Boolean(outcome)}
         />
         {#if !guide}<p id={whyId} class="hint">{t('groups.create.repo.hint')}</p>{/if}
-        {#if !repo.trim()}
-          <p id={unsetId} class="hint warn" role="status">{t('groups.create.repo.unset')}</p>
-        {/if}
+        <!-- A live region is in the page before it speaks: it mounts empty with the inset and
+             takes its words a moment later, so that screen readers announce them. -->
+        <p id={unsetId} class="hint warn" role="status">
+          {#if heard && !repo.trim()}{t('groups.create.repo.unset')}{/if}
+        </p>
       </section>
     {/if}
 
@@ -852,8 +878,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* "+ Add" is a quiet word beside the tick, not a second button bar: ghost, and when the
-     computer is full only the word stays, faded, with the reason in the row's line. */
+  /* "+ Add" is a quiet word beside the tick, not a second button bar: ghost, and once the group
+     exists only the word stays, faded. */
   .add {
     gap: 4px;
     padding-inline: 8px 10px;
@@ -861,6 +887,20 @@
   .add[disabled] {
     background: none;
     opacity: 0.6;
+  }
+  /* More AIs on a computer than it runs at once: a neutral line under its CLIs, in the column of
+     their words, with the clock. It informs and blocks nothing. */
+  .turns {
+    padding: 0 var(--sp-1) var(--sp-3) calc(var(--av) + var(--sp-3) + var(--sp-1));
+    animation: appear var(--dur-2) var(--ease-out);
+  }
+  .turns + .ai {
+    border-top: 1px solid var(--line);
+  }
+  @media (max-width: 480px) {
+    .turns {
+      padding-left: var(--sp-1);
+    }
   }
   /* A row that cannot be ticked fades its person or AI; the reason beside it stays in full. */
   .pick-row.dim,
@@ -1016,6 +1056,10 @@
     font-family: var(--font-mono);
     font-size: 0.92em;
     overflow-wrap: anywhere;
+  }
+  /* The empty live region takes no room: its gap is taken back. */
+  .repo .warn:empty {
+    margin-top: calc(-1 * var(--sp-2));
   }
   .repo .input {
     font-family: var(--font-mono);

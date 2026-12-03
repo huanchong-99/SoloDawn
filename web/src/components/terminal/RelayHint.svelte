@@ -5,19 +5,28 @@
   /** The exclamation mark beside an "Open terminal" that a relayed path keeps closed. Its tip says
    *  that a self-hosted server may carry the terminal over its relay. The tip shows while the
    *  pointer is on the mark or on the tip itself, or the mark has focus; a click or a tap keeps it
-   *  shown until the next one or until focus leaves, and Escape hides it. */
+   *  shown until the next one or until focus leaves. While it shows, Escape anywhere hides it, and
+   *  so does a press outside the mark and its tip: Safari gives a clicked button no focus, so a
+   *  pinned tip could not wait for focus to leave. */
   const uid = $props.id();
   let hover = $state(false);
   let focus = $state(false);
   let pinned = $state(false);
   const shown = $derived(hover || focus || pinned);
   let tip = $state<HTMLElement>();
+  let box = $state<HTMLElement>();
   /** How far the tip moves aside to stay in the window, and whether it opens below the mark. */
   let shift = $state(0);
   let below = $state(false);
 
+  const hide = () => (hover = focus = pinned = false);
+
   function key(event: KeyboardEvent) {
-    if (event.key === 'Escape') hover = focus = pinned = false;
+    if (event.key === 'Escape') hide();
+  }
+
+  function press(event: PointerEvent) {
+    if (!box?.contains(event.target as Node)) hide();
   }
 
   /** Keeps a shown tip 8 px inside the window: aside at an edge, below the mark at the top. */
@@ -35,10 +44,22 @@
   $effect(() => {
     if (shown) void place();
   });
+
+  // Only while the tip shows: the window hears Escape and a press elsewhere.
+  $effect(() => {
+    if (!shown) return;
+    window.addEventListener('keydown', key);
+    window.addEventListener('pointerdown', press);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('pointerdown', press);
+    };
+  });
 </script>
 
 <!-- The mark and its tip share one box: the pointer may go from the mark onto the tip and stay. -->
 <span
+  bind:this={box}
   class="relay-hint"
   role="presentation"
   onpointerenter={() => (hover = true)}
@@ -53,9 +74,8 @@
     onfocus={() => (focus = true)}
     onblur={() => (focus = pinned = false)}
     onclick={() => (pinned = !pinned)}
-    onkeydown={key}
   >
-    <!-- Lucide circle-alert: an exclamation mark in a ring (ICONS-NOTICE.md). -->
+    <!-- alert-circle (Lucide circle-alert, ICONS-NOTICE.md): an exclamation mark in a ring. -->
     <svg class="i sm" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="10" /><path d="M12 8v4m0 4h.01" />
     </svg>

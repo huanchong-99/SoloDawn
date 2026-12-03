@@ -90,6 +90,29 @@ it('says the self-hosted case beside a terminal the relay keeps closed, by keybo
   flushSync();
   expect(tip.hidden).toBe(true);
 
+  // A pinned tip without focus on the mark, as Safari leaves a clicked button: a press on the tip
+  // keeps it, Escape anywhere or a press elsewhere hides it.
+  mark.click();
+  flushSync();
+  tip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  flushSync();
+  expect(tip.hidden).toBe(false);
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  flushSync();
+  expect(tip.hidden).toBe(true);
+  mark.click();
+  flushSync();
+  document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  flushSync();
+  expect(tip.hidden).toBe(true);
+  // Hidden, the window no longer hears it: Escape elsewhere leaves a later tip alone.
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  mark.click();
+  flushSync();
+  expect(tip.hidden).toBe(false);
+  mark.click();
+  flushSync();
+
   prefs.lang = 'zh-CN';
   flushSync();
   expect(read(tip)).toBe('如果您使用自部署的客户端，此选项可以选为打开。');

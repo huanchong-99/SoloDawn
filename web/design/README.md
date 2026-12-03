@@ -416,11 +416,13 @@ its group at once, as everything that leaves through a Svelte block does (3.7).
   first to the last, through the empty margin beside the fields, and draws itself downward as an
   instance arrives (`scaleY` from the top, `--dur-3`). On a phone the fields take the whole width
   and the thread is left out. An instance has the remove cross where the tick of its first
-  stands. A CLI that cannot be chosen at all has no "+ Add".
-- **A computer that is full** says so in the line under each of its CLIs ("MacBook Pro · full:
-  runs at most 4 AIs at once"), in `--text-3`: a limit, not a wait for the person. Its "+ Add"
-  keeps only the faded word (no fill), its unticked CLIs fade as unavailable ones do, and both
-  name that line as their description.
+  stands. A CLI that cannot be chosen at all has no "+ Add"; unticking a CLI takes its instances
+  with it.
+- **More AIs on a computer than it runs at once** never blocks a choice: `max_open` counts the
+  sessions open at the same time on the whole computer, not the members it may have, and the
+  others sleep and wake in turn. Under the last CLI of such a computer, once, a neutral `.hint`
+  with the clock glyph in the column of the words says so ("MacBook Pro runs at most 4 AIs at
+  once; the others take turns"), and fades in.
 - **The shared repository**, when the chosen AIs are on two or more computers: an inset on
   `--surface-2`, radius 14, that comes with the second computer (fade and rise). Its head is the
   branch glyph and "Shared repository" (the field's label), and on the right the computers it
@@ -429,7 +431,8 @@ its group at once, as everything that leaves through a Svelte block does (3.7).
   short paragraph in 13/1.6 `--text-2` stands between the head and the field (why, what to put,
   who must reach it), with the example address as inline mono on the card colour; after that,
   only one line of `.hint` under the field. The field is in the mono face. While it is empty a
-  `.hint.warn` line says what an empty repository means.
+  `.hint.warn` line says what an empty repository means; it is a live region that mounts empty
+  with the inset and takes its words 100 ms later, so that screen readers announce them.
 - **The foot of an owner's AI card** is two rows. The first is how to see the AI at work: "Open
   terminal", the mark that says why a relay keeps it closed, and "View current task status" with
   the board's list glyph, which opens the board card of the AI's task and works over a relay
@@ -441,7 +444,8 @@ its group at once, as everything that leaves through a Svelte block does (3.7).
   px) above the mark, below it when there is no room above, moved aside to stay 8 px inside the
   window. It shows while the pointer is on the mark or the tip (a transparent bridge spans the 6
   px between them), while the mark has keyboard focus, and after a click or a tap until the next
-  one or until focus leaves; Escape hides it. It grows from the mark (`popin`, 160 ms).
+  one or until focus leaves. While it shows, Escape anywhere and a press outside the mark and the
+  tip hide it (Safari gives a clicked button no focus). It grows from the mark (`popin`, 160 ms).
 - **"Manage my devices"** on the computers page stands at the right of the head of the browsers
   card: a small ghost link in the accent with an arrow that leans 2 px forward under the pointer,
   as the other links that lead to another page do.

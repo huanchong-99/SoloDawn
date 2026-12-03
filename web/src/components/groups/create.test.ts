@@ -1,22 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Home } from '../../lib/groups.svelte';
-import { computersOf, crossComputer, full, shareRepo, split } from './create';
+import { computersOf, crossComputer, overLimit, shareRepo, split } from './create';
 
 const a = { name: 'a' } as Home;
 const b = { name: 'b' } as Home;
 
 describe('the create dialog beside its form', () => {
-  it("counts a computer's own AIs against its limit, not external ones", () => {
+  it("tells when more of a computer's own AIs are chosen than it runs at once, not counting external ones", () => {
     const chosen = [
       { home: a, external: false },
       { home: a, external: true },
+      { home: a, external: false },
       { home: b, external: false },
     ];
-    expect([full(chosen, a, 1), full(chosen, a, 2), full(chosen, b, 1)]).toEqual([
-      true,
-      false,
-      true,
-    ]);
+    expect([
+      overLimit(chosen, a, 1),
+      overLimit(chosen, a, 2),
+      overLimit(chosen, b, 1),
+      overLimit(chosen, b, 0),
+      overLimit(chosen, b, undefined),
+    ]).toEqual([true, false, false, true, false]);
   });
 
   it('sees a group across computers from two computers on', () => {

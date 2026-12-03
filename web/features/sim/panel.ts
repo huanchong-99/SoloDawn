@@ -175,7 +175,7 @@ export class Panel {
   /** The switch a self-hosted server will have: the terminal may open over the relay. */
   #selfHosted() {
     const on = relayTerminal.allowed;
-    const made = button('自部署：终端可走中继', () => {
+    const made = button('自部署服务器：允许终端走中继', () => {
       setSelfHosted(localStorage, !on);
       this.render();
     });

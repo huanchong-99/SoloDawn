@@ -1,15 +1,19 @@
-// What the create-group dialog works out beside its form: how many AIs a computer may still take,
-// whether the chosen AIs are on more than one computer, and the shared repository of such a group.
+// What the create-group dialog works out beside its form: whether more AIs are chosen on a computer
+// than it runs at once, whether the chosen AIs are on more than one computer, and the shared
+// repository of such a group.
 import type { Home } from '../../lib/groups.svelte';
 import { preference } from '../../lib/prefs.svelte';
 
-/** Whether `home` already runs as many of the chosen AIs as it may run at once: `max`, the
- *  `max_open` of its `host.info`. External AIs run elsewhere and are not counted. */
-export const full = (
+/** Whether more of the chosen AIs are on `home` than it runs at once: `max`, the `max_open` of its
+ *  `host.info`, counts the sessions open at the same time on the whole computer, not the members
+ *  it may have. The others sleep and wake in turn, so this only informs; it never blocks a choice.
+ *  External AIs run elsewhere and are not counted; a computer that names no `max` has no limit. */
+export const overLimit = (
   chosen: readonly { home: Home; external: boolean }[],
   home: Home,
-  max: number,
-): boolean => chosen.filter((ai) => ai.home === home && !ai.external).length >= max;
+  max: number | undefined,
+): boolean =>
+  max !== undefined && chosen.filter((ai) => ai.home === home && !ai.external).length > max;
 
 /** Whether the chosen AIs are on two or more computers. */
 export const crossComputer = (chosen: readonly { home: Home }[]): boolean =>

@@ -107,7 +107,8 @@ describe('the self-hosted switch of the demo panel', () => {
   it('lets the terminal open over the relay while it is on, and says whether it is', () => {
     const panel = open('');
     const toggle = () =>
-      button(panel, '自部署：终端可走中继（关）') ?? button(panel, '自部署：终端可走中继（开）');
+      button(panel, '自部署服务器：允许终端走中继（关）') ??
+      button(panel, '自部署服务器：允许终端走中继（开）');
     expect(toggle().getAttribute('aria-pressed')).toBe('false');
     toggle().click();
     expect([relayTerminal.allowed, localStorage.getItem('sd-demo-self-hosted')]).toEqual([
@@ -115,7 +116,7 @@ describe('the self-hosted switch of the demo panel', () => {
       'on',
     ]);
     expect([toggle().textContent, toggle().getAttribute('aria-pressed')]).toEqual([
-      '自部署：终端可走中继（开）',
+      '自部署服务器：允许终端走中继（开）',
       'true',
     ]);
     toggle().click();
