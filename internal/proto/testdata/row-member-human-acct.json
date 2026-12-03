@@ -1,0 +1,17 @@
+{
+  "r": "member",
+  "id": "3GeNuEOA10Ab_4kPbU7hUg",
+  "seq": 820,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "kind": "human",
+  "user": "Lv2szNhGY15lg15boR6D-M2CEvnGodn3FQ_5HvwYEiE",
+  "name": "Kai",
+  "last_seen": 1763600000000,
+  "role": "member",
+  "online": true,
+  "acct": {
+    "provider": "github",
+    "handle": "kai-dev",
+    "avatar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  }
+}

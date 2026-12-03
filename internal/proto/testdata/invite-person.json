@@ -1,0 +1,17 @@
+{
+  "t": "invite",
+  "n": "s0bzuCdLjPfJdi9HoM_V3g",
+  "ts": 1763600000000,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "op": "person",
+  "user": "Lv2szNhGY15lg15boR6D-M2CEvnGodn3FQ_5HvwYEiE",
+  "devs": [
+    "Lv2szNhGY15lg15boR6D-M2CEvnGodn3FQ_5HvwYEiE"
+  ],
+  "name": "Kai",
+  "acct": {
+    "provider": "github",
+    "handle": "kai-dev",
+    "avatar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+  }
+}

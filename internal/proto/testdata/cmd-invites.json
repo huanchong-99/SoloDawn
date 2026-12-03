@@ -1,0 +1,18 @@
+{
+  "re": 11,
+  "ok": true,
+  "invites": [
+    {
+      "id": "s0bzuCdLjPfJdi9HoM_V3g",
+      "user": "Lv2szNhGY15lg15boR6D-M2CEvnGodn3FQ_5HvwYEiE",
+      "name": "Kai",
+      "acct": {
+        "provider": "github",
+        "handle": "kai-dev",
+        "avatar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+      },
+      "by": "4xq2Q8RPeg7IJLWdEZTWDQ",
+      "expires": 1764204800000
+    }
+  ]
+}

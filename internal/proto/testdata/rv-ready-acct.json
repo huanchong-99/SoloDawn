@@ -1,0 +1,14 @@
+{
+  "t": "ready",
+  "ice": [
+    {
+      "urls": [
+        "stun:rv.example:3478"
+      ]
+    }
+  ],
+  "ttl": 3600,
+  "hosts": true,
+  "acct": true,
+  "pty": true
+}

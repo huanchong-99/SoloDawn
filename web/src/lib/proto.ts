@@ -88,8 +88,15 @@ export type DeviceEntry = v.InferOutput<typeof DeviceEntry>;
 
 const iceServer = v.object({ urls: strs, username: v.optional(str), credential: v.optional(str) });
 /** `hosts` is true in `ready` and in every answer to `ice` from a server that has hosted rooms, and
- *  left out by one that has not (rendezvous.md 2.1). */
-const iceConfig = { ice: v.array(iceServer), ttl: int, hosts: v.optional(bool) };
+ *  left out by one that has not; `acct` from one that has accounts, and `pty` from one whose relay
+ *  may carry a terminal (rendezvous.md 2.1). */
+const iceConfig = {
+  ice: v.array(iceServer),
+  ttl: int,
+  hosts: v.optional(bool),
+  acct: v.optional(bool),
+  pty: v.optional(bool),
+};
 
 export const RVChallenge = v.object({ t: v.literal('challenge'), nonce: str });
 export type RVChallenge = v.InferOutput<typeof RVChallenge>;
@@ -123,6 +130,32 @@ export type RVOffline = v.InferOutput<typeof RVOffline>;
 
 export const RVWatch = v.object({ t: v.literal('watch'), k: v.pipe(strs, v.maxLength(64)) });
 export type RVWatch = v.InferOutput<typeof RVWatch>;
+
+// The frames of a rendezvous with accounts (rendezvous.md 2.4). Its `devlog` frame is `Devlog`.
+
+/** This client reads the account frames; `user` is the person its device belongs to, left out by
+ *  a device that belongs to nobody. */
+export const RVAcct = v.object({ t: v.literal('acct'), user: optionalText });
+export type RVAcct = v.InferOutput<typeof RVAcct>;
+
+/** The device `k` asks to be added to the person `user`: acted on only when `user` is this
+ *  device's own owner. `device`, `browser` and `zone` are what that device says of itself
+ *  (account.md section 6). */
+export const RVLogin = v.object({
+  t: v.literal('login'),
+  id: Id,
+  user: str,
+  k: str,
+  device: str,
+  browser: str,
+  zone: str,
+  at: int,
+});
+export type RVLogin = v.InferOutput<typeof RVLogin>;
+
+/** Ends the wait of the device that asked: added, or refused. */
+export const RVLoginDone = v.object({ t: v.literal('login.done'), id: Id, ok: bool });
+export type RVLoginDone = v.InferOutput<typeof RVLoginDone>;
 
 export const RVPresence = v.object({ t: v.literal('presence'), k: str, on: bool });
 export type RVPresence = v.InferOutput<typeof RVPresence>;
@@ -254,11 +287,21 @@ const Usage = record({
 const Cap = v.object({ unit: str, max: num });
 const Caps = record({ day: v.optional(Cap), task: v.optional(Cap) });
 
+/** What a person shows of their account to a group: the provider, the login at GitHub (left out
+ *  for Google) and a small image as a data URI (rows.md section 2). */
+export const MemberAcct = v.object({
+  provider: str,
+  handle: optionalText,
+  avatar: optionalText,
+});
+export type MemberAcct = v.InferOutput<typeof MemberAcct>;
+
 export const HumanMemberRow = v.object({
   ...MemberRow,
   kind: v.literal('human'),
   role: str,
   online: bool,
+  acct: v.optional(MemberAcct),
 });
 export type HumanMemberRow = v.InferOutput<typeof HumanMemberRow>;
 
@@ -738,6 +781,17 @@ export type Fetched = v.InferOutput<typeof Fetched>;
 export const Cmd = v.object({ t: v.literal('cmd'), id: int, env: Envelope });
 export type Cmd = v.InferOutput<typeof Cmd>;
 
+/** An open invitation by person, in the answer to `invite list` (people.md 2.7). */
+export const PersonInvite = v.object({
+  id: Id,
+  user: str,
+  name: str,
+  acct: MemberAcct,
+  by: str,
+  expires: int,
+});
+export type PersonInvite = v.InferOutput<typeof PersonInvite>;
+
 export const CmdResult = v.object({
   ...Success,
   num: v.optional(int),
@@ -748,6 +802,7 @@ export const CmdResult = v.object({
   expires: v.optional(int),
   id: v.optional(str),
   replaced: v.optional(bool),
+  invites: v.optional(v.array(PersonInvite)),
 });
 export type CmdResult = v.InferOutput<typeof CmdResult>;
 
@@ -858,6 +913,7 @@ export const MemberSet = v.object({
   role: optionalText,
   ...ProfileSet,
   follow: v.optional(v.literal(true)),
+  acct: v.optional(MemberAcct),
 });
 export type MemberSet = v.InferOutput<typeof MemberSet>;
 
@@ -879,6 +935,47 @@ export type MemberAddPerson = v.InferOutput<typeof MemberAddPerson>;
  *  `CmdResult` (contracts/step-2/people.md section 2.1). */
 export const Invite = v.object({ t: v.literal('invite'), ...HomeCommand });
 export type Invite = v.InferOutput<typeof Invite>;
+
+/** Invites the person `user`, whose invitation id is `n`; answered with `expires` in `CmdResult`
+ *  (people.md section 2.7). */
+export const InvitePerson = v.object({
+  t: v.literal('invite'),
+  ...HomeCommand,
+  op: v.literal('person'),
+  user: str,
+  devs: strs,
+  name: str,
+  acct: MemberAcct,
+});
+export type InvitePerson = v.InferOutput<typeof InvitePerson>;
+
+/** Withdraws the invitation by person `id`. */
+export const InviteOff = v.object({
+  t: v.literal('invite'),
+  ...HomeCommand,
+  op: v.literal('off'),
+  id: Id,
+});
+export type InviteOff = v.InferOutput<typeof InviteOff>;
+
+/** Asks for the open invitations by person; answered with `invites` in `CmdResult`. */
+export const InviteList = v.object({ t: v.literal('invite'), ...HomeCommand, op: v.literal('list') });
+export type InviteList = v.InferOutput<typeof InviteList>;
+
+/** The signalling payload by which a home tells a device of an invited person that an invitation
+ *  is open: `id` the invitation, `g` its group, `name` the group's name, `by` the admin's name. */
+export const Invited = v.object({
+  t: v.literal('invited'),
+  n: Id,
+  ts: int,
+  g: Id,
+  to: str,
+  id: Id,
+  name: str,
+  by: str,
+  expires: int,
+});
+export type Invited = v.InferOutput<typeof Invited>;
 
 /** Admits the person of a joining connection to the group of its invitation or code (people.md
  *  section 2.2). */
@@ -1584,3 +1681,98 @@ export interface Ctl {
   send?(frame: Devlog | PTYResize): void;
   channel?(label: string): PtyChannel | undefined;
 }
+
+// The account service of a rendezvous (contracts/account.md): the bodies of its HTTP requests and
+// answers, and the payloads a device signs for it.
+
+/** The sign-in providers that are on: the answer to `GET /auth/providers`. */
+export const AcctProviders = v.object({ providers: strs });
+export type AcctProviders = v.InferOutput<typeof AcctProviders>;
+
+/** The body of a signed request: `env` holds one of the `acct.*` payloads; `entries`, with
+ *  `acct.bind` alone, the whole device log of the person. */
+export const AcctRequest = v.object({ env: Envelope, entries: v.optional(v.array(Envelope)) });
+export type AcctRequest = v.InferOutput<typeof AcctRequest>;
+
+const AcctPayload = { n: Id, ts: int };
+
+/** Where does the signing device stand with the account of the session? `user` is the person the
+ *  device belongs to, left out by a device that belongs to nobody. */
+export const AcctMe = v.object({ t: v.literal('acct.me'), ...AcctPayload, user: optionalText });
+export type AcctMe = v.InferOutput<typeof AcctMe>;
+
+/** Binds `account` to the person `user`; `replace` takes it from another person. */
+export const AcctBind = v.object({
+  t: v.literal('acct.bind'),
+  ...AcctPayload,
+  account: Id,
+  user: str,
+  replace: bool,
+});
+export type AcctBind = v.InferOutput<typeof AcctBind>;
+
+/** Asks the devices of the account's person to add the signing device, which says of itself what
+ *  machine and browser it is and its IANA time zone. */
+export const AcctLogin = v.object({
+  t: v.literal('acct.login'),
+  ...AcctPayload,
+  device: str,
+  browser: str,
+  zone: str,
+});
+export type AcctLogin = v.InferOutput<typeof AcctLogin>;
+
+/** Refuses the login request `id`. */
+export const AcctDeny = v.object({ t: v.literal('acct.deny'), ...AcctPayload, id: Id });
+export type AcctDeny = v.InferOutput<typeof AcctDeny>;
+
+/** One way into an account: the verified e-mail address at Google, the login at GitHub. Also the
+ *  body of `POST /api/lookup`. */
+export const AccountLogin = v.object({ provider: str, handle: str });
+export type AccountLogin = v.InferOutput<typeof AccountLogin>;
+
+/** An account as its own person reads it; `avatar` is the path of its image on the service. */
+export const Account = v.object({
+  id: Id,
+  name: str,
+  logins: v.array(AccountLogin),
+  avatar: optionalText,
+});
+export type Account = v.InferOutput<typeof Account>;
+
+/** Whether a valid device of the bound person is connected now, and when it last was. */
+export const AcctDevice = v.object({ dev: str, online: bool, seen: optionalInt });
+export type AcctDevice = v.InferOutput<typeof AcctDevice>;
+
+/** The answer to `acct.me` and `acct.bind`: `user` is the person the account is bound to,
+ *  `entries` the service's copy of that person's device log, `devices` its valid devices. */
+export const AcctState = v.object({
+  kind: v.picklist(['new', 'bind', 'in', 'conflict', 'pending']),
+  account: Account,
+  user: optionalText,
+  entries: v.array(Envelope),
+  devices: v.array(AcctDevice),
+});
+export type AcctState = v.InferOutput<typeof AcctState>;
+
+/** The answer to `acct.login`: the login request and when it ends. */
+export const AcctLoginAnswer = v.object({ id: Id, deadline: int });
+export type AcctLoginAnswer = v.InferOutput<typeof AcctLoginAnswer>;
+
+/** The answer to a lookup: the person an account is bound to, with their valid browsers, the one
+ *  seen last first. */
+export const AcctPerson = v.object({
+  user: str,
+  devs: strs,
+  name: str,
+  provider: str,
+  handle: optionalText,
+  avatar: optionalText,
+});
+export type AcctPerson = v.InferOutput<typeof AcctPerson>;
+
+/** The body of every answer of the service that is an error. */
+export const AcctError = v.object({
+  err: v.object({ code: str, msg: str, home: optionalText }),
+});
+export type AcctError = v.InferOutput<typeof AcctError>;

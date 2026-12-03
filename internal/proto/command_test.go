@@ -64,6 +64,11 @@ func TestMemberCommandGoldens(t *testing.T) {
 	golden(t, "member-set-follow-host", MemberSet{MemberCommand: MemberCommand{command("member", "member set follow host"), "set", ID(agent)}, ProfileSet: profile(), Follow: true})
 	golden(t, "member-set-tool", MemberSet{MemberCommand: scout("set"), Tool: new("")})
 	golden(t, "member-remove", member("remove"))
+	// A person shows their account on their own row.
+	golden(t, "member-set-acct", MemberSet{
+		MemberCommand: MemberCommand{command("member", "member set acct"), "set", ID(id("joined member"))},
+		Acct:          &kai,
+	})
 }
 
 // profile is a member's choice of model, level, tier and skills.
@@ -179,6 +184,11 @@ func TestCommandsLeaveOutWhatDoesNotApply(t *testing.T) {
 func TestOtherHomeCommandGoldens(t *testing.T) {
 	golden(t, "invite", command("invite", "invite"))
 	golden(t, "join", Join{command("join", "join"), "Mina"})
+	golden(t, "invite-person", InvitePerson{InviteCommand{command("invite", "invite person"), "person"}, other, []string{other}, "Kai", kai})
+	golden(t, "invite-off", InviteOff{InviteCommand{command("invite", "invite off"), "off"}, ID(id("invite person"))})
+	golden(t, "invite-list", InviteCommand{command("invite", "invite list"), "list"})
+	// What the home sends, through the rendezvous, to a device of the invited person.
+	golden(t, "invited", Invited{"invited", ID(id("invited")), ts, ID(group), other, ID(id("invite person")), "Website", "owner", ts + 7*86_400_000})
 	golden(t, "code-new", Code{command("code", "code new"), "new", new(24)})
 	golden(t, "code-off", Code{command("code", "code off"), "off", nil})
 	golden(t, "code-show", Code{command("code", "code show"), "show", nil})
@@ -257,7 +267,13 @@ func wantCommandName(name string, fields map[string]any) (string, bool) {
 		return kind + "-" + fields[selectorOf[kind]].(string), true
 	case "note":
 		return noteCommandName(kind, fields), true
-	case "jump", "note_edit", "forget", "ack", "inbox", "invite":
+	case "jump", "note_edit", "forget", "ack", "inbox":
+		return kind, true
+	case "invite":
+		// An invitation link has no op; one by person is told by it.
+		if _, there := fields["op"]; there {
+			return opCommandName(kind, fields), true
+		}
 		return kind, true
 	case "join":
 		_, homeCmd := fields["g"]
@@ -274,6 +290,9 @@ func opCommandName(kind string, fields map[string]any) string {
 	}
 	if _, there := fields["role"]; there {
 		want += "-role"
+	}
+	if _, there := fields["acct"]; there && kind == "member" {
+		want += "-acct"
 	}
 	if _, there := fields["follow"]; there {
 		return want + "-follow"

@@ -16,11 +16,11 @@ func rendezvousGoldens(t *testing.T, envelope Envelope, pair Pair) {
 		{URLs: []string{"stun:rv.example:3478"}},
 		{[]string{"turn:rv.example:3478?transport=udp", "turns:turn.rv.example:443?transport=tcp"}, "1763603600:" + user, id("credential")},
 	}
-	golden(t, "rv-ready", ICEConfig{"ready", ice, 3600, true})
+	golden(t, "rv-ready", ICEConfig{Type: "ready", ICE: ice, TTL: 3600, Hosts: true})
 	golden(t, "rv-ice-request", RVFrame{"ice"})
 	golden(t, "rv-quota-request", RVFrame{"quota"})
 	golden(t, "rv-quota-answer", Quota{"quota", 3250000, 52428800})
-	golden(t, "rv-ice-answer", ICEConfig{"ice", ice, 3600, true})
+	golden(t, "rv-ice-answer", ICEConfig{Type: "ice", ICE: ice, TTL: 3600, Hosts: true})
 	env := wireJSON(t, envelope)
 	golden(t, "rv-to", Route{"to", host, env})
 	golden(t, "rv-from", Route{"from", user, env})
@@ -37,4 +37,16 @@ func rendezvousGoldens(t *testing.T, envelope Envelope, pair Pair) {
 	hostCard := Pair{"pair", host, "node", "workstation", "a", "wCzQ-sDqagt-Eafi91RHzBOweAxtxpkYIs7ZnE1Cl-M", ts + 86_400_000}
 	golden(t, "rv-join-host", RoomData{RoomID{"join", room}, wireJSON(t, hostCard)})
 	golden(t, "rv-leave", RoomID{"leave", room})
+	accountFrames(t, ice[:1])
+}
+
+// accountFrames are what a rendezvous with accounts adds (contracts/rendezvous.md 2.4).
+func accountFrames(t *testing.T, stun []ICEServer) {
+	t.Helper()
+	// To a device that has not signed in and is in no bound device log: no relay
+	// credentials. This server also lets a terminal pass its relay.
+	golden(t, "rv-ready-acct", ICEConfig{"ready", stun, 3600, true, true, true})
+	golden(t, "rv-acct", AcctHello{"acct", user})
+	golden(t, "rv-login", LoginAsk{"login", ID(loginID), user, device(newcomer), "iPad", "Safari", "Asia/Bangkok", ts})
+	golden(t, "rv-login-done", LoginDone{"login.done", ID(loginID), true})
 }

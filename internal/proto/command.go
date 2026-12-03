@@ -95,11 +95,66 @@ type MemberSet struct {
 	Role      *string   `json:"role,omitempty"`
 	ProfileSet
 	Follow True `json:"follow,omitempty"`
+	// Acct is what a person shows of their account on their own row
+	// (contracts/step-2/people.md 2.8).
+	Acct *MemberAcct `json:"acct,omitempty"`
 }
 
 // Invite asks the home for an invitation link for its group; it is a
 // HomeCommand alone, answered with link and expires in CmdResult.
 type Invite = HomeCommand
+
+// InviteCommand is an invite with an op and nothing else: list, answered
+// with invites in CmdResult (contracts/step-2/people.md 2.7).
+type InviteCommand struct {
+	HomeCommand
+	Op string `json:"op"`
+}
+
+// InvitePerson (op person) invites the person User, whose invitation id is
+// n. Devs are the devices of that person that may open a joining connection
+// and are told of the invitation; Name and Acct are what the home shows of
+// the person until they join. It is answered with expires in CmdResult.
+type InvitePerson struct {
+	InviteCommand
+	User string     `json:"user"`
+	Devs []string   `json:"devs"`
+	Name string     `json:"name"`
+	Acct MemberAcct `json:"acct"`
+}
+
+// InviteOff (op off) withdraws the invitation by person ID.
+type InviteOff struct {
+	InviteCommand
+	ID ID `json:"id"`
+}
+
+// PersonInvite is an open invitation by person in the invites of CmdResult.
+// By is the member id of the admin who made it.
+type PersonInvite struct {
+	ID      ID         `json:"id"`
+	User    string     `json:"user"`
+	Name    string     `json:"name"`
+	Acct    MemberAcct `json:"acct"`
+	By      string     `json:"by"`
+	Expires int64      `json:"expires"`
+}
+
+// Invited is the signalling payload by which a home tells a device of an
+// invited person that an invitation by person is open: ID is the invitation,
+// g its group, Name the group's name and By the name of the admin who made
+// it (contracts/step-2/people.md 2.7).
+type Invited struct {
+	Type      string `json:"t"`
+	Nonce     ID     `json:"n"`
+	Timestamp int64  `json:"ts"`
+	Group     ID     `json:"g"`
+	To        string `json:"to"`
+	ID        ID     `json:"id"`
+	Name      string `json:"name"`
+	By        string `json:"by"`
+	Expires   int64  `json:"expires"`
+}
 
 // Join admits the person of a joining connection to the group of its
 // invitation or code.
