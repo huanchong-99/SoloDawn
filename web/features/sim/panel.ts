@@ -4,9 +4,11 @@
 // stays out of the client's code.
 import { newSecret, parseSecret, shown } from '../../src/lib/pairing';
 import { prefs } from '../../src/lib/prefs.svelte';
+import { relayTerminal } from '../../src/lib/terminal.svelte';
 import { ids } from './ids';
 import type { Events } from './events';
 import { endCode } from './people';
+import { setSelfHosted } from './rc16-nodes';
 import { accountSim, type AccountSim, type Identity, type Outcome } from './rc16-account';
 import { answerRoom } from './session';
 import { address, type Mode, type World } from './world';
@@ -104,6 +106,7 @@ export class Panel {
       ),
       ...this.#pairing(),
       ...this.#computers(),
+      this.#selfHosted(),
       ...this.#groups(),
       ...this.#codes(),
       ...this.#mina(),
@@ -173,6 +176,18 @@ export class Panel {
         }),
       ),
     ];
+  }
+
+  /** The switch a self-hosted server will have: the terminal may open over the relay. */
+  #selfHosted() {
+    const on = relayTerminal.allowed;
+    const made = button('自部署服务器：允许终端走中继', () => {
+      setSelfHosted(localStorage, !on);
+      this.render();
+    });
+    made.setAttribute('aria-pressed', String(on));
+    made.textContent = `${made.textContent}${on ? '（开）' : '（关）'}`;
+    return made;
   }
 
   #groups() {

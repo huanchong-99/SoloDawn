@@ -1961,7 +1961,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             '/home/dev/website',
           ]);
           createAs('Studio', 'Alex');
-          await vi.waitFor(() => expect(all('dialog [role=status]')).toHaveLength(1));
+          // Beside the AIs on two computers, the dialog says what an empty shared repository means.
+          await vi.waitFor(() => expect(all('dialog [role=status]')).toHaveLength(2));
         },
       );
       Then(

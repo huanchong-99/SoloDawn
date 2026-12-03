@@ -33,6 +33,7 @@ import {
   statusOf,
   suggestedName,
   taskWaitKind,
+  terminalBlock,
   terminalDisabledReason,
   usageMeter,
   waitingOnMe,
@@ -48,6 +49,7 @@ import type { Net } from './net.svelte';
 import { codeWithHome } from './pairing';
 import { prefs } from './prefs.svelte';
 import * as p from './proto';
+import { relayTerminal } from './terminal.svelte';
 
 const gid = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 const meUser = 'alex-user';
@@ -938,6 +940,26 @@ describe('AI status and path projections', () => {
         ai,
       ),
     ).toBeUndefined();
+  });
+
+  it('names what keeps the terminal closed, and opens it over a relay that allows it', () => {
+    const { home } = makeGroup();
+    const ai = row<p.AIMemberRow>('row-member-ai', { g: gid, host: home.device, state: 'working' });
+    const relay = { kind: 'relay' as const, rtt: 80, since: 1 };
+    const net: Net = { source: 'live', homes: [home], path: () => relay };
+    expect(terminalBlock(net, ai)).toBe('relay');
+    expect(terminalBlock({ ...net, path: () => undefined }, ai)).toBe('relay');
+    expect(terminalBlock({ ...net, homes: [] }, ai)).toBe('offline');
+    expect(terminalBlock(net, { ...ai, state: 'offline' })).toBe('aiOffline');
+    relayTerminal.allowed = true;
+    try {
+      expect(terminalBlock(net, ai)).toBeUndefined();
+      expect(terminalDisabledReason(net, ai)).toBeUndefined();
+      expect(terminalBlock({ ...net, path: () => undefined }, ai)).toBe('relay');
+    } finally {
+      relayTerminal.allowed = false;
+    }
+    expect(terminalDisabledReason(net, ai)).toBe('Direct link only');
   });
 });
 

@@ -6,6 +6,7 @@
 // page's code; the panel never takes its own example code.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Events } from './events';
+import { relayTerminal } from '../../src/lib/terminal.svelte';
 import { Panel } from './panel';
 import { accountSim, installAccounts } from './rc16-account';
 import type { World } from './world';
@@ -97,6 +98,35 @@ describe('the demo panel pairing a computer', () => {
     expect(panel.textContent).toContain('这不是配对码');
     await handOver(panel);
     expect(answerRoom).not.toHaveBeenCalled();
+  });
+});
+
+describe('the self-hosted switch of the demo panel', () => {
+  afterEach(() => {
+    relayTerminal.allowed = false;
+    localStorage.clear();
+  });
+
+  it('lets the terminal open over the relay while it is on, and says whether it is', () => {
+    const panel = open('');
+    const toggle = () =>
+      button(panel, '自部署服务器：允许终端走中继（关）') ??
+      button(panel, '自部署服务器：允许终端走中继（开）');
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    toggle().click();
+    expect([relayTerminal.allowed, localStorage.getItem('sd-demo-self-hosted')]).toEqual([
+      true,
+      'on',
+    ]);
+    expect([toggle().textContent, toggle().getAttribute('aria-pressed')]).toEqual([
+      '自部署服务器：允许终端走中继（开）',
+      'true',
+    ]);
+    toggle().click();
+    expect([relayTerminal.allowed, toggle().getAttribute('aria-pressed')]).toEqual([
+      false,
+      'false',
+    ]);
   });
 });
 

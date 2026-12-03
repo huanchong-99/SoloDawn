@@ -15,7 +15,7 @@ import type {
   MsgRow,
   TaskRow,
 } from './proto';
-import { hostHomeOf } from './terminal.svelte';
+import { hostHomeOf, terminalPath } from './terminal.svelte';
 import { clockOn, dayOf, now } from './when';
 
 /** The model, level and profile an AI member is added or edited with. */
@@ -281,12 +281,23 @@ export function usageMeter(ai: AIMemberRow, lang: string): UsageMeter | undefine
   };
 }
 
-/** Reason why "Open terminal" on an owned AI card is disabled, or `undefined` when direct. */
-export function terminalDisabledReason(net: Net, ai: AIMemberRow): string | undefined {
+/** What keeps "Open terminal" on an owned AI card closed: its computer or the AI is offline, or
+ *  the path to the computer is not known yet or is a relay that does not carry terminals. */
+export function terminalBlock(
+  net: Net,
+  ai: AIMemberRow,
+): 'offline' | 'aiOffline' | 'relay' | undefined {
   const host = hostHomeOf(net.homes, ai.host);
-  if (!host?.ctl) return t('member.terminal.offline');
-  if (ai.state === 'offline') return t('member.terminal.aiOffline');
-  return net.path(host)?.kind === 'direct' ? undefined : t('member.terminal.relay');
+  if (!host?.ctl) return 'offline';
+  if (ai.state === 'offline') return 'aiOffline';
+  const path = net.path(host);
+  return path && terminalPath(path) ? undefined : 'relay';
+}
+
+/** Reason why "Open terminal" on an owned AI card is disabled, or `undefined` when it opens. */
+export function terminalDisabledReason(net: Net, ai: AIMemberRow): string | undefined {
+  const block = terminalBlock(net, ai);
+  return block && t(`member.terminal.${block}`);
 }
 
 /** Reason why "Watch" is disabled: the path to the AI's computer is known and relayed. Before a

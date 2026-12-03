@@ -10,6 +10,7 @@
     pathLabel,
     personTags,
     stalledTask,
+    terminalBlock,
     terminalDisabledReason,
     usageMeter,
     watchDisabledReason,
@@ -35,9 +36,11 @@
   import Profile from '../profile/Profile.svelte';
   import Quota from '../profile/Quota.svelte';
   import { suggestedTier } from '../profile/profile';
+  import RelayHint from '../terminal/RelayHint.svelte';
   import AskToWatch from '../watch/AskToWatch.svelte';
   import AddAI from './AddAI.svelte';
   import RemoveAI from './RemoveAI.svelte';
+  import TaskStatusLink from './TaskStatusLink.svelte';
 
   /** The member column of a group's chat: AI member cards, people, and the add-AI dialog. A card
    *  is its summary (name, state, CLI and model, quota, and what needs its owner) until it is
@@ -278,45 +281,54 @@
                   {@render accessRows()}
                 </dl>
                 {#if mine}
+                  <!-- Two rows: how to see the AI at work (the terminal, the mark that says why it
+                       stays closed over a relay, the board card of its task), each reason right
+                       after its control; then what changes the AI. -->
                   <footer class="card-foot">
-                    {#if ai.state === 'takeover'}
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-dawn"
-                        onclick={() =>
-                          endTakeover(hostHomeOf(net.homes, ai.host), ai.host, group.g, ai.id)}
-                      >
-                        {t('member.handback')}
-                      </button>
-                    {:else if terminal && !termWhy}
-                      <a
-                        class="btn btn-sm"
-                        href={href('terminal', {
-                          g: group.g,
-                          member: ai.id,
-                          task: terminalTask(group, ai),
-                        })}
-                      >
-                        <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
-                      </a>
-                    {:else if terminal}
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        disabled
-                        aria-describedby={`${uid}-term-${ai.id}`}
-                      >
-                        <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
-                      </button>
+                    {#if ai.state === 'takeover' || terminal}
+                      <div class="watch">
+                        {#if ai.state === 'takeover'}
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-dawn"
+                            onclick={() =>
+                              endTakeover(hostHomeOf(net.homes, ai.host), ai.host, group.g, ai.id)}
+                          >
+                            {t('member.handback')}
+                          </button>
+                          <span class="hint">{t('member.handback.queued')}</span>
+                        {:else if !termWhy}
+                          <a
+                            class="btn btn-sm"
+                            href={href('terminal', {
+                              g: group.g,
+                              member: ai.id,
+                              task: terminalTask(group, ai),
+                            })}
+                          >
+                            <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
+                          </a>
+                        {:else}
+                          <button
+                            type="button"
+                            class="btn btn-sm"
+                            disabled
+                            aria-describedby={`${uid}-term-${ai.id}`}
+                          >
+                            <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
+                          </button>
+                          {#if terminalBlock(net, ai) === 'relay' && net.path(host!)}<RelayHint
+                            />{/if}
+                          <span id={`${uid}-term-${ai.id}`} class="hint">{termWhy}</span>
+                        {/if}
+                        {#if terminal}<TaskStatusLink {group} {ai} />{/if}
+                      </div>
                     {/if}
-                    {@render editProfile()}
-                    {@render editAccess()}
-                    {#if ai.state === 'takeover'}
-                      <span class="hint">{t('member.handback.queued')}</span>
-                    {:else if terminal && termWhy}
-                      <span id={`${uid}-term-${ai.id}`} class="hint">{termWhy}</span>
-                    {/if}
-                    <RemoveAI {group} {ai} />
+                    <div class="manage">
+                      {@render editProfile()}
+                      {@render editAccess()}
+                      <RemoveAI {group} {ai} />
+                    </div>
                   </footer>
                 {:else if ai.state === 'takeover' || admin}
                   <footer class="card-foot">
@@ -669,7 +681,26 @@
     font-weight: 500;
   }
   .member :global(.card-foot) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-2);
+  }
+  .watch,
+  .manage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
+  }
+  /* A reason stands right after the control it is for, and breaks to a line of its own rather
+     than squeeze the next control. */
+  .watch :global(.hint) {
+    margin: 0 var(--sp-2) 0 2px;
+  }
+  /* Removing an AI stands apart at the end of its row (it is the row's ghost button, and red). */
+  .manage > :global(.btn-ghost),
+  .manage > :global(.btn-danger) {
+    margin-left: auto;
   }
   /* Removing an AI is quiet until it is asked for, but it says what it is. */
   .member :global(.card-foot .btn-ghost) {

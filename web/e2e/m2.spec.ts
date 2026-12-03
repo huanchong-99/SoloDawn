@@ -16,7 +16,6 @@ import {
   sendChatMessage,
   startDirectSurface,
   type DirectSurface,
-  finishOnboarding,
 } from './direct';
 import { startNet, type Net } from './nodes';
 
@@ -232,7 +231,14 @@ async function pairSecondBrowser(firstPage: Page, secondPage: Page, surface: Dir
   await poll(() =>
     secondPage.locator('section[aria-labelledby="st-h"] .badge').textContent(),
   ).toContain('Connected');
-  await finishOnboarding(secondPage);
+  // The computer is already set up, so the second browser is taken back without questions and
+  // goes straight to the group list rather than to the computers page of a first setup.
+  await poll(() => secondPage.locator('.rejoined').textContent()).toContain(
+    'Reconnected: your groups and AIs are all here',
+  );
+  await secondPage.locator('a.done-btn').click();
+  await poll(() => secondPage.url()).toContain('#/groups');
+  await poll(() => secondPage.locator('dialog.dlg[open]').count()).toBe(0);
   await poll(() => secondPage.locator('.bar a.conn').getAttribute('data-st')).toBe('ok');
 }
 
