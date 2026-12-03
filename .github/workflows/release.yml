@@ -4,7 +4,8 @@ name: Release
 # vMAJOR.MINOR.PATCH-rc.N, builds the six released artifacts stamped with the
 # tag (four Linux and Windows binaries plus two zipped macOS SoloDawn.app
 # bundles) and their SHA256SUMS, and keeps them as a workflow artifact. It
-# creates no release and no tag.
+# creates no release and no tag. Nothing is built unless every required
+# workflow on the tagged commit succeeded (.github/scripts/verified.sh).
 #
 # It runs on macOS because the two darwin apps are assembled into SoloDawn.app
 # with the native Swift helper SoloDawnPermissions and signed ad hoc as
@@ -21,7 +22,24 @@ permissions:
   contents: read
 
 jobs:
+  # Nothing is built from a commit on which the checks of rebuild have not all passed.
+  verified:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/verified.sh "$(git rev-parse HEAD)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
+    needs: verified
     if: ${{ !github.event.deleted }}
     runs-on: macos-26
     timeout-minutes: 30

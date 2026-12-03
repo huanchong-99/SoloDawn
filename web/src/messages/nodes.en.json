@@ -65,5 +65,13 @@
   "nodes.browsers.added": "Added {time}",
   "nodes.account.change": "Account type",
   "nodes.account.behind": "Not changed yet in {groups}.",
-  "nodes.account.again": "Try again"
+  "nodes.account.again": "Try again",
+  "nodes.ext.title": "External AIs",
+  "nodes.ext.lead": "AIs this computer does not find by itself, such as Antigravity, Cursor or a desktop agent, can join a group too. You give one a prompt and it connects itself. It joins as a working AI, never as the secretary.",
+  "nodes.ext.how": "To add one, open a group's members and choose Add AI › External AI, or press + External AI when you create a group.",
+  "nodes.ext.docs": "Step-by-step guide",
+  "nodes.ext.newTab": "(opens in a new tab)",
+  "nodes.ext.none": "None added on this computer yet.",
+  "nodes.ext.unknown": "an external AI",
+  "nodes.ext.setup.of": "Set up {name} in {group}"
 }

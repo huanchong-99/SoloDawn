@@ -65,5 +65,13 @@
   "nodes.browsers.added": "{time} 接入",
   "nodes.account.change": "账号类型",
   "nodes.account.behind": "{groups} 里还没改过来。",
-  "nodes.account.again": "再试一次"
+  "nodes.account.again": "再试一次",
+  "nodes.ext.title": "外部 AI",
+  "nodes.ext.lead": "这台电脑自己找不到的 AI，比如 Antigravity、Cursor 或桌面智能体，也能进群：给它一段提示词，它自己接入。它只能当工作 AI，不能当秘书。",
+  "nodes.ext.how": "添加方法：在群的成员面板点「添加 AI」，选「外部 AI」；或者建群时点「+ 外部 AI」。",
+  "nodes.ext.docs": "分步说明",
+  "nodes.ext.newTab": "（在新标签页打开）",
+  "nodes.ext.none": "这台电脑上还没有添加外部 AI。",
+  "nodes.ext.unknown": "一个外部 AI",
+  "nodes.ext.setup.of": "设置「{group}」里的 {name}"
 }

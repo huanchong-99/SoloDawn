@@ -338,8 +338,9 @@ DELETE FROM receipt WHERE ts < :now - 86400000;
 ## 5. What is on a browser
 
 - IndexedDB: the device key (non-extractable), the owner's device log, the
-  list of the owner's nodes and group homes with their signalling URLs, the
-  VAPID key pair.
+  list of the owner's nodes and group homes with their signalling URLs, one
+  VAPID key pair per subscribed home (`vapid:<device>`), and the map of each
+  home's group ids (`push-groups`).
 - `localStorage`: interface preferences.
 - Memory only: group rows.
 

@@ -18,7 +18,7 @@ and certificates. The protocol is in [rendezvous](../../planning/contracts/rende
 
 | File | Holds |
 | --- | --- |
-| `server.go` | `Handler`, the `/rv` WebSocket: handshake, routing of `to`, `watch`, `ice` and `quota` frames, per-receiver queues |
+| `server.go` | `Handler`, HTTP security headers, the `/rv` WebSocket: handshake, routing of `to`, `watch`, `ice` and `quota` frames, per-receiver queues |
 | `room.go` | pairing and hosted rooms: `join`, `leave` and `room` frames |
 | `relay.go` | the TURN server, credentials, `ready` and `ice` answers (with `hosts`), the relay's own addresses and relay port holding |
 | `limits.go` | allocations per device and per source, and permissions per client |
@@ -53,4 +53,7 @@ and certificates. The protocol is in [rendezvous](../../planning/contracts/rende
   minute.
 - **Shared port.** On the signalling port a TLS connection goes to TURN when its ALPN is `stun.turn`
   and otherwise to HTTPS by its server name. A source has at most 256 connections open on it.
+- **HTTP headers.** Every HTTP response sets `X-Frame-Options: DENY` and
+  `Content-Security-Policy: frame-ancestors 'none'`, and adds
+  `Strict-Transport-Security: max-age=31536000` on TLS connections.
 - **Without a domain** the service is plain HTTP for signalling only, with no STUN or relay.

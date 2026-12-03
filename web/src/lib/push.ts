@@ -1,7 +1,8 @@
-// Browser Web Push capability checks, VAPID key pair persistence in IndexedDB, PushManager
-// subscription lifecycle, and sending `push` commands to connected homes
+// Browser Web Push capability checks, per-home VAPID key pair persistence in IndexedDB,
+// per-home PushManager subscription lifecycle, and sending `push` commands to connected homes
 // (planning/contracts/commands.md section 1.7; planning/contracts/storage.md section 5).
 import type { Home } from './groups.svelte';
+import { runTx } from './idbtx';
 import { decode, encode, keep, type KeyStore } from './identity';
 import { preference, prefs, type Lang, type Preference } from './prefs.svelte';
 import type * as p from './proto';
@@ -35,6 +36,7 @@ export interface BrowserPushSub {
 }
 
 export interface BrowserPushReg {
+  readonly scope: string;
   readonly pushManager: {
     getSubscription(): Promise<BrowserPushSub | null>;
     subscribe(options: {
@@ -42,6 +44,7 @@ export interface BrowserPushReg {
       applicationServerKey: Uint8Array<ArrayBuffer>;
     }): Promise<BrowserPushSub>;
   };
+  unregister(): Promise<boolean>;
 }
 
 export interface PushEnv extends KeyStore {
@@ -52,8 +55,8 @@ export interface PushEnv extends KeyStore {
   };
   matchMedia(query: string): { readonly matches: boolean };
   serviceWorker?: {
-    register(scriptURL: string): Promise<BrowserPushReg>;
-    getRegistration(clientURL?: string): Promise<BrowserPushReg | undefined>;
+    register(scriptURL: string, options?: { scope: string }): Promise<BrowserPushReg>;
+    getRegistrations(): Promise<readonly BrowserPushReg[]>;
   };
   PushManager?: unknown;
   Notification?: {
@@ -63,6 +66,10 @@ export interface PushEnv extends KeyStore {
 }
 
 const ecdsaP256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+const legacyVapidKey = 'vapid';
+const pushGroupsKey = 'push-groups';
+
+const vapidKey = (device: string) => `vapid:${device}`;
 
 /** Default browser environment used in production and integration tests. */
 export function defaultPushEnv(): PushEnv {
@@ -104,12 +111,12 @@ export function inspectPushState(env: PushEnv, enabled: boolean): PushState {
   return permissionState(env.Notification!.permission, enabled);
 }
 
-/** Loads this browser's P-256 VAPID key pair from IndexedDB, creating it once if absent. */
-export async function loadVapid({ crypto, idb }: KeyStore): Promise<VapidKeys> {
+/** Loads the P-256 VAPID key pair for `device` from IndexedDB, creating it once if absent. */
+export async function loadVapid({ crypto, idb }: KeyStore, device: string): Promise<VapidKeys> {
   const pair = await crypto.subtle.generateKey(ecdsaP256, true, ['sign', 'verify']);
   const pub = encode(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
   const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
-  return keep(idb, 'vapid', { pub, priv: jwk.d! });
+  return keep(idb, vapidKey(device), { pub, priv: jwk.d! });
 }
 
 function sameBytes(actual: ArrayBuffer | null, expected: Uint8Array): boolean {
@@ -126,13 +133,18 @@ function readSubscription(sub: BrowserPushSub): p.PushOn['sub'] {
   };
 }
 
-/** Registers `./sw.js` with `lang` and returns the browser's `PushSubscription` and VAPID keys. */
+/** Registers `./sw.js` at `./push/<device>/` and returns that home's subscription and VAPID keys. */
 export async function ensurePushSubscription(
   env: PushEnv,
   lang: Lang,
+  device: string,
 ): Promise<{ sub: p.PushOn['sub']; vapid: VapidKeys }> {
-  const reg = await env.serviceWorker!.register(`./sw.js?lang=${encodeURIComponent(lang)}`);
-  const vapid = await loadVapid(env);
+  const encoded = encodeURIComponent(device);
+  const reg = await env.serviceWorker!.register(
+    `./sw.js?lang=${encodeURIComponent(lang)}&home=${encoded}`,
+    { scope: `./push/${encoded}/` },
+  );
+  const vapid = await loadVapid(env, device);
   const serverKey = decode(vapid.pub)!;
   let sub = await reg.pushManager.getSubscription();
   if (sub && !sameBytes(sub.options.applicationServerKey, serverKey)) {
@@ -148,19 +160,121 @@ export async function ensurePushSubscription(
   return { sub: readSubscription(sub), vapid };
 }
 
-/** Unsubscribes the browser's active `PushSubscription`, if one exists. */
+function buildHomeGroups(
+  homes: readonly Home[],
+  prev: Record<string, string[]>,
+): Record<string, string[]> {
+  const next: Record<string, string[]> = { ...prev };
+  for (const home of homes) {
+    if (home.groups.length > 0) next[home.device] = home.groups.map((grp) => grp.g);
+    else if (home.ctl) delete next[home.device];
+  }
+  return next;
+}
+
+/** Writes `push-groups` (`{ <device>: [g, ...] }`) into IndexedDB when it changes. */
+export function syncHomeGroups(
+  idb: () => IDBFactory,
+  homes: readonly Home[],
+): Promise<Record<string, string[]>> {
+  return runTx(idb, 'readwrite', undefined, (store, set) => {
+    const req = store.get(pushGroupsKey);
+    req.onsuccess = () => {
+      const prev = (req.result ?? {}) as Record<string, string[]>;
+      const next = buildHomeGroups(homes, prev);
+      if (JSON.stringify(prev) !== JSON.stringify(next)) store.put(next, pushGroupsKey);
+      set(next);
+    };
+  });
+}
+
+function scopeDevice(full: string, root: string): string | undefined {
+  const prefix = `${root}push/`;
+  if (!full.startsWith(prefix) || !full.endsWith('/')) return undefined;
+  const rest = full.slice(prefix.length, -1);
+  return rest ? decodeURIComponent(rest) : undefined;
+}
+
+async function dropReg(reg: BrowserPushReg): Promise<void> {
+  const sub = await reg.pushManager.getSubscription();
+  await sub?.unsubscribe();
+  await reg.unregister();
+}
+
+async function deleteStoredKeys(idb: () => IDBFactory, names: Iterable<string>): Promise<void> {
+  const present = await runTx<string[]>(idb, 'readonly', undefined, (store, set) => {
+    const found: string[] = [];
+    set(found);
+    for (const name of names) {
+      const req = store.get(name);
+      req.onsuccess = () => {
+        if (req.result !== undefined) found.push(name);
+      };
+    }
+  });
+  if (!present.length) return;
+  await runTx<void>(idb, 'readwrite', undefined, (store) => {
+    for (const name of present) store.delete(name);
+  });
+}
+
+function keepsDevice(homes: readonly Home[], device: string): boolean {
+  const home = homes.find((item) => item.device === device);
+  return !home || !home.ctl || home.groups.length > 0;
+}
+
+async function prunePushState(
+  env: PushEnv,
+  shouldDrop: (device: string) => boolean,
+  dropRoot: boolean,
+  clearGroups: boolean,
+): Promise<void> {
+  const root = new URL('./', location.href).href;
+  const obsolete = new Set<string>();
+  if (dropRoot) obsolete.add(legacyVapidKey);
+  if (clearGroups) obsolete.add(pushGroupsKey);
+  for (const reg of await env.serviceWorker!.getRegistrations()) {
+    const full = new URL(reg.scope, root).href;
+    const device = scopeDevice(full, root);
+    if (full === root && dropRoot) await dropReg(reg);
+    else if (device && shouldDrop(device)) {
+      await dropReg(reg);
+      obsolete.add(vapidKey(device));
+    }
+  }
+  await deleteStoredKeys(env.idb, obsolete);
+}
+
+/** Unsubscribes and unregisters all per-home and legacy root push registrations and clears their
+ *  stored VAPID keys and group map. */
 export async function dropPushSubscription(env: PushEnv): Promise<void> {
   if (!env.serviceWorker) return;
-  const reg = await env.serviceWorker.getRegistration();
-  const sub = await reg?.pushManager.getSubscription();
-  await sub?.unsubscribe();
+  await prunePushState(env, () => true, true, true);
 }
 
 function connectedGroupHomes(homes: readonly Home[]) {
   return homes.filter((home) => home.ctl !== undefined && home.groups.length > 0);
 }
 
-/** Manages browser reminder preferences and synchronises `push` commands across connected homes. */
+async function subscribeHomes(
+  active: readonly Home[],
+  env: PushEnv,
+  lang: Lang,
+): Promise<Map<Home, { sub: p.PushOn['sub']; vapid: VapidKeys }>> {
+  const subs = new Map<Home, { sub: p.PushOn['sub']; vapid: VapidKeys }>();
+  for (const home of active) {
+    subs.set(home, await ensurePushSubscription(env, lang, home.device));
+  }
+  return subs;
+}
+
+async function requestPushPermission(env: PushEnv): Promise<'granted' | 'denied' | 'dismissed'> {
+  if (env.Notification!.permission === 'granted') return 'granted';
+  const perm = await env.Notification!.requestPermission();
+  return perm === 'granted' ? 'granted' : perm === 'denied' ? 'denied' : 'dismissed';
+}
+
+/** Manages browser reminder preferences and synchronises per-home `push` commands across homes. */
 export class Reminders {
   readonly #enabled: Preference<'off' | 'on'>;
   readonly #kinds: Record<ReminderKind, Preference<'on' | 'off'>>;
@@ -199,27 +313,28 @@ export class Reminders {
     return inspectPushState(env, this.enabled);
   }
 
-  /** Requests permission if needed, subscribes, enables reminders, and notifies connected homes. */
+  /** Requests permission if needed, subscribes per home, enables reminders, and syncs homes. */
   async enable(
     homes: readonly Home[],
     env: PushEnv = defaultPushEnv(),
   ): Promise<{ ok: true } | { code: string }> {
     if (inspectPushState(env, false) !== 'off') return { code: 'unsupported' };
-    const perm =
-      env.Notification!.permission === 'granted'
-        ? 'granted'
-        : await env.Notification!.requestPermission();
-    if (perm !== 'granted') return { code: perm === 'denied' ? 'denied' : 'dismissed' };
+    const perm = await requestPushPermission(env);
+    if (perm !== 'granted') return { code: perm };
+    const active = connectedGroupHomes(homes);
+    let subs: Map<Home, { sub: p.PushOn['sub']; vapid: VapidKeys }>;
     try {
-      const { sub, vapid } = await ensurePushSubscription(env, prefs.lang);
-      this.#enabled.value = 'on';
-      return await this.#pushOnAll(homes, sub, vapid, this.activeKinds);
+      subs = await subscribeHomes(active, env, prefs.lang);
+      await syncHomeGroups(env.idb, homes);
     } catch {
+      await dropPushSubscription(env).catch(() => {});
       return { code: 'subscribe_failed' };
     }
+    this.#enabled.value = 'on';
+    return this.#finishSync(homes, active, subs, env);
   }
 
-  /** Disables reminders, unsubscribes in this browser, and sends `{ off: true }` to homes. */
+  /** Disables reminders, unsubscribes all scopes in this browser, and sends `{ off: true }`. */
   async disable(
     homes: readonly Home[],
     env: PushEnv = defaultPushEnv(),
@@ -246,38 +361,67 @@ export class Reminders {
     return this.sync(homes, env);
   }
 
-  /** Ensures every connected home with a group holds the current subscription, VAPID, and `on`. */
+  /** Ensures every connected home with a group holds its own subscription, VAPID key, and `on`,
+   *  prunes homes with no remaining groups, and migrates any legacy root subscription. */
   async sync(
     homes: readonly Home[],
     env: PushEnv = defaultPushEnv(),
     lang: Lang = prefs.lang,
   ): Promise<{ ok: true } | { code: string }> {
     if (inspectPushState(env, this.enabled) !== 'allowed') return { ok: true };
+    const active = connectedGroupHomes(homes);
+    let subs: Map<Home, { sub: p.PushOn['sub']; vapid: VapidKeys }>;
     try {
-      const { sub, vapid } = await ensurePushSubscription(env, lang);
-      return await this.#pushOnAll(homes, sub, vapid, this.activeKinds);
+      subs = await subscribeHomes(active, env, lang);
+      await syncHomeGroups(env.idb, homes);
     } catch {
       return { code: 'subscribe_failed' };
     }
+    return this.#finishSync(homes, active, subs, env);
+  }
+
+  async #finishSync(
+    homes: readonly Home[],
+    active: readonly Home[],
+    subs: Map<Home, { sub: p.PushOn['sub']; vapid: VapidKeys }>,
+    env: PushEnv,
+  ): Promise<{ ok: true } | { code: string }> {
+    const result = await this.#pushOnAll(active, subs, this.activeKinds);
+    if (this.enabled) {
+      const dropRoot = 'ok' in result && homes.some((home) => Boolean(home.ctl));
+      await prunePushState(env, (device) => !keepsDevice(homes, device), dropRoot, false);
+    }
+    return result;
   }
 
   async #pushOnAll(
-    homes: readonly Home[],
+    active: readonly Home[],
+    subs: Map<Home, { sub: p.PushOn['sub']; vapid: VapidKeys }>,
+    on: ReminderKind[],
+  ): Promise<{ ok: true } | { code: string }> {
+    let failed: string | undefined;
+    for (const home of active) {
+      const { sub, vapid } = subs.get(home)!;
+      const err = await this.#pushHome(home, sub, vapid, on);
+      failed ??= err;
+    }
+    return failed ? { code: failed } : { ok: true };
+  }
+
+  async #pushHome(
+    home: Home,
     sub: p.PushOn['sub'],
     vapid: VapidKeys,
     on: ReminderKind[],
-  ): Promise<{ ok: true } | { code: string }> {
+  ): Promise<string | undefined> {
+    const ctl = home.ctl!;
     const spec = JSON.stringify({ sub, vapid, on });
-    let failed: string | undefined;
-    for (const home of connectedGroupHomes(homes)) {
-      const ctl = home.ctl!;
-      const last = this.#sent.get(home);
-      if (last?.ctl === ctl && last.spec === spec) continue;
-      const answer = await home.command({ t: 'push', g: home.groups[0].g, sub, vapid, on });
-      if (answer.err) failed ??= answer.err.code;
-      else if (this.enabled && home.ctl === ctl) this.#sent.set(home, { ctl, spec });
-    }
-    return failed ? { code: failed } : { ok: true };
+    const last = this.#sent.get(home);
+    if (last?.ctl === ctl && last.spec === spec) return undefined;
+    const answer = await home.command({ t: 'push', g: home.groups[0].g, sub, vapid, on });
+    if (answer.err) return answer.err.code;
+    if (this.enabled && home.ctl === ctl) this.#sent.set(home, { ctl, spec });
+    return undefined;
   }
 }
 

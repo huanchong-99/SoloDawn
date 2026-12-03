@@ -47,6 +47,8 @@ export interface Points {
   'member.add': { group: Group; candidate: Candidate | undefined; draft: Draft };
   /** After a successful host.join from the add-AI dialog. */
   'member.joined': { group: Group; candidate: Candidate; name: string };
+  /** In the create-group dialog, under an external AI's name: the fields `host.join` needs for it. */
+  'group.create.ai': { candidate: Candidate; draft: Draft };
 }
 export type Point = keyof Points;
 export const points = [
@@ -60,6 +62,7 @@ export const points = [
   'member.ai',
   'member.add',
   'member.joined',
+  'group.create.ai',
 ] as const satisfies readonly Point[];
 
 /** One component at a point. The lower `order` comes first; the order of areas breaks a tie. A

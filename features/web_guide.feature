@@ -14,6 +14,7 @@ Feature: The first-run guide
     Given the guide is open
     When the browser has the computer "workstation" whose Claude Code has no account type
     Then step 1 is done with "Connected "workstation"" and step 2 is current
+    And step 2 says "Other AIs, such as Antigravity or Cursor, can join a group later as working AIs"
     When Claude Code gets the account type personal
     Then step 2 is done and step 3 is current, saying "Still to set: Claude Code"
     When host.info gives Claude Code defaults
@@ -36,11 +37,16 @@ Feature: The first-run guide
 
   Scenario: No AI found, and a computer that is offline (G.4)
     Given the guide is open and the computer "workstation" lists no CLI
-    Then step 2 says no AI coding assistant was found and offers "Check again"
+    Then step 2 says "No AI that can be the secretary was found" and names Claude Code, Codex, OpenCode and Qwen Code
+    And step 2 says "Any other AI, such as Antigravity or Cursor, can join later as a working AI."
+    And the collapsed pill says "No secretary AI found yet"
+    And step 2 offers "Check again"
     When the person chooses "Check again"
     Then host.info is requested with refresh
     When the computer goes offline
     Then step 2 says ""workstation" is offline"
+    Given the guide is open and the computer "workstation" lists only the external entry
+    Then step 2 says "No AI that can be the secretary was found"
 
   Scenario: Skip, then reopen from the top bar and from Settings (G.5)
     Given the welcome dialog is shown

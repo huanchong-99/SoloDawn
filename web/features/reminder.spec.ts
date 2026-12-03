@@ -1,24 +1,41 @@
 import 'fake-indexeddb/auto';
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
+import { IDBFactory } from 'fake-indexeddb';
 import { flushSync, tick } from 'svelte';
 import { expect, vi } from 'vitest';
 import { find, Home, homes, type Link } from '../src/lib/groups.svelte';
+import { runTx } from '../src/lib/idbtx';
 import { decode as b64Decode } from '../src/lib/identity';
 import { goldens } from '../src/lib/mock';
 import type { Source } from '../src/lib/net.svelte';
-import { prefs } from '../src/lib/prefs.svelte';
+import { preference, prefs } from '../src/lib/prefs.svelte';
 import * as p from '../src/lib/proto';
+import { reminderKinds } from '../src/lib/push';
 import { bindServiceWorker, type SwClient, type SwScope } from '../src/sw';
 import { example, TestHome, user } from './home';
 import { all, closePage, go, one, openPage, texts } from './page';
 
 const feature = await loadFeature('../features/web_reminder.feature');
 
+const workstationDevice = 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q';
+const miniDevice = 'VF4OWlN-6HJ2P8fiGMDohEEk9GO25IG3fVmrtyTlPOA';
 const website = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 const docsGroup = 'DrtCn6htSBwmMPrFPbHJHA';
 const approvalId = 'netluHiPQf-UoheEIBfbLw';
 const p256dh = Uint8Array.from({ length: 65 }, (_, i) => (i === 0 ? 4 : i + 2));
 const auth = Uint8Array.from({ length: 16 }, (_, i) => i + 20);
+
+function seedPushGroups(groups: Record<string, string[]>) {
+  return runTx<void>(
+    () => indexedDB,
+    'readwrite',
+    undefined,
+    (store, set) => {
+      store.put(groups, 'push-groups');
+      set(undefined);
+    },
+  );
+}
 
 vi.mock('../src/lib/net.svelte', async (actual) => {
   const real = await actual<typeof import('../src/lib/net.svelte')>();
@@ -34,23 +51,26 @@ vi.mock('../src/lib/net.svelte', async (actual) => {
 interface PushHomeRig {
   home: TestHome;
   store: Home;
+  device: string;
   pushes: (p.PushOn | p.PushOff)[];
   connect(): Promise<void>;
   /** The connection is gone. */
   drop(): void;
 }
 
-function makePushHome(name: string, g: string, groupName: string): PushHomeRig {
+function makePushHome(name: string, device: string, g: string, groupName: string): PushHomeRig {
   const home = new TestHome(name);
   home.add(g, groupName);
   const sign = async (payload: string) => ({ p: payload, k: 'this-browser', s: 'signature' });
   const store = new Home({ user, sign });
+  store.device = device;
   const pushes: (p.PushOn | p.PushOff)[] = [];
   let link: Link;
 
   return {
     home,
     store,
+    device,
     pushes,
     async connect() {
       link = store.connect();
@@ -76,7 +96,7 @@ function makePushHome(name: string, g: string, groupName: string): PushHomeRig {
         name: 'test',
         addrs: [],
       })) as p.Welcome;
-      link.online(ctl, welcome);
+      link.online(ctl, { ...welcome, device });
       await vi.waitFor(() => expect(find(g)?.info).toBeDefined());
     },
     drop: () => link.offline(),
@@ -90,33 +110,57 @@ function installBrowserPush(options: {
 }) {
   let perm: NotificationPermission = options.permission ?? 'default';
   let unsubscribed = 0;
-  let activeSub: {
+  let unregistered = 0;
+  let seq = 0;
+  type FakeSub = {
     endpoint: string;
     options: { applicationServerKey: ArrayBuffer | null };
     getKey(name: 'p256dh' | 'auth'): ArrayBuffer;
     unsubscribe(): Promise<boolean>;
-  } | null = null;
-  const registered: string[] = [];
+  };
+  type FakeReg = {
+    readonly scope: string;
+    readonly activeSub: FakeSub | null;
+    pushManager: {
+      getSubscription: ReturnType<typeof vi.fn>;
+      subscribe: ReturnType<typeof vi.fn>;
+    };
+    unregister: ReturnType<typeof vi.fn>;
+  };
+  const regs = new Map<string, FakeReg>();
+  const registered: { url: string; scope?: string }[] = [];
   const messageListeners = new Set<(ev: MessageEvent) => void>();
 
-  const reg = {
-    pushManager: {
-      getSubscription: vi.fn(async () => activeSub),
-      subscribe: vi.fn(async (init: { applicationServerKey: Uint8Array<ArrayBuffer> }) => {
-        activeSub = {
-          endpoint: 'https://push.example/send/browser-1',
-          options: { applicationServerKey: init.applicationServerKey.slice().buffer },
-          getKey: (name: 'p256dh' | 'auth') =>
-            name === 'p256dh' ? p256dh.slice().buffer : auth.slice().buffer,
-          unsubscribe: vi.fn(async () => {
-            unsubscribed += 1;
-            activeSub = null;
-            return true;
-          }),
-        };
+  const makeReg = (scope: string): FakeReg => {
+    let activeSub: FakeSub | null = null;
+    return {
+      scope,
+      get activeSub() {
         return activeSub;
+      },
+      pushManager: {
+        getSubscription: vi.fn(async () => activeSub),
+        subscribe: vi.fn(async (init: { applicationServerKey: Uint8Array<ArrayBuffer> }) => {
+          seq += 1;
+          activeSub = {
+            endpoint: `https://push.example/send/browser-${seq}`,
+            options: { applicationServerKey: init.applicationServerKey.slice().buffer },
+            getKey: (name: 'p256dh' | 'auth') =>
+              name === 'p256dh' ? p256dh.slice().buffer : auth.slice().buffer,
+            unsubscribe: vi.fn(async () => {
+              unsubscribed += 1;
+              activeSub = null;
+              return true;
+            }),
+          };
+          return activeSub;
+        }),
+      },
+      unregister: vi.fn(async () => {
+        unregistered += 1;
+        return regs.delete(scope);
       }),
-    },
+    };
   };
 
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
@@ -129,11 +173,20 @@ function installBrowserPush(options: {
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
     value: {
-      register: vi.fn(async (url: string) => {
-        registered.push(url);
+      register: vi.fn(async (url: string, opts?: { scope?: string }) => {
+        registered.push({ url, scope: opts?.scope });
+        const scope = new URL(opts?.scope ?? './', location.href).href;
+        let reg = regs.get(scope);
+        if (!reg) {
+          reg = makeReg(scope);
+          regs.set(scope, reg);
+        }
         return reg;
       }),
-      getRegistration: vi.fn(async () => reg),
+      getRegistration: vi.fn(async (clientURL?: string) =>
+        regs.get(new URL(clientURL ?? './', location.href).href),
+      ),
+      getRegistrations: vi.fn(async () => [...regs.values()]),
       addEventListener: (type: string, fn: (ev: MessageEvent) => void) => {
         if (type === 'message') messageListeners.add(fn);
       },
@@ -155,11 +208,15 @@ function installBrowserPush(options: {
 
   return {
     registered,
+    regs,
     get unsubscribed() {
       return unsubscribed;
     },
-    get activeSub() {
-      return activeSub;
+    get unregistered() {
+      return unregistered;
+    },
+    get activeSubs() {
+      return [...regs.values()].filter((reg) => reg.activeSub !== null).length;
     },
     deliverSwMessage(data: unknown) {
       for (const fn of messageListeners) fn(new MessageEvent('message', { data }));
@@ -167,16 +224,17 @@ function installBrowserPush(options: {
   };
 }
 
-function makeSwHarness(langSearch: string, windows: SwClient[]) {
+function makeSwHarness(search: string, windows: SwClient[], scopePath = '/') {
   const listeners = new Map<string, (ev: unknown) => void>();
   const shown: { title: string; body: string; data: Record<string, string> }[] = [];
   const opened: string[] = [];
 
   const scope: SwScope = {
-    location: { search: langSearch },
+    location: { href: `${location.origin}/sw.js${search}`, search },
     navigator: { language: 'en-US' },
+    indexedDB,
     registration: {
-      scope: `${location.origin}/`,
+      scope: `${location.origin}${scopePath}`,
       showNotification: vi.fn(async (title, opts) => {
         shown.push({
           title,
@@ -223,6 +281,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   AfterEachScenario(async () => {
     await closePage();
     localStorage.clear();
+    preference('reminder', ['off', 'on'] as const, 'off').value = 'off';
+    for (const kind of reminderKinds)
+      preference(`reminder-${kind}`, ['on', 'off'] as const, 'on').value = 'on';
+    localStorage.clear();
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: new IDBFactory(),
+    });
     history.replaceState(null, '', '/');
     delete (navigator as { standalone?: unknown }).standalone;
   });
@@ -240,7 +307,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         pushRig = installBrowserPush({ permission: 'default' });
       });
       And('the home "workstation" holds the group "Website"', async () => {
-        workstation = makePushHome('workstation', website, 'Website');
+        workstation = makePushHome('workstation', workstationDevice, website, 'Website');
         homes.push(workstation.store);
         await workstation.connect();
       });
@@ -271,9 +338,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(one<HTMLInputElement>('[aria-labelledby="s-noti"] .switch').checked).toBe(true);
       });
       And(
-        'the service worker "./sw.js?lang=en" is registered with a valid VAPID subscription',
+        `the service worker "./sw.js?lang=en&home=${workstationDevice}" is registered at "./push/${workstationDevice}/" with a valid VAPID subscription`,
         () => {
-          expect(pushRig.registered).toContain('./sw.js?lang=en');
+          expect(pushRig.registered).toContainEqual({
+            url: `./sw.js?lang=en&home=${workstationDevice}`,
+            scope: `./push/${workstationDevice}/`,
+          });
           const first = workstation.pushes[0] as p.PushOn;
           expect(b64Decode(first.vapid.pub)?.length).toBe(65);
           expect(b64Decode(first.vapid.priv)?.length).toBe(32);
@@ -292,18 +362,23 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'the person navigates to "#/groups" and a second home "mini" connects with group "Docs"',
         async () => {
           go('#/groups');
-          mini = makePushHome('mini', docsGroup, 'Docs');
+          mini = makePushHome('mini', miniDevice, docsGroup, 'Docs');
           homes.push(mini.store);
           await mini.connect();
           flushSync();
           await vi.waitFor(() => expect(mini.pushes).toHaveLength(1));
         },
       );
-      Then('the home "mini" also received the same push subscription', () => {
+      Then('the home "mini" received its own push subscription', () => {
         const wsPush = workstation.pushes[0] as p.PushOn;
         const miniPush = mini.pushes[0] as p.PushOn;
-        expect(miniPush.sub).toEqual(wsPush.sub);
-        expect(miniPush.vapid).toEqual(wsPush.vapid);
+        expect(pushRig.registered).toContainEqual({
+          url: `./sw.js?lang=en&home=${miniDevice}`,
+          scope: `./push/${miniDevice}/`,
+        });
+        expect(miniPush.sub.endpoint).not.toBe(wsPush.sub.endpoint);
+        expect(miniPush.vapid.pub).not.toBe(wsPush.vapid.pub);
+        expect(miniPush.vapid.priv).not.toBe(wsPush.vapid.priv);
         expect(miniPush.on).toEqual(wsPush.on);
       });
       When('the person returns to "#/settings" and unchecks "A task is done"', async () => {
@@ -342,12 +417,75 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       Then('the browser notifications status reads "Off in this browser" again', () => {
         expect(texts('[aria-labelledby="s-noti"] .st')).toEqual(['Off in this browser']);
       });
-      And('the browser subscription is unsubscribed and both homes received push off', () => {
-        expect(pushRig.unsubscribed).toBe(1);
-        expect(pushRig.activeSub).toBeNull();
+      And('both browser subscriptions are unsubscribed and both homes received push off', () => {
+        expect(pushRig.unsubscribed).toBe(2);
+        expect(pushRig.unregistered).toBe(2);
+        expect(pushRig.activeSubs).toBe(0);
         expect(workstation.pushes[2]).toMatchObject({ t: 'push', g: website, off: true });
         expect(mini.pushes[2]).toMatchObject({ t: 'push', g: docsGroup, off: true });
       });
+    },
+  );
+
+  Scenario(
+    'A reminder from one home naming a group of another home is not shown',
+    ({ Given, And, When, Then }) => {
+      let miniSw: ReturnType<typeof makeSwHarness>;
+      let workstationSw: ReturnType<typeof makeSwHarness>;
+      Given('a browser that allows Web Push notifications', () => {
+        pushRig = installBrowserPush({ permission: 'default' });
+      });
+      And('the home "workstation" holds the group "Website"', async () => {
+        workstation = makePushHome('workstation', workstationDevice, website, 'Website');
+        homes.push(workstation.store);
+        await workstation.connect();
+      });
+      And('the home "mini" holds the group "Docs"', async () => {
+        mini = makePushHome('mini', miniDevice, docsGroup, 'Docs');
+        homes.push(mini.store);
+        await mini.connect();
+      });
+      When('the person opens the client at "#/settings"', () => openPage('#/settings'));
+      And('the person turns browser notifications on', async () => {
+        const toggle = one<HTMLInputElement>('[aria-labelledby="s-noti"] .switch');
+        toggle.checked = true;
+        toggle.dispatchEvent(new Event('change', { bubbles: true }));
+        await vi.waitFor(() => {
+          expect(workstation.pushes).toHaveLength(1);
+          expect(mini.pushes).toHaveLength(1);
+        });
+        flushSync();
+      });
+      And(
+        'the service worker for "mini" receives a reminder naming the group "Website"',
+        async () => {
+          miniSw = makeSwHarness(`?lang=en&home=${miniDevice}`, [], `/push/${miniDevice}/`);
+          await miniSw.fire('push', { data: { text: () => goldens['push-reminder'] } });
+        },
+      );
+      Then('no browser notification is shown', () => {
+        expect(miniSw.shown).toEqual([]);
+      });
+      When('the service worker for "workstation" receives the same reminder', async () => {
+        workstationSw = makeSwHarness(
+          `?lang=en&home=${workstationDevice}`,
+          [],
+          `/push/${workstationDevice}/`,
+        );
+        await workstationSw.fire('push', { data: { text: () => goldens['push-reminder'] } });
+      });
+      Then(
+        'the browser notification reads "Website · Approval" and "Codex: Time the path change in a browser."',
+        () => {
+          expect(workstationSw.shown).toEqual([
+            {
+              title: 'Website · Approval',
+              body: 'Codex: Time the path change in a browser.',
+              data: { g: website, msg: approvalId, kind: 'approval' },
+            },
+          ]);
+        },
+      );
     },
   );
 
@@ -359,7 +497,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'the home "workstation" holds the group "Website" with a pending approval card',
         async () => {
           pushRig = installBrowserPush({ permission: 'granted' });
-          workstation = makePushHome('workstation', website, 'Website');
+          workstation = makePushHome('workstation', workstationDevice, website, 'Website');
           workstation.home.write(website, example('row-member-ai', { g: website }));
           workstation.home.write(website, example('row-task', { g: website }));
           approvalMsg = example('row-msg-approval-pending', {
@@ -370,12 +508,17 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           workstation.home.write(website, approvalMsg);
           homes.push(workstation.store);
           await workstation.connect();
+          await seedPushGroups({ [workstationDevice]: [website] });
         },
       );
       And(
         'the service worker receives the wire approval reminder while no window is open',
         async () => {
-          swHarness = makeSwHarness('?lang=en', []);
+          swHarness = makeSwHarness(
+            `?lang=en&home=${workstationDevice}`,
+            [],
+            `/push/${workstationDevice}/`,
+          );
           await swHarness.fire('push', { data: { text: () => goldens['push-reminder'] } });
         },
       );
@@ -439,7 +582,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'the home "workstation" holds the group "Website" with a pending approval card',
         async () => {
           pushRig = installBrowserPush({ permission: 'granted' });
-          workstation = makePushHome('workstation', website, 'Website');
+          workstation = makePushHome('workstation', workstationDevice, website, 'Website');
           workstation.home.write(website, example('row-member-ai', { g: website }));
           workstation.home.write(website, example('row-task', { g: website }));
           workstation.home.write(
@@ -448,6 +591,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           );
           homes.push(workstation.store);
           await workstation.connect();
+          await seedPushGroups({ [workstationDevice]: [website] });
         },
       );
       And('the person opens the client at "#/settings" in Chinese', () => {
@@ -465,7 +609,11 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             },
             postMessage: (msg) => pushRig.deliverSwMessage(msg),
           };
-          swHarness = makeSwHarness('?lang=zh-CN', [openWin]);
+          swHarness = makeSwHarness(
+            `?lang=zh-CN&home=${workstationDevice}`,
+            [openWin],
+            `/push/${workstationDevice}/`,
+          );
           await swHarness.fire('push', { data: { text: () => goldens['push-reminder'] } });
           await swHarness.fire('notificationclick', {
             notification: { data: swHarness.shown[0].data, close: () => {} },
@@ -507,7 +655,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     document.querySelector<HTMLElement>(`#b-${task.id} .tray .card .thread-fold > summary`);
   const withTask = () => {
     pushRig = installBrowserPush({ permission: 'granted' });
-    workstation = makePushHome('workstation', website, 'Website');
+    workstation = makePushHome('workstation', workstationDevice, website, 'Website');
     workstation.home.write(website, task);
     homes.push(workstation.store);
   };
@@ -558,18 +706,23 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         withTask();
         taskMsg();
         await workstation.connect();
+        await seedPushGroups({ [workstationDevice]: [website] });
       });
       When(
         'the service worker receives the reminder that the task stopped and the person clicks it',
         async () => {
           openPage('#/settings');
-          swHarness = makeSwHarness('?lang=en', [
-            {
-              url: `${location.origin}/#/settings`,
-              focus: async () => {},
-              postMessage: (msg) => pushRig.deliverSwMessage(msg),
-            },
-          ]);
+          swHarness = makeSwHarness(
+            `?lang=en&home=${workstationDevice}`,
+            [
+              {
+                url: `${location.origin}/#/settings`,
+                focus: async () => {},
+                postMessage: (msg) => pushRig.deliverSwMessage(msg),
+              },
+            ],
+            `/push/${workstationDevice}/`,
+          );
           const reminder = {
             ...{ g: website, msg: task.id, group: 'Website', kind: 'mention', who: 'Codex' },
             ...{ title: 'Login page', code: 'task_failed' },

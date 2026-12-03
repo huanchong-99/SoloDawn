@@ -158,6 +158,47 @@ func TestGroupCLIUsageAndErrors(t *testing.T) {
 	mustEqual(t, runtime.exportGroup(Command{}).Error(), "invalid group or destination id")
 }
 
+func TestGroupArgs(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "group.sqlite")
+	absRel, err := filepath.Abs("relative.sqlite")
+	mustNoErr(t, err)
+	to := testSeedKey(3).ID()
+
+	for _, tc := range []struct {
+		args []string
+		want Command
+	}{
+		{[]string{"import", path}, Command{Cmd: "group.import", File: path}},
+		{[]string{"import", "relative.sqlite"}, Command{Cmd: "group.import", File: absRel}},
+		{[]string{"export", localGroupID, path}, Command{Cmd: "group.export", Group: localGroupID, File: path}},
+		{[]string{"export", localGroupID, path, "--to", to}, Command{Cmd: "group.export", Group: localGroupID, File: path, To: to}},
+	} {
+		got, err := groupArgs(tc.args)
+		mustNoErr(t, err)
+		mustEqual(t, got, tc.want)
+	}
+
+	for _, args := range [][]string{
+		nil,
+		{},
+		{"import"},
+		{"import", path, "extra"},
+		{"other", path},
+		{"export", localGroupID},
+		{"export", localGroupID, ""},
+		{"other", localGroupID, path},
+		{"export", localGroupID, path, "--to", to, "extra"},
+	} {
+		_, err := groupArgs(args)
+		mustEqual(t, err, groupUsage)
+	}
+
+	var stderr bytes.Buffer
+	mustEqual(t, groupCommand([]string{"other", path}, io.Discard, &stderr), 2)
+	mustEqual(t, stderr.String(), groupUsage.Error()+"\n")
+}
+
 // The ids are checked before the home is asked: an export that stays on this
 // node has no destination, and a destination must be a device id.
 func TestExportGroupChecksIDsBeforeAskingTheHome(t *testing.T) {

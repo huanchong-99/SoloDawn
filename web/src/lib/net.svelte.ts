@@ -9,7 +9,14 @@ import { Home, homes } from './groups.svelte';
 import { loadDevice, type Device } from './identity';
 import { joinGroup, JoinError, presentLog, type Invitation } from './join';
 import { browserName, signalUrlOf } from './onboard.svelte';
-import { loadJoined, loadOwner, saveJoined, saveOwner, type JoinedHomes } from './owner';
+import {
+  loadJoined,
+  loadOwner,
+  saveJoined,
+  saveOwner,
+  signalAddrs,
+  type JoinedHomes,
+} from './owner';
 import { nodes } from './nodes.svelte';
 import { connect, type Peer, type Session } from './peer';
 import type { Devlog, Welcome } from './proto';
@@ -122,6 +129,11 @@ const pairedNodes = (log: DeviceLog): [string, string][] =>
     .filter((device) => device.kind === 'node')
     .map((device) => [device.id, device.name]);
 
+const ownAddrs = (log: DeviceLog, addrs: Record<string, string[]>) =>
+  Object.entries(addrs)
+    .filter(([id]) => log.valid(id))
+    .flatMap(([, list]) => signalAddrs(list));
+
 async function appendEntries(log: DeviceLog, entries: Devlog['entries']): Promise<boolean> {
   let changed = false;
   for (const env of entries) {
@@ -163,7 +175,7 @@ function startLive(
       const url = signalUrlOf();
       // This page's rendezvous and the addresses its nodes gave: a code is looked for on each
       // (contracts/step-2/people.md 4.1).
-      const ownPaths = [...new Set([url, ...Object.values(addrs).flat()])];
+      const ownPaths = [...new Set([url, ...ownAddrs(log, addrs)])];
       const urls = [...ownPaths, ...Object.values(joined).map((h) => h.url)];
       const invited = new Set<string>();
       const watches = new Map<string, number>();
@@ -230,8 +242,10 @@ function startLive(
             const link = connectHome(home);
             return {
               online: (ctl, welcome) => {
-                addrs[id] = welcome.addrs;
-                void saveOwner(() => indexedDB, log, addrs);
+                if (log.valid(id)) {
+                  addrs[id] = signalAddrs(welcome.addrs);
+                  void saveOwner(() => indexedDB, log, addrs);
+                }
                 presentLog(peer, log);
                 link.online(ctl, welcome);
               },

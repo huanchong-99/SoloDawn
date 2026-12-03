@@ -3,6 +3,7 @@ import { createECDH } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Home } from './groups.svelte';
+import { runTx } from './idbtx';
 import { decode, encode } from './identity';
 import { goldens } from './mock';
 import { preference, prefs } from './prefs.svelte';
@@ -15,6 +16,7 @@ import {
   loadVapid,
   reminderKinds,
   Reminders,
+  syncHomeGroups,
   type BrowserPushReg,
   type BrowserPushSub,
   type PushEnv,
@@ -25,10 +27,35 @@ const secondGroup = 'DrtCn6htSBwmMPrFPbHJHA';
 const p256dhBytes = Uint8Array.from({ length: 65 }, (_, i) => (i === 0 ? 4 : i + 1));
 const authBytes = Uint8Array.from({ length: 16 }, (_, i) => i + 10);
 
+function readIdbKey(idb: IDBFactory, name: string): Promise<unknown> {
+  return runTx<unknown>(
+    () => idb,
+    'readonly',
+    undefined,
+    (store, set) => {
+      const req = store.get(name);
+      req.onsuccess = () => set(req.result);
+    },
+  );
+}
+
+function writeIdbKey(idb: IDBFactory, name: string, value: unknown): Promise<void> {
+  return runTx<void>(
+    () => idb,
+    'readwrite',
+    undefined,
+    (store, set) => {
+      store.put(value, name);
+      set(undefined);
+    },
+  );
+}
+
 interface SubOverrides {
   endpoint?: string;
   p256dh?: ArrayBuffer | null;
   auth?: ArrayBuffer | null;
+  onUnsubscribe?: () => void;
 }
 
 function makeSub(serverKey: ArrayBuffer | null, opts: SubOverrides = {}) {
@@ -46,10 +73,18 @@ function makeSub(serverKey: ArrayBuffer | null, opts: SubOverrides = {}) {
     getKey: (name) => keys[name],
     unsubscribe: vi.fn(async () => {
       unsubscribed += 1;
+      opts.onUnsubscribe?.();
       return true;
     }),
   };
   return sub;
+}
+
+interface FakeReg extends BrowserPushReg {
+  readonly scope: string;
+  readonly unregistered: number;
+  readonly activeSub: BrowserPushSub | null;
+  unregister(): Promise<boolean>;
 }
 
 interface EnvOptions {
@@ -63,7 +98,7 @@ interface EnvOptions {
   withPushManager: boolean;
   withNotification: boolean;
   existingSub: BrowserPushSub | null;
-  createdSub?: (key: Uint8Array<ArrayBuffer>) => BrowserPushSub;
+  createdSub?: (key: Uint8Array<ArrayBuffer>, scope: string) => BrowserPushSub;
   idb?: () => IDBFactory;
 }
 
@@ -78,34 +113,64 @@ const defaultEnvOptions: EnvOptions = {
   existingSub: null,
 };
 
-function makePushReg(
-  initial: BrowserPushSub | null,
-  createdSub: EnvOptions['createdSub'],
-  subscribeCalls: { userVisibleOnly: true; applicationServerKey: Uint8Array<ArrayBuffer> }[],
-): BrowserPushReg {
-  let activeSub = initial;
-  const buildSub = (key: Uint8Array<ArrayBuffer>) =>
-    createdSub ? createdSub(key) : makeSub(key.slice().buffer);
-  return {
-    pushManager: {
-      getSubscription: vi.fn(async () => activeSub),
-      subscribe: vi.fn(async (call) => {
-        subscribeCalls.push(call);
-        activeSub = buildSub(call.applicationServerKey);
-        return activeSub;
-      }),
-    },
-  };
-}
-
 function makeEnv(opts: Partial<EnvOptions> = {}) {
   const cfg = { ...defaultEnvOptions, ...opts };
   const fallbackIdb = new IDBFactory();
+  const idb = cfg.idb ?? (() => fallbackIdb);
   let currentPerm = cfg.permission;
-  const registered: string[] = [];
-  const subscribeCalls: { userVisibleOnly: true; applicationServerKey: Uint8Array<ArrayBuffer> }[] =
-    [];
-  const reg = makePushReg(cfg.existingSub, cfg.createdSub, subscribeCalls);
+  let subSeq = 0;
+  const registered: { url: string; scope?: string }[] = [];
+  const subscribeCalls: {
+    scope: string;
+    userVisibleOnly: true;
+    applicationServerKey: Uint8Array<ArrayBuffer>;
+  }[] = [];
+  const regs = new Map<string, FakeReg>();
+
+  const buildSub = (key: Uint8Array<ArrayBuffer>, scope: string) => {
+    if (cfg.createdSub) return cfg.createdSub(key, scope);
+    subSeq += 1;
+    return makeSub(key.slice().buffer, {
+      endpoint: `https://push.example/send/sub-${subSeq}`,
+    });
+  };
+
+  function makePushReg(scope: string, initial: BrowserPushSub | null): FakeReg {
+    let activeSub = initial;
+    let unregistered = 0;
+    return {
+      scope,
+      get unregistered() {
+        return unregistered;
+      },
+      get activeSub() {
+        return activeSub;
+      },
+      pushManager: {
+        getSubscription: vi.fn(async () => activeSub),
+        subscribe: vi.fn(async (call) => {
+          subscribeCalls.push({ scope, ...call });
+          activeSub = buildSub(call.applicationServerKey, scope);
+          return activeSub;
+        }),
+      },
+      unregister: vi.fn(async () => {
+        unregistered += 1;
+        return regs.delete(scope);
+      }),
+    };
+  }
+
+  function seedReg(scope: string, initial: BrowserPushSub | null): FakeReg {
+    const full = new URL(scope, location.href).href;
+    const reg = makePushReg(full, initial);
+    regs.set(full, reg);
+    return reg;
+  }
+
+  if (cfg.existingSub !== null) {
+    seedReg('./', cfg.existingSub);
+  }
 
   const requestPermission = vi.fn(async () => {
     currentPerm = cfg.requestResult;
@@ -113,11 +178,17 @@ function makeEnv(opts: Partial<EnvOptions> = {}) {
   });
 
   const sw: PushEnv['serviceWorker'] = {
-    register: vi.fn(async (url: string) => {
-      registered.push(url);
+    register: vi.fn(async (url: string, options?: { scope: string }) => {
+      registered.push({ url, scope: options?.scope });
+      const full = new URL(options?.scope ?? './', location.href).href;
+      let reg = regs.get(full);
+      if (!reg) {
+        reg = makePushReg(full, cfg.existingSub);
+        regs.set(full, reg);
+      }
       return reg;
     }),
-    getRegistration: vi.fn(async () => reg),
+    getRegistrations: vi.fn(async () => [...regs.values()]),
   };
 
   const notif: PushEnv['Notification'] = {
@@ -129,7 +200,7 @@ function makeEnv(opts: Partial<EnvOptions> = {}) {
 
   const env: PushEnv = {
     crypto,
-    idb: cfg.idb ?? (() => fallbackIdb),
+    idb,
     navigator: {
       userAgent: cfg.userAgent,
       maxTouchPoints: cfg.maxTouchPoints,
@@ -143,32 +214,44 @@ function makeEnv(opts: Partial<EnvOptions> = {}) {
     Notification: cfg.withNotification ? notif : undefined,
   };
 
-  return { env, reg, registered, subscribeCalls, requestPermission };
+  return { env, idb, regs, seedReg, registered, subscribeCalls, requestPermission };
 }
 
-function makeHomeRig(groups: string[] = [sampleGroup], online = true) {
+let deviceSeq = 0;
+
+function makeHomeRig(
+  groups: string[] = [sampleGroup],
+  online = true,
+  device = `dev-${(deviceSeq += 1)}`,
+) {
   const sign = async (payload: string) => ({ p: payload, k: 'browser-dev', s: 'sig' });
   const home = new Home({ user: 'user-1', sign });
+  home.device = device;
   const sent: Record<string, unknown>[] = [];
   let refuseCode: string | undefined;
+  let currentGroups = [...groups];
   let link = home.connect();
 
   const makeCtl = (): p.Ctl =>
     ({
-      request: async (req: { t: string; env?: p.Envelope }) => {
+      request: async (req: { t: string; g?: string; env?: p.Envelope }) => {
         if (req.t === 'cmd' && req.env) {
           sent.push(JSON.parse(req.env.p) as Record<string, unknown>);
           return refuseCode
             ? { re: 1, err: { code: refuseCode, msg: 'refused' } }
             : { re: 1, ok: true };
         }
-        return { t: 'synced', re: 1, ok: true, g: groups[0] ?? sampleGroup, seq: 0 };
+        if (req.t === 'sync' && req.g && !currentGroups.includes(req.g)) {
+          return { re: 1, err: { code: 'not_found', msg: 'gone' } };
+        }
+        return { t: 'synced', re: 1, ok: true, g: currentGroups[0] ?? sampleGroup, seq: 0 };
       },
     }) as p.Ctl;
 
   const welcome = (): p.Welcome => ({
     ...p.decode(p.Welcome, goldens.welcome),
-    groups: groups.map((g, idx) => ({ g, name: `Group ${idx + 1}`, seq: 0 })),
+    device,
+    groups: currentGroups.map((g, idx) => ({ g, name: `Group ${idx + 1}`, seq: 0 })),
   });
 
   let ctl = makeCtl();
@@ -176,9 +259,19 @@ function makeHomeRig(groups: string[] = [sampleGroup], online = true) {
 
   return {
     home,
+    device,
     sent,
     setRefuse(code: string | undefined) {
       refuseCode = code;
+    },
+    setGroups(next: string[]) {
+      currentGroups = [...next];
+      if (home.ctl) {
+        link.push({
+          t: 'groups',
+          groups: currentGroups.map((g, idx) => ({ g, name: `Group ${idx + 1}`, seq: 0 })),
+        });
+      }
     },
     drop: () => link.offline(),
     reconnect() {
@@ -264,9 +357,9 @@ describe('inspectPushState', () => {
 });
 
 describe('loadVapid', () => {
-  it('generates a P-256 VAPID pair compatible with Go ecdh and keeps the stored pair', async () => {
+  it('generates one P-256 VAPID pair per home device under vapid:<device> compatible with Go ecdh', async () => {
     const idb = new IDBFactory();
-    const first = await loadVapid({ crypto, idb: () => idb });
+    const first = await loadVapid({ crypto, idb: () => idb }, 'dev-a');
     const pub = decode(first.pub)!;
     const priv = decode(first.priv)!;
     expect(pub.length).toBe(65);
@@ -277,20 +370,13 @@ describe('loadVapid', () => {
     ecdh.setPrivateKey(Buffer.from(priv));
     expect(new Uint8Array(ecdh.getPublicKey())).toEqual(pub);
 
-    const rawStored = await new Promise<unknown>((resolve, reject) => {
-      const openReq = idb.open('solodawn', 1);
-      openReq.onerror = () => reject(openReq.error);
-      openReq.onsuccess = () => {
-        const db = openReq.result;
-        const getReq = db.transaction('device', 'readonly').objectStore('device').get('vapid');
-        getReq.onsuccess = () => {
-          db.close();
-          resolve(getReq.result);
-        };
-      };
-    });
-    expect(rawStored).toEqual(first);
-    expect(await loadVapid({ crypto, idb: () => idb })).toEqual(first);
+    expect(await readIdbKey(idb, 'vapid:dev-a')).toEqual(first);
+    expect(await loadVapid({ crypto, idb: () => idb }, 'dev-a')).toEqual(first);
+
+    const second = await loadVapid({ crypto, idb: () => idb }, 'dev-b');
+    expect(await readIdbKey(idb, 'vapid:dev-b')).toEqual(second);
+    expect(second.pub).not.toBe(first.pub);
+    expect(second.priv).not.toBe(first.priv);
   });
 
   it('surfaces IndexedDB open and transaction abort failures', async () => {
@@ -302,7 +388,7 @@ describe('loadVapid', () => {
         return req;
       },
     } as unknown as IDBFactory;
-    await expect(loadVapid({ crypto, idb: () => failingOpen })).rejects.toBe(openErr);
+    await expect(loadVapid({ crypto, idb: () => failingOpen }, 'dev-a')).rejects.toBe(openErr);
 
     const abortErr = new Error('tx aborted');
     let closed = false;
@@ -337,16 +423,77 @@ describe('loadVapid', () => {
         return req;
       },
     } as unknown as IDBFactory;
-    await expect(loadVapid({ crypto, idb: () => failingTx })).rejects.toBe(abortErr);
+    await expect(loadVapid({ crypto, idb: () => failingTx }, 'dev-a')).rejects.toBe(abortErr);
     expect(closed).toBe(true);
   });
 });
 
+describe('syncHomeGroups', () => {
+  it('writes push-groups only when it changes, preserves offline homes, and drops empty online homes', async () => {
+    const idb = new IDBFactory();
+    const putSpy = vi.spyOn(IDBObjectStore.prototype, 'put');
+    try {
+      const homeA = makeHomeRig([sampleGroup], true, 'dev-a');
+      const homeB = makeHomeRig([secondGroup], true, 'dev-b');
+
+      expect(await syncHomeGroups(() => idb, [homeA.home, homeB.home])).toEqual({
+        'dev-a': [sampleGroup],
+        'dev-b': [secondGroup],
+      });
+      expect(putSpy).toHaveBeenCalledTimes(1);
+
+      // Same map in reversed home order does not rewrite IndexedDB.
+      expect(await syncHomeGroups(() => idb, [homeB.home, homeA.home])).toEqual({
+        'dev-b': [secondGroup],
+        'dev-a': [sampleGroup],
+      });
+      expect(putSpy).toHaveBeenCalledTimes(1);
+
+      // Offline home with no in-memory groups preserves its stored list; unknown prototype names are ignored.
+      const offlineB = makeHomeRig([], false, 'dev-b');
+      const protoHome = makeHomeRig([], false, 'toString');
+      expect(await syncHomeGroups(() => idb, [homeA.home, offlineB.home, protoHome.home])).toEqual({
+        'dev-a': [sampleGroup],
+        'dev-b': [secondGroup],
+      });
+      expect(putSpy).toHaveBeenCalledTimes(1);
+
+      // Online home with zero groups removes its entry and rewrites once.
+      const emptyB = makeHomeRig([], true, 'dev-b');
+      expect(await syncHomeGroups(() => idb, [homeA.home, emptyB.home])).toEqual({
+        'dev-a': [sampleGroup],
+      });
+      expect(putSpy).toHaveBeenCalledTimes(2);
+      expect(await readIdbKey(idb, 'push-groups')).toEqual({ 'dev-a': [sampleGroup] });
+
+      // Changing the groups of an existing key (same key count) rewrites IndexedDB.
+      const updatedA = makeHomeRig([sampleGroup, secondGroup], true, 'dev-a');
+      expect(await syncHomeGroups(() => idb, [updatedA.home])).toEqual({
+        'dev-a': [sampleGroup, secondGroup],
+      });
+      expect(putSpy).toHaveBeenCalledTimes(3);
+      expect(await readIdbKey(idb, 'push-groups')).toEqual({
+        'dev-a': [sampleGroup, secondGroup],
+      });
+
+      // Empty homes list (e.g. second tab right after "Use here") keeps prev untouched without rewriting.
+      expect(await syncHomeGroups(() => idb, [])).toEqual({
+        'dev-a': [sampleGroup, secondGroup],
+      });
+      expect(putSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      putSpy.mockRestore();
+    }
+  });
+});
+
 describe('ensurePushSubscription and dropPushSubscription', () => {
-  it('registers sw.js with lang, subscribes with VAPID key, and reuses matching subscription', async () => {
+  it('registers sw.js with lang and home at ./push/<device>/, subscribes with per-home VAPID key, and reuses matching subscription', async () => {
     const rig = makeEnv();
-    const first = await ensurePushSubscription(rig.env, 'zh-CN');
-    expect(rig.registered).toEqual(['./sw.js?lang=zh-CN']);
+    const first = await ensurePushSubscription(rig.env, 'zh-CN', 'dev/1');
+    expect(rig.registered).toEqual([
+      { url: './sw.js?lang=zh-CN&home=dev%2F1', scope: './push/dev%2F1/' },
+    ]);
     expect(rig.subscribeCalls).toHaveLength(1);
     expect(rig.subscribeCalls[0].userVisibleOnly).toBe(true);
     expect(encode(rig.subscribeCalls[0].applicationServerKey)).toBe(first.vapid.pub);
@@ -356,41 +503,81 @@ describe('ensurePushSubscription and dropPushSubscription', () => {
       auth: encode(authBytes),
     });
 
-    const second = await ensurePushSubscription(rig.env, 'en');
-    expect(rig.registered).toEqual(['./sw.js?lang=zh-CN', './sw.js?lang=en']);
+    const second = await ensurePushSubscription(rig.env, 'en', 'dev/1');
+    expect(rig.registered).toEqual([
+      { url: './sw.js?lang=zh-CN&home=dev%2F1', scope: './push/dev%2F1/' },
+      { url: './sw.js?lang=en&home=dev%2F1', scope: './push/dev%2F1/' },
+    ]);
     expect(rig.subscribeCalls).toHaveLength(1);
     expect(second).toEqual(first);
+
+    const other = await ensurePushSubscription(rig.env, 'en', 'dev-2');
+    expect(rig.registered[2]).toEqual({
+      url: './sw.js?lang=en&home=dev-2',
+      scope: './push/dev-2/',
+    });
+    expect(other.sub.endpoint).not.toBe(first.sub.endpoint);
+    expect(other.vapid.pub).not.toBe(first.vapid.pub);
   });
 
   it('replaces an existing subscription when applicationServerKey is null, shorter, or differs', async () => {
     const idb = new IDBFactory();
-    const vapid = await loadVapid({ crypto, idb: () => idb });
+    const vapid = await loadVapid({ crypto, idb: () => idb }, 'dev-1');
     const validKey = decode(vapid.pub)!;
     const wrongKey = validKey.slice();
     wrongKey[64] ^= 0xff;
 
     for (const badKey of [null, validKey.slice(0, 10).buffer, wrongKey.buffer]) {
       const stale = makeSub(badKey, { endpoint: 'https://push.example/stale' });
-      const rig = makeEnv({ idb: () => idb, existingSub: stale });
-      const fresh = await ensurePushSubscription(rig.env, 'en');
+      const rig = makeEnv({ idb: () => idb });
+      rig.seedReg('./push/dev-1/', stale);
+      const fresh = await ensurePushSubscription(rig.env, 'en', 'dev-1');
       expect(stale.unsubscribed).toBe(1);
       expect(rig.subscribeCalls).toHaveLength(1);
       expect(fresh.sub.endpoint).toBe('https://push.example/send/sub-1');
     }
   });
 
-  it('drops an active subscription and tolerates missing serviceWorker, registration, or sub', async () => {
+  it('drops all per-home and legacy root registrations and stored keys, leaving unrelated scopes alone', async () => {
     await expect(dropPushSubscription(makeEnv({ withSw: false }).env)).resolves.toBeUndefined();
+    await expect(dropPushSubscription(makeEnv().env)).resolves.toBeUndefined();
 
-    const emptyReg = makeEnv();
-    emptyReg.env.serviceWorker!.getRegistration = vi.fn(async () => undefined);
-    await expect(dropPushSubscription(emptyReg.env)).resolves.toBeUndefined();
+    const rig = makeEnv();
+    const origPath = `${location.pathname}${location.search}${location.hash}`;
+    history.replaceState(null, '', '/sub/index.html?x=1#/settings');
+    try {
+      const rootSub = makeSub(new ArrayBuffer(65), { endpoint: 'https://push.example/root' });
+      const homeSub = makeSub(new ArrayBuffer(65), { endpoint: 'https://push.example/home' });
+      const otherSub = makeSub(new ArrayBuffer(65), { endpoint: 'https://push.example/other' });
+      const rootReg = rig.seedReg('./', rootSub);
+      const homeReg = rig.seedReg('./push/dev-1/', homeSub);
+      const emptyHomeReg = rig.seedReg('./push/dev-empty/', null);
+      const unrelatedReg = rig.seedReg('./other-long-scope/', otherSub);
+      const noSlashReg = rig.seedReg('./push/no-slash', null);
+      const blankPushReg = rig.seedReg('./push/', null);
+      await writeIdbKey(rig.idb(), 'vapid', { pub: 'p', priv: 'k' });
+      await writeIdbKey(rig.idb(), 'vapid:dev-1', { pub: 'p1', priv: 'k1' });
+      await writeIdbKey(rig.idb(), 'vapid:dev-empty', { pub: 'p2', priv: 'k2' });
+      await writeIdbKey(rig.idb(), 'push-groups', { 'dev-1': [sampleGroup] });
 
-    await expect(dropPushSubscription(makeEnv({ existingSub: null }).env)).resolves.toBeUndefined();
+      await dropPushSubscription(rig.env);
 
-    const live = makeSub(new ArrayBuffer(65));
-    await dropPushSubscription(makeEnv({ existingSub: live }).env);
-    expect(live.unsubscribed).toBe(1);
+      expect(rootSub.unsubscribed).toBe(1);
+      expect(rootReg.unregistered).toBe(1);
+      expect(homeSub.unsubscribed).toBe(1);
+      expect(homeReg.unregistered).toBe(1);
+      expect(emptyHomeReg.unregistered).toBe(1);
+      expect(otherSub.unsubscribed).toBe(0);
+      expect(unrelatedReg.unregistered).toBe(0);
+      expect(noSlashReg.unregistered).toBe(0);
+      expect(blankPushReg.unregistered).toBe(0);
+      expect(await readIdbKey(rig.idb(), 'vapid')).toBeUndefined();
+      expect(await readIdbKey(rig.idb(), 'vapid:dev-1')).toBeUndefined();
+      expect(await readIdbKey(rig.idb(), 'vapid:dev-empty')).toBeUndefined();
+      expect(await readIdbKey(rig.idb(), 'push-groups')).toBeUndefined();
+    } finally {
+      history.replaceState(null, '', origPath);
+    }
   });
 });
 
@@ -407,10 +594,11 @@ describe('Reminders', () => {
     localStorage.clear();
   });
 
-  it('subscribes, syncs connected homes with groups, deduplicates, reconnects, and disables', async () => {
+  it('subscribes per home with distinct sub and vapid, syncs push-groups, deduplicates, reconnects, and disables', async () => {
     const store = new Reminders();
     const rig = makeEnv({ permission: 'default', requestResult: 'granted' });
     const homeA = makeHomeRig([sampleGroup, secondGroup]);
+    const homeB = makeHomeRig([secondGroup]);
     const offlineHome = makeHomeRig([sampleGroup], false);
     const emptyHome = makeHomeRig([], true);
 
@@ -428,7 +616,9 @@ describe('Reminders', () => {
     expect(await store.sync([homeA.home], rig.env)).toEqual({ ok: true });
     expect(homeA.sent).toEqual([]);
 
-    expect(await store.enable([homeA.home, offlineHome.home, emptyHome.home], rig.env)).toEqual({
+    expect(
+      await store.enable([homeA.home, homeB.home, offlineHome.home, emptyHome.home], rig.env),
+    ).toEqual({
       ok: true,
     });
     expect(localStorage.getItem('sd-reminder')).toBe('on');
@@ -436,12 +626,14 @@ describe('Reminders', () => {
     expect(store.enabled).toBe(true);
     expect(store.state(rig.env)).toBe('allowed');
     expect(homeA.sent).toHaveLength(1);
+    expect(homeB.sent).toHaveLength(1);
     expect(offlineHome.sent).toEqual([]);
     expect(emptyHome.sent).toEqual([]);
 
-    const pushed = p.decode(p.PushOn, JSON.stringify(homeA.sent[0]));
-    expect(pushed.g).toBe(sampleGroup);
-    expect(pushed.on).toEqual([
+    const pushedA = p.decode(p.PushOn, JSON.stringify(homeA.sent[0]));
+    const pushedB = p.decode(p.PushOn, JSON.stringify(homeB.sent[0]));
+    expect(pushedA.g).toBe(sampleGroup);
+    expect(pushedA.on).toEqual([
       'mention',
       'approval',
       'decision',
@@ -450,25 +642,173 @@ describe('Reminders', () => {
       'done',
       'meeting',
     ]);
+    expect(pushedB.sub.endpoint).not.toBe(pushedA.sub.endpoint);
+    expect(pushedB.vapid.pub).not.toBe(pushedA.vapid.pub);
+    expect(pushedB.vapid.priv).not.toBe(pushedA.vapid.priv);
+    expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({
+      [homeA.device]: [sampleGroup, secondGroup],
+      [homeB.device]: [secondGroup],
+    });
 
-    await store.sync([homeA.home], rig.env, 'en');
+    await store.sync([homeA.home, homeB.home], rig.env, 'en');
     expect(homeA.sent).toHaveLength(1);
+    expect(homeB.sent).toHaveLength(1);
 
     homeA.reconnect();
-    await store.sync([homeA.home], rig.env, 'en');
+    await store.sync([homeA.home, homeB.home], rig.env, 'en');
     expect(homeA.sent).toHaveLength(2);
+    expect(homeB.sent).toHaveLength(1);
 
-    expect(await store.disable([homeA.home, offlineHome.home, emptyHome.home], rig.env)).toEqual({
+    expect(
+      await store.disable([homeA.home, homeB.home, offlineHome.home, emptyHome.home], rig.env),
+    ).toEqual({
       ok: true,
     });
     expect(localStorage.getItem('sd-reminder')).toBe('off');
     expect(store.enabled).toBe(false);
+    expect(rig.regs.size).toBe(0);
     expect(homeA.sent).toHaveLength(3);
+    expect(homeB.sent).toHaveLength(2);
     expect(p.decode(p.PushOff, JSON.stringify(homeA.sent[2]))).toMatchObject({
       t: 'push',
       g: sampleGroup,
       off: true,
     });
+  });
+
+  it('prunes a home scope only when connected with no groups, keeping offline or absent homes', async () => {
+    const store = new Reminders();
+    const rig = makeEnv({ permission: 'granted' });
+    const unrelatedSub = makeSub(new ArrayBuffer(65), { endpoint: 'https://push.example/other' });
+    const unrelatedReg = rig.seedReg('./other/', unrelatedSub);
+    const homeA = makeHomeRig([sampleGroup]);
+    const homeB = makeHomeRig([secondGroup]);
+
+    expect(await store.enable([homeA.home, homeB.home], rig.env)).toEqual({ ok: true });
+    const regB = rig.regs.get(new URL(`./push/${homeB.device}/`, location.href).href)!;
+    const subB = regB.activeSub as BrowserPushSub & { readonly unsubscribed: number };
+
+    // Going offline mid-session keeps homeB's subscription, VAPID key, and push-groups entry.
+    homeB.drop();
+    expect(await store.sync([homeA.home, homeB.home], rig.env)).toEqual({ ok: true });
+    expect(subB.unsubscribed).toBe(0);
+    expect(regB.unregistered).toBe(0);
+    expect(await readIdbKey(rig.idb(), `vapid:${homeB.device}`)).toBeDefined();
+    expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({
+      [homeA.device]: [sampleGroup],
+      [homeB.device]: [secondGroup],
+    });
+
+    // Reloading while homeB is still offline (ctl === undefined, groups === []) also keeps homeB.
+    const reloadedOfflineB = makeHomeRig([], false, homeB.device);
+    expect(await store.sync([homeA.home, reloadedOfflineB.home], rig.env)).toEqual({ ok: true });
+    expect(subB.unsubscribed).toBe(0);
+    expect(regB.unregistered).toBe(0);
+    expect(await readIdbKey(rig.idb(), `vapid:${homeB.device}`)).toBeDefined();
+    expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({
+      [homeA.device]: [sampleGroup],
+      [homeB.device]: [secondGroup],
+    });
+
+    // Coming online with zero groups (left the last group on homeB) prunes homeB only.
+    homeB.reconnect();
+    homeB.setGroups([]);
+    await vi.waitFor(() => expect(homeB.home.groups).toHaveLength(0));
+    expect(await store.sync([homeA.home, homeB.home], rig.env)).toEqual({ ok: true });
+    expect(subB.unsubscribed).toBe(1);
+    expect(regB.unregistered).toBe(1);
+    expect(await readIdbKey(rig.idb(), `vapid:${homeB.device}`)).toBeUndefined();
+    expect(await readIdbKey(rig.idb(), `vapid:${homeA.device}`)).toBeDefined();
+    expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({
+      [homeA.device]: [sampleGroup],
+    });
+    expect(unrelatedReg.unregistered).toBe(0);
+
+    // An empty homes list (e.g. second tab right after "Use here") keeps stored scopes and push-groups.
+    const regA = rig.regs.get(new URL(`./push/${homeA.device}/`, location.href).href)!;
+    const subA = regA.activeSub as BrowserPushSub & { readonly unsubscribed: number };
+    expect(await store.sync([], rig.env)).toEqual({ ok: true });
+    expect(subA.unsubscribed).toBe(0);
+    expect(regA.unregistered).toBe(0);
+    expect(await readIdbKey(rig.idb(), `vapid:${homeA.device}`)).toBeDefined();
+    expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({
+      [homeA.device]: [sampleGroup],
+    });
+
+    // Leaving the last group on connected homeA prunes homeA too.
+    homeA.setGroups([]);
+    await vi.waitFor(() => expect(homeA.home.groups).toHaveLength(0));
+    expect(await store.sync([homeA.home], rig.env)).toEqual({ ok: true });
+    expect(subA.unsubscribed).toBe(1);
+    expect(regA.unregistered).toBe(1);
+    expect(await readIdbKey(rig.idb(), `vapid:${homeA.device}`)).toBeUndefined();
+    expect(await readIdbKey(rig.idb(), 'push-groups')).toEqual({});
+    expect(unrelatedReg.unregistered).toBe(0);
+  });
+
+  it('migrates legacy root subscription by subscribing per home first, then unsubscribing root and deleting vapid', async () => {
+    const store = new Reminders();
+    const rig = makeEnv({ permission: 'granted' });
+    const order: string[] = [];
+    const rootSub = makeSub(new ArrayBuffer(65), {
+      endpoint: 'https://push.example/legacy-root',
+      onUnsubscribe: () => order.push('root:unsub'),
+    });
+    const rootReg = rig.seedReg('./', rootSub);
+    await writeIdbKey(rig.idb(), 'vapid', { pub: 'old-pub', priv: 'old-priv' });
+
+    const home = makeHomeRig([sampleGroup]);
+    const offlineHome = makeHomeRig([secondGroup], false);
+    const origCommand = home.home.command.bind(home.home);
+    home.home.command = async (fields, n) => {
+      order.push(`push:${home.device}`);
+      return origCommand(fields, n);
+    };
+
+    // Simulate reminders already enabled before upgrade.
+    preference('reminder', ['off', 'on'] as const, 'off').value = 'on';
+    const deleteSpy = vi.spyOn(IDBObjectStore.prototype, 'delete');
+    const txSpy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    try {
+      // Empty homes, offline-only homes, or a refused push keep the legacy root subscription alive.
+      expect(await store.sync([], rig.env)).toEqual({ ok: true });
+      expect(await store.sync([offlineHome.home], rig.env)).toEqual({ ok: true });
+      home.setRefuse('forbidden');
+      expect(await store.sync([home.home, offlineHome.home], rig.env)).toEqual({
+        code: 'forbidden',
+      });
+      expect(rootSub.unsubscribed).toBe(0);
+      expect(rootReg.unregistered).toBe(0);
+      expect(await readIdbKey(rig.idb(), 'vapid')).toBeDefined();
+      expect(rig.regs.has(new URL('./', location.href).href)).toBe(true);
+
+      home.setRefuse(undefined);
+      order.length = 0;
+      deleteSpy.mockClear();
+      expect(await store.sync([home.home, offlineHome.home], rig.env)).toEqual({ ok: true });
+
+      expect(order).toEqual([`push:${home.device}`, 'root:unsub']);
+      expect(rootSub.unsubscribed).toBe(1);
+      expect(rootReg.unregistered).toBe(1);
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(deleteSpy).toHaveBeenCalledWith('vapid');
+      expect(await readIdbKey(rig.idb(), 'vapid')).toBeUndefined();
+      expect(await readIdbKey(rig.idb(), `vapid:${home.device}`)).toBeDefined();
+      expect(rig.regs.has(new URL('./', location.href).href)).toBe(false);
+      expect(rig.regs.has(new URL(`./push/${home.device}/`, location.href).href)).toBe(true);
+
+      // A subsequent sync with nothing obsolete does not open a readwrite delete transaction.
+      deleteSpy.mockClear();
+      txSpy.mockClear();
+      expect(await store.sync([home.home, offlineHome.home], rig.env)).toEqual({ ok: true });
+      expect(deleteSpy).not.toHaveBeenCalled();
+      const rwModes = txSpy.mock.calls.filter(([, mode]) => mode === 'readwrite');
+      // Only loadVapid (`keep`) and `syncHomeGroups` open readwrite; `deleteStoredKeys` skips it.
+      expect(rwModes).toHaveLength(2);
+    } finally {
+      deleteSpy.mockRestore();
+      txSpy.mockRestore();
+    }
   });
 
   it('handles unsupported, dismissed, denied, and failed subscription attempts cleanly', async () => {
@@ -487,14 +827,30 @@ describe('Reminders', () => {
     ).toEqual({ code: 'denied' });
     expect(store.enabled).toBe(false);
 
+    const homeA = makeHomeRig([sampleGroup]);
+    const homeB = makeHomeRig([secondGroup]);
+    let calls = 0;
     const broken = makeEnv({
       permission: 'granted',
-      createdSub: () => {
-        throw new DOMException('push service unavailable', 'AbortError');
+      createdSub: (key) => {
+        calls += 1;
+        if (calls === 2) throw new DOMException('push service unavailable', 'AbortError');
+        return makeSub(key.slice().buffer, { endpoint: 'https://push.example/partial' });
       },
     });
-    expect(await store.enable([], broken.env)).toEqual({ code: 'subscribe_failed' });
+    expect(await store.enable([homeA.home, homeB.home], broken.env)).toEqual({
+      code: 'subscribe_failed',
+    });
     expect(store.enabled).toBe(false);
+    expect(broken.regs.size).toBe(0);
+    expect(await readIdbKey(broken.idb(), `vapid:${homeA.device}`)).toBeUndefined();
+
+    // Enabling with no connected homes yet succeeds and subscribes once a home connects.
+    const idle = makeEnv({ permission: 'granted' });
+    expect(await store.enable([], idle.env)).toEqual({ ok: true });
+    expect(store.enabled).toBe(true);
+    expect(await store.sync([homeA.home], idle.env)).toEqual({ ok: true });
+    expect(homeA.sent).toHaveLength(1);
   });
 
   it('updates individual event kinds and re-syncs only while allowed', async () => {
@@ -560,7 +916,7 @@ describe('Reminders', () => {
     });
     expect(await store.sync([good.home], rig.env)).toEqual({ code: 'subscribe_failed' });
 
-    rig.env.serviceWorker!.getRegistration = vi.fn(async () => {
+    rig.env.serviceWorker!.getRegistrations = vi.fn(async () => {
       throw new Error('unsub broken');
     });
     bad1.setRefuse('conflict');
@@ -613,7 +969,11 @@ describe('Reminders', () => {
       if (mode === 'disable' && !('off' in fields)) await store.disable([], rig.env);
       return answer;
     };
+    const getRegs = rig.env.serviceWorker!.getRegistrations as ReturnType<typeof vi.fn>;
+    getRegs.mockClear();
     await store.enable([home2.home], rig.env);
+    // Called once by `disable` inside `command`, not a second time by `#finishSync` once disabled.
+    expect(getRegs).toHaveBeenCalledTimes(1);
     mode = 'none';
     await store.enable([home2.home], rig.env);
     expect(home2.sent).toHaveLength(2);

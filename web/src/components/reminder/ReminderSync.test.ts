@@ -1,8 +1,14 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { browser, example, TestHome } from '../../../features/home';
-import { closePage, one, openPage } from '../../../features/page';
+import { closePage, one, openPage, show } from '../../../features/page';
 import { homes } from '../../lib/groups.svelte';
+import { runTx } from '../../lib/idbtx';
+import type { Net } from '../../lib/net.svelte';
+import { preference } from '../../lib/prefs.svelte';
+import ReminderSync from './ReminderSync.svelte';
 
 const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 const taskId = 'DrtCn6htSBwmMPrFPbHJHA';
@@ -42,6 +48,13 @@ beforeEach(async () => {
 afterEach(async () => {
   removeEventListener('hashchange', record);
   history.replaceState(null, '', location.pathname);
+  preference('reminder', ['off', 'on'] as const, 'off').value = 'off';
+  localStorage.clear();
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    writable: true,
+    value: new IDBFactory(),
+  });
   await closePage();
 });
 
@@ -76,4 +89,96 @@ it('opens the card that the address of a page loaded on the board names', async 
   openPage(board);
   await onTaskCard();
   expect(location.search).toBe('');
+});
+
+it('keeps stored per-home subscriptions and push-groups when Use here mounts ReminderSync with loading false and homes empty', async () => {
+  const idb = new IDBFactory();
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    writable: true,
+    value: idb,
+  });
+  await runTx<void>(
+    () => idb,
+    'readwrite',
+    undefined,
+    (store, set) => {
+      store.put({ pub: 'p1', priv: 'k1' }, 'vapid:dev-1');
+      store.put({ 'dev-1': [g] }, 'push-groups');
+      set(undefined);
+    },
+  );
+
+  let unsubscribed = 0;
+  let unregistered = 0;
+  const sub = {
+    endpoint: 'https://push.example/send/dev-1',
+    options: { applicationServerKey: new ArrayBuffer(65) },
+    getKey: () => new ArrayBuffer(16),
+    unsubscribe: vi.fn(async () => {
+      unsubscribed += 1;
+      return true;
+    }),
+  };
+  const reg = {
+    scope: new URL('./push/dev-1/', location.href).href,
+    pushManager: {
+      getSubscription: vi.fn(async () => sub),
+      subscribe: vi.fn(async () => sub),
+    },
+    unregister: vi.fn(async () => {
+      unregistered += 1;
+      return true;
+    }),
+  };
+  const getRegistrations = vi.fn(async () => [reg]);
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: {
+      register: vi.fn(async () => reg),
+      getRegistrations,
+      addEventListener() {},
+      removeEventListener() {},
+    },
+  });
+  vi.stubGlobal('PushManager', class {});
+  vi.stubGlobal('Notification', {
+    permission: 'granted',
+    requestPermission: vi.fn(async () => 'granted'),
+  });
+  preference('reminder', ['off', 'on'] as const, 'off').value = 'on';
+
+  homes.length = 0;
+  // Mirrors net.svelte.ts:415-424 right after clicking "Use here" in a second tab:
+  // loading is false and otherTab is false while homes is still empty.
+  const net: Net = {
+    source: 'live',
+    homes,
+    path: () => undefined,
+    devices: [],
+    otherTab: false,
+    tabPending: false,
+    loading: false,
+    join: () => Promise.reject(new Error('unused')),
+  };
+  show(ReminderSync, { net });
+
+  await vi.waitFor(() => expect(getRegistrations).toHaveBeenCalledTimes(1));
+  // Let deleteStoredKeys settle after getRegistrations.
+  await new Promise((done) => setTimeout(done, 10));
+
+  const read = (name: string) =>
+    runTx<unknown>(
+      () => idb,
+      'readonly',
+      undefined,
+      (store, set) => {
+        const req = store.get(name);
+        req.onsuccess = () => set(req.result);
+      },
+    );
+  expect(unsubscribed).toBe(0);
+  expect(unregistered).toBe(0);
+  expect(await read('vapid:dev-1')).toEqual({ pub: 'p1', priv: 'k1' });
+  expect(await read('push-groups')).toEqual({ 'dev-1': [g] });
 });

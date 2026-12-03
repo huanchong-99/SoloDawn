@@ -3,8 +3,11 @@ import { afterEach, expect, it } from 'vitest';
 import { all, closePage, one, openPage, show } from '../../../features/page';
 import { Home, homes } from '../../lib/groups.svelte';
 import { guideState, guideUi, resetGuideUi } from '../../lib/guide.svelte';
+import { goldens } from '../../lib/mock';
 import type { Net } from '../../lib/net.svelte';
+import { nodes } from '../../lib/nodes.svelte';
 import { prefs } from '../../lib/prefs.svelte';
+import * as p from '../../lib/proto';
 import GuideChip from './GuideChip.svelte';
 import GuideDock from './GuideDock.svelte';
 
@@ -12,6 +15,7 @@ const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 
 afterEach(async () => {
   await closePage();
+  nodes.infos.clear();
   resetGuideUi();
   guideState.value = 'new';
   prefs.lang = 'en';
@@ -97,6 +101,54 @@ it('shows Connecting without offline text or action button while a paired comput
     guideUi.expanded = true;
     flushSync();
     expect(one('.guide-dock .step.cur .body p').textContent).toBe('「Studio Mac」连接中');
+  } finally {
+    main.remove();
+  }
+});
+
+it('shows the external-AI note on step 2 when AIs are found or none are found, and omits it when offline', () => {
+  const main = document.createElement('main');
+  document.body.appendChild(main);
+  try {
+    const home = new Home({
+      user: 'alex',
+      sign: async (payload) => ({ p: payload, k: 'k', s: 's' }),
+    });
+    const ctl = { request: () => new Promise(() => {}) } as unknown as p.Ctl;
+    Object.assign(home, { device: 'dev-1', name: 'Studio Mac', owner: true, ctl });
+    const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+    const claude = { ...base.agents[0], agent: 'claude', account: null };
+    homes.push(home);
+    const net: Net = { source: 'live', homes, path: () => undefined, loading: false };
+    guideState.value = 'open';
+    guideUi.expanded = true;
+
+    // Found state: main body + guide.step.ais.other.
+    nodes.infos.set(home, { ...base, name: 'Studio Mac', agents: [claude] });
+    show(GuideDock, { net });
+    expect(one('.guide-dock .step.cur .body p.other').textContent).toBe(
+      'Other AIs, such as Antigravity or Cursor, can join a group later as working AIs: they set themselves up from a prompt.',
+    );
+
+    // None state: guide.step.ais.none + guide.step.ais.none.other + "Check again".
+    nodes.infos.set(home, { ...base, name: 'Studio Mac', agents: [] });
+    flushSync();
+    expect(all('.guide-dock .step.cur .body p').map((el) => el.textContent)).toEqual([
+      'No AI that can be the secretary was found. The secretary needs Claude Code, Codex, OpenCode or Qwen Code: install and sign in to one of them on this computer, then check again.',
+      'Any other AI, such as Antigravity or Cursor, can join later as a working AI.',
+    ]);
+    expect(one('.guide-dock .step.cur .body p.other').textContent).toBe(
+      'Any other AI, such as Antigravity or Cursor, can join later as a working AI.',
+    );
+    expect(one('.guide-dock .step.cur .body button').textContent?.trim()).toBe('Check again');
+
+    // Offline state: neither extra line is shown.
+    home.ctl = undefined;
+    flushSync();
+    expect(all('.guide-dock .step.cur .body p.other')).toEqual([]);
+    expect(all('.guide-dock .step.cur .body p').map((el) => el.textContent)).toEqual([
+      '"Studio Mac" is offline. This updates by itself once it is on and its node runs.',
+    ]);
   } finally {
     main.remove();
   }

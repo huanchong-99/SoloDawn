@@ -8,6 +8,19 @@ const ownerKey = 'owner';
 const joinedKey = 'joined';
 export type JoinedHomes = Record<string, { name: string; url: string }>;
 
+/** Whether a URL may be accepted and saved as a node signalling address (`ws:` or `wss:`). */
+export function isSignalAddr(raw: string): boolean {
+  try {
+    const { protocol } = new URL(raw);
+    return protocol === 'ws:' || protocol === 'wss:';
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps only `ws:` and `wss:` signalling URLs. */
+export const signalAddrs = (urls: readonly string[]): string[] => urls.filter(isSignalAddr);
+
 /** What the browser stores once enrolled as a device of its owner. */
 export interface StoredOwner {
   user: string;

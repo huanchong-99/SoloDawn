@@ -35,7 +35,7 @@ Run these in `web/` with pnpm; versions are pinned in `package.json` and `pnpm-l
 | `pnpm install`     | installs the dependencies                                          |
 | `pnpm dev`         | development server with hot reload                                 |
 | `pnpm build`       | production build into `../internal/node/webdist/` (ignored by Git) |
-| `pnpm check`       | `svelte-check --fail-on-warnings`: types and Svelte warnings       |
+| `pnpm check`       | `svelte-check --fail-on-warnings` then `prettier --check .`        |
 | `pnpm test`        | unit tests in `src/` and the acceptance feature in `features/`     |
 | `pnpm format`      | Prettier                                                           |
 | `pnpm stryker run` | mutation tests of every `.ts` module outside routes and components |
@@ -52,8 +52,11 @@ against a temporary production build in Chromium.
 Chromium and Firefox with `pnpm exec playwright install --with-deps --only-shell chromium firefox`;
 on macOS also install `webkit`. Select one engine with `--project chromium|firefox|webkit`.
 WebKit is available only on macOS. CI pins Chrome for Testing and Edge 137 (`CHROMIUM_PATH`),
-and Playwright Firefox 136 (`FIREFOX136_PATH`) on Linux; on macOS it uses Playwright's bundled
-WebKit, not a version-matched Safari release. Firefox 136 needs a separate Playwright driver:
+and Playwright Firefox 136 (`FIREFOX136_PATH`) on Linux (`.github/workflows/browser-vectors.yml`
+and `.github/workflows/e2e.yml`); on macOS it uses Playwright's bundled WebKit, not a
+version-matched Safari release, running both suites together in `.github/workflows/apple-webkit.yml`
+(on every push to `rebuild`, and on pull requests that touch its tests, crypto vectors, browser
+packages, or `.github/`). Firefox 136 needs a separate Playwright driver:
 the current driver's viewport and WebSocket protocol differs from that build's.
 
 `pnpm exec vitest run --config e2e/config.ts --project chromium|firefox|webkit` runs the
@@ -182,12 +185,13 @@ file in `src/routes/`. It edits neither the shell nor another area:
   invitation or the code, chosen display name and a cancellation signal to `net.join`. The active
   browser enters the room without adopting either device: a link's on this page's rendezvous alone,
   taking only the `pair` message of the home it names; a code's on every signalling path it has,
-  this page's rendezvous and the addresses its nodes gave in `welcome`, taking only a node whose
-  device id matches the code's home fingerprint and proves the secret (section 4.1). While nothing
-  answers, the page says so, for up to 10 minutes. The browser presents its own log and asks the
-  home to admit it to the link's group, or for a code to the group `welcome.join` names. On
-  success, it remembers the home and that path in IndexedDB (store `device`, key `joined`), notifies
-  its connected own nodes with `home.add`, and starts reading the new group on the same connection.
+  this page's rendezvous and the `ws:` or `wss:` addresses its owner-log nodes gave in `welcome`,
+  taking only a node whose device id matches the code's home fingerprint and proves the secret
+  (section 4.1). While nothing answers, the page says so, for up to 10 minutes. The browser
+  presents its own log and asks the home to admit it to the link's group, or for a code to the
+  group `welcome.join` names. On success, it remembers the home and that path in IndexedDB (store
+  `device`, key `joined`), notifies its connected own nodes with `home.add`, and starts reading
+  the new group on the same connection.
 - **Homes heard of.** Each `host.info` of an own node names the groups whose home it knows
   (`contracts/step-2/people.md` section 7, point 2): `net.svelte.ts` dials and remembers those
   homes (`Home.onhomes`), so another browser of the person shows the groups they joined. Until its
@@ -222,7 +226,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
 
   The external AI area adds an account type and optional tool label to the same draft. A part
   at `member.joined` receives `{ group, candidate, name }` after a successful `host.join`; the
-  external AI area uses it to open setup when the new member row reaches the browser.
+  external AI area uses it to open setup when the new member row reaches the browser. Its setup
+  prompt validates `ai.id` as an `Id` (refusing to build otherwise) and strips quoting and control
+  characters from group and member names.
   Removing an external AI takes an inline confirmation, which Escape cancels.
 
   An entry is `{ order, component }`: the lower `order` comes first, then the area's name. A
@@ -865,19 +871,29 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `routes/Settings.svelte` turns browser notifications on or off, selects which of the six
   event kinds (`mention`, `approval`, `decision`, `brief`, `confirm`, `done`, kept via
   `preference`) send reminders, in a group named by "Notify me when", and shows the iPhone/iPad Home Screen hint
-  (`risks.md` K-20). `loadVapid` keeps a
-  P-256 VAPID key pair in IndexedDB (`solodawn`, store `device`, key `vapid`); `Reminders`
-  subscribes through `PushManager` and sends `push` (`PushOn` or `{ off: true }`) to connected
-  homes, while `ReminderSync.svelte` (mounted at `layer`) keeps newly connected homes in sync and
+  (`risks.md` K-20). `loadVapid` keeps one
+  P-256 VAPID key pair per home in IndexedDB (`solodawn`, store `device`, key `vapid:<device>`);
+  `Reminders` registers `./sw.js?lang=<lang>&home=<device>` at scope `./push/<device>/`, subscribes
+  each home separately through `PushManager`, maintains the `push-groups` (`{ <device>: [g, ...] }`)
+  map in IndexedDB (`syncHomeGroups`), sends `push` (`PushOn` or `{ off: true }`) to connected
+  homes, prunes `./push/<device>/` and `vapid:<device>` once a connected home holds no group any
+  more (keeping offline or not-yet-loaded homes), and migrates away any legacy root registration
+  and `vapid` key after per-home subscriptions succeed. `ReminderSync.svelte` (mounted at `layer`)
+  keeps newly connected homes in sync and
   jumps to `#m-<msg>` when a notification is clicked, in the chat or, for a request to watch, on the
   terminal page that is open, fetching that one message when the read did not bring it
   (`Group.seek`); of a task's card the thread opens. A request chosen on the terminal page that this
   browser does not hold is fetched, if need be after the home is reached again, before the page is
   left.
-  `sw.ts` decodes `Reminder`, displays `group · kind` with `who: title` in the reader's language,
+  `sw.ts` decodes `Reminder`, when `?home=` is set checks `push-groups` in IndexedDB and drops
+  any reminder whose `g` does not belong to that device (a legacy root worker without `?home=`
+  shows reminders until migrated), displays `group · kind` with `who: title` in the reader's
+  language,
   with words for `code` in place of the kind when it has some (without a code, a mention with a title
   is the notice of a task that stopped, and says so), alerts again for another reminder of the same
-  message or thread, and focuses an open tab or opens `#/groups/<g>` at the card.
+  message or thread, and resolves the icon, open-window match, and `openWindow` against the app root
+  (`new URL('./', self.location.href)`) so clicking focuses an open tab or opens `#/groups/<g>` at
+  the card.
 - **First-run guide.** `guide` is mounted at `bar` (`GuideChip`) and `layer` (`Welcome` and
   `GuideDock`), persisting `sd-guide-state` (`new`, `open`, `closed`, `done`) via `preference`.
   Step state is derived in `src/lib/guide.svelte.ts` from live computers and groups; `Welcome`
@@ -1044,10 +1060,10 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
 
 - A `moved` response to `cmd`, `sync` or `fetch` switches a group to the named home and
   preserves its cache. An existing destination connection is reused; an unknown destination is
-  remembered for reconnecting on the current signalling paths. Its welcome supplies its remembered
-  addresses. A group that leaves its home's list is read once more, so that an idle browser gets
-  that answer; any other refusal discards it. Commands are
-  not replayed across a move: their receipts stay on the old home. Before import the cached
+  remembered for reconnecting on the current signalling paths (only nodes in the owner's device
+  log supply saved `ws:` or `wss:` signalling addresses). A group that leaves its home's list is
+  read once more, so that an idle browser gets that answer; any other refusal discards it. Commands
+  are not replayed across a move: their receipts stay on the old home. Before import the cached
   group remains visible; the destination's `groups` push starts a new read after import.
 - A group in the list of a node that a home out of reach still holds was restored there from a
   copy (`contracts/step-2/export.md` section 4): it is taken over and read from the start, so an
@@ -1158,8 +1174,10 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   `internal/proto/testdata/crypto.json` (`planning/contracts/vectors.md`). It never compares
   signature bytes, since Safari's signatures are random: it verifies the vectors' signatures and
   the ones the client makes itself. `vitest.vectors.ts` runs only `src/lib/vectors.test.ts` and
-  `features/browser-crypto.ts` in Chromium (Chrome 137 and Edge 137 in CI), Firefox 136 and (on
-  macOS) WebKit (`.github/workflows/browser-vectors.yml`); neither file touches IndexedDB. The
+  `features/browser-crypto.ts` in Chromium (Chrome 137 and Edge 137 in CI) and Firefox 136
+  (`.github/workflows/browser-vectors.yml`), and (on macOS) WebKit
+  (`.github/workflows/apple-webkit.yml`, on every push to `rebuild` and on pull requests that
+  change its tests, vectors, browser packages, or `.github/`); neither file touches IndexedDB. The
   other identity tests, and IndexedDB, run in Node only (`fake-indexeddb`).
 - Importing `decode` and `Frame` adds about 7.6 KiB to the bundle, 2.6 KiB gzipped (measured
   with `valibot` 1.5.0 on 2026-11-20). `peer.ts` imports `Frame`.

@@ -89,6 +89,7 @@
   </header>
 
   <p class="muted">{t('external.setup.host').replace('{host}', () => ai.host_name)}</p>
+  <p class="hint own">{t('external.setup.own')}</p>
 
   {#if prompt && exe}
     <section class="setup-part">
@@ -113,8 +114,10 @@
       <h3>{t('external.setup.config')}</h3>
       <pre class="mono">{serverEntry(exe, ai.id)}</pre>
     </section>
-  {:else}
+  {:else if !exe}
     <p class="hint">{t('external.setup.noPath')}</p>
+  {:else}
+    <p class="hint">{t('external.setup.invalid')}</p>
   {/if}
 
   <section class="setup-part">
@@ -153,9 +156,19 @@
 
 <style>
   .setup {
-    width: min(560px, calc(100vw - 32px));
     overflow: auto;
     overflow-wrap: anywhere;
+  }
+  @media (min-width: 768px) {
+    .setup {
+      width: min(560px, calc(100vw - 32px));
+    }
+  }
+  .own {
+    display: block;
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+    margin-top: var(--sp-2);
   }
   .setup-part {
     display: grid;

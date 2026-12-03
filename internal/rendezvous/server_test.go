@@ -132,6 +132,78 @@ func TestStaticAndUpgrade(t *testing.T) {
 	}
 }
 
+func checkSecurityHeaders(t *testing.T, h http.Header, tls bool) {
+	t.Helper()
+	if got := h.Get("X-Frame-Options"); got != "DENY" {
+		t.Errorf("X-Frame-Options = %q, want %q", got, "DENY")
+	}
+	if got := h.Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
+		t.Errorf("Content-Security-Policy = %q, want %q", got, "frame-ancestors 'none'")
+	}
+	wantHSTS := ""
+	if tls {
+		wantHSTS = "max-age=31536000"
+	}
+	if got := h.Get("Strict-Transport-Security"); got != wantHSTS {
+		t.Errorf("Strict-Transport-Security = %q, want %q", got, wantHSTS)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	web := fstest.MapFS{
+		"index.html": {Data: []byte("web client")},
+		"install.md": {Data: []byte("install steps")},
+	}
+	plain := httptest.NewServer(Handler(web))
+	t.Cleanup(plain.Close)
+	tlsSrv := httptest.NewTLSServer(Handler(web))
+	t.Cleanup(tlsSrv.Close)
+
+	for _, tc := range []struct {
+		name   string
+		url    string
+		client *http.Client
+		tls    bool
+	}{
+		{"plain", plain.URL, plain.Client(), false},
+		{"tls", tlsSrv.URL, tlsSrv.Client(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, p := range []struct {
+				path string
+				code int
+			}{
+				{"/", http.StatusOK},
+				{"/install.md", http.StatusOK},
+				{"/missing", http.StatusNotFound},
+			} {
+				resp, err := tc.client.Get(tc.url + p.path)
+				if err != nil {
+					t.Fatalf("GET %s: %v", p.path, err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != p.code {
+					t.Errorf("GET %s status = %d, want %d", p.path, resp.StatusCode, p.code)
+				}
+				checkSecurityHeaders(t, resp.Header, tc.tls)
+			}
+			c, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(tc.url, "http")+"/rv", &websocket.DialOptions{HTTPClient: tc.client})
+			if err != nil {
+				t.Fatalf("ws dial: %v", err)
+			}
+			t.Cleanup(func() { c.CloseNow() })
+			var challenge proto.Challenge
+			if _, b, err := read(t, c); err != nil || json.Unmarshal(b, &challenge) != nil {
+				t.Fatalf("challenge = %s, %v", b, err)
+			}
+			checkChallenge(t, challenge)
+			k := key(1)
+			send(t, c, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(challenge.Nonce)})
+			expect(t, c, proto.ICEConfig{Type: "ready", ICE: []proto.ICEServer{}, TTL: 3600, Hosts: true})
+		})
+	}
+}
+
 func TestHandshakeRefusals(t *testing.T) {
 	url := fixture(t)
 	k := key(1)

@@ -25,6 +25,7 @@ import {
   otherWaiter,
   pathLabel,
   personTags,
+  secretaryOf,
   selectableCandidates,
   sendCode,
   stalled,
@@ -1631,5 +1632,34 @@ describe('AIs that cannot be added now', () => {
     expect(listed.map((each) => [each.agent, each.inGroup])).toEqual(
       info.agents.map((agent) => [agent.agent, false]),
     );
+  });
+});
+
+describe('secretaryOf', () => {
+  const isExt = (key: string) => key.includes(':external:');
+
+  it('never returns an external key', () => {
+    expect(secretaryOf(['dev:external:1'], '', isExt)).toBe('');
+    expect(secretaryOf(['dev:external:1'], 'dev:external:1', isExt)).toBe('');
+    expect(secretaryOf(['dev:external:1', 'dev:claude'], 'dev:external:1', isExt)).toBe(
+      'dev:claude',
+    );
+  });
+
+  it('keeps a managed current secretary while it stays in keys', () => {
+    expect(secretaryOf(['dev:claude', 'dev:codex', 'dev:external:1'], 'dev:codex', isExt)).toBe(
+      'dev:codex',
+    );
+  });
+
+  it('takes the first managed key when current is removed', () => {
+    expect(secretaryOf(['dev:external:1', 'dev:codex', 'dev:qwen'], 'dev:claude', isExt)).toBe(
+      'dev:codex',
+    );
+  });
+
+  it('returns empty string when no managed key exists', () => {
+    expect(secretaryOf([], 'dev:claude', isExt)).toBe('');
+    expect(secretaryOf(['dev:external:1', 'dev:external:2'], 'dev:claude', isExt)).toBe('');
   });
 });

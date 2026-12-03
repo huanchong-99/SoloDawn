@@ -85,3 +85,21 @@ Feature: Connection indicator and my computers and AIs
     Then "workstation" is marked "Online" and "laptop" is still marked "Connecting"
     When 10 seconds pass without a welcome from "laptop"
     Then "laptop" is marked "Offline"
+
+  Scenario: External AIs are listed under their computer and can be set up from there
+    Given an owned computer "workstation" on "macOS 15.2" running "v0.3.1" with direct path 4 ms and group "Website"
+    And "workstation" has the external AI "Scout" with tool "Cursor" in "Website" in the folder "/home/dev/website", waiting
+    When the browser opens "#/nodes"
+    Then "workstation" has the section "External AIs" saying "such as Antigravity, Cursor or a desktop agent"
+    And it lists "Website · Scout · Cursor" as "Waiting" in the folder "/home/dev/website"
+    And the "Step-by-step guide" link leads to the "bringing-in-other-ais" section of install.md in a new tab
+    And no account choice is offered for the external AI
+    When the person presses "Set up Scout in Website"
+    Then the dialog "External AI setup · Scout" shows the prompt for "workstation"
+    When "workstation" stops
+    Then "Website · Scout · Cursor" is "Offline"
+
+  Scenario: A computer without external AIs says how to add one
+    Given an owned computer "workstation" on "macOS 15.2" running "v0.3.1" with direct path 4 ms and group "Website"
+    When the browser opens "#/nodes"
+    Then "workstation" has the section "External AIs" saying "None added on this computer yet."

@@ -317,9 +317,16 @@ so a task session has one tool list whatever its level
 | --- | --- | --- | --- |
 | answer the CLI's permission requests and multiple-choice questions | deny permission requests; `AskUserQuestion` and `requestUserInput` questions become `decision` cards | card to the owner (`approval` or `decision`) | card to the owner (`approval` or `decision`) for any request or question the CLI raises (owner's decision, 2026-11-21) |
 
-1.0 runs every session at level 3. When levels return, level 2 means "write
-inside the workspace", and its closed network stops a pull or a push that
-the AI runs until the owner approves a card.
+1.0 runs every session at level 3 (kept by the owner's decision of 2026-12-02,
+relying on the owner's confirmation before another person's request runs on the
+owner's AI). When levels return, level 2 means "write inside the workspace",
+its closed network stops a pull or a push that the AI runs until the owner
+approves a card, and only the CLI's own sandbox keeps a level-2 AI away from
+the node's local socket (`<data dir>/sock`), unless the owner approves an
+unsandboxed command, opens Unix sockets or network access in their own CLI
+settings (`sandbox.network.allowAllUnixSockets`,
+`sandbox_workspace_write.network_access`), or trusts a repository whose hooks
+run unsandboxed (K-25).
 
 ## 3. Turn format
 
