@@ -564,7 +564,8 @@ function that moves a task calls it and adds nothing to its rules.
   when sent, must name an AI in `State.AIs` that is neither assignee nor reviewer of an open task
   (`queued`, `active`, `paused`, `failed`), else `conflict`; any previous secretary's member row
   loses `secretary`, and the named AI gains it when not already set. `GroupsChanged` is set when
-  `name` changes, because `groups` carries each group's name.
+  `name` changes, because `groups` carries each group's name. `secretary_effort` is checked as a
+  member's `effort` (at most 32 code points, no control character); `""` removes it from the row.
 - **`member/add_ai`.** By a host of a member: `c.Who.AI` must be empty, else `forbidden`; the
   `name` of the latest `add` entry for `c.Who.Device` in `State.Logs[c.Who.User]` becomes
   `host_name`. An empty `name` or `workspace`, a `cli` that is not made of `a` to `z`, `0` to `9`
@@ -835,6 +836,32 @@ HM-9's `tskPending`, and checks mentions with HM-6's `postMentions`. Where the c
   and queue `decided` for the asking AI directly. `decided` items are queued only for AIs still in
   `State.AIs`.
 
+**The secretary's first word** (`card_asked.go`; [messages](../../planning/contracts/messages.md)
+2.4 and 3.3; [commands](../../planning/contracts/commands.md) 1.4; [task
+machine](../../planning/contracts/task-machine.md) rows 19a to 19c and 24). Its names start with
+`card`, as `cmd_card.go`'s do; its acceptance steps are `homeSec…` in
+`features/home_secretary_test.go`.
+
+- **Asked.** A decision card starts `asked`, not `pending`, when the group has a secretary, the
+  poster is not the secretary, the secretary is neither `offline` nor `limited`, and its owner may
+  choose the card (`cardOwnerMay`: the owner is in `body.to` or is an admin). The home clears
+  `opinion` and `settled` of a posted body, queues the secretary a `notice` `decision_asked` and
+  no reminder or Web Push, and a task waits with `wait.kind` `secretary` (`OnDecision` with the card
+  kind `secretary`).
+- **`act settle` and `act refer`**, by the secretary only (`forbidden`), on an `asked` card
+  (`conflict` otherwise), with a `text` of 1 to 512 bytes as JSON text, the opinion.
+  `settle` re-checks `cardOwnerMay` when it arrives (`forbidden`) and needs an `arg` that is one
+  of the card's options (`bad_request`); the card is `decided` by the secretary, with `opinion`
+  and `settled` true, and its task steps with `OnSettle`. `refer` has no `arg` (`bad_request`); the
+  card becomes `pending` with the opinion, its task steps with `OnRefer`, and the people get the
+  reminder. Neither rewrites a signed field; `recommended` stays as signed.
+- **The hand-on.** The timer `asked` hands every `asked` card whose row was written at least 5
+  minutes before on the home's clock (`mt`, read by `Disk.Asked`) to the people as `refer` does
+  without an opinion (`OnHandOn` by the home), never while the group is paused; `group/resume`
+  hands on the overdue ones in its own transaction. A person may `choose` an `asked` card as a
+  `pending` one. The finisher `asked` retires the secretary's notice of each card that a result
+  takes out of `asked`, and a task's end expires its `asked` cards as its `pending` ones.
+
 ## Device-log events
 
 `ev_device.go` registers `Events["device"]`, which receives a `[]proto.DeviceRow` slice accepted by
@@ -898,6 +925,10 @@ and `Events` key `HostOfflineEvent`. Where the contracts are silent, it does thi
   `detail` is left out of the row body, and a non-empty `event.task` must exist in `State.Tasks`,
   else `not_found`. An `id` not in `State.AIs` is `not_found`; any signer for which
   `State.Hosts(c.Who, id)` is false (another device, or a command carrying `as`) is `forbidden`.
+- **Offers.** `offers`, when sent, replaces the row's (`[]` removes it) and is checked against the
+  table of rows.md section 2 only: at most 24 entries, a `name` of at most 100 code points and at
+  most 8 `efforts` each (`hevOffersFit`), else `bad_request`. The home checks no model or effort
+  against it.
 - **Rows and notices.** The AI's `AIMemberRow` gets `State`, `Task`, `Path`, `Usage` and
   `LastSeen = c.Now`; `Since` becomes `c.Now` when `State` changes and stays as it was when `State`
   is unchanged. When `event` is present, the home writes a `system` `MsgRow` (`id` `n`, `by`
@@ -938,7 +969,7 @@ and `Events` key `HostOfflineEvent`. Where the contracts are silent, it does thi
   read. A full reader's delta holds every row, `rev` rows and such entries included
   ([board](../../planning/contracts/board.md) 2.6). Otherwise `sync` first queues `reset` (including for
   `since <= 0`), then for `state_only` sends `StateRows`, and for a full reader merges `StateRows`,
-  `Pending` and the newest 50 main-line messages (`PageThread(nil, 0, 50)`) without duplicates in
+  `Pending` (the `pending` and `asked` cards) and the newest 50 main-line messages (`PageThread(nil, 0, 50)`) without duplicates in
   increasing `seq` order. Neither holds a `rev` row or an entry of an archived requirement.
 
 ## Group pause and resume
@@ -1176,6 +1207,13 @@ until nothing more closes), and counts the rounds.
   pause several tasks at the limit: the id of each system message follows from the nonce and the
   task.
 
+**The choices of a brief** (`cmd_brief.go`). Each task may carry `model` (at most 100 code
+points), `effort` (at most 32), both without control characters, `check` (`""`, `read`, `test` or
+`browser`) and `why` (one line of at most 200 code points), and the brief a `lookup` that has `at`
+exactly when `online` is true; else `bad_request`. A `confirm` with an `arg` gives every task row
+the `model`, `effort` and `check` of its entry in that list (`""` is no value); one without gives
+each the values of its brief task (`briefChoices`).
+
 **Briefs in a requirement** (`brief_req.go`). `cmd_brief.go` calls it for what a brief says of its
 requirement (`req`, `agreements`, and `after` and `accept` of a task) and what a confirmed brief
 writes beside its tasks.
@@ -1220,13 +1258,19 @@ carries its `num`.
   for a person and is left as it is.
 - **Rework.** A task with `fixes` is a rework task; when it starts, its `assign` item names the
   newest failed acceptance review of the requirement (`tskFirstMsg`).
+- **Choices and the report.** `model`, `effort`, `check` and `why` are checked as in a brief task
+  (`taddShape`); the first three go on the task row. In the same result, after the task and its
+  `task` message, the home writes the main-line `summary` `{"added", "model", "effort", "why"}` by
+  `system` (`taddReport`, its id from the command's nonce), which queues no item and no reminder.
 - **The stage** is written by the finisher `stage` ("What the seam does by itself").
 
 **The meeting** (`cmd_meeting.go`, `meeting_timer.go`). `post` kind `meeting` is the secretary's.
 It names 1 to 4 working AIs once each and a requester who is a person. Without a requirement it
 makes the requirement with `reqNew` (stage `offered`) and writes the card, the row and the group
 row; with one, only for a requirement that is not General, not archived, has no meeting running and
-no meeting card pending. The card is `pending`.
+no meeting card pending. The card is `pending`. `recommend` is `start`, `skip` or absent, and
+`reason` one line of at most 200 code points that only a `recommend` may have (`meetAdviceOK`);
+both are kept on the card as signed.
 
 - **`act start`**, by the requester or an admin: the card is `started` with the attendees of `arg`
   or its own, the requirement's `meeting` is set (round 1) and `offered` becomes `meeting`,
@@ -1288,7 +1332,7 @@ context notes or duplicated in `keep`. The entries leave the state with the arch
 `internal/node` calls `Retain` once a day per node.
 
 - **What remains.** In one transaction the store raises `grp.purged` to the highest `seq` among
-  aged-out `gone` markers before deleting those markers, keeps `pending` cards, keeps `note` and
+  aged-out `gone` markers before deleting those markers, keeps `pending` and `asked` cards, keeps `note` and
   `review` rows (`keep = 1`), and deletes older messages and final (`done` and `cancelled`) task
   rows whose `mt` is before the cutoff.
 - **In-memory tasks.** After retention deletes rows from the store, finished tasks stay in the
@@ -1330,7 +1374,9 @@ shutdown hooks ([commands](../../planning/contracts/commands.md) 1.7;
   Confirmation reminders go to `body.to`, name the AI in `who`, and omit `title`. A `system` row that
   mentions people (`task_failed`, `login_invalid`) names the AI of its body, or the assignee of the
   task of its body with that task's title, and carries its code. The `msg` of a message in a task's
-  thread alone is the task's id (`wpushTarget`).
+  thread alone is the task's id (`wpushTarget`). A decision card reminds when it is written
+  `pending`: created so, or handed on from `asked` by `refer` or the hand-on; one created `asked`
+  and the report of an added task remind nobody (`wpushReminds`).
   A `404` or `410` response drops that subscription in memory and from `push_sub` if not replaced
   since.
 
@@ -1407,6 +1453,12 @@ acceptance tests A2.1 (message and item push across connected browsers and a hos
 task cards, wait recomputation and refusals, and `cmd_card_internal_test.go` covers `tskPending` on card rows,
 `cardChoiceOK`, `cardPoster` and `cardItems`. `features/home_card.feature` holds the home half of
 acceptance tests A4.1 and A4.2, decision priority and free-text override.
+
+`card_asked_test.go` covers the four conditions of `asked`, `settle` and `refer` with every
+refusal (a secretary whose owner is not in `to`, an AI that is not the secretary, an option the
+card lacks), a person's `choose` while `asked`, the hand-on at exactly 5 minutes of `mt`, none
+while paused and at once on resume, and the notice's retirement. `features/home_secretary.feature`
+holds the same flow on the running home, and the report of an added task in its transaction.
 
 `cmd_summary_test.go` sends `post/summary` through `Commands.Apply` with fakes of `Receipts` and
 `Disk`, covering the body the home fills, every refusal and the thread preview.

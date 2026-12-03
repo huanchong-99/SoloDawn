@@ -334,3 +334,27 @@ func TestAskedNoticeIsRetiredWhenItsCardLeavesAsked(t *testing.T) {
 	equal(t, err, nil)
 	equal(t, len(res.Retire), 0)
 }
+
+// An asked card is a pending card of its task: cancelling the task expires
+// it, and its notice goes.
+func TestAskedCardExpiresWithItsTask(t *testing.T) {
+	s, d := cardState(t), cardDisk{}
+	askPost(t, s, d, 60, &cardTaskID)
+	m60 := id(60)
+	ad := askDisk{cardDisk: d, cuts: new([]int64), queued: []store.Item{{ID: 7, AI: aiID, Why: "notice", Msg: &m60}}}
+	cancel := proto.TaskCommand{
+		HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(70)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(aiID)},
+		Op:          "cancel", ID: proto.ID(cardTaskID),
+	}
+	res, err := home.Commands.Apply(s, ad, receipts{}, briefSign(laptop, cancel), now)
+	equal(t, err, nil)
+	equal(t, res.Answer, store.Outcome{OK: true})
+	var statuses []string
+	for _, row := range res.Rows {
+		if msg, ok := row.Value().(proto.MsgRow); ok && msg.ID == m60 {
+			statuses = append(statuses, msg.State.Status)
+		}
+	}
+	equal(t, statuses, []string{"expired"})
+	equal(t, res.Retire, []int64{7})
+}
