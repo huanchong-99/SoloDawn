@@ -104,10 +104,13 @@ solodawn rendezvous --domain rv.example --turn-domain turn.rv.example \
 **State.** `state` is 16 random bytes in base64url. The service remembers,
 for 10 minutes and in memory, the provider it was made for, whether it is a
 link and, for a link, the account of the session that started it. The
-browser gets it in a cookie of 10 minutes (`HttpOnly`, `SameSite=Lax`,
-`Path=/auth`). A callback is accepted when its `state` parameter equals
-that cookie, is remembered for this provider and was not used before; for a
-link, the request must also carry a live session of the remembered account.
+browser gets it in a cookie of 10 minutes: over HTTPS
+`__Host-solodawn-state` with `Secure; HttpOnly; SameSite=Lax; Path=/`, over
+plain HTTP `solodawn-state` without `Secure`, for the reason the session
+cookie below has two names. A callback is accepted when its `state`
+parameter equals that cookie, is remembered for this provider and was not
+used before; for a link, the request must also carry a live session of the
+remembered account.
 
 **Callback.** In this order:
 

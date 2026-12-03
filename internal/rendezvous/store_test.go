@@ -43,6 +43,22 @@ func newMemStore() *memStore {
 	return &memStore{fail: map[string]error{}, accounts: map[string]*memAccount{}, sessions: map[string]*memSession{}, bound: map[string]string{}, claims: map[string]proto.Envelope{}, copies: map[string][]proto.Envelope{}, valid: map[string][]string{}, seen: map[string]int64{}}
 }
 
+// fails makes a method fail with an error, or with nil succeed again.
+func (m *memStore) fails(method string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fail[method] = err
+}
+
+// saw sets when devices were last connected.
+func (m *memStore) saw(at map[string]int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for device, when := range at {
+		m.seen[device] = when
+	}
+}
+
 // begin locks the store for one method and returns its unlock and the failure
 // that was asked of it.
 func (m *memStore) begin(method string) (func(), error) {

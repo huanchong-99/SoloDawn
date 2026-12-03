@@ -209,6 +209,66 @@ Feature: Rendezvous signalling
     Then the browser is no longer signed in
     And the account database was made
 
+  Scenario: A browser that signed in asks to be added, a device of the person adds it, and it is told
+    Given a sign-in provider that stands in for Google and GitHub
+    And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
+    And the browser signs in with Google
+    And the browser asks where it stands and is told "new"
+    And the browser starts a device log and binds the account to it
+    When the browser reads the account frames as a device of that person
+    Then the browser is sent the 1 entry of that device log
+    When the tablet signs in with Google
+    And the tablet reads the account frames as a device of nobody
+    And the tablet asks to be added as "tablet" with "Firefox" in "Asia/Bangkok"
+    Then the browser is sent the login request of the tablet, which says "tablet" with "Firefox" in "Asia/Bangkok"
+    When the browser adds the tablet to that device log and sends the entry on its connection
+    Then the tablet is told that it was added
+    And the tablet asks where it stands and is told "in"
+    And the tablet is shown the 2 entries of that device log
+
+  Scenario: A device of the person refuses a login request, and the browser that asked is told
+    Given a sign-in provider that stands in for Google and GitHub
+    And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
+    And the browser signs in with Google
+    And the browser asks where it stands and is told "new"
+    And the browser starts a device log and binds the account to it
+    And the tablet signs in with Google
+    And the tablet reads the account frames as a device of nobody
+    When the tablet asks to be added as "tablet" with "Firefox" in "Asia/Bangkok"
+    And the browser refuses that login request
+    Then the tablet is told that it was not added
+    And the tablet asks where it stands and is told "pending"
+
+  Scenario: A device that is removed is sent the entry, loses its connection, and is signed out
+    Given a sign-in provider that stands in for Google and GitHub
+    And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
+    And the browser signs in with Google
+    And the browser asks where it stands and is told "new"
+    And the browser starts a device log and binds the account to it
+    And the browser adds the tablet to that device log and binds the account again
+    And the tablet signs in with Google
+    And the tablet asks where it stands and is told "in"
+    And the tablet reads the account frames as a device of that person
+    And the tablet is sent the 2 entries of that device log
+    And the browser reads the account frames as a device of that person
+    And the browser is sent the 2 entries of that device log
+    When the browser removes the tablet from that device log and sends the entry on its connection
+    Then the tablet is sent that entry
+    And the tablet is disconnected
+    And the tablet is no longer signed in
+    And the browser asks where it stands and is told "in"
+
+  Scenario: Somebody who signed in finds a person by their Google address, with their name and their image
+    Given a sign-in provider that stands in for Google and GitHub
+    And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
+    And the browser signs in with Google
+    And the browser asks where it stands and is told "new"
+    And the browser starts a device log and binds the account to it
+    When the tablet signs in with GitHub
+    And the tablet looks up the Google address "linzhou@example.com"
+    Then it finds that person, called "Lin Zhou", with the browser as their only browser
+    And the tablet reads that person's image as the provider has it
+
   Scenario Outline: The account database and the provider configuration are given together
     When I run "solodawn rendezvous <flags>"
     Then it prints "--accounts and --oauth must be supplied together" on stderr and exits with code 1

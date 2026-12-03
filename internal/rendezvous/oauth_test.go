@@ -218,7 +218,7 @@ func TestSignInAtEachProvider(t *testing.T) {
 				t.Fatalf("sent to %s", to)
 			}
 			given := cookieOf(resp, "solodawn-state")
-			if given == nil || given.Value != state || given.Path != "/auth" || given.MaxAge != 600 || !given.HttpOnly || given.Secure || given.SameSite != http.SameSiteLaxMode || len(resp.Cookies()) != 1 {
+			if given == nil || given.Value != state || given.Path != "/" || given.MaxAge != 600 || !given.HttpOnly || given.Secure || given.SameSite != http.SameSiteLaxMode || len(resp.Cookies()) != 1 {
 				t.Fatalf("state cookie %+v", resp.Cookies())
 			}
 			if s := w.a.states[state]; s != (signin{provider: provider}) || len(w.a.states) != 1 {
@@ -283,6 +283,20 @@ func TestSignInOverTLS(t *testing.T) {
 	if got := to.Query().Get("redirect_uri"); got != "https://rv.example/auth/google/callback" {
 		t.Fatalf("redirect_uri %q", got)
 	}
+	// Over HTTPS the state is in __Host-solodawn-state, with Secure and Path=/.
+	given := cookieOf(resp, "__Host-solodawn-state")
+	if given == nil || given.Value != to.Query().Get("state") || !given.Secure || !given.HttpOnly || given.Path != "/" || given.SameSite != http.SameSiteLaxMode || given.MaxAge != 600 || len(resp.Cookies()) != 1 {
+		t.Fatalf("state cookie %+v", resp.Cookies())
+	}
+	// The plain name is no state there.
+	plain := browser()
+	plain.Transport = c.Transport
+	at, _ := url.Parse(w.url)
+	plain.Jar.SetCookies(at, []*http.Cookie{{Name: "solodawn-state", Value: given.Value, Path: "/"}})
+	redirected(t, w.get(plain, "/auth/google/callback?code=alice&state="+given.Value), failed)
+	if len(w.idp.requests()) != 0 || len(w.a.states) != 1 {
+		t.Fatal("a state under the plain name was taken over HTTPS")
+	}
 	resp = w.get(c, "/auth/google/callback?code=alice&state="+to.Query().Get("state"))
 	redirected(t, resp, signedIn)
 	if got := w.idp.requests()[0]; !strings.Contains(got, "redirect_uri=https%3A%2F%2Frv.example%2Fauth%2Fgoogle%2Fcallback") {
@@ -299,7 +313,6 @@ func TestSignInOverTLS(t *testing.T) {
 	// The plain name is no session there.
 	other := browser()
 	other.Transport = c.Transport
-	at, _ := url.Parse(w.url)
 	other.Jar.SetCookies(at, []*http.Cookie{{Name: "solodawn", Value: set.Value, Path: "/"}})
 	w.me(other, alice, "").refused(errUnauthorized)
 	// Signing out clears the cookie of that name.
@@ -472,7 +485,7 @@ func TestCallbackFailsWithoutAProviderOrAStore(t *testing.T) {
 	for _, method := range []string{"SignIn", "CloseSession", "OpenSession"} {
 		w := newAcctWorld(t)
 		c := browser()
-		w.store.fail[method] = boom
+		w.store.fails(method, boom)
 		if err := w.finish(c, "google", "?code=alice&state="+w.begin(c, "google", "")); !errors.Is(err, boom) {
 			t.Fatalf("%s: %v", method, err)
 		}
@@ -492,7 +505,7 @@ func TestProviderClient(t *testing.T) {
 	w := newAcctWorld(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := w.a.ask(ctx, http.MethodGet, w.idp.url+"/google/user", "", nil); !errors.Is(err, context.Canceled) {
+	if _, status, err := w.a.ask(ctx, http.MethodGet, w.idp.url+"/google/user", "", nil); !errors.Is(err, context.Canceled) || status != 0 {
 		t.Fatal(err)
 	}
 }
