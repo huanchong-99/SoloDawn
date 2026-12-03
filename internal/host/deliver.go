@@ -441,17 +441,29 @@ func pushRows(h *Host, home string, frame json.RawMessage) {
 }
 
 // reportPause reports the state of every AI this node hosts in a group that
-// was paused or resumed (sessions.md section 3).
+// was paused or resumed (sessions.md section 3). An AI running a turn keeps
+// working until that turn ends, and reports the post-turn state then.
 func reportPause(h *Host, d *delivery, home, group string) {
 	grp, ok := lookupRow[proto.GroupRow](h, group, "group", group)
 	if !ok || !d.pauseChanged(home, group, grp.Paused != nil) {
 		return
 	}
+	slots := idleGroupSlots(h, home, group)
 	h.bg(d.wg.Go, "member_status", func() {
-		for _, slot := range groupSlots(h, home, group) {
+		for _, slot := range slots {
 			reportState(context.Background(), h, slot, nil)
 		}
 	}, "g", group)
+}
+
+func idleGroupSlots(h *Host, home, group string) []memberHomeSlot {
+	var slots []memberHomeSlot
+	for _, slot := range groupSlots(h, home, group) {
+		if !aiHasState(h, aiGroupKey{group: group, member: slot.member}, Working) {
+			slots = append(slots, slot)
+		}
+	}
+	return slots
 }
 
 func (d *delivery) pauseChanged(home, group string, paused bool) bool {
