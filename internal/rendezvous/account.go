@@ -198,7 +198,7 @@ func signed(w http.ResponseWriter, r *http.Request, kind string, limit int64, pa
 // it alone; nothing else it checks is asked of a payload for this service,
 // which has no device id, and whose session stands for check 2.
 func verify(env proto.Envelope, ts int64, now time.Time) error {
-	if _, err := identity.OpenCommand(env, "", func(string) bool { return true }, now); err == identity.BadSig {
+	if _, err := identity.OpenCommand(env, "", anyDevice, now); err == identity.BadSig {
 		return errBadSig
 	}
 	if age := now.UnixMilli() - ts; age > window || age < -window {
@@ -206,6 +206,9 @@ func verify(env proto.Envelope, ts int64, now time.Time) error {
 	}
 	return nil
 }
+
+// anyDevice is the known-device check of an envelope for this service.
+func anyDevice(string) bool { return true }
 
 func (a *accounts) me(w http.ResponseWriter, r *http.Request) {
 	var p proto.AcctMe

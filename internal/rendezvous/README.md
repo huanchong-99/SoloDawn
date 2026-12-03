@@ -103,8 +103,8 @@ this is how the package holds to it.
   be the beginning of the log that is sent, else 409 and nothing changes.
 - **Relay credentials.** With accounts, `ready` and each answer to `ice` carry TURN entries only
   for a connection whose WebSocket request carried the cookie of a live session, or whose device
-  is valid in the copy of a bound person's log; it is asked of the store for each frame. A store
-  that fails gives none.
+  is valid in the copy of a bound person's log; it is asked of the store for each frame, while
+  the server's lock is held. A store that fails gives none.
 
 ## Limitations
 

@@ -69,7 +69,9 @@ func webHeaders(next http.Handler) http.Handler {
 }
 
 // Browsers can signal through a different origin. Authentication uses the
-// challenge signature and never ambient browser credentials.
+// challenge signature and never ambient browser credentials. The session
+// cookie of a service with accounts decides only who is given relay
+// credentials, and a browser does not send it from another site.
 var anyOrigin = &websocket.AcceptOptions{InsecureSkipVerify: true}
 
 const maxBytes = 16_384 // 16 KiB
