@@ -81,7 +81,11 @@ in the contracts:
   ([messages](../../../../planning/contracts/messages.md), 2.5).
 - A decision card of a working AI is first `asked`: the secretary settles it or hands it to the
   people with its opinion, the home hands it on after 5 minutes, a person may answer at any time,
-  and no card waits for a secretary that is offline or limited
+  and no card waits for a secretary that is offline or limited. A card goes to the secretary only
+  when the secretary's owner could decide it themselves, being among the people it was put to or
+  an admin: an AI acts for its owner, and a member may make their own AI the secretary of a group
+  that has none. The secretary's answer adds its opinion to the card and rewrites nothing the
+  asking AI signed
   ([messages](../../../../planning/contracts/messages.md), 3.3;
   [task machine](../../../../planning/contracts/task-machine.md), rows 19 to 20).
 - The protocol version becomes 5 ([board](../../../../planning/contracts/board.md), 2.8).

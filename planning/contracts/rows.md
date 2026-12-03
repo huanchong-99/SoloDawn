@@ -133,8 +133,11 @@ is not empty. It follows `follow` on the wire. `row-member-ai-offers.json`:
 | `offers[].efforts` | the thinking levels that model takes, at most 8, `[]` when it has none |
 
 It is the `models` of that CLI in its host's `host.info`
-(`contracts/step-3/drivers.md` section 10) without `fast` and `tier`, cut
-at 24. Only the owner's browser reads `host.info`; the row is how the
+(`contracts/step-3/drivers.md` section 10) without `fast` and `tier`. The
+host cuts it to the three limits of the table before it sends it, the
+first 24 models, the first 8 levels of each and 100 code points of a name
+(`contracts/commands.md` 1.9), so that no status is refused for a long
+list. Only the owner's browser reads `host.info`; the row is how the
 secretary and the other members' browsers learn what can be chosen for
 that AI. The home stores it as the host sent it and compares nothing with
 it. An external AI has none.

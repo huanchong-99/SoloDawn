@@ -102,7 +102,7 @@ Listed by the server only when the calling session is the group's secretary.
 | --- | --- | --- | --- |
 | `propose_brief` | `title`; `goal`; `criteria` (list); `scope_in`, `scope_out` (lists); `tasks`: list of `{title, assignee, reviewer, foundation, depends, after, accept, model, effort, check, why}`, `after` being a list of `T-…`, `accept` a boolean, `check` one of `read`, `test`, `browser` and `why` one line; `requester` (name, default the author of the request); `replaces` (id of an earlier brief); `req` (`REQ-…`); `agreements`: list of `{text, to}` or `{entry}`; `lookup`: `{online, date}` (`contracts/board.md` 8.3) | `{"id":"…"}`; confirmation arrives later as a turn (or local `conflict` if `< 2` working AIs besides the secretary) | `post` kind `brief` |
 | `set_task` | `task`; any of `assignee`, `reviewer`; `action` = `pause`, `resume`, `cancel` | `{"ok":true}` | `task assign`, `task pause`, `task resume`, `task cancel` |
-| `answer_decision` | `decision` (the id of the card, as the turn shows it); `opinion` (its opinion, a line or two); `choice` (the `id` of one of the card's options: the secretary settles the question with it); `recommended` (the `id` of an option, without `choice` only: what it recommends to the people) | `{"status":"decided"}` with `choice`, `{"status":"pending"}` without: the card's status as the home answered | `act` `settle` with `choice`, else `act` `refer` (`contracts/commands.md` 1.4) |
+| `answer_decision` | `decision` (the id of the card, as the turn shows it); `opinion` (its opinion, a line or two); `choice` (the `id` of one of the card's options: the secretary settles the question with it) | `{"status":"decided"}` with `choice`, `{"status":"pending"}` without: the card's status as the home answered | `act` `settle` with `choice`, else `act` `refer` (`contracts/commands.md` 1.4) |
 
 `propose_brief` has no `pass` argument: the host fills the brief's `pass`
 from `group.pass`. When fewer than two working AIs exist besides the
@@ -125,16 +125,22 @@ decision card another AI posted, which the secretary has before any person
 is asked (`contracts/messages.md` 3.3). `decision` and `opinion` are
 required. With `choice` the secretary settles the question within its
 authority, and the people only read a report; without it the question goes
-to the people with the opinion beside it, and with the option the
-secretary recommends when `recommended` is given. The host refuses, with
-`bad_request` and before it sends anything: an empty `opinion`, or one of
-more than 512 bytes as JSON text; `choice` together with `recommended`;
-and a `choice` or a `recommended` that is no option of the card as the
-host holds it, naming the options. `not_found` is a `decision` that names
-no decision card of the group. What the home answers is the tool's answer:
-`conflict` when the card is no longer `asked`, because a person answered
-it or the five minutes passed, and the text says which status it has. A
-question without options cannot be settled: the secretary hands it on.
+to the people with the opinion beside it. The tool takes no recommendation
+of its own: which option the secretary would take it writes into
+`opinion`, and what the asking AI recommended stays on the card as it was
+signed. The host refuses, with `bad_request` and before it sends anything:
+an empty `opinion`, or one of more than 512 bytes as JSON text; and a
+`choice` that is no option of the card as the host holds it, naming the
+options. `not_found` is a `decision` that names no decision card of the
+group. What the home answers is the tool's answer: `conflict` when the
+card is no longer `asked`, because a person answered it or the five
+minutes passed, and the text says which status it has; `forbidden` for a
+`choice` when the secretary's owner could not decide the card themselves,
+being neither among the people it was put to nor an admin
+(`contracts/commands.md` 1.4), in which case the secretary answers again
+without `choice`. Such a card is normally not given to the secretary at
+all (`contracts/messages.md` 3.3, rule 1). A question without options
+cannot be settled: the secretary hands it on.
 
 The secretary has the tools of section 1 too, except `start_task`,
 `submit_task` and `submit_review` (R-21).
@@ -270,7 +276,8 @@ What the file settles where the tables above leave it open:
   `lookup` are optional; `check` is one of `read`, `test` and `browser`;
   `lookup` requires `online` and takes no member but `online` and `date`.
   `answer_decision` is in the secretary's list alone, after `set_task`,
-  and requires `decision` and `opinion`. Section 7 gives these schemas as
+  takes `decision`, `opinion` and `choice` and no other argument, and
+  requires the first two. Section 7 gives these schemas as
   they are written into the file.
 
 ## 6. Tools of the group board
@@ -332,7 +339,7 @@ One new tool, in the list between `set_task` and `board_put`:
 {"name":"answer_decision",
  "inputSchema":{"type":"object",
    "properties":{"choice":{"type":"string"},"decision":{"type":"string"},
-                 "opinion":{"type":"string"},"recommended":{"type":"string"}},
+                 "opinion":{"type":"string"}},
    "required":["decision","opinion"],"additionalProperties":false}}
 ```
 

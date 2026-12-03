@@ -499,8 +499,8 @@ const DecisionBody = v.object({
   options: v.array(v.object({ id: str, label: str, effect: str })),
   recommended: optionalText,
   to: strs,
-  // Written by the home when the secretary answers the card: its opinion, and whether it settled
-  // the question itself within its authority (messages.md 2.4).
+  // Added by the home when the secretary answers the card: its opinion, and whether it settled
+  // the question itself within its authority. Nothing that was signed is rewritten (messages.md 2.4).
   opinion: optionalText,
   settled: v.optional(v.literal(true)),
 });
@@ -1099,8 +1099,9 @@ export const Post = v.variant('kind', [
 export type Post = v.InferOutput<typeof Post>;
 
 /** Decides a card. Which action has `arg` and `text` is in commands.md 1.4: the `arg` of a brief's
- *  `confirm` is the person's choices as JSON text (secretary.ts), and `settle` and `refer` are the
- *  secretary's answer to a decision card that is `asked`. */
+ *  `confirm` is the person's choices as JSON text (secretary.ts), and `settle` (an option and the
+ *  opinion) and `refer` (the opinion alone) are the secretary's answer to a decision card that is
+ *  `asked`. */
 export const Act = v.object({
   t: v.literal('act'),
   ...HomeCommand,

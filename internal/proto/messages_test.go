@@ -116,7 +116,7 @@ func TestDecisionThroughTheSecretaryGoldens(t *testing.T) {
 	// The post is the example post of a decision: the row alone is new.
 	row := func(body DecisionBody, state any, seq int64) json.RawMessage {
 		signedBody := body
-		signedBody.Opinion, signedBody.Settled, signedBody.Recommended = "", false, new("A")
+		signedBody.Opinion, signedBody.Settled = "", false
 		post := wireJSON(t, Post[DecisionBody]{
 			HomeCommand{"post", ID(id("decision")), ts - 500, ID(group), ID(agent)},
 			"decision", (*ID)(&taskID), true, m.text, []ID{}, nil, signedBody,
@@ -128,10 +128,11 @@ func TestDecisionThroughTheSecretaryGoldens(t *testing.T) {
 		})
 	}
 	goldenJSON(t, "row-msg-decision-asked", row(body, StatusOnly{"asked"}, 790))
-	// The secretary gave it to the person with its opinion, and recommends the other option.
+	// The secretary gave it to the person with its opinion, which names the option it would
+	// take: what the asking AI recommended stays as it was signed.
 	referred := body
-	referred.Opinion, referred.Recommended = "The header is already full on a phone.", new("B")
-	secretaryAct(t, "refer", "B", referred.Opinion)
+	referred.Opinion = "The header is already full on a phone. I would take B."
+	secretaryAct(t, "refer", "", referred.Opinion)
 	goldenJSON(t, "row-msg-decision-opinion", row(referred, StatusOnly{"pending"}, 812))
 	// The secretary settled it within its authority: the card is a report.
 	settled := body
@@ -239,7 +240,7 @@ func TestBriefGoldens(t *testing.T) {
 	if err := Decode([]byte(choiceAct.Arg), &choices); err != nil || len(choices) != len(choiceBrief.Tasks) || choices[1] != (TaskChoice{"gpt-5.4", "low", "read"}) {
 		t.Errorf("the arg of the confirm read as %+v, %v", choices, err)
 	}
-	// A choice names all three, "" where the member's own setting stays.
+	// A choice names all three, "" where the task row gets no value.
 	if err := Decode([]byte(`[{"model":"","effort":""}]`), &choices); err != errMissing {
 		t.Errorf("a choice without check: %v, want %v", err, errMissing)
 	}

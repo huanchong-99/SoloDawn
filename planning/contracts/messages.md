@@ -2,8 +2,9 @@
 
 A message is a `msg` row (`contracts/rows.md` section 5). Its `kind` selects
 the shape of `body`, which never changes after creation, and of `state`,
-which is the only part that changes. One body is written to once more: the
-home adds the secretary's word to a `decision` (2.4). Presence follows
+which is the only part that changes. One body gains two fields later: the
+home adds the secretary's word to a `decision` (2.4), and changes nothing
+that was signed. Presence follows
 `contracts/conventions.md` section 2: every field below is always present
 unless marked optional. Section 5 of that file says which task freezes
 these shapes.
@@ -187,22 +188,22 @@ Signed: every field but `opinion` and `settled`. Added by the home: nothing
 when the card is created. A `post` does not carry `opinion` or `settled`,
 and the home does not read them if it does.
 
-**Written once more.** When the secretary answers the card (3.3), the home
-writes `opinion`, and `settled` when the secretary settled it; when the
-secretary hands the card to the people with another recommendation, the
-home replaces `recommended`, or adds it. These are the only changes any
-body has after creation. The asking AI's own bytes stay in `env`, so what
-it recommended can always be read there. `opinion` and `settled` follow
-`to`. `row-msg-decision-opinion.json` and `row-msg-decision-settled.json`
-have the bodies:
+**Two fields are added later.** When the secretary answers the card (3.3),
+the home adds `opinion`, and `settled` when the secretary settled it.
+These two are the only change any body has after creation, and no field
+that was signed is ever rewritten: `recommended` stays what the asking AI
+signed, and a secretary that would choose otherwise says so in its
+opinion. `opinion` and `settled` follow `to`.
+`row-msg-decision-opinion.json` and `row-msg-decision-settled.json` have
+the bodies:
 
 ```json
 {"task":"<task id>","question":"Where should the path appear?",
  "context":"Only space for one label.",
  "options":[{"id":"A","label":"Header","effect":"Always visible."},
             {"id":"B","label":"Only on the indicator","effect":"Quiet; easy to miss."}],
- "recommended":"B","to":["<user id>"],
- "opinion":"The header is already full on a phone."}
+ "recommended":"A","to":["<user id>"],
+ "opinion":"The header is already full on a phone. I would take B."}
 {"task":"<task id>","question":"Where should the path appear?",
  "context":"Only space for one label.",
  "options":[{"id":"A","label":"Header","effect":"Always visible."},
@@ -361,9 +362,8 @@ text once in the state and once more, escaped again, inside `act.p`.
 The `text` of the secretary's `settle` and `refer` (3.3) is its opinion and
 is shorter: at most 512 bytes as JSON text in the payload, else
 `bad_request`. So a card that was handed on with an opinion and is then
-decided by a person still fits its row: 12 KiB when created, at most 541
-bytes for `opinion` and a new `recommended`, and the 3,499 bytes of the
-decision.
+decided by a person still fits its row: 12 KiB when created, at most 523
+bytes for `opinion`, and the 3,499 bytes of the decision.
 
 ### 3.1 `brief`
 
@@ -403,12 +403,23 @@ reassigned twice names the latest one. The state holds no `to`.
 `{"status":"asked"}`.
 
 1. **Created `asked`.** The home writes a `decision` card with status
-   `asked` when all of these hold as it writes the row: the group has a
-   secretary; the card is not signed for the secretary; and the
-   secretary's member row has a `state` other than `offline` and
-   `limited`. Otherwise the card is created `pending`, as before. The
-   secretary's own requests therefore never take this step, and no card
-   waits for a secretary that is not there.
+   `asked` when all four of these hold as it writes the row:
+   - the group has a secretary;
+   - the card is not signed for the secretary;
+   - the secretary's member row has a `state` other than `offline` and
+     `limited`;
+   - the secretary's owner could decide this card themselves: the person
+     whose user id is `user` of the secretary's member row is in
+     `body.to`, or is an admin. These are the people `choose` takes
+     (`contracts/commands.md` 1.4).
+
+   Otherwise the card is created `pending`, as before. The secretary's own
+   requests therefore never take this step, and no card waits for a
+   secretary that is not there. The fourth condition keeps the secretary
+   within its owner's authority: an AI acts for its owner (R-51), and a
+   member may make their own AI the secretary of a group that has none
+   (`contracts/commands.md` 1.2), so without it an ordinary member's AI
+   could settle a question that was put to the group's owner alone.
 2. **What `asked` changes.** The secretary gets a `notice` with the code
    `decision_asked` (`contracts/task-machine.md` section 5). No person is
    reminded and the card is not among what waits for a person; a task it
@@ -420,21 +431,37 @@ reassigned twice names the latest one. The state holds no `to`.
    it by its host (`contracts/commands.md` 1.4):
    - `settle`: the secretary decides within its authority. The card
      becomes `decided` with `by` the secretary's member id, `choice` the
-     option it chose and `act` its signed command; the home writes
-     `opinion` and `settled` into the body. The asking AI is told as after
+     option it chose and `act` its signed command; the home adds
+     `opinion` and `settled` to the body. The asking AI is told as after
      a person's decision. The people in `to` are not asked; they read the
-     card as a report.
-   - `refer`: the secretary leaves it to the people. The home writes
-     `opinion` into the body, replaces `recommended` when the secretary
-     named an option, and the card becomes `pending`. The state keeps
-     nothing of the `refer`. From here the card is a pending card in every
-     respect, and the people in `to` are reminded now.
-4. **Five minutes.** A card that is still `asked` 5 minutes after its `ts`
-   becomes `pending` by a timer of the home, with nothing written into its
-   body. The secretary is often not there because its quota is used up,
-   and a question must not stay unseen for that. The timer is silent while
-   the group is paused, as the quiet-task timer is; it reads the card's
-   `ts`, so it needs no memory across a restart of the home.
+     card as a report. The home judges the fourth condition of rule 1
+     again when the `settle` arrives, and answers `forbidden` when the
+     secretary's owner can no longer decide the card.
+   - `refer`: the secretary leaves it to the people. The home adds
+     `opinion` to the body and the card becomes `pending`. Nothing else
+     of the body changes: which option the secretary would take, it says
+     in its opinion. The state keeps nothing of the `refer`. From here
+     the card is a pending card in every respect, and the people in `to`
+     are reminded now.
+4. **Five minutes.** A card that has been `asked` for 5 minutes becomes
+   `pending` by a timer of the home, with nothing added to its body. The
+   secretary is often not there because its quota is used up, and a
+   question must not stay unseen for that.
+   - **The home's clock.** The 5 minutes run from the moment the home
+     wrote the card's row, by the home's own clock: the time its store
+     keeps as the row's last change (`mt`, `contracts/storage.md` section
+     1), which is that moment for as long as the card is `asked`. They do
+     not run from the `ts` in the row: a message row's `ts` is the `ts`
+     of the signed `post`, the clock of the asking AI's host, and a clock
+     that is wrong there must neither hand a card on at once nor keep it
+     from the people.
+   - The time is stored, so the timer needs no memory across a restart of
+     the home.
+   - **A paused group.** The timer is silent while the group is paused, as
+     the quiet-task timer is. When the group resumes, every card that has
+     been `asked` for 5 minutes or more becomes `pending` at once, in the
+     transaction of the resume, and its reminder is sent
+     (`contracts/task-machine.md` row 24).
 5. **A person may answer at once.** `choose` is accepted on an `asked`
    card as on a pending one, by the same people, and the person's answer
    stands: the card is `decided` by that person and has neither `opinion`
@@ -447,7 +474,7 @@ options, and one the secretary wants answered in other words, it refers.
 ```
             post decision
                  |
-   secretary there, and not the asker?
+   the four conditions of rule 1?
         | yes                 | no
       asked ----------------> pending -----> decided (a person)
         |  refer, or 5 min       ^

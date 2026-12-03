@@ -187,8 +187,8 @@ Rules for every `post` by an AI:
 | `brief` | `revise` | same | `state.status = revise`, `state.note = text`; item `confirmed` for the secretary |
 | `approval` | `approve`, `deny` | a person in `body.approvers` | `state` updated; task-machine row 18 |
 | `decision` | `choose` | a person in `body.to`, or an admin; on a card that is `pending` or `asked` | `state.status = decided` with `choice = arg` and `text`; task-machine row 20 |
-| `decision` | `settle` | the secretary, on a card that is `asked` | `state.status = decided` with `by` the secretary's member id and `choice = arg`; `body.opinion = text` and `body.settled = true`; task-machine row 19a |
-| `decision` | `refer` | the secretary, on a card that is `asked` | `body.opinion = text`; `body.recommended = arg` when it is there; `state.status = pending`; the reminder of a pending decision goes to the people in `body.to` now (1.7); task-machine row 19b |
+| `decision` | `settle` | the secretary, on a card that is `asked`, and only while the secretary's owner could `choose` that card: the person whose user id is `user` of the secretary's member row is in `body.to`, or is an admin | `state.status = decided` with `by` the secretary's member id and `choice = arg`; `body.opinion = text` and `body.settled = true`; task-machine row 19a |
+| `decision` | `refer` | the secretary, on a card that is `asked` | `body.opinion = text` and nothing else of the body; `state.status = pending`; the reminder of a pending decision goes to the people in `body.to` now (1.7); task-machine row 19b |
 | `confirm` | `confirm`, `deny` | the person in `body.to` | `contracts/step-2/confirm.md` section 5 |
 | `meeting` | `start` | its requester, or an admin | the meeting starts with the attendees of `arg`, or the card's own (`contracts/board.md` 6.2) |
 | `meeting` | `skip` | same | `state.status = skipped`; item `confirmed` for the secretary |
@@ -213,10 +213,12 @@ list with one object per entry of `body.tasks`, in their order, each with
  "arg":"[{\"model\":\"gpt-5.4\",\"effort\":\"high\",\"check\":\"test\"},{\"model\":\"gpt-5.4\",\"effort\":\"low\",\"check\":\"read\"}]"}
 ```
 
-- A value is as in the brief (`contracts/messages.md` 2.1), or `""`: the
-  task gets none of that kind, and its session uses the member's own
-  setting. A list of another length, an entry that lacks one of the three,
-  and a value outside those bounds are `bad_request`.
+- A value is as in the brief (`contracts/messages.md` 2.1), or `""`: an
+  empty string means the task row has no value for that item, and what
+  the task's session then starts with is decided by
+  `contracts/step-3/profiles.md` section 9. A list of another length, an
+  entry that lacks one of the three, and a value outside those bounds are
+  `bad_request`.
 - With `arg`, every task row gets what its object holds and nothing from
   the brief's entry: one confirmation applies the person's choices whole.
   Without `arg`, each task row gets what its entry of the brief holds.
@@ -235,16 +237,22 @@ that is `asked` (`contracts/messages.md` 3.3). Both carry `as`, the
 secretary's member id, and `text`, its opinion: one to 512 bytes as JSON
 text in the payload, else `bad_request`. `settle` has `arg`, the `id` of
 one of `body.options`, else `bad_request`: a card without options cannot
-be settled. `refer` may have `arg`, the `id` of the option the secretary
-recommends. From anyone but the secretary both are `forbidden`; on a card
-that is not `asked`, `conflict`. `act-settle.json`, `act-refer.json`:
+be settled. `refer` has no `arg`, else `bad_request`: the secretary names
+the option it would take in its opinion, and the `recommended` the asking
+AI signed is never rewritten. From anyone but the secretary both are
+`forbidden`, and so is a `settle` of a secretary whose owner could not
+`choose` the card, a person who is neither in `body.to` nor an admin: the
+secretary acts for its owner and has no more authority over a card than
+that person has (R-51). The home judges that when the `settle` arrives,
+whatever held when the card was created. On a card that is not `asked`
+both are `conflict`. `act-settle.json`, `act-refer.json`:
 
 ```json
 {"t":"act","n":"…","ts":1763600000000,"g":"Qm1…","as":"<secretary>","msg":"<card id>",
  "action":"settle","arg":"A",
  "text":"A label is a detail the brief leaves to us; the header is where people look."}
 {"t":"act","n":"…","ts":1763600000000,"g":"Qm1…","as":"<secretary>","msg":"<card id>",
- "action":"refer","arg":"B","text":"The header is already full on a phone."}
+ "action":"refer","text":"The header is already full on a phone. I would take B."}
 ```
 
 Acting on a card whose `state.status` is not `pending` returns `conflict`;
@@ -383,7 +391,16 @@ are. A host sends it with the first `member status` of each of its managed
 AIs after every `hello` to that AI's home, and again when the list of that
 CLI in its `host.info` changes (`contracts/step-3/drivers.md` section 10);
 never for an external AI. The home checks the bounds of the row's table,
-else `bad_request`, and nothing else. `member-status-offers.json`:
+else `bad_request`, and nothing else.
+
+**The host cuts the list to those bounds before it sends**, because a
+`member status` that is refused loses the AI's state, task and usage with
+it. To all three limits: the first 24 models of the CLI's order; of each
+model the first 8 levels; and a `name` cut at 100 Unicode code points. A
+model whose id is longer than a member's `model` may be, and a level
+longer than an `effort` may be (`contracts/step-3/profiles.md` section 1),
+is left out before the counting: a cut id would name nothing.
+`member-status-offers.json`:
 
 ```json
 {"t":"member","n":"…","ts":1763600000000,"g":"Qm1…","op":"status","id":"<member id>",

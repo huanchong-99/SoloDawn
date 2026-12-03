@@ -139,15 +139,15 @@ is a person with role `owner` or `admin`. Items are inbox items
 | 16 | `task preempted`, by host | `active` | `paused`, wait `preempted`, with `kept` (section 2); a `system` message `preempted` | — | — |
 | 17 | `post` kind `approval`, by the assignee or the reviewer | `active` | when the wait is `null` or a card wait, it is recomputed with this card among the pending ones (section 2): wait `approval` with the task's oldest pending approval card, which is this card only if no older one is pending | — | — |
 | 18 | `act approve` or `deny`, by an approver | card pending | the card is decided and keeps the signed `act`; wait cleared | `decided` [the asking AI] | — |
-| 19 | `post` kind `decision` naming the task, by an AI | not final | the card is created `asked` or `pending` (`contracts/messages.md` 3.3). If `active` with wait `null`: wait `secretary` with an `asked` card, wait `decision` with a `pending` one | for an `asked` card: `notice` [SEC] `decision_asked` with the card | — |
-| 19a | `act settle`, by SEC | card `asked` | the card is decided by SEC and keeps the signed `act`; its body gets `opinion` and `settled`; wait cleared | `decided` [the asking AI; the assignee if another] | — |
-| 19b | `act refer`, by SEC | card `asked` | the card is `pending`; its body gets `opinion`, and `recommended` when the `refer` names one; wait cleared, which makes it `decision` with this card when no older card is pending | — | — |
-| 19c | timer in the home | the group is not paused; the card has been `asked` for 5 minutes since its `ts` | the card is `pending`, its body unchanged; wait cleared, as in 19b | — | — |
+| 19 | `post` kind `decision` naming the task, by an AI | not final | the card is created `asked` or `pending` (`contracts/messages.md` 3.3, whose four conditions decide). If `active` with wait `null`: wait `secretary` with an `asked` card, wait `decision` with a `pending` one | for an `asked` card: `notice` [SEC] `decision_asked` with the card | — |
+| 19a | `act settle`, by SEC | card `asked`; the secretary's owner is in the card's `to` or is an admin, else `forbidden` | the card is decided by SEC and keeps the signed `act`; its body gets `opinion` and `settled`; wait cleared | `decided` [the asking AI; the assignee if another] | — |
+| 19b | `act refer`, by SEC | card `asked` | the card is `pending`; its body gets `opinion` and nothing else; wait cleared, which makes it `decision` with this card when no older card is pending | — | — |
+| 19c | timer in the home | the group is not paused; the card has been `asked` for 5 minutes by the home's clock, counted from when the home wrote its row (`contracts/messages.md` 3.3, rule 4) | the card is `pending`, its body unchanged; wait cleared, as in 19b | — | — |
 | 20 | `act choose`, by an addressee or an admin | card `pending` or `asked` | the card is decided and keeps the signed `act`; wait cleared | `decided` [the asking AI; the assignee if another] | — |
 | 21 | any `post` by an AI in the thread that mentions an AI; a `board` command of an AI whose result queues a `board` item that names this task (`contracts/board.md` 5.6) | — | `thread.rounds` + 1; at or above `limits.rounds`, if `active`: `paused`, wait `rounds`, with `kept` (section 2), a `system` message `rounds_limit` in the main line | at the limit: `notice` [SEC] | — |
 | 22 | `post` kind `text` by a person in the thread; a person's `board` command on an entry of the task's requirement, for a task whose `thread.rounds` is above 0 | — | `thread.rounds` = 0; if wait was `rounds`: `active`, with the wait that `kept` names if there is one, else wait cleared | — | — |
 | 23 | timer in the home | the group is not paused; `active`, wait `null`, no activity for `limits.idle_notice_minutes`: neither a thread message nor a board write of its assignee on an entry whose `task` is this task, as the entry's row holds it: its first and its current version (`contracts/board.md` 5.7) | unchanged | `notice` [SEC], once per quiet period | — |
-| 24 | `group resume` | the group is paused; a resume of a group that is not paused is accepted and changes nothing | unchanged | `resume` [assignee] for each task that is `active` with wait `null`; `review` [reviewer] for each `active` task at step `review` that has a reviewer, unless one is queued | — |
+| 24 | `group resume` | the group is paused; a resume of a group that is not paused is accepted and changes nothing | unchanged. In the same transaction every decision card of the group that has been `asked` for 5 minutes or more becomes `pending` at once, as in row 19c, and its reminder is sent: the timer was silent during the pause, and such a card does not wait for its next run | `resume` [assignee] for each task that is `active` with wait `null`; `review` [reviewer] for each `active` task at step `review` that has a reviewer, unless one is queued | — |
 
 ## 4. What follows from the table
 
@@ -160,11 +160,14 @@ is a person with role `owner` or `admin`. Items are inbox items
   AI is `asked` before it is `pending`: the secretary settles it within
   its authority (row 19a) or hands it to the people with its opinion (row
   19b), and after 5 minutes without either the home hands it on by itself
-  (row 19c). Meanwhile the task waits with `secretary`, which names no
+  (row 19c, and row 24 for a group that was paused meanwhile). Meanwhile the task waits with `secretary`, which names no
   person, and a person may still answer (row 20). Rows 19 to 20 hold for a
   card that names no task too, without the wait. The card is created
-  `pending` when the group has no secretary, when the secretary asks, and
-  when the secretary's member row is `offline` or `limited`. A queued
+  `pending` when the group has no secretary, when the secretary asks,
+  when the secretary's member row is `offline` or `limited`, and when the
+  secretary's owner could not decide the card themselves, being neither
+  in its `to` nor an admin: a secretary has no more authority over a card
+  than its owner (R-51). A queued
   `decision_asked` notice is retired when its card leaves `asked` before
   the secretary's host acknowledged it (rows 19c and 20, and a card that
   expires). Where a row speaks of the pending cards of a task (rows 7 and

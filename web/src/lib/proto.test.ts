@@ -648,8 +648,12 @@ describe('commands', () => {
       'A',
       undefined,
     ]);
-    // The body the people read holds the secretary's recommendation; the signed one, the AI's.
-    expect(opinion.kind === 'decision' && opinion.body.recommended).toBe('B');
+    // The home adds the opinion and rewrites nothing that was signed: the recommendation the
+    // people read is still the asking AI's, on every one of the three cards.
+    for (const row of [asked, opinion, settled]) {
+      expect(row.kind === 'decision' && row.body.recommended).toBe('A');
+    }
+    expect(opinion.kind === 'decision' && opinion.body.opinion).toContain('I would take B');
   });
 
   it.each(posts)('%s is the post its message row carries, signed', (name) => {
@@ -698,7 +702,7 @@ describe('commands', () => {
         'act-start': ['arg'],
         'act-confirm-choice': ['arg'],
         'act-settle': both,
-        'act-refer': both,
+        'act-refer': ['text'],
       }[name] ?? [],
     );
     // Only the secretary's two actions are signed for an AI.
@@ -1174,10 +1178,10 @@ describe("the secretary's shapes", () => {
     if (opinion.kind !== 'decision') throw new Error('not a decision');
     expect([opinion.state.status, opinion.body.recommended, opinion.body.settled]).toEqual([
       'pending',
-      'B',
+      'A',
       undefined,
     ]);
-    expect(opinion.body.opinion).toBe('The header is already full on a phone.');
+    expect(opinion.body.opinion).toBe('The header is already full on a phone. I would take B.');
 
     const settled = p.decode(p.MsgRow, goldens['row-msg-decision-settled']);
     if (settled.kind !== 'decision' || settled.state.status !== 'decided') {
@@ -1206,8 +1210,13 @@ describe("the secretary's shapes", () => {
     expect(unsettled(false)).toBe(false);
     expect(unsettled('true')).toBe(false);
 
+    // Handing a card on carries the opinion alone: no option, and no new recommendation.
     const refer = p.decode(p.Act, goldens['act-refer']);
-    expect([refer.action, refer.arg, refer.text]).toEqual(['refer', 'B', opinion.body.opinion]);
+    expect([refer.action, refer.arg, refer.text]).toEqual([
+      'refer',
+      undefined,
+      opinion.body.opinion,
+    ]);
     const task = p.decode(p.TaskRow, goldens['row-task-asked']);
     expect(task.wait).toStrictEqual({ kind: 'secretary', msg: asked.id, since: asked.ts });
   });

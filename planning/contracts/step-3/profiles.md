@@ -329,7 +329,7 @@ Decision (id Zk3…): Where should the path appear?
 - A (Header): Always visible.
 - B (Only on the indicator): Quiet; easy to miss.
 Its author recommends A.
-You have this question first: no person is asked yet. Answer with answer_decision, decision "Zk3…": with choice to settle it yourself, without choice to hand it to the people with your opinion. After 5 minutes it goes to them as it is.
+You have this question first: no person is asked yet. Answer with answer_decision, decision "Zk3…": with choice to settle it yourself, without choice to hand it to the people with your opinion, which then says the option you would take. After 5 minutes it goes to them as it is.
 ```
 
 `Its author recommends <id>.` is left out when the card has no

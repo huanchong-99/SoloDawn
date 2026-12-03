@@ -19,7 +19,7 @@
   "act-confirm": {"optional":[],"nullable":[],"fraction":[],"id":["g","msg","n"],"opaque":[]},
   "act-confirm-choice": {"optional":["arg"],"nullable":[],"fraction":[],"id":["g","msg","n"],"opaque":[]},
   "act-deny": {"optional":[],"nullable":[],"fraction":[],"id":["g","msg","n"],"opaque":[]},
-  "act-refer": {"optional":["arg","as","text"],"nullable":[],"fraction":[],"id":["as","g","msg","n"],"opaque":[]},
+  "act-refer": {"optional":["as","text"],"nullable":[],"fraction":[],"id":["as","g","msg","n"],"opaque":[]},
   "act-revise": {"optional":["text"],"nullable":[],"fraction":[],"id":["g","msg","n"],"opaque":[]},
   "act-settle": {"optional":["arg","as","text"],"nullable":[],"fraction":[],"id":["as","g","msg","n"],"opaque":[]},
   "act-skip": {"optional":[],"nullable":[],"fraction":[],"id":["g","msg","n"],"opaque":[]},

@@ -261,7 +261,8 @@ type SummarySigned struct {
 
 // Act decides a card. Which action has arg and text is in
 // contracts/commands.md 1.4. The arg of a brief's confirm is a list of
-// TaskChoice as JSON text; settle and refer are the secretary's, with as.
+// TaskChoice as JSON text; settle and refer are the secretary's, with as,
+// and refer has text alone.
 type Act struct {
 	HomeCommand
 	Msg    ID     `json:"msg"`

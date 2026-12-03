@@ -14,9 +14,9 @@ can mix row types, so its elements stay as JSON until the consumer reads `r`
 shape, e.g. an answered call, use `MessageRow[CallBody, CallAnsweredState]`;
 a card's state is never `null`. A message that is not a card has the state
 `NoCard`, which is `null` and nothing else. The body is fixed at creation; only
-the card state changes. One body is written to once more: the home adds `opinion`
-and `settled` to a `DecisionBody`, and may replace its `recommended`, when the
-secretary answers the card.
+the card state changes. One body gains two fields later: the home adds `opinion`
+and `settled` to a `DecisionBody` when the secretary answers the card, and rewrites
+nothing that was signed.
 
 ## Commands and items
 
@@ -195,7 +195,7 @@ the type does not name, not with `Decode`.
   which the home writes. `TaskChoice` is an entry of the `arg` of a brief's `confirm`: that `arg` is
   JSON text, which its reader decodes with `Decode` into `[]TaskChoice`. A decision card that waits
   for the secretary has the state `{"status":"asked"}`, a `StatusOnly`; its task waits with the kind
-  `secretary`. The secretary's `settle` and `refer` are an `Act` with `as`. `hello` and `welcome`
+  `secretary`. The secretary's `settle` and `refer` are an `Act` with `as`; `refer` has no `arg`. `hello` and `welcome`
   carry `v` 5. `testdata/tools.json` does not hold the new tool arguments yet: the host's tests hold
   its live lists to that file, so it changes with the host
   ([mcp-tools.md](../../planning/contracts/mcp-tools.md), section 7).

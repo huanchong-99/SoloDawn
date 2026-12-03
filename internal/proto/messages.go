@@ -59,8 +59,8 @@ type BriefTask struct {
 }
 
 // TaskChoice is one entry of the arg of a brief's confirm: what the person
-// chose for the task at that place of the brief, "" where the member's own
-// setting stays (contracts/commands.md 1.4).
+// chose for the task at that place of the brief, "" where the task row gets
+// no value for that item (contracts/commands.md 1.4).
 type TaskChoice struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort"`
@@ -83,8 +83,8 @@ type ApprovalBody struct {
 }
 
 // DecisionBody is the body of a decision card. Opinion and Settled are not
-// signed: the home writes them when the secretary answers the card, and may
-// then replace Recommended (contracts/messages.md 2.4).
+// signed: the home adds them when the secretary answers the card, and
+// rewrites nothing that was signed (contracts/messages.md 2.4).
 type DecisionBody struct {
 	Task        *string          `json:"task,omitempty"`
 	Question    string           `json:"question"`
