@@ -411,6 +411,19 @@ describe('rendezvous frames', () => {
   });
 });
 
+// The examples show two of the five kinds; a client is led by each of them (account.md 4.1).
+describe('account state', () => {
+  const state = (kind: unknown) => ({ ...JSON.parse(goldens['acct-state']), kind });
+
+  it.each(['new', 'bind', 'in', 'conflict', 'pending'])('reads the kind %s', (kind) => {
+    expect(v.parse(p.AcctState, state(kind)).kind).toBe(kind);
+  });
+
+  it.each(['', 'out', 'IN', 'pending '])('refuses the unknown kind "%s"', (kind) => {
+    expect(v.is(p.AcctState, state(kind))).toBe(false);
+  });
+});
+
 describe('decode', () => {
   it('reads watch success, moved errors and the mock watch answer', async () => {
     expect(p.decodeAnswer('watch.start', '{"re":7,"ok":true}')).toStrictEqual({ re: 7, ok: true });
