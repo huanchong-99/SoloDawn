@@ -107,6 +107,19 @@ func (l *closingListener) Accept() (net.Conn, error) {
 	return c, nil
 }
 
+// Addr is nil once l is closed. pion's mux makes a packet connection only on a
+// *net.TCPAddr from Addr, read under the lock that its Close holds while it
+// clears its table and closes l, so a STUN message that comes during Close
+// makes none for Close to wait for.
+func (l *closingListener) Addr() net.Addr {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return nil
+	}
+	return l.Listener.Addr()
+}
+
 func (l *closingListener) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()

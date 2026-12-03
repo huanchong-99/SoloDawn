@@ -26,7 +26,7 @@ the channel handlers are the caller's.
 | `ctl.go` | `Connection`: the `ctl` channel, `Read`, `Send` and `Request` with its response matching |
 | `stream.go` | `Stream`: any other data channel as a stream of bytes |
 | `path.go` | `Path`: the signalling WebSocket, `Dial`, `Serve`, frame pacing, renewal of the ICE servers, and `Hosts` |
-| `sockets.go` | `Sockets`, `Listen`, the two WebRTC APIs, the TURN client's socket that takes its server's datagrams only, the ICE-TCP listener that closes its connections as it closes, and `Connection.Path` with `PathChanged` |
+| `sockets.go` | `Sockets`, `Listen`, the two WebRTC APIs, the TURN client's socket that takes its server's datagrams only, the ICE-TCP listener that closes its connections as it closes and then has no address, and `Connection.Path` with `PathChanged` |
 | `accept.go` | `Steady`, a listener whose accept loop ends only when it is closed |
 | `reconnect.go` | `Connect` and its back-off |
 | `unanswered.go` | an offer's wait for an answer, ended by `Offline` |
@@ -72,7 +72,9 @@ the channel handlers are the caller's.
   connection, however long the whole takes.
 - **Close.** `Close` waits, under the `Peer` lock, for pion to free the mux, so no callback that
   takes the `Peer` lock may run inside `Close`. `Sockets.Close` closes every connection the
-  ICE-TCP listener accepted, also one that has sent nothing yet, so it does not wait for one.
+  ICE-TCP listener accepted, also one that has not sent its first STUN message, and once closed
+  the listener's `Addr` is nil, so pion's mux makes no packet connection after its `Close` has
+  cleared its table. Without both, pion's `Close` waited up to 30 s for such a connection.
 - **Locks.** The `Peer` lock covers its own decisions only. It is never held while `known`, `paths`,
   `inbound` or a channel handler runs, or while a frame is sent on a `Route`.
 

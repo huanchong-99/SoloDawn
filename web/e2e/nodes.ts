@@ -97,6 +97,8 @@ export class Net {
   /** Stops every group it started, also when a test fails, and removes its directory. */
   async stop() {
     const stopped = await Promise.allSettled(this.#procs.map(stop));
+    const logged = await Promise.all(this.nodes.map(nodeLog));
+    logs.push(...logged, ...this.#procs.map((p) => `${p.name} output, last 16 KB:\n${p.output()}`));
     await rm(this.dir, { recursive: true, force: true });
     const errors = stopped.flatMap((s) => (s.status === 'rejected' ? [s.reason] : []));
     if (errors.length) throw new AggregateError(errors, 'some processes did not stop');
@@ -153,6 +155,20 @@ export class Net {
     this.#procs.push(proc);
     return proc;
   }
+}
+
+const logs: string[] = [];
+
+/** Takes what the nets stopped since the last call logged, for the report of a failed test. */
+export function takeLogs() {
+  return logs.splice(0);
+}
+
+/** The last 16 KB of a node's log. */
+async function nodeLog(node: Node) {
+  const file = join(node.dataDir, 'logs', 'node.log');
+  const text = await readFile(file, 'utf8').catch((error: unknown) => String(error));
+  return `${node.name} ${file}, last 16 KB:\n${text.slice(-16_384)}`;
 }
 
 /** Starts a rendezvous and nodes, each with its own HOME and the fake CLIs first on its PATH. */
