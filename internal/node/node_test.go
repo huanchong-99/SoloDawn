@@ -318,18 +318,21 @@ func setWildcardExclusive(t *testing.T, exclusive bool) {
 // that another process holds on 127.0.0.1 only (the fake below does that on
 // every system); the node must not dial that process as its own rendezvous.
 func TestNodeFallbackPortShadowedOnLoopback(t *testing.T) {
-	setWildcardExclusive(t, false)
 	stranger := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(stranger.Close)
 	port := strconv.Itoa(stranger.Listener.Addr().(*net.TCPAddr).Port)
 	saved := tcpListen
 	t.Cleanup(func() { tcpListen = saved })
+	first := true
 	tcpListen = func(network, addr string) (net.Listener, error) {
 		switch addr {
-		case "127.0.0.1:" + strconv.Itoa(defaultWebPort):
+		case ":" + strconv.Itoa(defaultWebPort):
 			return nil, io.ErrNoProgress
 		case ":0":
-			addr = ":" + port
+			if first {
+				first = false
+				addr = ":" + port
+			}
 		}
 		return saved(network, addr)
 	}
@@ -342,22 +345,23 @@ func TestNodeFallbackPortShadowedOnLoopback(t *testing.T) {
 	checkLocalWebServer(t, n.httpPort)
 }
 
-// A port free on 127.0.0.1 whose listen on every address then fails as held
-// gives way to another pick.
+// A fallback port that turns out to be held on the wildcard address gives way
+// to another pick.
 func TestNodeFallbackPortHeldElsewherePicksAgain(t *testing.T) {
-	setWildcardExclusive(t, false)
+	holder, err := net.Listen("tcp", ":0")
+	mustNoErr(t, err)
+	t.Cleanup(func() { holder.Close() })
+	held := ":" + strconv.Itoa(holder.Addr().(*net.TCPAddr).Port)
 	saved := tcpListen
 	t.Cleanup(func() { tcpListen = saved })
-	var held string
+	first := true
 	tcpListen = func(network, addr string) (net.Listener, error) {
-		if addr == "127.0.0.1:"+strconv.Itoa(defaultWebPort) {
+		if addr == ":"+strconv.Itoa(defaultWebPort) {
 			return nil, io.ErrNoProgress
 		}
-		if held == "" && !strings.HasPrefix(addr, "127.0.0.1:") {
-			holder, err := saved(network, addr)
-			mustNoErr(t, err)
-			t.Cleanup(func() { holder.Close() })
-			held = addr
+		if addr == ":0" && first {
+			first = false
+			addr = held
 		}
 		return saved(network, addr)
 	}
@@ -370,16 +374,14 @@ func TestNodeFallbackPortHeldElsewherePicksAgain(t *testing.T) {
 	checkLocalWebServer(t, n.httpPort)
 }
 
-// On Linux a port that a probe on 127.0.0.1 picks can be held on another
-// address (the fake holds every one, and the web port); a node whose web port
-// is taken still starts on a free port.
+// On Linux (wildcardExclusive) a wildcard listen on port 0 suffices without
+// probing 127.0.0.1; a node whose web port is taken starts on a free port.
 func TestNodeFallbackPortFreeOnEveryAddress(t *testing.T) {
 	setWildcardExclusive(t, true)
 	saved := tcpListen
 	t.Cleanup(func() { tcpListen = saved })
-	webPort := strconv.Itoa(defaultWebPort)
 	tcpListen = func(network, addr string) (net.Listener, error) {
-		if addr == ":0" || strings.HasPrefix(addr, "127.0.0.1:") && !strings.HasSuffix(addr, ":"+webPort) {
+		if addr == ":0" {
 			return saved(network, addr)
 		}
 		return nil, addrInUse
@@ -395,10 +397,7 @@ func TestListenNodeHTTPStopsPicking(t *testing.T) {
 	saved := tcpListen
 	t.Cleanup(func() { tcpListen = saved })
 	listens := 0
-	tcpListen = func(network, addr string) (net.Listener, error) {
-		if strings.HasPrefix(addr, "127.0.0.1:") {
-			return saved(network, addr)
-		}
+	tcpListen = func(string, string) (net.Listener, error) {
 		listens++
 		return nil, addrInUse
 	}
@@ -418,6 +417,140 @@ func TestListenNodeHTTPTakesAFreePort(t *testing.T) {
 	mustNoErr(t, err)
 	t.Cleanup(func() { ln.Close() })
 	mustEqual(t, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port), port)
+}
+
+// A second node probing an already-bound web port must not transiently bind
+// 127.0.0.1:<port> over the running node's wildcard listener and reset its
+// loopback connections on macOS and Windows.
+func TestListenNodeHTTPDoesNotShadowRunningNode(t *testing.T) {
+	ln0, err := listenNodeHTTP("0")
+	mustNoErr(t, err)
+	port := strconv.Itoa(ln0.Addr().(*net.TCPAddr).Port)
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})}
+	go srv.Serve(ln0)
+	t.Cleanup(func() { srv.Close() })
+
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	var wg sync.WaitGroup
+	errCh := make(chan error, 1)
+	recordErr := func(err error) {
+		select {
+		case errCh <- err:
+		default:
+		}
+	}
+	tcpListen = func(network, addr string) (net.Listener, error) {
+		ln, err := saved(network, addr)
+		if err != nil || addr != "127.0.0.1:"+port {
+			return ln, err
+		}
+		// While the probe listener is bound on 127.0.0.1:<port> over ln0, a
+		// loopback dial lands in the probe's backlog and gets RST on Close.
+		c, derr := net.Dial("tcp", addr)
+		if derr != nil {
+			recordErr(derr)
+			return ln, err
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer c.Close()
+			_, _ = io.WriteString(c, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+			resp, rerr := http.ReadResponse(bufio.NewReader(c), nil)
+			if rerr != nil {
+				recordErr(rerr)
+				return
+			}
+			resp.Body.Close()
+		}()
+		return ln, err
+	}
+
+	ln1, err := listenNodeHTTP(port)
+	mustNoErr(t, err)
+	got := strconv.Itoa(ln1.Addr().(*net.TCPAddr).Port)
+	ln1.Close()
+	wg.Wait()
+	if got == port {
+		t.Fatalf("fallback listener reused running port %s", port)
+	}
+	select {
+	case err := <-errCh:
+		t.Fatalf("loopback request to running node failed while probing port %s: %v", port, err)
+	default:
+	}
+}
+
+type stubListener struct {
+	addr   net.Addr
+	closed bool
+}
+
+func (s *stubListener) Accept() (net.Conn, error) { return nil, net.ErrClosed }
+func (s *stubListener) Close() error              { s.closed = true; return nil }
+func (s *stubListener) Addr() net.Addr            { return s.addr }
+
+// Cross-platform coverage of non-Linux wildcard-first listenUnshadowed
+// ordering without relying on host OS socket semantics.
+func TestListenUnshadowedWildcardFirst(t *testing.T) {
+	setWildcardExclusive(t, false)
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+
+	addrOf := func(port int) *net.TCPAddr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port} }
+
+	t.Run("binds wildcard then probes bound loopback port", func(t *testing.T) {
+		var calls []string
+		var wild, probe *stubListener
+		tcpListen = func(_, addr string) (net.Listener, error) {
+			calls = append(calls, addr)
+			s := &stubListener{addr: addrOf(51234)}
+			if addr == ":0" {
+				wild = s
+			} else {
+				probe = s
+			}
+			return s, nil
+		}
+		ln, err := listenUnshadowed("0")
+		mustNoErr(t, err)
+		mustEqual(t, strings.Join(calls, ","), ":0,127.0.0.1:51234")
+		if ln != wild || wild.closed || !probe.closed {
+			t.Fatalf("ln=%v wild.closed=%v probe.closed=%v", ln, wild.closed, probe.closed)
+		}
+	})
+
+	t.Run("held wildcard fails before touching loopback", func(t *testing.T) {
+		var calls []string
+		tcpListen = func(_, addr string) (net.Listener, error) {
+			calls = append(calls, addr)
+			return nil, addrInUse
+		}
+		if _, err := listenUnshadowed("47800"); !errors.Is(err, addrInUse) {
+			t.Fatalf("error = %v", err)
+		}
+		mustEqual(t, strings.Join(calls, ","), ":47800")
+	})
+
+	t.Run("shadowed loopback closes wildcard and returns error", func(t *testing.T) {
+		var wild *stubListener
+		tcpListen = func(_, addr string) (net.Listener, error) {
+			if addr == ":47800" {
+				wild = &stubListener{addr: addrOf(47800)}
+				return wild, nil
+			}
+			return nil, addrInUse
+		}
+		if _, err := listenUnshadowed("47800"); !errors.Is(err, addrInUse) {
+			t.Fatalf("error = %v", err)
+		}
+		if wild == nil || !wild.closed {
+			t.Fatalf("wildcard listener not closed on loopback shadow")
+		}
+	})
 }
 
 func TestMultiNodePortFallbackWebAndLocalCommands(t *testing.T) {
