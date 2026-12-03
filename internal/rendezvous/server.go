@@ -43,7 +43,17 @@ func handler(web fs.FS, wait time.Duration, r *relay) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rv", s.serve)
 	mux.Handle("/", http.FileServerFS(web))
+	if r.accounts != nil {
+		r.accounts.routes(mux, s.connected)
+	}
 	return webHeaders(mux)
+}
+
+// connected reports whether a device has a signalling connection.
+func (s *server) connected(device string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.online[device] != nil
 }
 
 func webHeaders(next http.Handler) http.Handler {
@@ -59,7 +69,9 @@ func webHeaders(next http.Handler) http.Handler {
 }
 
 // Browsers can signal through a different origin. Authentication uses the
-// challenge signature and never ambient browser credentials.
+// challenge signature and never ambient browser credentials. The session
+// cookie of a service with accounts decides only who is given relay
+// credentials, and a browser does not send it from another site.
 var anyOrigin = &websocket.AcceptOptions{InsecureSkipVerify: true}
 
 const maxBytes = 16_384 // 16 KiB
@@ -68,6 +80,7 @@ type client struct {
 	conn      *websocket.Conn
 	out       chan frame
 	id        string
+	session   []byte // the stored form of the session the WebSocket request carried
 	watch     []string
 	rooms     map[string]*room // the rooms this connection is in
 	hosted    map[string]*room // the rooms this connection hosts
@@ -102,7 +115,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(maxBytes)
-	c := &client{conn: conn, out: make(chan frame, 128), rooms: make(map[string]*room), hosted: make(map[string]*room), queued: make(map[string]int)}
+	c := &client{conn: conn, out: make(chan frame, 128), session: sessionHash(r), rooms: make(map[string]*room), hosted: make(map[string]*room), queued: make(map[string]int)}
 	go c.write()
 	defer close(c.out)
 	if !c.authenticate(s.wait) {
@@ -248,7 +261,7 @@ func (s *server) connect(c *client) {
 	defer s.mu.Unlock()
 	old := s.online[c.id]
 	s.online[c.id] = c
-	c.send(s.ice("ready", c.id))
+	c.send(s.ice("ready", c.id, c.session))
 	if old != nil {
 		s.leaveRooms(old)
 		s.unwatch(old)
@@ -279,7 +292,7 @@ func (s *server) handle(c *client, m fields, kind string) bool {
 func (s *server) dispatch(c *client, m fields, kind string) bool {
 	switch kind {
 	case "ice":
-		c.send(s.ice("ice", c.id))
+		c.send(s.ice("ice", c.id, c.session))
 	case "quota":
 		c.send(s.quota(s.alias(c.id)))
 	case "to":
