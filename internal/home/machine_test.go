@@ -23,6 +23,8 @@ var (
 	mcApproval1 = home.PendingCard{Kind: "approval", Msg: "A1", Who: []string{"u1"}, Since: 11}
 	mcApproval2 = home.PendingCard{Kind: "approval", Msg: "A2", Who: []string{"u1", "u2"}, Since: 12}
 	mcDecision  = home.PendingCard{Kind: "decision", Msg: "D1", Who: []string{"u3"}, Since: 10}
+	mcAsked     = home.PendingCard{Kind: "secretary", Msg: "D2", Since: 13}
+	mcAsked2    = home.PendingCard{Kind: "secretary", Msg: "D3", Since: 14}
 )
 
 // machineRow builds the task a case starts from.
@@ -755,11 +757,19 @@ func TestMachineCancel(t *testing.T) {
 // Rows 17 to 20.
 func TestMachineCards(t *testing.T) {
 	on := machineEvent
-	posted := home.PendingCard{Msg: "A9", Who: []string{"u9"}, Since: 90}
+	posted := home.PendingCard{Kind: "decision", Msg: "A9", Who: []string{"u9"}, Since: 90}
 	approval := func(member string, pending ...home.PendingCard) home.Event {
 		return on(home.OnApproval, home.ByAI, home.Event{Member: member, Card: posted, Pending: pending})
 	}
 	decision := func(by home.Sender) home.Event { return on(home.OnDecision, by, home.Event{Member: mcB, Card: posted}) }
+	secretary := on(home.OnDecision, home.ByAI, home.Event{Member: mcB, Card: mcAsked})
+	handed := home.PendingCard{Kind: "decision", Msg: "D2", Who: []string{"u4"}, Since: 13}
+	hand := func(kind home.EventKind, by home.Sender, pending ...home.PendingCard) home.Event {
+		return on(kind, by, home.Event{Card: handed, Pending: pending})
+	}
+	settle := func(asker string, pending ...home.PendingCard) home.Event {
+		return on(home.OnSettle, home.BySecretary, home.Event{Member: mcSec, Card: home.PendingCard{Msg: "D2"}, Asker: asker, Pending: pending})
+	}
 	approve := func(card string, pending ...home.PendingCard) home.Event {
 		return on(home.OnApprove, home.ByPerson, home.Event{Card: home.PendingCard{Msg: card}, Asker: mcA, Pending: pending})
 	}
@@ -773,6 +783,7 @@ func TestMachineCards(t *testing.T) {
 	}
 	onA1 := base.set(func(t *proto.TaskRow) { t.Wait = mcCardWait(mcApproval1) })
 	onD1 := base.set(func(t *proto.TaskRow) { t.Wait = mcCardWait(mcDecision) })
+	onD2 := base.set(func(t *proto.TaskRow) { t.Wait = mcCardWait(mcAsked) })
 	decided := func(ai string) home.TaskItem { return home.TaskItem{Why: "decided", AI: ai} }
 	machineRun(t, []machineCase{
 		{name: "row 17: the task waits for the approval",
@@ -851,6 +862,40 @@ func TestMachineCards(t *testing.T) {
 			in: base.at("cancelled", "work"), ev: decision(home.ByAI), err: home.RefusedConflict},
 		{name: "row 19: refused from a person",
 			in: base, ev: decision(home.ByPerson), err: home.RefusedForbidden},
+		{name: "row 19: an asked card makes the task wait for the secretary, naming no person",
+			in: base, ev: secretary,
+			out: func(t *proto.TaskRow) { t.Wait = mcCardWait(mcAsked) }},
+		{name: "row 19: an asked card leaves a pending decision's wait",
+			in: onD1, ev: secretary},
+
+		{name: "row 19a: the secretary settles, the asking AI and the assignee are told",
+			in: onD2, ev: settle(mcB, mcAsked),
+			out: func(t *proto.TaskRow) { t.Wait = nil },
+			fx:  mcItems(decided(mcB), decided(mcA))},
+		{name: "row 19a: the next asked card takes the wait",
+			in: onD2, ev: settle(mcA, mcAsked, mcAsked2),
+			out: func(t *proto.TaskRow) { t.Wait = mcCardWait(mcAsked2) },
+			fx:  mcItems(decided(mcA))},
+		{name: "row 19a: refused from a person",
+			in: onD2, ev: on(home.OnSettle, home.ByAdmin, home.Event{}), err: home.RefusedForbidden},
+
+		{name: "row 19b: the referred card is the pending decision the task waits for",
+			in: onD2, ev: hand(home.OnRefer, home.BySecretary, mcAsked),
+			out: func(t *proto.TaskRow) { t.Wait = mcCardWait(handed) }},
+		{name: "row 19b: a pending card comes before an older asked one",
+			in: onD2, ev: hand(home.OnRefer, home.BySecretary, mcAsked2, mcAsked),
+			out: func(t *proto.TaskRow) { t.Wait = mcCardWait(handed) }},
+		{name: "row 19b: an older pending decision keeps the wait",
+			in: onD1, ev: hand(home.OnRefer, home.BySecretary, mcDecision, mcAsked)},
+		{name: "row 19b: a paused task keeps its paused wait",
+			in: paused, ev: hand(home.OnRefer, home.BySecretary, mcAsked)},
+		{name: "row 19b: refused from a working AI",
+			in: onD2, ev: hand(home.OnRefer, home.ByAI, mcAsked), err: home.RefusedForbidden},
+		{name: "row 19c: the timer hands the card on as a refer does",
+			in: onD2, ev: hand(home.OnHandOn, home.ByHome, mcAsked),
+			out: func(t *proto.TaskRow) { t.Wait = mcCardWait(handed) }},
+		{name: "row 19c: refused from the secretary",
+			in: onD2, ev: hand(home.OnHandOn, home.BySecretary, mcAsked), err: home.RefusedForbidden},
 
 		{name: "row 20: the asking AI and the assignee are told",
 			in: onD1, ev: choose(mcSec, mcDecision),
@@ -863,6 +908,10 @@ func TestMachineCards(t *testing.T) {
 		{name: "row 20: a paused task keeps its paused wait",
 			in: paused, ev: choose(mcSec, mcDecision),
 			fx: mcItems(decided(mcSec), decided(mcA))},
+		{name: "row 20: a person answers an asked card",
+			in: onD2, ev: on(home.OnChoose, home.ByPerson, home.Event{Card: home.PendingCard{Msg: "D2"}, Asker: mcB, Pending: []home.PendingCard{mcAsked}}),
+			out: func(t *proto.TaskRow) { t.Wait = nil },
+			fx:  mcItems(decided(mcB), decided(mcA))},
 		{name: "row 20: refused from an AI",
 			in: onD1, ev: on(home.OnChoose, home.BySecretary, home.Event{}), err: home.RefusedForbidden},
 	})

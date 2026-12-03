@@ -47,7 +47,7 @@ INSERT INTO row(g,r,id,seq,pos,ts,mt,thread,in_main,pending,final,keep,gone,data
 SELECT ?1, d->>'r', d->>'id', d->>'seq', coalesce(d->>'pos', d->>'seq'),
        coalesce(d->>'ts', d->>'created', ?2), ?2, CASE d->>'r' WHEN 'msg' THEN d->>'thread' END,
        d->>'r'='msg' AND (d->>'thread' IS NULL OR d->>'main'=1) AND d->>'gone' IS NULL,
-       d->>'$.state.status' IS 'pending',
+       coalesce(d->>'$.state.status' IN ('pending','asked'), 0),
        (d->>'r'='task' AND (d->>'state' IS 'done' OR d->>'state' IS 'cancelled'))
          OR (d->>'r'='req' AND d->>'stage' IS 'archived'),
        d->>'gone' IS NULL AND (d->>'r'='note' OR (d->>'r'='msg' AND d->>'kind' IS 'review')),

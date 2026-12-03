@@ -493,3 +493,27 @@ func TestMeetDuplicateMsgIDRefused(t *testing.T) {
 	meetRefused(t, s, d, briefSign(laptop, meetPostPayload(157, "New req dup", "t", []proto.ID{proto.ID(meetA)}, proto.ID(ownerID), "")), "conflict")
 	meetRefused(t, s, d, briefSign(laptop, meetPostPayload(157, "Existing req dup", "t", []proto.ID{proto.ID(meetA)}, proto.ID(ownerID), proto.ID(reqID))), "conflict")
 }
+
+// board.md 4.2: the card keeps the secretary's recommendation and its
+// reason, and has none when the secretary gave none.
+func TestMeetPostKeepsTheRecommendation(t *testing.T) {
+	post := func(n byte, recommend, reason string) proto.Post[proto.MeetingSigned] {
+		p := meetPostPayload(n, "Path events", "Their fields.", []proto.ID{proto.ID(meetA)}, proto.ID(ownerID), "")
+		p.Body.Recommend, p.Body.Reason = recommend, reason
+		return p
+	}
+	body := func(t *testing.T, recommend, reason string) proto.MeetingBody {
+		t.Helper()
+		var b proto.MeetingBody
+		card := meetFirstCard(meetApply(t, meetState(t), disk{}, briefSign(laptop, post(40, recommend, reason))))
+		equal(t, json.Unmarshal(card.Body, &b), nil)
+		return b
+	}
+	reason := strings.Repeat("é", 200)
+	equal(t, []string{body(t, "start", reason).Recommend, body(t, "start", reason).Reason}, []string{"start", reason})
+	equal(t, []string{body(t, "skip", "").Recommend, body(t, "skip", "").Reason}, []string{"skip", ""})
+	equal(t, []string{body(t, "", "").Recommend, body(t, "", "").Reason}, []string{"", ""})
+	for _, c := range [][2]string{{"hold", "Why."}, {"start", strings.Repeat("é", 201)}, {"skip", "One.\nTwo."}, {"", "Why."}} {
+		meetRefused(t, meetState(t), disk{}, briefSign(laptop, post(41, c[0], c[1])), "bad_request")
+	}
+}

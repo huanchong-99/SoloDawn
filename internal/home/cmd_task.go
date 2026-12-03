@@ -416,13 +416,22 @@ func tskPending(d Disk, taskID string) []PendingCard {
 		if b.Task != taskID {
 			continue
 		}
-		who := b.To
-		if card.Kind == waitApproval {
-			who = b.Approvers
-		}
-		out = append(out, PendingCard{Kind: card.Kind, Msg: card.ID, Who: who, Since: card.Timestamp})
+		out = append(out, tskOpenCard(card, b))
 	}
 	return out
+}
+
+// tskOpenCard is an open card as the task machine reads it: a decision card
+// that is asked waits for the secretary and names no person.
+func tskOpenCard(card proto.MsgRow, b tskCardBody) PendingCard {
+	open := PendingCard{Kind: card.Kind, Msg: card.ID, Who: b.To, Since: card.Timestamp}
+	switch {
+	case card.Kind == waitApproval:
+		open.Who = b.Approvers
+	case briefStatus(card) == cardStatusAsked:
+		open.Kind, open.Who = waitSecretary, nil
+	}
+	return open
 }
 
 // tskCardRows ends the pending cards of a task: all of them as expired, or its

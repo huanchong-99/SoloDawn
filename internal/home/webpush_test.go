@@ -441,6 +441,21 @@ func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string)
 			Body: briefRaw(t, proto.LoginInvalidBody{SystemCode: proto.SystemCode{Code: "login_invalid"}, AI: wpushSecMem, Detail: &secretText}),
 		}),
 	}
+	decision := func(n byte, pos int64, status string) home.Row {
+		return home.RowOf(proto.MsgRow{
+			RowHeader: proto.RowHeader{Type: "msg", ID: id(n)}, Pos: pos, Group: groupID, By: wpushAIMem,
+			Kind: "decision", Text: secretText,
+			Body:  briefRaw(t, proto.DecisionBody{Question: "Handed on", Options: []proto.DecisionOption{}, To: []string{wpushBrowserOne.ID()}}),
+			State: &proto.CardState{Status: status},
+		})
+	}
+	// A decision created asked sends nothing; it is reminded once it is pending. The report of an
+	// added task sends nothing either.
+	rows = append(rows, decision(32, 0, "asked"), decision(33, 1, "pending"), decision(35, 1, "decided"),
+		home.RowOf(proto.MsgRow{
+			RowHeader: proto.RowHeader{Type: "msg", ID: id(34)}, Group: groupID, Main: true, By: "system", Kind: "summary",
+			Body: briefRaw(t, proto.AddedSummaryBody{Added: wpushTaskID, Why: ""}),
+		}))
 	thread := wpushTaskID
 	rows = append(rows,
 		home.RowOf(proto.MsgRow{
@@ -464,6 +479,7 @@ func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string)
 		proto.ID(id(20)): {Group: proto.ID(groupID), Msg: proto.ID(id(20)), GroupName: grpName, Kind: "approval", Who: "Codex", Title: strings.Repeat("界", 80)},
 		proto.ID(id(21)): {Group: proto.ID(groupID), Msg: proto.ID(id(21)), GroupName: grpName, Kind: "approval", Who: "Codex"},
 		proto.ID(id(22)): {Group: proto.ID(groupID), Msg: proto.ID(id(22)), GroupName: grpName, Kind: "decision", Who: "Codex", Title: strings.Repeat("é", 80)},
+		proto.ID(id(33)): {Group: proto.ID(groupID), Msg: proto.ID(id(33)), GroupName: grpName, Kind: "decision", Who: "Codex", Title: "Handed on"},
 		proto.ID(id(23)): {Group: proto.ID(groupID), Msg: proto.ID(id(23)), GroupName: grpName, Kind: "brief", Who: "Dawn", Title: "Plan <v1> & rollout"},
 		proto.ID(id(24)): {Group: proto.ID(groupID), Msg: proto.ID(id(24)), GroupName: grpName, Kind: "done", Who: "Dawn", Title: "Ship encrypted Web Push reminders"},
 		proto.ID(id(25)): {Group: proto.ID(groupID), Msg: proto.ID(id(25)), GroupName: grpName, Kind: "mention", Who: "Owner"},
@@ -574,11 +590,12 @@ func TestWebPushEligibilityPerBrowserMemberAndRevocation(t *testing.T) {
 	postApproval(30)
 	equal(t, wpushRecv(t, got, 1)[0].path, "/b2")
 
-	// BrowserOne goes offline; decision arrives -> browserOne subscribed only to approval, so only browserTwo gets it.
+	// BrowserOne goes offline; the secretary's decision, created pending, arrives -> browserOne subscribed
+	// only to approval, so only browserTwo gets it.
 	w.loop.Detach(b1Online.conn)
 	<-b1Online.conn.Gone()
 	dec := proto.Post[proto.DecisionBody]{
-		HomeCommand: proto.HomeCommand{Type: "post", Nonce: proto.ID(id(31)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(wpushAIMem)},
+		HomeCommand: proto.HomeCommand{Type: "post", Nonce: proto.ID(id(31)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(wpushSecMem)},
 		Kind:        "decision", Text: "secret", Mentions: []proto.ID{},
 		Body: proto.DecisionBody{Question: "Port?", Options: []proto.DecisionOption{{ID: "a", Label: "A"}}, To: []string{wpushBrowserOne.ID()}},
 	}

@@ -379,12 +379,52 @@ func TestHostEvStatusRefusals(t *testing.T) {
 		"signed by another host node":   {by: node, wantErr: "forbidden"},
 		"signed with as by own host":    {extra: fmt.Sprintf(`,"as":%q`, hevWorker), wantErr: "forbidden"},
 		"unknown event task":            {extra: fmt.Sprintf(`,"event":{"code":"session_replaced","task":%q}`, id(98)), wantErr: "not_found"},
+		"25 offers":                     {extra: `,"offers":` + hevOffers(25, 100, 8), wantErr: "bad_request"},
+		"an offer named in 101":         {extra: `,"offers":` + hevOffers(1, 101, 8), wantErr: "bad_request"},
+		"an offer of 9 efforts":         {extra: `,"offers":` + hevOffers(1, 100, 9), wantErr: "bad_request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			by, payload := hevRefusalInput(tc)
 			hevRefused(t, hevSend(t, hevState(t), disk{}, receipts{}, by, payload), tc.wantErr)
 		})
 	}
+}
+
+// hevOffers is a list of n offers, each named in that many code points and
+// with that many efforts, as JSON. Ids and efforts are longer than a
+// member's model and effort may be: the home does not check them.
+func hevOffers(n, name, efforts int) string {
+	offer := proto.ModelOffer{Model: strings.Repeat("m", 101), Name: strings.Repeat("é", name), Efforts: []string{}}
+	for range efforts {
+		offer.Efforts = append(offer.Efforts, strings.Repeat("e", 33))
+	}
+	list := make([]proto.ModelOffer, n)
+	for i := range list {
+		list[i] = offer
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// commands.md 1.9: offers replace the row's, [] removes them, and a status
+// without them keeps them; the home checks only the bounds of the table.
+func TestHostEvStatusStoresTheOffers(t *testing.T) {
+	s := hevState(t)
+	res := hevSend(t, s, disk{}, receipts{}, laptop, hevPayload(25, hevWorker, "working", "local", `,"offers":`+hevOffers(24, 100, 8)))
+	equal(t, res.Answer, store.Outcome{OK: true})
+	var want []proto.ModelOffer
+	equal(t, json.Unmarshal([]byte(hevOffers(24, 100, 8)), &want), nil)
+	equal(t, res.Rows[0].Value().(proto.AIMemberRow).Offers, want)
+	s.Commit(res)
+	res = hevSend(t, s, disk{}, receipts{}, laptop, hevPayload(26, hevWorker, "idle", "local", ""))
+	equal(t, res.Rows[0].Value().(proto.AIMemberRow).Offers, want)
+	res = hevSend(t, s, disk{}, receipts{}, laptop, hevPayload(27, hevWorker, "idle", "local", `,"offers":[]`))
+	raw, err := json.Marshal(res.Rows[0].Value())
+	equal(t, err, nil)
+	equal(t, strings.Contains(string(raw), `"offers"`), false)
 }
 
 // A host event whose detail pushes the system row above 16 KiB is refused by Seal.

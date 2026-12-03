@@ -212,25 +212,33 @@ func TestBriefPostRefusals(t *testing.T) {
 		"without a requester":            {raw: func(p string) string { return strings.Replace(p, `"requester"`, `"asker"`, 1) }, code: "bad_request"},
 		"in a thread": {post: func(p *proto.Post[proto.BriefBody]) { th := proto.ID(id(30)); p.Thread = &th },
 			code: "bad_request"},
-		"without a criterion":           {body: func(b *proto.BriefBody) { b.Criteria = []string{} }, code: "bad_request"},
-		"without a task":                {body: func(b *proto.BriefBody) { b.Tasks = []proto.BriefTask{} }, code: "bad_request"},
-		"depending on itself":           {body: task(1, func(e *proto.BriefTask) { e.Depends = []int{1} }), code: "bad_request"},
-		"depending on a later entry":    {body: task(0, func(e *proto.BriefTask) { e.Depends = []int{1} }), code: "bad_request"},
-		"depending on no entry":         {body: task(1, func(e *proto.BriefTask) { e.Depends = []int{-1} }), code: "bad_request"},
-		"depending on an entry twice":   {body: third(0, 0), code: "bad_request"},
-		"depending on two, then twice":  {body: third(1, 0, 1), code: "bad_request"},
-		"with one AI in both roles":     {body: task(1, func(e *proto.BriefTask) { e.Reviewer = briefB }), code: "bad_request"},
-		"mentioning a member twice":     {post: func(p *proto.Post[proto.BriefBody]) { p.Mentions = []proto.ID{proto.ID(briefA), proto.ID(briefA)} }, code: "bad_request"},
-		"mentioning someone who left":   {post: func(p *proto.Post[proto.BriefBody]) { p.Mentions = []proto.ID{proto.ID(id(30))} }, code: "conflict"},
-		"for a requester who is gone":   {body: func(b *proto.BriefBody) { b.Requester = id(30) }, code: "conflict"},
-		"for a person as assignee":      {body: task(0, func(e *proto.BriefTask) { e.Assignee = ownerID }), code: "conflict"},
-		"for the secretary as assignee": {body: task(0, func(e *proto.BriefTask) { e.Assignee = aiID }), code: "conflict"},
-		"for no AI as reviewer":         {body: task(1, func(e *proto.BriefTask) { e.Reviewer = id(30) }), code: "conflict"},
-		"for the secretary as reviewer": {body: task(1, func(e *proto.BriefTask) { e.Reviewer = aiID }), code: "conflict"},
-		"replacing nothing":             {body: replacing, code: "conflict"},
-		"replacing a text message":      {body: replacing, disk: disk{id(39): text}, code: "conflict"},
-		"replacing an approval card":    {body: replacing, disk: disk{id(39): approval}, code: "conflict"},
-		"replacing a confirmed brief":   {body: replacing, disk: disk{id(39): confirmed}, code: "conflict"},
+		"without a criterion":                {body: func(b *proto.BriefBody) { b.Criteria = []string{} }, code: "bad_request"},
+		"without a task":                     {body: func(b *proto.BriefBody) { b.Tasks = []proto.BriefTask{} }, code: "bad_request"},
+		"depending on itself":                {body: task(1, func(e *proto.BriefTask) { e.Depends = []int{1} }), code: "bad_request"},
+		"depending on a later entry":         {body: task(0, func(e *proto.BriefTask) { e.Depends = []int{1} }), code: "bad_request"},
+		"depending on no entry":              {body: task(1, func(e *proto.BriefTask) { e.Depends = []int{-1} }), code: "bad_request"},
+		"depending on an entry twice":        {body: third(0, 0), code: "bad_request"},
+		"depending on two, then twice":       {body: third(1, 0, 1), code: "bad_request"},
+		"with one AI in both roles":          {body: task(1, func(e *proto.BriefTask) { e.Reviewer = briefB }), code: "bad_request"},
+		"mentioning a member twice":          {post: func(p *proto.Post[proto.BriefBody]) { p.Mentions = []proto.ID{proto.ID(briefA), proto.ID(briefA)} }, code: "bad_request"},
+		"mentioning someone who left":        {post: func(p *proto.Post[proto.BriefBody]) { p.Mentions = []proto.ID{proto.ID(id(30))} }, code: "conflict"},
+		"for a requester who is gone":        {body: func(b *proto.BriefBody) { b.Requester = id(30) }, code: "conflict"},
+		"for a person as assignee":           {body: task(0, func(e *proto.BriefTask) { e.Assignee = ownerID }), code: "conflict"},
+		"for the secretary as assignee":      {body: task(0, func(e *proto.BriefTask) { e.Assignee = aiID }), code: "conflict"},
+		"for no AI as reviewer":              {body: task(1, func(e *proto.BriefTask) { e.Reviewer = id(30) }), code: "conflict"},
+		"for the secretary as reviewer":      {body: task(1, func(e *proto.BriefTask) { e.Reviewer = aiID }), code: "conflict"},
+		"replacing nothing":                  {body: replacing, code: "conflict"},
+		"replacing a text message":           {body: replacing, disk: disk{id(39): text}, code: "conflict"},
+		"replacing an approval card":         {body: replacing, disk: disk{id(39): approval}, code: "conflict"},
+		"replacing a confirmed brief":        {body: replacing, disk: disk{id(39): confirmed}, code: "conflict"},
+		"with a model over 100 code points":  {body: task(0, func(e *proto.BriefTask) { e.Model = strings.Repeat("é", 101) }), code: "bad_request"},
+		"with a model of a control":          {body: task(0, func(e *proto.BriefTask) { e.Model = "gpt\t5" }), code: "bad_request"},
+		"with an effort over 32 code points": {body: task(1, func(e *proto.BriefTask) { e.Effort = strings.Repeat("é", 33) }), code: "bad_request"},
+		"with a check of another kind":       {body: task(1, func(e *proto.BriefTask) { e.Check = "look" }), code: "bad_request"},
+		"with a why over 200 code points":    {body: task(1, func(e *proto.BriefTask) { e.Why = strings.Repeat("é", 201) }), code: "bad_request"},
+		"with a why of two lines":            {body: task(0, func(e *proto.BriefTask) { e.Why = "One.\nTwo." }), code: "bad_request"},
+		"with a lookup online without at":    {body: func(b *proto.BriefBody) { b.Lookup = &proto.BriefLookup{Online: true} }, code: "bad_request"},
+		"with a lookup offline with at":      {body: func(b *proto.BriefBody) { b.Lookup = &proto.BriefLookup{At: clock} }, code: "bad_request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := briefState(t)
@@ -282,6 +290,47 @@ func briefConfirmedRows(t *testing.T, card proto.MsgRow, act proto.Envelope, by 
 	queued := task(two, from+3, 6, entries[1], 95, []string{one})
 	queued.State, queued.Wait = "queued", &proto.TaskWait{Kind: "depends", Since: clock}
 	return []any{card, task(one, from+1, 5, entries[0], 70, []string{}), msg(one, from+2), queued, msg(two, from+4)}
+}
+
+// briefChoiceBody is the brief of the tests with the secretary's choice.
+func briefChoiceBody() proto.BriefBody {
+	body := briefBody()
+	body.Tasks[0].Model, body.Tasks[0].Effort, body.Tasks[0].Check = strings.Repeat("é", 100), strings.Repeat("é", 32), "test"
+	body.Tasks[0].Why = strings.Repeat("é", 200)
+	body.Tasks[1].Model, body.Tasks[1].Check, body.Tasks[1].Why = "gpt-5.4-mini", "browser", "A small view."
+	body.Lookup = &proto.BriefLookup{Online: true, At: clock - 9000}
+	return body
+}
+
+// messages.md 2.1 and commands.md 1.4: the brief keeps the secretary's
+// choice; a confirm without arg gives each task row its entry's, and one
+// with arg gives the person's whole, "" being no value.
+func TestBriefChoiceGoesToTheTaskRows(t *testing.T) {
+	choices := func(t *testing.T, more string) [2]proto.TaskChoice {
+		t.Helper()
+		s := briefState(t)
+		card, d := briefPosted(t, s, briefChoiceBody())
+		equal(t, card.Body, briefRaw(t, briefChoiceBody()))
+		res := briefApply(t, s, d, receipts{}, browser, briefAct(browser, 50, "confirm", card.ID, more))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		one, two := res.Rows[1].Value().(proto.TaskRow), res.Rows[3].Value().(proto.TaskRow)
+		return [2]proto.TaskChoice{{Model: one.Model, Effort: one.Effort, Check: one.Check}, {Model: two.Model, Effort: two.Effort, Check: two.Check}}
+	}
+	t.Run("the secretary's", func(t *testing.T) {
+		equal(t, choices(t, ""), [2]proto.TaskChoice{
+			{Model: strings.Repeat("é", 100), Effort: strings.Repeat("é", 32), Check: "test"}, {Model: "gpt-5.4-mini", Check: "browser"},
+		})
+	})
+	t.Run("the person's", func(t *testing.T) {
+		arg := `,"arg":"[{\"model\":\"gpt-5.4\",\"effort\":\"low\",\"check\":\"read\"},{\"model\":\"\",\"effort\":\"high\",\"check\":\"\"}]"`
+		equal(t, choices(t, arg), [2]proto.TaskChoice{{Model: "gpt-5.4", Effort: "low", Check: "read"}, {Effort: "high"}})
+	})
+	t.Run("a lookup offline", func(t *testing.T) {
+		body := briefBody()
+		body.Lookup = &proto.BriefLookup{}
+		card, _ := briefPosted(t, briefState(t), body)
+		equal(t, string(card.Body), string(briefRaw(t, body)))
+	})
 }
 
 // Row 1: confirming creates every task of the brief through the task
@@ -418,10 +467,16 @@ func TestBriefConfirmRefusals(t *testing.T) {
 		disk  disk
 		code  string
 	}{
-		"with a message id that is no id":   {msg: "brief", code: "bad_request"},
-		"with an arg":                       {more: `,"arg":"A"`, code: "bad_request"},
-		"with an empty arg":                 {more: `,"arg":""`, code: "bad_request"},
-		"with a text":                       {more: `,"text":"Yes."`, code: "bad_request"},
+		"with a message id that is no id":  {msg: "brief", code: "bad_request"},
+		"with an arg":                      {more: `,"arg":"A"`, code: "bad_request"},
+		"with an empty arg":                {more: `,"arg":""`, code: "bad_request"},
+		"with a text":                      {more: `,"text":"Yes."`, code: "bad_request"},
+		"with an arg and a text":           {more: `,"arg":"[]","text":"Yes."`, code: "bad_request"},
+		"with choices for one task of two": {more: `,"arg":"[{\"model\":\"\",\"effort\":\"\",\"check\":\"\"}]"`, code: "bad_request"},
+		"with a choice without a check": {more: `,"arg":"[{\"model\":\"\",\"effort\":\"\",\"check\":\"\"},{\"model\":\"\",\"effort\":\"\"}]"`,
+			code: "bad_request"},
+		"with a choice out of bounds": {more: `,"arg":"[{\"model\":\"\",\"effort\":\"\",\"check\":\"\"},{\"model\":\"\",\"effort\":\"\",\"check\":\"look\"}]"`,
+			code: "bad_request"},
 		"on no message":                     {msg: id(38), code: "not_found"},
 		"on a message that is no brief":     {card: func(m *proto.MsgRow) { m.Kind = "decision" }, code: "bad_request"},
 		"by an AI for the requester":        {by: laptop, more: `,"as":"` + aiID + `"`, code: "forbidden"},

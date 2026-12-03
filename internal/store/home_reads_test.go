@@ -148,6 +148,26 @@ func TestHomeReadsWhatIsOnDiskOnly(t *testing.T) {
 	}))
 }
 
+// An asked card is open: it is among the pending cards, and it is handed
+// on by the home's write time of its row, not by the time it was signed.
+func TestHomeReadsTheAskedCardsByTheirWriteTime(t *testing.T) {
+	s := openDB(t, ":memory:")
+	signedLate := card("c1", 1, nil, "asked")
+	signedLate.Timestamp = 99
+	put(t, s, "g", 10, signedLate)
+	put(t, s, "g", 10, card("c2", 2, nil, "pending"))
+	put(t, s, "g", 20, card("c3", 3, nil, "asked"))
+	put(t, s, "g", 30, card("c4", 4, nil, "asked"))
+	put(t, s, "b", 10, card("c5", 5, nil, "asked"))
+	read := func(f func(tx *Tx) ([]json.RawMessage, error)) []string {
+		rows, err := within(t, s, f)
+		return ids(t, rows, err)
+	}
+	equal(t, read(func(tx *Tx) ([]json.RawMessage, error) { return tx.Pending("g") }), []string{"c1", "c2", "c3", "c4"})
+	equal(t, read(func(tx *Tx) ([]json.RawMessage, error) { return tx.Asked("g", 20) }), []string{"c1", "c3"})
+	equal(t, read(func(tx *Tx) ([]json.RawMessage, error) { return tx.Asked("g", 9) }), []string{})
+}
+
 // The queue of a group is read oldest first with the items that are held
 // back, and an item jumps and is retired by its number in its own group only.
 func TestHomeReadsJumpsAndRetiresTheQueue(t *testing.T) {
