@@ -86,3 +86,27 @@ a closed entry of General (the entry's `req` is the group's id) leaves with its 
 last change (`mt`) is older than `days`. None of these leaves a `gone` marker.
 See [storage](../../planning/contracts/storage.md) and
 [rows](../../planning/contracts/rows.md) for the schema and wire formats.
+
+## Account database
+
+`accounts.go` and `accounts_log.go` are the database of the account service of a rendezvous
+([account](../../planning/contracts/account.md) sections 9 and 10), in the file of `--accounts`.
+It is not the node database: `OpenAccounts(path)` migrates its own list (`accounts.sql`, version 1)
+and enables WAL. It keeps one connection, so every method is one statement or one transaction and
+writers queue instead of failing on the lock. `Accounts` implements the `AccountStore` interface of
+section 10; a thing that is not there is the zero value, never an error.
+
+`SignIn` without a link signs in to the identity's account, making one with a random id, and
+sets its name, image and `seen`. With a link it adds the identity to that account, or moves it out
+of an account bound to nobody, deleting that account with its sessions once it has no identity
+left; it refuses, writing nothing, when the linked account already has the provider or the
+identity's account is bound. In both cases a handle that another identity of the provider held
+becomes empty there (`handle` is `COLLATE NOCASE`), and `Find` never matches the empty handle.
+`OpenSession` deletes the sessions whose `expires` is not after the wall clock. `PinSession` pins
+only an unpinned session, in one `UPDATE … RETURNING`.
+
+`Bind` and `Extend` append `entries` after the last stored version and replace the person's
+`copy_device` rows by `valid` as a whole, then delete the `device_seen` rows of devices that are in
+no copy. `Bind` drops the copy and devices of a person the account was bound to before, and always
+stores the newest claim. A version that is already held fails on the primary key of `copy` and
+rolls the whole call back; the account service writes one person's copy at a time.

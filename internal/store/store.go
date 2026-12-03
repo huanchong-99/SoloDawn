@@ -29,7 +29,7 @@ func Open(path string) (*Store, error) {
 		// Each connection to :memory: would otherwise see a different database.
 		db.SetMaxOpenConns(1)
 	}
-	if err := initialize(db); err != nil {
+	if err := initialize(db, migrations); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-func initialize(db *sql.DB) error {
+func initialize(db *sql.DB, migrations []string) error {
 	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
 		return err
 	}
