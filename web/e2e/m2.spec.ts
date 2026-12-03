@@ -167,6 +167,7 @@ async function postBulkHistory(page: Page, groupId: string, count: number) {
         const pending = new Set(frames.map((f) => f.id));
         let onMsg = (_ev: MessageEvent) => {};
         let onClose = () => {};
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const done = new Promise<void>((resolve, reject) => {
           onClose = () => reject(new Error('ctl channel closed during bulk post'));
           onMsg = (ev: MessageEvent) => {
@@ -176,6 +177,10 @@ async function postBulkHistory(page: Page, groupId: string, count: number) {
             if (err !== null) reject(new Error(err));
             else if (pending.size === 0) resolve();
           };
+          timer = setTimeout(
+            () => reject(new Error('ctl bulk post batch timed out after 15 s')),
+            15_000,
+          );
         });
         ctl.addEventListener('message', onMsg);
         ctl.addEventListener('close', onClose);
@@ -183,6 +188,7 @@ async function postBulkHistory(page: Page, groupId: string, count: number) {
           for (const frame of frames) ctl.send(frame.raw);
           await done;
         } finally {
+          if (timer !== undefined) clearTimeout(timer);
           ctl.removeEventListener('message', onMsg);
           ctl.removeEventListener('close', onClose);
         }

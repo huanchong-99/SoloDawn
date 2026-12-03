@@ -28,14 +28,17 @@ declare module 'vitest' {
  * Chrome or Edge 137, FIREFOX136_PATH is Firefox 136, which speaks the protocol of the older
  * Playwright driver that firefox136-provider depends on. Without them, Playwright's own builds.
  */
+const launchTimeout = 30_000;
+
 export function launch(name: BrowserName): Promise<Browser> {
   const { CHROMIUM_PATH, FIREFOX136_PATH } = process.env;
-  if (name === 'chromium') return chromium.launch({ executablePath: CHROMIUM_PATH });
-  if (name === 'webkit') return webkit.launch();
-  if (!FIREFOX136_PATH) return firefox.launch();
+  if (name === 'chromium')
+    return chromium.launch({ executablePath: CHROMIUM_PATH, timeout: launchTimeout });
+  if (name === 'webkit') return webkit.launch({ timeout: launchTimeout });
+  if (!FIREFOX136_PATH) return firefox.launch({ timeout: launchTimeout });
   const provider = createRequire(import.meta.url).resolve('firefox136-provider');
   const driver: typeof import('playwright') = createRequire(provider)('playwright');
-  return driver.firefox.launch({ executablePath: FIREFOX136_PATH });
+  return driver.firefox.launch({ executablePath: FIREFOX136_PATH, timeout: launchTimeout });
 }
 
 /** Builds the web client into solodawn, and the fake CLIs beside it, in root/bin; returns that. */
@@ -54,7 +57,7 @@ export async function build(root: string) {
   await mkdir(bin);
   const fakes = ['./internal/host/fakecli/claude', './internal/host/fakecli/codex'];
   const args = ['build', '-overlay', overlay, '-o', bin + '/', './cmd/solodawn', ...fakes];
-  await promisify(execFile)('go', args, { cwd: repo });
+  await promisify(execFile)('go', args, { cwd: repo, timeout: 120_000 });
   return bin;
 }
 
@@ -75,6 +78,7 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    teardownTimeout: 30_000,
     projects: browsers.map((browser) => ({ test: { name: browser, provide: { browser } } })),
   },
 });

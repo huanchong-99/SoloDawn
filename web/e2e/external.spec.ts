@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Page } from 'playwright';
 import { expect, inject, test } from 'vitest';
 import { launch } from './config';
@@ -16,7 +17,7 @@ import {
   type DirectSurface,
   finishOnboarding,
 } from './direct';
-import { startNet, type Node } from './nodes';
+import { startNet, withTimeout, type Node } from './nodes';
 
 async function pair(page: Page, surface: DirectSurface, node: Node) {
   const code = await readPairingCode(page);
@@ -66,7 +67,11 @@ async function withExternalMCP(
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
   const call = async (id: number, method: string, params: object) => {
     write({ id, method, params });
-    const line = await lines.next();
+    const line = await withTimeout(
+      lines.next(),
+      15_000,
+      () => `external MCP ${method} (id=${id}) timed out after 15 s`,
+    );
     expect(line.done).toBe(false);
     const reply = JSON.parse(line.value as string);
     expect(reply.id).toBe(id);
@@ -86,7 +91,13 @@ async function withExternalMCP(
   } finally {
     child.stdin.end();
     child.kill();
-    await closed;
+    await Promise.race([closed, delay(3_000)]);
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    await withTimeout(
+      closed,
+      5_000,
+      () => 'external MCP process did not exit within 5 s after SIGKILL',
+    );
   }
 }
 

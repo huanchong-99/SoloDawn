@@ -28,7 +28,7 @@ jobs:
     if: needs.changes.outputs.web == 'true'
     name: ${{ matrix.name }} vectors
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -52,26 +52,44 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install-deps ${{ matrix.browser }}
+      - name: Install browser system dependencies
+        timeout-minutes: 5
+        run: |
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' \
+            | sudo tee /etc/apt/apt.conf.d/99-ci-timeouts >/dev/null
+          for attempt in 1 2; do
+            if sudo env "PATH=$PATH" DEBIAN_FRONTEND=noninteractive timeout --kill-after=10s 150s \
+              pnpm exec playwright install-deps ${{ matrix.browser }}; then
+              exit 0
+            fi
+            echo "::warning::playwright install-deps ${{ matrix.browser }} failed or timed out on attempt $attempt" >&2
+            sudo dpkg --configure -a || true
+          done
+          echo "::error::playwright install-deps ${{ matrix.browser }} failed after 2 bounded attempts" >&2
+          exit 1
       - if: matrix.name == 'Chrome 137'
+        timeout-minutes: 5
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSLo chrome.zip https://storage.googleapis.com/chrome-for-testing-public/137.0.7151.119/linux64/chrome-headless-shell-linux64.zip
+          curl -fsSL --connect-timeout 20 --max-time 120 --retry 3 --retry-all-errors -o chrome.zip https://storage.googleapis.com/chrome-for-testing-public/137.0.7151.119/linux64/chrome-headless-shell-linux64.zip
           echo '9dc00173ad9d156ada860b51fb4f91abe5563e7ebb84bb09c237e44f5f741c91  chrome.zip' | sha256sum -c
           unzip -q chrome.zip
           echo "CHROMIUM_PATH=$PWD/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
       - if: matrix.name == 'Edge 137'
+        timeout-minutes: 5
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSLo edge.deb https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_137.0.3296.93-1_amd64.deb
+          curl -fsSL --connect-timeout 20 --max-time 120 --retry 3 --retry-all-errors -o edge.deb https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_137.0.3296.93-1_amd64.deb
           echo '482f21e9443f79ee5995058066c982d42a392b2e24697ba8329bd566d4c83074  edge.deb' | sha256sum -c
           dpkg-deb -x edge.deb edge
           echo "CHROMIUM_PATH=$PWD/edge/opt/microsoft/msedge/msedge" >> "$GITHUB_ENV"
       - if: matrix.browser == 'firefox'
+        timeout-minutes: 5
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSLo firefox.zip https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1478/firefox-ubuntu-24.04.zip
+          curl -fsSL --connect-timeout 20 --max-time 120 --retry 3 --retry-all-errors -o firefox.zip https://cdn.playwright.dev/dbazure/download/playwright/builds/firefox/1478/firefox-ubuntu-24.04.zip
           echo 'ad45969351508ab06ce0a41863a60865e2074dd1726e77ed61473c0a5be0353f  firefox.zip' | sha256sum -c
           unzip -q firefox.zip
           echo "FIREFOX136_PATH=$PWD/firefox/firefox" >> "$GITHUB_ENV"
-      - run: pnpm test:vectors --project ${{ matrix.browser }}
+      - timeout-minutes: 5
+        run: pnpm test:vectors --project ${{ matrix.browser }}

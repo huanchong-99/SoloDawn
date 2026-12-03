@@ -3,15 +3,14 @@
 // relayed path indicators plus periodic host.info without probe migration), A1.11 (early and
 // duplicate ICE candidates buffered until setRemoteDescription) and A1.12 (single active tab lock
 // with a "-" device id, takeover and suppressed reconnect).
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, test } from 'vitest';
 import { launch } from './config';
 import {
+  exec,
   parseSignallingEnvelope,
   pickLanIPv4,
   poll,
@@ -169,7 +168,61 @@ async function pairBrowserOnPage(
   );
 }
 
+type AskHostInfo = (
+  dc: RTCDataChannel | undefined,
+  reqId: number,
+  wantDevice?: string,
+  closedReturnsFalse?: boolean,
+) => Promise<boolean>;
+
+async function installHostInfoHelper(target: Page | BrowserContext) {
+  await target.addInitScript(() => {
+    const askHostInfo: AskHostInfo = (dc, reqId, wantDevice, closedReturnsFalse = false) =>
+      new Promise<boolean>((resolveInfo, rejectInfo) => {
+        if (!dc || dc.readyState !== 'open') {
+          if (closedReturnsFalse) resolveInfo(false);
+          else rejectInfo(new Error('ctl channel not open'));
+          return;
+        }
+        const cleanup = () => {
+          clearTimeout(timer);
+          dc.removeEventListener('message', onMsg);
+          dc.removeEventListener('close', onClose);
+        };
+        const onMsg = (ev: MessageEvent) => {
+          const msg = JSON.parse(String(ev.data)) as {
+            re?: number;
+            ok?: boolean;
+            t?: string;
+            device?: string;
+          };
+          if (msg.re !== reqId) return;
+          cleanup();
+          resolveInfo(
+            msg.ok === true &&
+              msg.t === 'host.info' &&
+              (wantDevice === undefined || msg.device === wantDevice),
+          );
+        };
+        const onClose = () => {
+          cleanup();
+          if (closedReturnsFalse) resolveInfo(false);
+          else rejectInfo(new Error('ctl channel closed waiting for host.info'));
+        };
+        const timer = setTimeout(() => {
+          cleanup();
+          rejectInfo(new Error(`host.info (id=${reqId}) timed out after 5 s`));
+        }, 5_000);
+        dc.addEventListener('message', onMsg);
+        dc.addEventListener('close', onClose);
+        dc.send(JSON.stringify({ id: reqId, t: 'host.info' }));
+      });
+    Object.assign(window, { __askHostInfo: askHostInfo });
+  });
+}
+
 async function installIndicatorProbe(page: Page, expectedDevice: string) {
+  await installHostInfoHelper(page);
   await page.addInitScript((wantDevice: string) => {
     let ctlOpenedAt = 0;
     let ctlChannel: RTCDataChannel | undefined;
@@ -189,27 +242,11 @@ async function installIndicatorProbe(page: Page, expectedDevice: string) {
       return dc;
     };
     const askHostInfo = () =>
-      new Promise<boolean>((resolveInfo, rejectInfo) => {
-        if (!ctlChannel || ctlChannel.readyState !== 'open') {
-          rejectInfo(new Error('ctl channel not open'));
-          return;
-        }
-        const reqId = (nextReqId += 1);
-        const onMsg = (ev: MessageEvent) => {
-          const msg = JSON.parse(String(ev.data)) as {
-            re?: number;
-            ok?: boolean;
-            t?: string;
-            device?: string;
-          };
-          if (msg.re === reqId) {
-            ctlChannel?.removeEventListener('message', onMsg);
-            resolveInfo(msg.ok === true && msg.t === 'host.info' && msg.device === wantDevice);
-          }
-        };
-        ctlChannel.addEventListener('message', onMsg);
-        ctlChannel.send(JSON.stringify({ id: reqId, t: 'host.info' }));
-      });
+      (window as unknown as { __askHostInfo: AskHostInfo }).__askHostInfo(
+        ctlChannel,
+        (nextReqId += 1),
+        wantDevice,
+      );
     Object.assign(window, { __a13: { openedAt: () => ctlOpenedAt, askHostInfo } });
   }, expectedDevice);
 }
@@ -270,6 +307,7 @@ async function measureIndicator(
 }
 
 async function installEarlyCandidateProbe(ctx: BrowserContext) {
+  await installHostInfoHelper(ctx);
   await ctx.addInitScript(() => {
     const iceCalls: {
       candidate: string;
@@ -328,22 +366,7 @@ async function installEarlyCandidateProbe(ctx: BrowserContext) {
     };
 
     const askHostInfo = () =>
-      new Promise<boolean>((resolveInfo, rejectInfo) => {
-        if (!ctlChannel || ctlChannel.readyState !== 'open') {
-          rejectInfo(new Error('ctl channel is not open'));
-          return;
-        }
-        const reqId = 900_001;
-        const onMsg = (ev: MessageEvent) => {
-          const msg = JSON.parse(String(ev.data)) as { re?: number; ok?: boolean; t?: string };
-          if (msg.re === reqId) {
-            ctlChannel?.removeEventListener('message', onMsg);
-            resolveInfo(msg.ok === true && msg.t === 'host.info');
-          }
-        };
-        ctlChannel.addEventListener('message', onMsg);
-        ctlChannel.send(JSON.stringify({ id: reqId, t: 'host.info' }));
-      });
+      (window as unknown as { __askHostInfo: AskHostInfo }).__askHostInfo(ctlChannel, 900_001);
 
     Object.assign(window, {
       __a111: { iceCalls: () => [...iceCalls], fromFrames: () => fromFrames, askHostInfo },
@@ -359,7 +382,7 @@ async function seedDashPrefixedDeviceKey(seedPage: Page): Promise<string> {
         .replace(/\//g, '_')
         .replace(/=+$/, '');
     const pickDashPair = async () => {
-      for (;;) {
+      for (let attempt = 0; attempt < 10_000; attempt++) {
         const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, [
           'sign',
           'verify',
@@ -368,6 +391,7 @@ async function seedDashPrefixedDeviceKey(seedPage: Page): Promise<string> {
         const id = toBase64Url(raw);
         if (id.startsWith('-')) return { pair, id };
       }
+      throw new Error('failed to generate dash-prefixed Ed25519 key in 10_000 attempts');
     };
     const saveKey = (pair: CryptoKeyPair) =>
       new Promise<void>((resolveTx, rejectTx) => {
@@ -404,6 +428,7 @@ async function openTrackedAppTab(
     (url) => !url.href.startsWith(signalUrl),
     (ws) => ws.close(),
   );
+  await installHostInfoHelper(tabPage);
   await tabPage.addInitScript((wantDevice: string) => {
     const sockets: WebSocket[] = [];
     const pcs: RTCPeerConnection[] = [];
@@ -442,27 +467,12 @@ async function openTrackedAppTab(
       return dc;
     };
     const hostInfo = () =>
-      new Promise<boolean>((resolveInfo) => {
-        if (!ctlChannel || ctlChannel.readyState !== 'open') {
-          resolveInfo(false);
-          return;
-        }
-        const reqId = (nextReqId += 1);
-        const onMsg = (ev: MessageEvent) => {
-          const msg = JSON.parse(String(ev.data)) as {
-            re?: number;
-            ok?: boolean;
-            t?: string;
-            device?: string;
-          };
-          if (msg.re === reqId) {
-            ctlChannel?.removeEventListener('message', onMsg);
-            resolveInfo(msg.ok === true && msg.t === 'host.info' && msg.device === wantDevice);
-          }
-        };
-        ctlChannel.addEventListener('message', onMsg);
-        ctlChannel.send(JSON.stringify({ id: reqId, t: 'host.info' }));
-      });
+      (window as unknown as { __askHostInfo: AskHostInfo }).__askHostInfo(
+        ctlChannel,
+        (nextReqId += 1),
+        wantDevice,
+        true,
+      );
     Object.assign(window, {
       __netTrack: {
         wsCount: () => sockets.length,
@@ -498,7 +508,7 @@ describe('web client connections against real nodes (I-8)', () => {
     turnBin = join(bin, `turn-relay-${engine}`);
     await writeFile(goFile, turnSource);
     const [, stun] = await Promise.all([
-      promisify(execFile)('go', ['build', '-o', turnBin, goFile], { cwd: repoDir }),
+      exec('go', ['build', '-o', turnBin, goFile], { cwd: repoDir }),
       startStunResponder(engine === 'firefox' ? pickLanIPv4() : '127.0.0.1'),
     ]);
     stunServer = stun;
