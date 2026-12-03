@@ -36,6 +36,8 @@ The command must print `verified` and exit `0` before you create a tag. Handle a
   sh .github/scripts/verified.sh --wait <commit>
   ```
 
+  Run `--wait` directly instead of wrapping `verified.sh` or `gh run` queries in a loop that only exits on `success`: every wait must exit on `success`, `failure`, or `cancellation`, because a completed cancelled or failed run never turns green on its own.
+
 - `not run` (exit `2`): only while `<commit>` is still the newest commit on `rebuild` (`origin/rebuild` head) and no merge is in flight, run the `gh run rerun` commands printed by the script, then run `sh .github/scripts/verified.sh --wait <commit>`. Repeat at most once an hour. Rerunning an older commit enters the same `rebuild` concurrency group and displaces the newest commit's waiting run; if `rebuild` has moved on, verify the new head or tag an earlier verified commit instead. Do not tag an unverified commit.
 - `FAILED` (exit `1`): stop and report the failing workflow and job. Do not rerun and do not tag.
 - To release the newest commit that is already verified instead of waiting:
@@ -122,6 +124,7 @@ Record and report:
 - **Never** delete, move, force-push, or re-push a tag (nor reuse one).
 - **Wait** if a `Release` run does not start after pushing a tag; if truly stuck, leave that tag untouched and cut a new `rc` number later.
 - **Keep `rc` builds at least several hours apart; never several within minutes.**
+- **Write every wait to exit on success, failure, or cancellation** — never loop until `success` on a commit whose run can fail or be cancelled, and when `rebuild` has moved on past a cancelled run, release the newest commit whose required workflows are all green instead of rerunning the older commit.
 
 ## Verify
 
@@ -152,3 +155,4 @@ Before closing a release, confirm every item below is true:
 - [Verification script](../../.github/scripts/verified.sh): read-only check of the required workflows on a commit of `rebuild`.
 - [Installation guide](../../install.md): how users verify `SHA256SUMS` and install released binaries and macOS apps.
 - [Decision: build releases only from verified commits](../decisions/implemented/process/2026-12-03-release-only-verified-commits.md): why the release gate lives in the workflow with no override.
+- [Lesson: release waits on a cancelled run](../solutions/workflow-issues/release-waits-on-a-cancelled-run.md): why release waits must exit on cancelled or failed runs and advance to the newest green commit on `rebuild`.

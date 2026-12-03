@@ -6,6 +6,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-03 · limitation · Parallel pull requests conflict in `issues.md` because every entry is added at the top of its section
+
+- Symptom: when several pull requests that add or resolve entries in `issues.md` are open at the same time, merging one makes the others conflict on GitHub (`CONFLICTING`), forcing rebases and full pull-request CI reruns; on 2026-12-03, pull requests #523 and #531 each conflicted with `rebuild` twice solely in `issues.md`.
+- Cause: `issues.md` has two sections (`## Open` at `issues.md:7` and `## Resolved`), and every pull request prepends its new or newly resolved entry immediately below the same section heading, so concurrent pull requests cut from the same base touch the same three-line diff context. The repository's local union merge driver (`issues.md merge=union` in `.git/info/attributes`) hides these collisions during local merges and rebases, whereas GitHub's pull-request merge check and merge API do not run `merge=union`.
+- Status: open, accepted for now. A proposal exists (option 2: write one file per entry under a pending folder in each pull request and fold pending files into `issues.md` later), not adopted yet because indexing unfolded entries touches `.project-standard/PROJECT.md`'s record mapping and leaves a pre-fold gap in `.project-standard`'s `issues.md` readers.
+
 ### 2026-12-03 · limitation · gremlins reports a mutant LIVED when its `go test` is stopped by a signal
 
 - Symptom: two gremlins runs over `internal/host/deliver.go` (pull request #533, both with `GOFLAGS=-count=1`) disagreed on `deliver.go:872:16` (`v.item.Why == "decided"` in `routeSessionItem` negated; line 860 on `rebuild` at `551e55fc0`): KILLED without `-i`, LIVED with `-i`. The `-i` run was stopped after 82 results; its log prints `Shutting down gracefully...` on the line before the LIVED one and ends with `panic: send on closed channel` in `os/signal`, from a second signal. Pull request #523 had the same disagreement on `internal/home/run_group.go:83:16` (`s.Group.ID == ""` in `runReader`) in a run that was also stopped.
