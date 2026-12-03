@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	ossignal "os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -213,6 +214,9 @@ func checkDiagFolder(t *testing.T, dir string) {
 	if !strings.Contains(nodes, "second line") || strings.Contains(nodes, "first line") || !strings.Contains(nodes, "/") {
 		t.Errorf("nodes.log = %q, want the lines of the failed scenario with their time", nodes)
 	}
+	if !regexp.MustCompile(`step passed after \d+m?s: a node runs\n`).MatchString(nodes) || !regexp.MustCompile(`step failed after \d+m?s: the scenario fails\n`).MatchString(nodes) {
+		t.Errorf("nodes.log = %q, want each step's time and result", nodes)
+	}
 	for file, want := range map[string]string{
 		"goroutines.txt":       "goroutine ",
 		"fakecli.log":          "start claude 1\n",
@@ -289,6 +293,61 @@ func TestWaitUntilCtx(t *testing.T) {
 			t.Fatalf("got %v, want %q", err, want)
 		}
 	})
+}
+
+// A wait that begins after its deadline says so, instead of a bare "after
+// 0s" (A8.1 on Windows, issues.md 2026-12-03).
+func TestWaitsThatBeganWithNoTimeLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		spent, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		time.Sleep(1200 * time.Millisecond)
+		cases := []struct {
+			want  string
+			check func() error
+		}{
+			{"timed out after 0s waiting for a dial: no time was left, its deadline had passed 200ms before the wait began; saw 0: ", func() error {
+				return ctxCallErr(spent, time.Now(), "a dial", nil, context.DeadlineExceeded)
+			}},
+			{"timed out after 0s waiting for a number: no time was left, its deadline had passed 200ms before the wait began; saw 0: ", func() error {
+				_, err := recvCtx(spent, make(chan int), "a number", nil)
+				return err
+			}},
+			// waitUntilCtx checks once before it waits.
+			{"timed out after 0s waiting for x: no time was left, its deadline had passed 200ms before the wait began; saw 1: n", func() error {
+				return waitUntilCtx(spent, time.Millisecond, "x", func() error { return errors.New("n") })
+			}},
+			{"timed out after 0s waiting for the answer to t=sync re=5: no time was left, its deadline had passed 200ms before the wait began; saw 0: ", func() error {
+				_, err := requestWait(spent, timeoutRequester{}, nil, func(id int64) any { return proto.Sync{Request: proto.Request{Type: "sync", ID: id}} })
+				return err
+			}},
+		}
+		for _, tc := range cases {
+			if err := tc.check(); err == nil || err.Error() != tc.want {
+				t.Errorf("got %v, want %q", err, tc.want)
+			}
+		}
+	})
+}
+
+// A wait that had a little time and used it says how long, not "0s".
+func TestShortCtxWaitIsNotZero(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		short, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+		_, err := recvCtx(short, make(chan int), "a number", nil)
+		if want := "timed out after 20ms waiting for a number; saw 0: "; err == nil || err.Error() != want {
+			t.Fatalf("got %v, want %q", err, want)
+		}
+	})
+}
+
+// A wait given a time already spent says so.
+func TestWaitGivenNoTime(t *testing.T) {
+	err := waitUntil(-300*time.Millisecond, "y", func() error { return errors.New("n") })
+	if want := "timed out after 0s waiting for y: no time was left, its deadline had passed 300ms before the wait began; saw 1: n"; err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %q", err, want)
+	}
 }
 
 type timeoutRequester struct{}
