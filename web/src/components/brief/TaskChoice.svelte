@@ -64,6 +64,12 @@
     ),
   );
   const glyphs = { read: 'eye', test: 'play', browser: 'compass' } as const;
+
+  /** The editor opens where the person asked for it: on its first field, so that the keyboard
+   *  goes through the fields and then to the button that closes them. */
+  const takeFocus = (el: HTMLElement) => {
+    el.querySelector<HTMLElement>('select, input')?.focus({ preventScroll: true });
+  };
 </script>
 
 <div class="choice" class:open>
@@ -86,6 +92,20 @@
       </dd>
     </div>
   </dl>
+  {#if open && draft}
+    <div class="edit" id={`${uid}-edit`} use:takeFocus>
+      <ModelFields bind:draft models={models ?? []} {disabled} />
+      <label class="field">
+        <span id={`${uid}-check`}>{t('brief.check')}</span>
+        <select class="input" aria-labelledby={`${uid}-check`} bind:value={draft.check} {disabled}>
+          {#if !known(draft.check)}
+            <option value={draft.check}>{checkName(draft.check)}</option>
+          {/if}
+          {#each checks as check (check)}<option value={check}>{checkName(check)}</option>{/each}
+        </select>
+      </label>
+    </div>
+  {/if}
   {#if ontoggle}
     <div class="act">
       <button
@@ -100,20 +120,6 @@
         <Icon name={editing ? 'check' : 'sliders'} sm />
         {t(editing ? 'brief.choice.done' : 'brief.choice.edit')}
       </button>
-    </div>
-  {/if}
-  {#if open && draft}
-    <div class="edit" id={`${uid}-edit`}>
-      <ModelFields bind:draft models={models ?? []} {disabled} />
-      <label class="field">
-        <span id={`${uid}-check`}>{t('brief.check')}</span>
-        <select class="input" aria-labelledby={`${uid}-check`} bind:value={draft.check} {disabled}>
-          {#if !known(draft.check)}
-            <option value={draft.check}>{checkName(draft.check)}</option>
-          {/if}
-          {#each checks as check (check)}<option value={check}>{checkName(check)}</option>{/each}
-        </select>
-      </label>
     </div>
   {/if}
   {#if changed}

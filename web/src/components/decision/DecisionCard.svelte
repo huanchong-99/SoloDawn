@@ -33,7 +33,7 @@
     if (msg.state.status !== 'decided') return '';
     const choice = msg.state.choice;
     const label = msg.body.options.find((opt) => opt.id === choice)?.label ?? msg.state.text;
-    return t('decision.settled').replace('{choice}', label ?? '');
+    return t('decision.settled').replace('{choice}', () => label ?? '');
   });
 
   const memberName = (id: string) => group.nameOf(id);
@@ -107,17 +107,18 @@
       {#if inTo}
         <span class="badge solid" data-tone="dawn">{t('decision.needs_you')}</span>
       {:else}
-        <span class="badge">{t('decision.waiting_on').replace('{name}', waitingOn)}</span>
+        <span class="badge">{t('decision.waiting_on').replace('{name}', () => waitingOn)}</span>
       {/if}
     {:else if settled}
       <span class="badge" data-tone="ok">
         <Icon name="check" sm />{t('decision.settled.badge')}
       </span>
     {:else if msg.state.status === 'decided'}
+      {@const who = memberName(msg.state.by)}
       <span class="badge" data-tone="ok">
         <Icon name="check" sm />
         {t('decision.decided')
-          .replace('{name}', memberName(msg.state.by))
+          .replace('{name}', () => who)
           .replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
     {:else}
@@ -231,7 +232,7 @@
         </p>
       {/if}
     {:else}
-      <p class="hint">{t('decision.waiting_hint').replace('{name}', waitingOn)}</p>
+      <p class="hint">{t('decision.waiting_hint').replace('{name}', () => waitingOn)}</p>
     {/if}
   {/if}
 </section>

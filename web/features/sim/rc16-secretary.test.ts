@@ -122,6 +122,20 @@ it('walks from the meeting to the brief, the decisions and the task the secretar
   parses();
 });
 
+it('follows each card once, though the person sends the same answer again', async () => {
+  const brief = await toBrief('skip');
+  await send({ t: 'act', msg: brief.id, action: 'confirm' });
+  await send({ t: 'act', msg: brief.id, action: 'confirm' });
+  expect(tasks()).toHaveLength(3);
+  expect(cards('decision')).toHaveLength(2);
+  const [asked] = pending('decision');
+  await send({ t: 'act', msg: asked.id, action: 'choose', arg: 'B' });
+  await send({ t: 'act', msg: asked.id, action: 'choose', arg: 'B' });
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(tasks().filter((each) => each.origin === 'added')).toHaveLength(1);
+  expect(cards('summary').filter((each) => 'added' in each.body)).toHaveLength(1);
+});
+
 it('holds a short meeting when the person starts one, then brings the plan', async () => {
   const brief = await toBrief('start', rc16.claude);
   expect(cards('meeting')[0].state).toMatchObject({

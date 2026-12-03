@@ -61,11 +61,16 @@
     return t('brief.pass').replace('{n}', String(msg.body.pass));
   });
 
-  const lookupText = $derived.by(() => {
+  /** Whether the secretary read the models' notes online: only with the time it did. The words,
+   *  the glyph and the tone all follow this one value. */
+  const lookedUp = $derived.by(() => {
     const lookup = msg.body.lookup;
-    if (!lookup) return '';
-    if (!lookup.online || lookup.at === undefined) return t('brief.lookup.offline');
-    return t('brief.lookup.online').replace('{date}', shortWhen(lookup.at, now(), prefs.lang));
+    return lookup?.online && lookup.at !== undefined ? lookup.at : undefined;
+  });
+  const lookupText = $derived.by(() => {
+    if (!msg.body.lookup) return '';
+    if (lookedUp === undefined) return t('brief.lookup.offline');
+    return t('brief.lookup.online').replace('{date}', () => shortWhen(lookedUp, now(), prefs.lang));
   });
 
   const keyOf = (i: number) => `${msg.id} ${i}`;
@@ -86,7 +91,7 @@
     }).length,
   );
   const hint = $derived.by(() => {
-    if (!canAct) return t('brief.waiting_hint').replace('{name}', nameOf(msg.body.requester));
+    if (!canAct) return t('brief.waiting_hint').replace('{name}', () => nameOf(msg.body.requester));
     if (!changedCount) return t('brief.hint');
     return t('brief.hint.changed').replace('{n}', String(changedCount));
   });
@@ -197,7 +202,7 @@
               {#if msg.body.req && item.accept}<span class="badge">{t('brief.accept')}</span>{/if}
               {#if deps.length}
                 <span class="muted">
-                  ({t('brief.after').replace('{tasks}', deps.join(', '))})
+                  ({t('brief.after').replace('{tasks}', () => deps.join(', '))})
                 </span>
               {/if}
             </span>
@@ -236,8 +241,8 @@
     </dd>
     {#if lookupText}
       <dt>{t('brief.lookup')}</dt>
-      <dd class="lookup" class:offline={!msg.body.lookup?.online}>
-        <Icon name={msg.body.lookup?.online ? 'check' : 'info'} sm />{lookupText}
+      <dd class="lookup" class:offline={lookedUp === undefined}>
+        <Icon name={lookedUp === undefined ? 'info' : 'check'} sm />{lookupText}
       </dd>
     {/if}
     {#if msg.body.req && msg.body.agreements?.length}
@@ -296,20 +301,22 @@
         <span class="badge solid" data-tone="dawn">{t('brief.needs_you')}</span>
       {:else}
         <span class="badge">
-          {t('brief.waiting_on').replace('{name}', nameOf(msg.body.requester))}
+          {t('brief.waiting_on').replace('{name}', () => nameOf(msg.body.requester))}
         </span>
       {/if}
     {:else if msg.state.status === 'confirmed'}
+      {@const who = nameOf(msg.state.by)}
       <span class="badge" data-tone="ok">
         <Icon name="check" sm />
         {t('brief.confirmed')
-          .replace('{name}', nameOf(msg.state.by))
+          .replace('{name}', () => who)
           .replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
     {:else if msg.state.status === 'revise'}
+      {@const who = nameOf(msg.state.by)}
       <span class="badge">
         {t('brief.revised')
-          .replace('{name}', nameOf(msg.state.by))
+          .replace('{name}', () => who)
           .replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
     {:else}

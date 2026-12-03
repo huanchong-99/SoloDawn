@@ -70,4 +70,14 @@ describe('secretary choices', () => {
       secretary,
     );
   });
+
+  it.each(['{not json', 'null', '"text"'])(
+    "keeps the secretary's choices when the signed payload %j cannot be read",
+    (payload) => {
+      const base = confirmed(undefined);
+      const state = base.state.status === 'confirmed' ? base.state : undefined;
+      const unread = { ...base, state: { ...state!, act: { ...state!.act, p: payload } } };
+      expect(confirmedChoices(unread)).toEqual([choiceOf(chosen)]);
+    },
+  );
 });

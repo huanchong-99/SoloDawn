@@ -117,6 +117,9 @@ const orderOptions = [
 /** The scripts of the group, and the hands of the world around those of the director. */
 export class Secretary extends Scene {
   readonly #director: Director;
+  /** The cards the secretary has followed, by card and state: the test home applies an answer to
+   *  a card that is already settled, and the secretary acts on each state of a card once. */
+  readonly #followed = new Set<string>();
 
   constructor(world: World, director: Director) {
     super(world);
@@ -237,9 +240,12 @@ export class Secretary extends Scene {
     const card = (
       payload.g === g && payload.t === 'act' ? this.message(g, payload.msg as string) : undefined
     ) as p.MsgRow | undefined;
-    if (card?.kind === 'brief') return this.#briefed(card);
-    if (card?.kind === 'decision') return this.#decided(card);
-    base.applied(node, payload);
+    if (card?.kind !== 'brief' && card?.kind !== 'decision') return base.applied(node, payload);
+    const key = `${card.id} ${card.state.status}`;
+    if (this.#followed.has(key)) return;
+    this.#followed.add(key);
+    if (card.kind === 'brief') this.#briefed(card);
+    else this.#decided(card);
   }
 
   #briefed(card: Card<'brief'>) {

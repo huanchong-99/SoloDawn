@@ -44,12 +44,20 @@ export function choicesArg(tasks: BriefTask[], choices: Choice[]): string | unde
   return JSON.stringify(choices);
 }
 
+/** The `arg` of a signed `act`, or none when its payload cannot be read. */
+function signedArg(payload: string): unknown {
+  try {
+    return (JSON.parse(payload) as { arg?: unknown } | null)?.arg;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The choices of a confirmed brief: those the person signed with `confirm`, or the secretary's
  *  when the person kept them. */
 export function confirmedChoices(brief: Brief): Choice[] {
   const secretary = brief.body.tasks.map(choiceOf);
   if (brief.state.status !== 'confirmed') return secretary;
-  const { arg } = JSON.parse(brief.state.act.p) as { arg?: unknown };
-  const signed = v.safeParse(Choices, arg);
+  const signed = v.safeParse(Choices, signedArg(brief.state.act.p));
   return signed.success && signed.output.length === secretary.length ? signed.output : secretary;
 }

@@ -101,6 +101,19 @@ it('reports a question the secretary settled, with nothing left to choose', () =
   expect(texts('.card-head .badge')).toEqual(['秘书已处理']);
 });
 
+it('keeps the words of an option as written in the report, $ signs and all', () => {
+  const { group, human } = setup();
+  const decided = decode<DecisionMsg>('row-msg-decision-decided').state;
+  const label = "Keep $& and $' and $` as they are";
+  const msg = card(
+    'row-msg-decision-decided',
+    { options: [{ id: 'A', label, effect: 'As is.' }], settled: true, to: [human.user] },
+    { ...decided, by: secretary, choice: 'A' },
+  );
+  show(DecisionCard, { group, msg });
+  expect(read(one('.settled-note'))).toBe(`Settled by the secretary: ${label}`);
+});
+
 it('reports a settled free answer, and keeps the old card without an opinion', async () => {
   const { group, human } = setup();
   const decided = decode<DecisionMsg>('row-msg-decision-decided').state;

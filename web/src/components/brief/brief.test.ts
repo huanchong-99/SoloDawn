@@ -175,6 +175,8 @@ describe('BriefCard task choices', () => {
     expect(read(one('.lookup'))).toBe(
       `Read the models' notes online · ${shortWhen(lookupAt, now(), 'en')}`,
     );
+    expect(one('.lookup').classList.contains('offline')).toBe(false);
+    expect(one('.lookup svg').innerHTML).toContain('M20 6L9 17l-5-5');
     prefs.lang = 'zh-CN';
     flushSync();
     expect(read(settings(0))).toContain('跑测试');
@@ -193,6 +195,8 @@ describe('BriefCard task choices', () => {
       expect(read(one('.lookup'))).toBe(
         "Could not look online: these are the secretary's own judgement",
       );
+      expect(one('.lookup').classList.contains('offline')).toBe(true);
+      expect(one('.lookup svg').innerHTML).toContain('<circle');
       done();
     },
   );
@@ -222,6 +226,9 @@ describe('BriefCard task choices', () => {
     flushSync();
     expect(opener.getAttribute('aria-expanded')).toBe('true');
     const edit = document.getElementById(opener.getAttribute('aria-controls')!)!;
+    // The fields come before the button that closes them, in the order of the keyboard too.
+    expect(edit.compareDocumentPosition(opener) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(edit.querySelector('select'));
     const [model, effort, check] = [...edit.querySelectorAll('select')];
     expect([...model.options].map((o) => o.textContent)).toEqual([
       "The CLI's default",
@@ -259,6 +266,43 @@ describe('BriefCard task choices', () => {
       { model: 'gpt-5.4', effort: 'high', check: 'test' },
       { model: 'opus', effort: 'max', check: 'read' },
     ]);
+    done();
+  });
+
+  it('says when no review method is chosen, and keeps one it does not know', () => {
+    const { group, done } = setup();
+    const base = pendingBrief();
+    const tasks = [
+      { ...choiceTasks[0], check: '' },
+      { ...choiceTasks[1], check: 'pair' },
+    ];
+    show(BriefCard, { group, msg: { ...base, body: { ...base.body, tasks } } });
+    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Not chosen');
+    expect(read(settings(1))).toBe(
+      "Model Sonnet Thinking level The CLI's default Review method pair",
+    );
+    expect(all('.split .check svg')).toEqual([]);
+    expect(all('.split .check.muted')).toHaveLength(1);
+    expect(document.querySelector('.split .consent-note')).toBeNull();
+    for (const [title, first] of [
+      ['Report path changes', 'Not chosen'],
+      ['Show the path', 'pair'],
+    ]) {
+      changeButton(title).click();
+      flushSync();
+      const check = all<HTMLSelectElement>('.split .edit select').at(-1)!;
+      expect([...check.options].map((o) => [o.value, o.textContent])).toEqual([
+        [first === 'pair' ? 'pair' : '', first],
+        ['read', 'Read the code'],
+        ['test', 'Run the tests'],
+        ['browser', 'Try it in a browser'],
+      ]);
+      expect(check.value).toBe(first === 'pair' ? 'pair' : '');
+    }
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(read(settings(0))).toContain('复核方式 未定');
+    prefs.lang = 'en';
     done();
   });
 
