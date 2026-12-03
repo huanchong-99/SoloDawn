@@ -79,9 +79,6 @@ func (w *m8InstallWorld) setupCleanHome(tag string) error {
 	if err := w.initDirs(tag); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	w.ctx = ctx
-	w.cleanup(cancel)
 	if err := checkLoginRegistration(w.home, false); err != nil {
 		return err
 	}
@@ -172,7 +169,17 @@ func (w *m8InstallWorld) writeSumsAndRunInstall(hexDigest string) error {
 	return nil
 }
 
+// m8PairTime is the time of the pairing, the restart and the reconnection,
+// the steps that wait on the network. It starts with the pairing: the setup
+// and the install before it wait on none, and on Windows their PowerShell runs
+// once took the 30 s these steps then had (issues.md 2026-12-03, A8.1). The
+// PowerShell runs of the service check and the restart still fall in it.
+const m8PairTime = 60 * time.Second
+
 func (w *m8InstallWorld) pairInstalledNode(label string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), m8PairTime)
+	w.ctx = ctx
+	w.cleanup(cancel)
 	b, err := newPeerBrowser(w.ctx, w.cleanup, exampleKey("m8-install-browser"), w.rvURL, nil)
 	if err != nil {
 		return err

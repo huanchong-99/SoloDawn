@@ -71,6 +71,13 @@ func (t *trail) timedOut(d time.Duration, what string) error {
 	return fmt.Errorf("timed out after %s waiting for %s; saw %d: %s", d, what, t.n, strings.Join(t.tail, ", "))
 }
 
+// noTimeLeft is the failure of a wait that began after its deadline:
+// the time it shares with the steps before it was spent before it began, so
+// it did not wait at all (A8.1 on Windows, issues.md 2026-12-03).
+func (t *trail) noTimeLeft(late time.Duration, what string) error {
+	return t.timedOut(0, fmt.Sprintf("%s: no time was left, its deadline had passed %s before the wait began", what, late.Round(time.Millisecond)))
+}
+
 // wait is one wait: the time it has, what it is for and what it saw. A
 // frame source keeps its own trail, so the failure lists the frames it was
 // sent and not only those this wait took; a nil saw starts an empty one.
@@ -87,7 +94,14 @@ func newWait(d time.Duration, what string, saw *trail) *wait {
 
 func (w *wait) stop() { w.timer.Stop() }
 
-func (w *wait) fail() error { return w.saw.timedOut(w.d, w.what) }
+// fail says how long w waited; a wait given no time, because the deadline it
+// was computed from had passed, says that instead.
+func (w *wait) fail() error {
+	if w.d <= 0 {
+		return w.saw.noTimeLeft(-w.d, w.what)
+	}
+	return w.saw.timedOut(w.d, w.what)
+}
 
 // recvWait takes one value from ch, or fails when the time of w is out.
 func recvWait[T any](w *wait, ch <-chan T) (T, error) {
@@ -129,11 +143,19 @@ func recvCtx[T any](ctx context.Context, ch <-chan T, what string, saw *trail) (
 	}
 }
 
+// ctxEnded is the failure of a wait from start that ctx ended. A ctx whose
+// deadline had passed before start gave the wait no time, and the failure says
+// so; a short wait is given in milliseconds, never as "0s".
 func ctxEnded(ctx context.Context, start time.Time, what string, saw *trail) error {
 	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return ctx.Err()
 	}
-	return cmp.Or(saw, new(trail)).timedOut(time.Since(start).Round(100*time.Millisecond), what)
+	saw = cmp.Or(saw, new(trail))
+	if deadline, ok := ctx.Deadline(); ok && !deadline.After(start) {
+		return saw.noTimeLeft(start.Sub(deadline), what)
+	}
+	waited := time.Since(start)
+	return saw.timedOut(cmp.Or(waited.Round(100*time.Millisecond), waited.Round(time.Millisecond)), what)
 }
 
 // recvFrame takes the next frame from ch within d. The frames taken before
@@ -307,6 +329,17 @@ func diagHooks(sc *godog.ScenarioContext) {
 		diagKidsM.Lock()
 		diagKids = nil
 		diagKidsM.Unlock()
+		return ctx, nil
+	})
+	// Each step's time goes to nodes.log: a wait that finds its scenario's
+	// time spent names the step that spent it (issues.md 2026-12-03, A8.1).
+	var stepStart time.Time
+	sc.StepContext().Before(func(ctx context.Context, _ *godog.Step) (context.Context, error) {
+		stepStart = time.Now()
+		return ctx, nil
+	})
+	sc.StepContext().After(func(ctx context.Context, st *godog.Step, status godog.StepResultStatus, _ error) (context.Context, error) {
+		log.Printf("step %s after %s: %s", status, time.Since(stepStart).Round(time.Millisecond), st.Text)
 		return ctx, nil
 	})
 	sc.After(func(ctx context.Context, s *godog.Scenario, err error) (context.Context, error) {
