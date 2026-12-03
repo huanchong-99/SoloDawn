@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"strings"
@@ -136,5 +137,159 @@ func TestCloseEndsTheICETCPBackoff(t *testing.T) {
 	}
 	if ctx.Err() == nil {
 		t.Fatal("not done after Close")
+	}
+}
+
+// A connection to the ICE-TCP port that sends nothing does not hold Close:
+// pion's mux waits in Close for its first STUN message, up to 30 s.
+func TestCloseEndsASilentICETCPConnection(t *testing.T) {
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	taken := make(chan struct{}) // single reader: this test
+	var addr net.Addr
+	tcpListen = func(network, at string) (net.Listener, error) {
+		ln, err := saved(network, at)
+		addr = ln.Addr()
+		return &takenListener{ln, taken}, err
+	}
+	s, err := listen(0, "127.0.0.1:0", "test", loopbackEngine(), ice.UDPMuxFromPortWithLoopback(), ice.UDPMuxFromPortWithIPFilter(loopback))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.Dial("tcp", addr.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	<-taken
+	closed := make(chan error, 1) // single reader: this test
+	go func() { closed <- s.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close still waits 5 s after it began")
+	}
+}
+
+// A connection whose first STUN message is read as Close runs does not hold
+// Close: pion's mux would make it a packet connection after Close cleared its
+// table, and wait for that one up to 30 s.
+func TestCloseEndsAConnectionWhoseSTUNComesDuringClose(t *testing.T) {
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	ln := &stunListener{addr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9}, closed: make(chan struct{})}
+	tcpListen = func(string, string) (net.Listener, error) { return ln, nil }
+	s, err := listen(0, "127.0.0.1:0", "test", loopbackEngine(), ice.UDPMuxFromPortWithLoopback(), ice.UDPMuxFromPortWithIPFilter(loopback))
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1) // single reader: this test
+	go func() { closed <- s.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close still waits 5 s after it began")
+	}
+}
+
+// stunListener accepts one stunConn, then waits until it is closed. pion's
+// mux closes it in Close, after it has cleared its table.
+type stunListener struct {
+	addr     *net.TCPAddr
+	accepted bool // read by pion's accept loop only
+	closed   chan struct{}
+}
+
+func (l *stunListener) Accept() (net.Conn, error) {
+	if !l.accepted {
+		l.accepted = true
+		return &stunConn{l: l, r: bytes.NewReader(stunBinding)}, nil
+	}
+	<-l.closed
+	return nil, net.ErrClosed
+}
+
+func (l *stunListener) Close() error   { close(l.closed); return nil }
+func (l *stunListener) Addr() net.Addr { return l.addr }
+
+// stunBinding is a framed STUN binding request with the username "a:b".
+var stunBinding = []byte{
+	0, 28, // RFC 4571 frame length
+	0x00, 0x01, 0, 8, 0x21, 0x12, 0xa4, 0x42, // binding request, attributes length, magic cookie
+	1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, // transaction id
+	0x00, 0x06, 0, 3, 'a', ':', 'b', 0, // USERNAME
+}
+
+// stunConn gives its STUN message only once its listener has closed.
+type stunConn struct {
+	net.Conn // nil: pion calls only the methods below
+	l        *stunListener
+	r        *bytes.Reader
+}
+
+func (c *stunConn) Read(b []byte) (int, error) {
+	<-c.l.closed
+	return c.r.Read(b)
+}
+
+func (c *stunConn) LocalAddr() net.Addr              { return c.l.addr }
+func (c *stunConn) RemoteAddr() net.Addr             { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 10} }
+func (c *stunConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *stunConn) SetWriteDeadline(time.Time) error { return nil }
+func (c *stunConn) Close() error                     { return nil }
+
+// pipeListener accepts conn, and its Close does nothing.
+type pipeListener struct {
+	net.Listener
+	conn net.Conn
+}
+
+func (l pipeListener) Accept() (net.Conn, error) { return l.conn, nil }
+func (pipeListener) Close() error                { return nil }
+
+// A connection accepted while the listener closed is closed as well.
+func TestClosingListenerClosesWhatItAcceptsAfterClose(t *testing.T) {
+	ours, theirs := net.Pipe()
+	defer theirs.Close()
+	l := &closingListener{Listener: pipeListener{conn: ours}, conns: map[*closingConn]bool{}}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetWriteDeadline(time.Now().Add(time.Second))
+	if _, err := conn.Write([]byte{1}); err != io.ErrClosedPipe {
+		t.Fatal(err)
+	}
+	if len(l.conns) != 0 {
+		t.Fatal(len(l.conns))
+	}
+}
+
+// A connection that closes leaves the set that Close closes.
+func TestClosingListenerForgetsAClosedConnection(t *testing.T) {
+	ours, theirs := net.Pipe()
+	defer theirs.Close()
+	l := &closingListener{Listener: pipeListener{conn: ours}, conns: map[*closingConn]bool{}}
+	conn, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.conns) != 1 {
+		t.Fatal(len(l.conns))
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.conns) != 0 {
+		t.Fatal(len(l.conns))
 	}
 }
