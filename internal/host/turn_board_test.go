@@ -855,6 +855,35 @@ func TestBoardItemGoesToTheSessionOfItsTask(t *testing.T) {
 	}
 }
 
+func TestDecidedItemGoesToALiveSessionOfItsTask(t *testing.T) {
+	r := newTurnRig(t)
+	ai := aiInfo{name: "Claude Code", agent: "claude"}
+	expect := func(step, member, why string, key SessionKey, kind Kind) {
+		t.Helper()
+		item := verifiedItem{group: tGroupID, item: proto.Item{Why: why, AI: proto.ID(member), Task: proto.ID(tTaskID)}}
+		if got := routeSessionItem(r.h, ai, item); got.key != key || got.kind != kind {
+			t.Fatalf("%s: %s went to %+v, want %+v %s", step, why, got, key, kind)
+		}
+	}
+	review := SessionKey{Group: tGroupID, Member: tAIID, Task: tTaskID}
+	group := SessionKey{Group: tGroupID, Member: tAIID}
+	expect("no session", tAIID, "decided", group, GroupSession)
+	if err := r.h.Sessions.Create(Session{SessionKey: review, Kind: ReviewSession, Folder: tFolder, Agent: "claude", Home: r.homeKey.ID(), Name: "Claude Code"}); err != nil {
+		t.Fatal(err)
+	}
+	expect("dormant review", tAIID, "decided", group, GroupSession)
+	expect("dormant review", tAIID, "mention", review, ReviewSession)
+	if err := r.h.Sessions.Move(review, Dormant, Working); err != nil {
+		t.Fatal(err)
+	}
+	expect("working review", tAIID, "decided", review, ReviewSession)
+	task := SessionKey{Group: tGroupID, Member: tPeerID, Task: tTaskID}
+	if err := r.h.Sessions.Create(Session{SessionKey: task, Kind: TaskSession, Folder: tFolder, Agent: "claude", Home: r.homeKey.ID(), Name: "Codex"}); err != nil {
+		t.Fatal(err)
+	}
+	expect("dormant task", tPeerID, "decided", task, TaskSession)
+}
+
 func TestAcceptanceSectionHasItsBudgetAndCutsDoneTasksLast(t *testing.T) {
 	b := newBoardRig(t)
 	b.seedAcceptance(proto.BriefBody{Title: "Other", Criteria: []string{"c"}, Scope: proto.BriefScope{In: []string{}, Out: []string{}}, Tasks: []proto.BriefTask{}})
