@@ -69,6 +69,9 @@ solodawn rendezvous --domain rv.example --turn-domain turn.rv.example \
 - A provider entry may also give `auth_url`, `token_url` and `user_url`,
   which replace that provider's own addresses below. The tests set them to
   a stand-in provider that answers in the provider's shapes.
+- The service asks the token address for JSON: it sends
+  `Accept: application/json`, without which GitHub answers a form. A
+  stand-in provider answers JSON at both token addresses.
 
 | | Google | GitHub |
 | --- | --- | --- |
@@ -130,14 +133,20 @@ link, the request must also carry a live session of the remembered account.
    nothing.
 4. Without a link: the identity (provider, subject) that has an account
    signs in to it; one that has none gets a new account with a random id.
-   With a link: an identity that no account has is added to the remembered
-   account, when that account has no identity of this provider yet. An
-   identity that belongs to another account is refused and stays where it
-   is; nothing merges two accounts.
-5. The account's name and image, and the identity's handle, become what
-   the provider just said. A GitHub login is held by one identity: when
-   another identity held it, compared without case, that one's handle
-   becomes empty.
+   With a link, the remembered account must have no identity of this
+   provider yet: else the link is refused. An identity that no account
+   has is added to it. An identity that sits in another account moves to
+   it only when that other account is bound to nobody: finishing this
+   provider's sign-in proves control of the identity, and an account
+   without a person has nothing else to lose. An account left without any
+   identity by the move is deleted, with its sessions. An identity whose
+   account is bound to a person is refused and stays where it is: nothing
+   merges two people's accounts.
+5. The identity's handle becomes what the provider just said. A GitHub
+   login is held by one identity: when another identity held it, compared
+   without case, that one's handle becomes empty. Without a link the
+   account's name and image also become what the provider just said; a
+   link leaves them as they are.
 6. Without a link the service opens a session and sets its cookie; a
    session the request carried is deleted. A link keeps the session.
 7. It answers `302` to `/#/onboarding`. Every failure of this list, a
@@ -184,6 +193,10 @@ checks, in this order, and answers the first failure:
 5. the session is pinned to no other device (section 3): else 401
    `unauthorized`.
 
+So a browser that signed out of the account can send none of these, the
+refusal of a login request included, although it keeps its key and stays a
+valid device (section 7).
+
 No receipt is kept: each request says what should be true and may be
 repeated. Every error of this file, signed or not, has the body
 `{"err":{"code":"…","msg":"…"}}`, with `msg` an English sentence for logs.
@@ -214,6 +227,11 @@ out. The answer says where that device stands:
 | bound to P | it is not, and the payload has a `user` that is not P | `conflict` |
 | bound to P | otherwise | `pending` |
 
+One case has no kind: the account is bound to nobody and the payload's
+`user` is bound to another account. The answer is 409 `conflict`, and its
+`msg` says that these devices belong to another account; a bind would be
+refused for the same reason (4.2, point 3).
+
 | Field | Meaning |
 | --- | --- |
 | `account.id` | a random id |
@@ -234,8 +252,9 @@ else.
 
 A client whose owner is `user` applies `entries` to the log it stores, by
 the rules of the log. A client that gets `pending` while its owner is
-`user` sends its log in a `devlog` frame (section 5) and asks again; it
-does not ask to be added.
+`user` sends its log in a `devlog` frame (section 5) and asks again, once;
+it does not ask to be added. A second `pending` stands: a log that forked
+from the copy (`risks.md` K-4) would otherwise be sent for ever.
 
 ### 4.2 `acct.bind`
 
@@ -291,7 +310,8 @@ device's place in a log decides nothing about what it is shown.
 
 **After `acct`.** To a connection of P the service sends the whole copy in
 `devlog` frames, and the `login` frame of an open login request of P's
-account (section 6). A device sends `acct` after every `ready` that says
+account (section 6). Neither depends on a session: a device that is signed
+out of the account gets both, and keeps its log current from the first. A device sends `acct` after every `ready` that says
 `acct`, and again when its owner changes. After each `acct` a device sends
 its owner's whole log in `devlog` frames, and from then on every entry of
 that log that it writes or accepts. A node sends its owner's log, not the
@@ -367,8 +387,11 @@ number = 10 + (the first two bytes of
 asking device shows the number and its own fingerprint.
 
 **On a device of the person.** A device acts on a `login` frame only when
-its `user` is the device's own owner; any other it drops. A browser then
-shows the card: the fingerprint of `k`, the three things the asking device
+its `user` is the device's own owner; any other it drops. A browser shows
+the card only while it is signed in to that account, which is when its
+last `acct.me` answered `in`: a browser that signed out of the account
+drops the frame, because its refusal would be answered 401, and goes on
+applying `devlog` frames as before. A signed-in browser shows the card: the fingerprint of `k`, the three things the asking device
 said of itself, marked as self-reported, the time, and three numbers: the
 one above and two others it draws itself, different from it and from each
 other, between 10 and 99, in an order it shuffles. A node shows nothing
@@ -381,9 +404,10 @@ and may remind its owner's browsers (`contracts/commands.md` 1.7).
   connected to, and to the service in a `devlog` frame.
 - The person picks another number, or "not me": `POST /api/login/deny`
   with `{"t":"acct.deny","n":"…","ts":…,"id":"<request id>"}`. The service
-  accepts it when `id` is the open request of the session's account and
-  the signer is valid at the end of the copy of that account's person:
-  else 404 for an unknown `id`, 403 otherwise. It deletes the request and
+  accepts it, under a live session like every signed request, when `id` is
+  the open request of the session's account and the signer is valid at the
+  end of the copy of that account's person: else 404 for an unknown `id`,
+  403 otherwise. It deletes the request and
   sends the asking device `{"t":"login.done","id":"…","ok":false}`.
 
 **The end.** When the copy holds the asking device as valid (section 5,
@@ -452,12 +476,15 @@ the stored image with its own type, `image/png` or `image/jpeg`, and
 `X-Content-Type-Options: nosniff`; 404 when the account has none.
 
 **The image others see** never comes from this path and never from a
-provider. A person's browser draws its own account's image at 64 by 64,
-encodes it as `data:image/jpeg;base64,…` or `data:image/png;base64,…` of
-at most 4,096 characters, and sends it to the homes of its groups in
-`member set` (`contracts/step-2/people.md` 2.8); an admin's browser does
-the same with the image of a person it invites (2.7). A client shows an
-image of a row only when it is such a data URI.
+provider. A person's browser draws its own account's image at 64 by 64
+and encodes it as JPEG, `data:image/jpeg;base64,…`, lowering the quality
+step by step until the text is at most 4,096 characters; an image that
+fits at no quality is not sent, and the row has none. It sends the result
+to the homes of its groups in `member set`
+(`contracts/step-2/people.md` 2.8); an admin's browser does the same with
+the image of a person it invites (2.7). A client shows an image of a row
+only when it is a data URI of the form `contracts/rows.md` section 2
+gives.
 
 ## 9. What the service stores
 
@@ -548,11 +575,15 @@ valid.
 type AccountStore interface {
 	// SignIn records what a provider said of a person (section 3, steps 4
 	// and 5). With link "" it returns the account of the identity, making
-	// one when it has none. With link, an account id, it adds the identity
-	// to that account. ok is false, and nothing is written, when link is
-	// set and the identity belongs to another account or that account has
-	// another identity of the provider. A handle that another identity of
-	// the provider held becomes empty there.
+	// one when it has none, and sets that account's name and image. With
+	// link, an account id, it puts the identity in that account and leaves
+	// name and image alone: an identity no account has is added; one in an
+	// account that is bound to nobody is moved, and an account the move
+	// leaves without an identity is deleted with its sessions. ok is
+	// false, and nothing is written, when link is set and that account has
+	// another identity of the provider, or the identity is in an account
+	// that is bound to a person. A handle that another identity of the
+	// provider held becomes empty there.
 	SignIn(who proto.AcctIdentity, link string, now int64) (account string, ok bool, err error)
 	// Account is the account without Avatar; image says whether one is stored.
 	Account(id string) (account proto.Account, image bool, err error)
@@ -564,21 +595,24 @@ type AccountStore interface {
 	// Session is the account of a session that has not ended, and the
 	// device it is pinned to, "" before the first signed request.
 	Session(hash []byte, now int64) (account, device string, err error)
-	PinSession(hash []byte, device string) error
+	// PinSession pins a session that is pinned to no device, and only
+	// such a one, in one statement. pinned is the device the session is
+	// pinned to afterwards: the caller answers 401 when it is another.
+	PinSession(hash []byte, device string) (pinned string, err error)
 	CloseSession(hash []byte) error
 	CloseSessionsOf(device string) error
 
 	// Bound is the person an account is bound to; AccountOf the reverse.
 	Bound(account string) (user string, err error)
 	AccountOf(user string) (account string, err error)
-	// Bind binds account to user with the signed claim, appends entries
-	// to the copy of user and makes valid its valid devices. An account
-	// that was bound to another person loses that person's copy and
-	// devices. One transaction.
+	// Bind binds account to user with the signed claim and extends the
+	// copy of user as Extend does. An account that was bound to another
+	// person loses that person's copy and devices. One transaction.
 	Bind(account, user string, claim proto.Envelope, entries []proto.Envelope, valid []string) error
 	Copy(user string) ([]proto.Envelope, error)
-	// Extend appends entries to the copy of user and makes valid its
-	// valid devices. One transaction.
+	// Extend appends entries, which are only the new ones, at the versions
+	// that follow the end of the stored copy of user, and replaces the
+	// devices of that copy by valid. One transaction.
 	Extend(user string, entries []proto.Envelope, valid []string) error
 	// Owners are the bound people in whose copy device is valid.
 	Owners(device string) (users []string, err error)
@@ -591,6 +625,24 @@ type AccountStore interface {
 `proto.AcctIdentity` is the one type of this seam that is not on the wire.
 A session that has ended counts as none; the store deletes ended sessions
 when it opens one.
+
+**`entries` and `valid`.** In `Bind` and `Extend`, `entries` holds only the
+entries that are new: those after the last version the stored copy has,
+all of them for a person who had no copy. `valid` is the complete set of
+devices that are valid at the end of the log once those entries are
+appended, never a difference. The store deletes every `copy_device` row of
+that person and writes one per device of `valid`. Adding rows instead
+would leave a revoked device in `copy_device`: `Owners` would still name
+its person, and the service would go on giving it relay credentials,
+counting its connection as that person's and sending it `login` and
+`devlog`.
+
+**One writer per person.** The account service serialises what it writes
+for one person: from the `Copy` it judges entries against to the `Bind` or
+`Extend` that stores the outcome, it lets no other request and no other
+frame write that person's copy. The store does not check the length of the
+copy; the primary key of `copy` refuses an entry at a version that is
+held, and that failure is an error, not an outcome.
 
 ## 11. Protection at the boundary
 
