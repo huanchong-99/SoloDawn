@@ -486,7 +486,7 @@ its group at once, as everything that leaves through a Svelte block does (3.7).
   card: a small ghost link in the accent with an arrow that leans 2 px forward under the pointer,
   as the other links that lead to another page do.
 
-### Accounts
+### 3.10 Accounts
 
 The official service asks for a login (Google or GitHub, the demo only for now); a self-hosted
 server without accounts keeps key pairing and shows none of this. The screens say one thing above
