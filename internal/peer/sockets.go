@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
@@ -57,7 +58,7 @@ func listen(udpPort int, tcpAddr, id string, engine webrtc.SettingEngine, opts .
 	// pion's accept loop ends at the first error; Close ends its back-off.
 	ctx, stop := context.WithCancel(context.Background())
 	diag := slog.With("node", diagDevice(id))
-	steady := steadyListen(ctx, tcp, diag, "ice_tcp")
+	steady := steadyListen(ctx, &closingListener{Listener: tcp, conns: map[*closingConn]bool{}}, diag, "ice_tcp")
 	s := &Sockets{udp: udp, tcp: webrtc.NewICETCPMux(nil, steady, 8192), stop: stop}
 	engine.SetNet(&turnNet{diag: diag})
 	engine.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6, webrtc.NetworkTypeTCP4, webrtc.NetworkTypeTCP6})
@@ -71,6 +72,56 @@ func listen(udpPort int, tcpAddr, id string, engine webrtc.SettingEngine, opts .
 func (s *Sockets) Close() error {
 	s.stop()
 	return errors.Join(s.udp.Close(), s.tcp.Close())
+}
+
+// closingListener closes, as it closes, the connections it accepted and that
+// are still open. pion's ICE-TCP mux closes those it took over, but its Close
+// waits up to 30 s for a connection that has not sent its first STUN message.
+type closingListener struct {
+	net.Listener
+	mu     sync.Mutex
+	closed bool
+	conns  map[*closingConn]bool
+}
+
+// closingConn leaves its listener's set as it closes.
+type closingConn struct {
+	net.Conn
+	l *closingListener
+}
+
+// Accept closes a connection that it accepted while l closed.
+func (l *closingListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	c := &closingConn{conn, l}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		conn.Close()
+	} else {
+		l.conns[c] = true
+	}
+	return c, nil
+}
+
+func (l *closingListener) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closed = true
+	for c := range l.conns {
+		c.Conn.Close()
+	}
+	return l.Listener.Close()
+}
+
+func (c *closingConn) Close() error {
+	c.l.mu.Lock()
+	delete(c.l.conns, c)
+	c.l.mu.Unlock()
+	return c.Conn.Close()
 }
 
 // turnNet is pion's standard network, except that the socket of a TURN

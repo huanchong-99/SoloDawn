@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"strings"
@@ -136,5 +137,88 @@ func TestCloseEndsTheICETCPBackoff(t *testing.T) {
 	}
 	if ctx.Err() == nil {
 		t.Fatal("not done after Close")
+	}
+}
+
+// A connection to the ICE-TCP port that sends nothing does not hold Close:
+// pion's mux waits in Close for its first STUN message, up to 30 s.
+func TestCloseEndsASilentICETCPConnection(t *testing.T) {
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	taken := make(chan struct{}) // single reader: this test
+	var addr net.Addr
+	tcpListen = func(network, at string) (net.Listener, error) {
+		ln, err := saved(network, at)
+		addr = ln.Addr()
+		return &takenListener{ln, taken}, err
+	}
+	s, err := listen(0, "127.0.0.1:0", "test", loopbackEngine(), ice.UDPMuxFromPortWithLoopback(), ice.UDPMuxFromPortWithIPFilter(loopback))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.Dial("tcp", addr.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	<-taken
+	closed := make(chan error, 1) // single reader: this test
+	go func() { closed <- s.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close still waits 5 s after it began")
+	}
+}
+
+// pipeListener accepts conn, and its Close does nothing.
+type pipeListener struct {
+	net.Listener
+	conn net.Conn
+}
+
+func (l pipeListener) Accept() (net.Conn, error) { return l.conn, nil }
+func (pipeListener) Close() error                { return nil }
+
+// A connection accepted while the listener closed is closed as well.
+func TestClosingListenerClosesWhatItAcceptsAfterClose(t *testing.T) {
+	ours, theirs := net.Pipe()
+	defer theirs.Close()
+	l := &closingListener{Listener: pipeListener{conn: ours}, conns: map[*closingConn]bool{}}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write([]byte{1}); err != io.ErrClosedPipe {
+		t.Fatal(err)
+	}
+	if len(l.conns) != 0 {
+		t.Fatal(len(l.conns))
+	}
+}
+
+// A connection that closes leaves the set that Close closes.
+func TestClosingListenerForgetsAClosedConnection(t *testing.T) {
+	ours, theirs := net.Pipe()
+	defer theirs.Close()
+	l := &closingListener{Listener: pipeListener{conn: ours}, conns: map[*closingConn]bool{}}
+	conn, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.conns) != 1 {
+		t.Fatal(len(l.conns))
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.conns) != 0 {
+		t.Fatal(len(l.conns))
 	}
 }
