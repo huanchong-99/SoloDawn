@@ -254,6 +254,8 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
     );
     const asks = { kind: 'decision', since: 1, who: [bob.user, alex.user] };
     expect(words(makeGroup([task({ wait: asks })]))).toBe('等你');
+    const others = { kind: 'approval', since: 1, who: [bob.user, 'gone-user'] };
+    expect(words(makeGroup([task({ wait: others })]))).toBe('等 Bob, gone-user');
     expect(words(makeGroup([task({ state: 'done', review: review(94, true) })]))).toBe(
       '通过 94 / 90',
     );

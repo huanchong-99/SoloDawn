@@ -30,9 +30,9 @@ const runNever = math.MaxInt64
 // (planning/contracts/board.md 2.6), and a version (rev) is no state row.
 var runStateRows = map[string]bool{"group": true, "member": true, "device": true, "task": true, "req": true, "board": true}
 
-// tell sends the remaining pushes for a committed result.
+// tell sends the remaining pushes for a committed result, whose view settle
+// has published.
 func (g *runGroup) tell(res Result, now time.Time) {
-	g.publish()
 	if res.GroupsChanged {
 		g.loop.announce()
 	}

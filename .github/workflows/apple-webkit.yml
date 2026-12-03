@@ -1,0 +1,62 @@
+name: Apple WebKit
+
+# Playwright's WebKit on macOS, which stands in for Safari: the browser vectors, then the
+# end-to-end tests. Every push to rebuild runs it. A pull request runs it only when it changes
+# what this job runs (changes.yml, "apple"): macOS runners are scarce, and a pull request that
+# waits for one waits long. Chrome, Edge and Firefox run on every pull request, in
+# browser-vectors.yml and e2e.yml.
+
+on:
+  pull_request:
+  push:
+    branches: [rebuild]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it supersedes. A run on rebuild is never cancelled:
+# a newer push waits for it, and takes the place of an older push that is still waiting, so what
+# starts finishes and the newest commit is always next. A pull request and a push never share a
+# group: the group is the pull request's number or the pushed ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  webkit:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
+    name: vectors and end-to-end
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install webkit
+      - run: pnpm test:vectors --project webkit
+      # The end-to-end tests run even when a vector failed: one run reports both.
+      - if: ${{ !cancelled() }}
+        run: pnpm exec vitest run --config e2e/config.ts --project webkit

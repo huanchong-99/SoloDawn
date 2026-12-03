@@ -49,10 +49,12 @@ The four kinds of test of `steps/step-1-acceptance.md` apply unchanged, and
   and they are invited by code or by link.
 - In A9.47 to A9.52, Q and R are people whose browsers have never met `P1`,
   each with a node.
-- **A9.47** P sends `code new` with 24 hours. The answer has a code of 16
-  characters in four groups and an end 24 hours on. Q and R each type it in
-  their own web client and join, one after the other and both at once: each
-  has a member row with role `member` and their device log on the home, and
+- **A9.47** P sends `code new` with 24 hours. The answer has a 16-character
+  secret in four groups of four and an end 24 hours on; the web client appends
+  the home's 12-hex-digit fingerprint to show a 28-character invitation code
+  in seven groups of four. Q and R each type that 28-character code in their
+  own web client and join, one after the other and both at once: each has a
+  member row with role `member` and their device log on the home, and
   `member_joined` names P. In the browser: Q pastes the code in lower case
   with spaces and no hyphens, gives a name, and is in the chat with the
   group's history, without a reload; a text with the letter O is refused on

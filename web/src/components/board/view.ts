@@ -388,45 +388,53 @@ function targetOf(item: TaskRow | BoardRow): BlockTarget {
   return { id: item.id, tag: label(item), summary: clipEnd(raw, 28) };
 }
 
-/** Unsettled tasks and entries that a blocked entry may wait on: `req`'s own first (tasks by
- *  number, entries by position), then other open sections, plus any ref already held by `current`
- *  so editing an existing blocked entry keeps its selection. */
-export function blockTargets(group: Group, req: string, current?: BoardRow): BlockTarget[] {
-  const archived = new Set(
-    group.reqs.filter((row) => row.stage === 'archived').map((row) => row.id),
-  );
-  const allTasks = [...group.rows.values()].filter(isTask);
-  const sectionIds = [
-    ...(!archived.has(req) ? [req] : []),
+const blockSectionIds = (group: Group, req: string): string[] => {
+  const archived = group.reqs.some((row) => row.id === req && row.stage === 'archived');
+  return [
+    ...(archived ? [] : [req]),
     ...liveReqs(group)
       .map((row) => row.id)
       .filter((id) => id !== req),
   ];
-  const out: BlockTarget[] = [];
-  const seen = new Set<string>();
-  const add = (item: BlockTarget) => {
-    if (seen.has(item.id)) return;
-    seen.add(item.id);
-    out.push(item);
-  };
-  for (const sec of sectionIds) {
-    const mine = (task: TaskRow) => (sec === group.g ? !task.req : task.req === sec);
-    for (const task of allTasks
-      .filter((task) => mine(task) && task.state !== 'done' && task.state !== 'cancelled')
-      .sort((a, b) => a.num - b.num)) {
-      add(targetOf(task));
-    }
-    for (const row of [...group.entries(sec)]
-      .filter((row) => row.id !== current?.id && row.status !== 'closed' && row.kind !== 'decision')
-      .sort((a, b) => a.pos - b.pos)) {
-      add(targetOf(row));
-    }
-  }
-  for (const id of current?.refs ?? []) {
-    if (seen.has(id)) continue;
-    const row = find(group, id);
-    if (row && (row.r === 'task' || row.r === 'board')) add(targetOf(row));
-    else add({ id, tag: id.slice(0, 7), summary: '' });
-  }
-  return out;
+};
+
+const openTasksOf = (group: Group, sec: string): TaskRow[] =>
+  [...group.rows.values()]
+    .filter(isTask)
+    .filter((task) => (sec === group.g ? !task.req : task.req === sec))
+    .filter((task) => task.state !== 'done' && task.state !== 'cancelled')
+    .sort((a, b) => a.num - b.num);
+
+const openEntriesOf = (group: Group, sec: string, current?: BoardRow): BoardRow[] =>
+  [...group.entries(sec)]
+    .filter((row) => row.id !== current?.id && row.status !== 'closed' && row.kind !== 'decision')
+    .sort((a, b) => a.pos - b.pos);
+
+const heldTarget = (group: Group, id: string): BlockTarget => {
+  const row = find(group, id);
+  return row && (row.r === 'task' || row.r === 'board')
+    ? targetOf(row)
+    : { id, tag: id.slice(0, 7), summary: '' };
+};
+
+/** Unsettled tasks and entries that a blocked entry may wait on: `req`'s own first (tasks by
+ *  number, entries by position), then other open sections, plus any ref already held by `current`
+ *  so editing an existing blocked entry keeps its selection. */
+export function blockTargets(group: Group, req: string, current?: BoardRow): BlockTarget[] {
+  const items = [
+    ...blockSectionIds(group, req).flatMap((sec) => [
+      ...openTasksOf(group, sec).map(targetOf),
+      ...openEntriesOf(group, sec, current).map(targetOf),
+    ]),
+  ];
+  const seen = new Set(items.map((item) => item.id));
+  const held = (current?.refs ?? [])
+    .filter((id) => !seen.has(id))
+    .map((id) => heldTarget(group, id));
+  return dedupe([...items, ...held]);
 }
+
+const dedupe = (items: BlockTarget[]): BlockTarget[] => {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.id) && !!seen.add(item.id));
+};
