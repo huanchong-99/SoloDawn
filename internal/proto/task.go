@@ -29,6 +29,12 @@ type TaskRow struct {
 	Fixes      string        `json:"fixes,omitempty"`
 	Branch     string        `json:"branch,omitempty"`
 	Commit     string        `json:"commit,omitempty"`
+	// Model and Effort are what the task's session of its assignee starts
+	// with in place of the member's own, and Check how its reviewer checks
+	// the work: read, test or browser (contracts/rows.md section 4).
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Check  string `json:"check,omitempty"`
 }
 
 // Stuck counts the failures of one kind in a row; while Ask is true the home
@@ -52,7 +58,8 @@ type Review struct {
 	At     int64  `json:"at"`
 }
 
-// TaskWait is the latest reason a task is not moving. Kept is on the wait of a
+// TaskWait is the latest reason a task is not moving. A wait of kind secretary
+// names the decision card the secretary is asked about and no people. Kept is on the wait of a
 // paused task that replaced a reviewer wait: that kind. By is on a wait of kind
 // manual: the member who paused the task.
 type TaskWait struct {

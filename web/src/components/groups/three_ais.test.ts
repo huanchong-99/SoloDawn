@@ -70,12 +70,12 @@ it('shows the 3-AI hint in CreateGroup while workingCount < 2 without blocking c
 
   const hint = () => document.querySelector('dialog .three-ais');
   expect(hint()?.textContent).toContain('3 AIs: 1 secretary + at least 2 working AIs');
-  expect(hint()?.textContent).toContain('Add AI');
+  expect(hint()?.textContent).toContain('press “+ Add” beside a CLI');
 
   prefs.lang = 'zh-CN';
   flushSync();
   expect(hint()?.textContent).toContain('3 个 AI：1 个秘书 + 至少 2 个工作 AI');
-  expect(hint()?.textContent).toContain('添加 AI');
+  expect(hint()?.textContent).toContain('点 CLI 旁边的「+ 添加」');
   prefs.lang = 'en';
   flushSync();
 

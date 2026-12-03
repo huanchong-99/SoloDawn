@@ -64,8 +64,10 @@ export const forgetMemory = (group: Group, r: ForgetRowType, id: string) =>
   refusal(group, { t: 'forget', r, id });
 
 /** `group set` of the fields given (`commands.md` section 1.1). */
-export const setGroup = (group: Group, fields: { name?: string; secretary?: string }) =>
-  refusal(group, { t: 'group', op: 'set', ...fields });
+export const setGroup = (
+  group: Group,
+  fields: { name?: string; secretary?: string; secretary_effort?: string },
+) => refusal(group, { t: 'group', op: 'set', ...fields });
 
 /** `note_edit`: the note keeps its id and place, and a typed note its name unless one is given
  *  (`commands.md` section 1.6). */

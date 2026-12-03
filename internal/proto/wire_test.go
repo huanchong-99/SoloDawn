@@ -131,6 +131,10 @@ func wireCases() []wireCase {
 	add("foundation that is true", "task-add", true, true, "foundation")
 	add("login.done ok that is false", "rv-login-done", true, false, "ok")
 	add("replace that is true", "acct-bind", true, true, "replace")
+	add("task add accept that is true", "task-add-choice", true, true, "accept")
+	add("task add accept that is false", "task-add-choice", false, false, "accept")
+	add("settled that is false", "row-msg-decision-settled", false, false, "body", "settled")
+	add("online that is false", "row-msg-brief-choice", true, false, "body", "lookup", "online")
 
 	for _, c := range []struct {
 		file string

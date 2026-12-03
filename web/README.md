@@ -28,6 +28,18 @@ HTML mockups beside it show the first design and are superseded.
 
 ## Use this capability
 
+Link to a task card with `#/groups/<g>/board?task=<taskId>`. Use the task's stable ID,
+not its displayed `T-` number. The board opens the task's requirement and card and scrolls
+it into view. In TypeScript, build the address with `href('board', { g, task: taskId })`
+from `src/lib/route.svelte.ts`. The chat's task line links there.
+
+- The card opens and takes the focus once per address: the address keeps `?task=`, but a
+  card that later moves to another group (claims to done) mounts closed and leaves the focus
+  where it is (`src/components/board/link.svelte.ts`).
+- A task of an archived requirement: the board unfolds the archive and the section, which
+  reads its entries from the home first (`Group.archived`); the card opens when they have
+  arrived, and stays closed if the read fails.
+
 Run these in `web/` with pnpm; versions are pinned in `package.json` and `pnpm-lock.yaml`.
 
 | Command            | Effect                                                             |
@@ -336,6 +348,32 @@ file in `src/routes/`. It edits neither the shell nor another area:
   database and `localStorage` as the client on that origin, so a later plain `pnpm dev` session on
   the same port starts paired with the demo's computers, unless you open `?demo&reset` first or
   clear the site data.
+- **Accounts (demo only).** Google and GitHub login on the official service is a front-end
+  preview: no server implements it yet and no real provider is contacted. `src/lib/account.ts`
+  holds the shapes, the `AccountServer` interface and the state of this browser; the screens are
+  in `src/components/account/`. Accounts are for convenience, keys are for authority: a login
+  only finds a person's devices, and a new device acts only after a device already in the
+  account picks the number it shows. Only the demo provides an `AccountServer`
+  (`features/sim/rc16-account.ts`, the "账号" group of the demo panel); without one nothing of
+  it shows and the browser pairs by key as before, which `?demo&noaccounts` (a self-hosted server
+  without accounts) shows. The simulated consent page is loaded only in development. What a real
+  back end must keep: it shuffles the three numbers of each login request (the right one has no
+  fixed place); it refuses to remove an account's last device, as the client does; it lets in a
+  browser that a computer of the account added by its own key (`admitted`, the recovery link);
+  and it proxies account pictures or sends them as data URIs, since they go into `<img src>`.
+- **Fix guide (demo only).** Under `?demo`, a "修复指引" (fix guide) panel walks through the
+  changes of the rc.16 front-end preview: grouped and numbered, each with what changed in one line
+  and the number of the finding it answers. Picking one opens its page, dialog or demo state (the
+  account sim, the self-hosted switch, a pairing link), then frames the change, points an arrow at
+  it and captions it; when a step comes first (a card that only arrives after a choice), it
+  points at that step and offers to take it. ← and → step, Escape closes; the entry point stands
+  beside the "演示" button and as a switch in its sheet. The frame, the arrow and the caption let
+  the pointer through, and the guide lives in the top layer so it stays above the client's
+  dialogs (its panel moves into an open modal dialog, the only place that is not inert then). It
+  finds every change by the client's own classes, roles and words; no component carries an
+  attribute for it. The list is `features/sim/guide-items.ts`, the geometry
+  `features/sim/guide-find.ts`, the panel and the layer `features/sim/guide.ts`. Below 768 px it
+  is the list only. Like the rest of the demo, the production build contains none of it.
 - **Mock connection.** `mockCtl(onpush)` in `src/lib/mock.ts` is a `Ctl` that answers from the
   files of `internal/proto/testdata`: `hello` with `welcome`; `sync` with the pushes `reset` and
   `rows`, then `synced`; `fetch` with `fetched`; `host.info` from the examples' node;
@@ -780,7 +818,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
 - **What a person does with a task.** `src/lib/taskops.ts`, `TaskCard.svelte`, `TaskView.svelte`,
   `TaskMenu.svelte` and `TaskActions.svelte`. A `task` message in the main line is one compact row
   (`TaskCard.svelte`) showing the task's state dot, number, title, assignee, current words and an
-  "Open board" link; the full task card (`TaskView.svelte`) opens in place under its task row on
+  "Open board" link, with a line of its own under it for the three steps as a track and where the
+  task is in words (`taskSteps(...).line` in `src/lib/task.ts`); the full task card (`TaskView.svelte`) opens in place under its task row on
   the board (`TaskEntry.svelte`), with its thread unfolded. The menu in the head of
   `TaskView.svelte` (a `popover`) holds what the reader may do: for an admin pause, resume,
   reassign and cancel as `contracts/task-machine.md` allows them in the task's state, and for an
@@ -1060,6 +1099,11 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
 
 ## Known limitations
 
+- The schemas of `src/lib/proto.ts` read every shape of the secretary that rc.16 freezes
+  (`contracts/board.md` section 14), but two of them are not drawn yet. A decision card in the
+  state `asked` (`contracts/messages.md` 3.3) shows no badge and its options cannot be chosen,
+  though the contract lets a person answer it; and a task whose wait is `secretary` shows the
+  badge of a task in progress. The cards unit of rc.16 draws both (`../issues.md`).
 - A `moved` response to `cmd`, `sync` or `fetch` switches a group to the named home and
   preserves its cache. An existing destination connection is reused; an unknown destination is
   remembered for reconnecting on the current signalling paths (only nodes in the owner's device

@@ -175,3 +175,52 @@ Feature: Rendezvous signalling
     Given the command "solodawn rendezvous" listening on a local port
     When the browser answers the challenge with its signature of that challenge
     Then the browser receives {"t":"ready","ice":[],"ttl":3600,"hosts":true}
+
+  Scenario: A service whose provider configuration turns no provider on has no accounts
+    Given a provider configuration in which no provider has a client id and a client secret
+    And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
+    When the browser answers the challenge with its signature of that challenge
+    Then the browser receives {"t":"ready","ice":[],"ttl":3600,"hosts":true}
+    And a GET of "/auth/providers" is not found
+    And a GET of "/auth/google/start" is not found
+    And a POST of "/auth/logout" is not found
+    And a POST of "/api/me" is not found
+    And no account database was made
+
+  Scenario: A person signs in, binds the account to a device log, and a second browser waits until it is added
+    Given a sign-in provider that stands in for Google and GitHub
+    And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
+    When the browser answers the challenge with its signature of that challenge
+    Then the browser receives {"t":"ready","ice":[],"ttl":3600,"hosts":true,"acct":true}
+    When the browser signs in with Google
+    Then the browser asks where it stands and is told "new"
+    When the browser starts a device log and binds the account to it
+    Then the browser asks where it stands and is told "in"
+    When the tablet signs in with Google
+    Then the tablet asks where it stands and is told "pending"
+    And the tablet is shown the 1 entry of that device log
+    When the browser adds the tablet to that device log and binds the account again
+    Then the tablet asks where it stands and is told "in"
+    And the tablet is shown the 2 entries of that device log
+    When the browser adds GitHub to the account
+    Then the browser asks where it stands and is told "in"
+    And the account has the logins "google" and "github"
+    When the browser signs out
+    Then the browser is no longer signed in
+    And the account database was made
+
+  Scenario Outline: The account database and the provider configuration are given together
+    When I run "solodawn rendezvous <flags>"
+    Then it prints "--accounts and --oauth must be supplied together" on stderr and exits with code 1
+
+    Examples:
+      | flags                  |
+      | --accounts accounts.db |
+      | --oauth oauth.json     |
+
+  Scenario: A service started with --relay-terminal says that its relay may carry a terminal
+    Given the command "solodawn rendezvous --relay-terminal" listening on a local port
+    When the browser answers the challenge with its signature of that challenge
+    Then the browser receives {"t":"ready","ice":[],"ttl":3600,"hosts":true,"pty":true}
+    When the browser sends {"t":"ice"}
+    Then the browser receives {"t":"ice","ice":[],"ttl":3600,"hosts":true,"pty":true}

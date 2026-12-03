@@ -34,7 +34,7 @@ func loopbackRelay(t *testing.T) (*relay, *turn.Server, net.PacketConn) {
 // turnClient signs in to the relay as a device from a socket of its own.
 func turnClient(t *testing.T, r *relay, udp net.PacketConn, device string) *turn.Client {
 	t.Helper()
-	cred := r.ice("ready", device).ICE[1]
+	cred := r.ice("ready", device, nil).ICE[1]
 	c, err := turn.NewClient(&turn.ClientConfig{Conn: udpLocal(t), TURNServerAddr: udp.LocalAddr().String(), Username: cred.Username, Password: cred.Credential})
 	if err != nil {
 		t.Fatal(err)

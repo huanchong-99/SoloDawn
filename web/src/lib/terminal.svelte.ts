@@ -18,6 +18,13 @@ export interface PhoneKey {
 export type TakeoverPhase =
   'idle' | 'starting' | 'active' | 'relay' | 'relayed' | 'ended' | 'error';
 
+/** Whether the rendezvous lets a terminal run over its relay, as a self-hosted one may. No server
+ *  says so yet (the back end is to provide it), so it is off outside the demo. */
+export const relayTerminal = $state({ allowed: false });
+
+/** Whether a terminal may run on `path`: direct, or relayed where the relay allows it. */
+export const terminalPath = (path: Path) => path.kind === 'direct' || relayTerminal.allowed;
+
 /** What the takeover bar says. */
 export interface BarView {
   title: string;
@@ -163,7 +170,7 @@ function idleBar(ai: p.AIMemberRow | undefined, online: boolean, path: Path | un
   if (!ai) return staticBars.missing;
   if (!online || ai.state === 'offline') return staticBars.offline;
   if (!path) return staticBars.connecting;
-  return path.kind === 'relay' ? staticBars.relay : staticBars.starting;
+  return terminalPath(path) ? staticBars.starting : staticBars.relay;
 }
 
 /** What the takeover bar says in a phase, with the AI and the browser's path to its computer. */
@@ -311,7 +318,7 @@ export class Takeover {
   /** Follows the computer and the browser's path to it. */
   follow(target: Target | undefined, path: Path | undefined) {
     if (!target || !path) return;
-    if (path.kind === 'relay') this.#relayed();
+    if (!terminalPath(path)) this.#relayed();
     else if (this.phase === 'idle') void this.#start(target);
   }
 

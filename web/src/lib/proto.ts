@@ -260,6 +260,9 @@ export const GroupRow = v.object({
   created: int,
   reqs: optionalInt,
   repo: optionalText,
+  /** The thinking level the secretary coordinates the group with, apart from its own default for
+   *  chat (contracts/step-3/profiles.md section 10). */
+  secretary_effort: optionalText,
 });
 export type GroupRow = v.InferOutput<typeof GroupRow>;
 
@@ -305,6 +308,10 @@ export const HumanMemberRow = v.object({
 });
 export type HumanMemberRow = v.InferOutput<typeof HumanMemberRow>;
 
+/** One model an AI's CLI lists on its host, with the thinking levels it takes (rows.md section 2). */
+export const ModelOffer = v.object({ model: str, name: str, efforts: strs });
+export type ModelOffer = v.InferOutput<typeof ModelOffer>;
+
 export const AIMemberRow = v.object({
   ...MemberRow,
   kind: v.literal('ai'),
@@ -329,6 +336,8 @@ export const AIMemberRow = v.object({
   tier: str,
   skills: str,
   follow: v.optional(v.literal(true)),
+  /** What the AI's CLI lists, once its host reported it: what a task of this AI may be given. */
+  offers: v.optional(v.array(ModelOffer)),
 });
 export type AIMemberRow = v.InferOutput<typeof AIMemberRow>;
 
@@ -388,6 +397,11 @@ export const TaskRow = v.object({
   fixes: optionalText,
   branch: optionalText,
   commit: optionalText,
+  /** What the task's session of its assignee starts with in place of the member's own, and how
+   *  its reviewer checks the work (rows.md section 4). */
+  model: optionalText,
+  effort: optionalText,
+  check: optionalText,
 });
 export type TaskRow = v.InferOutput<typeof TaskRow>;
 
@@ -407,6 +421,12 @@ const BriefTask = v.object({
   depends: v.array(int),
   after: v.optional(strs),
   accept: v.optional(v.literal(true)),
+  // The secretary's choice for this task, and why (messages.md 2.1).
+  model: optionalText,
+  effort: optionalText,
+  /** How the reviewer checks the work (secretary.ts `checks`). */
+  check: optionalText,
+  why: optionalText,
 });
 
 const BriefBody = v.object({
@@ -421,6 +441,8 @@ const BriefBody = v.object({
   preset: optionalText,
   req: optionalText,
   agreements: v.optional(v.array(BriefAgreement)),
+  /** Whether the secretary read the models' notes online before choosing, and when. */
+  lookup: v.optional(v.object({ online: bool, at: optionalInt })),
 });
 
 const TaskSummaryBody = v.object({ task: str, score: int, rounds: int, minutes: int });
@@ -432,7 +454,21 @@ const ReqSummaryBody = v.object({
   wakes: int,
   minutes: int,
 });
-const SummaryBody = v.union([TaskSummaryBody, ReqSummaryBody]);
+/** The home's report of a task the secretary added on its own (messages.md 2.5). */
+const AddedSummaryBody = v.object({
+  added: str,
+  model: optionalText,
+  effort: optionalText,
+  why: str,
+});
+const SummaryBody = v.union([TaskSummaryBody, ReqSummaryBody, AddedSummaryBody]);
+
+/** What the secretary recommends on a meeting card, and why: the card has no default
+ *  (contracts/board.md 4.2). */
+const Recommendation = {
+  recommend: v.optional(v.picklist(['start', 'skip'])),
+  reason: optionalText,
+};
 
 const MeetingBody = v.object({
   req: str,
@@ -440,6 +476,7 @@ const MeetingBody = v.object({
   topic: str,
   attendees: strs,
   requester: str,
+  ...Recommendation,
 });
 
 const ReportBody = record({ branch: optionalText, commit: optionalText });
@@ -462,6 +499,10 @@ const DecisionBody = v.object({
   options: v.array(v.object({ id: str, label: str, effect: str })),
   recommended: optionalText,
   to: strs,
+  // Added by the home when the secretary answers the card: its opinion, and whether it settled
+  // the question itself within its authority. Nothing that was signed is rewritten (messages.md 2.4).
+  opinion: optionalText,
+  settled: v.optional(v.literal(true)),
 });
 
 const CallBody = v.object({ to: str, depth: int, wait: bool });
@@ -519,6 +560,8 @@ const ApprovalState = v.variant('status', [
   v.object({ status: v.literal('reassigned'), by: str, at: int }),
 ]);
 const DecisionState = v.variant('status', [
+  /** The secretary has the card first, and no person is asked yet (messages.md 3.3). */
+  v.object({ status: v.literal('asked') }),
   Pending,
   v.object({ status: v.literal('decided'), ...acted, choice: optionalText, text: optionalText }),
   v.object({ status: v.literal('expired'), at: int }),
@@ -839,6 +882,8 @@ export const GroupSet = v.object({
   limits: v.optional(Limits),
   secretary: v.optional(Id),
   repo: optionalText,
+  /** `""` removes it (commands.md 1.1). */
+  secretary_effort: optionalText,
 });
 export type GroupSet = v.InferOutput<typeof GroupSet>;
 
@@ -898,6 +943,8 @@ export const MemberStatus = v.object({
   path: str,
   usage: Usage,
   event: v.optional(HostEvent),
+  /** What the AI's CLI lists now; `[]` removes the row's (commands.md 1.9). */
+  offers: v.optional(v.array(ModelOffer)),
 });
 export type MemberStatus = v.InferOutput<typeof MemberStatus>;
 
@@ -1011,6 +1058,7 @@ const MeetingSigned = v.object({
   attendees: v.array(Id),
   requester: Id,
   req: v.optional(Id),
+  ...Recommendation,
 });
 
 /** What the secretary signs for a summary: empty for a task summary, or `req` for a requirement. */
@@ -1050,7 +1098,10 @@ export const Post = v.variant('kind', [
 ]);
 export type Post = v.InferOutput<typeof Post>;
 
-/** Decides a card. Which action has `arg` and `text` is in commands.md 1.4. */
+/** Decides a card. Which action has `arg` and `text` is in commands.md 1.4: the `arg` of a brief's
+ *  `confirm` is the person's choices as JSON text (secretary.ts), and `settle` (an option and the
+ *  opinion) and `refer` (the opinion alone) are the secretary's answer to a decision card that is
+ *  `asked`. */
 export const Act = v.object({
   t: v.literal('act'),
   ...HomeCommand,
@@ -1106,6 +1157,11 @@ export const TaskAdd = v.object({
   foundation: bool,
   accept: v.optional(v.literal(true)),
   fixes: v.optional(Id),
+  /** The secretary's choice for the task, and why it added it (commands.md 1.5). */
+  model: optionalText,
+  effort: optionalText,
+  check: optionalText,
+  why: optionalText,
 });
 export type TaskAdd = v.InferOutput<typeof TaskAdd>;
 

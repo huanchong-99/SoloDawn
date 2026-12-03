@@ -27,10 +27,12 @@ func TestGroupCommandGoldens(t *testing.T) {
 	create := GroupCommand{HomeCommand{Type: "group", Nonce: ID(group), Timestamp: ts - 5000, Group: ID(group)}, "create"}
 	golden(t, "group-create", GroupCreate{create, "Website", "owner"})
 	golden(t, "group-set", GroupSet{GroupCommand{command("group", "group set"), "set"},
-		new("Website"), new(90), new(70), &limits, ID(secretary), nil})
+		new("Website"), new(90), new(70), &limits, ID(secretary), nil, nil})
 	setRepo := command("group", "group set repo")
 	setRepo.Timestamp = boardTS
 	golden(t, "group-set-repo", GroupSet{GroupCommand: GroupCommand{setRepo, "set"}, Repo: new("git@example.com:team/website.git")})
+	// An admin sets the thinking level the secretary coordinates with (contracts/step-3/profiles.md section 10).
+	golden(t, "group-set-effort", GroupSet{GroupCommand: GroupCommand{command("group", "group set effort"), "set"}, SecretaryEffort: new("high")})
 	golden(t, "group-pause", GroupCommand{command("group", "group pause"), "pause"})
 	golden(t, "group-resume", GroupCommand{command("group", "group resume"), "resume"})
 }
@@ -54,6 +56,10 @@ func TestMemberCommandGoldens(t *testing.T) {
 	golden(t, "member-status", MemberStatus[SystemCode]{MemberCommand: member("status"), State: "working", Task: ID(taskID), Path: "local",
 		Usage: Usage{WindowPct: new(62.5), WindowResets: new(ts + 10000), DayCapPct: new(80.0),
 			SpendToday: new(0.0), SpendCap: new(10.5), TurnsToday: new(14)}})
+	// A host reports what the AI's CLI lists, with its first status on a connection.
+	offered := MemberStatus[SystemCode]{MemberCommand: member("status"), State: "waiting", Path: "local", Usage: Usage{}, Offers: &offers}
+	offered.Nonce = ID(id("member status offers"))
+	golden(t, "member-status-offers", offered)
 	golden(t, "member-set", MemberSet{MemberCommand: member("set"), Name: new("Codex 2"), Account: new("team"), Allow: &[]string{}, Approvers: &[]string{user}})
 	golden(t, "member-set-role", MemberSet{
 		MemberCommand: MemberCommand{command("member", "member set role"), "set", ID(id("joined member"))},
@@ -69,6 +75,12 @@ func TestMemberCommandGoldens(t *testing.T) {
 		MemberCommand: MemberCommand{command("member", "member set acct"), "set", ID(id("joined member"))},
 		Acct:          &kai,
 	})
+}
+
+// offers is what the example AI's CLI lists: two models, one without levels.
+var offers = []ModelOffer{
+	{"gpt-5.4", "GPT-5.4", []string{"low", "medium", "high"}},
+	{"gpt-5.4-mini", "GPT-5.4 mini", []string{}},
 }
 
 // profile is a member's choice of model, level, tier and skills.
@@ -155,6 +167,15 @@ func TestTaskCommandGoldens(t *testing.T) {
 		TaskCommand: add, Req: ID(reqID), Title: "Fix the event order", Plan: "Order the path events by since.",
 		Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{}, Foundation: false, Fixes: ID(taskID),
 	})
+	// The secretary adds a small task and says which model, level and review method it chose, and why.
+	choiceCmd := command("task", "task add choice")
+	choiceCmd.Timestamp = boardTS + 950000
+	choiceCmd.As = ID(secretary)
+	golden(t, "task-add-choice", TaskAdd{
+		TaskCommand: TaskCommand{choiceCmd, "add", ID(task20ID)}, Req: ID(reqID), Title: "Docs: the path event",
+		Plan: "Describe the path event in the README.", Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{ID(task11ID)},
+		Model: "gpt-5.4-mini", Check: "read", Why: "A page of text: the small model is enough, and reading it is the review.",
+	})
 }
 
 // An assign may name one role only, and a set sends what it changes, an empty value included.
@@ -167,6 +188,9 @@ func TestCommandsLeaveOutWhatDoesNotApply(t *testing.T) {
 		{TaskAssign{TaskCommand: task("assign"), Assignee: ID(agent)}, `"id":"` + taskID + `","assignee":"` + agent + `"}`},
 		{GroupSet{GroupCommand: GroupCommand{command("group", "group set"), "set"}, Pass: new(0)}, `"op":"set","pass":0}`},
 		{GroupSet{GroupCommand: GroupCommand{command("group", "group set clear repo"), "set"}, Repo: new("")}, `"op":"set","repo":""}`},
+		{GroupSet{GroupCommand: GroupCommand{command("group", "group set clear effort"), "set"}, SecretaryEffort: new("")}, `"op":"set","secretary_effort":""}`},
+		{MemberStatus[SystemCode]{MemberCommand: member("status"), State: "waiting", Path: "local", Usage: Usage{}, Offers: &[]ModelOffer{}}, `"usage":{},"offers":[]}`},
+		{TaskAdd{TaskCommand: task("add"), Req: ID(reqID), Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{}, Effort: "high"}, `"foundation":false,"effort":"high"}`},
 		{MemberSet{MemberCommand: member("set"), Approvers: &[]string{}}, `"id":"` + agent + `","approvers":[]}`},
 		{MemberSet{MemberCommand: member("set"), Role: new("admin")}, `"id":"` + agent + `","role":"admin"}`},
 	} {
@@ -337,7 +361,7 @@ func TestCommandExamplesAreNamedByWhatSelectsThem(t *testing.T) {
 			continue
 		}
 		trimmed := name
-		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req"} {
+		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req", "-effort", "-offers", "-choice", "-recommend"} {
 			trimmed = strings.TrimSuffix(trimmed, suffix)
 		}
 		if trimmed != want {

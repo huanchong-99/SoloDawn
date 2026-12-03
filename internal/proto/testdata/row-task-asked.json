@@ -1,0 +1,31 @@
+{
+  "r": "task",
+  "id": "N84u1KCtg0AYHSpS0KnB_w",
+  "seq": 821,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "num": 16,
+  "title": "Choose a label",
+  "origin": "direct",
+  "plan": "Ask the owner which label the path gets.",
+  "state": "active",
+  "step": "work",
+  "assignee": "1PC8WineBrUQ-apCjx7tug",
+  "foundation": true,
+  "pass": 70,
+  "depends": [],
+  "wait": {
+    "kind": "secretary",
+    "msg": "hq411Ypqo7V0LflO-dcWIg",
+    "since": 1763599999500
+  },
+  "failures": 0,
+  "thread": {
+    "count": 0,
+    "rounds": 0
+  },
+  "stats": {
+    "started": 1763600000000,
+    "ended": null
+  },
+  "created": 1763600000000
+}

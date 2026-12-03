@@ -12,7 +12,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -68,6 +70,7 @@ type rvWorld struct {
 	t          *testing.T
 	bin        string
 	http, ws   string
+	dir        string // where a scenario keeps the files of the account service
 	listener   *rvListener
 	conns      map[string]*websocket.Conn
 	nonces     map[string]string
@@ -108,8 +111,11 @@ func rendezvousSteps(sc *godog.ScenarioContext, f fixtures) {
 		return ctx, nil
 	})
 	sc.Step(`^a local rendezvous$`, w.local)
-	sc.Step(`^the command "solodawn rendezvous" listening on a local port$`, w.command)
+	sc.Step(`^the command "solodawn rendezvous( --relay-terminal)?" listening on a local port( with that configuration and an account database)?$`, w.command)
 	sc.Step(`^the address "([^"]*)" returns the file "([^"]*)" of the web client$`, w.get)
+	sc.Step(`^a provider configuration in which no provider has a client id and a client secret$`, w.noProviders)
+	sc.Step(`^a (GET|POST) of "([^"]*)" is not found$`, w.notFound)
+	sc.Step(`^no account database was made$`, w.noDatabase)
 
 	sc.Step(`^the `+device+` answers the challenge with (.+)$`, w.answerChallenge)
 	sc.Step(`^(the .+) (?:is|are) signed in$`, w.signInAll)
@@ -147,6 +153,7 @@ func rendezvousSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the `+device+` sends its pair message through the room$`, w.sendPair)
 	sc.Step(`^the `+device+` receives that room message$`, func(name string) error { return w.receive(name, string(w.sent)) })
 	hostedRoomSteps(sc, w, device)
+	accountSteps(sc, w, device)
 
 	sc.Step(`^the `+device+` sends a frame of (\d+) bytes$`, func(name string, size int) error {
 		w.answers = []string{rvICE}
@@ -173,19 +180,71 @@ func (w *rvWorld) addCleanup(undo func()) {
 	w.cleanup = append(w.cleanup, undo)
 }
 
-func (w *rvWorld) command() error {
+// command starts the rendezvous command on a free local port, with the flag
+// a scenario names and, when it says so, with the files of the account
+// service.
+func (w *rvWorld) command(flag, accounts string) error {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	addr := l.Addr().String()
 	l.Close()
-	cmd := exec.Command(w.bin, "rendezvous", "--listen", addr)
+	args := append([]string{"rendezvous", "--listen", addr}, strings.Fields(flag)...)
+	if accounts != "" {
+		args = append(args, "--accounts", filepath.Join(w.dir, "accounts.db"), "--oauth", filepath.Join(w.dir, "oauth.json"))
+	}
+	cmd := exec.Command(w.bin, args...)
 	if err := killManagedCmd(w.t, w.addCleanup, cmd, nil); err != nil {
 		return err
 	}
-	w.ws = "ws://" + addr + "/rv"
+	w.http, w.ws = "http://"+addr, "ws://"+addr+"/rv"
 	return rvListening(addr)
+}
+
+// noProviders writes the provider configuration an operator starts from:
+// both providers named, neither with credentials (contracts/account.md
+// section 2).
+func (w *rvWorld) noProviders() error {
+	return w.configure(`{"google":{"client_id":"","client_secret":""},"github":{"client_id":"","client_secret":""}}`)
+}
+
+// configure makes the folder of the account service for a scenario and
+// writes the provider configuration into it.
+func (w *rvWorld) configure(oauth string) (err error) {
+	if w.dir, err = os.MkdirTemp("", "solodawn-accounts-"); err != nil {
+		return err
+	}
+	dir := w.dir
+	w.addCleanup(func() { os.RemoveAll(dir) })
+	return os.WriteFile(filepath.Join(dir, "oauth.json"), []byte(oauth), 0o600)
+}
+
+// notFound holds that the service answers a path of the account service as
+// one without accounts does: 404, from its file server.
+func (w *rvWorld) notFound(method, path string) error {
+	req, err := http.NewRequest(method, w.http+path, strings.NewReader("{}"))
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusNotFound || string(body) != "404 page not found\n" {
+		return fmt.Errorf("%s %s = %d %q, %v", method, path, resp.StatusCode, body, err)
+	}
+	return nil
+}
+
+func (w *rvWorld) noDatabase() error {
+	entries, err := os.ReadDir(w.dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "oauth.json" {
+		return fmt.Errorf("the folder of the account service holds %v, %v; want oauth.json alone", entries, err)
+	}
+	return nil
 }
 
 // The command has no way to say that it is listening.

@@ -176,6 +176,9 @@ func rendezvous(args []string, stderr io.Writer, serve func(node.RendezvousOptio
 	flags.Var(&o.RelayPorts, "relay-ports", "relay allocation UDP ports, `first-last` (default 20000-29999)")
 	flags.Int64Var(&o.QuotaMB, "relay-quota-mb", 50, "per-device UTC daily limit in MiB")
 	flags.BoolVar(&o.NoRelay, "no-relay", false, "offer STUN but no relay")
+	flags.StringVar(&o.Accounts, "accounts", "", "account database `file`, with --oauth")
+	flags.StringVar(&o.OAuth, "oauth", "", "sign-in provider configuration `file`, with --accounts")
+	flags.BoolVar(&o.RelayTerminal, "relay-terminal", false, "let terminal bytes pass the relay")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}

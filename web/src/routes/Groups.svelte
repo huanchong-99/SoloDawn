@@ -12,7 +12,7 @@
 
   /** The group list (`#/groups`), and the chat of the group the address names (`#/groups/<g>`),
    *  or its board (`#/groups/<g>/board/<num>`). */
-  let { params, net }: { params: { g?: string; num?: string }; net: Net } = $props();
+  let { params, net }: { params: { g?: string; num?: string; task?: string }; net: Net } = $props();
 
   const open = $derived(find(params.g));
   let creating = $state(takeCreate());
@@ -28,7 +28,15 @@
     <GroupList {open} oncreate={() => (creating = true)} />
   </section>
   {#if open}
-    {#key open}<Chat group={open} {net} board={route.page === 'board'} num={params.num} />{/key}
+    {#key open}
+      <Chat
+        group={open}
+        {net}
+        board={route.page === 'board'}
+        num={params.num}
+        taskId={params.task}
+      />
+    {/key}
   {:else if params.g !== undefined}
     <!-- A group this browser has not read: not yet, or it is homed on no computer it reaches. -->
     <div class="missing">

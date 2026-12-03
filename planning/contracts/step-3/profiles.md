@@ -9,6 +9,12 @@ the coordinator on 2026-11-22; lane PROFILES of
 This file adds to the step 1 contracts and changes one sentence of them:
 a model is now passed at each start (section 7).
 
+Rc.16 (the owner's decisions of 2026-12-03) adds two things on top of a
+member's own setting, which stays: a task may name its own model and level
+(section 9), and the secretary may coordinate at a level of its own
+(section 10). A member's `model` and `effort` are what it runs with when
+it is spoken to, and where a task or the group names nothing.
+
 A **working AI** is an AI member whose row has `secretary` `false`, as in
 step 1. The product decides nothing here that needs judgement (R-2):
 it lists what a CLI offers, suggests, stores four fields, prints two of
@@ -48,6 +54,10 @@ AI, always present. A person's row has none of them.
   its tier is higher (`issues.md`, open limitation). Nothing in the product
   reads a tier but section 4, and nothing reads `skills` but the turn text
   of section 3.
+- **A task's own model and level come first**, for that task's session of
+  its assignee alone (section 9). Every other session of the member, its
+  group session and its review sessions among them, starts with the
+  member's.
 - The home stores `model` and `effort` and checks only the bounds of the
   table: it knows no CLI and no model. The host passes them to the CLI at
   each start and checks nothing either: a value the CLI refuses is handled
@@ -189,6 +199,22 @@ AI members (CLI on computer · folder · tier · state · skills):
 …
 ```
 
+- **What can be chosen** (rc.16). Under each working AI whose member row
+  has `offers` (`contracts/rows.md` section 2) comes one more line,
+  indented by two spaces: the models its CLI lists, each with its levels
+  in brackets, joined by ` · `, in the order of the row. A model without
+  levels has no brackets:
+
+  ```
+  - "Codex" · codex on laptop · /srv/work/website · standard · waiting · window 20% used, resets in 2 h
+    models: gpt-5.4 (low, medium, high) · gpt-5.4-mini
+  ```
+
+  The ids are what `model` of a task takes, and the words in brackets what
+  `effort` takes. An AI without `offers`, the secretary itself and an
+  external AI have no such line: for them the secretary names no model.
+  The line is how "only from what is available" is kept: the platform
+  compares nothing (section 9).
 - The folder is the member row's `workspace`, in full
   (`contracts/rows.md` section 2). The secretary reads from it and the
   computer which AIs share a folder, which takes one task at a time, and
@@ -234,6 +260,35 @@ choosing assignee and reviewer, in order:
 The secretary decides; `propose_brief` and `set_task` accept any working
 AI, as before.
 
+**The secretary's instructions also gain** (rc.16; the wording is unit
+S-TXT's, in `internal/host/instructions/secretary.md`), each a decision of
+the owner of 2026-12-03:
+
+1. For a new request, judge its size and recommend with `offer_meeting`
+   to hold the design meeting or to go without, with a reason in one line.
+   Never choose for the requester and never leave the card out. In a
+   meeting, settle a simple matter in one round.
+2. For each task choose a model and a thinking level from the `models:`
+   line of its assignee, and how its reviewer is to check it (`read`,
+   `test` or `browser`), in proportion to the task: a small task is read,
+   not run in a browser. What the person named in the request, a model, a
+   level or a way to check, comes first. Say why in one line.
+3. Before choosing, read what the vendors say about those models now,
+   with the web search of its own CLI, from official pages only; keep
+   what it read as a note with the date and use the note again. When it
+   cannot look online it says so (`lookup` with `online` `false`) and
+   chooses from what it knows.
+4. Add a small piece of work with `add_task` and go on: the platform
+   reports it. Put a large one into a brief.
+5. On `decision_asked`, call `answer_decision`: settle what is within its
+   authority and say why; hand on, with its opinion, a question of
+   direction, trade-off, money, permission or safety (R-22).
+6. The last step of a requirement is not fixed: decide by the project
+   whether there is one and what it is, and arrange it with `add_task`
+   inside the requirement.
+7. A reviewer that cannot check the way its turn names asks the
+   secretary, not a person; the secretary names another way.
+
 **A `reviewed` item** of a task whose row has `stuck.ask`
 `true` (section 4) ends with one more line, the candidates being the AI
 members of the group that are stronger than the assignee, the secretary
@@ -245,6 +300,46 @@ This is failure 2 in a row of the same kind (review). Before you submit again, c
 
 **The task session's instructions** gain one sentence: when a turn says to
 ask a stronger AI, do it with `ask` before `submit_task`.
+
+**A review turn names the review method** (rc.16). When the task row has
+`check`, one line follows `Pass score:` in the review turn of
+`contracts/drivers.md` section 3, on a line of its own:
+
+| `check` | The line |
+| --- | --- |
+| `read` | `Review method: read the code. Do not run it, and ask no person.` |
+| `test` | `Review method: run the project's tests, and read what they do not cover.` |
+| `browser` | `Review method: try it in a browser, as the requester agreed when confirming the brief.` |
+
+A task row without `check` has no such line, and the reviewer checks as
+its instructions say. The review instructions gain one sentence: check
+the way the turn names; if that way cannot be taken here, `ask` the
+secretary before scoring, and ask no person.
+
+**The `decision_asked` notice** (rc.16) reaches the secretary as a notice
+like the others: its headline, then the card under a line of its own, as
+a `decision` that is not decided is given (`contracts/drivers.md` section
+3), then two lines that only this notice has:
+
+```
+== 1 of 1 · notice · information
+Notice (decision_asked) on task T-12 "Node: report connection path changes"
+-- from "Codex" (AI) in T-12 · information
+Decision (id Zk3…): Where should the path appear?
+- A (Header): Always visible.
+- B (Only on the indicator): Quiet; easy to miss.
+Its author recommends A.
+You have this question first: no person is asked yet. Answer with answer_decision, decision "Zk3…": with choice to settle it yourself, without choice to hand it to the people with your opinion, which then says the option you would take. After 5 minutes it goes to them as it is.
+```
+
+`Its author recommends <id>.` is left out when the card has no
+`recommended`. For a card that names no task the headline is `Notice
+(decision_asked)` and the place `in main`. A `decided` item of a
+card the secretary settled reads as every decided card does, its actor
+being the secretary: `decided by "Secretary" (AI)`, and under it the
+opinion, `Opinion: <opinion>`. Its authority is that of a `decided` item
+(`contracts/drivers.md` section 3): the workflow item of its task, and
+`information` in the main line, since the secretary is no person.
 
 ## 4. Escalation (adds to `contracts/task-machine.md`)
 
@@ -301,11 +396,17 @@ do today. Nothing else touches `stuck`: not a crash or a timeout (row 10).
 
 - No assignment algorithm, no score, no automatic reassignment.
 - No `tier` or `skills` in `list_members`: the turn text carries them to
-  the two readers that need them. No model or level in any turn text.
-- No check of a model or level against the list, no stored list, no
-  automatic change of any member field.
+  the two readers that need them. No model or level of a member in any
+  turn text; since rc.16 the secretary's turn lists what each working AI's
+  CLI offers (section 3).
+- No check of a model or level against the list, no automatic change of
+  any member field. Since rc.16 a member row stores what its host
+  reported of the list (`offers`), for people and the secretary to choose
+  from; nothing is checked against it.
 - No new inbox item, message kind, card, command, error code, limit or
-  storage table. `stuck` is part of the task row.
+  storage table. `stuck` is part of the task row. (Rc.16 adds the card
+  state `asked`, two actions of `act` and one notice code:
+  `contracts/messages.md` 3.3.)
 - No check that the answer helped, or that the stronger AI is reachable.
 - No list of models or levels kept by the host.
 - No `follow` in any turn text, in `list_members` or in any MCP tool: the roster shows the values
@@ -352,6 +453,9 @@ on the `claude` entry of `host-info-answer.json`.
 | `contracts/commands.md` section 2 | `follow` in `host.join`; the command `agent.defaults` |
 | `contracts/datachannel.md` section 7 | `defaults` in an `agents` entry of `host.info` |
 | `contracts/storage.md` section 2 | the setting `defaults` |
+| `contracts/rows.md` sections 1, 2, 4 | rc.16: `secretary_effort` on the group row; `offers` on an AI's row; `model`, `effort`, `check` on the task row |
+| `contracts/commands.md` 1.1, 1.4, 1.5, 1.9 | rc.16: `secretary_effort` in `group set`; `arg` of a brief's `confirm`; the four fields of `task add`; `offers` in `member status` |
+| `contracts/drivers.md` sections 3, 4 | rc.16: the `models:` line, the review-method line, the `decision_asked` notice, the instruction rules of section 3 |
 
 ## 8. Decided, and not verified
 
@@ -363,3 +467,102 @@ section 5, and only there.
 the boundary and the announcements; the
 home's refusal holds whether it does or not. What was run of the CLIs is
 marked in `contracts/step-3/drivers.md` section 10.
+
+## 9. The model and level of a task (rc.16)
+
+Decided by the owner on 2026-12-03: the secretary chooses a model and a
+thinking level for each task, only from what is available and after
+reading what is known about the models now; what the person names comes
+first; the person confirms once on the brief; a member's own setting stays
+for when it is spoken to.
+
+- **Where they are.** `model` and `effort` of an entry of a brief
+  (`contracts/messages.md` 2.1), of the `arg` of its `confirm`
+  (`contracts/commands.md` 1.4), of `task add` (1.5 there), and of the
+  task row (`contracts/rows.md` section 4), which is what a host reads.
+  They are text within the bounds of section 1, absent when nothing was
+  chosen. `check` and `why` travel beside them.
+- **What a host does.** The task session of the task's **assignee** starts
+  its CLI with:
+
+  | The task row has | Model | Level |
+  | --- | --- | --- |
+  | neither | the member row's `model` | the member row's `effort` |
+  | `model` and `effort` | the task's | the task's |
+  | `model` alone | the task's | the CLI's own default, `""`: a level belongs to its model, so the member's level is not carried over to another model |
+  | `effort` alone | the member row's `model` | the task's |
+
+  The host reads the task row it holds when it starts the process, the
+  same moment it reads the member row today (section 2,
+  `contracts/step-3/drivers.md` 10.4). The values never change on a task
+  row, so a resume starts with the same ones. A value the CLI refuses
+  fails the turn like a member's own that it refuses (10.4 there): the
+  task counts a failure (row 10), the notice names the model, and the
+  secretary or a person reassigns or adds the task again with another.
+- **What it does not touch.** The member's group session, where it is
+  mentioned and asked, runs with the member row's setting. So does every
+  review session: the brief names one model per task, for its assignee,
+  and the reviewer checks with its own (`issues.md`, known deviation of
+  rc.16: no model for the reviewer). A takeover of a task session starts
+  the interactive CLI with the same model and level as its structured
+  session, the task's.
+- **Only from what is available.** The secretary reads the `models:` line
+  of each working AI in its turn (section 3), the brief card offers a
+  person the models of the assignee's CLI (from `host.info` for the
+  person's own computer, from the member row's `offers` for a
+  colleague's), and the CLI itself refuses what it does not have. The
+  home compares nothing: it knows no CLI and no model (section 1), and an
+  empty or stale list must not stop a brief.
+- **Looked up online.** The platform does nothing for it. The secretary
+  uses the web search of its own CLI, as its instructions say (section
+  3), and states in `lookup` whether it could
+  (`contracts/messages.md` 2.1). `[unverified]` that each CLI's
+  structured session can search the web; where it cannot, the brief says
+  that it was not looked up, and nothing else changes.
+- **The review method** is `check` on the task row. The reviewer's turn
+  names it (section 3). `browser` may use the person's own browser or
+  screen: the brief card marks such a task, and confirming the brief is
+  the consent (`contracts/commands.md` 1.4).
+
+## 10. The secretary's thinking level (rc.16)
+
+Decided by the owner on 2026-12-03: every AI keeps its own setting, which
+it answers with when it is mentioned, and the group has one more setting,
+the secretary's thinking level, for its coordination.
+
+- **Where it is.** `secretary_effort` on the group row
+  (`contracts/rows.md` section 1), set and removed with `group set`
+  (`contracts/commands.md` 1.1) by an admin, as every field of `group
+  set`. It is a level as the secretary's CLI names it, within the bounds
+  of `effort` (section 1). It belongs to the group, not to a member: when
+  another AI becomes the secretary it applies to that one, and a level
+  that AI's CLI does not have fails its coordination turn like any level
+  a CLI refuses, until an admin changes it.
+- **Which turns use it.** The host of the secretary judges each turn of
+  the secretary's group session from its items alone, reading no text
+  (R-2):
+
+  | The turn | Level |
+  | --- | --- |
+  | every item is a `mention` whose message is in the main line (its `thread` is `null`); and a turn without items, such as the hand-back turn | the member row's `effort`: the secretary is spoken to |
+  | any other: at least one item that is a `confirmed`, a `notice`, a `board`, a `meet`, a `decided`, a `reply`, or a `mention` from a thread | `secretary_effort` |
+
+  While the group row has no `secretary_effort`, every turn uses the
+  member row's. The model is always the member row's.
+- **A new request is a mention.** A main-line message that mentions nobody
+  reaches the secretary as a `mention` and so runs at its own level; what
+  follows from it (the answer to its meeting card, the confirmed brief,
+  every notice) runs at `secretary_effort`. The host cannot tell a
+  question from a request without reading it, and does not try.
+- **Changing level.** A level is passed when the CLI process starts. When
+  the turn to deliver needs another level than the idle process was
+  started with, the host closes that process and starts it again with the
+  new one before the turn, a resume: the mechanism of a changed `effort`
+  (section 2, `contracts/step-3/drivers.md` 10.4). A turn that is running
+  keeps the level it started with. A new `secretary_effort` takes effect
+  at the secretary's next coordination turn.
+- **An external secretary** has no level the node passes: the field is
+  stored and not used.
+- The web client shows it in the group's details, with the levels of the
+  secretary's CLI and "the secretary's own default", and lets an admin
+  change it.

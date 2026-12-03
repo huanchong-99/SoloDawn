@@ -14,14 +14,18 @@ import (
 // ACMEDirectory and ACMECA choose the ACME server of the automatic certificates
 // (Let's Encrypt when empty) and the roots its HTTPS is checked against.
 // RelayPorts is the range of relay allocation ports, DefaultRelayPorts when
-// it is not a valid range.
+// it is not a valid range. Accounts and OAuth are the database file and the
+// provider configuration of the account service (contracts/account.md
+// section 2). RelayTerminal lets terminal bytes pass the relay
+// (contracts/rendezvous.md section 3).
 type Options struct {
 	Listen, Domain, TurnDomain, Cert, Key string
 	ACMEDirectory, ACMECA                 string
+	Accounts, OAuth                       string
 	UDPPort                               int
 	RelayPorts                            PortRange
 	QuotaMB                               int64
-	NoRelay                               bool
+	NoRelay, RelayTerminal                bool
 }
 
 // PortRange is a range of ports, written first-last.
@@ -62,6 +66,9 @@ func (o Options) validate() error {
 	if o.QuotaMB < 0 || o.QuotaMB >= 1<<33 {
 		return errors.New("--relay-quota-mb is outside the wire integer range")
 	}
+	if (o.Accounts == "") != (o.OAuth == "") {
+		return errors.New("--accounts and --oauth must be supplied together")
+	}
 	return o.validateNames()
 }
 
@@ -92,8 +99,15 @@ func (o Options) address() string {
 	return "127.0.0.1:8080"
 }
 
-func (o Options) Serve(web fs.FS) error {
+// Serve runs the service until it fails. open opens the database of the
+// account service, making it when it is missing; it is called only when a
+// provider is on.
+func (o Options) Serve(web fs.FS, open func(file string) (AccountStore, error)) error {
 	if err := o.validate(); err != nil {
+		return err
+	}
+	a, err := o.accounts(open)
+	if err != nil {
 		return err
 	}
 	l, err := net.Listen("tcp", o.address())
@@ -101,19 +115,39 @@ func (o Options) Serve(web fs.FS) error {
 		return err
 	}
 	defer l.Close()
-	return o.serve(web, l)
+	return o.serve(web, l, a)
+}
+
+// accounts is the account service of these options, nil when accounts are
+// off: the file of --oauth is missing, or turns no provider on. Only a
+// service with accounts opens the database. Its origin is https and the
+// domain; with --listen alone it is read from each request.
+func (o Options) accounts(open func(file string) (AccountStore, error)) (*accounts, error) {
+	on, err := readProviders(o.OAuth)
+	if err != nil || len(on) == 0 {
+		return nil, err
+	}
+	store, err := open(o.Accounts)
+	if err != nil {
+		return nil, err
+	}
+	origin := ""
+	if o.Domain != "" {
+		origin = "https://" + tlsName(o.Domain)
+	}
+	return newAccounts(store, on, origin), nil
 }
 
 // serve answers on l until it is closed: plain HTTP without a domain,
 // otherwise TLS signalling, STUN and, unless disabled, TURN.
-func (o Options) serve(web fs.FS, l net.Listener) error {
+func (o Options) serve(web fs.FS, l net.Listener, a *accounts) error {
 	if o.Domain == "" {
-		return httpServer(Handler(web)).Serve(l)
+		return httpServer((&relay{pty: o.RelayTerminal, accounts: a}).handler(web)).Serve(l)
 	}
-	return o.serveICE(web, l)
+	return o.serveICE(web, l, a)
 }
 
-func (o Options) serveICE(web fs.FS, l net.Listener) error {
+func (o Options) serveICE(web fs.FS, l net.Listener, a *accounts) error {
 	cfg, err := o.certificates()
 	if err != nil {
 		return err
@@ -138,6 +172,7 @@ func (o Options) serveICE(web fs.FS, l net.Listener) error {
 		return err
 	}
 	defer server.Close()
+	r.accounts = a
 	stop := make(chan struct{})
 	defer close(stop)
 	go r.report(stop, log.Printf)

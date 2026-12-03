@@ -263,7 +263,12 @@ const messageFiles = examples.filter((name) => name.startsWith('row-msg-'));
 const variants: [string, (row: p.MsgRow) => boolean][] = [
   ['preset', (row) => row.kind === 'brief' && row.body.preset !== undefined],
   ['req', (row) => row.kind === 'brief' && row.body.req !== undefined],
+  ['choice', (row) => row.kind === 'brief' && row.body.lookup !== undefined],
   ['req', (row) => row.kind === 'summary' && 'req' in row.body],
+  ['added', (row) => row.kind === 'summary' && 'added' in row.body],
+  ['recommend', (row) => row.kind === 'meeting' && row.body.recommend !== undefined],
+  ['settled', (row) => row.kind === 'decision' && row.body.settled === true],
+  ['opinion', (row) => row.kind === 'decision' && row.body.opinion !== undefined],
   ['req_over', (row) => row.kind === 'system' && row.body.code === 'req_over'],
 ];
 
@@ -403,6 +408,19 @@ describe('rendezvous frames', () => {
     for (const n of [0.5, 2 ** 53]) {
       expect(accepts('rv-quota-answer', { ...frame, [field]: n })).toBe(false);
     }
+  });
+});
+
+// The examples show two of the five kinds; a client is led by each of them (account.md 4.1).
+describe('account state', () => {
+  const state = (kind: unknown) => ({ ...JSON.parse(goldens['acct-state']), kind });
+
+  it.each(['new', 'bind', 'in', 'conflict', 'pending'])('reads the kind %s', (kind) => {
+    expect(v.parse(p.AcctState, state(kind)).kind).toBe(kind);
+  });
+
+  it.each(['', 'out', 'IN', 'pending '])('refuses the unknown kind "%s"', (kind) => {
+    expect(v.is(p.AcctState, state(kind))).toBe(false);
   });
 });
 
@@ -557,10 +575,23 @@ describe('objects and errors as Go reads them', () => {
 });
 
 describe('commands', () => {
-  // The posts of the board's examples (contracts/board.md 4.2), which no message row of their
-  // kind's other examples carries.
-  const boardPosts = ['post-report-branch', 'post-review-task', 'post-summary-req'];
+  // The posts of the board's examples (contracts/board.md 4.2) and of a meeting card with the
+  // secretary's recommendation, which no message row of their kind's other examples carries.
+  const boardPosts = [
+    'post-report-branch',
+    'post-review-task',
+    'post-summary-req',
+    'post-meeting-recommend',
+  ];
   const posts = examples.filter((name) => name.startsWith('post-') && !boardPosts.includes(name));
+  // The rows of the secretary's examples, each of which carries a post of its own.
+  const secretaryRows = [
+    'row-msg-brief-choice',
+    'row-msg-meeting-recommend',
+    'row-msg-decision-asked',
+    'row-msg-decision-opinion',
+    'row-msg-decision-settled',
+  ];
 
   /** The row is the message the post made: it carries the post, signed, and its fields. */
   function expectCarries(row: p.MsgRow, post: p.Post) {
@@ -598,11 +629,38 @@ describe('commands', () => {
     expectCarries(row, post);
   });
 
+  it('post-meeting-recommend is the post row-msg-meeting-recommend carries, signed', () => {
+    const post = p.decode(p.Post, goldens['post-meeting-recommend']);
+    const row = p.decode(p.MsgRow, goldens['row-msg-meeting-recommend']);
+    expect(post.kind === 'meeting' && [post.body.recommend, post.body.reason]).toEqual(
+      row.kind === 'meeting' && [row.body.recommend, row.body.reason],
+    );
+    expectCarries(row, post);
+  });
+
+  it('keeps the post of a decision as its AI signed it, whatever the home wrote into the body', () => {
+    const [asked, opinion, settled] = secretaryRows
+      .slice(2)
+      .map((name) => p.decode(p.MsgRow, goldens[name]));
+    const post = p.decode(p.Post, asked.env!.p);
+    for (const row of [asked, opinion, settled]) expectCarries(row, post);
+    expect(post.kind === 'decision' && [post.body.recommended, post.body.opinion]).toEqual([
+      'A',
+      undefined,
+    ]);
+    // The home adds the opinion and rewrites nothing that was signed: the recommendation the
+    // people read is still the asking AI's, on every one of the three cards.
+    for (const row of [asked, opinion, settled]) {
+      expect(row.kind === 'decision' && row.body.recommended).toBe('A');
+    }
+    expect(opinion.kind === 'decision' && opinion.body.opinion).toContain('I would take B');
+  });
+
   it.each(posts)('%s is the post its message row carries, signed', (name) => {
     const post = p.decode(p.Post, goldens[name]);
     expect(name).toBe(`post-${post.kind}`);
     const rows = examples
-      .filter((row) => row.startsWith(`row-msg-${post.kind}`))
+      .filter((row) => row.startsWith(`row-msg-${post.kind}`) && !secretaryRows.includes(row))
       .map((row) => p.decode(p.MsgRow, goldens[row]))
       .filter((row) => row.by !== 'system')
       .filter(
@@ -632,25 +690,37 @@ describe('commands', () => {
 
   it.each(examples.filter((name) => name.startsWith('act-')))('%s has no empty field', (name) => {
     const act = p.decode(p.Act, goldens[name]);
-    expect(name).toBe(`act-${act.action}`);
+    // A brief's confirm has a second example, with the person's choices in arg.
+    expect(name.replace(/-choice$/, '')).toBe(`act-${act.action}`);
     expect(Object.values(act)).not.toContain('');
     const has = Object.keys(act).filter((key) => key === 'arg' || key === 'text');
+    const both = ['arg', 'text'];
     expect(has).toEqual(
-      { choose: ['arg', 'text'], revise: ['text'], start: ['arg'] }[act.action] ?? [],
+      {
+        'act-choose': both,
+        'act-revise': ['text'],
+        'act-start': ['arg'],
+        'act-confirm-choice': ['arg'],
+        'act-settle': both,
+        'act-refer': ['text'],
+      }[name] ?? [],
     );
+    // Only the secretary's two actions are signed for an AI.
+    expect(act.as !== undefined).toBe(name === 'act-settle' || name === 'act-refer');
   });
 
   // A host event is the body of a system message without ai, which the home adds.
-  it.each(examples.filter((name) => name.startsWith('member-status-')))(
-    '%s reports a fact that is a system body once it has ai',
-    (name) => {
-      const status = p.decode(p.MemberStatus, goldens[name]);
-      expect(name).toBe(`member-status-${status.event!.code}`);
-      const row = JSON.parse(goldens['row-msg-system']);
-      expect(v.is(p.MsgRow, { ...row, body: { ...status.event, ai: status.id } })).toBe(true);
-      expect(v.is(p.MsgRow, { ...row, body: status.event })).toBe(false);
-    },
+  // member-status-offers reports what a CLI lists, which is no event and writes no message.
+  const events = examples.filter(
+    (name) => name.startsWith('member-status-') && name !== 'member-status-offers',
   );
+  it.each(events)('%s reports a fact that is a system body once it has ai', (name) => {
+    const status = p.decode(p.MemberStatus, goldens[name]);
+    expect(name).toBe(`member-status-${status.event!.code}`);
+    const row = JSON.parse(goldens['row-msg-system']);
+    expect(v.is(p.MsgRow, { ...row, body: { ...status.event, ai: status.id } })).toBe(true);
+    expect(v.is(p.MsgRow, { ...row, body: status.event })).toBe(false);
+  });
 
   it('refuses a host event with a code the contract does not have', () => {
     const status = JSON.parse(goldens['member-status-rate_limited']);
@@ -1003,6 +1073,229 @@ describe('blackboard shapes', () => {
     expect(p.decode(p.FetchKind, goldens['fetch-rev']).entry).toBe(put.id);
     expect(p.decode(p.Item, goldens['item-board']).entry).toBeTruthy();
     expect(p.decode(p.Item, goldens['item-meet']).req).toBe(reqMeeting.id);
+  });
+});
+
+describe("the secretary's shapes", () => {
+  const body = (name: string) => JSON.parse(goldens[name]).body;
+  const withBody = (name: string, change: (body: Obj) => void) => variant(name, ['body'], change);
+
+  it('reads what the secretary recommends on a meeting card: start or skip, or nothing', () => {
+    const card = p.decode(p.MsgRow, goldens['row-msg-meeting-recommend']);
+    expect(card.kind === 'meeting' && [card.body.recommend, card.body.reason]).toEqual([
+      'skip',
+      'One page and one button: a brief is enough.',
+    ]);
+    for (const name of ['row-msg-meeting-recommend', 'post-meeting-recommend']) {
+      for (const recommend of ['start', 'skip']) {
+        expect(
+          accepts(
+            name,
+            withBody(name, (o) => (o.recommend = recommend)),
+          ),
+        ).toBe(true);
+      }
+      for (const recommend of ['', 'maybe', 'START', true]) {
+        expect(
+          accepts(
+            name,
+            withBody(name, (o) => (o.recommend = recommend)),
+          ),
+        ).toBe(false);
+      }
+      // A card from before the recommendation has neither field.
+      const bare = withBody(name, (o) => {
+        delete o.recommend;
+        delete o.reason;
+      });
+      expect(accepts(name, bare)).toBe(true);
+    }
+    const pending = p.decode(p.MsgRow, goldens['row-msg-meeting-pending']);
+    expect(pending.kind === 'meeting' && pending.body.recommend).toBe(undefined);
+  });
+
+  it("reads each task's model, level, review method and reason, and the lookup of a brief", () => {
+    const brief = p.decode(p.MsgRow, goldens['row-msg-brief-choice']);
+    if (brief.kind !== 'brief') throw new Error('not a brief');
+    expect(brief.body.tasks.map(({ model, effort, check }) => [model, effort, check])).toEqual([
+      ['gpt-5.4', 'high', 'test'],
+      ['gpt-5.4-mini', undefined, 'browser'],
+    ]);
+    expect(brief.body.tasks[0].why).toBe('Protocol work: the strong model, and its tests decide.');
+    expect(brief.body.lookup).toStrictEqual({
+      online: true,
+      at: body('row-msg-brief-choice').lookup.at,
+    });
+
+    const lookup = (value: unknown) =>
+      accepts(
+        'row-msg-brief-choice',
+        withBody('row-msg-brief-choice', (o) => (o.lookup = value)),
+      );
+    // It could not look online: no time.
+    expect(lookup({ online: false })).toBe(true);
+    expect(lookup({ online: true, at: 1 })).toBe(true);
+    expect(lookup({})).toBe(false);
+    expect(lookup({ at: 1 })).toBe(false);
+    expect(lookup({ online: 'yes' })).toBe(false);
+    expect(lookup({ online: true, at: 'today' })).toBe(false);
+    expect(lookup(true)).toBe(false);
+  });
+
+  it("reads the person's choices from the confirm that applied them", () => {
+    const act = p.decode(p.Act, goldens['act-confirm-choice']);
+    expect(JSON.parse(act.arg ?? '')).toEqual([
+      { model: 'gpt-5.4', effort: 'high', check: 'test' },
+      { model: 'gpt-5.4', effort: 'low', check: 'read' },
+    ]);
+    const row = p.decode(p.MsgRow, goldens['row-msg-brief-choice']);
+    // The confirmed brief keeps that act, signed: the choices are read from it.
+    expect(row.kind === 'brief' && row.state.status === 'confirmed' && row.state.act.p).toBe(
+      JSON.stringify(JSON.parse(goldens['act-confirm-choice'])),
+    );
+  });
+
+  it('reads a decision the secretary has first, handed on, and settled', () => {
+    const asked = p.decode(p.MsgRow, goldens['row-msg-decision-asked']);
+    expect(asked.state).toStrictEqual({ status: 'asked' });
+    const state = (name: string, value: unknown) =>
+      accepts(
+        name,
+        variant(name, [], (o) => (o.state = value)),
+      );
+    // Only a decision card is ever asked.
+    for (const name of [
+      'row-msg-approval-pending',
+      'row-msg-brief-pending',
+      'row-msg-meeting-pending',
+    ]) {
+      expect(state(name, { status: 'asked' }), name).toBe(false);
+    }
+    expect(state('row-msg-decision-asked', { status: 'pending' })).toBe(true);
+    expect(state('row-msg-decision-asked', { status: 'Asked' })).toBe(false);
+
+    const opinion = p.decode(p.MsgRow, goldens['row-msg-decision-opinion']);
+    if (opinion.kind !== 'decision') throw new Error('not a decision');
+    expect([opinion.state.status, opinion.body.recommended, opinion.body.settled]).toEqual([
+      'pending',
+      'A',
+      undefined,
+    ]);
+    expect(opinion.body.opinion).toBe('The header is already full on a phone. I would take B.');
+
+    const settled = p.decode(p.MsgRow, goldens['row-msg-decision-settled']);
+    if (settled.kind !== 'decision' || settled.state.status !== 'decided') {
+      throw new Error('not a decided decision');
+    }
+    expect([settled.body.settled, settled.state.choice, settled.state.text]).toEqual([
+      true,
+      'A',
+      undefined,
+    ]);
+    // The secretary's own act decided it, signed for it by its host.
+    const act = p.decode(p.Act, settled.state.act.p);
+    expect([act.action, act.as, act.arg, act.text]).toEqual([
+      'settle',
+      settled.state.by,
+      'A',
+      settled.body.opinion,
+    ]);
+    // settled is there only as true.
+    const unsettled = (value: unknown) =>
+      accepts(
+        'row-msg-decision-settled',
+        withBody('row-msg-decision-settled', (o) => (o.settled = value)),
+      );
+    expect(unsettled(true)).toBe(true);
+    expect(unsettled(false)).toBe(false);
+    expect(unsettled('true')).toBe(false);
+
+    // Handing a card on carries the opinion alone: no option, and no new recommendation.
+    const refer = p.decode(p.Act, goldens['act-refer']);
+    expect([refer.action, refer.arg, refer.text]).toEqual([
+      'refer',
+      undefined,
+      opinion.body.opinion,
+    ]);
+    const task = p.decode(p.TaskRow, goldens['row-task-asked']);
+    expect(task.wait).toStrictEqual({ kind: 'secretary', msg: asked.id, since: asked.ts });
+  });
+
+  it('tells the three bodies of a summary apart', () => {
+    const added = p.decode(p.MsgRow, goldens['row-msg-summary-added']);
+    if (added.kind !== 'summary' || !('added' in added.body)) throw new Error('not a report');
+    expect([added.by, added.thread, added.main, added.env]).toEqual([
+      'system',
+      null,
+      true,
+      undefined,
+    ]);
+    expect(added.body).toStrictEqual({
+      added: p.decode(p.TaskRow, goldens['row-task-choice']).id,
+      model: 'gpt-5.4-mini',
+      why: 'A page of text: the small model is enough, and reading it is the review.',
+    });
+    const report = (change: (o: Obj) => void) =>
+      accepts('row-msg-summary-added', withBody('row-msg-summary-added', change));
+    // A report always says why, an empty reason included.
+    expect(report((o) => (o.why = ''))).toBe(true);
+    expect(report((o) => delete o.why)).toBe(false);
+    expect(report((o) => delete o.added)).toBe(false);
+    expect(report((o) => (o.effort = 'high'))).toBe(true);
+  });
+
+  it('reads the task a secretary added with its choice, and the task row that carries it', () => {
+    const add = p.decode(p.TaskAdd, goldens['task-add-choice']);
+    const row = p.decode(p.TaskRow, goldens['row-task-choice']);
+    expect([add.model, add.effort, add.check]).toEqual(['gpt-5.4-mini', undefined, 'read']);
+    expect([row.id, row.model, row.effort, row.check]).toEqual([
+      add.id,
+      add.model,
+      undefined,
+      'read',
+    ]);
+    expect(add.why).toBe(body('row-msg-summary-added').why);
+    // A task from before the choice has none of the three.
+    const plain = p.decode(p.TaskRow, goldens['row-task']);
+    expect([plain.model, plain.effort, plain.check]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("reads the secretary's thinking level on the group row and in group set", () => {
+    expect(p.decode(p.GroupRow, goldens['row-group-effort']).secretary_effort).toBe('high');
+    expect(p.decode(p.GroupRow, goldens['row-group']).secretary_effort).toBe(undefined);
+    const set = p.decode(p.GroupSet, goldens['group-set-effort']);
+    expect(set.secretary_effort).toBe('high');
+    // An empty level removes it.
+    const cleared = { ...JSON.parse(goldens['group-set-effort']), secretary_effort: '' };
+    expect(v.parse(p.GroupSet, cleared).secretary_effort).toBe('');
+  });
+
+  it("reads what an AI's CLI lists, on its row and in its host's status", () => {
+    const row = p.decode(p.AIMemberRow, goldens['row-member-ai-offers']);
+    const status = p.decode(p.MemberStatus, goldens['member-status-offers']);
+    expect(row.offers).toStrictEqual([
+      { model: 'gpt-5.4', name: 'GPT-5.4', efforts: ['low', 'medium', 'high'] },
+      { model: 'gpt-5.4-mini', name: 'GPT-5.4 mini', efforts: [] },
+    ]);
+    expect(status.offers).toStrictEqual(row.offers);
+    expect(p.decode(p.AIMemberRow, goldens['row-member-ai']).offers).toBe(undefined);
+    const offered = (value: unknown) =>
+      accepts(
+        'member-status-offers',
+        variant('member-status-offers', [], (o) => (o.offers = value)),
+      );
+    // An empty list removes what the row lists.
+    expect(offered([])).toBe(true);
+    expect(offered([{ model: 'm', name: 'M' }])).toBe(false);
+    expect(offered([{ model: 'm', efforts: [] }])).toBe(false);
+    expect(offered([{ name: 'M', efforts: [] }])).toBe(false);
+    expect(offered({})).toBe(false);
+  });
+
+  it('speaks protocol version 5 in the hello and welcome examples', () => {
+    expect(p.decode(p.Hello, goldens.hello).v).toBe(5);
+    expect(p.decode(p.Welcome, goldens.welcome).v).toBe(5);
+    expect(p.decode(p.Welcome, goldens['welcome-joining']).v).toBe(5);
   });
 });
 

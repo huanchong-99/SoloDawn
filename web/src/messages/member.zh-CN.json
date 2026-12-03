@@ -97,5 +97,9 @@
   "member.remove.secretary": "移除以后这个群就没有秘书了，直到你另选一个。",
   "member.usage.turns": "{cli} 今天的总轮数",
   "member.usage.turns.short": "今日 {n} 轮",
-  "member.model.default": "CLI 默认模型"
+  "member.model.default": "CLI 默认模型",
+  "member.terminal.selfHosted": "如果您使用自部署的客户端，此选项可以选为打开。",
+  "member.terminal.selfHosted.label": "为什么不能打开终端",
+  "member.task.view": "查看当前任务工作状态",
+  "member.task.none": "现在没有当前任务"
 }

@@ -297,6 +297,259 @@ describe('task helpers', () => {
     ]);
   });
 
+  it("words the chat track by the step's place and how the step stands", () => {
+    const { group, owner } = makeGroup(false);
+    const base = row<TaskRow>('row-task-waiting', { wait: null, review: undefined });
+    // The words come with the badge the card shows, as TaskCard passes it.
+    const track = (task: TaskRow) => {
+      const { line, kind } = taskSteps(group, task, taskBadge(group, task).text);
+      return [line, kind];
+    };
+
+    expect(track({ ...base, state: 'queued', step: 'work' })).toEqual([
+      '0 of 3 steps · Queued',
+      'queued',
+    ]);
+    expect(track({ ...base, step: 'work' })).toEqual(['Step 1 of 3 · Working', 'now']);
+    expect(track({ ...base, step: 'review' })).toEqual(['Step 2 of 3 · In review', 'now']);
+    const mine = { kind: 'decision', who: [owner.user], since: 1 };
+    expect(track({ ...base, wait: mine })).toEqual([
+      'Step 1 of 3 · Waiting for your decision',
+      'you',
+    ]);
+    // Waiting on another person, or for a reviewer, holds the step: not "working".
+    const mina = { kind: 'confirm', who: ['mina-user'], since: 1 };
+    expect(track({ ...base, wait: mina })).toEqual([
+      "Step 1 of 3 · Waiting for Mina's confirmation",
+      'held',
+    ]);
+    expect(track({ ...base, step: 'review', wait: { kind: 'reviewer', since: 1 } })).toEqual([
+      'Step 2 of 3 · Waiting for a reviewer',
+      'held',
+    ]);
+    expect(track({ ...base, stuck: { kind: 'review', n: 2, ask: true } })).toEqual([
+      'Step 1 of 3 · Must ask a stronger AI',
+      'stuck',
+    ]);
+    const rejected = row<TaskRow>('row-task', { state: 'active', step: 'work', wait: null });
+    expect(track(rejected)).toEqual(['Step 1 of 3 · Sent back · round 1', 'rejected']);
+    expect(track({ ...base, state: 'failed', step: 'review', failures: 2 })).toEqual([
+      'Step 2 of 3 · Stopped after 2 failures',
+      'fail',
+    ]);
+    expect(track({ ...base, state: 'paused', step: 'review' })).toEqual([
+      'Step 2 of 3 · Paused',
+      'paused',
+    ]);
+    expect(track({ ...base, state: 'cancelled' })).toEqual([
+      'Step 1 of 3 · Cancelled',
+      'cancelled',
+    ]);
+    expect(track({ ...base, state: 'done', step: 'review' })).toEqual([
+      '3 of 3 steps · Done',
+      'done',
+    ]);
+    // A status with "$" patterns is put in as it is.
+    expect(taskSteps(group, { ...base, state: 'done' }, 'Done · $1 $&').line).toBe(
+      '3 of 3 steps · Done · $1 $&',
+    );
+
+    prefs.lang = 'zh-CN';
+    expect(track({ ...base, step: 'review' })[0]).toBe('第 2 / 3 步 · 评审中');
+    expect(track({ ...base, step: 'work' })[0]).toBe('第 1 / 3 步 · 执行中');
+    expect(track({ ...base, state: 'queued', step: 'work' })[0]).toBe('0 / 3 步 · 排队中');
+    expect(track(rejected)[0]).toBe('第 1 / 3 步 · 打回 · 第 1 轮');
+    prefs.lang = 'en';
+  });
+
+  it('gives the chat track the kind of a stalled turn, a takeover and a paused group', () => {
+    const { group } = makeGroup();
+    const base = row<TaskRow>('row-task', { state: 'active', step: 'work', wait: null });
+    const kind = (task: TaskRow) => taskSteps(group, task, taskBadge(group, task).text).kind;
+    const reviewer = 'LXCZmuGAXkvO-bSrOkuCfw';
+    group.apply([
+      row('row-msg-system', {
+        id: 'sys-failed',
+        seq: 9000,
+        pos: 9000,
+        thread: base.id,
+        body: { code: 'turn_interrupted', ai: reviewer, reason: 'crash', task: base.id },
+      }),
+      row('row-member-ai', { id: reviewer, name: 'Claude Code', seq: 9001, state: 'waiting' }),
+    ]);
+    expect(kind(base)).toBe('stalled');
+    expect(taskSteps(group, base, taskBadge(group, base).text).line).toBe(
+      "Step 1 of 3 · Stuck · Claude Code's turn failed",
+    );
+    group.apply([row('row-member-ai', { seq: 9002, state: 'takeover', task: base.id })]);
+    expect(kind(base)).toBe('takeover');
+    group.apply([row('row-member-ai', { seq: 9003, state: 'waiting', task: undefined })]);
+    group.apply([row('row-group-paused')]);
+    expect(kind({ ...base, review: undefined })).toBe('paused');
+  });
+
+  // When several conditions hold at once, the order of `taskBadge` decides, and the chat track
+  // follows the same order, so its words never disagree with the badge.
+  describe('where conditions overlap, the track takes the kind of the badge', () => {
+    const base = row<TaskRow>('row-task', { state: 'active', step: 'work', wait: null });
+    const reviewer = 'LXCZmuGAXkvO-bSrOkuCfw';
+    const mine = (user: string) => ({ kind: 'decision', who: [user], since: 1 });
+    const mina = { kind: 'confirm', who: ['mina-user'], since: 1 };
+    const forReviewer = { kind: 'reviewer', since: 1 };
+    const ask = { kind: 'review', n: 2, ask: true };
+    const stalledTurn = "Stuck · Claude Code's turn failed";
+    const takeover = "AI's owner is driving";
+    type Flags = { takeover?: boolean; stalled?: boolean; groupPaused?: boolean; mine?: boolean };
+    const cases: [string, Flags, Partial<TaskRow>, string, string][] = [
+      ['takeover over queued', { takeover: true }, { state: 'queued' }, takeover, 'takeover'],
+      [
+        'takeover over a paused group',
+        { takeover: true, groupPaused: true },
+        {},
+        takeover,
+        'takeover',
+      ],
+      [
+        'takeover over a paused task',
+        { takeover: true },
+        { state: 'paused' },
+        takeover,
+        'takeover',
+      ],
+      ['takeover over a stalled turn', { takeover: true, stalled: true }, {}, takeover, 'takeover'],
+      ['takeover over a wait on you', { takeover: true, mine: true }, {}, takeover, 'takeover'],
+      [
+        'failed over takeover',
+        { takeover: true },
+        { state: 'failed', failures: 2 },
+        'Stopped after 2 failures',
+        'fail',
+      ],
+      [
+        'cancelled over takeover',
+        { takeover: true },
+        { state: 'cancelled' },
+        'Cancelled',
+        'cancelled',
+      ],
+      [
+        'done over takeover and a paused group',
+        { takeover: true, groupPaused: true },
+        { state: 'done' },
+        'Done · 86',
+        'done',
+      ],
+      [
+        'failed over a stalled turn and a paused group',
+        { stalled: true, groupPaused: true },
+        { state: 'failed', failures: 2 },
+        'Stopped after 2 failures',
+        'fail',
+      ],
+      [
+        'queued over a paused group',
+        { groupPaused: true },
+        { state: 'queued' },
+        'Queued',
+        'queued',
+      ],
+      [
+        'a paused group over a paused task',
+        { groupPaused: true },
+        { state: 'paused' },
+        'Group paused',
+        'paused',
+      ],
+      [
+        'a paused group over a stalled turn and a wait on you',
+        { groupPaused: true, stalled: true, mine: true },
+        {},
+        'Group paused',
+        'paused',
+      ],
+      [
+        'a paused task over a stalled turn',
+        { stalled: true },
+        { state: 'paused' },
+        'Paused',
+        'paused',
+      ],
+      [
+        'a stalled turn over a wait on you',
+        { stalled: true, mine: true },
+        {},
+        stalledTurn,
+        'stalled',
+      ],
+      [
+        'a stalled turn over a reviewer wait and an ask',
+        { stalled: true },
+        { wait: forReviewer, stuck: ask },
+        stalledTurn,
+        'stalled',
+      ],
+      [
+        'a stalled turn over an ask and a sent-back review',
+        { stalled: true },
+        { stuck: ask },
+        stalledTurn,
+        'stalled',
+      ],
+      [
+        'a wait on you over an ask and a sent-back review',
+        { mine: true },
+        { stuck: ask },
+        'Waiting for your decision',
+        'you',
+      ],
+      [
+        'a wait on someone else over an ask',
+        {},
+        { wait: mina, stuck: ask },
+        "Waiting for Mina's confirmation",
+        'held',
+      ],
+      [
+        'a reviewer wait over a sent-back review',
+        {},
+        { wait: forReviewer },
+        'Waiting for a reviewer',
+        'held',
+      ],
+      ['an ask over a sent-back review', {}, { stuck: ask }, 'Must ask a stronger AI', 'stuck'],
+      ['a sent-back review over a moving step', {}, {}, 'Sent back · round 1', 'rejected'],
+      ['a moving step', {}, { review: undefined }, 'In progress', 'now'],
+    ];
+
+    it.each(cases)('%s', (_, flags, changes, badge, kind) => {
+      const { group, owner } = makeGroup();
+      if (flags.stalled) {
+        group.apply([
+          row('row-msg-system', {
+            id: 'sys-failed',
+            seq: 9000,
+            pos: 9000,
+            thread: base.id,
+            body: { code: 'turn_interrupted', ai: reviewer, reason: 'crash', task: base.id },
+          }),
+          row('row-member-ai', { id: reviewer, name: 'Claude Code', seq: 9001, state: 'waiting' }),
+        ]);
+      }
+      if (flags.takeover) {
+        group.apply([row('row-member-ai', { seq: 9002, state: 'takeover', task: base.id })]);
+      }
+      if (flags.groupPaused) group.apply([row('row-group-paused')]);
+      const task: TaskRow = {
+        ...base,
+        ...(flags.mine && { wait: mine(owner.user) }),
+        ...changes,
+      };
+      const status = taskBadge(group, task).text;
+      expect(status).toBe(badge);
+      expect(taskSteps(group, task, status).kind).toBe(kind);
+    });
+  });
+
   it('formats review metadata and thread previews across present and missing members', () => {
     const { group } = makeGroup();
     const base = row<TaskRow>('row-task');

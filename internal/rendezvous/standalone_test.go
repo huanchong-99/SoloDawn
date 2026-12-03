@@ -104,7 +104,7 @@ func TestStandaloneTLS(t *testing.T) {
 			host = "turn.example.com"
 		}
 		done := make(chan error, 1)
-		go func() { done <- o.serveICE(web, l) }()
+		go func() { done <- o.serveICE(web, l, nil) }()
 		cfg := &tls.Config{ServerName: host, RootCAs: roots}
 		if noRelay {
 			tr := &http.Transport{TLSClientConfig: cfg}
@@ -159,7 +159,7 @@ func TestStandaloneTLS(t *testing.T) {
 func TestPlainHTTP(t *testing.T) {
 	l := listenLocal(t)
 	done := make(chan error, 1)
-	go func() { done <- Options{}.serve(fstest.MapFS{"index.html": {Data: []byte("local")}}, l) }()
+	go func() { done <- Options{}.serve(fstest.MapFS{"index.html": {Data: []byte("local")}}, l, nil) }()
 	resp, err := http.Get("http://" + l.Addr().String() + "/")
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +182,7 @@ func TestServeFailures(t *testing.T) {
 	start := func(o Options) error {
 		t.Helper()
 		done := make(chan error, 1)
-		go func() { done <- o.Serve(web) }()
+		go func() { done <- o.Serve(web, nil) }()
 		select {
 		case err := <-done:
 			return err
@@ -205,13 +205,13 @@ func TestServeFailures(t *testing.T) {
 	o.UDPPort = udp.LocalAddr().(*net.UDPAddr).Port
 	l := listenLocal(t)
 	// Windows answers WSAEADDRINUSE (10048), which syscall.EADDRINUSE does not match there.
-	if err := o.serveICE(web, l); !errors.Is(err, syscall.EADDRINUSE) && !errors.Is(err, syscall.Errno(10048)) {
+	if err := o.serveICE(web, l, nil); !errors.Is(err, syscall.EADDRINUSE) && !errors.Is(err, syscall.Errno(10048)) {
 		t.Fatal(err)
 	}
 	o.Domain = "invalid domain%"
 	o.UDPPort = 0
 	var dns *net.DNSError
-	if err := o.serveICE(web, l); !errors.As(err, &dns) || dns.Name != o.Domain {
+	if err := o.serveICE(web, l, nil); !errors.As(err, &dns) || dns.Name != o.Domain {
 		t.Fatal(err)
 	}
 }

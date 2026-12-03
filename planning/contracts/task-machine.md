@@ -11,7 +11,9 @@ The platform creates no branch, runs no check and merges nothing: a task is
 work, then a scored review, then done (the owner's decision of 2026-11-26).
 Rows keep the numbers they had before that decision; 3, 4, 6, 8 and 9 are
 not used. Row 2b came with the group board (2026-11-29): a task may belong
-to a requirement, whose rules are in `contracts/board.md` section 7.
+to a requirement, whose rules are in `contracts/board.md` section 7. Rows
+19a to 19c came with the decision of 2026-12-03 that a working AI's
+question goes to the secretary first (`contracts/messages.md` 3.3).
 
 ## 1. The fields that change
 
@@ -20,7 +22,8 @@ to a requirement, whose rules are in `contracts/board.md` section 7.
 | `state` | `queued`, `active`, `paused`, `failed`, `done`, `cancelled`. The last two are final. |
 | `step` | `work`, `review` |
 | `wait` | `null`, or one waiting reason with its card and people |
-| `wait.kind` | while `queued`: `depends`, `busy`. While `active`: `approval`, `decision`, `reviewer`, and `confirm` (`contracts/step-2/confirm.md` section 6). While `paused`: `manual`, `rounds`, `preempted`. |
+| `wait.kind` | while `queued`: `depends`, `busy`. While `active`: `approval`, `decision`, `secretary`, `reviewer`, and `confirm` (`contracts/step-2/confirm.md` section 6). While `paused`: `manual`, `rounds`, `preempted`. |
+| `model`, `effort`, `check` | written when the task is created (rows 1 and 2b) and never changed: what its assignee's session starts with, and how its reviewer checks (`contracts/rows.md` section 4) |
 | `report` | the id of the `report` message that is under review: the latest submission. Absent before the first |
 | `branch`, `commit` | those of the latest submission, when its report gave them (row 5) |
 | `failures` | consecutive failures (R-63) |
@@ -89,10 +92,13 @@ to a requirement, whose rules are in `contracts/board.md` section 7.
   pointless (another assignee, another reviewer, another report, a cancelled
   task), the home deletes that item in the same transaction.
 - **"Wait cleared" means recomputed.** The wait becomes the task's oldest
-  pending approval card, else its oldest pending decision card, else `null`.
+  pending approval card, else its oldest pending decision card, else its
+  oldest `asked` decision card, with the kind `secretary` and no `who`,
+  else `null`. A card that waits for a person comes before one the
+  secretary still has, so the task shows whom it waits for.
   So a card that is still open is never forgotten by a pause and a resume. A
   card sets or clears the wait only when the wait is `null` or already a
-  card wait (`approval`, `decision`): a `reviewer` wait stays until the row
+  card wait (`approval`, `decision`, `secretary`): a `reviewer` wait stays until the row
   that ends it (11). This happens only for an `active` task: deciding a
   card of a `paused` task changes the card and leaves the paused wait as it
   is; the card waits are recomputed when the task becomes active, by
@@ -118,9 +124,9 @@ is a person with role `owner` or `admin`. Items are inbox items
 
 | # | Command, by | Allowed when | Task becomes | Items | Counters |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `act confirm` on a brief, by its requester or an admin | card pending; the checks of a `brief` post (`contracts/commands.md` 1.3, and `contracts/board.md` 7.1: a task's `after` that names an acceptance task is `bad_request`) still hold | per entry, in the order of the brief: `active`/`work`/`null`; or `queued`/`work` with wait `depends` if a dependency is not done, else with wait `busy` if its folder is busy. Each task of a brief with `req` gets that `req`, and an entry with `accept` gets `accept`. In the same transaction the brief's agreements become entries of the board and the brief joins the requirement's `cards` (`contracts/board.md` 6.5) | `assign` [assignee] per active task; `confirmed` [SEC] | — |
+| 1 | `act confirm` on a brief, by its requester or an admin | card pending; the checks of a `brief` post (`contracts/commands.md` 1.3, and `contracts/board.md` 7.1: a task's `after` that names an acceptance task is `bad_request`) still hold; an `arg` has the form of `contracts/commands.md` 1.4, else `bad_request` | per entry, in the order of the brief: `active`/`work`/`null`; or `queued`/`work` with wait `depends` if a dependency is not done, else with wait `busy` if its folder is busy. Each task of a brief with `req` gets that `req`, and an entry with `accept` gets `accept`. Each task gets `model`, `effort` and `check`: those of its place in `arg` when the `confirm` has one, a value of `""` giving none; else those of its entry. In the same transaction the brief's agreements become entries of the board and the brief joins the requirement's `cards` (`contracts/board.md` 6.5) | `assign` [assignee] per active task; `confirmed` [SEC] | — |
 | 2 | `task start`, by a working AI | the AI is a member | new task, assignee = that AI, no reviewer, `origin` `direct`, `plan` as given, `foundation` false, `pass` = `group.pass`: `active`/`work`/`null`, or `queued`/`work`/`busy` if the AI's folder is busy; a `task` message | if `active`: `assign` [assignee] with message `re`. Always: `notice` [SEC] | — |
-| 2b | `task add`, by SEC; by the home in `contracts/board.md` 7.4 | the checks of `contracts/board.md` 7.2, in the order it gives, and of 7.4 and 7.5 for `accept` and `fixes`. An unknown `req` is `not_found`; `accept` with a non-empty `after`, and an `after` that names an acceptance task, are `bad_request` | new task of the requirement `req`, with assignee, reviewer, `plan` and `foundation` as given, `origin` `added`, `brief` = the newest confirmed brief of the requirement, `pass` as in row 1, `depends` = `after`, and `accept` or `fixes` when sent: `active`/`work`/`null`, or `queued`/`work` with wait `depends` or `busy`, judged as in row 1; a `task` message | if `active`: `assign` [assignee] | — |
+| 2b | `task add`, by SEC; by the home in `contracts/board.md` 7.4 | the checks of `contracts/board.md` 7.2, in the order it gives, and of 7.4 and 7.5 for `accept` and `fixes`. An unknown `req` is `not_found`; `accept` with a non-empty `after`, and an `after` that names an acceptance task, are `bad_request` | new task of the requirement `req`, with assignee, reviewer, `plan` and `foundation` as given, `origin` `added`, `brief` = the newest confirmed brief of the requirement, `pass` as in row 1, `depends` = `after`, and `accept`, `fixes`, `model`, `effort` or `check` when sent: `active`/`work`/`null`, or `queued`/`work` with wait `depends` or `busy`, judged as in row 1; a `task` message; and, for a `task add` by SEC, the report of the added task in the main line (`contracts/messages.md` 2.5), which the home's own `task add` of `contracts/board.md` 7.4 does not write | if `active`: `assign` [assignee] | — |
 | 5 | `post` kind `report`, by the assignee | `active` or `paused`; step `work` or `review`; in a group with `repo`, the report's body has `branch` and `commit`, else `bad_request`. The form of `branch` and `commit` (`contracts/board.md` 4.2) is checked first, before the sender, as a body that does not decode is; the `repo` condition after the sender and the state, so a report without them from another sender is `forbidden`, and on a task this row does not allow `conflict` | `report` = that message; `branch` and `commit` = those of its body, removed when it has none; step `review`; a queued `review` item for the earlier report is retired. Without a reviewer: wait `reviewer` | `review` [reviewer] with the report, or `notice` [SEC] if the task has no reviewer | `failures` = 0 |
 | 7 | `post` kind `review`, by the reviewer | `active`, `review`, wait not `reviewer`; `body.report` = the task's `report` | passed: `done`, wait `null`, `stats.ended` set; pending cards of the task become `expired`; a `system` message `task_done`; queued tasks looked at. Not passed, `review.failed` ≤ `limits.review_rounds`: step `work`. Not passed, above it: row 14. **An acceptance task** that does not pass ends instead: `cancelled`, with everything row 15 does to a task, and its `review` kept; when before this review two acceptance tasks of its requirement have a latest review that did not pass (every acceptance task of it counts, this one too), row 14 with `reason` `accept_rounds` | passed: `assign` [assignee] per task started; `notice` [SEC], `task_done`, or `req_accepted` for an acceptance task. Not passed, within the limit: `reviewed` [assignee]. An acceptance task not passed: `notice` [SEC] `accept_failed` with the review, no `reviewed`; `assign` [assignee] per task started | `review.round` + 1; not passed: `review.failed` + 1 |
 | 10 | `task fail` (reason `crash` or `timeout`), by host | `active` | unchanged, or row 14 if the limit is reached | below the limit: `notice` [SEC] with the detail | `failures` + 1 |
@@ -133,12 +139,15 @@ is a person with role `owner` or `admin`. Items are inbox items
 | 16 | `task preempted`, by host | `active` | `paused`, wait `preempted`, with `kept` (section 2); a `system` message `preempted` | — | — |
 | 17 | `post` kind `approval`, by the assignee or the reviewer | `active` | when the wait is `null` or a card wait, it is recomputed with this card among the pending ones (section 2): wait `approval` with the task's oldest pending approval card, which is this card only if no older one is pending | — | — |
 | 18 | `act approve` or `deny`, by an approver | card pending | the card is decided and keeps the signed `act`; wait cleared | `decided` [the asking AI] | — |
-| 19 | `post` kind `decision` naming the task, by an AI | not final | if `active` with wait `null`: wait `decision` with the card | — | — |
-| 20 | `act choose`, by an addressee or an admin | card pending | the card is decided and keeps the signed `act`; wait cleared | `decided` [the asking AI; the assignee if another] | — |
+| 19 | `post` kind `decision` naming the task, by an AI | not final | the card is created `asked` or `pending` (`contracts/messages.md` 3.3, whose four conditions decide). If `active` with wait `null`: wait `secretary` with an `asked` card, wait `decision` with a `pending` one | for an `asked` card: `notice` [SEC] `decision_asked` with the card | — |
+| 19a | `act settle`, by SEC | card `asked`; the secretary's owner is in the card's `to` or is an admin, else `forbidden` | the card is decided by SEC and keeps the signed `act`; its body gets `opinion` and `settled`; wait cleared | `decided` [the asking AI; the assignee if another] | — |
+| 19b | `act refer`, by SEC | card `asked` | the card is `pending`; its body gets `opinion` and nothing else; wait cleared, which makes it `decision` with this card when no older card is pending | — | — |
+| 19c | timer in the home | the group is not paused; the card has been `asked` for 5 minutes by the home's clock, counted from when the home wrote its row (`contracts/messages.md` 3.3, rule 4) | the card is `pending`, its body unchanged; wait cleared, as in 19b | — | — |
+| 20 | `act choose`, by an addressee or an admin | card `pending` or `asked` | the card is decided and keeps the signed `act`; wait cleared | `decided` [the asking AI; the assignee if another] | — |
 | 21 | any `post` by an AI in the thread that mentions an AI; a `board` command of an AI whose result queues a `board` item that names this task (`contracts/board.md` 5.6) | — | `thread.rounds` + 1; at or above `limits.rounds`, if `active`: `paused`, wait `rounds`, with `kept` (section 2), a `system` message `rounds_limit` in the main line | at the limit: `notice` [SEC] | — |
 | 22 | `post` kind `text` by a person in the thread; a person's `board` command on an entry of the task's requirement, for a task whose `thread.rounds` is above 0 | — | `thread.rounds` = 0; if wait was `rounds`: `active`, with the wait that `kept` names if there is one, else wait cleared | — | — |
 | 23 | timer in the home | the group is not paused; `active`, wait `null`, no activity for `limits.idle_notice_minutes`: neither a thread message nor a board write of its assignee on an entry whose `task` is this task, as the entry's row holds it: its first and its current version (`contracts/board.md` 5.7) | unchanged | `notice` [SEC], once per quiet period | — |
-| 24 | `group resume` | the group is paused; a resume of a group that is not paused is accepted and changes nothing | unchanged | `resume` [assignee] for each task that is `active` with wait `null`; `review` [reviewer] for each `active` task at step `review` that has a reviewer, unless one is queued | — |
+| 24 | `group resume` | the group is paused; a resume of a group that is not paused is accepted and changes nothing | unchanged. In the same transaction every decision card of the group that has been `asked` for 5 minutes or more becomes `pending` at once, as in row 19c, and its reminder is sent: the timer was silent during the pause, and such a card does not wait for its next run | `resume` [assignee] for each task that is `active` with wait `null`; `review` [reviewer] for each `active` task at step `review` that has a reviewer, unless one is queued | — |
 
 ## 4. What follows from the table
 
@@ -147,6 +156,22 @@ is a person with role `owner` or `admin`. Items are inbox items
   task through review again; a review of any other report is refused. The
   report is the assignee's own statement: the home reads no folder, and
   nothing ties the review to a commit (`risks.md` K-30).
+- **A question goes to the secretary first.** A decision card of a working
+  AI is `asked` before it is `pending`: the secretary settles it within
+  its authority (row 19a) or hands it to the people with its opinion (row
+  19b), and after 5 minutes without either the home hands it on by itself
+  (row 19c, and row 24 for a group that was paused meanwhile). Meanwhile the task waits with `secretary`, which names no
+  person, and a person may still answer (row 20). Rows 19 to 20 hold for a
+  card that names no task too, without the wait. The card is created
+  `pending` when the group has no secretary, when the secretary asks,
+  when the secretary's member row is `offline` or `limited`, and when the
+  secretary's owner could not decide the card themselves, being neither
+  in its `to` nor an admin: a secretary has no more authority over a card
+  than its owner (R-51). A queued
+  `decision_asked` notice is retired when its card leaves `asked` before
+  the secretary's host acknowledged it (rows 19c and 20, and a card that
+  expires). Where a row speaks of the pending cards of a task (rows 7 and
+  15, which make them `expired`), an `asked` decision card is among them.
 - **Done at review.** A passed review ends the task in the transaction of
   the review: no step follows, no host acts, and nothing is merged (R-24).
   What the project still needs, such as a merge, the secretary arranges
@@ -227,6 +252,7 @@ it, and `detail` the host's text, each where the table gives one.
 | `rounds_limit` | the round limit (row 21) | the `system` message `rounds_limit` | — |
 | `quiet` | a quiet task (row 23) | — | — |
 | `handback` | a hand-back account posted in a thread (`contracts/commands.md` 1.3) | the `handback` message | — |
+| `decision_asked` | an AI asked for a decision and the secretary has the card first (row 19); `task` is the task the card names, absent when it names none | the `decision` card | — |
 | `confirm_denied` | an owner denied a `confirm` card (`contracts/step-2/confirm.md` sections 5 and 6) | the `confirm` card | — |
 | `login_invalid`, `cap_reached` (postponed after 1.0 with `settings.set`), `rate_limited` | an AI is limited (`contracts/commands.md` 1.9) | the `system` message of that event | — |
 
@@ -239,3 +265,8 @@ carry no `req`, also for a task of a requirement: `task_done`,
 
 What the secretary does next (ask, reassign, cancel, arrange the closing
 step, bring it to a person) is its judgement, not the platform's (R-22).
+For `decision_asked` it calls `answer_decision`, which settles the
+question or hands it to the people (`contracts/mcp-tools.md` section 2).
+Which of the two is its judgement too: within its authority it decides and
+reports, and a question of direction, trade-off, money, permission or
+safety is a person's (R-22).

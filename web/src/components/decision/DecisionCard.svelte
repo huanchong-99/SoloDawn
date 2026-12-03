@@ -4,6 +4,7 @@
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
   import { clock } from '../../lib/when';
+  import Avatar from '../Avatar.svelte';
   import Failure from '../Failure.svelte';
   import { changed } from '../changed';
   import Icon from '../Icon.svelte';
@@ -27,8 +28,29 @@
   const canSendText = $derived(ready && trimmed !== '');
 
   const taskRow = $derived(group.task(msg.body.task));
+  const settled = $derived(msg.body.settled === true && msg.state.status === 'decided');
+  const settledText = $derived.by(() => {
+    if (msg.state.status !== 'decided') return '';
+    const choice = msg.state.choice;
+    const label = msg.body.options.find((opt) => opt.id === choice)?.label ?? msg.state.text;
+    return t('decision.settled').replace('{choice}', () => label ?? '');
+  });
 
   const memberName = (id: string) => group.nameOf(id);
+  const secretary = $derived(group.member(group.info?.secretary));
+  const voice = $derived({
+    id: secretary?.id ?? group.info?.secretary ?? 'secretary',
+    name: secretary?.name ?? t('decision.opinion'),
+    cli: secretary?.kind === 'ai' ? secretary.cli : undefined,
+  });
+  /** The option the secretary settled on, when it settled the question itself. */
+  const settledOption = $derived(
+    settled && msg.state.status === 'decided'
+      ? msg.body.options.find(
+          (opt) => msg.state.status === 'decided' && opt.id === msg.state.choice,
+        )
+      : undefined,
+  );
   const waitingOn = $derived(
     msg.body.to.map((uid) => group.personName(uid) ?? uid).join(t('decision.sep')),
   );
@@ -79,46 +101,77 @@
 >
   <header class="card-head">
     <Icon name="fork" />
-    <span class="kind">{t('decision.kind')}</span>
+    <span class="kind">{t(settled ? 'decision.report.kind' : 'decision.kind')}</span>
     {#if taskRow}<span class="mono">T-{taskRow.num}</span>{/if}
     {#if msg.state.status === 'pending'}
       {#if inTo}
         <span class="badge solid" data-tone="dawn">{t('decision.needs_you')}</span>
       {:else}
-        <span class="badge">{t('decision.waiting_on').replace('{name}', waitingOn)}</span>
+        <span class="badge">{t('decision.waiting_on').replace('{name}', () => waitingOn)}</span>
       {/if}
+    {:else if settled}
+      <span class="badge" data-tone="ok">
+        <Icon name="check" sm />{t('decision.settled.badge')}
+      </span>
     {:else if msg.state.status === 'decided'}
+      {@const who = memberName(msg.state.by)}
       <span class="badge" data-tone="ok">
         <Icon name="check" sm />
         {t('decision.decided')
-          .replace('{name}', memberName(msg.state.by))
+          .replace('{name}', () => who)
           .replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
-    {:else}
+    {:else if msg.state.status === 'expired'}
       <span class="badge">
         {t('decision.expired').replace('{time}', clock(msg.state.at, prefs.lang))}
       </span>
     {/if}
   </header>
 
-  <h3>{msg.body.question}</h3>
-  {#if msg.body.context}<p class="context">{msg.body.context}</p>{/if}
+  {#snippet opinion()}
+    <div class="opinion">
+      <Avatar {...voice} size="sm" />
+      <p><b>{t('decision.opinion')}</b> <span>{msg.body.opinion}</span></p>
+    </div>
+  {/snippet}
 
-  {#if msg.body.options.length}
+  {#if settled}
+    <!-- A question the secretary settled within its authority reads as a report: what it chose
+         first, then what was asked and why; nothing is left to choose. -->
+    <h3 class="settled-note">{settledText}</h3>
+    {#if settledOption?.effect}<p class="context">{settledOption.effect}</p>{/if}
+    <p class="asked">
+      {t('decision.report.asked')
+        .replace('{name}', () => memberName(msg.by))
+        .replace('{question}', () => msg.body.question)}
+    </p>
+    {#if msg.body.opinion}{@render opinion()}{/if}
+  {:else}
+    <h3>{msg.body.question}</h3>
+    {#if msg.body.opinion}
+      <p class="asked">{t('decision.asked_by').replace('{name}', () => memberName(msg.by))}</p>
+    {/if}
+    {#if msg.body.context}<p class="context">{msg.body.context}</p>{/if}
+    {#if msg.body.opinion}{@render opinion()}{/if}
+  {/if}
+
+  {#if msg.body.options.length && !settled}
     <div class="opts">
       {#each msg.body.options as opt (opt.id)}
         {#if pending}
+          {@const rec = opt.id === msg.body.recommended}
           <button
             type="button"
             class="opt"
+            class:rec
             disabled={!inTo || readonly || busy || overLimit}
             onclick={() => void choose(opt.id)}
           >
-            <b><span class="key">{opt.id}</span> · {opt.label}</b>
+            <span class="opt-top">
+              <b><span class="key">{opt.id}</span> · {opt.label}</b>
+              {#if rec}<span class="badge" data-tone="sky">{t('decision.recommended')}</span>{/if}
+            </span>
             <span>{opt.effect}</span>
-            {#if opt.id === msg.body.recommended}
-              <span class="badge">{t('decision.recommended')}</span>
-            {/if}
           </button>
         {:else}
           {@const chosen = msg.state.status === 'decided' && msg.state.choice === opt.id}
@@ -138,7 +191,7 @@
     </div>
   {/if}
 
-  {#if msg.state.status === 'decided' && msg.state.text !== undefined}
+  {#if !settled && msg.state.status === 'decided' && msg.state.text !== undefined}
     <p class="answer">{msg.state.text}</p>
   {:else if pending}
     {#if failed}<Failure code={failed} />{/if}
@@ -179,7 +232,7 @@
         </p>
       {/if}
     {:else}
-      <p class="hint">{t('decision.waiting_hint').replace('{name}', waitingOn)}</p>
+      <p class="hint">{t('decision.waiting_hint').replace('{name}', () => waitingOn)}</p>
     {/if}
   {/if}
 </section>
@@ -200,6 +253,40 @@
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
+  /* Who asked: one quiet line under the question (or, in a report, the question itself). */
+  .asked {
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+  }
+  h3 + .asked {
+    margin-top: calc(-1 * var(--sp-2));
+  }
+  /* The secretary's opinion, in its own voice: an inset with its picture, before the options it
+     weighs. */
+  .opinion {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--sp-2);
+    align-items: start;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+
+    p {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      color: var(--text-2);
+      overflow-wrap: anywhere;
+    }
+    b {
+      color: var(--text);
+      font-weight: 500;
+    }
+  }
+
   /* The options are radio cards side by side; they stack where two no longer fit. */
   .opts {
     display: grid;
@@ -229,9 +316,22 @@
       font-family: var(--font-mono);
       font-size: var(--fs-sm);
     }
+    .opt-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--sp-2);
+    }
     .badge {
       align-self: flex-start;
       margin-top: 4px;
+    }
+    .opt-top .badge {
+      margin-top: 1px;
+    }
+    /* What the secretary recommends: the accent in its border, and its tag. Still a choice. */
+    &.rec {
+      border-color: var(--sky);
     }
     /* Decided: the options not taken step back. */
     &.static:not(.chosen) {
