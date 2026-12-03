@@ -41,5 +41,8 @@
   "brief.choice.done": "收起",
   "brief.lookup": "模型说明",
   "brief.lookup.online": "已联网查过模型说明 · {date}",
-  "brief.lookup.offline": "没能联网查，以下按秘书自己的知识判断"
+  "brief.lookup.offline": "没能联网查，以下按秘书自己的知识判断",
+  "brief.choice.changed": "已调整",
+  "brief.hint.changed": "你调整了 {n} 个任务，确认后连同其余一起开工",
+  "brief.choice.was": "秘书原定：{choice}"
 }

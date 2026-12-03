@@ -262,6 +262,36 @@ primary first and a quiet note after them. The kind is told by glyph and words, 
   accent, waiting dawn, later `--surface-3`), with the stage in words beside it; questions asked
   in place and holds are inset blocks on `--surface-2`.
 - **Summary**: figures in 26/600, additions green and removals red.
+- **The secretary's advice** (a design meeting, a routed decision): an inset on `--surface-2`
+  in the secretary's voice, its 20 px picture, the advice or "The secretary's opinion" in
+  `--text`/500 and the reason under it in `--text-2`. It stands before the choices it weighs.
+- **A recommended choice** is never preselected and never the primary fill. A meeting's two
+  choices are buttons of one size: the recommended one has the accent border, `--sky-soft` and
+  the accent text, with a filled 18 px "Recommended" tag inside it; the other is plain. A
+  decision's recommended option is a radio card with the accent border and a soft accent tag at
+  its top right; the chosen one keeps the fill and the tick.
+- **A brief's tasks** carry the secretary's model, thinking level and review method in three
+  columns of one width in every task, so the tasks read down as a table: a 12 px `--text-3`
+  label over a 13/500 value. The review method has its glyph (eye, play, compass). One that
+  uses the person's browser or screen says so on a line of its own in `--dawn-text` with the
+  shield, dawn being "a person is needed". The reason follows in `--text-2`. "Change" is a
+  small ghost button at the row's end; open, the fields take the places of the values, the row
+  has the whole width and "Done" stands under it. A task the person changed shows a soft accent
+  "Changed" pill with the secretary's own choice beside it, and the hint by the confirm button
+  counts the changed tasks: one confirmation starts them all. Whether the secretary read the
+  models' notes online is a key-value row with a tick (`--ok`), or an info glyph when it could
+  not.
+- **A question the secretary settled** reads as a report, not a question: the kind "For your
+  information", an ok pill, the outcome as the title ("Settled by the secretary: …"), the
+  chosen option's effect, "<who> asked: <question>" in `--text-3`, the secretary's reason as
+  the inset above; no options and no answer field.
+- **A task the secretary added** is a short report under its one-line message: the title, the
+  assignee's picture and name, a hairline, the model and level in `--text-2`, the reason, and
+  "See it on the board" in the accent with an arrow.
+- **The secretary's thinking level** is a row of the group details under the secretary, with
+  its hint under the value. Its choice lists the levels of the secretary's model, the way back
+  to the secretary's own default once a level is set, and a set level the model no longer
+  lists.
 
 ### 3.7 Motion
 
@@ -307,6 +337,8 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | The closed-guide note                                    | fades and lifts from the dock corner, fades out in 140 ms                                                                                                                                |
 | A permission is allowed                                  | its tick lands with the spring (scale 0.6 → 1, `--dur-4`, `--spring`); line with `appear`; badge swaps with `.swap`; coach leaves at once                                                |
 | A permission coach opens                                 | `appear` (fade and rise `--rise`, `--dur-2`, `--ease-out`)                                                                                                                               |
+| The editor of a brief's task opens                       | its fields fade in and settle 4 px down into the places of the values (`--dur-2` fade, `--dur-3` settle, `--ease-out`)                                                                   |
+| "See it on the board" under the pointer                  | its arrow moves 2 px toward the board                                                                                                                                                    |
 | The alert sketch                                         | a 2 px `--sky` ring around the "Allow" pill pulses twice (scale 1 → 1.25, opacity 0.5 → 0, 900 ms, `--ease-out`, 300 ms after the coach), then stays still                               |
 | The drag sketch                                          | a copy of the app tile rises from the panel into the list (1.4 s, `--ease`), the new list line fades in green; twice, then still. It plays again when the coach is hovered or gets focus |
 | Page change, theme and language, press, logo, focus ring | as `web/README.md` (Motion) says                                                                                                                                                         |

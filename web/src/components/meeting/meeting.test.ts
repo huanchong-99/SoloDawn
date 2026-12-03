@@ -377,12 +377,11 @@ describe('MeetingCard recommendation', () => {
       expect(button(marked).dataset.recommended).toBe('true');
       expect(button(other).dataset.recommended).toBeUndefined();
       expect(button(other).getAttribute('aria-describedby')).toBeNull();
-      const ids = button(marked).getAttribute('aria-describedby')!.split(' ');
-      expect(ids.map((id) => read(document.getElementById(id)!))).toEqual([
-        'Recommended',
-        read(one('.advice')),
-      ]);
-      expect(button(marked).nextElementSibling!.textContent).toBe('Recommended');
+      const described = document.getElementById(button(marked).getAttribute('aria-describedby')!)!;
+      expect(described).toBe(one('.advice'));
+      expect(read(button(marked))).toContain('Recommended');
+      expect(button(marked).querySelector('.rec-tag')!.textContent).toBe('Recommended');
+      expect(button(other).querySelector('.rec-tag')).toBeNull();
       expect(document.activeElement).not.toBe(button(marked));
     },
   );
@@ -391,21 +390,21 @@ describe('MeetingCard recommendation', () => {
     const { group, alex } = setup();
     show(MeetingCard, { group, msg: recommending(alex.id, 'skip') });
     const skip = button('No meeting, go to the plan');
-    expect(document.getElementById(skip.getAttribute('aria-describedby')!)!.textContent).toBe(
-      'Recommended',
+    expect(read(document.getElementById(skip.getAttribute('aria-describedby')!)!)).toBe(
+      'The secretary recommends going straight to the plan',
     );
     expect(read(one('.advice'))).toBe('The secretary recommends going straight to the plan');
     prefs.lang = 'zh-CN';
     flushSync();
     expect(read(one('.advice'))).toBe('秘书建议不开会，直接出计划');
-    expect(texts('.card-foot .badge')).toEqual(['推荐']);
-    expect(read(button('不开会，直接出计划'))).toBe('不开会，直接出计划');
+    expect(texts('.card-foot .rec-tag')).toEqual(['推荐']);
+    expect(read(button('不开会，直接出计划'))).toBe('不开会，直接出计划 推荐');
     prefs.lang = 'en';
     await closePage();
     show(MeetingCard, { group, msg: recommending(alex.id) });
     expect(document.querySelector('.advice')).toBeNull();
     expect(button('Start the meeting').classList.contains('btn-dawn')).toBe(true);
-    expect(all('.card-foot .badge')).toEqual([]);
+    expect(all('.card-foot .rec-tag')).toEqual([]);
   });
 
   it('shows no recommendation once the card is decided', () => {

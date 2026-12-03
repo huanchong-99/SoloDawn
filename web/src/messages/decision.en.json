@@ -19,5 +19,7 @@
   "decision.opinion": "The secretary's opinion",
   "decision.asked_by": "Asked by {name}",
   "decision.settled": "Settled by the secretary: {choice}",
-  "decision.settled.badge": "Settled by the secretary"
+  "decision.settled.badge": "Settled by the secretary",
+  "decision.report.kind": "For your information",
+  "decision.report.asked": "{name} asked: {question}"
 }

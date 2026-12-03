@@ -33,13 +33,14 @@ export const choiceOf = (task: BriefTask): Choice => ({
   check: task.check ?? '',
 });
 
-const same = (a: Choice, b: Choice) =>
+/** Whether two choices are the same model, level and review method. */
+export const sameChoice = (a: Choice, b: Choice) =>
   a.model === b.model && a.effort === b.effort && a.check === b.check;
 
 /** The `arg` of the brief's `confirm`: every task's choice when the person changed any, else
  *  none, so that one confirmation applies them all. */
 export function choicesArg(tasks: BriefTask[], choices: Choice[]): string | undefined {
-  if (tasks.every((task, i) => same(choiceOf(task), choices[i]))) return undefined;
+  if (tasks.every((task, i) => sameChoice(choiceOf(task), choices[i]))) return undefined;
   return JSON.stringify(choices);
 }
 

@@ -19,5 +19,7 @@
   "decision.opinion": "秘书的意见",
   "decision.asked_by": "{name} 提出",
   "decision.settled": "秘书已处理：{choice}",
-  "decision.settled.badge": "秘书已处理"
+  "decision.settled.badge": "秘书已处理",
+  "decision.report.kind": "知会你",
+  "decision.report.asked": "{name} 问：{question}"
 }

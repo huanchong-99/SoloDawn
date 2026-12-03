@@ -165,8 +165,12 @@ describe('BriefCard task choices', () => {
     show(BriefCard, { group, msg: pendingBrief({ online: true, at: lookupAt }) });
     expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Run the tests');
     expect(read(settings(1))).toBe(
-      "Model Sonnet Thinking level The CLI's default Review method Try it in a browser Needs your consent: uses your browser or screen",
+      "Model Sonnet Thinking level The CLI's default Review method Try it in a browser",
     );
+    expect(texts('.split .consent-note')).toEqual([
+      'Needs your consent: uses your browser or screen',
+    ]);
+    expect(all('.split li')[1].querySelector('.consent-note')).not.toBeNull();
     expect(texts('.split .why')).toEqual(['Careful work.', 'Try it in the page.']);
     expect(read(one('.lookup'))).toBe(
       `Read the models' notes online · ${shortWhen(lookupAt, now(), 'en')}`,
@@ -233,6 +237,13 @@ describe('BriefCard task choices', () => {
     ]);
     choose(check, 'Read the code');
     expect(read(settings(1))).toBe('Model Opus Thinking level max Review method Read the code');
+    expect(texts('.split .was')).toEqual([
+      "Changed The secretary chose Sonnet · The CLI's default · Try it in a browser",
+    ]);
+    expect(document.querySelector('.split .consent-note')).toBeNull();
+    expect(read(one('.card-foot .hint'))).toBe(
+      'You changed 1 of the tasks; one confirmation starts them all',
+    );
     expect(opener.getAttribute('aria-label')).toBe('Done · Show the path');
     opener.click();
     flushSync();

@@ -60,7 +60,7 @@ it("puts the secretary's opinion before the options, marks its recommendation an
   });
   show(DecisionCard, { group, msg });
   expect(read(one('.asked'))).toBe('Asked by Atlas');
-  expect(read(one('.opinion'))).toBe("The secretary's opinion B: worth ten minutes.");
+  expect(read(one('.opinion p'))).toBe("The secretary's opinion B: worth ten minutes.");
   const order = [...one('.card').children].map((el) => el.className.split(' ')[0]);
   expect(order.indexOf('opinion')).toBeLessThan(order.indexOf('opts'));
   expect(all('.opt').map((el) => el.querySelector('.badge')?.textContent ?? '')).toEqual([
@@ -74,7 +74,7 @@ it("puts the secretary's opinion before the options, marks its recommendation an
   prefs.lang = 'zh-CN';
   flushSync();
   expect(read(one('.asked'))).toBe('Atlas 提出');
-  expect(read(one('.opinion'))).toBe('秘书的意见 B: worth ten minutes.');
+  expect(read(one('.opinion p'))).toBe('秘书的意见 B: worth ten minutes.');
 });
 
 it('reports a question the secretary settled, with nothing left to choose', () => {
@@ -87,7 +87,13 @@ it('reports a question the secretary settled, with nothing left to choose', () =
   );
   show(DecisionCard, { group, msg });
   expect(texts('.card-head .badge')).toEqual(['Settled by the secretary']);
+  expect(read(one('.card-head .kind'))).toBe('For your information');
+  expect(one('h3').classList.contains('settled-note')).toBe(true);
   expect(read(one('.settled-note'))).toBe('Settled by the secretary: Modern only');
+  expect(texts('.context')).toEqual(['Faster.']);
+  expect(read(one('.asked'))).toBe(`Atlas asked: ${msg.body.question}`);
+  expect(read(one('.opinion p'))).toBe("The secretary's opinion A: inside my authority.");
+  expect(document.querySelector('.opts')).toBeNull();
   expect(all('button.opt')).toEqual([]);
   prefs.lang = 'zh-CN';
   flushSync();

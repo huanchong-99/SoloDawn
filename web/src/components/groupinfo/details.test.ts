@@ -715,6 +715,40 @@ it('changes the secretary thinking level from what its CLI lists, or typed when 
   homes.splice(homes.indexOf(host), 1);
 });
 
+it('offers the way back to the secretary default, and keeps a level its model no longer lists', async () => {
+  const { group, info, ai, person, request } = setup();
+  const host = new Home({ user: person.user, sign: async () => ({ p: '', k: '', s: '' }) });
+  host.device = 'secretary-host';
+  homes.push(host);
+  const hostInfo = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const model = { model: 'opus', name: 'Opus', efforts: ['low', 'high'], tier: 'strong' };
+  hostInfo.agents = [{ ...hostInfo.agents[0], agent: 'claude', models: [model] }];
+  nodes.infos.set(host, hostInfo);
+  group.apply([
+    { ...info, seq: 100, secretary: ai.id, secretary_effort: 'xhigh' },
+    { ...ai, seq: 10001, host: host.device, cli: 'claude', model: 'opus' },
+  ]);
+  show(GroupDetails, { group });
+  edit('Change the secretary thinking level').click();
+  flushSync();
+  const select = one<HTMLSelectElement>('select[aria-label="Secretary thinking level"]');
+  expect(select.value).toBe('xhigh');
+  expect(
+    all<HTMLOptionElement>('select option').map((el) => [el.textContent, el.disabled]),
+  ).toEqual([
+    ["The secretary's own default", false],
+    ['low', false],
+    ['high', false],
+    ['xhigh', false],
+  ]);
+  choose(select, "The secretary's own default");
+  one<HTMLFormElement>('.edit-field').requestSubmit();
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(sent(request)).toEqual({ t: 'group', g: group.g, op: 'set', secretary_effort: '' });
+  nodes.infos.delete(host);
+  homes.splice(homes.indexOf(host), 1);
+});
+
 it('shows the secretary thinking level without a way to change it to a member', () => {
   const { group, info, ai, person } = setup();
   group.apply([

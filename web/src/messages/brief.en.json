@@ -41,5 +41,8 @@
   "brief.choice.done": "Done",
   "brief.lookup": "Model notes",
   "brief.lookup.online": "Read the models' notes online · {date}",
-  "brief.lookup.offline": "Could not look online: these are the secretary's own judgement"
+  "brief.lookup.offline": "Could not look online: these are the secretary's own judgement",
+  "brief.choice.changed": "Changed",
+  "brief.hint.changed": "You changed {n} of the tasks; one confirmation starts them all",
+  "brief.choice.was": "The secretary chose {choice}"
 }

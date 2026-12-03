@@ -96,14 +96,14 @@ it('reports a task the secretary added: who, which model and level, why, and the
     'The secretary added a small task · T-7 · Add a feedback link',
   );
   expect(texts('.card-head .mono')).toEqual(['T-7']);
-  expect(texts('.kv dt')).toEqual(['Who', 'Model and level', 'Why']);
-  expect(texts('.kv dd')).toEqual([ai.name, 'sonnet · low', 'Small, no need to wait.']);
+  expect(texts('.facts dt')).toEqual(['Who', 'Model and level', 'Why']);
+  expect(texts('.facts dd')).toEqual([ai.name, 'sonnet · low', 'Small, no need to wait.']);
   expect(one<HTMLAnchorElement>('.card-foot a').getAttribute('href')).toBe(
     `#/groups/${group.g}/board/7`,
   );
   prefs.lang = 'zh-CN';
   flushSync();
-  expect(texts('.kv dt')).toEqual(['谁来做', '模型和思考等级', '为什么']);
+  expect(texts('.facts dt')).toEqual(['谁来做', '模型和思考等级', '为什么']);
   expect(read(one('.card-foot a'))).toBe('在黑板上看');
 });
 
@@ -111,8 +111,8 @@ it('reports an added task not held here with the defaults of its CLI', () => {
   const group = makeGroup();
   show(SummaryCard, { group, msg: { ...base, body: { added: 'gone', why: 'Why.' } } });
   expect(one('.card').getAttribute('aria-label')).toBe('The secretary added a small task');
-  expect(texts('.kv dt')).toEqual(['Model and level', 'Why']);
-  expect(texts('.kv dd')[0]).toBe("The CLI's default · The CLI's default");
+  expect(texts('.facts dt')).toEqual(['Model and level', 'Why']);
+  expect(texts('.facts dd')[0]).toBe("The CLI's default · The CLI's default");
   expect(one<HTMLAnchorElement>('.card-foot a').getAttribute('href')).toBe(
     `#/groups/${group.g}/board`,
   );

@@ -3,7 +3,13 @@
   import { actTextLimit, jsonBytes } from '../../lib/compose';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
-  import { choiceOf, choicesArg, confirmedChoices, hasChoice } from '../../lib/secretary';
+  import {
+    choiceOf,
+    choicesArg,
+    confirmedChoices,
+    hasChoice,
+    sameChoice,
+  } from '../../lib/secretary';
   import { reqTag } from '../../lib/system';
   import { clock, now, shortWhen } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
@@ -71,6 +77,19 @@
         ? { model: draft.model, effort: draft.effort, check: draft.check }
         : choiceOf(task);
     });
+
+  /** How many tasks the person changed: one confirmation applies them with the rest. */
+  const changedCount = $derived(
+    msg.body.tasks.filter((task, i) => {
+      const draft = drafts[keyOf(i)];
+      return draft !== undefined && !sameChoice(draft, choiceOf(task));
+    }).length,
+  );
+  const hint = $derived.by(() => {
+    if (!canAct) return t('brief.waiting_hint').replace('{name}', nameOf(msg.body.requester));
+    if (!changedCount) return t('brief.hint');
+    return t('brief.hint.changed').replace('{n}', String(changedCount));
+  });
 
   function toggle(i: number) {
     const key = keyOf(i);
@@ -216,9 +235,10 @@
       </ul>
     </dd>
     {#if lookupText}
-      <!-- design-pass: whether the secretary read the models' notes online before choosing. -->
       <dt>{t('brief.lookup')}</dt>
-      <dd class="lookup">{lookupText}</dd>
+      <dd class="lookup" class:offline={!msg.body.lookup?.online}>
+        <Icon name={msg.body.lookup?.online ? 'check' : 'info'} sm />{lookupText}
+      </dd>
     {/if}
     {#if msg.body.req && msg.body.agreements?.length}
       <dt>{t('brief.agreements')}</dt>
@@ -355,10 +375,8 @@
         >
           {t('brief.change')}
         </button>
-        <span class="hint">
-          {canAct
-            ? t('brief.hint')
-            : t('brief.waiting_hint').replace('{name}', nameOf(msg.body.requester))}
+        <span class="hint" class:changed={canAct && changedCount > 0} aria-live="polite">
+          {hint}
         </span>
       </footer>
     {/if}
@@ -423,6 +441,10 @@
     color: var(--text-3);
     font-size: var(--fs-xs);
   }
+  /* The title of a task that carries the secretary's settings leads its block. */
+  .split li:has(> :global(.choice)) > .grow {
+    font-weight: 500;
+  }
   .who {
     display: inline-flex;
     align-items: center;
@@ -444,6 +466,37 @@
   }
   .over {
     color: var(--danger);
+  }
+  /* A task with the secretary's settings: they take the width under its title and its people. */
+  .split li > :global(.choice) {
+    grid-column: 2 / -1;
+  }
+  .split li:has(> :global(.choice)) {
+    padding: 12px 0;
+
+    &:first-child {
+      padding-top: 0;
+    }
+  }
+  /* Whether the secretary read the models' notes online: a quiet fact with its glyph. */
+  .lookup {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+
+    :global(.i) {
+      flex: none;
+      margin-top: 3px;
+      color: var(--ok);
+    }
+    &.offline :global(.i) {
+      color: var(--text-3);
+    }
+  }
+  .hint.changed {
+    color: var(--sky);
   }
   .who :global(.av) {
     align-self: center;
