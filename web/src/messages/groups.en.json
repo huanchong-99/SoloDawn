@@ -31,7 +31,7 @@
   "groups.create.people.hint": "Anyone else can join by an invitation code or link once the group exists.",
   "groups.create.code": "Also make an invitation code",
   "groups.create.ais": "AIs",
-  "groups.create.ais.need": "A working group needs 3 AIs: 1 secretary + at least 2 working AIs, so that a task's assignee and reviewer are different AIs. Mix CLIs, add an external AI, or after creating the group add the same CLI again under another name with Add AI. AIs can share one folder (tasks there take turns) or use separate folders to work at the same time.",
+  "groups.create.ais.need": "A working group needs 3 AIs: 1 secretary + at least 2 working AIs, so that a task's assignee and reviewer are different AIs. Mix CLIs, add an external AI, or press “+ Add” beside a CLI for another one of it under another name. AIs can share one folder (tasks there take turns) or use separate folders to work at the same time.",
   "groups.create.ais.nosec": "The secretary must be Claude Code, Codex, OpenCode or Qwen Code: tick one of them.",
   "groups.create.ais.none": "No AI is connected yet. Connect a computer and choose an account type for its AI on the Computers page.",
   "groups.create.ai.name": "Name of {ai} in the group",
@@ -54,5 +54,14 @@
   "groups.create.why.folder": "Choose a folder for {ai} first",
   "groups.create.why.name": "Enter a name for {ai} first",
   "groups.create.why.skills": "Shorten what {ai} is good at first",
-  "groups.missing": "This group has not been read yet. It is read once the computer that is its home can be reached."
+  "groups.missing": "This group has not been read yet. It is read once the computer that is its home can be reached.",
+  "groups.create.copy.add": "Add",
+  "groups.create.copy.addOf": "Add another {cli} on {computer}",
+  "groups.create.turns": "{computer} runs at most {max} AIs at once; the others take turns",
+  "groups.create.repo": "Shared repository",
+  "groups.create.repo.guide": "These AIs are on different computers and cannot see each other's folders, so they hand work over through a shared repository. Put its address here, for example a private GitHub repository {example}. Every computer's AI must be able to reach it with that computer's own git or gh login.",
+  "groups.create.repo.hint": "AIs on different computers hand work over through this repository; every computer must be able to reach it.",
+  "groups.create.repo.unset": "You can create the group without it, but the secretary will refuse cross-computer tasks until it is set.",
+  "groups.create.repo.failed": "The group was created, but the shared repository was not set: set it in the group details.",
+  "groups.create.repo.computers": "The computers of this group"
 }

@@ -17,5 +17,10 @@
   "summary.req.accepted": "REQ-{num} 已验收",
   "summary.req.minutes": "{m} 分钟",
   "summary.req.hours": "{h} 小时",
-  "summary.req.hours_minutes": "{h} 小时 {m} 分钟"
+  "summary.req.hours_minutes": "{h} 小时 {m} 分钟",
+  "summary.added.kind": "秘书加了个小任务",
+  "summary.added.who": "谁来做",
+  "summary.added.model": "模型和思考等级",
+  "summary.added.why": "为什么",
+  "summary.added.board": "在黑板上看"
 }

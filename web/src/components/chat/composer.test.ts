@@ -14,7 +14,7 @@ beforeEach(() => {
 
 afterEach(closePage);
 
-function setupComposer(opts: { withTask?: boolean } = {}) {
+function setupComposer(opts: { withTask?: boolean; done?: boolean } = {}) {
   const human = p.decode(p.HumanMemberRow, goldens['row-member-human']);
   const cody = {
     ...p.decode(p.AIMemberRow, goldens['row-member-ai']),
@@ -30,7 +30,10 @@ function setupComposer(opts: { withTask?: boolean } = {}) {
     secretary: true,
   };
   const groupRow = { ...p.decode(p.GroupRow, goldens['row-group']), secretary: clau.id };
-  const task = opts.withTask ? p.decode(p.TaskRow, goldens['row-task']) : undefined;
+  const row = p.decode(p.TaskRow, goldens['row-task']);
+  const task = opts.withTask
+    ? { ...row, ...(opts.done ? { state: 'done' as const } : {}) }
+    : undefined;
 
   let resolvePost: ((value: p.CmdResult | p.ErrorResponse) => void) | undefined;
   const home = new Home({
@@ -180,4 +183,18 @@ it('clears the thread reply draft after sending even with immediate keyup before
 
   expect(field.value).toBe('');
   expect(draftOf(task!.id, 'reply')).toBe('');
+});
+
+it("says in a finished task's field that its thread is read, and keeps a reply from being sent", () => {
+  const { field, task } = setupComposer({ withTask: true, done: true });
+  expect(field.disabled).toBe(true);
+  expect(field.placeholder).toBe(`T-${task!.num} is done: its thread can be read, not written to`);
+  expect(one<HTMLButtonElement>('.composer .send').disabled).toBe(true);
+});
+
+it('keeps the thread hint in the field of a task that is not done', () => {
+  const { field, task } = setupComposer({ withTask: true });
+  expect(field.disabled).toBe(false);
+  expect(field.placeholder).toContain(`T-${task!.num}`);
+  expect(field.placeholder).not.toContain('is done');
 });

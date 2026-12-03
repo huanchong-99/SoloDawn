@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { CardProps } from '../../lib/mounts.svelte';
   import { t } from '../../lib/prefs.svelte';
+  import { href } from '../../lib/route.svelte';
+  import Avatar from '../Avatar.svelte';
   import Icon from '../Icon.svelte';
 
   /** The secretary's summary card after a task or requirement is done (contracts/messages.md 2.5,
@@ -9,8 +11,11 @@
 
   const body = $derived('task' in msg.body ? msg.body : undefined);
   const reqBody = $derived('req' in msg.body ? msg.body : undefined);
-  const taskRow = $derived(body && group.task(body.task));
+  const added = $derived('added' in msg.body ? msg.body : undefined);
+  const taskRow = $derived(group.task(body?.task ?? added?.added));
   const cardLabel = $derived.by(() => {
+    if (added && taskRow) return `${t('summary.added.kind')} · T-${taskRow.num} · ${taskRow.title}`;
+    if (added) return t('summary.added.kind');
     if (reqBody) return `${t('summary.kind')} · REQ-${reqBody.num} · ${reqBody.title}`;
     return taskRow
       ? `${t('summary.kind')} · T-${taskRow.num} · ${taskRow.title}`
@@ -34,8 +39,16 @@
     return t(`${prefix}hours_minutes`).replace('{h}', String(h)).replace('{m}', String(m));
   }
 
-  const duration = $derived(formatDuration(msg.body.minutes, false));
-  const reqDuration = $derived(formatDuration(msg.body.minutes, true));
+  const minutes = $derived('minutes' in msg.body ? msg.body.minutes : 0);
+  const duration = $derived(formatDuration(minutes, false));
+  const reqDuration = $derived(formatDuration(minutes, true));
+  const addedLevel = $derived(
+    [added?.model || t('model.default'), added?.effort || t('model.default')].join(' · '),
+  );
+  const assignee = $derived(taskRow ? group.member(taskRow.assignee) : undefined);
+  const boardHref = $derived(
+    href('board', { g: group.g, num: taskRow ? String(taskRow.num) : undefined }),
+  );
 </script>
 
 {#if body}
@@ -52,6 +65,39 @@
       <li><b>{rounds}</b><span>{t('summary.rounds')}</span></li>
       <li><b>{duration}</b><span>{t('summary.time')}</span></li>
     </ul>
+  </section>
+{:else if added}
+  <!-- The secretary's report of a small task it added on its own, short as an employee's: what,
+       who, which model and level, why, and the way to the board. -->
+  <section class="card report" aria-label={cardLabel}>
+    <header class="card-head">
+      <Icon name="plus" />
+      <span class="kind">{t('summary.added.kind')}</span>
+      {#if taskRow}<span class="mono">T-{taskRow.num}</span>{/if}
+    </header>
+    {#if taskRow}<h3>{taskRow.title}</h3>{/if}
+    <dl class="facts">
+      {#if taskRow}
+        <dt class="sr">{t('summary.added.who')}</dt>
+        <dd class="who">
+          <Avatar
+            id={taskRow.assignee}
+            name={group.nameOf(taskRow.assignee)}
+            cli={assignee?.kind === 'ai' ? assignee.cli : undefined}
+            size="sm"
+          />{group.nameOf(taskRow.assignee)}
+        </dd>
+      {/if}
+      <dt class="sr">{t('summary.added.model')}</dt>
+      <dd class="level">{addedLevel}</dd>
+      <dt class="sr">{t('summary.added.why')}</dt>
+      <dd class="why">{added.why}</dd>
+    </dl>
+    <footer class="card-foot">
+      <a class="board-link" href={boardHref}>
+        {t('summary.added.board')}<Icon name="arrow" sm />
+      </a>
+    </footer>
   </section>
 {:else if reqBody}
   <section class="card" aria-label={cardLabel}>
@@ -105,6 +151,59 @@
     font-weight: 600;
     line-height: 1.25;
     letter-spacing: -0.01em;
+  }
+  /* The report of an added task: who and how on one line, why under it, then the way on. */
+  .report {
+    gap: 10px;
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--sp-3);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+  }
+  .who {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+  }
+  .level {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-3);
+    color: var(--text-2);
+  }
+  /* A hairline between who and how, drawn only when both are there. */
+  .who + dt + .level::before {
+    content: '';
+    width: 1px;
+    height: 12px;
+    background: var(--line);
+  }
+  .why {
+    flex-basis: 100%;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .board-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--ctl-sm);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+
+    :global(.i) {
+      transition: transform var(--dur-2) var(--ease-out);
+    }
+  }
+  @media (hover: hover) {
+    .board-link:hover :global(.i) {
+      transform: translateX(2px);
+    }
   }
   @media (max-width: 640px) {
     .stats {
