@@ -346,3 +346,74 @@ describe('MeetingCard', () => {
     expect(all('button')).toEqual([]);
   });
 });
+
+describe('MeetingCard recommendation', () => {
+  const recommending = (alex: string, recommend?: 'start' | 'skip', reason?: string) =>
+    row<MeetingMsg>('row-msg-meeting-pending', {
+      body: {
+        req: reqId,
+        title: 'Show the connection path',
+        topic: 'Topic',
+        attendees: [atlasId],
+        requester: alex,
+        ...(recommend ? { recommend } : {}),
+        ...(reason ? { reason } : {}),
+      },
+    });
+  const button = (label: string) =>
+    all<HTMLButtonElement>('.card-foot button').find((el) => read(el).includes(label))!;
+
+  it.each([
+    ['skip', 'No meeting, go to the plan', 'Start the meeting', 'going straight to the plan'],
+    ['start', 'Start the meeting', 'No meeting, go to the plan', 'recommends a meeting'],
+  ] as const)(
+    'marks %s as recommended with its reason and preselects neither',
+    (recommend, marked, other, advice) => {
+      const { group, alex } = setup();
+      show(MeetingCard, { group, msg: recommending(alex.id, recommend, 'Small and clear.') });
+      expect(read(one('.advice'))).toContain(advice);
+      expect(read(one('.advice'))).toContain('Small and clear.');
+      expect(all('.card-foot .btn-dawn')).toEqual([]);
+      expect(button(marked).dataset.recommended).toBe('true');
+      expect(button(other).dataset.recommended).toBeUndefined();
+      expect(button(other).getAttribute('aria-describedby')).toBeNull();
+      const ids = button(marked).getAttribute('aria-describedby')!.split(' ');
+      expect(ids.map((id) => read(document.getElementById(id)!))).toEqual([
+        'Recommended',
+        read(one('.advice')),
+      ]);
+      expect(button(marked).nextElementSibling!.textContent).toBe('Recommended');
+      expect(document.activeElement).not.toBe(button(marked));
+    },
+  );
+
+  it('describes the recommendation without a reason, and keeps the old card without one', async () => {
+    const { group, alex } = setup();
+    show(MeetingCard, { group, msg: recommending(alex.id, 'skip') });
+    const skip = button('No meeting, go to the plan');
+    expect(document.getElementById(skip.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'Recommended',
+    );
+    expect(read(one('.advice'))).toBe('The secretary recommends going straight to the plan');
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(read(one('.advice'))).toBe('秘书建议不开会，直接出计划');
+    expect(texts('.card-foot .badge')).toEqual(['推荐']);
+    expect(read(button('不开会，直接出计划'))).toBe('不开会，直接出计划');
+    prefs.lang = 'en';
+    await closePage();
+    show(MeetingCard, { group, msg: recommending(alex.id) });
+    expect(document.querySelector('.advice')).toBeNull();
+    expect(button('Start the meeting').classList.contains('btn-dawn')).toBe(true);
+    expect(all('.card-foot .badge')).toEqual([]);
+  });
+
+  it('shows no recommendation once the card is decided', () => {
+    const { group, alex } = setup();
+    const skipped = row<MeetingMsg>('row-msg-meeting-skipped', {
+      body: { ...recommending(alex.id, 'skip', 'Small.').body },
+    });
+    show(MeetingCard, { group, msg: skipped });
+    expect(document.querySelector('.advice')).toBeNull();
+  });
+});

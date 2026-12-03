@@ -1,7 +1,7 @@
 import { flushSync, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { all, choose, closePage, fill, one, show, texts } from '../../../features/page';
+import { all, choose, closePage, fill, one, read, show, texts } from '../../../features/page';
 import { previewText } from '../../lib/groupinfo.svelte';
 import { Group, Home, homes } from '../../lib/groups.svelte';
 import { nodes } from '../../lib/nodes.svelte';
@@ -233,6 +233,7 @@ it('shows the foreign home and secretary warning without blocking settings', asy
   expect(all('section.field > dl dt').map((el) => el.textContent)).toEqual([
     'Group name',
     'Secretary',
+    'Secretary thinking level',
     'Shared repository',
     'Home computer',
     'Computer owner',
@@ -240,6 +241,7 @@ it('shows the foreign home and secretary warning without blocking settings', asy
   expect(all('section.field > dl dd').map((el) => el.textContent!.trim())).toEqual([
     `${info.name} Change`,
     `${ai.name} Change`,
+    "The secretary's own default Change The secretary coordinates this group at this level; when @-mentioned in chat it keeps its own default.",
     'Not set Change',
     'Group computer',
     person.name,
@@ -664,4 +666,66 @@ it('groups note actions, preserves note and review delete dialogs, and adds no p
   expect(texts('dialog .lead')).toEqual([
     'This removes it permanently from the project memory on every connected device.',
   ]);
+});
+
+it('changes the secretary thinking level from what its CLI lists, or typed when it lists none', async () => {
+  const { group, info, ai, person, request } = setup();
+  const host = new Home({ user: person.user, sign: async () => ({ p: '', k: '', s: '' }) });
+  host.device = 'secretary-host';
+  homes.push(host);
+  const hostInfo = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const model = { model: 'opus', name: 'Opus', efforts: ['low', 'high'], tier: 'strong' };
+  hostInfo.agents = [{ ...hostInfo.agents[0], agent: 'claude', models: [model] }];
+  nodes.infos.set(host, hostInfo);
+  group.apply([
+    { ...info, seq: 100, secretary: ai.id },
+    { ...ai, seq: 10001, host: host.device, cli: 'claude', model: 'opus', effort: 'max' },
+  ]);
+  show(GroupDetails, { group });
+  const row = () => one('section.field > dl dd:nth-of-type(3)');
+  expect(row().querySelector('.grow')!.textContent!.trim()).toBe("The secretary's own default");
+  expect(row().querySelector('.grow')!.classList.contains('muted')).toBe(true);
+  edit('Change the secretary thinking level').click();
+  flushSync();
+  const select = one<HTMLSelectElement>('select[aria-label="Secretary thinking level"]');
+  expect(all('select option').map((el) => el.textContent)).toEqual([
+    "The secretary's own default",
+    'low',
+    'high',
+  ]);
+  choose(select, 'high');
+  one<HTMLFormElement>('.edit-field').requestSubmit();
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(sent(request)).toEqual({ t: 'group', g: group.g, op: 'set', secretary_effort: 'high' });
+  group.apply([{ ...info, seq: 102, secretary: ai.id, secretary_effort: 'high' }]);
+  flushSync();
+  expect(row().querySelector('.grow')!.textContent!.trim()).toBe('high');
+  expect(group.member(ai.id)).toMatchObject({ effort: 'max' });
+
+  nodes.infos.delete(host);
+  await vi.waitFor(() => expect(document.querySelector('.edit-field')).toBeNull());
+  edit('Change the secretary thinking level').click();
+  flushSync();
+  const typed = one<HTMLInputElement>('input[aria-label="Secretary thinking level"]');
+  expect([typed.value, typed.maxLength]).toEqual(['high', 40]);
+  fill(typed, '  ');
+  one<HTMLFormElement>('.edit-field').requestSubmit();
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(sent(request, 1)).toEqual({ t: 'group', g: group.g, op: 'set', secretary_effort: '' });
+  homes.splice(homes.indexOf(host), 1);
+});
+
+it('shows the secretary thinking level without a way to change it to a member', () => {
+  const { group, info, ai, person } = setup();
+  group.apply([
+    { ...info, seq: 100, secretary: ai.id, secretary_effort: 'medium' },
+    { ...person, seq: 101, role: 'member' },
+  ]);
+  show(GroupDetails, { group });
+  expect(read(one('section.field > dl dd:nth-of-type(3)'))).toBe(
+    'medium The secretary coordinates this group at this level; when @-mentioned in chat it keeps its own default.',
+  );
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(texts('section.field > dl dt')[2]).toBe('秘书的思考等级');
 });

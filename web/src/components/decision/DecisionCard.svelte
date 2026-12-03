@@ -27,6 +27,13 @@
   const canSendText = $derived(ready && trimmed !== '');
 
   const taskRow = $derived(group.task(msg.body.task));
+  const settled = $derived(msg.body.settled === true && msg.state.status === 'decided');
+  const settledText = $derived.by(() => {
+    if (msg.state.status !== 'decided') return '';
+    const choice = msg.state.choice;
+    const label = msg.body.options.find((opt) => opt.id === choice)?.label ?? msg.state.text;
+    return t('decision.settled').replace('{choice}', label ?? '');
+  });
 
   const memberName = (id: string) => group.nameOf(id);
   const waitingOn = $derived(
@@ -87,6 +94,8 @@
       {:else}
         <span class="badge">{t('decision.waiting_on').replace('{name}', waitingOn)}</span>
       {/if}
+    {:else if settled}
+      <span class="badge" data-tone="ok">{t('decision.settled.badge')}</span>
     {:else if msg.state.status === 'decided'}
       <span class="badge" data-tone="ok">
         <Icon name="check" sm />
@@ -103,6 +112,18 @@
 
   <h3>{msg.body.question}</h3>
   {#if msg.body.context}<p class="context">{msg.body.context}</p>{/if}
+  {#if msg.body.opinion}
+    <!-- design-pass: who asked, and the secretary's opinion, which comes before the options. -->
+    <p class="asked muted">{t('decision.asked_by').replace('{name}', memberName(msg.by))}</p>
+    <p class="opinion">
+      <b>{t('decision.opinion')}</b>
+      <span>{msg.body.opinion}</span>
+    </p>
+  {/if}
+  {#if settled}
+    <!-- design-pass: the secretary settled it within its authority; the person is only told. -->
+    <p class="settled-note">{settledText}</p>
+  {/if}
 
   {#if msg.body.options.length}
     <div class="opts">

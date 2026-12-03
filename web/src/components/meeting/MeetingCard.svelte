@@ -14,6 +14,9 @@
 
   /** Design meeting offer, active session, or outcome (contracts/board.md 4.2, 6.1–6.4). */
   let { group, msg }: CardProps<'meeting'> = $props();
+  const uid = $props.id();
+  const recId = `${uid}-rec`;
+  const reasonId = `${uid}-reason`;
 
   let cardEl: HTMLElement;
   let picksByMsg = $state<Record<string, string[]>>({});
@@ -55,6 +58,12 @@
   );
   const nameOf = (id: string) => group.nameOf(id);
 
+  const recommend = $derived(msg.body.recommend);
+  const describedBy = (action: 'start' | 'skip') =>
+    recommend === action
+      ? [recId, msg.body.reason && reasonId].filter(Boolean).join(' ')
+      : undefined;
+
   const endedText = $derived.by(() => {
     if (msg.state.status !== 'ended') return '';
     const key = msg.state.rounds === 1 ? 'meeting.ended.one' : 'meeting.ended.many';
@@ -92,6 +101,10 @@
     if (hadFocus) await settleFocus();
   }
 </script>
+
+{#snippet recommended()}
+  <span class="badge" id={recId}>{t('meeting.recommended')}</span>
+{/snippet}
 
 <section
   bind:this={cardEl}
@@ -169,6 +182,16 @@
     {/if}
   </dl>
 
+  {#if pending && recommend}
+    <!-- design-pass: the secretary's recommendation and its one-line reason, before the choice. -->
+    <p class="advice" id={reasonId}>
+      <span class="muted">
+        {t(recommend === 'start' ? 'meeting.advice.start' : 'meeting.advice.skip')}
+      </span>
+      {#if msg.body.reason}<span>{msg.body.reason}</span>{/if}
+    </p>
+  {/if}
+
   {#if status === 'started' && live?.at}
     <p class="st" data-st="working">
       <i></i><span>{t('meeting.speaking_now').replace('{name}', () => nameOf(live.at))}</span>
@@ -179,22 +202,31 @@
 
   {#if canPick}
     <footer class="card-foot">
+      <!-- design-pass: neither choice is preselected; the recommended one carries
+           data-recommended and the badge after it. -->
       <button
         type="button"
-        class="btn btn-dawn"
+        class="btn"
+        class:btn-dawn={!recommend}
+        data-recommended={recommend === 'start' || undefined}
+        aria-describedby={describedBy('start')}
         disabled={readonly || busy || selected.length < 1 || selected.length > 4}
         onclick={() => void act('start', selected)}
       >
         {t('meeting.start')}
       </button>
+      {#if recommend === 'start'}{@render recommended()}{/if}
       <button
         type="button"
         class="btn"
+        data-recommended={recommend === 'skip' || undefined}
+        aria-describedby={describedBy('skip')}
         disabled={readonly || busy}
         onclick={() => void act('skip')}
       >
         {t('meeting.skip')}
       </button>
+      {#if recommend === 'skip'}{@render recommended()}{/if}
       <span class="hint">{t('meeting.hint')}</span>
     </footer>
   {:else if pending}

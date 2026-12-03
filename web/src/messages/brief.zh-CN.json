@@ -30,5 +30,16 @@
   "brief.too_long": "说明太长：请缩短到 1 KB 以内。",
   "brief.agreements": "约定",
   "brief.agreement.missing": "黑板上的一条",
-  "brief.accept": "整体验收"
+  "brief.accept": "整体验收",
+  "brief.check": "复核方式",
+  "brief.check.read": "只读代码",
+  "brief.check.test": "跑测试",
+  "brief.check.browser": "浏览器实测",
+  "brief.check.none": "未定",
+  "brief.check.consent": "需要你同意：会用到你的浏览器或屏幕",
+  "brief.choice.edit": "调整",
+  "brief.choice.done": "收起",
+  "brief.lookup": "模型说明",
+  "brief.lookup.online": "已联网查过模型说明 · {date}",
+  "brief.lookup.offline": "没能联网查，以下按秘书自己的知识判断"
 }

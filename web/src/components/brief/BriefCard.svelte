@@ -3,14 +3,17 @@
   import { actTextLimit, jsonBytes } from '../../lib/compose';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
+  import { choiceOf, choicesArg, confirmedChoices, hasChoice } from '../../lib/secretary';
   import { reqTag } from '../../lib/system';
-  import { clock } from '../../lib/when';
+  import { clock, now, shortWhen } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
   import Failure from '../Failure.svelte';
   import { changed } from '../changed';
   import Icon from '../Icon.svelte';
   import BriefPreset from '../preset/BriefPreset.svelte';
+  import { newDraft } from '../profile/profile';
   import { agreementItem, taskDeps } from './agreements';
+  import TaskChoice, { type TaskDraft } from './TaskChoice.svelte';
 
   /** A secretary's task brief in all four states (contracts/messages.md 2.1, 3.1). */
   let { group, msg }: CardProps<'brief'> = $props();
@@ -23,6 +26,9 @@
   let note = $state('');
   let busy = $state(false);
   let failed = $state('');
+  /** The person's changes to the secretary's choices, by brief and task, and the task open. */
+  let drafts = $state<Record<string, TaskDraft>>({});
+  let open = $state('');
 
   const readonly = $derived(!group.home.ctl);
   const pending = $derived(msg.state.status === 'pending');
@@ -48,6 +54,34 @@
     }
     return t('brief.pass').replace('{n}', String(msg.body.pass));
   });
+
+  const lookupText = $derived.by(() => {
+    const lookup = msg.body.lookup;
+    if (!lookup) return '';
+    if (!lookup.online || lookup.at === undefined) return t('brief.lookup.offline');
+    return t('brief.lookup.online').replace('{date}', shortWhen(lookup.at, now(), prefs.lang));
+  });
+
+  const keyOf = (i: number) => `${msg.id} ${i}`;
+  const decided = $derived(confirmedChoices(msg));
+  const choices = () =>
+    msg.body.tasks.map((task, i) => {
+      const draft = drafts[keyOf(i)];
+      return draft
+        ? { model: draft.model, effort: draft.effort, check: draft.check }
+        : choiceOf(task);
+    });
+
+  function toggle(i: number) {
+    const key = keyOf(i);
+    drafts[key] ??= { ...newDraft(), ...choiceOf(msg.body.tasks[i]) };
+    open = open === key ? '' : key;
+  }
+
+  const confirm = () => {
+    const arg = choicesArg(msg.body.tasks, choices());
+    return act({ action: 'confirm', ...(arg ? { arg } : {}) });
+  };
 
   const takeNoteFocus = (el: HTMLElement) => {
     if (!focusNote) return;
@@ -83,7 +117,9 @@
     next.focus({ preventScroll: true });
   }
 
-  async function act(fields: { action: 'confirm' } | { action: 'revise'; text: string }) {
+  async function act(
+    fields: { action: 'confirm'; arg?: string } | { action: 'revise'; text: string },
+  ) {
     const hadFocus = cardEl.contains(document.activeElement);
     busy = true;
     failed = '';
@@ -158,6 +194,19 @@
                 nameOf(item.reviewer),
               )}
             </span>
+            {#if hasChoice(item)}
+              <TaskChoice
+                {group}
+                title={item.title}
+                assignee={item.assignee}
+                why={item.why}
+                choice={decided[i]}
+                bind:draft={drafts[keyOf(i)]}
+                editing={!folded && open === keyOf(i)}
+                disabled={readonly || busy}
+                ontoggle={!folded && canAct ? () => toggle(i) : undefined}
+              />
+            {/if}
           </li>
         {/each}
         <li>
@@ -166,6 +215,11 @@
         </li>
       </ul>
     </dd>
+    {#if lookupText}
+      <!-- design-pass: whether the secretary read the models' notes online before choosing. -->
+      <dt>{t('brief.lookup')}</dt>
+      <dd class="lookup">{lookupText}</dd>
+    {/if}
     {#if msg.body.req && msg.body.agreements?.length}
       <dt>{t('brief.agreements')}</dt>
       <dd>
@@ -288,7 +342,7 @@
           type="button"
           class="btn btn-dawn"
           disabled={!canAct || readonly || busy}
-          onclick={() => void act({ action: 'confirm' })}
+          onclick={() => void confirm()}
         >
           <Icon name="check" sm />{t('brief.confirm')}
         </button>

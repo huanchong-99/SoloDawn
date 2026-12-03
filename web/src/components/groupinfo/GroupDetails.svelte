@@ -1,9 +1,11 @@
 <script lang="ts">
   import { Editing, setGroup } from '../../lib/groupinfo.svelte';
-  import type { Group } from '../../lib/groups.svelte';
+  import { homes, type Group } from '../../lib/groups.svelte';
   import { groupSet } from '../../lib/groupset';
   import { isAdmin } from '../../lib/members';
   import { t } from '../../lib/prefs.svelte';
+  import { hostHomeOf } from '../../lib/terminal.svelte';
+  import { listedModels } from '../model/model';
   import EditButton from './EditButton.svelte';
   import EditField from './EditField.svelte';
   import EditGroup from './EditGroup.svelte';
@@ -17,6 +19,7 @@
   const uid = $props.id();
   const nameId = `${uid}-name`;
   const secretaryId = `${uid}-secretary`;
+  const effortId = `${uid}-secretary-effort`;
   const repoId = `${uid}-repo`;
   let dialog = $state(false);
   const editing = new Editing();
@@ -27,6 +30,12 @@
   const info = $derived(group.info);
   const admin = $derived(isAdmin(group));
   const secretary = $derived(info?.secretary ? group.member(info.secretary) : undefined);
+  const efforts = $derived.by(() => {
+    if (secretary?.kind !== 'ai') return [];
+    const models = listedModels(hostHomeOf(homes, secretary.host), secretary.cli);
+    const model = models?.find((each) => each.model === (secretary.model || 'default'));
+    return (model?.efforts ?? []).map((effort) => ({ value: effort, label: effort }));
+  });
   const candidates = $derived(
     secretaryCandidates(group).map((ai) => ({ value: ai.id, label: ai.name })),
   );
@@ -95,6 +104,44 @@
                 />
               {/if}
             </span>
+          {/if}
+        </dd>
+      {/if}
+      {#if secretary?.kind === 'ai'}
+        <!-- design-pass: the level the secretary coordinates this group at, beside the secretary;
+             the hint says its own defaults stay for when it is @-mentioned. -->
+        <dt>{t('groupinfo.secretary_effort')}</dt>
+        <dd>
+          {#if editing.id === effortId}
+            <EditField
+              fields={[
+                {
+                  label: t('groupinfo.secretary_effort'),
+                  value: info.secretary_effort ?? '',
+                  maxlength: 40,
+                  allowEmpty: true,
+                  ...(efforts.length ? { options: efforts } : {}),
+                  placeholder: t('groupinfo.secretary_effort.unset'),
+                },
+              ]}
+              save={([effort]) => setGroup(group, { secretary_effort: effort.trim() })}
+              onclose={close}
+            />
+          {:else}
+            <span class="value">
+              <span class="grow" class:muted={!info.secretary_effort}>
+                {info.secretary_effort || t('groupinfo.secretary_effort.unset')}
+              </span>
+              {#if admin}
+                <EditButton
+                  id={effortId}
+                  label={t('groupinfo.secretary_effort.edit')}
+                  {editing}
+                  disabled={!group.home.ctl}
+                />
+              {/if}
+            </span>
+            <small class="hint">{t('groupinfo.secretary_effort.hint')}</small>
           {/if}
         </dd>
       {/if}

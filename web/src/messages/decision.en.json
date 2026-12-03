@@ -15,5 +15,9 @@
   "decision.hint": "Pick an option (with an optional note), or send your own answer.",
   "decision.hint.free": "Send your answer so the AI can continue.",
   "decision.waiting_hint": "Waiting on {name}",
-  "decision.too_long": "Too long: shorten your answer to fit 1 KB."
+  "decision.too_long": "Too long: shorten your answer to fit 1 KB.",
+  "decision.opinion": "The secretary's opinion",
+  "decision.asked_by": "Asked by {name}",
+  "decision.settled": "Settled by the secretary: {choice}",
+  "decision.settled.badge": "Settled by the secretary"
 }
