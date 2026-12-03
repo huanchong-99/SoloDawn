@@ -160,8 +160,10 @@ func (g *runGroup) transact(now time.Time, run func(d Disk, tx *store.Tx) (Resul
 // nothing (a refusal, a repeated command, a rule with nothing to do) only
 // gets its answer. Any other is taken into the state, counted for the wake-up
 // cap unless a person's command made it, and given to every hook, in the order
-// of their names; then the changed rows are pushed, the answer is sent, and the
-// other pushes follow.
+// of their names; then the view of the group is published, the changed rows
+// are pushed, the answer is sent, and the other pushes follow. The view goes
+// before the answer: whoever has the answer reads Groups, LogUsers and a
+// welcome as the result left them.
 func (g *runGroup) settle(res Result, now time.Time, answer func()) {
 	if runIdle(res) {
 		answer()
@@ -175,6 +177,7 @@ func (g *runGroup) settle(res Result, now time.Time, answer func()) {
 	for _, name := range slices.Sorted(maps.Keys(hooks)) {
 		hooks[name](g.state, res)
 	}
+	g.publish()
 	g.pushRows(res.Rows)
 	answer()
 	g.tell(res, now)

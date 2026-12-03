@@ -138,6 +138,34 @@ func TestRunStopsPushingToADeviceTheGroupNoLongerServes(t *testing.T) {
 	equal(t, runQuery[int](t, w.db, "SELECT count(*) FROM inbox"), 2)
 }
 
+// The view of a group follows a result before its answer does: the node's
+// callbacks of the answer, which run just before it is sent, and a client that
+// has it read the groups and the device logs that the result made.
+func TestRunPublishesTheViewBeforeTheAnswer(t *testing.T) {
+	tables := runTables()
+	visitor := proto.HumanMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: "visitor"}, Kind: "human", User: guest.ID()}, Role: "member"}
+	tables.Commands["jump"] = runFixed(func(s *home.State, c home.Command) home.Result {
+		return home.Result{CodeChanged: true, Rows: []home.Row{home.RowOf(visitor), home.RowOf(deviceRow(guest, guest, 1, "add", guest))}}
+	})
+	type view struct {
+		groups []proto.GroupSummary
+		users  map[string]bool
+	}
+	var w *runWorld
+	var visit *runPeer
+	read := func() view { return view{w.loop.Groups(visit.conn), w.loop.LogUsers(visit.conn)} }
+	answering := make(chan view, 1)
+	w, p := runFounded(t, tables, func(cfg *home.LoopConfig) {
+		cfg.CodeChanged = func(string) { answering <- read() }
+	})
+	visit = w.attach(guest)
+	equal(t, read(), view{[]proto.GroupSummary{}, map[string]bool{}})
+	p.does(groupID, "jump", "")
+	want := view{[]proto.GroupSummary{{Group: groupID, Name: "Website", Seq: 5}}, map[string]bool{browser.ID(): true, guest.ID(): true}}
+	equal(t, <-answering, want)
+	equal(t, read(), want)
+}
+
 // A rows frame is filled only as far as a ctl message goes; the rest of a
 // result follows in the next frame.
 func TestRunSplitsTheRowsOfALargeResult(t *testing.T) {

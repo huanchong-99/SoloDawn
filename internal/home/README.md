@@ -327,7 +327,9 @@ store that cannot be read, or a state row that does not decode, starts no loop.
 2. If anything failed, a read of the `Disk` included, the transaction is dropped, the failure
    goes to `LoopConfig.Report`, a command is answered `internal`, and the state is as before.
 3. Otherwise, for a result that holds something: `State.Commit`, the count of the wake-up cap,
-   every hook of `After` in the order of their names, the row pushes, the answer, the other pushes.
+   every hook of `After` in the order of their names, the group's view (what `Groups`, `LogUsers`
+   and a welcome read), the row pushes, the answer, the other pushes. The view goes before the
+   answer, so whoever has the answer reads the groups the result left.
 
 A result that holds nothing only gets its answer: a refusal (whose receipt is committed), a
 command answered from its receipt, a timer with nothing to do. It reaches no hook. A timer's or a
