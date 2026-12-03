@@ -348,19 +348,21 @@ func (a *accounts) rebind(req request, p proto.AcctBind) error {
 
 // write binds the account of a request to the person of a verified log, as
 // the one writer of that person's copy. An account leaves another person only
-// with replace.
+// with replace. The claim that is stored is this request's, also when the
+// account was bound to the person before.
 func (a *accounts) write(req request, p proto.AcctBind, l *identity.Log) error {
 	bound, err := a.bindable(req.account, l.User)
 	if err != nil {
 		return err
 	}
-	if bound == l.User {
-		return a.extend(l)
-	}
-	if bound != "" && !p.Replace {
+	if bound != "" && bound != l.User && !p.Replace {
 		return errOtherPerson
 	}
-	return a.store.Bind(req.account, l.User, req.Env, l.Entries, valid(l))
+	entries, err := a.lacking(l)
+	if err != nil {
+		return err
+	}
+	return a.store.Bind(req.account, l.User, req.Env, entries, valid(l))
 }
 
 // bindable holds that a person is bound to no other account, and returns the
@@ -376,16 +378,16 @@ func (a *accounts) bindable(account, user string) (string, error) {
 	return a.store.Bound(account)
 }
 
-// extend appends to the stored copy of a person the entries of their log
-// that it lacks. The copy must be the beginning of the log: at every version
-// it holds, the same envelope. Otherwise nothing changes.
-func (a *accounts) extend(l *identity.Log) error {
+// lacking are the entries of a person's log that the stored copy lacks: all
+// of them for a person who has no copy. The copy must be the beginning of the
+// log: at every version it holds, the same envelope.
+func (a *accounts) lacking(l *identity.Log) ([]proto.Envelope, error) {
 	held, err := a.store.Copy(l.User)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(held) > len(l.Entries) || !slices.Equal(held, l.Entries[:len(held)]) {
-		return errForked
+		return nil, errForked
 	}
-	return a.store.Extend(l.User, l.Entries[len(held):], valid(l))
+	return l.Entries[len(held):], nil
 }

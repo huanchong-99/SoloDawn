@@ -153,6 +153,7 @@ func rendezvousSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the `+device+` sends its pair message through the room$`, w.sendPair)
 	sc.Step(`^the `+device+` receives that room message$`, func(name string) error { return w.receive(name, string(w.sent)) })
 	hostedRoomSteps(sc, w, device)
+	accountSteps(sc, w, device)
 
 	sc.Step(`^the `+device+` sends a frame of (\d+) bytes$`, func(name string, size int) error {
 		w.answers = []string{rvICE}
@@ -204,14 +205,19 @@ func (w *rvWorld) command(flag, accounts string) error {
 // noProviders writes the provider configuration an operator starts from:
 // both providers named, neither with credentials (contracts/account.md
 // section 2).
-func (w *rvWorld) noProviders() (err error) {
+func (w *rvWorld) noProviders() error {
+	return w.configure(`{"google":{"client_id":"","client_secret":""},"github":{"client_id":"","client_secret":""}}`)
+}
+
+// configure makes the folder of the account service for a scenario and
+// writes the provider configuration into it.
+func (w *rvWorld) configure(oauth string) (err error) {
 	if w.dir, err = os.MkdirTemp("", "solodawn-accounts-"); err != nil {
 		return err
 	}
 	dir := w.dir
 	w.addCleanup(func() { os.RemoveAll(dir) })
-	const none = `{"google":{"client_id":"","client_secret":""},"github":{"client_id":"","client_secret":""}}`
-	return os.WriteFile(filepath.Join(dir, "oauth.json"), []byte(none), 0o600)
+	return os.WriteFile(filepath.Join(dir, "oauth.json"), []byte(oauth), 0o600)
 }
 
 // notFound holds that the service answers a path of the account service as

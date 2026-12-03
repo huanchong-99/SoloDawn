@@ -565,9 +565,11 @@ func TestBindStoresTheClaimAndTheLog(t *testing.T) {
 	if got.Kind != "in" || got.User != alice.ID() || !reflect.DeepEqual(got.Entries, aliceLog[:1]) || !reflect.DeepEqual(got.Devices, []proto.AcctDevice{{Device: alice.ID()}}) {
 		t.Fatalf("state %+v", got)
 	}
-	claim, _ := json.Marshal(req)
-	if w.store.bound[account] != alice.ID() || w.store.claims[account] != alice.Sign(string(claim)) {
-		t.Fatalf("bound to %q with claim %+v", w.store.bound[account], w.store.claims[account])
+	claimed := func(by proto.AcctBind) {
+		t.Helper()
+		if w.store.bound[account] != alice.ID() || w.store.claims[account] != sign(alice, by) {
+			t.Fatalf("bound to %q with claim %+v", w.store.bound[account], w.store.claims[account])
+		}
 	}
 	stored := func(entries []proto.Envelope, valid ...string) {
 		t.Helper()
@@ -575,16 +577,22 @@ func TestBindStoresTheClaimAndTheLog(t *testing.T) {
 			t.Fatalf("copy of %d entries, valid %v; want %d, %v", len(w.store.copies[alice.ID()]), w.store.valid[alice.ID()], len(entries), valid)
 		}
 	}
+	claimed(req)
 	stored(aliceLog[:1], alice.ID())
 
-	// The same person again: only what the copy lacks is appended.
-	w.bind(c, alice, account, alice.ID(), false, aliceLog[:1]).state()
+	// The same person again: only what the copy lacks is appended, and the
+	// claim is the request's.
+	req.Nonce = proto.NewNonce()
+	w.call(c, "/api/bind", alice, req, aliceLog[:1]...).state()
+	claimed(req)
 	stored(aliceLog[:1], alice.ID())
 	w.bind(c, alice, account, alice.ID(), false, aliceLog).state()
 	stored(aliceLog, alice.ID(), aliceNode.ID(), aliceTablet.ID())
 	// replace is not read for the same person.
 	removed := append(append([]proto.Envelope{}, aliceLog...), entry(alice, alice.ID(), 4, "revoke", aliceTablet.ID(), ""))
-	w.bind(c, alice, account, alice.ID(), true, removed).state()
+	req.Nonce, req.Replace = proto.NewNonce(), true
+	w.call(c, "/api/bind", alice, req, removed...).state()
+	claimed(req)
 	stored(removed, alice.ID(), aliceNode.ID())
 
 	// A log that the copy is not the beginning of changes nothing: one that
@@ -592,11 +600,8 @@ func TestBindStoresTheClaimAndTheLog(t *testing.T) {
 	forked := append(append([]proto.Envelope{}, aliceLog...), entry(alice, alice.ID(), 4, "add", carol.ID(), "browser"), entry(alice, alice.ID(), 5, "add", key(9).ID(), "node"))
 	for _, entries := range [][]proto.Envelope{aliceLog, aliceLog[:1], forked} {
 		w.bind(c, alice, account, alice.ID(), true, entries).refused(errForked)
+		claimed(req)
 		stored(removed, alice.ID(), aliceNode.ID())
-	}
-	// The claim is the one that bound the account.
-	if w.store.claims[account] != alice.Sign(string(claim)) {
-		t.Fatalf("claim %+v", w.store.claims[account])
 	}
 }
 
@@ -659,7 +664,7 @@ func TestAStoreThatFailsIsAnswered500(t *testing.T) {
 	type request func(*acctWorld, *http.Client, string) reply
 	// The account is bound to Alice.
 	asked := 0
-	for method, requests := range map[string][]request{"Session": {me}, "PinSession": {me}, "Account": {me}, "Bound": {me, bind}, "Copy": {me, bind}, "LastSeen": {me}, "AccountOf": {bind}, "Extend": {bind}, "CloseSession": {logout}} {
+	for method, requests := range map[string][]request{"Session": {me}, "PinSession": {me}, "Account": {me}, "Bound": {me, bind}, "Copy": {me, bind}, "LastSeen": {me}, "AccountOf": {bind}, "Bind": {bind}, "CloseSession": {logout}} {
 		for _, ask := range requests {
 			w, c, account := bound(t)
 			w.store.fail[method] = boom

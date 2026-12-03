@@ -75,8 +75,9 @@ this is how the package holds to it.
   `/api/…` are answered 404 by the file server as before, `ready` says no `acct`, relay credentials
   go to every device, and the function that opens the database is never called, so no file is
   made. `--accounts` without `--oauth`, or the reverse, is refused before anything starts.
-- **The database** is behind `AccountStore`, which `Serve` is given a function to open:
-  `gates.toml` keeps this package from importing `internal/store`, and the store judges no entry.
+- **The database** is behind `AccountStore`, which `Serve` is given a function to open
+  (`internal/node` passes `store.OpenAccounts`): `gates.toml` keeps this package from importing
+  `internal/store`, and the store judges no entry.
   The service judges every device log with `internal/identity` and tells the store which devices
   are valid, as the complete set, never a difference.
 - **Sign-in.** A `state` is a random id, remembered in memory for 10 minutes with its provider
@@ -99,8 +100,9 @@ this is how the package holds to it.
   `identity.OpenCommand`, of which only `bad_sig` is read: a payload for this service has no `to`,
   and the session stands for the known-device check.
 - **Binding.** One lock serialises every write of a copy, from the checks against the stored
-  binding to `Bind` or `Extend`. A person who is bound again only extends the copy: the copy must
-  be the beginning of the log that is sent, else 409 and nothing changes.
+  binding to `Bind`. A person who is bound again only extends the copy: the copy must be the
+  beginning of the log that is sent, else 409 and nothing changes; the entries it lacks are
+  appended, and the stored claim becomes that request's.
 - **Relay credentials.** With accounts, `ready` and each answer to `ice` carry TURN entries only
   for a connection whose WebSocket request carried the cookie of a live session, or whose device
   is valid in the copy of a bound person's log; it is asked of the store for each frame, while
