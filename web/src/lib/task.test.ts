@@ -388,6 +388,168 @@ describe('task helpers', () => {
     expect(kind({ ...base, review: undefined })).toBe('paused');
   });
 
+  // When several conditions hold at once, the order of `taskBadge` decides, and the chat track
+  // follows the same order, so its words never disagree with the badge.
+  describe('where conditions overlap, the track takes the kind of the badge', () => {
+    const base = row<TaskRow>('row-task', { state: 'active', step: 'work', wait: null });
+    const reviewer = 'LXCZmuGAXkvO-bSrOkuCfw';
+    const mine = (user: string) => ({ kind: 'decision', who: [user], since: 1 });
+    const mina = { kind: 'confirm', who: ['mina-user'], since: 1 };
+    const forReviewer = { kind: 'reviewer', since: 1 };
+    const ask = { kind: 'review', n: 2, ask: true };
+    const stalledTurn = "Stuck · Claude Code's turn failed";
+    const takeover = "AI's owner is driving";
+    type Flags = { takeover?: boolean; stalled?: boolean; groupPaused?: boolean; mine?: boolean };
+    const cases: [string, Flags, Partial<TaskRow>, string, string][] = [
+      ['takeover over queued', { takeover: true }, { state: 'queued' }, takeover, 'takeover'],
+      [
+        'takeover over a paused group',
+        { takeover: true, groupPaused: true },
+        {},
+        takeover,
+        'takeover',
+      ],
+      [
+        'takeover over a paused task',
+        { takeover: true },
+        { state: 'paused' },
+        takeover,
+        'takeover',
+      ],
+      ['takeover over a stalled turn', { takeover: true, stalled: true }, {}, takeover, 'takeover'],
+      ['takeover over a wait on you', { takeover: true, mine: true }, {}, takeover, 'takeover'],
+      [
+        'failed over takeover',
+        { takeover: true },
+        { state: 'failed', failures: 2 },
+        'Stopped after 2 failures',
+        'fail',
+      ],
+      [
+        'cancelled over takeover',
+        { takeover: true },
+        { state: 'cancelled' },
+        'Cancelled',
+        'cancelled',
+      ],
+      [
+        'done over takeover and a paused group',
+        { takeover: true, groupPaused: true },
+        { state: 'done' },
+        'Done · 86',
+        'done',
+      ],
+      [
+        'failed over a stalled turn and a paused group',
+        { stalled: true, groupPaused: true },
+        { state: 'failed', failures: 2 },
+        'Stopped after 2 failures',
+        'fail',
+      ],
+      [
+        'queued over a paused group',
+        { groupPaused: true },
+        { state: 'queued' },
+        'Queued',
+        'queued',
+      ],
+      [
+        'a paused group over a paused task',
+        { groupPaused: true },
+        { state: 'paused' },
+        'Group paused',
+        'paused',
+      ],
+      [
+        'a paused group over a stalled turn and a wait on you',
+        { groupPaused: true, stalled: true, mine: true },
+        {},
+        'Group paused',
+        'paused',
+      ],
+      [
+        'a paused task over a stalled turn',
+        { stalled: true },
+        { state: 'paused' },
+        'Paused',
+        'paused',
+      ],
+      [
+        'a stalled turn over a wait on you',
+        { stalled: true, mine: true },
+        {},
+        stalledTurn,
+        'stalled',
+      ],
+      [
+        'a stalled turn over a reviewer wait and an ask',
+        { stalled: true },
+        { wait: forReviewer, stuck: ask },
+        stalledTurn,
+        'stalled',
+      ],
+      [
+        'a stalled turn over an ask and a sent-back review',
+        { stalled: true },
+        { stuck: ask },
+        stalledTurn,
+        'stalled',
+      ],
+      [
+        'a wait on you over an ask and a sent-back review',
+        { mine: true },
+        { stuck: ask },
+        'Waiting for your decision',
+        'you',
+      ],
+      [
+        'a wait on someone else over an ask',
+        {},
+        { wait: mina, stuck: ask },
+        "Waiting for Mina's confirmation",
+        'held',
+      ],
+      [
+        'a reviewer wait over a sent-back review',
+        {},
+        { wait: forReviewer },
+        'Waiting for a reviewer',
+        'held',
+      ],
+      ['an ask over a sent-back review', {}, { stuck: ask }, 'Must ask a stronger AI', 'stuck'],
+      ['a sent-back review over a moving step', {}, {}, 'Sent back · round 1', 'rejected'],
+      ['a moving step', {}, { review: undefined }, 'In progress', 'now'],
+    ];
+
+    it.each(cases)('%s', (_, flags, changes, badge, kind) => {
+      const { group, owner } = makeGroup();
+      if (flags.stalled) {
+        group.apply([
+          row('row-msg-system', {
+            id: 'sys-failed',
+            seq: 9000,
+            pos: 9000,
+            thread: base.id,
+            body: { code: 'turn_interrupted', ai: reviewer, reason: 'crash', task: base.id },
+          }),
+          row('row-member-ai', { id: reviewer, name: 'Claude Code', seq: 9001, state: 'waiting' }),
+        ]);
+      }
+      if (flags.takeover) {
+        group.apply([row('row-member-ai', { seq: 9002, state: 'takeover', task: base.id })]);
+      }
+      if (flags.groupPaused) group.apply([row('row-group-paused')]);
+      const task: TaskRow = {
+        ...base,
+        ...(flags.mine && { wait: mine(owner.user) }),
+        ...changes,
+      };
+      const status = taskBadge(group, task).text;
+      expect(status).toBe(badge);
+      expect(taskSteps(group, task, status).kind).toBe(kind);
+    });
+  });
+
   it('formats review metadata and thread previews across present and missing members', () => {
     const { group } = makeGroup();
     const base = row<TaskRow>('row-task');
