@@ -1,5 +1,6 @@
+import { flushSync } from 'svelte';
 import { afterEach, expect, it } from 'vitest';
-import { all, closePage, show } from '../../../features/page';
+import { all, closePage, one, read, show, texts } from '../../../features/page';
 import { Group, Home } from '../../lib/groups.svelte';
 import { goldens } from '../../lib/mock';
 import { prefs, type Lang } from '../../lib/prefs.svelte';
@@ -82,3 +83,37 @@ it.each<{ lang: Lang; tasks: number; wakes: number; labels: string[] }>([
     expect(all('.card .stats li span').map((el) => el.textContent)).toEqual(labels);
   },
 );
+
+it('reports a task the secretary added: who, which model and level, why, and the way to the board', () => {
+  const group = makeGroup();
+  const ai = p.decode(p.AIMemberRow, goldens['row-member-ai']);
+  const task = p.decode(p.TaskRow, goldens['row-task']);
+  group.apply([ai, { ...task, assignee: ai.id, num: 7, title: 'Add a feedback link' }]);
+  const added = { added: task.id, model: 'sonnet', effort: 'low', why: 'Small, no need to wait.' };
+  show(SummaryCard, { group, msg: { ...base, body: added } });
+  const card = one('.card');
+  expect(card.getAttribute('aria-label')).toBe(
+    'The secretary added a small task · T-7 · Add a feedback link',
+  );
+  expect(texts('.card-head .mono')).toEqual(['T-7']);
+  expect(texts('.facts dt')).toEqual(['Who', 'Model and level', 'Why']);
+  expect(texts('.facts dd')).toEqual([ai.name, 'sonnet · low', 'Small, no need to wait.']);
+  expect(one<HTMLAnchorElement>('.card-foot a').getAttribute('href')).toBe(
+    `#/groups/${group.g}/board/7`,
+  );
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(texts('.facts dt')).toEqual(['谁来做', '模型和思考等级', '为什么']);
+  expect(read(one('.card-foot a'))).toBe('在黑板上看');
+});
+
+it('reports an added task not held here with the defaults of its CLI', () => {
+  const group = makeGroup();
+  show(SummaryCard, { group, msg: { ...base, body: { added: 'gone', why: 'Why.' } } });
+  expect(one('.card').getAttribute('aria-label')).toBe('The secretary added a small task');
+  expect(texts('.facts dt')).toEqual(['Model and level', 'Why']);
+  expect(texts('.facts dd')[0]).toBe("The CLI's default · The CLI's default");
+  expect(one<HTMLAnchorElement>('.card-foot a').getAttribute('href')).toBe(
+    `#/groups/${group.g}/board`,
+  );
+});

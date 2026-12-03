@@ -17,5 +17,10 @@
   "summary.req.accepted": "REQ-{num} accepted",
   "summary.req.minutes": "{m} min",
   "summary.req.hours": "{h} h",
-  "summary.req.hours_minutes": "{h} h {m} min"
+  "summary.req.hours_minutes": "{h} h {m} min",
+  "summary.added.kind": "The secretary added a small task",
+  "summary.added.who": "Who",
+  "summary.added.model": "Model and level",
+  "summary.added.why": "Why",
+  "summary.added.board": "See it on the board"
 }
