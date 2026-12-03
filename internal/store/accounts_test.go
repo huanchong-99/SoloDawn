@@ -120,6 +120,21 @@ func TestSignInMakesAndUpdatesAccount(t *testing.T) {
 	equal(t, scalar[int](t, a.db, "SELECT count(*) FROM account"), 1)
 }
 
+func TestAvatarWithoutTypeIsNotStored(t *testing.T) {
+	a := openAccounts(t)
+	who := google("g1", "", "Lin")
+	who.AvatarType = ""
+	id, _ := signIn(t, a, who, "")
+	_, image, err := a.Account(id)
+	check(t, err)
+	equal(t, image, false)
+	img, media, err := a.Avatar(id)
+	check(t, err)
+	equal(t, img, []byte(nil))
+	equal(t, media, "")
+	equal(t, scalar[int](t, a.db, "SELECT count(*) FROM account WHERE avatar IS NULL AND avatar_type IS NULL"), 1)
+}
+
 func TestMissingAccountIsZero(t *testing.T) {
 	a := openAccounts(t)
 	got, image, err := a.Account("none")
@@ -340,26 +355,38 @@ func TestBindReplacesAnotherPerson(t *testing.T) {
 	equal(t, seen, map[string]int64{"x": 6})
 }
 
-func TestExtendAtHeldVersionFailsAndChangesNothing(t *testing.T) {
+func TestExtendRefusesHeldAndSkippedVersions(t *testing.T) {
 	a := openAccounts(t)
-	check(t, a.Bind("A", "U", proto.Envelope{}, entries("d1"), []string{"d1"}))
-	// Another writer stores version 2 between this one's read of the end of
-	// the copy and its insert.
-	exec(t, a, `CREATE TRIGGER race BEFORE INSERT ON copy WHEN NEW.env <> 'other' BEGIN
-		INSERT INTO copy(user, ver, env) VALUES (NEW.user, NEW.ver, 'other'); END`)
-	err := a.Extend("U", entries("d1", "d2")[1:], []string{"d1", "d2"})
+	log := entries("d1", "d1", "d1")
+	check(t, a.Bind("A", "U", proto.Envelope{}, log[:1], []string{"d1"}))
+	unchanged := func() {
+		t.Helper()
+		equal(t, copyOf(t, a, "U"), log[:1])
+		equal(t, owners(t, a, "d1"), []string{"U"})
+		equal(t, owners(t, a, "d2"), []string{})
+	}
+	held := proto.Envelope{Payload: `{"t":"device","ver":1}`, Key: "d1", Signature: "other"}
+	err := a.Extend("U", []proto.Envelope{log[1], held}, []string{"d2"})
 	equal(t, err.Error(), "constraint failed: UNIQUE constraint failed: copy.user, copy.ver (1555)")
-	equal(t, scalar[int](t, a.db, "SELECT count(*) FROM copy"), 1)
-	equal(t, owners(t, a, "d2"), []string{})
+	unchanged()
+	err = a.Extend("U", log[2:], []string{"d2"})
+	equal(t, err.Error(), "copy of U: entry at version 3, want 2")
+	unchanged()
+	err = a.Bind("A", "U", proto.Envelope{}, log[2:], []string{"d2"})
+	equal(t, err.Error(), "copy of U: entry at version 3, want 2")
+	unchanged()
 }
 
 func TestSeenUpdates(t *testing.T) {
 	a := openAccounts(t)
+	check(t, a.Bind("A", "U", proto.Envelope{}, entries("d1"), []string{"d1"}))
 	check(t, a.Seen("d1", 10))
 	check(t, a.Seen("d1", 30))
-	seen, err := a.LastSeen([]string{"d1"})
+	check(t, a.Seen("stranger", 40))
+	seen, err := a.LastSeen([]string{"d1", "stranger"})
 	check(t, err)
 	equal(t, seen, map[string]int64{"d1": 30})
+	equal(t, scalar[int](t, a.db, "SELECT count(*) FROM device_seen"), 1)
 	seen, err = a.LastSeen(nil)
 	check(t, err)
 	equal(t, seen, map[string]int64{})

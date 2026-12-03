@@ -2,6 +2,8 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
@@ -85,9 +87,10 @@ func (a *Accounts) Copy(user string) ([]proto.Envelope, error) {
 
 // Extend appends entries, which are only the new ones, at the versions that
 // follow the end of the stored copy of user, and replaces the devices of that
-// copy by valid, the complete set of devices valid at its end. A version
-// that is held is an error: the account service writes one person's copy at
-// a time.
+// copy by valid, the complete set of devices valid at its end. Each entry is
+// stored at the ver of its payload: one that is held fails on the primary key
+// of copy, one that leaves a gap fails too, and either rolls the call back.
+// The account service writes one person's copy at a time.
 func (a *Accounts) Extend(user string, entries []proto.Envelope, valid []string) error {
 	return transaction(a.db, func(tx *Tx) error { return extend(tx, user, entries, valid) })
 }
@@ -97,14 +100,22 @@ func extend(tx *Tx, user string, entries []proto.Envelope, valid []string) error
 	if err := tx.QueryRow(`SELECT coalesce(max(ver), 0) FROM copy WHERE user = ?`, user).Scan(&end); err != nil {
 		return err
 	}
-	list := make([]statement, 0, len(entries)+3)
 	for i, e := range entries {
-		list = append(list, stmt(`INSERT INTO copy(user, ver, env) VALUES (?, ?, ?)`, user, end+int64(i)+1, jsonText(e)))
+		var p struct {
+			Ver int64 `json:"ver"`
+		}
+		_ = json.Unmarshal([]byte(e.Payload), &p) // the service judged the entry: its payload is JSON
+		if _, err := tx.Exec(`INSERT INTO copy(user, ver, env) VALUES (?, ?, ?)`, user, p.Ver, jsonText(e)); err != nil {
+			return err
+		}
+		if want := end + int64(i) + 1; p.Ver != want {
+			return fmt.Errorf("copy of %s: entry at version %d, want %d", user, p.Ver, want)
+		}
 	}
-	return run(tx, append(list,
+	return run(tx,
 		stmt(`DELETE FROM copy_device WHERE user = ?`, user),
 		stmt(`INSERT INTO copy_device(device, user) SELECT value, ? FROM json_each(?)`, user, jsonText(valid)),
-		stmt(`DELETE FROM device_seen WHERE device NOT IN (SELECT device FROM copy_device)`))...)
+		stmt(`DELETE FROM device_seen WHERE device NOT IN (SELECT device FROM copy_device)`))
 }
 
 // Owners are the bound people in whose copy device is valid.
@@ -113,9 +124,11 @@ func (a *Accounts) Owners(device string) (users []string, err error) {
 	return collect(rows, err, scanOne[string])
 }
 
-// Seen stores now as the time device was last connected.
+// Seen stores now as the time device was last connected, when it is a device
+// of a copy.
 func (a *Accounts) Seen(device string, now int64) error {
-	_, err := a.db.Exec(`INSERT INTO device_seen(device, seen) VALUES (?, ?)
+	_, err := a.db.Exec(`INSERT INTO device_seen(device, seen)
+		SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM copy_device WHERE device = ?1)
 		ON CONFLICT(device) DO UPDATE SET seen = excluded.seen`, device, now)
 	return err
 }

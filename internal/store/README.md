@@ -105,8 +105,10 @@ becomes empty there (`handle` is `COLLATE NOCASE`), and `Find` never matches the
 `OpenSession` deletes the sessions whose `expires` is not after the wall clock. `PinSession` pins
 only an unpinned session, in one `UPDATE … RETURNING`.
 
-`Bind` and `Extend` append `entries` after the last stored version and replace the person's
+`Bind` and `Extend` store each of `entries` at the `ver` of its payload and replace the person's
 `copy_device` rows by `valid` as a whole, then delete the `device_seen` rows of devices that are in
-no copy. `Bind` drops the copy and devices of a person the account was bound to before, and always
-stores the newest claim. A version that is already held fails on the primary key of `copy` and
-rolls the whole call back; the account service writes one person's copy at a time.
+no copy. A `ver` that is already held fails on the primary key of `copy`, one that does not follow
+the end of the copy fails too, and either rolls the whole call back; the account service writes one
+person's copy at a time. `Bind` drops the copy and devices of a person the account was bound to
+before, and always stores the newest claim. `Seen` stores a time only for a device of a copy, and
+`SignIn` stores an image only together with its type.

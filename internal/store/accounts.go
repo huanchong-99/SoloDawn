@@ -78,7 +78,7 @@ func signInOwn(tx *Tx, account *string, who proto.AcctIdentity, now int64) error
 		*account = string(proto.NewNonce())
 	}
 	_, err := tx.Exec(`INSERT INTO account(id, name, avatar, avatar_type, created, seen)
-		VALUES (?1, ?2, ?3, nullif(?4, ''), ?5, ?5) ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+		VALUES (?1, ?2, iif(?4 = '', NULL, ?3), nullif(?4, ''), ?5, ?5) ON CONFLICT(id) DO UPDATE SET name = excluded.name,
 		avatar = excluded.avatar, avatar_type = excluded.avatar_type, seen = excluded.seen`,
 		*account, who.Name, who.Avatar, who.AvatarType, now)
 	if err != nil {
