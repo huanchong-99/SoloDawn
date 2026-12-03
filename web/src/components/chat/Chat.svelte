@@ -28,7 +28,8 @@
     net,
     board = false,
     num,
-  }: { group: Group; net: Net; board?: boolean; num?: string } = $props();
+    taskId,
+  }: { group: Group; net: Net; board?: boolean; num?: string; taskId?: string } = $props();
   const needs = $derived(boardNeeds(group).length);
   // Chat and board have changed places since the chat opened: the one that comes in arrives as a
   // page does. What the chat opens with arrives with the chat.
@@ -143,7 +144,14 @@
 
 <section class="chat" class:keys class:sided aria-label={group.name}>
   <header class="chat-head" inert={covered}>
-    <a class="icon-btn back" href="#/groups" aria-label={t('chat.back')}><Icon name="back" /></a>
+    <a
+      class="icon-btn"
+      class:back={!board}
+      href={board ? href('chat', { g: group.g }) : href('groups')}
+      aria-label={t(board ? 'chat.back.conversation' : 'chat.back')}
+    >
+      <Icon name="back" />
+    </a>
     <Avatar id={group.g} name={group.name} group size="sm" />
     <div class="bar-title">
       <h2>{group.name}</h2>
@@ -187,7 +195,7 @@
 
   {#if board}
     <div class="board-place" class:turn={switched} inert={covered}>
-      <BoardView {group} {num} />
+      <BoardView {group} {num} {taskId} />
     </div>
     <!-- What is above the composer holds on the board too: a paused group says so, with Resume. -->
     <div class="dock under-board" inert={covered}><Mount at="chat.write" props={{ group }} /></div>

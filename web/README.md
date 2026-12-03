@@ -28,6 +28,11 @@ HTML mockups beside it show the first design and are superseded.
 
 ## Use this capability
 
+Link to a task card with `#/groups/<g>/board?task=<taskId>`. Use the task's stable ID,
+not its displayed `T-` number. The board opens the task's requirement and card and scrolls
+it into view. In TypeScript, build the address with `href('board', { g, task: taskId })`
+from `src/lib/route.svelte.ts`.
+
 Run these in `web/` with pnpm; versions are pinned in `package.json` and `pnpm-lock.yaml`.
 
 | Command            | Effect                                                             |

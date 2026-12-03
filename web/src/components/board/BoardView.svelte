@@ -12,7 +12,7 @@
   /** The board of a group in place of its main line and composer (`#/groups/<g>/board/<num>`):
    *  the overview of its requirements when it has more than one, then a section each, newest
    *  first, General last, and the archived ones folded. `num` opens that requirement. */
-  let { group, num }: { group: Group; num?: string } = $props();
+  let { group, num, taskId }: { group: Group; num?: string; taskId?: string } = $props();
 
   let region = $state<HTMLElement>();
   const all = $derived(sections(group));
@@ -20,8 +20,10 @@
   const held = $derived(live.length + all.archived.length > 0);
   // Ids, not rows: a row is replaced on every change of its requirement, an id only by another
   // address.
+  const task = $derived(taskId ? group.task(taskId) : undefined);
+  const taskReq = $derived(task ? task.req || group.g : undefined);
   const wantedId = $derived(
-    all.open.concat(all.archived).find((req) => String(req.num) === num)?.id,
+    taskReq ?? all.open.concat(all.archived).find((req) => String(req.num) === num)?.id,
   );
   const firstId = $derived(wantedId ?? live[0]?.id);
   let opened = $state(new Set<string>());
@@ -37,7 +39,7 @@
   // The requirement the address names opens and comes into view, then and at a later address.
   $effect(() => {
     const id = wantedId;
-    if (id) untrack(() => void reveal(id));
+    if (id) untrack(() => void reveal(id, id !== taskReq));
   });
 
   // The board takes the focus when it opens, so that the keys scroll it.
@@ -60,11 +62,13 @@
     opened = next;
   }
 
-  async function reveal(id: string) {
+  async function reveal(id: string, scroll = true) {
     if (all.archived.some((req) => req.id === id)) archivedOpen = true;
     opened = new Set([...opened, id]);
-    await tick();
-    document.getElementById(`req-${id}`)?.scrollIntoView({ block: 'start' });
+    if (scroll) {
+      await tick();
+      document.getElementById(`req-${id}`)?.scrollIntoView({ block: 'start' });
+    }
   }
 </script>
 
@@ -84,7 +88,7 @@
       {/if}
       <div class="sections">
         {#each live as req (req.id)}
-          <Section {group} {req} open={opened.has(req.id)} ontoggle={() => toggle(req)} />
+          <Section {group} {req} {taskId} open={opened.has(req.id)} ontoggle={() => toggle(req)} />
         {/each}
       </div>
       {#if all.archived.length}
@@ -100,7 +104,13 @@
         {#if archivedOpen}
           <div class="sections" id="board-archived">
             {#each all.archived as req (req.id)}
-              <Section {group} {req} open={opened.has(req.id)} ontoggle={() => toggle(req)} />
+              <Section
+                {group}
+                {req}
+                {taskId}
+                open={opened.has(req.id)}
+                ontoggle={() => toggle(req)}
+              />
             {/each}
           </div>
         {/if}

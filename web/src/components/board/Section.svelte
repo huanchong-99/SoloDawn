@@ -25,7 +25,8 @@
     req,
     open,
     ontoggle,
-  }: { group: Group; req: ReqRow; open: boolean; ontoggle: () => void } = $props();
+    taskId,
+  }: { group: Group; req: ReqRow; open: boolean; ontoggle: () => void; taskId?: string } = $props();
   const uid = $props.id();
 
   type Op = 'rename' | 'remind' | 'archive';
@@ -199,7 +200,7 @@
         <p class="state loading" role="status">{t('board.loading')}</p>
       {/if}
       {#each parts as part (part.key)}
-        <EntryGroup {group} {part} {born} held={held ?? []} />
+        <EntryGroup {group} {part} {born} {taskId} held={held ?? []} />
       {/each}
       {#if !archived}
         {#if writing}

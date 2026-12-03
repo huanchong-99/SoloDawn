@@ -30,7 +30,11 @@ describe('parse', () => {
     ['#/groups', 'groups', {}],
     ['#/groups/', 'groups', {}],
     ['#/groups/a-group', 'chat', { g: 'a-group' }],
+    ['#/groups/a-group?task=t1', 'chat', { g: 'a-group?task=t1' }],
     ['#/groups/a-group/board', 'board', { g: 'a-group' }],
+    ['#/groups/a-group/board?task=t1', 'board', { g: 'a-group', task: 't1' }],
+    ['#/groups/a-group/board?task=', 'board', { g: 'a-group' }],
+    ['#/groups/a-group/board/3?task=t1', 'board', { g: 'a-group', num: '3', task: 't1' }],
     ['#/groups/a-group/board/', 'board', { g: 'a-group' }],
     ['#/groups/a-group/board/3', 'board', { g: 'a-group', num: '3' }],
     ['#/groups/a-group/board/3/', 'board', { g: 'a-group', num: '3' }],
@@ -103,6 +107,13 @@ describe('href', () => {
       const address = href(page as 'terminal', params);
       expect(parse(address).page).toBe(page);
     }
+  });
+
+  it('writes and reads a task deep link with escaped IDs', () => {
+    const params = { g: 'a/b', task: 'x/y?&+' };
+    const address = href('board', params);
+    expect(address).toBe('#/groups/a%2Fb/board?task=x%2Fy%3F%26%2B');
+    expect(parse(address)).toStrictEqual({ page: 'board', params });
   });
 });
 

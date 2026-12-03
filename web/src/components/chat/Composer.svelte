@@ -44,7 +44,7 @@
   // keyboard Enter breaks the line and the button sends.
   const touch = new MediaQuery('pointer: coarse');
 
-  const readonly = $derived(!group.home.ctl);
+  const readonly = $derived(!group.home.ctl || task?.state === 'done');
   const people = $derived(task ? threadMembers(group, task) : group.members);
   const mention = $derived(typing(text, caret));
   const found = $derived(
