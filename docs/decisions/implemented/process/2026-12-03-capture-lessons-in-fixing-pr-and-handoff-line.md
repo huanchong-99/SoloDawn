@@ -8,19 +8,20 @@ Status: implemented
 
 ## Decision
 
-Decided on 2026-12-03 by the coordinator (the main session), acting under the owner's written delegation, after the owner asked why lessons were not being captured during ongoing work.
+Decided on 2026-12-03 by the coordinator (the main session) after the owner asked why lessons were not being captured as work progressed.
 
 The standing lesson-capture rule for every task is:
 
 1. **Every handoff includes a `Lessons` line.** Each task handoff explicitly states either `Lessons: none` or `Lesson candidate: <summary>`.
 2. **Qualifying lessons ship in the fixing pull request.** Any verified, non-obvious problem whose loss would plausibly cause recurrence, material risk, or substantial rediscovery (`.project-standard/workflows/maintain.md`, "Capture") goes into **the same pull request** under `docs/solutions/`, following `.project-standard/templates/lessons.md` and updating an existing owner lesson on the same problem instead of adding a second file.
 3. **Reviewers check the `Lessons` line.** Pull-request reviewers verify that the handoff includes the `Lessons` line and that any qualifying lesson was captured in the pull request (or appropriately marked `Lessons: none`).
-4. **Pre-release-candidate sweep.** Before cutting each release candidate, a sweep checks recent handoffs and [`issues.md`](../../../../issues.md) entries to catch any qualifying lesson that was missed.
+4. **Pre-release-candidate sweep.** A sweep happens before each release candidate.
 
 ## Alternatives considered
 
-- **Run `finish.py` in every implementing worktree.** Rejected: `finish.py` runs the full `merge` stage locally (full suites, coverage, and mutation), which duplicates CI or conflicts with local execution constraints (such as avoiding local browser runs on a macOS desktop driven by agents), so implementing agents do not run it per pull request.
-- **Rely only on periodic batch documentation PRs when someone remembers.** Rejected: deferred batching caused the 2026-12-02 and 2026-12-03 capture gap that prompted the owner's question, and separates lesson authoring from the primary logs, line numbers, and reviewer of the fixing pull request. The pre-`rc` sweep stays as a backstop rather than the primary mechanism.
+- **Run `finish.py` in implementing worktrees.** Implementing agents do not run `finish.py` because it runs the whole `merge` stage.
+
+No other alternative was weighed or recorded by the coordinator; before this decision, lessons were captured only when the owner asked.
 
 ## Consequences
 

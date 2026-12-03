@@ -8,9 +8,9 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-12-03 · limitation · Parallel pull requests conflict in `issues.md` because every entry is added at the top of its section
 
-- Symptom: when several pull requests that add or resolve entries in `issues.md` are open at the same time, merging one makes the others conflict on GitHub (`CONFLICTING`), forcing rebases and full pull-request CI reruns; on 2026-12-03, pull requests #523 and #531 each conflicted with `rebuild` twice solely in `issues.md`.
-- Cause: `issues.md` has two sections (`## Open` at `issues.md:7` and `## Resolved`), and every pull request prepends its new or newly resolved entry immediately below the same section heading, so concurrent pull requests cut from the same base touch the same three-line diff context. The repository's local union merge driver (`issues.md merge=union` in `.git/info/attributes`) hides these collisions during local merges and rebases, whereas GitHub's pull-request merge check and merge API do not run `merge=union`.
-- Status: open, accepted for now. A proposal exists (option 2: write one file per entry under a pending folder in each pull request and fold pending files into `issues.md` later), not adopted yet because indexing unfolded entries touches `.project-standard/PROJECT.md`'s record mapping and leaves a pre-fold gap in `.project-standard`'s `issues.md` readers.
+- Symptom: when parallel pull requests add entries to `issues.md`, merging one makes the others conflict on GitHub (`CONFLICTING`); on 2026-12-03, pull requests #523 and #531 each conflicted with `rebuild` twice in `issues.md`.
+- Cause: `issues.md` has two sections (`## Open` at `issues.md:7` and `## Resolved`), and every fix pull request prepends its entry immediately below the same section heading. The repository's local union merge driver (`issues.md merge=union` in `.git/info/attributes`) hides these collisions locally, whereas GitHub does not run `merge=union`.
+- Status: open, accepted for now. A proposal exists (option 2: one file per entry under a pending folder, folded into `issues.md` later), not adopted yet because it touches `.project-standard`'s record mapping (`.project-standard/PROJECT.md`).
 
 ### 2026-12-03 · limitation · gremlins reports a mutant LIVED when its `go test` is stopped by a signal
 

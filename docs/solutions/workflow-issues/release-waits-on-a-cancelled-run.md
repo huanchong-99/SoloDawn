@@ -72,7 +72,7 @@ done
 
 ## Evidence
 
-- **Source:** `.github/scripts/verified.sh` (lines 48–103), `.github/workflows/e2e.yml` (`concurrency`, lines 15–17), `docs/cookbook/release.md`, and GitHub Actions runs `47032129649` (`f280a5889`) and `47034103318` (`55b8b4a62`).
+- **Source:** `.github/scripts/verified.sh` (`verdict` at lines 46–92, `--wait` loop at lines 94–110), `.github/workflows/e2e.yml` (`concurrency`, lines 15–17), `docs/cookbook/release.md`, GitHub Actions runs `47032129649` (`f280a5889`) and `47034103318` (`55b8b4a62`), and the coordinator's 2026-12-03 report of the one-hour outer wait loop.
 - **Check:** Read `.github/scripts/verified.sh` (`verdict` and the `--wait` loop) and inspected runs `47032129649` (job `143999320314`) and `47034103318` via `gh run view`.
-- **Observed outcome:** Run `47032129649` on `f280a5889` completed with job `143999320314` (`Edge 137 end-to-end`) cancelled at `30m0s` (`04:01:49Z`–`04:32:04Z`), for which `verified.sh` sets `unrun=true` (`vstatus=2`, `not run`) and never exits `0`; an outer wait waiting only for success spun for an hour, while the next commit `55b8b4a62` (docs-only) completed `Browser end-to-end` (`47034103318`) with `success`.
+- **Observed outcome:** Run `47032129649` on `f280a5889` completed with job `143999320314` (`Edge 137 end-to-end`) cancelled after exceeding the `30m0s` job limit (`04:01:49Z`–`04:32:04Z`, `30m15s` elapsed), for which `verified.sh` sets `unrun=true` (`vstatus=2`, `not run`) and never exits `0`; an outer wait waiting only for success spun for an hour (per the coordinator's 2026-12-03 report), while the next commit `55b8b4a62` (docs-only) completed `Browser end-to-end` (`47034103318`) with `success`.
 - **Limits:** `verified.sh --wait` itself exits once all required runs are completed (`vstatus` is `0`, `1`, or `2`) or after 90 minutes; the unbounded spin happens when a caller wraps `verified.sh` or `gh run` checks in a loop that only terminates on `success`.

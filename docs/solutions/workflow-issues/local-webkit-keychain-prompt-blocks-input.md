@@ -31,30 +31,24 @@ The causal link between the 2026-12-03 03:32 `SecurityAgent` prompt and a specif
 
 ## Guidance
 
-Run browser tests (Playwright vector and end-to-end suites) in CI — [`.github/workflows/e2e.yml`](../../../.github/workflows/e2e.yml), [`.github/workflows/browser-vectors.yml`](../../../.github/workflows/browser-vectors.yml), and [`.github/workflows/apple-webkit.yml`](../../../.github/workflows/apple-webkit.yml) — rather than locally on a macOS machine that an agent drives. Keep only non-browser checks (`go test`, `pnpm check`, and unit tests) local.
+Run browser tests (Playwright vector and end-to-end suites) in CI — [`.github/workflows/e2e.yml`](../../../.github/workflows/e2e.yml), [`.github/workflows/browser-vectors.yml`](../../../.github/workflows/browser-vectors.yml), and [`.github/workflows/apple-webkit.yml`](../../../.github/workflows/apple-webkit.yml) — not on the macOS machine an agent drives.
 
 ## Why this matters
 
-When macOS secure input is held by an unattended `SecurityAgent` password prompt, every synthetic keystroke from an agent driving the screen is silently dropped until a human dismisses or authenticates the dialog, halting desktop-driven work for hours.
+While a macOS `SecurityAgent` password prompt is open, macOS secure input blocks every synthetic keystroke, so an agent driving the screen cannot type anywhere (observed on 2026-12-03 from 03:32 to about 09:15).
 
 ## When to apply
 
-- Whenever verifying browser-level changes (`web/e2e/`, browser crypto vectors, or Playwright WebKit behaviour) on a macOS host driven by an agent.
-- Whenever a screen-driving agent on macOS loses all keyboard input while mouse actions or shell commands still run (check for an open `SecurityAgent` password dialog).
+- Whenever verifying browser tests (Playwright vector or end-to-end suites) while working on a macOS machine driven by an agent.
+- Whenever an agent driving a macOS screen cannot type anywhere because a `SecurityAgent` password prompt is open.
 
 ## Examples
 
-Run non-browser checks locally and delegate browser execution to CI on the pull request:
+Do not run Playwright browser suites locally on an agent-driven macOS host; let the GitHub Actions browser workflows run on the pull request and on `rebuild`:
 
-```sh
-# Local (non-browser):
-go test ./...
-pnpm --dir web check
-pnpm --dir web test
-
-# Browser suites (run in GitHub Actions on the pull request and on rebuild, not locally):
-# .github/workflows/e2e.yml, .github/workflows/browser-vectors.yml, .github/workflows/apple-webkit.yml
-```
+- `.github/workflows/e2e.yml`
+- `.github/workflows/browser-vectors.yml`
+- `.github/workflows/apple-webkit.yml`
 
 ## Related
 
@@ -64,5 +58,5 @@ pnpm --dir web test
 
 - **Source:** Direct operational observations on the macOS host on 2026-12-02 and 2026-12-03.
 - **Check:** Observed a local Playwright WebKit run opening a Keychain password prompt on 2026-12-02, and observed the blocked-input window on 2026-12-03 from 03:32 to about 09:15 while a `SecurityAgent` password prompt held macOS secure input.
-- **Observed outcome:** While the `SecurityAgent` prompt was open, macOS secure input blocked every synthetic keystroke and prevented the screen-driving agent from typing anywhere until the prompt cleared.
+- **Observed outcome:** While the `SecurityAgent` prompt was open, macOS secure input blocked every synthetic keystroke and prevented the screen-driving agent from typing anywhere from 03:32 to about 09:15 on 2026-12-03.
 - **Limits:** The link between the 2026-12-03 03:32 `SecurityAgent` prompt and any specific local browser run was not proven and is not claimed here.
