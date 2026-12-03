@@ -25,9 +25,11 @@ as naturally as the messengers people already use.
   current navigation entry, an AI's working glyph, the current step of a task, the person's own
   bubbles (as the tint `--mine`) and the send button when it can send. Nowhere else.
 - **Dawn is a signal.** Amber still means "a person is needed", and only that, but as a small
-  signal: the pill of a card that waits, the count of a group with waiting items, the label and
-  dot of the waiting strip, a tint in the border of a waiting card. Never a frame around half the
-  screen and never a button: a button on a waiting card is the accent.
+  signal: the pill of a card that waits, the count of a group with waiting items, a tint in the
+  border of a waiting card, the step of a task that waits for the person. Never a frame around
+  half the screen and never a button: a button on a waiting card is the accent. The one place it
+  fills is the waiting strip of a chat, which must not be missed: a band of soft dawn with the
+  count as a filled dawn pill (3.5).
 - **Green and red are results.** Green is something passed or finished; red is a failure, a
   refusal that is a failure, or the emergency stop. A refusal by a person and a pause are states,
   not failures: they are neutral.
@@ -231,6 +233,16 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
 - **Cards** stand in the author's column, at most `--card-w` wide; on a phone they span it.
 - **The day** is a small pill on a band of the canvas colour that stays at the top of the line.
 - **Notes of the home** are centred lines of 12 px.
+- **A task** is one framed line of 40 px on `--surface-2` (state glyph, `T-12` in mono, title,
+  assignee, the task's words, "Open board" in the accent), and along the frame's bottom edge the
+  three steps of its board card as a 3 px track of the line's width, without words: done ok,
+  current accent, waiting for the person dawn, failed red, later `--surface-3`. It follows the
+  task live; "Open board" leads to the task's card (`?task=`).
+- **The waiting strip** under the head, while something waits for the person: 48 px of
+  `--dawn-soft` with a `--need-line` edge; first the count, "Waiting on you · 3", as a 32 px
+  filled dawn pill with a dot, which stays at the start while the chips scroll under it; then a
+  neutral raised chip for each card. A chip leads to its card, whose border lights in dawn for a
+  moment.
 - **The time of a joined message** shows beside its bubble under the pointer, and for all of them
   while keyboard focus is on the main line.
 - **The composer** is one raised container of radius 18: the text on top and a row with the
@@ -290,13 +302,15 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | A count                                                  | lands with the spring each time it changes                                                                                                                                               |
 | The group list reorders                                  | `flip`, 240 ms                                                                                                                                                                           |
 | A chip of the waiting strip                              | fade and scale from 0.96                                                                                                                                                                 |
+| A card comes to wait (the waiting strip)                 | once: the band glows (a dawn layer, opacity 0 → 0.3 → 0, 1.4 s), the count's pill lands with the spring from 0.9 and a 2 px dawn ring leaves it (scale to 1.12 × 1.45, fading, 900 ms)   |
+| The card a chip of the waiting strip led to              | its border lights in dawn with a soft halo, holds, and fades (1.6 s); under reduced motion it holds still as long                                                                        |
 | An AI is replying                                        | its row comes as a message does (fade, rise 8 px, scale from 0.98); the three dots breathe in turn (opacity 0.3 → 1, up 2 px, 1.4 s, 180 ms apart)                                       |
 | An AI at work                                            | a dot that breathes; with the dots of a running turn, the one motion that loops                                                                                                          |
 | The panel over the chat below 1024 px                    | slides in over a scrim in 320 ms, out in 140 ms                                                                                                                                          |
 | A dialog; a sheet on a phone                             | fade and scale from 0.97; up from the bottom edge                                                                                                                                        |
 | A menu, the stop panel, the mention list                 | fade and scale from 0.96 from the trigger's corner, 160 ms                                                                                                                               |
 | A notice                                                 | down from the top, fades out in 140 ms                                                                                                                                                   |
-| A task stage advances                                    | its segment fills from the left                                                                                                                                                          |
+| A task stage advances                                    | its segment fills from the left, on the card and in the track of the task's line in the chat; a stage taken back empties toward the left                                                 |
 | The send button can send                                 | its glyph lands with the spring                                                                                                                                                          |
 | A disclosure                                             | the chevron turns                                                                                                                                                                        |
 | A pairing step is done                                   | its tick lands with the spring                                                                                                                                                           |

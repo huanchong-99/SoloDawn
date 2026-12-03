@@ -71,6 +71,63 @@ describe('jumpToMessage', () => {
     expect(document.activeElement).toBe(approve);
   });
 
+  it('marks the card a jump from the waiting strip lands on for 1.6 s, and no other', async () => {
+    vi.useFakeTimers();
+    const { jumpToMessage } = await load();
+    const el = document.body.appendChild(document.createElement('article'));
+    el.id = 'm-ap-1';
+    el.scrollIntoView = vi.fn();
+    const bar = document.body.appendChild(document.createElement('nav'));
+    bar.className = 'needbar';
+    const link = bar.appendChild(document.createElement('a'));
+    const elsewhere = document.body.appendChild(document.createElement('a'));
+    const click = (from: Element) => {
+      from.addEventListener('click', (event) => jumpToMessage(event, 'ap-1', 'approval'), {
+        once: true,
+      });
+      from.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+    };
+
+    click(elsewhere);
+    expect(el.hasAttribute('data-landing')).toBe(false);
+    click(link);
+    expect(el.hasAttribute('data-landing')).toBe(true);
+    vi.advanceTimersByTime(1599);
+    expect(el.hasAttribute('data-landing')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(el.hasAttribute('data-landing')).toBe(false);
+    click(elsewhere);
+    expect(el.hasAttribute('data-landing')).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('gives a second mark within 1.6 s its full time', async () => {
+    vi.useFakeTimers();
+    const { jumpToMessage } = await load();
+    const el = document.body.appendChild(document.createElement('article'));
+    el.id = 'm-ap-2';
+    el.scrollIntoView = vi.fn();
+    const bar = document.body.appendChild(document.createElement('nav'));
+    bar.className = 'needbar';
+    const link = bar.appendChild(document.createElement('a'));
+    const click = (from: Element, id: string) => {
+      from.addEventListener('click', (event) => jumpToMessage(event, id, 'approval'), {
+        once: true,
+      });
+      from.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+    };
+
+    click(link, 'ap-2');
+    vi.advanceTimersByTime(1000);
+    click(link, 'ap-2');
+    vi.advanceTimersByTime(1000);
+    expect(el.hasAttribute('data-landing')).toBe(true);
+    vi.advanceTimersByTime(600);
+    expect(el.hasAttribute('data-landing')).toBe(false);
+
+    vi.useRealTimers();
+  });
+
   it('uses auto scrolling under reduced motion and focuses enabled inputs or textareas for decisions', async () => {
     const { jumpToMessage } = await load();
     reducedMotion = true;

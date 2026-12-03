@@ -895,16 +895,27 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           flushSync();
         },
       );
-      And('the row has no menu, no steps and no thread', () => {
-        const row = one('#m-msg-t12 .task-row');
-        expect([
-          ...row.querySelectorAll('.more, .menu, .steps, .thread, .thread-fold, .card'),
-        ]).toEqual([]);
-      });
-      And('its link "Open board" has the address "#/groups/<g>/board/3"', () => {
+      And(
+        "the row has no menu and no thread, and the task's three steps stand under it as a track",
+        () => {
+          const row = one('#m-msg-t12 .task-row');
+          expect([
+            ...row.querySelectorAll('.more, .menu, .steps, .thread, .thread-fold, .card'),
+          ]).toEqual([]);
+          const track = one('#m-msg-t12 .task-row + .task-steps');
+          expect([...track.children].map((step) => step.getAttribute('data-s'))).toEqual([
+            'now',
+            null,
+            null,
+          ]);
+        },
+      );
+      And('its link "Open board" has the address "#/groups/<g>/board?task=<T-12>"', () => {
         const link = one<HTMLAnchorElement>('#m-msg-t12 .task-row a');
         expect(link.textContent?.trim()).toBe('Open board');
-        expect(link.getAttribute('href')).toBe(`#/groups/${website}/board/3`);
+        expect(link.getAttribute('href')).toBe(
+          `#/groups/${website}/board?task=${encodeURIComponent(task12)}`,
+        );
       });
       When('the home writes T-12 at review', () => {
         home.write(

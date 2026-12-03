@@ -6,17 +6,24 @@
   import { taskArtifact, taskBadge, taskKindBadges } from '../../lib/task';
   import Avatar from '../Avatar.svelte';
   import { changed } from '../changed';
+  import { taskLink } from './link.svelte';
   import TaskView from '../task/TaskView.svelte';
   import { fill, taskWords } from './view';
 
   /** A task as an entry of the board (board.md 3.1): one 44 px row with its state, number,
    *  title, people and words, which opens the task card in place, with its steps, its menu, its
    *  actions and its thread. */
-  let { group, item, live = false }: { group: Group; item: TaskItem; live?: boolean } = $props();
+  let {
+    group,
+    item,
+    live = false,
+    selected = false,
+  }: { group: Group; item: TaskItem; live?: boolean; selected?: boolean } = $props();
   const uid = $props.id();
 
   let open = $state(false);
   let tray = $state<HTMLElement>();
+  let button = $state<HTMLButtonElement>();
   const task = $derived(item.task);
   const words = $derived(taskWords(group, item));
   const dot = $derived(taskBadge(group, task).dot);
@@ -25,6 +32,21 @@
   const assignee = $derived(group.member(task.assignee));
   const reviewer = $derived(group.member(task.reviewer));
   const arrive = untrack(() => live);
+
+  $effect(() => {
+    if (selected) void reveal();
+  });
+
+  const link = taskLink();
+
+  async function reveal() {
+    open = true;
+    await tick();
+    if (!selected || !button) return;
+    button.scrollIntoView({ block: 'center' });
+    button.focus({ preventScroll: true });
+    if (link) link.target = undefined;
+  }
 
   async function toggle() {
     open = !open;
@@ -50,6 +72,7 @@
     <button
       type="button"
       class="row-btn"
+      bind:this={button}
       aria-expanded={open}
       aria-controls={`${uid}-card`}
       onclick={() => void toggle()}
