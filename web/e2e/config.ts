@@ -28,7 +28,7 @@ declare module 'vitest' {
  * Chrome or Edge 137, FIREFOX136_PATH is Firefox 136, which speaks the protocol of the older
  * Playwright driver that firefox136-provider depends on. Without them, Playwright's own builds.
  */
-const launchTimeout = 30_000;
+const launchTimeout = 60_000;
 
 export function launch(name: BrowserName): Promise<Browser> {
   const { CHROMIUM_PATH, FIREFOX136_PATH } = process.env;
