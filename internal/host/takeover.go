@@ -148,10 +148,23 @@ func checkTakeoverStart(h *Host, from Owner, data json.RawMessage) (proto.Takeov
 		return req, aiInfo{}, false, &Error{"not_found", "no such AI on this node"}
 	}
 	assignFirst, err := checkTakeover(ai.agent)
-	if err == nil && from.Path() != "direct" {
+	if err == nil && !terminalPath(h, from) {
 		err = &Error{"relay", "the terminal needs a direct path"}
 	}
 	return req, ai, assignFirst, err
+}
+
+// terminalPath reports whether a terminal may run over from's path: a direct
+// one, or a relayed one when every rendezvous of the node lets terminal bytes
+// pass its relay (contracts/rendezvous.md section 3).
+func terminalPath(h *Host, from Owner) bool {
+	switch from.Path() {
+	case "direct":
+		return true
+	case "relay":
+		return h.RelayTerminal()
+	}
+	return false
 }
 
 func openTerminal(ctx context.Context, h *Host, p *takeovers, slot aiSlot, ai aiInfo, t *takeover, taskID string) error {
@@ -294,9 +307,9 @@ func closeUnattached(pt *PTY) {
 	}
 }
 
-// watch closes the terminals opened over from once its path is no longer
-// direct or it has ended (flows/connect.md step 9). PathChanged has one
-// reader, so one watch runs per connection.
+// watch closes the terminals opened over from once its path may no longer
+// carry a terminal (terminalPath) or it has ended (flows/connect.md step 9).
+// PathChanged has one reader, so one watch runs per connection.
 func (p *takeovers) watch(h *Host, from Owner) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -305,7 +318,7 @@ func (p *takeovers) watch(h *Host, from Owner) {
 	}
 	p.watched[from] = true
 	h.bg(p.wg.Go, "path_watch", func() {
-		for from.Path() == "direct" && p.waitPath(from) {
+		for terminalPath(h, from) && p.waitPath(from) {
 		}
 		p.closeFrom(from)
 	})

@@ -2,7 +2,8 @@ Feature: M7 terminal takeover
   An owner on a direct WebRTC path opens an interactive pseudo-terminal on a
   working AI session, holds incoming mentions until hand-back delivers them in
   order after the hand-back summary, logs non-overlapping CLI starts and exits
-  across mode switches, refuses takeover on relayed paths, hands back promptly
+  across mode switches, refuses takeover on relayed paths unless every
+  configured rendezvous of the node is connected and says pty, hands back promptly
   on orderly closes or after ICE detects a lost connection while answering
   replayed takeover.start commands with conflict afterwards, opens the group
   session of an AI that has no task without creating a task, and closes pty
@@ -28,6 +29,22 @@ Feature: M7 terminal takeover
   Scenario: On a relayed path takeover.start is refused with relay (A7.5)
     Given an M7 group with configured AI "Claude" accessed over a relayed WebRTC path
     When the M7 owner sends takeover.start for "Claude" over that relayed ctl connection
+    Then takeover.start is refused with error code "relay" and "Claude" starts 0 CLI processes
+
+  Scenario: On a relayed path the terminal opens only while every rendezvous of the node says pty (A7.5)
+    Given an M7 group with configured AI "Claude" accessed over a relayed WebRTC path whose rendezvous says pty
+    And the M7 node also uses a second rendezvous that does not say pty
+    When the M7 owner sends takeover.start for "Claude" over that relayed ctl connection
+    Then takeover.start is refused with error code "relay" and "Claude" starts 0 CLI processes
+    When the M7 node stops using that second rendezvous
+    And the M7 owner opens terminal takeover on "Claude" with no task named
+    Then "Claude"'s pty channel opens on its group session in its workspace and no task exists
+
+  Scenario: On a relayed path the terminal stays refused while a rendezvous of the node is reconnecting (A7.5)
+    Given an M7 group with configured AI "Claude" accessed over a relayed WebRTC path whose rendezvous says pty
+    And the M7 node also uses a second rendezvous that does not say pty
+    When the M7 node's connection to that second rendezvous drops
+    And the M7 owner sends takeover.start for "Claude" over that relayed ctl connection
     Then takeover.start is refused with error code "relay" and "Claude" starts 0 CLI processes
 
   Scenario: Orderly terminal closes hand back within 2 seconds, a lost connection hands back when ICE fails, and replayed takeover.start returns conflict (A7.6)
