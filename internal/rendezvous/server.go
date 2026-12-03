@@ -44,7 +44,7 @@ func handler(web fs.FS, wait time.Duration, r *relay) http.Handler {
 	mux.HandleFunc("/rv", s.serve)
 	mux.Handle("/", http.FileServerFS(web))
 	if r.accounts != nil {
-		r.accounts.routes(mux, s.connected)
+		r.accounts.routes(mux, s)
 	}
 	return webHeaders(mux)
 }
@@ -81,6 +81,8 @@ type client struct {
 	out       chan frame
 	id        string
 	session   []byte // the stored form of the session the WebSocket request carried
+	acct      bool   // the client sent acct: it reads the account frames
+	user      string // the person its latest acct frame named as the device's owner
 	watch     []string
 	rooms     map[string]*room // the rooms this connection is in
 	hosted    map[string]*room // the rooms this connection hosts
@@ -93,11 +95,13 @@ type client struct {
 
 // frame is a frame waiting to be written, the device it is from when the
 // server forwards it, and whether that device was off the receiver's watch
-// list.
+// list. A frame that is last holds nothing: the connection is closed in its
+// place, once the frames queued before it are written.
 type frame struct {
 	data     []byte
 	from     string
 	stranger bool
+	last     bool
 }
 
 // A receiver's queue holds at most maxQueued frames of one sender, and at
@@ -137,9 +141,19 @@ func (c *client) write() {
 	defer c.conn.CloseNow()
 	for f := range c.out {
 		c.dequeued(f)
-		if c.conn.Write(context.Background(), websocket.MessageText, f.data) != nil {
+		if f.last || c.conn.Write(context.Background(), websocket.MessageText, f.data) != nil {
 			return
 		}
+	}
+}
+
+// end closes the connection after the frames that are queued for it, and at
+// once when its queue is full. Its callers hold the server's lock.
+func (c *client) end() {
+	select {
+	case c.out <- frame{last: true}:
+	default:
+		c.conn.CloseNow()
 	}
 }
 
@@ -153,17 +167,11 @@ func (c *client) send(v any) bool { return c.sendFrom("", v) }
 // server's lock. sendFrom returns false when the frame would exceed the wire
 // limit. In particular, the authenticated "from" wrapper is longer than "to".
 func (c *client) sendFrom(from string, v any) bool {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		panic(err) // All outbound frames contain validated JSON.
-	}
-	data := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
+	data := encode(v)
 	if len(data) > maxBytes {
 		return false
 	}
-	f := frame{data, from, from != "" && !slices.Contains(c.watch, from)}
+	f := frame{data: data, from: from, stranger: from != "" && !slices.Contains(c.watch, from)}
 	if c.enqueued(f) {
 		select {
 		case c.out <- f:
@@ -172,6 +180,17 @@ func (c *client) sendFrom(from string, v any) bool {
 		}
 	}
 	return true
+}
+
+// encode is a frame as it goes on the wire.
+func encode(v any) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		panic(err) // All outbound frames contain validated JSON.
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
 }
 
 // enqueued counts a frame of a sender in the queue, if the sender has room.
@@ -262,6 +281,7 @@ func (s *server) connect(c *client) {
 	old := s.online[c.id]
 	s.online[c.id] = c
 	c.send(s.ice("ready", c.id, c.session))
+	s.accounts.seen(c.id)
 	if old != nil {
 		s.leaveRooms(old)
 		s.unwatch(old)
@@ -280,13 +300,30 @@ func (s *server) disconnect(c *client) {
 		s.leaveRooms(c)
 		s.unwatch(c)
 		s.notify(c.id, false)
+		s.accounts.seen(c.id)
 	}
 }
 
+// handle takes one frame of a connection. The account frames are not
+// handled under the server's lock: the account service takes it after its
+// own, when it sends what follows from them.
 func (s *server) handle(c *client, m fields, kind string) bool {
+	if kind == "acct" || kind == "devlog" {
+		return s.accounts.frame(c, m, kind)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.online[c.id] == c && s.dispatch(c, m, kind)
+}
+
+// of is the connection of a person for one of their devices: the device's
+// connection, when its latest acct frame named that person. Its callers hold
+// the server's lock.
+func (s *server) of(device, user string) *client {
+	if c := s.online[device]; c != nil && c.acct && c.user == user {
+		return c
+	}
+	return nil
 }
 
 func (s *server) dispatch(c *client, m fields, kind string) bool {

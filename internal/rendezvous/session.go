@@ -11,20 +11,27 @@ import (
 // A session lasts sessionLife from the sign-in (contracts/account.md section 3).
 const sessionLife = 30 * 24 * time.Hour
 
-// cookieName is the name of the session cookie on a request's connection. A
-// browser takes a __Host- cookie only with Secure, which plain HTTP cannot
-// set.
-func cookieName(r *http.Request) string {
+// The cookies of the service: the session, and the state of a sign-in that
+// was started.
+const (
+	sessionCookie = "solodawn"
+	stateCookie   = "solodawn-state"
+)
+
+// cookieName is the name of a cookie of the service on a request's
+// connection: with the __Host- prefix over TLS. A browser takes a __Host-
+// cookie only with Secure and Path=/, and plain HTTP cannot set Secure.
+func cookieName(r *http.Request, name string) string {
 	if r.TLS != nil {
-		return "__Host-solodawn"
+		return "__Host-" + name
 	}
-	return "solodawn"
+	return name
 }
 
 // sessionHash is the stored form of the session a request carries: the
 // SHA-256 of its cookie's bytes. A request without such a cookie has none.
 func sessionHash(r *http.Request) []byte {
-	c, err := r.Cookie(cookieName(r))
+	c, err := r.Cookie(cookieName(r, sessionCookie))
 	if err != nil {
 		return nil
 	}
@@ -36,10 +43,10 @@ func sessionHash(r *http.Request) []byte {
 	return hash[:]
 }
 
-// setSession sets the session cookie, or with a negative maxAge clears it.
-// Secure follows the scheme.
-func setSession(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: cookieName(r), Value: value, Path: "/", MaxAge: maxAge, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+// setCookie sets a cookie of the service for maxAge seconds, or with a
+// negative maxAge clears it. Secure follows the scheme.
+func setCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: cookieName(r, name), Value: value, Path: "/", MaxAge: maxAge, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
 // session is the live session of a request: its stored hash and its account.
@@ -66,7 +73,7 @@ func (a *accounts) signIn(w http.ResponseWriter, r *http.Request, account string
 	if err := a.store.OpenSession(hash[:], account, a.now().Add(sessionLife).UnixMilli()); err != nil {
 		return err
 	}
-	setSession(w, r, base64.RawURLEncoding.EncodeToString(secret), int(sessionLife/time.Second))
+	setCookie(w, r, sessionCookie, base64.RawURLEncoding.EncodeToString(secret), int(sessionLife/time.Second))
 	return nil
 }
 
@@ -76,7 +83,7 @@ func (a *accounts) logout(w http.ResponseWriter, r *http.Request) {
 		answer(w, nil, err)
 		return
 	}
-	setSession(w, r, "", -1)
+	setCookie(w, r, sessionCookie, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
 

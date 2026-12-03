@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -218,7 +219,7 @@ func TestSignInAtEachProvider(t *testing.T) {
 				t.Fatalf("sent to %s", to)
 			}
 			given := cookieOf(resp, "solodawn-state")
-			if given == nil || given.Value != state || given.Path != "/auth" || given.MaxAge != 600 || !given.HttpOnly || given.Secure || given.SameSite != http.SameSiteLaxMode || len(resp.Cookies()) != 1 {
+			if given == nil || given.Value != state || given.Path != "/" || given.MaxAge != 600 || !given.HttpOnly || given.Secure || given.SameSite != http.SameSiteLaxMode || len(resp.Cookies()) != 1 {
 				t.Fatalf("state cookie %+v", resp.Cookies())
 			}
 			if s := w.a.states[state]; s != (signin{provider: provider}) || len(w.a.states) != 1 {
@@ -283,6 +284,20 @@ func TestSignInOverTLS(t *testing.T) {
 	if got := to.Query().Get("redirect_uri"); got != "https://rv.example/auth/google/callback" {
 		t.Fatalf("redirect_uri %q", got)
 	}
+	// Over HTTPS the state is in __Host-solodawn-state, with Secure and Path=/.
+	given := cookieOf(resp, "__Host-solodawn-state")
+	if given == nil || given.Value != to.Query().Get("state") || !given.Secure || !given.HttpOnly || given.Path != "/" || given.SameSite != http.SameSiteLaxMode || given.MaxAge != 600 || len(resp.Cookies()) != 1 {
+		t.Fatalf("state cookie %+v", resp.Cookies())
+	}
+	// The plain name is no state there.
+	plain := browser()
+	plain.Transport = c.Transport
+	at, _ := url.Parse(w.url)
+	plain.Jar.SetCookies(at, []*http.Cookie{{Name: "solodawn-state", Value: given.Value, Path: "/"}})
+	redirected(t, w.get(plain, "/auth/google/callback?code=alice&state="+given.Value), failed)
+	if len(w.idp.requests()) != 0 || len(w.a.states) != 1 {
+		t.Fatal("a state under the plain name was taken over HTTPS")
+	}
 	resp = w.get(c, "/auth/google/callback?code=alice&state="+to.Query().Get("state"))
 	redirected(t, resp, signedIn)
 	if got := w.idp.requests()[0]; !strings.Contains(got, "redirect_uri=https%3A%2F%2Frv.example%2Fauth%2Fgoogle%2Fcallback") {
@@ -299,7 +314,6 @@ func TestSignInOverTLS(t *testing.T) {
 	// The plain name is no session there.
 	other := browser()
 	other.Transport = c.Transport
-	at, _ := url.Parse(w.url)
 	other.Jar.SetCookies(at, []*http.Cookie{{Name: "solodawn", Value: set.Value, Path: "/"}})
 	w.me(other, alice, "").refused(errUnauthorized)
 	// Signing out clears the cookie of that name.
@@ -472,7 +486,7 @@ func TestCallbackFailsWithoutAProviderOrAStore(t *testing.T) {
 	for _, method := range []string{"SignIn", "CloseSession", "OpenSession"} {
 		w := newAcctWorld(t)
 		c := browser()
-		w.store.fail[method] = boom
+		w.fails(method, boom)
 		if err := w.finish(c, "google", "?code=alice&state="+w.begin(c, "google", "")); !errors.Is(err, boom) {
 			t.Fatalf("%s: %v", method, err)
 		}
@@ -492,7 +506,7 @@ func TestProviderClient(t *testing.T) {
 	w := newAcctWorld(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := w.a.ask(ctx, http.MethodGet, w.idp.url+"/google/user", "", nil); !errors.Is(err, context.Canceled) {
+	if _, status, err := w.a.ask(ctx, http.MethodGet, w.idp.url+"/google/user", "", nil); !errors.Is(err, context.Canceled) || status != 0 {
 		t.Fatal(err)
 	}
 }
@@ -549,5 +563,48 @@ func TestImageOfAPerson(t *testing.T) {
 	account := w.signIn(browser(), "google", "alice")
 	if a := w.store.accounts[account]; a.avatar != nil || a.avatarType != "" || a.name != "Alice A" {
 		t.Fatalf("account %+v", a)
+	}
+}
+
+func TestStartRemembersAtMostSoManySignIns(t *testing.T) {
+	var logged bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logged)
+	w := newAcctWorld(t)
+	remembered := func() int {
+		w.a.mu.Lock()
+		defer w.a.mu.Unlock()
+		return len(w.a.states)
+	}
+	// One short of as many sign-ins as the service remembers were started.
+	w.a.mu.Lock()
+	for i := range 4095 {
+		w.a.states[fmt.Sprint("started ", i)] = signin{provider: "google"}
+	}
+	w.a.mu.Unlock()
+	c := browser()
+	state := w.begin(c, "google", "")
+	if remembered() != 4096 || maxStates != 4096 {
+		t.Fatalf("remembered %d of %d", remembered(), maxStates)
+	}
+	// Now a start fails as a callback does: nothing is remembered, no cookie
+	// is set, and nothing is logged. A link is no exception.
+	for _, who := range []*http.Client{browser(), c} {
+		for _, path := range []string{"/auth/google/start", "/auth/github/start", "/auth/github/start?link=1"} {
+			resp := w.get(who, path)
+			if redirected(t, resp, "/?auth=failed#/onboarding"); len(resp.Cookies()) != 0 || remembered() != 4096 {
+				t.Fatalf("%s: cookies %v, remembered %d", path, resp.Cookies(), remembered())
+			}
+		}
+	}
+	// A sign-in that was started goes on, and makes room for one more.
+	redirected(t, w.get(c, "/auth/google/callback?code=alice&state="+state), signedIn)
+	if remembered() != 4095 {
+		t.Fatalf("remembered %d", remembered())
+	}
+	w.begin(browser(), "github", "")
+	redirected(t, w.get(browser(), "/auth/github/start"), failed)
+	if remembered() != 4096 || logged.Len() != 0 {
+		t.Fatalf("remembered %d; logged %q", remembered(), logged.String())
 	}
 }
