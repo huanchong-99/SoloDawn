@@ -22,12 +22,17 @@ var (
 //
 // Lock order: mu guards next and waiting only; it is never held across calls
 // into host or home. Each channel in waiting has a single reader, the Request
-// call that registered its id.
+// call that registered its id. pushing guards closed and is held while a push
+// of the home is handed to the host, by the one goroutine of the loop that
+// sends to this link; Close takes it while it holds nothing else.
 type LocalLink struct {
 	push func(string, json.RawMessage)
 	loop *home.Loop
 	conn *home.Conn
 	home string
+
+	pushing sync.Mutex
+	closed  bool
 
 	mu      sync.Mutex
 	next    int64
@@ -67,9 +72,17 @@ func (l *LocalLink) PathChanged() <-chan struct{} { return nil }
 // Done is closed when the link is closed or detached from the home loop.
 func (l *LocalLink) Done() <-chan struct{} { return l.conn.Gone() }
 
-// Close detaches the link from the home loop.
+// Close detaches the link from the home loop. When it returns, the host gets
+// no push from the link any more: Detach does not wait for the frame that the
+// loop is handing over on its own goroutine, so Close waits for that push to
+// return, and a frame that comes after it is dropped. A caller can therefore
+// close the link and then settle the host (host.Settle) while the loop stays
+// open.
 func (l *LocalLink) Close() error {
 	l.loop.Detach(l.conn)
+	l.pushing.Lock()
+	l.closed = true
+	l.pushing.Unlock()
 	return nil
 }
 
@@ -214,7 +227,11 @@ func (l *LocalLink) fromHome(data []byte) {
 		l.deliver(*hdr.Re, data)
 		return
 	}
-	l.push(l.home, data)
+	l.pushing.Lock()
+	defer l.pushing.Unlock()
+	if !l.closed {
+		l.push(l.home, data)
+	}
 }
 
 func (l *LocalLink) deliver(re int64, data json.RawMessage) {

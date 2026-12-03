@@ -688,6 +688,40 @@ func TestLocalLinkCancellationAndClose(t *testing.T) {
 	checkClosedLink(t, rig, link)
 }
 
+// A caller that closes the link and then settles the host needs Close to be
+// the end of the pushes. The loop hands a frame to the host on its own
+// goroutine, and Detach does not wait for it.
+func TestLocalLinkCloseEndsThePushes(t *testing.T) {
+	// Single reader per channel: this test.
+	entered, release := make(chan struct{}, 2), make(chan struct{})
+	prevRows := host.Pushes["rows"]
+	host.Pushes["rows"] = func(*host.Host, string, json.RawMessage) {
+		entered <- struct{}{}
+		<-release
+	}
+	t.Cleanup(func() { host.Pushes["rows"] = prevRows })
+	rig := newLocalRig(t, nil)
+	link := AttachLocal(rig.host, rig.loop)
+	client, frame := localClient{link}, map[string]string{"t": "rows"}
+
+	// The loop's send goroutine is inside the host's handler.
+	go client.Send(frame)
+	recvFrame(t, entered)
+	closed := make(chan error, 1)
+	go func() { closed <- link.Close() }()
+	select {
+	case <-closed:
+		t.Fatal("Close returned while a push was being handed to the host")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	mustNoErr(t, recvFrame(t, closed))
+
+	// A frame the loop took before the detach comes after Close.
+	mustNoErr(t, client.Send(frame))
+	mustEqual(t, len(entered), 0)
+}
+
 func startJumpRequest(ctx context.Context, rig *localRig, link *LocalLink) <-chan error {
 	// Single reader: caller of startJumpRequest.
 	done := make(chan error, 1)

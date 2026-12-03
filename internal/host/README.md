@@ -53,6 +53,8 @@ Each is a package map. The file that provides an entry adds it from its `init` w
 
 `Listeners`, `Built`, `Attached`, `Settled` and `Holds` are called in the order of their keys. `node` does the rest of the wiring: it registers the subcommands of host features and gives each `Peer` the handlers of their channels.
 
+`h.Settle()` is for a host whose connections to its homes have ended: the caller makes sure that no `h.Push` and no `h.Attach` is running, and that none comes later. Delivery starts its background work on a wait group that has no gate (`delivery.wg`, `h.bg(d.wg.Go, …)` in `deliver.go`), so a push that arrives after `settleDelivery` has waited starts work that nothing waits for, and under `-race` the wait group reports that start against the wait. `node` keeps the order: `Close` waits on `nodeRuntime.bg` for every `serveClient`, which returns after its read loop, then closes the local link and the home loop, then settles (`closeCore`, `internal/node/node.go`). `LocalLink.Close` returns only after the push in flight, so a test that restarts a host while its home loop stays open closes the link and then settles.
+
 In `home_moved.go`, a `groups` push triggers a new sync if a live group is missing or a tracked group appears before sync succeeds. On `moved`, `followMovedHome` replaces the saved home and keeps the old home's signalling URLs. A live group that is missing and whose rows no longer have the node's owner (`ownerLeft`), and a group whose own home answers its sync with `forbidden`, is left (`leaveGroup`): the sessions of its AIs end as after `host.leave`, and its rows, sync state and saved home go.
 
 ## Diagnostics
