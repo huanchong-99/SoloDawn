@@ -73,6 +73,9 @@ type secScenarioWorld struct {
 	meetTitle   string
 	meetTopic   string
 	offeredCard string
+	// rc.16: what the secretary recommends for the meeting, and why.
+	meetRecommend string
+	meetReason    string
 }
 
 func hostToolsSecSteps(sc *godog.ScenarioContext, _ fixtures) {
@@ -146,6 +149,7 @@ func hostToolsSecSteps(sc *godog.ScenarioContext, _ fixtures) {
 		return w.checkDecisionPost(rec)
 	})
 	registerSecBoardSteps(sc, cleanup, w)
+	registerSecChoiceSteps(sc, w)
 }
 
 func (w *secScenarioWorld) setup(cleanup func(func()), secName, ai1, ai2, ownerName string) error {
@@ -332,37 +336,37 @@ func registerSecBoardSteps(sc *godog.ScenarioContext, cleanup func(func()), w *s
 	sc.Step(`^the secretary of a group with the person "([^"]+)" and working AIs "([^"]+)" and "([^"]+)"$`, func(ownerName, ai1, ai2 string) error {
 		return w.setupBoard(cleanup, ownerName, ai1, ai2)
 	})
-	sc.Step(`^the secretary calls offer_meeting with title "([^"]+)", topic "([^"]+)" and attendees \[([^\]]+)\]$`, func(title, topic, rawAtt string) error {
-		w.meetTitle, w.meetTopic = title, topic
-		args := map[string]any{"title": title, "topic": topic, "attendees": parseSecCSV(rawAtt)}
+	sc.Step(`^the secretary calls offer_meeting with title "([^"]+)", topic "([^"]+)", attendees \[([^\]]+)\], recommend "([^"]+)" and reason "([^"]+)"$`, func(title, topic, rawAtt, recommend, reason string) error {
+		w.meetTitle, w.meetTopic, w.meetRecommend, w.meetReason = title, topic, recommend, reason
+		args := map[string]any{"title": title, "topic": topic, "attendees": parseSecCSV(rawAtt), "recommend": recommend, "reason": reason}
 		return w.callSecTool("offer_meeting", args)
 	})
-	sc.Step(`^the home receives "post" kind "meeting" in the main line whose body has that title and topic, the member ids of "Atlas" and "Birch" as attendees and the member id of "Alex" as requester, and which mentions "Alex"$`, func() error {
+	sc.Step(`^the home receives "post" kind "meeting" in the main line whose body has that title, topic, recommendation and reason, the member ids of "Atlas" and "Birch" as attendees and the member id of "Alex" as requester, and which mentions "Alex"$`, func() error {
 		return w.checkMeetingOffer(w.meetTitle, w.meetTopic, []string{w.home.claudeMID, w.home.codexMID}, w.home.ownerMID)
 	})
 	sc.Step(`^when the requirement row with that card in its cards has num 4 the tool answers \{"id":"<the post's n>","req":"([^"]+)"\}$`, func(wantReq string) error {
 		return w.checkJSON(map[string]string{"id": w.lastPostID, "req": wantReq})
 	})
 	sc.Step(`^the secretary calls offer_meeting with topic "([^"]+)", attendees \[([^\]]+)\] and req "([^"]+)"$`, func(topic, rawAtt, req string) error {
-		return w.callSecTool("offer_meeting", map[string]any{"topic": topic, "attendees": parseSecCSV(rawAtt), "req": req})
+		return w.callSecTool("offer_meeting", map[string]any{"topic": topic, "attendees": parseSecCSV(rawAtt), "req": req, "recommend": "skip", "reason": "A small matter."})
 	})
 	sc.Step(`^the body carries the id of REQ-3 and the tool answers with "req":"([^"]+)"$`, func(wantReq string) error {
 		return w.checkExistingReqMeeting(wantReq)
 	})
 	sc.Step(`^offer_meeting with attendees \[([^\]]+)\] fails with "([^"]+)" and nothing is sent$`, func(rawAtt, code string) error {
-		if err := w.callSecTool("offer_meeting", map[string]any{"title": "T", "topic": "T", "attendees": parseSecCSV(rawAtt)}); err != nil {
+		if err := w.callSecTool("offer_meeting", map[string]any{"title": "T", "topic": "T", "attendees": parseSecCSV(rawAtt), "recommend": "skip", "reason": "A small matter."}); err != nil {
 			return err
 		}
 		return w.expectSecErr(code)
 	})
 	sc.Step(`^offer_meeting without title and without req fails with "([^"]+)" and nothing is sent$`, func(code string) error {
-		if err := w.callSecTool("offer_meeting", map[string]any{"topic": "T", "attendees": []string{"Atlas"}}); err != nil {
+		if err := w.callSecTool("offer_meeting", map[string]any{"topic": "T", "attendees": []string{"Atlas"}, "recommend": "skip", "reason": "A small matter."}); err != nil {
 			return err
 		}
 		return w.expectSecErr(code)
 	})
 	sc.Step(`^a text argument that holds a secret pattern fails with "([^"]+)" and nothing is sent$`, func(code string) error {
-		if err := w.callSecTool("offer_meeting", map[string]any{"title": "Key sk-proj-EXAMPLEexampleEXAMPLEexample_EXAMPLE-00", "topic": "T", "attendees": []string{"Atlas"}}); err != nil {
+		if err := w.callSecTool("offer_meeting", map[string]any{"title": "Key sk-proj-EXAMPLEexampleEXAMPLEexample_EXAMPLE-00", "topic": "T", "attendees": []string{"Atlas"}, "recommend": "skip", "reason": "A small matter."}); err != nil {
 			return err
 		}
 		return w.expectSecErr(code)
@@ -507,6 +511,9 @@ func (w *secScenarioWorld) checkMeetingOffer(title, topic string, wantAtt []stri
 		return err
 	}
 	w.lastPostID = string(p.Nonce)
+	if p.Body.Recommend != w.meetRecommend || p.Body.Reason != w.meetReason {
+		return fmt.Errorf("meeting recommends %q because %q", p.Body.Recommend, p.Body.Reason)
+	}
 	return w.verifyMeetingPost(p, title, topic, wantAtt, wantReq)
 }
 

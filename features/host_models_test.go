@@ -82,6 +82,7 @@ func hostModelsSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the model-discovery host has probed again$`, func() { w.host.Settle() })
 	sc.Step(`^the model-discovery host answers its old list$`, func() error { return hostModelsEqual(w.state, w.first) })
 	sc.Step(`^the model-discovery host answers the new list$`, w.newList)
+	registerOffersSteps(sc, w)
 }
 
 func hostModelsEqual(got, want any) error {

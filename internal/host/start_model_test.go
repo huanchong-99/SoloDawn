@@ -134,7 +134,7 @@ func TestChangedMemberChoiceRestartsTheIdleCLIAtTheNextTurn(t *testing.T) {
 	agtEqual(t, drv.count(), 1)
 	for _, changed := range [][2]string{{"opus", "low"}, {"sonnet", "high"}, {"sonnet", "low"}} {
 		putStartProfile(h, key, changed[0], changed[1])
-		agtEqual(t, choiceChanged(h, stateOf(h), s), true)
+		agtEqual(t, choiceChanged(h, stateOf(h), s, Turn{}), true)
 	}
 	agtEqual(t, drv.count(), 1)
 	select {
@@ -150,12 +150,12 @@ func TestChangedMemberChoiceRestartsTheIdleCLIAtTheNextTurn(t *testing.T) {
 	second := drv.lastLaunch()
 	agtEqual(t, []string{second.Model, second.Effort, second.Session}, []string{"sonnet", "low", "existing"})
 	agtEqual(t, <-drv.proc(1).turnCh, "new choice")
-	agtEqual(t, choiceChanged(h, stateOf(h), s), false)
+	agtEqual(t, choiceChanged(h, stateOf(h), s, Turn{}), false)
 	drv.proc(1).emit(Event{Kind: TurnEnded, Status: "completed"})
 	assertMemberStatusCmd(t, rh, "waiting", "")
-	agtEqual(t, choiceChanged(h, stateOf(h), s), false)
+	agtEqual(t, choiceChanged(h, stateOf(h), s, Turn{}), false)
 	Runner.Close(h, key)
-	agtEqual(t, choiceChanged(h, stateOf(h), s), false)
+	agtEqual(t, choiceChanged(h, stateOf(h), s, Turn{}), false)
 }
 
 func TestTakeoverUsesCurrentMemberChoice(t *testing.T) {
@@ -222,4 +222,98 @@ func TestJoinPassesProfilesAndLeaveSelectsDistinctMembers(t *testing.T) {
 	p.Member = fh.addAIs[1].ID
 	_, _, err = joinLeaveMember(r.h, p)
 	seamCode(t, err, "not_found")
+}
+
+func putStartTask(h *Host, key SessionKey, model, effort string) {
+	task := proto.TaskRow{
+		RowHeader: proto.RowHeader{Type: "task", ID: key.Task, Seq: 3}, Group: key.Group, Num: 1, Title: "Fix it", Origin: "direct",
+		State: "active", Step: "work", Assignee: key.Member, Depends: []string{}, Model: model, Effort: effort,
+	}
+	h.Rows.Put(key.Group, "task", key.Task, json.RawMessage(marshalWire(task)))
+}
+
+// The task row's model and effort start the assignee's task session; a
+// model of its own takes the CLI's default effort (contracts/step-3/profiles.md
+// section 9). Group and review sessions keep the member's.
+func TestTaskChoiceStartsOnlyTheTaskSession(t *testing.T) {
+	h, _, _, _ := setupRunEnv(t)
+	task := SessionKey{Group: runGroup1, Member: runAI1, Task: runTask1}
+	putStartProfile(h, task, "opus", "high")
+	for _, tc := range []struct{ model, effort, wantModel, wantEffort string }{
+		{"", "", "opus", "high"},
+		{"sonnet", "low", "sonnet", "low"},
+		{"sonnet", "", "sonnet", ""},
+		{"", "low", "opus", "low"},
+	} {
+		putStartTask(h, task, tc.model, tc.effort)
+		l := memberLaunch(h, Session{SessionKey: task, Kind: TaskSession}, Launch{}, Turn{})
+		agtEqual(t, []string{l.Model, l.Effort}, []string{tc.wantModel, tc.wantEffort})
+		for _, kind := range []Kind{GroupSession, ReviewSession} {
+			l := memberLaunch(h, Session{SessionKey: task, Kind: kind}, Launch{}, Turn{Coordinate: true})
+			agtEqual(t, []string{l.Model, l.Effort}, []string{"opus", "high"})
+		}
+	}
+}
+
+func TestTakeoverOfATaskSessionUsesTheTaskChoice(t *testing.T) {
+	r := newTkRig(t)
+	key := SessionKey{Group: runGroup1, Member: runAI1, Task: tkTask}
+	putStartProfile(r.h, key, "opus", "high")
+	putStartTask(r.h, key, "sonnet", "")
+	agtCheck(t, r.start(runAI1, tkTask))
+	l := r.lastOpened()
+	agtEqual(t, []string{l.Model, l.Effort}, []string{"sonnet", ""})
+}
+
+// A turn of main-line mentions only, or of no items, is the secretary being
+// spoken to; any other item makes it a coordination turn (section 10).
+func TestCoordinationTurnIsAnythingButMainLineMentions(t *testing.T) {
+	r := newTurnRig(t)
+	item := func(why, thread string) json.RawMessage {
+		return r.makeInboxItem(proto.Item{Item: 1, Why: why}, r.textMsg(tMsg1ID, tOwnerM, thread, "hi"), nil)
+	}
+	main := item("mention", "")
+	agtEqual(t, coordinationTurn(nil), false)
+	agtEqual(t, coordinationTurn([]json.RawMessage{main, main}), false)
+	agtEqual(t, coordinationTurn([]json.RawMessage{main, item("mention", tTaskID)}), true)
+	agtEqual(t, coordinationTurn([]json.RawMessage{main, item("notice", "")}), true)
+}
+
+func putSecretaryEffort(h *Host, group, effort string) {
+	g := makeGroupRow(proto.ID(group), "home-1", "Website")
+	g.SecretaryEffort = effort
+	h.Rows.Put(group, "group", group, json.RawMessage(marshalWire(g)))
+}
+
+// The secretary coordinates at secretary_effort and answers at its own; the
+// model is always the member's. A changed level restarts its idle CLI.
+func TestSecretaryEffortForCoordinationTurns(t *testing.T) {
+	h, rh, drv, _ := setupRunEnv(t)
+	key := SessionKey{Group: runGroup1, Member: runAI1}
+	s := makeRunSession(key, GroupSession, runFolder("repo"))
+	s.Secretary, s.CLISession = true, "existing"
+	agtCheck(t, h.Sessions.Create(s))
+	putStartProfile(h, key, "opus", "high")
+	spoken, coordinate := Turn{Kind: ItemsTurn}, Turn{Kind: ItemsTurn, Coordinate: true}
+	agtEqual(t, memberLaunch(h, s, Launch{}, coordinate).Effort, "high")
+	putSecretaryEffort(h, runGroup1, "low")
+	agtEqual(t, memberLaunch(h, Session{SessionKey: key, Kind: GroupSession}, Launch{}, coordinate).Effort, "high")
+	for i, tc := range []struct {
+		turn   Turn
+		effort string
+	}{{coordinate, "low"}, {coordinate, "low"}, {spoken, "high"}} {
+		agtCheck(t, Runner.Turn(t.Context(), h, key, "turn", tc.turn))
+		if i == 2 {
+			<-drv.proc(0).closeCh
+			assertMemberStatusCmd(t, rh, "dormant", "")
+		}
+		assertMemberStatusCmd(t, rh, "working", "")
+		l := drv.lastLaunch()
+		agtEqual(t, []string{l.Model, l.Effort}, []string{"opus", tc.effort})
+		proc := drv.proc(drv.count() - 1)
+		agtEqual(t, <-proc.turnCh, "turn")
+		proc.emit(Event{Kind: TurnEnded, Status: "completed"})
+		assertMemberStatusCmd(t, rh, "waiting", "")
+	}
+	agtEqual(t, drv.count(), 2)
 }

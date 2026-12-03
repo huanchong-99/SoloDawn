@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"encoding/json"
 	"testing"
 	"time"
@@ -107,4 +108,83 @@ func TestProfileUsageBoundaries(t *testing.T) {
 	if got := profileUsage(proto.Usage{WindowPct: new(50.0)}, now); got != " · window 50% used" {
 		t.Fatalf("WindowResets == nil gave %q", got)
 	}
+}
+
+// Under each working AI whose row has offers the secretary's turn lists the
+// models of its CLI with their levels; not for the secretary itself
+// (contracts/step-3/profiles.md section 3).
+func TestSecretaryRosterListsWhatEachWorkingAICanBeGiven(t *testing.T) {
+	r := newTurnRig(t)
+	offers := []proto.ModelOffer{{Model: "gpt-5.4", Name: "GPT-5.4", Efforts: []string{"low", "medium", "high"}}, {Model: "gpt-5.4-mini", Name: "GPT-5.4 mini", Efforts: []string{}}}
+	setTurnProfile(t, r, tPeerID, func(ai *proto.AIMemberRow) { ai.Offers = offers })
+	setTurnProfile(t, r, tSecID, func(ai *proto.AIMemberRow) { ai.Offers = offers })
+	want := `[SoloDawn] group "Website" · you are "Secretary" · secretary session
+AI members (CLI on computer · folder · tier · state · skills):
+- "Claude Code" · claude on workstation · /home/dev/website · standard · waiting
+- "Codex" · codex on workstation · /home/dev/website · standard · waiting
+  models: gpt-5.4 (low, medium, high) · gpt-5.4-mini
+- "Secretary" · claude on workstation · /home/dev/website · standard · waiting
+== context · instruction`
+	assertComposed(t, r.h, r.session(GroupSession, true, ""), ReplacedTurn, nil, want, Turn{Kind: ReplacedTurn})
+}
+
+// A review turn names the review method of the task row's check, on a line
+// after the pass score; without check it has no such line.
+func TestReviewTurnNamesItsMethod(t *testing.T) {
+	r := newTurnRig(t)
+	reviewer := Session{SessionKey: SessionKey{Group: tGroupID, Member: tPeerID, Task: tTaskID}, Kind: ReviewSession, Folder: tFolder, Home: r.homeKey.ID(), Name: "Codex", Report: tReport}
+	item := r.makeInboxItem(proto.Item{Item: 3, AI: proto.ID(tPeerID), Why: "review", Task: proto.ID(tTaskID), Msg: proto.ID(tReport)}, r.reportMsg(tAIID), nil)
+	for check, line := range map[string]string{
+		"read":    "\nReview method: read the code. Do not run it, and ask no person.\n",
+		"test":    "\nReview method: run the project's tests, and read what they do not cover.\n",
+		"browser": "\nReview method: try it in a browser, as the requester agreed when confirming the brief.\n",
+		"":        "",
+	} {
+		task := r.baseTask()
+		task.Step, task.Report, task.Check = "review", tReport, check
+		r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
+		got, _, err := Compose(r.h, reviewer, ItemsTurn, []json.RawMessage{item})
+		assertContains(t, got, err, "\nPass score: 90"+cmp.Or(line, "\nWork:"))
+	}
+}
+
+func askedCard(t *testing.T, r *turnRig, thread *string, recommended *string) json.RawMessage {
+	return mustJSON(t, proto.MessageRow[proto.DecisionBody, *proto.CardState]{
+		RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 17}, Pos: 17, Group: tGroupID, Thread: thread, Main: true, By: tPeerID, Kind: "decision",
+		Timestamp: seamStart, Text: "Choose a location.", Mentions: []string{},
+		Body: proto.DecisionBody{Task: thread, Question: "Where should the path appear?", Options: []proto.DecisionOption{
+			{ID: "A", Label: "Header", Effect: "Always visible."}, {ID: "B", Label: "Only on the indicator", Effect: "Quiet; easy to miss."},
+		}, Recommended: recommended, To: []string{r.ownerID}},
+		State: &proto.CardState{Status: "asked"},
+	})
+}
+
+// The decision_asked notice gives the card, what its author recommends, and
+// how the secretary answers (contracts/step-3/profiles.md section 3).
+func TestDecisionAskedNotice(t *testing.T) {
+	r := newTurnRig(t)
+	sec := r.session(GroupSession, true, "c1")
+	answer := `You have this question first: no person is asked yet. Answer with answer_decision, decision "` + tMsg1ID + `": with choice to settle it yourself, without choice to hand it to the people with your opinion, which then says the option you would take. After 5 minutes it goes to them as it is.`
+	card := "Decision (id " + tMsg1ID + "): Where should the path appear?\n- A (Header): Always visible.\n- B (Only on the indicator): Quiet; easy to miss.\n"
+	inTask := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tSecID), Why: "notice", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID), Code: "decision_asked"}, askedCard(t, r, &tTaskID, strPtr("A")), nil)
+	assertComposed(t, r.h, sec, ItemsTurn, []json.RawMessage{inTask},
+		secretaryTurnHeader+"== 1 of 1 · notice · information\nNotice (decision_asked) on task T-12 \"Node: report connection path changes\"\n-- from \"Codex\" (AI) in T-12 · information\n"+card+"Its author recommends A.\n"+answer,
+		Turn{Kind: ItemsTurn, Thread: tTaskID})
+	inMain := r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(tSecID), Why: "notice", Msg: proto.ID(tMsg1ID), Code: "decision_asked"}, askedCard(t, r, nil, nil), nil)
+	assertComposed(t, r.h, sec, ItemsTurn, []json.RawMessage{inMain},
+		secretaryTurnHeader+"== 1 of 1 · notice · information\nNotice (decision_asked)\n-- from \"Codex\" (AI) in main · information\n"+card+answer,
+		Turn{Kind: ItemsTurn})
+}
+
+// A decided card the secretary answered reads as every decided card does,
+// with the opinion under it.
+func TestSettledDecisionShowsTheOpinion(t *testing.T) {
+	r := newTurnRig(t)
+	var card proto.MessageRow[proto.DecisionBody, *proto.CardState]
+	agtCheck(t, proto.Decode(askedCard(t, r, nil, strPtr("A")), &card))
+	card.By, card.Body.Opinion, card.Body.Settled = tAIID, "The header is where people look.", true
+	card.State = &proto.CardState{Status: "decided", By: strPtr(tSecID), Choice: strPtr("A")}
+	item := r.makeInboxItem(proto.Item{Item: 1, Why: "decided", Msg: proto.ID(tMsg1ID)}, mustJSON(t, card), nil)
+	got, _, err := Compose(r.h, r.session(GroupSession, false, "c1"), ItemsTurn, []json.RawMessage{item})
+	assertSuffix(t, got, err, "-- from \"Secretary\" (AI) in main · information\nDecision (id "+tMsg1ID+"): Where should the path appear?\nChoice: A (Header)\nOpinion: The header is where people look.")
 }

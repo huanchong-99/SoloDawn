@@ -85,6 +85,10 @@ type Turn struct {
 	Thread string   // the task whose thread the turn's last item is in; "" for the main line
 	Depth  int      // the depth of the call the turn answers; 0 when it answers none (flows/ask.md step 2)
 	Jump   bool     // the turn jumps the queue (flows/agent-turn.md C)
+	// Coordinate is set for a turn of items that are not all main-line
+	// mentions: the secretary takes it at secretary_effort
+	// (contracts/step-3/profiles.md section 10).
+	Coordinate bool
 }
 
 // A Caller is the CLI process that a session token names: the session as it

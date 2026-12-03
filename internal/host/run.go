@@ -361,7 +361,7 @@ func waitNotClosing(ctx context.Context, rt *runtimePart, key SessionKey) error 
 }
 
 func tryTurnOnWaiting(h *Host, rt *runtimePart, s Session, text string, turn Turn) (bool, error) {
-	if choiceChanged(h, rt, s) {
+	if choiceChanged(h, rt, s, turn) {
 		closeWaitingSession(h, rt, s.SessionKey)
 		return false, nil
 	}
@@ -377,10 +377,10 @@ func tryTurnOnWaiting(h *Host, rt *runtimePart, s Session, text string, turn Tur
 }
 
 // choiceChanged reports whether the session's open CLI was started with
-// another model or effort than its member row has now. The turn then closes
+// another model or effort than the turn takes now (memberLaunch). The turn then closes
 // that CLI and starts it again, a resume (contracts/step-3/drivers.md 10.4).
-func choiceChanged(h *Host, rt *runtimePart, s Session) bool {
-	now := memberLaunch(h, s, Launch{})
+func choiceChanged(h *Host, rt *runtimePart, s Session, turn Turn) bool {
+	now := memberLaunch(h, s, Launch{}, turn)
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	lp := rt.procs[s.SessionKey]
@@ -535,7 +535,7 @@ func launchSessionProcess(h *Host, rt *runtimePart, s Session, cfg launchConfig,
 		Level: cfg.level, Shim: append(slices.Clone(h.Shim), "--token", token), Instructions: Instructions(s),
 		RepoConfig: s.Kind != GroupSession, ToolTimeout: groupToolTimeout(h, s.Group),
 	}
-	launch = memberLaunch(h, s, launch)
+	launch = memberLaunch(h, s, launch, turn)
 	procCtx, procCancel := context.WithCancel(context.Background())
 	proc, err := driver.Start(procCtx, launch)
 	if err != nil {
@@ -1216,6 +1216,7 @@ func sendMemberStatus(ctx context.Context, h *Host, _ *runtimePart, homeDevice, 
 		MemberCommand: proto.MemberCommand{HomeCommand: hdr, Op: "status", ID: proto.ID(member)},
 		State:         state, Task: proto.ID(task), Path: home.Path(),
 		Usage: memberUsage(h, group, member), Event: evPtr,
+		Offers: memberOffers(h, home, homeDevice, group, member),
 	}
 	_, err := h.Command(ctx, homeDevice, marshalWire(status))
 	return err

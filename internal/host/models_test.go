@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -211,4 +212,53 @@ func TestModelDiscoveryCacheAndRefresh(t *testing.T) {
 	agtCheck(t, err)
 	agtEqual(t, again, fresh)
 	h.Settle()
+}
+
+// The host cuts what a CLI lists to the bounds of a member row's offers before
+// it sends them: an id or a level too long to name anything is left out before
+// the counting, a name is cut (contracts/commands.md 1.9).
+func TestCutOffersToTheBounds(t *testing.T) {
+	efforts := []string{strings.Repeat("e", 33), strings.Repeat("e", 32), "1", "2", "3", "4", "5", "6", "7", "8"}
+	models := []proto.Model{
+		{Model: strings.Repeat("m", 101), Name: "too long", Efforts: []string{}},
+		{Model: strings.Repeat("é", 100), Name: strings.Repeat("ñ", 101), Efforts: efforts},
+	}
+	for i := range 30 {
+		models = append(models, proto.Model{Model: fmt.Sprintf("model-%d", i), Name: "Model", Efforts: nil})
+	}
+	offers := cutOffers(models)
+	agtEqual(t, len(offers), maxOffers)
+	agtEqual(t, offers[0], proto.ModelOffer{Model: strings.Repeat("é", 100), Name: strings.Repeat("ñ", 100), Efforts: append([]string{strings.Repeat("e", 32)}, efforts[2:9]...)})
+	agtEqual(t, offers[1], proto.ModelOffer{Model: "model-0", Name: "Model", Efforts: []string{}})
+	agtEqual(t, offers[23].Model, "model-22")
+	agtEqual(t, cutOffers(nil), []proto.ModelOffer{})
+}
+
+// offers go with the first member status of each AI after each hello to its
+// home, once the CLI has been probed, and again when the list changed.
+func TestOffersGoWithTheFirstStatusOfEachConnection(t *testing.T) {
+	h, rh, _, _ := setupRunEnv(t)
+	for _, member := range []string{runAI1, runAI2} {
+		agtCheck(t, h.Sessions.Create(makeRunSession(SessionKey{Group: runGroup1, Member: member}, GroupSession, runFolder("repo"))))
+	}
+	status := func(member string) *[]proto.ModelOffer {
+		t.Helper()
+		agtCheck(t, sendMemberStatus(t.Context(), h, nil, "home-dev", runGroup1, member, nil))
+		var got proto.MemberStatus[any]
+		agtCheck(t, proto.Decode([]byte(rh.waitCmd(t).raw), &got))
+		return got.Offers
+	}
+	agtEqual(t, status(runAI1), (*[]proto.ModelOffer)(nil))
+	Part[agtPart](h).storeCache(h.Now().Add(time.Minute), []agtFound{{agent: "claude", models: []proto.Model{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}}})
+	want := &[]proto.ModelOffer{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}
+	agtEqual(t, status(runAI1), want)
+	agtEqual(t, status(runAI1), (*[]proto.ModelOffer)(nil))
+	agtEqual(t, status(runAI2), want)
+	Part[agtPart](h).storeCache(h.Now().Add(time.Minute), []agtFound{{agent: "claude", models: []proto.Model{}}})
+	agtEqual(t, status(runAI1), &[]proto.ModelOffer{})
+	agtEqual(t, status(runAI1), (*[]proto.ModelOffer)(nil))
+	again := newRunHome("local")
+	agtEqual(t, memberOffers(h, again, "home-dev", runGroup1, runAI1), &[]proto.ModelOffer{})
+	agtEqual(t, memberOffers(h, again, "home-dev", runGroup1, runAI1), (*[]proto.ModelOffer)(nil))
+	agtEqual(t, memberOffers(h, again, "home-other", runGroup1, runAI1), &[]proto.ModelOffer{})
 }
