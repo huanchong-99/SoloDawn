@@ -535,8 +535,11 @@
           <h3 id={`${uid}-browsers`}>{t('nodes.browsers.title')}</h3>
           <p class="muted sub">{t('nodes.browsers.lead')}</p>
         </div>
-        <!-- design-pass: the way to the settings page, where devices are removed. -->
-        <a class="btn btn-sm btn-ghost" href={href('settings')}>{t('nodes.browsers.manage')}</a>
+        <!-- The way to the settings page, where devices are removed: a link in the accent whose
+             arrow leans forward under the pointer. -->
+        <a class="btn btn-sm btn-ghost manage" href={href('settings')}>
+          <span>{t('nodes.browsers.manage')}</span><Icon name="arrow" sm />
+        </a>
       </header>
       <ul>
         {#each browsers as device (device.id)}
@@ -592,6 +595,19 @@
   :is(.node, .browsers) > header {
     gap: var(--sp-3);
     padding: var(--sp-4);
+  }
+  .manage {
+    padding-inline: 10px 8px;
+    color: var(--sky);
+    --hover: var(--sky-soft);
+  }
+  .manage :global(.i) {
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .manage:hover :global(.i) {
+      transform: translateX(2px);
+    }
   }
   .browsers li {
     border-top: 1px solid var(--line);

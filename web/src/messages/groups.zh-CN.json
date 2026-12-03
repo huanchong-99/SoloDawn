@@ -57,10 +57,11 @@
   "groups.missing": "还没有读到这个群。连上它所在的那台电脑后才能读到。",
   "groups.create.copy.add": "添加",
   "groups.create.copy.addOf": "再添加一个 {cli}（{computer}）",
-  "groups.create.full": "{computer} 最多同时开 {max} 个 AI",
+  "groups.create.full": "已满：最多同时开 {max} 个 AI",
   "groups.create.repo": "共享代码库",
-  "groups.create.repo.guide": "这些 AI 在不同的电脑上，看不到彼此的文件夹，要通过一个共享代码库交接工作。在这里填它的地址，例如一个私有的 GitHub 仓库 https://github.com/<you>/<project>。每台电脑上的 AI 都要能用那台电脑自己的 git 或 gh 登录访问它。",
+  "groups.create.repo.guide": "这些 AI 在不同的电脑上，看不到彼此的文件夹，要通过一个共享代码库交接工作。在这里填它的地址，例如一个私有的 GitHub 仓库 {example}。每台电脑上的 AI 都要能用那台电脑自己的 git 或 gh 登录访问它。",
   "groups.create.repo.hint": "不同电脑上的 AI 通过这个代码库交接工作，每台电脑都要能访问它。",
   "groups.create.repo.unset": "不填也能建群，但填好之前，秘书会拒绝跨电脑的任务。",
-  "groups.create.repo.failed": "群已经建好，但共享代码库没有设上：可以在群详情里再设。"
+  "groups.create.repo.failed": "群已经建好，但共享代码库没有设上：可以在群详情里再设。",
+  "groups.create.repo.computers": "这个群用到的电脑"
 }

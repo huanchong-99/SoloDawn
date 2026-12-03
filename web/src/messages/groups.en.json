@@ -57,10 +57,11 @@
   "groups.missing": "This group has not been read yet. It is read once the computer that is its home can be reached.",
   "groups.create.copy.add": "Add",
   "groups.create.copy.addOf": "Add another {cli} on {computer}",
-  "groups.create.full": "{computer} runs at most {max} AIs at once",
+  "groups.create.full": "full: runs at most {max} AIs at once",
   "groups.create.repo": "Shared repository",
-  "groups.create.repo.guide": "These AIs are on different computers and cannot see each other's folders, so they hand work over through a shared repository. Put its address here, for example a private GitHub repository https://github.com/<you>/<project>. Every computer's AI must be able to reach it with that computer's own git or gh login.",
+  "groups.create.repo.guide": "These AIs are on different computers and cannot see each other's folders, so they hand work over through a shared repository. Put its address here, for example a private GitHub repository {example}. Every computer's AI must be able to reach it with that computer's own git or gh login.",
   "groups.create.repo.hint": "AIs on different computers hand work over through this repository; every computer must be able to reach it.",
   "groups.create.repo.unset": "You can create the group without it, but the secretary will refuse cross-computer tasks until it is set.",
-  "groups.create.repo.failed": "The group was created, but the shared repository was not set: set it in the group details."
+  "groups.create.repo.failed": "The group was created, but the shared repository was not set: set it in the group details.",
+  "groups.create.repo.computers": "The computers of this group"
 }

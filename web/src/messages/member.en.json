@@ -101,5 +101,5 @@
   "member.terminal.selfHosted": "If you use a self-hosted client, this option can be turned on.",
   "member.terminal.selfHosted.label": "Why the terminal cannot open",
   "member.task.view": "View current task status",
-  "member.task.none": "No current task right now"
+  "member.task.none": "No current task"
 }

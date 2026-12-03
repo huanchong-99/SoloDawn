@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Home } from '../../lib/groups.svelte';
-import { crossComputer, full, shareRepo } from './create';
+import { computersOf, crossComputer, full, shareRepo, split } from './create';
 
 const a = { name: 'a' } as Home;
 const b = { name: 'b' } as Home;
@@ -37,5 +37,19 @@ describe('the create dialog beside its form', () => {
     });
     command.mockResolvedValueOnce({ err: { code: 'forbidden' } });
     expect(await shareRepo(home, 'g1', 'x')).toBe('forbidden');
+  });
+
+  it('names each computer once, by its device, in the order its AIs were chosen', () => {
+    const ws = { device: 'd1', hostName: 'MacBook Pro' };
+    const twin = { device: 'd2', hostName: 'MacBook Pro' };
+    expect(computersOf([ws, undefined, twin, ws])).toEqual([
+      { device: 'd1', name: 'MacBook Pro' },
+      { device: 'd2', name: 'MacBook Pro' },
+    ]);
+  });
+
+  it('splits a text around its mark, and keeps a text without it whole', () => {
+    expect(split('see {example}.', '{example}')).toEqual(['see ', '.']);
+    expect(split('no mark', '{example}')).toEqual(['no mark', '']);
   });
 });

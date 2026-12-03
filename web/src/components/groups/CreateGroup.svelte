@@ -32,7 +32,7 @@
   import ModelFields from '../model/ModelFields.svelte';
   import { listedModels } from '../model/model';
   import ProfileFields from '../profile/ProfileFields.svelte';
-  import { crossComputer, crossGuide, full, shareRepo } from './create';
+  import { computersOf, crossComputer, crossGuide, full, shareRepo, split } from './create';
 
   /** The create-group dialog (contracts/commands.md 1.1): a name, the person's own name, the
    *  people already in one of their groups on the chosen computer, and their connected AIs, each
@@ -106,6 +106,10 @@
   /** Whether `home` runs as many of the chosen AIs as its host may run at once. */
   const fullOf = (home: Home) => full(chosenList, home, nodes.infos.get(home)!.max_open);
   const cross = $derived(crossComputer(chosenList));
+  /** The computers of a group across computers, in the order their AIs were chosen. */
+  const spanned = $derived(computersOf(Object.keys(ais).map(candidateByKey)));
+  const copiesOf = (key: string) => copies.filter((copy) => copy.base === key);
+  const repoExample = 'https://github.com/<you>/<project>';
 
   const listed = () => owned.find((home) => home === chosen);
   /** The computer chosen before, when it is still to be had, or else the first. */
@@ -501,7 +505,7 @@
 
     <fieldset class="part">
       <legend class="sec-title">
-        {t('groups.create.ais')} · {candidates.length + extras.length}
+        {t('groups.create.ais')} · {candidates.length + extras.length + copies.length}
       </legend>
       {#if workingCount < 2}
         <p class="hint three-ais">{t('groups.create.ais.need')}</p>
@@ -515,54 +519,62 @@
         {@const said = outcome?.words[candidate.key]}
         {@const busyHere = fullOf(candidate.home)}
         {@const label = cliName(candidate.agent)}
+        {@const family = copiesOf(candidate.key)}
+        {@const fullId = `${uid}-full-${candidate.key}`}
+        {@const checkId = `${uid}-pick-${candidate.key}`}
+        <!-- The head of a CLI is one row: who it is, "+ Add" for another instance of it, and its
+             tick. The label names the tick and leaves the button out of the tick's name. -->
         <div class="ai" class:on={ai}>
-          <label class="pick-row" class:dim={why || (busyHere && !ai)}>
-            <Avatar id={candidate.key} name={label} cli={candidate.agent} />
-            <span class="grow">
-              <b>{label}</b>
-              <small>
-                {candidate.hostName}{#if why ?? said}{' '}·
-                  <span class:bad={said?.bad}>{why ?? said?.text}</span>{/if}
-              </small>
-            </span>
+          <div class="pick-row ai-head" class:dim={why || (busyHere && !ai)}>
+            <label class="who" for={checkId}>
+              <Avatar id={candidate.key} name={label} cli={candidate.agent} />
+              <span class="grow">
+                <b>{label}</b>
+                <small>
+                  {candidate.hostName}{#if why ?? said}{' '}·
+                    <span class:bad={said?.bad}>{why ?? said?.text}</span>
+                  {:else if busyHere}{' '}·
+                    <span id={fullId}>
+                      {t('groups.create.full').replace('{max}', () =>
+                        String(nodes.infos.get(candidate.home)!.max_open),
+                      )}
+                    </span>{/if}
+                </small>
+              </span>
+            </label>
+            {#if !why}
+              <button
+                id={`${uid}-copy-add-${candidate.key}`}
+                type="button"
+                class="btn btn-sm btn-ghost add"
+                aria-label={t('groups.create.copy.addOf')
+                  .replace('{cli}', () => label)
+                  .replace('{computer}', () => candidate.hostName)}
+                aria-describedby={busyHere && !said ? fullId : undefined}
+                disabled={Boolean(outcome || busyHere)}
+                onclick={() => void addCopy(candidate)}
+              >
+                <Icon name="plus" sm />{t('groups.create.copy.add')}
+              </button>
+            {/if}
             <input
+              id={checkId}
               type="checkbox"
               checked={Boolean(ai)}
               disabled={Boolean(why || outcome || (busyHere && !ai))}
-              aria-describedby={busyHere && !ai ? `${uid}-full-${candidate.key}` : undefined}
+              aria-describedby={busyHere && !ai && !why && !said ? fullId : undefined}
               onchange={(event) => tick(candidate, event.currentTarget.checked)}
             />
-          </label>
-          <!-- design-pass: "+ Add" beside a computer's CLI, for another instance of it. -->
-          <button
-            id={`${uid}-copy-add-${candidate.key}`}
-            type="button"
-            class="btn btn-sm btn-ghost"
-            aria-label={t('groups.create.copy.addOf')
-              .replace('{cli}', () => label)
-              .replace('{computer}', () => candidate.hostName)}
-            aria-describedby={busyHere ? `${uid}-full-${candidate.key}` : undefined}
-            disabled={Boolean(why || outcome || busyHere)}
-            onclick={() => void addCopy(candidate)}
-          >
-            <Icon name="plus" sm />{t('groups.create.copy.add')}
-          </button>
-          {#if busyHere && !why}
-            <!-- design-pass: why no further AI fits on this computer. -->
-            <p id={`${uid}-full-${candidate.key}`} class="hint">
-              {t('groups.create.full')
-                .replace('{computer}', () => candidate.hostName)
-                .replace('{max}', () => String(nodes.infos.get(candidate.home)!.max_open))}
-            </p>
-          {/if}
+          </div>
           {#if ai}{@render managed(candidate, ai)}{/if}
         </div>
-        {#each copies.filter((copy) => copy.base === candidate.key) as copy (copy.key)}
+        <!-- Another instance of the CLI above: its own name, folder and settings, joined to the
+             first by a thread down the column of the pictures. -->
+        {#each family as copy (copy.key)}
           {@const twin = ais[copy.key]}
           {@const twinSaid = outcome?.words[copy.key]}
           {@const display = twin.name.trim() || label}
-          <!-- design-pass: another instance of the CLI above, with its own fields. -->
-          <div class="ai on" role="group" aria-labelledby={`${uid}-copy-title-${copy.key}`}>
+          <div class="ai on copy" role="group" aria-labelledby={`${uid}-copy-title-${copy.key}`}>
             <div class="pick-row">
               <Avatar id={copy.key} name={label} cli={copy.agent} />
               <span class="grow">
@@ -574,12 +586,12 @@
               </span>
               <button
                 type="button"
-                class="icon-btn"
+                class="icon-btn drop"
                 aria-label={t('groups.create.ext.remove').replace('{ai}', () => display)}
                 disabled={Boolean(outcome)}
                 onclick={() => void removeCopy(copy)}
               >
-                <Icon name="x" />
+                <Icon name="x" sm />
               </button>
             </div>
             {@render managed(copy, twin)}
@@ -681,25 +693,45 @@
       {/if}
     </fieldset>
 
+    <!-- The shared repository of a group across computers: an inset that comes with the second
+         computer, naming the computers it joins. The first time it says why and what goes in it;
+         after that, one line under the field. -->
     {#if cross}
-      <!-- design-pass: the shared repository of a group across computers, with what goes in it. -->
-      <label class="field">
-        <span>{t('groups.create.repo')}</span>
+      {@const guide = crossGuide.value === 'new'}
+      {@const whyId = `${uid}-repo-why`}
+      {@const unsetId = `${uid}-repo-unset`}
+      <section class="repo" aria-labelledby={`${uid}-repo`}>
+        <div class="repo-head">
+          <label id={`${uid}-repo`} class="repo-title" for={`${uid}-repo-in`}>
+            <Icon name="fork" sm /><span>{t('groups.create.repo')}</span>
+          </label>
+          <ul class="spans" aria-label={t('groups.create.repo.computers')}>
+            {#each spanned as computer (computer.device)}
+              <li><Icon name="pc" sm /><span>{computer.name}</span></li>
+            {/each}
+          </ul>
+        </div>
+        {#if guide}
+          {@const [before, after] = split(t('groups.create.repo.guide'), '{example}')}
+          <p id={whyId} class="repo-why">{before}<code>{repoExample}</code>{after}</p>
+        {/if}
         <input
+          id={`${uid}-repo-in`}
           class="input"
           bind:value={repo}
           maxlength="300"
-          placeholder="https://github.com/<you>/<project>"
-          aria-describedby={`${uid}-repo-why`}
+          placeholder={repoExample}
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          aria-describedby={repo.trim() ? whyId : `${whyId} ${unsetId}`}
           disabled={Boolean(outcome)}
         />
-      </label>
-      <p id={`${uid}-repo-why`} class="hint">
-        {t(crossGuide.value === 'new' ? 'groups.create.repo.guide' : 'groups.create.repo.hint')}
-      </p>
-      {#if !repo.trim()}
-        <p class="hint warn" role="status">{t('groups.create.repo.unset')}</p>
-      {/if}
+        {#if !guide}<p id={whyId} class="hint">{t('groups.create.repo.hint')}</p>{/if}
+        {#if !repo.trim()}
+          <p id={unsetId} class="hint warn" role="status">{t('groups.create.repo.unset')}</p>
+        {/if}
+      </section>
     {/if}
 
     {#if failed}<Failure code={failed} />{/if}
@@ -801,16 +833,88 @@
   .pick-row input {
     margin: 0 4px 0 0;
   }
+  /* The head of a CLI: its label (picture and words) takes the press and the width, then "+ Add"
+     and the tick. A name keeps one line, so that the picture stays where the thread meets it. */
+  .who {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--sp-3);
+    min-width: 0;
+    cursor: pointer;
+  }
+  .pick-row .grow {
+    min-width: 0;
+  }
+  .pick-row b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* "+ Add" is a quiet word beside the tick, not a second button bar: ghost, and when the
+     computer is full only the word stays, faded, with the reason in the row's line. */
+  .add {
+    gap: 4px;
+    padding-inline: 8px 10px;
+  }
+  .add[disabled] {
+    background: none;
+    opacity: 0.6;
+  }
   /* A row that cannot be ticked fades its person or AI; the reason beside it stays in full. */
-  .pick-row.dim {
+  .pick-row.dim,
+  .pick-row.dim .who {
     cursor: not-allowed;
   }
   .pick-row.dim b,
   .pick-row.dim :global(.av) {
     opacity: 0.55;
   }
-  .ai + .ai {
+  .ai {
+    position: relative;
+    isolation: isolate;
+  }
+  .ai + .ai:not(.copy) {
     border-top: 1px solid var(--line);
+  }
+  /* Another instance of a CLI arrives under the one it came from, and a 2 px thread runs down
+     the column of the pictures from the first to the last, behind them, through the empty
+     margin beside the fields. It draws itself downward as the instance arrives. */
+  .copy {
+    animation:
+      rise var(--dur-2) var(--ease-out),
+      appear var(--dur-2) var(--ease-out);
+  }
+  .copy::before,
+  .ai:has(+ .copy)::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--sp-1) + var(--av) / 2 - 1px);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--line);
+    transform-origin: top;
+    animation: thread var(--dur-3) var(--ease-out) backwards;
+  }
+  .copy::before {
+    top: 0;
+    height: 26px;
+    animation-delay: var(--dur-1);
+  }
+  .ai:has(+ .copy)::after {
+    top: 24px;
+    bottom: 0;
+  }
+  @keyframes thread {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  /* The remove button of an instance stands where the tick of its first stands. */
+  .drop {
+    margin-right: -5px;
   }
   .ai-fields {
     display: grid;
@@ -820,10 +924,102 @@
       rise var(--dur-2) var(--ease-out),
       appear var(--dur-2) var(--ease-out);
   }
+  /* On a phone the fields take the whole width, so there is no margin for the thread: the
+     instances keep together by having no hairline between them. */
   @media (max-width: 480px) {
     .ai-fields {
       padding-left: var(--sp-1);
     }
+    .copy::before,
+    .ai:has(+ .copy)::after {
+      display: none;
+    }
+  }
+  /* The shared repository: an inset on the second surface that comes with the second
+     computer, the computers it joins as pills on its head. */
+  .repo {
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4) var(--sp-4);
+    border-radius: var(--r-lg);
+    background: var(--surface-2);
+    animation:
+      rise var(--dur-3) var(--ease-out),
+      appear var(--dur-2) var(--ease-out);
+  }
+  .repo-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-3);
+    min-height: 28px;
+  }
+  .repo-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-ui);
+    font-weight: 500;
+  }
+  .repo-title :global(.i) {
+    color: var(--text-3);
+  }
+  .spans {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1) 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+  }
+  /* Each computer a pill on the card colour; a short line joins one to the next. */
+  .spans li {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 9px 0 7px;
+    border-radius: var(--r-full);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    animation: land var(--dur-4) var(--spring) backwards;
+  }
+  .spans li :global(.i) {
+    width: 14px;
+    height: 14px;
+    color: var(--text-3);
+  }
+  .spans li + li::before {
+    content: '';
+    position: absolute;
+    right: calc(100% + 3px);
+    width: 12px;
+    height: 1px;
+    background: var(--line-strong);
+  }
+  .repo-why {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .repo-why code {
+    padding: 1px 5px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+  }
+  .repo .input {
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
   }
   .bad {
     color: var(--danger);

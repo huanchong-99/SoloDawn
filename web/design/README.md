@@ -312,6 +312,9 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | A notice                                                 | down from the top, fades out in 140 ms                                                                                                                                                   |
 | A task stage advances                                    | its segment fills from the left, on the card and in the track of the task's line in the chat; a stage taken back empties toward the left                                                 |
 | The send button can send                                 | its glyph lands with the spring                                                                                                                                                          |
+| Another instance of a CLI arrives (create-group dialog)  | fade and rise `--rise`; the thread to it draws downward from the instance above (`scaleY` from the top, `--dur-3`)                                                                       |
+| The shared repository inset comes with a second computer | fade and rise (`--dur-3`); each computer's pill lands with the spring                                                                                                                    |
+| The tip of the relay mark                                | fade and scale from 0.96 from the mark (`popin`, 160 ms); it leaves at once                                                                                                              |
 | A disclosure                                             | the chevron turns                                                                                                                                                                        |
 | A pairing step is done                                   | its tick lands with the spring                                                                                                                                                           |
 | The welcome horizon, steps and guide dock                | horizon sweeps from left; steps stagger; dock fades and lifts; pill and sheet toggle scale from 0.96                                                                                     |
@@ -401,6 +404,47 @@ comes as a message does, lines on open do not move; lines within a group reorder
 ms (0 under reduced motion), and a pill or a count that changes lands with the spring; a stage's
 segment fills from the left; a line a chip led to flashes `--sky-soft` once. A closed entry leaves
 its group at once, as everything that leaves through a Svelte block does (3.7).
+
+### 3.9 Creating a group, the AI card's foot and the computers page
+
+- **Another instance of a CLI** (the create-group dialog). The head of a CLI is one row: its
+  picture and words (the label of its tick, which takes the press), then "+ Add" as a small ghost
+  button, then the tick. "+ Add" ticks the CLI when it is not yet ticked, and otherwise adds an
+  instance right under it, with its own name, folder, settings and secretary choice, which comes
+  as a list does (fade and rise `--rise`). The instances of one CLI have no hairline between
+  them; a 2 px thread in `--line` runs down the column of the pictures, behind them, from the
+  first to the last, through the empty margin beside the fields, and draws itself downward as an
+  instance arrives (`scaleY` from the top, `--dur-3`). On a phone the fields take the whole width
+  and the thread is left out. An instance has the remove cross where the tick of its first
+  stands. A CLI that cannot be chosen at all has no "+ Add".
+- **A computer that is full** says so in the line under each of its CLIs ("MacBook Pro · full:
+  runs at most 4 AIs at once"), in `--text-3`: a limit, not a wait for the person. Its "+ Add"
+  keeps only the faded word (no fill), its unticked CLIs fade as unavailable ones do, and both
+  name that line as their description.
+- **The shared repository**, when the chosen AIs are on two or more computers: an inset on
+  `--surface-2`, radius 14, that comes with the second computer (fade and rise). Its head is the
+  branch glyph and "Shared repository" (the field's label), and on the right the computers it
+  joins as pills on the card colour with a hairline ring, a short `--line-strong` line between
+  two pills, each landing with the spring. The first time this browser makes such a group, a
+  short paragraph in 13/1.6 `--text-2` stands between the head and the field (why, what to put,
+  who must reach it), with the example address as inline mono on the card colour; after that,
+  only one line of `.hint` under the field. The field is in the mono face. While it is empty a
+  `.hint.warn` line says what an empty repository means.
+- **The foot of an owner's AI card** is two rows. The first is how to see the AI at work: "Open
+  terminal", the mark that says why a relay keeps it closed, and "View current task status" with
+  the board's list glyph, which opens the board card of the AI's task and works over a relay
+  too; each reason stands right after its control. The second is what changes the AI: edit
+  profile, edit access, and "Remove AI" at the end of the row.
+- **The relay mark** is Lucide's circle-alert, 16 px in `--text-3` in a 30 px ghost square (44
+  under a coarse pointer), 4 px from the button it explains; it turns `--text` while its tip
+  shows. The tip is a raised layer (`--raised`, `--shadow-pop`, radius 10, 12/1.5, at most 240
+  px) above the mark, below it when there is no room above, moved aside to stay 8 px inside the
+  window. It shows while the pointer is on the mark or the tip (a transparent bridge spans the 6
+  px between them), while the mark has keyboard focus, and after a click or a tap until the next
+  one or until focus leaves; Escape hides it. It grows from the mark (`popin`, 160 ms).
+- **"Manage my devices"** on the computers page stands at the right of the head of the browsers
+  card: a small ghost link in the accent with an arrow that leans 2 px forward under the pointer,
+  as the other links that lead to another page do.
 
 ## 4. Components and their states
 

@@ -2,7 +2,7 @@
 // limit, and, for AIs on two or more computers, asking for the shared repository.
 import { flushSync, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { all, closePage, fill, one, read, show } from '../../../features/page';
+import { all, closePage, fill, one, read, show, texts } from '../../../features/page';
 import { Home, homes } from '../../lib/groups.svelte';
 import { goldens } from '../../lib/mock';
 import { nodes } from '../../lib/nodes.svelte';
@@ -22,6 +22,7 @@ function makeNode(device: string, name: string, agents: string[], max = 4): Rig 
   const info = p.decode(p.HostInfoPush, goldens['host-info-push']);
   const folders = p.decode(p.HostWorkspaces, goldens['host-workspaces-answer']);
   info.device = device;
+  info.name = name;
   info.max_open = max;
   info.agents = agents.map((agent) => ({
     ...info.agents[0],
@@ -60,11 +61,16 @@ async function pickFolder(row: Element, path: string) {
 }
 
 const rows = () => all('dialog > form div.ai');
-const addOf = (row: Element) => row.querySelector<HTMLButtonElement>(':scope > button.btn')!;
+const addOf = (row: Element) => row.querySelector<HTMLButtonElement>('.ai-head > button.add')!;
 const nameOf = (row: Element) => row.querySelector<HTMLInputElement>('.ai-fields input[id]')!;
 const folderOf = (row: Element) => read(row.querySelector('.path-row code')!);
+/** The text of everything that describes `el`, in the order its `aria-describedby` names it. */
 const described = (el: Element) =>
-  read(document.getElementById(el.getAttribute('aria-describedby')!)!);
+  el
+    .getAttribute('aria-describedby')!
+    .split(' ')
+    .map((id) => read(document.getElementById(id)!))
+    .join(' ');
 
 function named(group = 'Website') {
   const [groupName, member] = all<HTMLInputElement>('dialog > form > .two input.input');
@@ -106,6 +112,9 @@ describe('another instance of a CLI', () => {
     flushSync();
     const copy = rows()[1];
     expect(copy.getAttribute('role')).toBe('group');
+    // The instance stands right under its first, and the count of the AIs counts it.
+    expect(copy.classList.contains('copy')).toBe(true);
+    expect(read(all('dialog legend.sec-title')[1])).toBe('AIs · 3');
     expect(read(document.getElementById(copy.getAttribute('aria-labelledby')!)!)).toBe(
       'Claude Code 2',
     );
@@ -144,14 +153,14 @@ describe('another instance of a CLI', () => {
     const codexTick = codex.querySelector<HTMLInputElement>('input[type=checkbox]')!;
     for (const button of [addOf(claude), addOf(codex)]) {
       expect(button.disabled).toBe(true);
-      expect(described(button)).toBe('workstation runs at most 2 AIs at once');
+      expect(described(button)).toBe('full: runs at most 2 AIs at once');
     }
     expect(codexTick.disabled).toBe(true);
-    expect(described(codexTick)).toBe('workstation runs at most 2 AIs at once');
+    expect(described(codexTick)).toBe('full: runs at most 2 AIs at once');
 
     prefs.lang = 'zh-CN';
     flushSync();
-    expect(described(codexTick)).toBe('workstation 最多同时开 2 个 AI');
+    expect(described(codexTick)).toBe('已满：最多同时开 2 个 AI');
     expect(read(addOf(claude))).toBe('添加');
     expect(addOf(claude).getAttribute('aria-label')).toBe('再添加一个 Claude Code（workstation）');
     prefs.lang = 'en';
@@ -206,17 +215,22 @@ describe('a group across computers', () => {
 
   it('asks for the shared repository, explains it the first time, and sets it on the new group', async () => {
     const { ws, repo } = await crossed();
-    const field = repo.closest('label')!;
-    expect(read(field.querySelector('span')!)).toBe('Shared repository');
+    const field = one(`label[for="${repo.id}"]`);
+    expect(read(field)).toBe('Shared repository');
+    expect(texts('dialog .repo .spans li')).toEqual(['workstation', 'laptop']);
     expect(repo.placeholder).toBe('https://github.com/<you>/<project>');
     expect(described(repo)).toContain("cannot see each other's folders");
+    expect(described(repo)).toContain(
+      'a private GitHub repository https://github.com/<you>/<project>.',
+    );
     expect(described(repo)).toContain('own git or gh login');
+    expect(described(repo)).toContain('the secretary will refuse cross-computer tasks');
     expect(read(one('dialog [role=status]'))).toBe(
       'You can create the group without it, but the secretary will refuse cross-computer tasks until it is set.',
     );
     prefs.lang = 'zh-CN';
     flushSync();
-    expect(read(field.querySelector('span')!)).toBe('共享代码库');
+    expect(read(field)).toBe('共享代码库');
     expect(described(repo)).toContain('看不到彼此的文件夹');
     prefs.lang = 'en';
     flushSync();
@@ -224,6 +238,7 @@ describe('a group across computers', () => {
     fill(repo, ' https://github.com/you/project ');
     flushSync();
     expect(document.querySelector('dialog [role=status]')).toBeNull();
+    expect(described(repo)).not.toContain('the secretary will refuse');
     submit();
     await vi.waitFor(() => expect(location.hash).toMatch(/^#\/groups\/.{22}$/));
     const g = location.hash.split('/')[2];
@@ -238,8 +253,9 @@ describe('a group across computers', () => {
     crossGuide.value = 'seen';
     const { ws, repo } = await crossed();
     expect(described(repo)).toBe(
-      'AIs on different computers hand work over through this repository; every computer must be able to reach it.',
+      'AIs on different computers hand work over through this repository; every computer must be able to reach it. You can create the group without it, but the secretary will refuse cross-computer tasks until it is set.',
     );
+    expect(document.querySelector('dialog .repo-why')).toBeNull();
     submit();
     await vi.waitFor(() => expect(location.hash).toMatch(/^#\/groups\/.{22}$/));
     expect(ws.commands.filter((cmd) => cmd.op === 'set')).toEqual([]);

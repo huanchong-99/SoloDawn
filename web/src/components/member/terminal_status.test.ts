@@ -74,10 +74,13 @@ it('says the self-hosted case beside a terminal the relay keeps closed, by keybo
   flushSync();
   expect(tip.hidden).toBe(true);
   mark.dispatchEvent(new FocusEvent('blur'));
-  mark.dispatchEvent(new PointerEvent('pointerenter'));
+  // The pointer is told by the box of the mark and its tip, so it may move onto the tip.
+  const box = mark.closest('.relay-hint')!;
+  box.dispatchEvent(new PointerEvent('pointerenter'));
   flushSync();
   expect(tip.hidden).toBe(false);
-  mark.dispatchEvent(new PointerEvent('pointerleave'));
+  expect(box.contains(tip)).toBe(true);
+  box.dispatchEvent(new PointerEvent('pointerleave'));
   flushSync();
   expect(tip.hidden).toBe(true);
   mark.click();
@@ -116,7 +119,7 @@ it('is disabled with the reason while the AI has no current task', () => {
   )!;
   expect(button.disabled).toBe(true);
   const why = document.getElementById(button.getAttribute('aria-describedby')!)!;
-  expect(read(why)).toBe('No current task right now');
+  expect(read(why)).toBe('No current task');
   prefs.lang = 'zh-CN';
   flushSync();
   expect([read(button), read(why)]).toEqual(['查看当前任务工作状态', '现在没有当前任务']);

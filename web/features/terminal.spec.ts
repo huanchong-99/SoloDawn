@@ -624,8 +624,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           const btn = one<HTMLButtonElement>('.member .card-foot button');
           expect(btn.disabled).toBe(true);
           expect(texts('.member .card-foot .hint')).toEqual([
-            'No current task right now',
             'Direct link only',
+            'No current task',
           ]);
           expect(texts('.member .card-foot [role=tooltip]')).toEqual([
             'If you use a self-hosted client, this option can be turned on.',
@@ -820,8 +820,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(texts('.member .st span')).toEqual(['Owner is driving']);
         expect(texts('.member .card-foot .btn-dawn')).toEqual(['Hand back']);
         expect(texts('.member .card-foot .hint')).toEqual([
-          'No current task right now',
           'Messages to it are queued until you hand back',
+          'No current task',
         ]);
         expect(all('.member .card-foot a[href^="#/terminal/"]')).toEqual([]);
       },
