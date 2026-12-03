@@ -18,6 +18,21 @@
   // The address opens the board on this task's card (`?task=`), as a copied link does; a click
   // takes the jump, which also opens the card's thread.
   const boardHref = $derived(href('board', { g: group.g, task: task?.id }));
+  // The glyph before the track's words, so that how the step stands does not rest on colour; a
+  // step that moves has the live dot instead. A cross ends: stopped or cancelled.
+  const stepGlyph = {
+    you: 'bell',
+    held: 'clock',
+    stuck: 'alert',
+    stalled: 'alert',
+    rejected: 'refresh',
+    takeover: 'terminal',
+    paused: 'pause',
+    fail: 'x',
+    cancelled: 'x',
+    queued: 'clock',
+    done: 'check',
+  } as const;
 </script>
 
 {#if !task}
@@ -55,17 +70,35 @@
         <Icon name="arrow" sm />
       </a>
     </div>
-    <div class="task-steps" role="img" aria-label={steps.aria}>
+    <div
+      class="task-steps"
+      role="img"
+      aria-label={steps.aria}
+      data-live={steps.kind === 'now' || undefined}
+    >
       {#each steps.items as step (step.key)}
         <i data-s={step.mark}></i>
       {/each}
     </div>
+    <span
+      class="step-words"
+      data-at={steps.kind}
+      data-glyph={steps.kind === 'now' ? 'live' : stepGlyph[steps.kind]}
+      aria-hidden="true"
+    >
+      {#if steps.kind === 'now'}
+        <span class="live"></span>
+      {:else}
+        <Icon name={stepGlyph[steps.kind]} sm />
+      {/if}
+      <span>{steps.line}</span>
+    </span>
   </div>
 {/if}
 
 <style>
-  /* The task as one framed object in the main line: its row, and under it, flush with the frame's
-     bottom edge, the board card's three steps as a track of the row's width. */
+  /* The task as one framed object in the main line: its row, and under it a line of its own with
+     the board card's three steps as a track and, at its end, where the task is in words. */
   .task,
   .missing {
     box-sizing: border-box;
@@ -76,22 +109,35 @@
     background: var(--surface-2);
   }
   .task {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    /* The words take the room they need, whole; the track keeps at least 120 px (96 on a phone)
+       and the words wrap beside it when they need more. */
+    grid-template-columns: minmax(var(--track-min, 120px), 1fr) auto;
+    align-items: center;
     overflow: hidden;
+
+    > .task-row {
+      grid-column: 1 / -1;
+      border-bottom: 1px solid var(--line);
+    }
   }
 
-  /* No words: the row says the state, and the track's name says the step. A step that comes
-     fills from the left; one taken back (sent back to work) empties toward it. */
+  /* Three segments of 6 px: done ok, the current step accent, waiting for the person dawn in
+     stripes, failed red; to come, an empty groove that shows on either theme. A step that comes
+     fills from the left; one taken back (sent back to work) empties toward it. While the step
+     moves, a light sweeps along its segment. */
   .task-steps {
     display: flex;
-    gap: 2px;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 0 10px 12px;
 
     i {
       position: relative;
       flex: 1;
-      height: 3px;
-      background: var(--surface-3);
+      height: 6px;
+      border-radius: 3px;
+      background: color-mix(in srgb, var(--text-3) 20%, transparent);
       overflow: hidden;
     }
     i::before {
@@ -113,10 +159,103 @@
       --fill: var(--sky);
     }
     i[data-s='wait'] {
-      --fill: var(--dawn);
+      --fill: repeating-linear-gradient(
+        -45deg,
+        var(--dawn) 0 4px,
+        color-mix(in srgb, var(--dawn) 40%, transparent) 4px 7px
+      );
     }
     i[data-s='fail'] {
       --fill: var(--danger);
+    }
+  }
+
+  .step-words {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 7px 12px 7px 14px;
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+    text-wrap: pretty;
+
+    &[data-at='now'] {
+      color: var(--sky);
+    }
+    &[data-at='done'] {
+      color: var(--ok);
+    }
+    &[data-at='you'],
+    &[data-at='stuck'] {
+      color: var(--dawn-text);
+    }
+    &[data-at='fail'],
+    &[data-at='stalled'],
+    &[data-at='rejected'] {
+      color: var(--danger);
+    }
+    :global(.i) {
+      width: 14px;
+      height: 14px;
+      stroke-width: 2;
+    }
+  }
+
+  /* The live mark of a step that moves: a dot in the accent with a ring that leaves it. */
+  .live {
+    position: relative;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin: 0 3px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .live::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .task-steps[data-live] i[data-s='now']::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.75)),
+        transparent
+      );
+      transform: translateX(-100%);
+      animation: sweep 2.4s var(--ease) infinite;
+    }
+    .live::after {
+      animation: ring 1.8s var(--ease-out) infinite;
+    }
+  }
+  @keyframes sweep {
+    70%,
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes ring {
+    0% {
+      transform: scale(1);
+      opacity: 0.6;
+    }
+    100% {
+      transform: scale(2.4);
+      opacity: 0;
     }
   }
 
@@ -201,6 +340,18 @@
 
     .who .name {
       display: none;
+    }
+
+    .task {
+      --track-min: 96px;
+    }
+
+    .task-steps {
+      padding-left: 10px;
+    }
+
+    .step-words {
+      padding: 7px 10px 7px 12px;
     }
   }
 </style>
