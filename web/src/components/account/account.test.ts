@@ -15,6 +15,7 @@ import {
 import { prefs } from '../../lib/prefs.svelte';
 import Avatar from '../Avatar.svelte';
 import AccountFlow from './AccountFlow.svelte';
+import Admit from './Admit.svelte';
 import AccountMenu from './AccountMenu.svelte';
 import AccountSettings from './AccountSettings.svelte';
 import AccountTag from './AccountTag.svelte';
@@ -583,5 +584,48 @@ describe('the account in the shell', () => {
     await vi.waitFor(() => expect(all('.account-received')).toHaveLength(1));
     location.hash = '#/settings';
     await vi.waitFor(() => expect(all('.account-received')).toHaveLength(0));
+  });
+});
+
+describe('a browser a computer of the account took back by its own key', () => {
+  const link = { role: 'b', stage: 'ready' } as const;
+
+  it('is let in once its pairing is ready, asked once however the state changes', async () => {
+    provide({ phase: 'recovery', account, devices });
+    api.admitted.mockReturnValueOnce(new Promise(() => {}));
+    show(Admit, { session: link });
+    await settle();
+    heard.devices(devices);
+    await settle();
+    expect(api.admitted).toHaveBeenCalledOnce();
+  });
+
+  it('is in once the server answers', async () => {
+    provide({ phase: 'recovery', account, devices });
+    show(Admit, { session: link });
+    await vi.waitFor(() => expect(accounts.state.phase).toBe('in'));
+    expect(api.admitted).toHaveBeenCalledOnce();
+  });
+
+  it('is not asked about for the onboarding role, before ready, or once in', async () => {
+    for (const [phase, session] of [
+      ['login', { role: 'a', stage: 'ready' }],
+      ['recovery', { role: 'b', stage: 'linking' }],
+      ['in', link],
+    ] as const) {
+      provide({ phase, account, devices });
+      show(Admit, { session });
+      await settle();
+      expect(api.admitted).not.toHaveBeenCalled();
+      await closePage();
+    }
+  });
+
+  it('says when the server fails, in one line', async () => {
+    provide({ phase: 'recovery', account, devices });
+    api.admitted.mockRejectedValueOnce(new Error('lost'));
+    show(Admit, { session: link });
+    await vi.waitFor(() => expect(text('[role=alert]')).toBe('That did not work. Try again.'));
+    expect(accounts.state.phase).toBe('recovery');
   });
 });

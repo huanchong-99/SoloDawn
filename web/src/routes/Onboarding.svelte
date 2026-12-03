@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import AccountFlow from '../components/account/AccountFlow.svelte';
+  import Admit from '../components/account/Admit.svelte';
   import StatusPanel from '../components/pairing/StatusPanel.svelte';
   import SystemAsks from '../components/permit/SystemAsks.svelte';
   import { accounts } from '../lib/account';
@@ -42,16 +43,6 @@
   const accountFirst = $derived(
     accounts.on && accounts.state.phase !== 'in' && session.role !== 'b',
   );
-
-  // A computer of the account took this browser back by its own key (the recovery link of
-  // `solodawn pair-browser`): the browser is in, with no number to confirm.
-  let admitting = false;
-  $effect(() => {
-    if (admitting || !accounts.on || accounts.state.phase === 'in') return;
-    if (session.role !== 'b' || session.stage !== 'ready') return;
-    admitting = true;
-    void accounts.admitted().finally(() => (admitting = false));
-  });
 
   const promptText = $derived(promptFor(prefs.lang, session.code || maskedCode));
 
@@ -224,6 +215,7 @@
 
       <div>
         <StatusPanel {session} />
+        <Admit {session} />
       </div>
 
       <ul class="trust">
