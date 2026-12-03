@@ -61,3 +61,19 @@ it('opens on inviting by account, with tabs for the link and the code', () => {
   flushSync();
   expect(titles()).toEqual(['One-time link']);
 });
+
+it('lists the people of the other groups under the account tab only, beside the search', () => {
+  accounts.provide({} as AccountServer, { phase: 'in' });
+  const made = group();
+  const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
+  const row = p.decode(p.GroupRow, goldens['row-group']);
+  const other = new Group(made.home, 'g-other');
+  other.apply([row, { ...person, g: 'g-other', id: 'm-kai', user: 'u-kai', name: 'Kai' }]);
+  made.home.groups = [made, other];
+  show(InvitationDialog, { group: made, open: true });
+  expect(texts('dialog section.part .pick-row b')).toEqual(['Kai']);
+  const tabs = all<HTMLInputElement>('dialog fieldset.seg input[name$=-way]');
+  tabs[1].click();
+  flushSync();
+  expect(document.querySelector('dialog section.part')).toBeNull();
+});

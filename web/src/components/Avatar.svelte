@@ -56,7 +56,6 @@
   {#if mark}
     <svg viewBox="0 0 24 24">{@html mark}</svg>
   {:else if picture}
-    <!-- design-pass: account avatar image inside the circle -->
     <img src={picture} alt="" />
   {:else}
     {initial}
@@ -91,7 +90,19 @@
     width: 58%;
     height: 58%;
   }
-  /* design-pass: only fills the circle so the image works; the look is the designer's. */
+  /* An account's picture fills the circle; a hairline inside its edge keeps a pale picture
+     apart from a pale page, and the tint behind it shows while it loads. */
+  .av:has(img) {
+    position: relative;
+  }
+  .av:has(img)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px light-dark(rgb(16 24 40 / 0.08), rgb(255 255 255 / 0.1));
+    pointer-events: none;
+  }
   img {
     width: 100%;
     height: 100%;

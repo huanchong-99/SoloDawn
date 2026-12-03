@@ -5,6 +5,7 @@
   import { accounts } from '../../lib/account';
   import { t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
+  import Icon from '../Icon.svelte';
   import DeviceList from './DeviceList.svelte';
   import { say } from './say';
 
@@ -21,8 +22,8 @@
 </script>
 
 {#if acct.phase === 'bind'}
-  <!-- design-pass: existing-user binding -->
   <section class="card account-bind" aria-labelledby={`${uid}-title`}>
+    <span class="mark" aria-hidden="true"><Icon name="key" /></span>
     <h1 id={`${uid}-title`}>{t('account.bind.title')}</h1>
     <p>{t('account.bind.body')}</p>
     <DeviceList devices={acct.devices} />
@@ -41,14 +42,22 @@
     </footer>
   </section>
 {:else if acct.phase === 'conflict'}
-  <!-- design-pass: account already bound to other devices -->
   <section class="card account-conflict" aria-labelledby={`${uid}-title`}>
+    <span class="mark" aria-hidden="true"><Icon name="alert" /></span>
     <h1 id={`${uid}-title`}>{t('account.conflict.title')}</h1>
     <p>{t('account.conflict.body')}</p>
-    <h2 class="sec-title">{t('account.conflict.bound')}</h2>
-    <DeviceList devices={acct.bound} />
-    <h2 class="sec-title">{t('account.conflict.yours')}</h2>
-    <DeviceList devices={acct.devices} />
+    <!-- The two sets side by side, apart: they cannot be merged. -->
+    <div class="sets">
+      <div class="set">
+        <h2 class="sec-title">{t('account.conflict.bound')}</h2>
+        <DeviceList devices={acct.bound} />
+      </div>
+      <span class="apart" aria-hidden="true"><Icon name="x" sm /></span>
+      <div class="set">
+        <h2 class="sec-title">{t('account.conflict.yours')}</h2>
+        <DeviceList devices={acct.devices} />
+      </div>
+    </div>
     <footer class="row">
       <button type="button" class="btn btn-ghost" onclick={() => accounts.go('login')}>
         {t('account.cancel')}
@@ -59,8 +68,8 @@
     </footer>
   </section>
 {:else}
-  <!-- design-pass: rebind second confirmation -->
   <section class="card account-rebind" aria-labelledby={`${uid}-title`}>
+    <span class="mark" data-tone="danger" aria-hidden="true"><Icon name="alert" /></span>
     <h1 id={`${uid}-title`}>{t('account.rebind.title')}</h1>
     <p>{say('account.rebind.body', { names })}</p>
     <footer class="row">
@@ -78,3 +87,38 @@
     </footer>
   </section>
 {/if}
+
+<style>
+  .sets {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--sp-3);
+  }
+  .set {
+    display: grid;
+    gap: var(--sp-2);
+  }
+  /* Each set brings its own heads (computers, browsers): the head of the set leads them. */
+  .set > .sec-title {
+    color: var(--text);
+  }
+  .apart {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-top: 40px;
+    border-radius: 50%;
+    background: var(--surface-3);
+    color: var(--text-3);
+  }
+  @media (max-width: 600px) {
+    .sets {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .apart {
+      margin: 0 auto;
+    }
+  }
+</style>

@@ -263,12 +263,12 @@ it('tells a browser that rejoins a computer already set up that everything is ke
   show(StatusPanel, {
     session: { stage: 'ready', role: 'b', enrolled: true, agents } as unknown as PairingSession,
   });
-  expect(text('.note[data-tone=ok]')).toBe('Reconnected: your groups and AIs are all here');
+  expect(text('.rejoined')).toBe('Reconnected: your groups and AIs are all here');
   expect(all('section.card[aria-labelledby^=acct-h]')).toEqual([]);
   expect(one<HTMLAnchorElement>('.done-btn').getAttribute('href')).toBe('#/groups');
   prefs.lang = 'zh-CN';
   flushSync();
-  expect(text('.note[data-tone=ok]')).toBe('已接回，你的群和 AI 都在');
+  expect(text('.rejoined')).toBe('已接回，你的群和 AI 都在');
 });
 
 it('still asks for an undeclared AI account when a browser joins a computer by link', () => {
@@ -281,26 +281,48 @@ it('still asks for an undeclared AI account when a browser joins a computer by l
   expect(one<HTMLAnchorElement>('.done-btn').getAttribute('href')).toBe('#/nodes');
 });
 
-it('reminds to answer the AI in its own chat, and says the server keeps only the account', async () => {
+it('reminds to answer the AI in its own chat, which can be put away', async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
-  for (const [lang, ask, trust] of [
+  for (const [lang, ask] of [
     [
       'en',
       'While installing, the AI may stop in its own chat to ask you something, such as whether to start at login. Go back to the AI and answer it there; this page may not tell you.',
-      'It stores your account, never your chats or code; through a relay it sees only ciphertext.',
     ],
     [
       'zh-CN',
       'AI 安装时可能会在它自己的对话里停下来问你，比如要不要开机自启。请回到 AI 那边回答它，网页上不一定会提示。',
-      '只存账号，不存你的聊天和代码；走中继时也只看得到密文。',
     ],
   ] as const) {
     prefs.lang = lang;
     show(Onboarding, { params: {}, net: { source: 'mock', homes: [], path: () => undefined } });
     expect(text('.prompt .ask-back')).toBe(ask);
-    expect(texts('.trust li > span')[1]).toBe(trust);
     expect(document.querySelector('.account-login')).toBeNull();
+    one<HTMLButtonElement>('.ask-back button').click();
+    flushSync();
+    expect(document.querySelector('.ask-back')).toBeNull();
+    await closePage();
+  }
+});
+
+it('says what the server keeps: nothing when self-hosted, only the account on the official one', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
+  prefs.lang = 'zh-CN';
+  show(Onboarding, { params: {}, net: { source: 'mock', homes: [], path: () => undefined } });
+  expect(texts('.trust li > span')[1]).toBe('它不存任何数据；走中继时也只看得到密文。');
+  await closePage();
+  accounts.provide({} as AccountServer, { phase: 'in' });
+  for (const [lang, trust] of [
+    [
+      'en',
+      'It stores your account, never your chats or code; through a relay it sees only ciphertext.',
+    ],
+    ['zh-CN', '只存账号，不存你的聊天和代码；走中继时也只看得到密文。'],
+  ] as const) {
+    prefs.lang = lang;
+    show(Onboarding, { params: {}, net: { source: 'mock', homes: [], path: () => undefined } });
+    expect(texts('.trust li > span')[1]).toBe(trust);
     await closePage();
   }
 });

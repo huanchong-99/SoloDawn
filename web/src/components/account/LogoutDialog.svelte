@@ -4,6 +4,7 @@
   import { accounts, removable } from '../../lib/account';
   import { href } from '../../lib/route.svelte';
   import { t } from '../../lib/prefs.svelte';
+  import Icon from '../Icon.svelte';
 
   let { open = $bindable() }: { open: boolean } = $props();
   const uid = $props.id();
@@ -21,7 +22,6 @@
   }
 </script>
 
-<!-- design-pass: logout dialog with its two choices -->
 <dialog
   bind:this={dialog}
   class="dlg"
@@ -29,20 +29,33 @@
   onclose={() => (open = false)}
 >
   <header><h2 id={`${uid}-title`}>{t('account.logout.title')}</h2></header>
+  <!-- Two ways out, as two large choices; each says what stays and what goes. -->
   <div class="account-logout">
-    <button type="button" class="btn" disabled={busy} onclick={() => leave(false)}>
-      {t('account.logout.keep')}
+    <button type="button" class="way" disabled={busy} onclick={() => leave(false)}>
+      <span class="tile"><Icon name="power" sm /></span>
+      <span class="grow">
+        <b>{t('account.logout.keep')}</b>
+        <small>{t('account.logout.keep_body')}</small>
+      </span>
+      <Icon name="arrow" sm />
     </button>
     <button
       type="button"
-      class="btn btn-danger"
+      class="way out"
       disabled={busy || last}
       aria-describedby={last ? `${uid}-last` : undefined}
       onclick={() => leave(true)}
     >
-      {t('account.logout.remove')}
+      <span class="tile"><Icon name="x" sm /></span>
+      <span class="grow">
+        <b>{t('account.logout.remove')}</b>
+        <small>{t('account.logout.remove_body')}</small>
+      </span>
+      <Icon name="arrow" sm />
     </button>
-    {#if last}<p class="hint" id={`${uid}-last`}>{t('account.logout.last')}</p>{/if}
+    {#if last}
+      <p class="hint" id={`${uid}-last`}><Icon name="info" sm />{t('account.logout.last')}</p>
+    {/if}
   </div>
   <footer class="row">
     <span class="grow"></span>
@@ -51,3 +64,83 @@
     </button>
   </footer>
 </dialog>
+
+<style>
+  .account-logout {
+    display: grid;
+    gap: var(--sp-2);
+    margin: var(--sp-4) 0;
+  }
+  /* A choice: a raised row with its glyph, its name and what it means, and an arrow. */
+  .way {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-height: 64px;
+    padding: 10px var(--sp-3);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--raised);
+    box-shadow: var(--shadow-1);
+    color: var(--text);
+    text-align: start;
+    transition: transform var(--dur-1) var(--ease);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--surface-3);
+      opacity: 0;
+      transition: opacity var(--dur-1) var(--ease);
+    }
+    &:not(:disabled):active {
+      transform: scale(0.98);
+    }
+    b {
+      display: block;
+      font-size: var(--fs-ui);
+      font-weight: 500;
+    }
+    small {
+      display: block;
+      color: var(--text-3);
+      font-size: var(--fs-xs);
+      line-height: 1.5;
+    }
+    > :global(.i) {
+      color: var(--text-3);
+    }
+    &:disabled {
+      opacity: 0.55;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+  }
+  @media (hover: hover) {
+    .way:not(:disabled):hover::before {
+      opacity: 0.6;
+    }
+  }
+  .tile {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+  .out .tile {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  .out b {
+    color: var(--danger);
+  }
+</style>

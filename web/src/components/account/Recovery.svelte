@@ -26,44 +26,49 @@
 </script>
 
 {#if phase === 'recovery'}
-  <!-- design-pass: recovery choices -->
   <section class="card account-recovery" aria-labelledby={`${uid}-title`}>
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm back"
+      onclick={() => accounts.go(accounts.state.back!)}
+    >
+      <Icon name="back" sm /><span>{t('account.back')}</span>
+    </button>
     <h1 id={`${uid}-title`}>{t('account.recover.title')}</h1>
-    <section aria-labelledby={`${uid}-have`}>
-      <h2 class="sec-title" id={`${uid}-have`}>{t('account.recover.have')}</h2>
+    <!-- Two ways, as two blocks: the usual one first, with its commands; the last resort after. -->
+    <section class="way" aria-labelledby={`${uid}-have`}>
+      <h2 id={`${uid}-have`}><Icon name="pc" sm />{t('account.recover.have')}</h2>
       <p>{t('account.recover.have_body')}</p>
       {#each commands as command (command)}
-        <!-- design-pass: copyable command -->
-        <div class="row">
+        <div class="cmd">
           <code class="mono grow">{command}</code>
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn btn-ghost btn-sm"
             aria-label={say('account.copy_of', { text: command })}
             onclick={() => copy(command)}
           >
-            <Icon name={copied === command ? 'check' : 'copy'} sm />
+            {#key copied === command}
+              <span class="swap"><Icon name={copied === command ? 'check' : 'copy'} sm /></span>
+            {/key}
             <span>{t(copied === command ? 'account.copied' : 'account.copy')}</span>
           </button>
         </div>
       {/each}
     </section>
-    <section aria-labelledby={`${uid}-lost`}>
-      <h2 class="sec-title" id={`${uid}-lost`}>{t('account.recover.lost')}</h2>
+    <section class="way lost" aria-labelledby={`${uid}-lost`}>
+      <h2 id={`${uid}-lost`}><Icon name="alert" sm />{t('account.recover.lost')}</h2>
       <p>{t('account.recover.lost_body')}</p>
-      <button type="button" class="btn btn-danger" onclick={() => accounts.go('restart')}>
-        {t('account.recover.start')}
-      </button>
+      <div>
+        <button type="button" class="btn btn-danger btn-sm" onclick={() => accounts.go('restart')}>
+          {t('account.recover.start')}
+        </button>
+      </div>
     </section>
-    <footer class="row">
-      <button type="button" class="btn btn-ghost" onclick={() => accounts.go(accounts.state.back!)}>
-        {t('account.back')}
-      </button>
-    </footer>
   </section>
 {:else}
-  <!-- design-pass: start-over warning and second confirmation -->
   <section class="card account-restart" aria-labelledby={`${uid}-title`}>
+    <span class="mark" data-tone="danger" aria-hidden="true"><Icon name="alert" /></span>
     <h1 id={`${uid}-title`}>{t('account.restart.title')}</h1>
     <p class="note" data-tone="danger">
       <Icon name="alert" sm /><span>{t('account.restart.warn')}</span>
@@ -83,3 +88,56 @@
     </footer>
   </section>
 {/if}
+
+<style>
+  .back {
+    align-self: flex-start;
+    margin: calc(-1 * var(--sp-3)) 0 0 calc(-1 * var(--sp-2));
+    padding-left: 4px;
+  }
+  .way {
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-4);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+
+    h2 {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: var(--fs-md);
+    }
+    h2 :global(.i) {
+      color: var(--text-3);
+    }
+    p {
+      color: var(--text-2);
+      font-size: var(--fs-sm);
+      line-height: 1.6;
+    }
+  }
+  /* The last resort sits on the inset fill: quieter, and set apart from the usual way. */
+  .lost {
+    border-color: transparent;
+    background: var(--surface-2);
+  }
+  .lost h2 :global(.i) {
+    color: var(--danger);
+  }
+  /* A command to type on the computer: mono on the inset fill, its copy button inside. */
+  .cmd {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 40px;
+    padding: 0 4px 0 var(--sp-3);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+
+    code {
+      font-size: var(--fs-sm);
+      overflow-wrap: anywhere;
+    }
+  }
+</style>

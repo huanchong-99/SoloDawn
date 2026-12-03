@@ -95,6 +95,11 @@ function provide(start: Partial<State>) {
 
 const button = (label: string) =>
   all<HTMLButtonElement>('button').find((each) => read(each) === label)!;
+/** A choice of the logout dialog, by its name (it also says what it means). */
+const logout = (name: string) =>
+  all<HTMLButtonElement>('.account-logout button').find(
+    (each) => read(each.querySelector('b')!) === name,
+  )!;
 const settle = async () => {
   await tick();
   await Promise.resolve();
@@ -114,8 +119,10 @@ describe('onboarding with an account', () => {
     provide({ phase: 'login' });
     show(AccountFlow, {});
     expect(text('h1')).toBe('Log in to SoloDawn');
-    expect(texts('.account-login .btn-dawn')).toEqual(['Log in with Google', 'Log in with GitHub']);
-    expect(text('.account-login .hint')).toBe('We store your account, never your chats or code');
+    expect(texts('.account-login .provider')).toEqual(['Log in with Google', 'Log in with GitHub']);
+    expect(text('.account-login .hint')).toBe(
+      'We store your account, never your chats or code; through a relay we see only ciphertext.',
+    );
     button('Rather not log in? Host it yourself').click();
     expect(one<HTMLDialogElement>('dialog').open).toBe(true);
     expect(text('dialog h2')).toBe('Host it yourself');
@@ -126,7 +133,10 @@ describe('onboarding with an account', () => {
     show(AccountFlow, {});
     button('Log in with GitHub').click();
     await vi.waitFor(() => expect(text('h1')).toBe('SoloDawn wants to use your GitHub account'));
-    expect(text('.note')).toBe('Demo: a simulated consent page, not the real Google / GitHub');
+    expect(text('.account-consent [role=note] .badge')).toBe('Demo');
+    expect(text('.account-consent [role=note]')).toContain(
+      'A simulated consent page, not the real Google / GitHub page',
+    );
     expect(texts('li')).toEqual(['Name', 'Profile picture', 'Email address']);
     button('Agree').click();
     await vi.waitFor(() => expect(accounts.state.phase).toBe('waiting'));
@@ -173,9 +183,9 @@ describe('a new device waiting', () => {
     wait();
     show(AccountFlow, {});
     await vi.waitFor(() =>
-      expect(text('.account-waiting .muted code')).toMatch(/^[0-9A-F]{4}( [0-9A-F]{4})+$/),
+      expect(text('.account-waiting .print code')).toMatch(/^[0-9A-F]{4}( [0-9A-F]{4})+$/),
     );
-    expect(text('h1')).toBe("On a device that is logged in, tap “It's me”");
+    expect(text('h1')).toBe("Confirm it's you on a device that is logged in");
     expect(one('.account-code').getAttribute('aria-label')).toBe(
       'Pick this number on the other device: 47',
     );
@@ -185,6 +195,19 @@ describe('a new device waiting', () => {
       'Available once confirmed',
       'Available once confirmed',
     ]);
+  });
+
+  it('keeps the countdown track to the number, not to other news of the account', async () => {
+    wait();
+    show(AccountFlow, {});
+    await settle();
+    const track = () => one<HTMLElement>('.track span').style.transform;
+    expect(track()).toBe('scaleX(1)');
+    // A second later the track has a second less; news of the devices does not refill it.
+    await vi.waitFor(() => expect(track()).not.toBe('scaleX(1)'), { timeout: 2000 });
+    heard.devices(devices);
+    await settle();
+    expect(track()).not.toBe('scaleX(1)');
   });
 
   it('times out when the deadline passes, and waits again on resend', async () => {
@@ -226,9 +249,17 @@ describe('a new device waiting', () => {
   it('goes on to the groups once confirmed', async () => {
     wait();
     show(AccountFlow, {});
+    const card = one('.account-waiting');
     heard.settled('confirmed');
     await settle();
     expect(text('h1')).toBe('Confirmed: this device is ready');
+    // The same card changes in place: the locks of the computers turn into ticks.
+    expect(one('.account-confirmed')).toBe(card);
+    expect(document.querySelector('.account-code')).toBeNull();
+    expect(texts('.account-confirmed li .chip')).toEqual(['Available', 'Available']);
+    expect(text('.groups .soon')).toBe(
+      'Your computers know this browser now. Your groups live on your computers and appear once they are reached.',
+    );
     one<HTMLAnchorElement>('.account-confirmed a').click();
     expect(accounts.state.phase).toBe('in');
   });
@@ -258,7 +289,10 @@ describe('a device already in the account', () => {
     ]);
     expect(text('dialog dd code')).toBe('B81F 2E6C 94D3');
     expect(texts('.account-choices button')).toEqual(['47', '12', '85']);
+    expect(text('dialog header p')).toBe('iPad · Safari is logging in to your account.');
     button('47').click();
+    flushSync();
+    expect(one('.account-choices .picked').textContent).toBe('47');
     await vi.waitFor(() => expect(text('dialog [role=status]')).toBe('iPad added'));
     expect(api.answer).toHaveBeenCalledWith('r1', 47);
   });
@@ -294,9 +328,13 @@ describe('settings', () => {
     expect(api.link).toHaveBeenCalledWith('github');
     button('Log out').click();
     await settle();
-    expect(texts('dialog .account-logout button')).toEqual([
-      'Log out of the account only (this device can still command your computers)',
-      "Log out and remove this device (use this on someone else's computer)",
+    expect(texts('dialog .account-logout button b')).toEqual([
+      'Log out of the account only',
+      'Log out and remove this device',
+    ]);
+    expect(texts('dialog .account-logout button small')).toEqual([
+      'This device keeps its key and can still command your computers.',
+      "For someone else's computer: its key is revoked and it can never reach your computers again.",
     ]);
   });
 
@@ -347,15 +385,13 @@ describe('settings', () => {
     location.hash = '#/settings';
     provide({ phase: 'in', account, devices });
     show(LogoutDialog, { open: true });
-    button('Log out of the account only (this device can still command your computers)').click();
+    logout('Log out of the account only').click();
     await vi.waitFor(() => expect(location.hash).toBe('#/onboarding'));
     expect(api.signOut).toHaveBeenCalledWith(false);
     await closePage();
     provide({ phase: 'in', account, devices: [devices[2]] });
     show(LogoutDialog, { open: true });
-    expect(
-      button("Log out and remove this device (use this on someone else's computer)").disabled,
-    ).toBe(true);
+    expect(logout('Log out and remove this device').disabled).toBe(true);
     expect(text('dialog .hint')).toBe(
       'This is the last device of the account; it cannot be removed.',
     );

@@ -14,6 +14,7 @@
   "pairing.prompt.copied": "Copied",
   "pairing.prompt.renew": "New pairing code",
   "pairing.prompt.ask_back": "While installing, the AI may stop in its own chat to ask you something, such as whether to start at login. Go back to the AI and answer it there; this page may not tell you.",
+  "pairing.prompt.ask_back_hide": "Got it, hide this reminder",
   "pairing.prompt.text_rv": "Please connect this computer to SoloDawn.\n\n1. Read {install} and follow it.\n2. Download the node program of release {version} for this system, and verify its SHA-256 before you run it.\n3. Join with pairing code {code} and --rendezvous {rv}, then tell me how it went.\n\nAsk me before you install anything else or change system settings.",
   "pairing.prompt.text_local": "Please connect this computer to SoloDawn.\n\n1. The SoloDawn node is already installed and running on this computer (it serves the page this prompt comes from). Do not download or install it again.\n2. Run: solodawn pair {code}\n   If the command says this computer already has an owner, run solodawn pair-browser instead and give me the link it prints to open in this browser.\n3. Tell me how it went.\n\nIf the solodawn command is not found, {install} says where it is installed. Ask me before you install anything else or change system settings.",
   "pairing.countdown.min_sec": "The pairing code expires in {m} min {s} s and works once.",
@@ -89,6 +90,7 @@
   "pairing.trust.1.body": "Chats and tasks live on the computer that hosts the group.",
   "pairing.trust.2.title": "The server only introduces devices",
   "pairing.trust.2.body": "It stores your account, never your chats or code; through a relay it sees only ciphertext.",
+  "pairing.trust.2.body_self": "It stores nothing. When it relays, it sees only encrypted data.",
   "pairing.trust.3.title": "Open source, self-hostable",
   "pairing.trust.3.body": "Apache-2.0. The whole system works without our server."
 }

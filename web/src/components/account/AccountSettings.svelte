@@ -4,6 +4,7 @@
   import { t } from '../../lib/prefs.svelte';
   import Avatar from '../Avatar.svelte';
   import LogoutDialog from './LogoutDialog.svelte';
+  import ProviderMark from './ProviderMark.svelte';
   import { say } from './say';
 
   const uid = $props.id();
@@ -21,39 +22,69 @@
   }
 </script>
 
-<!-- design-pass: account card in settings -->
-<section class="card set" aria-labelledby={`${uid}-title`}>
+<section class="card set account-card" aria-labelledby={`${uid}-title`}>
   <header><h3 id={`${uid}-title`}>{t('account.settings.title')}</h3></header>
-  <div class="set-row">
+  <div class="set-row who">
     <div class="row">
       <Avatar id="account" name={account.name} image={account.avatar} />
-      <b>{account.name}</b>
+      <div>
+        <b>{account.name}</b>
+        <p>{t('account.settings.note')}</p>
+      </div>
     </div>
-    <button type="button" class="btn btn-ghost" onclick={() => (leaving = true)}>
+    <button type="button" class="btn logout" onclick={() => (leaving = true)}>
       {t('account.settings.logout')}
     </button>
   </div>
-  <div class="set-row">
+  <div class="set-row logins">
     <div>
       <b>{t('account.settings.logins')}</b>
       <ul>
         {#each account.logins as login (login.provider)}
-          <li>{loginLabel(login)}</li>
+          <li><ProviderMark provider={login.provider} size="sm" />{loginLabel(login)}</li>
         {/each}
       </ul>
     </div>
     {#each missing as provider (provider)}
-      <!-- design-pass: "再绑一个" (add another login) -->
       <button
         type="button"
-        class="btn"
+        class="btn btn-sm"
         disabled={busy}
         aria-label={say('account.settings.link_to', { provider: providerName[provider] })}
         onclick={() => link(provider)}
       >
-        {t('account.settings.link')}
+        <ProviderMark {provider} size="sm" />{t('account.settings.link')}
       </button>
     {/each}
   </div>
 </section>
 {#if leaving}<LogoutDialog bind:open={leaving} />{/if}
+
+<style>
+  .who {
+    --av: 44px;
+
+    .row {
+      gap: var(--sp-3);
+    }
+    b {
+      font-size: var(--fs-md);
+    }
+  }
+  .logins {
+    align-items: flex-start;
+
+    ul {
+      display: grid;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-2);
+      font-size: var(--fs-sm);
+    }
+  }
+</style>

@@ -238,10 +238,10 @@
 {/each}
 
 {#if rejoined}
-  <!-- design-pass: rejoined note for a computer already set up -->
-  <p class="note" data-tone="ok" role="status">
-    <Icon name="check" sm />
-    <span>{t('pairing.rejoined')}</span>
+  <!-- A computer already set up took this browser back: nothing is asked again. -->
+  <p class="rejoined" role="status">
+    <span class="rejoined-mark"><Icon name="check" /></span>
+    <b>{t('pairing.rejoined')}</b>
   </p>
   <a class="btn btn-dawn done-btn" href={href('groups')}>
     {t('pairing.go_groups')}
@@ -328,6 +328,31 @@
   .confirm-body {
     font-size: var(--fs-ui);
     color: var(--text-2);
+  }
+  /* Rejoined: a round tick that lands, and one line in the result's colour, on its soft fill. */
+  .rejoined {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+    border-radius: var(--r-lg);
+    background: var(--ok-soft);
+
+    b {
+      font-size: var(--fs-md);
+      font-weight: 600;
+    }
+  }
+  .rejoined-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--ok);
+    color: var(--on-ok);
+    animation: done var(--dur-4) var(--spring);
   }
   .done-btn,
   .trust-btn {

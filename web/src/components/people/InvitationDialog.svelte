@@ -125,8 +125,8 @@
       {/if}
     </header>
     {#if tabbed}
-      <!-- design-pass: invitation tabs (按账号 / 一次性链接 / 邀请码) -->
-      <fieldset class="seg" style:--at={ways.indexOf(way)}>
+      <!-- The ways to invite as one segmented control the dialog's width, by account first. -->
+      <fieldset class="seg ways" style:--at={ways.indexOf(way)}>
         <legend class="sr">{t('account.invite.tabs')}</legend>
         {#each ways as each (each)}
           <label>
@@ -196,7 +196,7 @@
         {#if codeFailure}<Failure code={codeFailure} />{/if}
       </section>
     {/if}
-    {#if known.length}
+    {#if known.length && (!tabbed || way === 'account')}
       <section class="part" aria-labelledby={`${uid}-known`}>
         <h3 class="sec-title" id={`${uid}-known`}>{t('people.add.known')} · {known.length}</h3>
         <p class="hint">{t('people.add.hint')}</p>
@@ -281,6 +281,19 @@
 <style>
   dialog {
     overflow: auto;
+  }
+  /* Three equal segments; a way's words may be long in English, so each keeps to its third. */
+  .ways {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ways :global(label) {
+    min-width: 0;
+  }
+  .ways :global(label span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .lead {
     color: var(--text-2);

@@ -29,6 +29,7 @@
   };
   const session = new PairingSession(untrack(() => net.source));
   let copied = $state(false);
+  let askBack = $state(true);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   onDestroy(() => {
@@ -85,7 +86,7 @@
   </header>
 
   {#if accountFirst}
-    <!-- design-pass: the account flow in the onboarding layout (it has no hero or columns) -->
+    <!-- The account flow has no hero or columns: one card under the line of first light. -->
     <div class="account-flow"><AccountFlow /></div>
   {:else}
     <section class="hero">
@@ -136,10 +137,20 @@
                 </button>
               {/if}
             </header>
-            <!-- design-pass: reminder beside "复制提示词" that the AI may ask in its own chat -->
-            <p class="note ask-back">
-              <Icon name="info" sm /><span>{t('pairing.prompt.ask_back')}</span>
-            </p>
+            <!-- Under the copy button: the AI may stop in its own chat to ask. It can be put away. -->
+            {#if askBack}
+              <p class="note ask-back">
+                <Icon name="chat" sm /><span class="grow">{t('pairing.prompt.ask_back')}</span>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label={t('pairing.prompt.ask_back_hide')}
+                  onclick={() => (askBack = false)}
+                >
+                  <Icon name="x" sm />
+                </button>
+              </p>
+            {/if}
             <pre
               id="prompt"
               use:focusable
@@ -212,7 +223,7 @@
         </li>
         <li>
           <b><Icon name="direct" sm /><span>{t('pairing.trust.2.title')}</span></b>
-          <span>{t('pairing.trust.2.body')}</span>
+          <span>{t(accounts.on ? 'pairing.trust.2.body' : 'pairing.trust.2.body_self')}</span>
         </li>
         <li>
           <b><Icon name="key" sm /><span>{t('pairing.trust.3.title')}</span></b>
@@ -238,6 +249,46 @@
   }
   .prompt > header {
     padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  }
+  /* The reminder sits between the head and the prompt, inset like the prompt, its close button
+     small in its corner. */
+  .ask-back {
+    align-items: flex-start;
+    margin: 0 var(--sp-3) var(--sp-2);
+
+    .icon-btn {
+      width: 24px;
+      height: 24px;
+      margin: -2px -4px 0 0;
+      color: var(--text-3);
+    }
+  }
+  /* On the official service the account comes first: one narrow column, under the same line of
+     first light as the hero. */
+  .account-flow {
+    position: relative;
+    overflow: clip;
+  }
+  .account-flow::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 96px;
+    width: 2400px;
+    height: 2400px;
+    translate: -50% 0;
+    border-radius: 50%;
+    border-top: 1px solid color-mix(in srgb, var(--dawn) 45%, transparent);
+    background: radial-gradient(
+      closest-side at 50% 0,
+      color-mix(in srgb, var(--dawn) 8%, transparent),
+      transparent 18%
+    );
+    mask-image: linear-gradient(90deg, transparent 36%, #000 46%, #000 54%, transparent 64%);
+    pointer-events: none;
+  }
+  .account-flow > :global(*) {
+    position: relative;
   }
   .prompt pre {
     margin: 0 var(--sp-3);

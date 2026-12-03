@@ -14,6 +14,7 @@
   "pairing.prompt.copied": "已复制",
   "pairing.prompt.renew": "重新生成配对码",
   "pairing.prompt.ask_back": "AI 安装时可能会在它自己的对话里停下来问你，比如要不要开机自启。请回到 AI 那边回答它，网页上不一定会提示。",
+  "pairing.prompt.ask_back_hide": "知道了，收起提醒",
   "pairing.prompt.text_rv": "请帮我把这台电脑接入 SoloDawn。\n\n1. 阅读 {install}，按里面的步骤做。\n2. 下载 {version} 版本里适合本机系统的节点程序，核对 SHA-256 之后再运行。\n3. 用配对码 {code}，加上 --rendezvous {rv} 接入，完成后把结果告诉我。\n\n过程中如果要安装别的软件或者改系统设置，先问我。",
   "pairing.prompt.text_local": "请帮我把这台电脑接入 SoloDawn。\n\n1. SoloDawn 节点已经装在这台电脑上并且正在运行（这段提示词所在的页面就是它提供的），不要再下载或安装。\n2. 直接运行：solodawn pair {code}\n   如果命令提示这台电脑已经有主人，请改运行 solodawn pair-browser，把打印出来的链接发给我在这个浏览器里打开。\n3. 完成后把结果告诉我。\n\n找不到 solodawn 命令时，{install} 里写了它装在哪里。过程中如果要安装别的软件或者改系统设置，先问我。",
   "pairing.countdown.min_sec": "配对码 {m} 分 {s} 秒后过期，只能用一次。",
@@ -89,6 +90,7 @@
   "pairing.trust.1.body": "聊天和任务存在「群的家」那台电脑上。",
   "pairing.trust.2.title": "服务器只帮两边找到对方",
   "pairing.trust.2.body": "只存账号，不存你的聊天和代码；走中继时也只看得到密文。",
+  "pairing.trust.2.body_self": "它不存任何数据；走中继时也只看得到密文。",
   "pairing.trust.3.title": "开源，可以自己部署",
   "pairing.trust.3.body": "Apache-2.0。没有我们的服务器，整套系统照样能用。"
 }
