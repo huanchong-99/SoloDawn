@@ -213,10 +213,32 @@ function signal(pgid: number, name: NodeJS.Signals | 0) {
   return true;
 }
 
+/** Rejects with `failure()` if `work` does not settle within `ms` milliseconds. */
+export async function withTimeout<T>(
+  work: Promise<T>,
+  ms: number,
+  failure: () => string,
+): Promise<T> {
+  void work.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(failure())), ms);
+    timer.unref();
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** Whether a process of the group runs: one that has exited counts even before it is reaped. */
 export function alive(pgid: number) {
   if (!signal(pgid, 0)) return false;
-  const table = execFileSync('ps', ['-A', '-o', 'pgid=,stat='], { encoding: 'utf8' });
+  const table = execFileSync('ps', ['-A', '-o', 'pgid=,stat='], {
+    encoding: 'utf8',
+    timeout: 5_000,
+  });
   const rows = table.matchAll(/^\s*(\d+)\s+(\S+)/gm);
   return [...rows].some(([, group, stat]) => Number(group) === pgid && !stat.startsWith('Z'));
 }
@@ -226,7 +248,11 @@ export async function stop(proc: Proc) {
   signal(proc.pid, 'SIGTERM');
   await Promise.race([proc.closed, delay(3000)]);
   signal(proc.pid, 'SIGKILL');
-  await proc.closed;
+  await withTimeout(
+    proc.closed,
+    5_000,
+    () => `${proc.name} stdio did not close within 5 s after SIGKILL`,
+  );
   const failed = () => `${proc.name} did not stop`;
   await until(() => !alive(proc.pid), failed);
 }
@@ -245,7 +271,8 @@ async function ready(proc: Proc, check: () => Promise<boolean>) {
   await until(() => (exit === undefined ? check() : Promise.reject(new Error(exited()))), late);
 }
 
-const answers = (url: string) => fetch(url, { method: 'HEAD' }).then(Boolean, () => false);
+const answers = (url: string) =>
+  fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2_000) }).then(Boolean, () => false);
 
 function connects(path: string) {
   return new Promise<boolean>((resolve) => {
@@ -261,13 +288,21 @@ function connects(path: string) {
 }
 
 function freePort() {
-  return new Promise<number>((resolve, reject) => {
-    const server = createServer().once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
+  const server = createServer();
+  return withTimeout(
+    new Promise<number>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address() as AddressInfo;
+        server.close(() => resolve(port));
+      });
+    }),
+    5_000,
+    () => {
+      server.close();
+      return 'freePort timed out after 5 s';
+    },
+  );
 }
 
 function run(command: string, args: string[], options: { cwd: string; env?: Env }) {
@@ -275,8 +310,14 @@ function run(command: string, args: string[], options: { cwd: string; env?: Env 
     execFile(
       command,
       args,
-      { ...options, maxBuffer: 64 * 1024 * 1024 },
+      { ...options, timeout: 45_000, maxBuffer: 64 * 1024 * 1024 },
       (error, stdout, stderr) => {
+        if (error && (error.killed || error.signal === 'SIGTERM')) {
+          reject(
+            new Error(`${command} ${args.join(' ')} timed out after 45 s:\n${stderr || stdout}`),
+          );
+          return;
+        }
         const code = error ? error.code : 0;
         if (typeof code === 'number') resolve({ code, stdout, stderr });
         else reject(error);
@@ -306,7 +347,10 @@ export async function sweep(root: string, bin: string) {
 
 /** The process groups that have a process started from a program in bin. */
 function groups(bin: string) {
-  const table = execFileSync('ps', ['-A', '-o', 'pgid=,command='], { encoding: 'utf8' });
+  const table = execFileSync('ps', ['-A', '-o', 'pgid=,command='], {
+    encoding: 'utf8',
+    timeout: 5_000,
+  });
   const found = new Set<number>();
   for (const [, pgid, command] of table.matchAll(/^\s*(\d+) (.*)$/gm))
     if (command.startsWith(bin + '/')) found.add(Number(pgid));

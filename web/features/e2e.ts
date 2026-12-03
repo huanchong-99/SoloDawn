@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import type { Browser } from 'playwright';
 import { expect, inject, vi } from 'vitest';
 import { launch } from '../e2e/config';
-import { Net, alive, startNet, sweep } from '../e2e/nodes';
+import { Net, alive, startNet, sweep, withTimeout } from '../e2e/nodes';
 
 const feature = await loadFeature('../features/web_e2e.feature');
 
@@ -56,7 +56,14 @@ async function failingRun(dir: string) {
   let output = '';
   child.stdout.on('data', (chunk) => (output += chunk));
   child.stderr.on('data', (chunk) => (output += chunk));
-  const code = await new Promise((done) => child.on('close', done));
+  const code = await withTimeout(
+    new Promise<number | null>((done) => child.on('close', done)),
+    30_000,
+    () => {
+      child.kill('SIGKILL');
+      return `child vitest run timed out after 30 s:\n${output}`;
+    },
+  );
   const text = await readFile(join(dir, 'started'), 'utf8').catch(() => '');
   const nets = text
     .split('\n')

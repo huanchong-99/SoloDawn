@@ -10,13 +10,37 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo, Socket } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import type { Browser, BrowserContext, Locator, Page } from 'playwright';
 import { expect, vi } from 'vitest';
 import type { BrowserName } from './config';
-import type { Node, Rendezvous } from './nodes';
+import { withTimeout, type Node, type Rendezvous } from './nodes';
 
-export const exec = promisify(execFile);
+export function exec(
+  command: string,
+  args: string[],
+  options: { cwd?: string; timeout?: number } = {},
+): Promise<{ stdout: string; stderr: string }> {
+  const timeout = options.timeout ?? 60_000;
+  return new Promise((resolve, reject) => {
+    execFile(
+      command,
+      args,
+      { ...options, timeout, maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (error && (error.killed || error.signal === 'SIGTERM')) {
+          reject(
+            new Error(
+              `${command} ${args.join(' ')} timed out after ${timeout} ms:\n${stderr || stdout}`,
+            ),
+          );
+          return;
+        }
+        if (error) reject(error);
+        else resolve({ stdout, stderr });
+      },
+    );
+  });
+}
 
 const wsGuid = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const codePattern = /\b([0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3})\b/;
@@ -109,14 +133,26 @@ export async function startStunResponder(
     if (msg.length < 20 || msg.readUInt16BE(0) !== 0x0001) return;
     sock.send(encodeStunBindingSuccess(msg, rinfo.port, rinfo.address), rinfo.port, rinfo.address);
   });
-  await new Promise<void>((resolveBind, rejectBind) => {
-    sock.once('error', rejectBind);
-    sock.bind(0, host, () => resolveBind());
-  });
+  await withTimeout(
+    new Promise<void>((resolveBind, rejectBind) => {
+      sock.once('error', rejectBind);
+      sock.bind(0, host, () => resolveBind());
+    }),
+    5_000,
+    () => {
+      sock.close();
+      return `STUN responder bind on ${host} timed out after 5 s`;
+    },
+  );
   const { port } = sock.address();
   return {
     url: `stun:${host}:${port}`,
-    close: () => new Promise<void>((done) => sock.close(() => done())),
+    close: () =>
+      withTimeout(
+        new Promise<void>((done) => sock.close(() => done())),
+        5_000,
+        () => `STUN responder close on ${host}:${port} timed out after 5 s`,
+      ),
   };
 }
 
@@ -265,6 +301,7 @@ interface EarlyReorderer {
   replayEarly(): void;
   setBrowserSink(sendDown: (text: string) => void): void;
   interceptDown(isBrowserConn: boolean, raw: string, sendDown: (text: string) => void): boolean;
+  close(): void;
 }
 
 function isAnswerOrIceFromPeer(raw: string): {
@@ -280,7 +317,23 @@ function isAnswerOrIceFromPeer(raw: string): {
 
 function createEarlyReorderer(enabled: boolean): EarlyReorderer {
   const readyGate = Promise.withResolvers<{ nodeIce: string }>();
+  void readyGate.promise.catch(() => {});
   const answerGate = Promise.withResolvers<void>();
+  let readyTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearReadyTimer = () => {
+    if (readyTimer === undefined) return;
+    clearTimeout(readyTimer);
+    readyTimer = undefined;
+  };
+  if (enabled) {
+    readyTimer = setTimeout(() => {
+      readyTimer = undefined;
+      readyGate.reject(
+        new Error('SignallingProxy timed out after 15 s waiting for early answer and node ICE'),
+      );
+    }, 15_000);
+    readyTimer.unref();
+  }
   let sink: ((text: string) => void) | undefined;
   let firstNodeIce = '';
   let hasAnswer = false;
@@ -291,6 +344,7 @@ function createEarlyReorderer(enabled: boolean): EarlyReorderer {
   const maybeSendEarly = (sendDown: (text: string) => void) => {
     if (earlySent || !hasAnswer || !firstNodeIce) return;
     earlySent = true;
+    clearReadyTimer();
     sendDown(firstNodeIce);
     sendDown(firstNodeIce);
     readyGate.resolve({ nodeIce: firstNodeIce });
@@ -328,12 +382,21 @@ function createEarlyReorderer(enabled: boolean): EarlyReorderer {
       holdFrame(raw, info.isIce, info.isAnswer, sendDown);
       return true;
     },
+    close: () => {
+      clearReadyTimer();
+      readyGate.reject(
+        new Error('SignallingProxy closed before early answer and node ICE arrived'),
+      );
+    },
   };
 }
 
 async function forwardHttp(targetHttp: string, req: IncomingMessage, res: ServerResponse) {
   try {
-    const upstream = await fetch(new URL(req.url ?? '/', targetHttp), { method: req.method });
+    const upstream = await fetch(new URL(req.url ?? '/', targetHttp), {
+      method: req.method,
+      signal: AbortSignal.timeout(10_000),
+    });
     const headers: Record<string, string> = {};
     upstream.headers.forEach((value, key) => {
       if (key !== 'transfer-encoding' && key !== 'content-length') headers[key] = value;
@@ -425,10 +488,17 @@ export async function startSignallingProxy(opts: SignallingProxyOptions): Promis
   server.on('upgrade', (req, socket: Socket, head: Buffer) =>
     bridgeUpgrade(req, socket, head, opts, reorder, sockets, upstreams),
   );
-  await new Promise<void>((resolveListen, rejectListen) => {
-    server.once('error', rejectListen);
-    server.listen(0, '127.0.0.1', () => resolveListen());
-  });
+  await withTimeout(
+    new Promise<void>((resolveListen, rejectListen) => {
+      server.once('error', rejectListen);
+      server.listen(0, '127.0.0.1', () => resolveListen());
+    }),
+    5_000,
+    () => {
+      server.close();
+      return 'SignallingProxy listen timed out after 5 s';
+    },
+  );
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}/`,
@@ -437,9 +507,15 @@ export async function startSignallingProxy(opts: SignallingProxyOptions): Promis
     releaseAnswer: reorder.releaseAnswer,
     replayEarly: reorder.replayEarly,
     close: async () => {
+      reorder.close();
       for (const ws of upstreams) ws.close();
       for (const sock of sockets) sock.destroy();
-      await new Promise<void>((done) => server.close(() => done()));
+      server.closeAllConnections();
+      await withTimeout(
+        new Promise<void>((done) => server.close(() => done())),
+        5_000,
+        () => 'SignallingProxy close timed out after 5 s',
+      );
     },
   };
 }
