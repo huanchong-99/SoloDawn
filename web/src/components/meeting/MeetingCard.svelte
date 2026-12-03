@@ -14,6 +14,8 @@
 
   /** Design meeting offer, active session, or outcome (contracts/board.md 4.2, 6.1–6.4). */
   let { group, msg }: CardProps<'meeting'> = $props();
+  const uid = $props.id();
+  const adviceId = `${uid}-advice`;
 
   let cardEl: HTMLElement;
   let picksByMsg = $state<Record<string, string[]>>({});
@@ -55,6 +57,9 @@
   );
   const nameOf = (id: string) => group.nameOf(id);
 
+  /** The choice the secretary recommends, if any: highlighted, never preselected. */
+  const recommend = $derived(msg.body.recommend);
+
   const endedText = $derived.by(() => {
     if (msg.state.status !== 'ended') return '';
     const key = msg.state.rounds === 1 ? 'meeting.ended.one' : 'meeting.ended.many';
@@ -92,6 +97,23 @@
     if (hadFocus) await settleFocus();
   }
 </script>
+
+{#snippet choice(action: 'start' | 'skip', label: string, disabled: boolean, onclick: () => void)}
+  {@const rec = recommend === action}
+  <button
+    type="button"
+    class="btn"
+    class:btn-dawn={!recommend && action === 'start'}
+    class:rec
+    data-recommended={rec || undefined}
+    aria-describedby={rec ? adviceId : undefined}
+    {disabled}
+    {onclick}
+  >
+    {label}
+    {#if rec}<span class="rec-tag">{t('meeting.recommended')}</span>{/if}
+  </button>
+{/snippet}
 
 <section
   bind:this={cardEl}
@@ -169,6 +191,16 @@
     {/if}
   </dl>
 
+  {#if pending && recommend}
+    <div class="advice" id={adviceId}>
+      <Avatar id={hostId} name={hostName} cli={hostCli} size="sm" />
+      <p>
+        <b>{t(recommend === 'start' ? 'meeting.advice.start' : 'meeting.advice.skip')}</b>
+        {#if msg.body.reason}<span>{msg.body.reason}</span>{/if}
+      </p>
+    </div>
+  {/if}
+
   {#if status === 'started' && live?.at}
     <p class="st" data-st="working">
       <i></i><span>{t('meeting.speaking_now').replace('{name}', () => nameOf(live.at))}</span>
@@ -179,22 +211,13 @@
 
   {#if canPick}
     <footer class="card-foot">
-      <button
-        type="button"
-        class="btn btn-dawn"
-        disabled={readonly || busy || selected.length < 1 || selected.length > 4}
-        onclick={() => void act('start', selected)}
-      >
-        {t('meeting.start')}
-      </button>
-      <button
-        type="button"
-        class="btn"
-        disabled={readonly || busy}
-        onclick={() => void act('skip')}
-      >
-        {t('meeting.skip')}
-      </button>
+      {@render choice(
+        'start',
+        t('meeting.start'),
+        readonly || busy || selected.length < 1 || selected.length > 4,
+        () => void act('start', selected),
+      )}
+      {@render choice('skip', t('meeting.skip'), readonly || busy, () => void act('skip'))}
       <span class="hint">{t('meeting.hint')}</span>
     </footer>
   {:else if pending}
@@ -252,6 +275,58 @@
   .attendee.pick:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+  }
+  /* The secretary's advice: an inset in its own voice, the advice in words and the reason under
+     it. It stands before the two choices, which it describes. */
+  .advice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--sp-2);
+    align-items: start;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+
+    p {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    b {
+      color: var(--text);
+      font-weight: 500;
+    }
+    span {
+      color: var(--text-2);
+    }
+  }
+  /* The recommended choice is the accent in outline and tint, with its tag; it is not the
+     primary fill, so it never reads as already chosen. The other choice is a plain button. */
+  .rec:not([disabled]) {
+    --hover: color-mix(in srgb, var(--sky) 20%, var(--surface));
+    border-color: var(--sky);
+    background: var(--sky-soft);
+    box-shadow: none;
+    color: var(--sky);
+  }
+  .rec-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    margin-right: -6px;
+    padding: 0 6px;
+    border-radius: var(--r-full);
+    background: var(--sky);
+    color: var(--on-sky);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+  }
+  .rec[disabled] .rec-tag {
+    background: var(--line-strong);
+    color: var(--surface);
   }
   .board-link {
     display: inline-flex;

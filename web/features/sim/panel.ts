@@ -2,13 +2,14 @@
 // outside the browser (events.ts), the pairing code for a computer, the end of an invitation code,
 // the speed of the scripts and a fresh start. Plain DOM in the colours of the client, so that it
 // stays out of the client's code.
-import { parseSecret } from '../../src/lib/pairing';
+import { newSecret, parseSecret, shown } from '../../src/lib/pairing';
 import { prefs } from '../../src/lib/prefs.svelte';
 import { relayTerminal } from '../../src/lib/terminal.svelte';
 import { ids } from './ids';
 import type { Events } from './events';
 import { endCode } from './people';
 import { setSelfHosted } from './rc16-nodes';
+import { accountSim, type AccountSim, type Identity, type Outcome } from './rc16-account';
 import { answerRoom } from './session';
 import { address, type Mode, type World } from './world';
 
@@ -40,6 +41,9 @@ const codeOnPage = (panel: Element) => {
   return /\b[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}\b/.exec(text)?.[0] ?? '';
 };
 
+/** Where the panel keeps, across the reload, the pairing link a computer printed. */
+const recovering = 'sd-demo-recover';
+
 const restart = (mode: Mode) => {
   location.href = `${address(mode)}&reset`;
 };
@@ -63,6 +67,7 @@ export class Panel {
     this.#box.dataset.demo = 'panel';
     document.body.append(this.#box);
     this.render();
+    void this.#resume();
     addEventListener('hashchange', () => this.render());
     setInterval(() => {
       if (this.#open && !this.#box.matches(':hover, :focus-within')) this.render();
@@ -105,6 +110,7 @@ export class Panel {
       ...this.#groups(),
       ...this.#codes(),
       ...this.#mina(),
+      ...this.#accounts(),
       el('div', headStyle, '提醒与速度'),
       button('模拟一条提醒（网页关着时会收到）', () => this.#remind()),
       button(this.world.pace < 1 ? '恢复正常速度' : '快进（AI 动作快 3 倍）', () => {
@@ -226,6 +232,73 @@ export class Panel {
       }),
       button('Mina 请你的 Claude Code 帮忙', () => this.events.minaAsks()),
     ];
+  }
+
+  /** The account world (rc16-account.ts): who this browser is, a login on another device, what
+   *  becomes of this browser's own login, a conflict, and a server without accounts. */
+  #accounts() {
+    const sim = accountSim();
+    const head = el('div', headStyle, '账号');
+    const selfHosted = '服务器没有账号功能（自部署）';
+    const mode = address(this.world.mode);
+    if (!sim) return [head, button(`✓ ${selfHosted}`, () => location.assign(mode))];
+    const { identity, outcome, conflict } = sim.saved;
+    const mark = (on: boolean, label: string) => (on ? `✓ ${label}` : label);
+    const be = (to: Identity, label: string) =>
+      button(mark(identity === to, label), () => (sim.become(to), location.reload()));
+    const end = (to: Outcome, label: string) =>
+      button(
+        mark(outcome === to, `新设备登录：${label}`),
+        () => (sim.setOutcome(to), this.render()),
+      );
+    return [
+      head,
+      be('signedout', '未登录的新浏览器'),
+      be('signedin', '已登录的老用户'),
+      be('new', '新用户'),
+      button('有人正在登录（在这里弹出确认）', () => this.#ask(sim)),
+      end('confirmed', '确认'),
+      end('denied', '拒绝'),
+      end('timeout', '超时（20 秒）'),
+      button(mark(conflict, '账号冲突'), () => (sim.setConflict(!conflict), this.render())),
+      button('在电脑上运行 solodawn pair-browser（设备都不在手边时）', () => this.#recover()),
+      button(selfHosted, () => location.assign(`${mode}&noaccounts`)),
+    ];
+  }
+
+  /** The way back when no device is at hand: a computer of the person prints a pairing link,
+   *  this page opens it, and the computer answers in its room with its own key. */
+  #recover() {
+    const node = this.events.computers().find((each) => each.paired && !each.down);
+    if (!node) return this.#say('没有在线的电脑能接回这个浏览器。');
+    const secret = newSecret(crypto);
+    // A link is read when the page opens: the page opens it again, and the panel of the new page
+    // answers for the computer (#resume).
+    sessionStorage.setItem(recovering, JSON.stringify({ device: node.device, secret }));
+    location.hash = `#pair=${shown(secret)}`;
+    location.reload();
+  }
+
+  /** The computer that printed the pairing link answers in its room once the page is there. */
+  async #resume() {
+    const kept = sessionStorage.getItem(recovering);
+    sessionStorage.removeItem(recovering);
+    if (!kept) return;
+    const { device, secret } = JSON.parse(kept) as { device: string; secret: string };
+    const node = this.events.computers().find((each) => each.device === device);
+    if (!node) return;
+    this.#say(`${node.name} 打印了配对链接，这个页面已经打开它。`);
+    for (let tries = 0; tries < 20; tries++) {
+      if (await answerRoom(node, secret, 'a')) return;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    this.#say('配对链接没有接上，再试一次。');
+  }
+
+  #ask(sim: AccountSim) {
+    if (!sim.saved.in) return this.#say('先登录：只有已登录的设备会被问「是不是你在登录？」。');
+    sim.someoneLogsIn();
+    this.#say('iPad 正在登录，看页面上的确认卡片：它显示的数字是 47。');
   }
 
   #remind() {

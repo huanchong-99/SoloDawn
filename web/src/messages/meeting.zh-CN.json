@@ -14,9 +14,12 @@
   "meeting.rounds_max": "最多 3 轮",
   "meeting.speaking_now": "正在发言：{name}",
   "meeting.start": "开始会议",
-  "meeting.skip": "不开会，直接出方案",
+  "meeting.skip": "不开会，直接出计划",
   "meeting.stop": "结束会议",
   "meeting.on_board": "打开黑板",
   "meeting.hint": "开会时 AI 只读代码，不做改动。",
-  "meeting.waiting_hint": "等 {name} 决定是否开会"
+  "meeting.waiting_hint": "等 {name} 决定是否开会",
+  "meeting.recommended": "推荐",
+  "meeting.advice.start": "秘书建议开会",
+  "meeting.advice.skip": "秘书建议不开会，直接出计划"
 }

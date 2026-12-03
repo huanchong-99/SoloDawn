@@ -274,6 +274,36 @@ primary first and a quiet note after them. The kind is told by glyph and words, 
   accent, waiting dawn, later `--surface-3`), with the stage in words beside it; questions asked
   in place and holds are inset blocks on `--surface-2`.
 - **Summary**: figures in 26/600, additions green and removals red.
+- **The secretary's advice** (a design meeting, a routed decision): an inset on `--surface-2`
+  in the secretary's voice, its 20 px picture, the advice or "The secretary's opinion" in
+  `--text`/500 and the reason under it in `--text-2`. It stands before the choices it weighs.
+- **A recommended choice** is never preselected and never the primary fill. A meeting's two
+  choices are buttons of one size: the recommended one has the accent border, `--sky-soft` and
+  the accent text, with a filled 18 px "Recommended" tag inside it; the other is plain. A
+  decision's recommended option is a radio card with the accent border and a soft accent tag at
+  its top right; the chosen one keeps the fill and the tick.
+- **A brief's tasks** carry the secretary's model, thinking level and review method in three
+  columns of one width in every task, so the tasks read down as a table: a 12 px `--text-3`
+  label over a 13/500 value. The review method has its glyph (eye, play, compass). One that
+  uses the person's browser or screen says so on a line of its own in `--dawn-text` with the
+  shield, dawn being "a person is needed". The reason follows in `--text-2`. "Change" is a
+  small ghost button at the row's end; open, the fields take the places of the values, the row
+  has the whole width and "Done" stands under it. A task the person changed shows a soft accent
+  "Changed" pill with the secretary's own choice beside it, and the hint by the confirm button
+  counts the changed tasks: one confirmation starts them all. Whether the secretary read the
+  models' notes online is a key-value row with a tick (`--ok`), or an info glyph when it could
+  not.
+- **A question the secretary settled** reads as a report, not a question: the kind "For your
+  information", an ok pill, the outcome as the title ("Settled by the secretary: …"), the
+  chosen option's effect, "<who> asked: <question>" in `--text-3`, the secretary's reason as
+  the inset above; no options and no answer field.
+- **A task the secretary added** is a short report under its one-line message: the title, the
+  assignee's picture and name, a hairline, the model and level in `--text-2`, the reason, and
+  "See it on the board" in the accent with an arrow.
+- **The secretary's thinking level** is a row of the group details under the secretary, with
+  its hint under the value. Its choice lists the levels of the secretary's model, the way back
+  to the secretary's own default once a level is set, and a set level the model no longer
+  lists.
 
 ### 3.7 Motion
 
@@ -317,6 +347,10 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | The tip of the relay mark                                | fade and scale from 0.96 from the mark (`popin`, 160 ms); it leaves at once                                                                                                              |
 | A disclosure                                             | the chevron turns                                                                                                                                                                        |
 | A pairing step is done                                   | its tick lands with the spring                                                                                                                                                           |
+| An account screen arrives                                | its card arrives as a page does (fade, `--travel` up)                                                                                                                                    |
+| The number of a waiting device                           | its two figures land with the spring, 70 ms apart, each time a number is given; the countdown is a 3 px track that empties toward the left, 1 s linear per step                          |
+| A waiting device is confirmed                            | in the same card the number gives way to a tick that pops; each computer's lock turns into an "Available" tick, 90 ms apart; then the groups rise in, 60 ms apart                        |
+| "Is this you logging in?"                                | the one card that slides: down from 32 px above with the spring on a desktop (a sheet up from the bottom edge on a phone); its three numbers land 60 ms apart                            |
 | The welcome horizon, steps and guide dock                | horizon sweeps from left; steps stagger; dock fades and lifts; pill and sheet toggle scale from 0.96                                                                                     |
 | A guide step finishes or all five complete               | tick scales in with the spring; segment fills from left; finish horizon sweeps from left                                                                                                 |
 | The guide beacon                                         | ring enters from 1.04 scale and pulses out to 1.12 twice, then fades                                                                                                                     |
@@ -324,6 +358,8 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | The closed-guide note                                    | fades and lifts from the dock corner, fades out in 140 ms                                                                                                                                |
 | A permission is allowed                                  | its tick lands with the spring (scale 0.6 → 1, `--dur-4`, `--spring`); line with `appear`; badge swaps with `.swap`; coach leaves at once                                                |
 | A permission coach opens                                 | `appear` (fade and rise `--rise`, `--dur-2`, `--ease-out`)                                                                                                                               |
+| The editor of a brief's task opens                       | its fields fade in and settle 4 px down into the places of the values (`--dur-2` fade, `--dur-3` settle, `--ease-out`)                                                                   |
+| "See it on the board" under the pointer                  | its arrow moves 2 px toward the board                                                                                                                                                    |
 | The alert sketch                                         | a 2 px `--sky` ring around the "Allow" pill pulses twice (scale 1 → 1.25, opacity 0.5 → 0, 900 ms, `--ease-out`, 300 ms after the coach), then stays still                               |
 | The drag sketch                                          | a copy of the app tile rises from the panel into the list (1.4 s, `--ease`), the new list line fades in green; twice, then still. It plays again when the coach is hovered or gets focus |
 | Page change, theme and language, press, logo, focus ring | as `web/README.md` (Motion) says                                                                                                                                                         |
@@ -449,6 +485,86 @@ its group at once, as everything that leaves through a Svelte block does (3.7).
 - **"Manage my devices"** on the computers page stands at the right of the head of the browsers
   card: a small ghost link in the accent with an arrow that leans 2 px forward under the pointer,
   as the other links that lead to another page do.
+
+### Accounts
+
+The official service asks for a login (Google or GitHub, the demo only for now); a self-hosted
+server without accounts keeps key pairing and shows none of this. The screens say one thing above
+all: **accounts are for convenience, keys are for authority.** They are calm, not alarming: the
+accent only on what can be acted on, red only for what cannot be undone.
+
+- **One column.** Before this browser is in, onboarding has no hero and no columns: one card of
+  440 px (600 for the two device sets of a conflict) under the same horizon line as the hero,
+  with the dialog's radius (18) and padding (32 / 24; 24 / 16 on a phone). A screen opens with a
+  48 px round glyph (neutral; ok or danger by the screen), a 20/600 title and a line in
+  `--text-2`. Actions end the card, the main one on the right; on a phone they stack, the main
+  one on top, each the card's width.
+- **Login.** The logo, the title, then the two terms of the account as an inset list (the
+  account finds your computers; each device's key commands them, and a new device waits for your
+  confirmation), the second line in `--text`. The providers are plain 48 px buttons the card's
+  width: a neutral mark, the words, an arrow that steps 2 px under the pointer. **No brand
+  artwork**: Google's mark is the at sign (it logs in by an address), GitHub's a branch
+  (`ProviderMark.svelte`), on a 28 px inset tile. Under them the trust line with a lock, and a
+  ghost "host it yourself" that opens a plain dialog.
+- **The simulated consent page** must never pass for the provider's: a band hatched in
+  `--surface-2` / `--surface-3` along the card's top edge carries an ink "Demo" badge and the
+  words, then SoloDawn's logo and the provider's neutral mark joined by a dotted line, and what
+  is shared as an inset list with ticks.
+- **Devices** (bind, conflict, waiting, confirmed) are rows of 52 px in one inset block: a
+  32 px raised tile with the computer or browser glyph, the name, and under it a 6 px dot (filled
+  ok when online, a ring when not) with the system and the state. While the device waits they
+  are at half opacity, each with a neutral "Available once confirmed" chip with a lock.
+- **The waiting device.** Who is logging in (picture, name, login) in one small line, the title,
+  then the number as the one large thing: on an inset band, two figures of 48/600 in raised
+  tiles of 64 × 80, the countdown under them as a track in the accent with the time in words.
+  The fingerprint follows centred in mono, then the greyed computers, then "None of my devices
+  are at hand" (ghost) and "Send again" (plain; primary once refused or timed out).
+- **Confirmed** is the same card, changed in place: the number gives way to an ok tick, the
+  locks turn into ok "Available" chips one after another, then the groups the computers bring
+  rise in as 40 px chips with their marks (four at most, "+N" after), or, before the computers
+  answer, one quiet row that says they will come. A full-width primary leads to the chats.
+- **Refused and timed out** have the danger shield and the neutral clock as their glyph.
+  **Recovery** is two blocks: "My computer is still here" with its two commands on the inset
+  fill, each with a ghost copy button whose glyph turns; "Everything is gone" quieter on the
+  inset fill with a small danger button, which leads to the solid danger confirmation.
+- **"Is this you logging in?"** on a device already in: a dialog that comes down from the top
+  (12vh from it) with a shield on `--sky-soft`, the title and who is logging in in one line. The
+  three numbers are three raised keys of 72 px with 34/600 figures, equal thirds of an inset
+  band: the visual focus. The chosen one takes the accent border and `--sky-soft` while it is
+  sent; the others dim. What the new device says of itself (tagged "as the device reports"), the
+  place, the time and the fingerprint follow as a compact grid of 13 px. "Not me" is the plain
+  danger button the dialog's width. The outcome replaces the numbers: an ok note, or the danger
+  note with the advice to secure the provider account. Focus starts on the title, never on a
+  number. Put away unanswered (Escape), the request stays: a 32 px soft dawn pill under the top
+  bar ("A login is waiting for your answer") opens it again.
+- **A call that fails** leaves its buttons usable and says so in one red line with the alert
+  glyph under the actions.
+- **Settings.** The account card: a 44 px picture, the name, one line of what the account is
+  for, "Log out" as a plain button; the logins with their neutral marks, "Add another" as a
+  small button with the missing provider's mark. My devices: 36 px tiles, the dot and the state,
+  "This device" as a soft accent badge, "Remove" as ghost text in the danger colour (disabled for
+  the last device, with the reason under the list). Removing asks in a dialog with a danger tile,
+  the device itself on the inset fill (system and fingerprint), the words that it cannot be
+  undone and the solid danger button.
+- **Log out** is two large choices of 64 px, each with its tile, name and what it means, and an
+  arrow; the one that also removes this device has its name and tile in the danger colour, and is
+  disabled for the last device, with the reason.
+- **The account menu** is the 28 px picture in the top bar; its menu (`.pop-menu`, 260 px) opens
+  under it, right edges aligned, with a head of the picture, the name and the login, then
+  Settings and Log out.
+- **People.** A person's account shows under their name in the member list as a 12 px line: the
+  provider's mark and "Google" or "GitHub @name". An account picture fills the avatar's circle
+  with a hairline inside its edge. Inviting by account is the first of three equal segments of
+  the invitation dialog: a field with an at sign inside and "Find", the person found as a raised
+  row that rises in (picture, name, login, a primary "Send invitation"), the people of the other
+  groups under the same tab, and the invitations waiting with their validity and "Withdraw".
+  An invitation received is one card under the top bar: the group's mark, who invites to what,
+  the days left, "Ignore" and "Accept"; accepting opens the name to join under in place.
+- **Pairing.** The reminder that the AI may stop to ask in its own chat sits between the
+  prompt's head and the prompt, inset like it, with a chat glyph and a small close button. A
+  browser taken back by a computer already set up shows one ok block with a round tick that
+  lands: "Reconnected: your groups and AIs are all here". The trust column says the server keeps
+  only the account on the official service, and nothing on a self-hosted one.
 
 ## 4. Components and their states
 

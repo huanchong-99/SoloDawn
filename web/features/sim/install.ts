@@ -13,6 +13,7 @@ import { Director } from './director';
 import { Events } from './events';
 import { Panel } from './panel';
 import { installNodes } from './rc16-nodes';
+import { installAccounts } from './rc16-account';
 import { installReminders } from './reminders';
 import { computers, seed } from './seed';
 import { fakeConnect } from './session';
@@ -100,6 +101,7 @@ export async function install() {
   const mode = modes.find((each) => each === params.get('demo')) ?? 'full';
   const { world, fresh } = await open(mode, params.has('reset'));
   history.replaceState(null, '', address(mode) + location.hash);
+  installAccounts(world, params);
   const director = new Director(world);
   director.resume();
   simulate(fakeConnect(world));
