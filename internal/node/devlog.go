@@ -133,9 +133,9 @@ func (l *Logs) Log(user string) *identity.Log {
 	return copied
 }
 
-func (l *Logs) frames(user string) []proto.Devlog {
+func (l *Logs) frames(limit int, user string) []proto.Devlog {
 	if log := l.Log(user); log != nil {
-		return dvlBatchFrames(user, log.Entries)
+		return dvlBatchFrames(limit, user, log.Entries)
 	}
 	return nil
 }
@@ -358,7 +358,7 @@ func (s *Sessions) sesWelcomeLogs(c *sesConn) []proto.Devlog {
 	}
 	var frames []proto.Devlog
 	for _, user := range slices.Sorted(maps.Keys(s.sesLogUsers(c))) {
-		frames = append(frames, s.cfg.Logs.frames(user)...)
+		frames = append(frames, s.cfg.Logs.frames(ctlLimit, user)...)
 	}
 	return frames
 }
@@ -429,7 +429,7 @@ func (s *Sessions) sesLogChanged(user string, rows []proto.DeviceRow, adopted bo
 	for i, r := range rows {
 		envs[i] = r.Env
 	}
-	frames := dvlBatchFrames(user, envs)
+	frames := dvlBatchFrames(ctlLimit, user, envs)
 	for _, c := range s.sesConns() {
 		if !s.sesMayStay(c) {
 			c.Close()
@@ -437,6 +437,7 @@ func (s *Sessions) sesLogChanged(user string, rows []proto.DeviceRow, adopted bo
 		}
 		s.sesSyncOne(c, user, frames, skip)
 	}
+	s.cfg.OnLog(user, envs, adopted)
 }
 
 func (s *Sessions) sesAdopted(user string, skip *sesConn) {
@@ -474,8 +475,8 @@ func dvlRowOf(env proto.Envelope) proto.DeviceRow {
 	return proto.DeviceRow{RowHeader: proto.RowHeader{Type: "device", ID: fmt.Sprintf("%s:%d", ch.User, ch.Version)}, DeviceChange: ch, Env: env}
 }
 
-func dvlBatchFrames(user string, entries []proto.Envelope) []proto.Devlog {
-	room := ctlLimit - len(dvlMustEncode(proto.Devlog{Type: "devlog", User: user, Entries: []proto.Envelope{}}))
+func dvlBatchFrames(limit int, user string, entries []proto.Envelope) []proto.Devlog {
+	room := limit - len(dvlMustEncode(proto.Devlog{Type: "devlog", User: user, Entries: []proto.Envelope{}}))
 	var frames []proto.Devlog
 	var batch []proto.Envelope
 	left := room

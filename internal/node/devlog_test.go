@@ -64,7 +64,7 @@ func TestOpenLogsReceiveAndReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if logs.Owner() != "" || logs.UserOf(browserKey.ID()) != "" || logs.IsOwner(browserKey.ID()) || logs.Known(browserKey.ID()) || logs.Log("") != nil || logs.Log(browserKey.ID()) != nil || logs.frames(browserKey.ID()) != nil {
+	if logs.Owner() != "" || logs.UserOf(browserKey.ID()) != "" || logs.IsOwner(browserKey.ID()) || logs.Known(browserKey.ID()) || logs.Log("") != nil || logs.Log(browserKey.ID()) != nil || logs.frames(ctlLimit, browserKey.ID()) != nil {
 		t.Fatal("empty logs reported state")
 	}
 
@@ -360,7 +360,7 @@ func TestBatchFramesExact60KiBBoundary(t *testing.T) {
 		}
 		base = append(base, sesAddEntry(userKey, user, i, dev, "node", pad))
 	}
-	one := dvlBatchFrames(user, base)
+	one := dvlBatchFrames(ctlLimit, user, base)
 	if len(one) != 1 {
 		t.Fatalf("base frames = %d, want 1", len(one))
 	}
@@ -372,7 +372,7 @@ func TestBatchFramesExact60KiBBoundary(t *testing.T) {
 		t.Fatalf("unexpected negative padding %d", need)
 	}
 	exactEntry := sesAddEntry(userKey, user, 51, otherKey.ID(), "node", strings.Repeat("b", need))
-	exactFrames := dvlBatchFrames(user, append(append([]proto.Envelope{}, base...), exactEntry))
+	exactFrames := dvlBatchFrames(ctlLimit, user, append(append([]proto.Envelope{}, base...), exactEntry))
 	if len(exactFrames) != 1 {
 		t.Fatalf("at 61,440 bytes got %d frames, want 1", len(exactFrames))
 	}
@@ -381,7 +381,7 @@ func TestBatchFramesExact60KiBBoundary(t *testing.T) {
 	}
 
 	overEntry := sesAddEntry(userKey, user, 51, otherKey.ID(), "node", strings.Repeat("b", need+1))
-	splitFrames := dvlBatchFrames(user, append(append([]proto.Envelope{}, base...), overEntry))
+	splitFrames := dvlBatchFrames(ctlLimit, user, append(append([]proto.Envelope{}, base...), overEntry))
 	if len(splitFrames) != 2 || len(splitFrames[0].Entries) != 50 || len(splitFrames[1].Entries) != 1 {
 		t.Fatalf("at 61,441 bytes got %d frames, want 2 (50 + 1)", len(splitFrames))
 	}

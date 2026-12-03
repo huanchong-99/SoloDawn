@@ -350,3 +350,93 @@ func TestPathHostsIsTheServersLatestWord(t *testing.T) {
 	check(t, p.refresh([]byte(`{"t":"ice","ice":[],"ttl":3600,"hosts":true}`)))
 	eq(t, p.Hosts(), true)
 }
+
+func TestPathAccountAndPTYAreTheServersLatestWord(t *testing.T) {
+	p, _, err := testPath(t, challenge, `{"t":"ready","ice":[],"ttl":3600,"acct":true,"pty":true}`)
+	check(t, err)
+	eq(t, []bool{p.Acct(), p.PTY()}, []bool{true, true})
+	p.startRenewal(t.Context())
+	defer p.renew.Stop()
+	check(t, p.refresh([]byte(`{"t":"ice","ice":[],"ttl":3600,"acct":true}`)))
+	eq(t, []bool{p.Acct(), p.PTY()}, []bool{true, false})
+	check(t, p.refresh([]byte(`{"t":"ice","ice":[],"ttl":3600}`)))
+	eq(t, []bool{p.Acct(), p.PTY()}, []bool{false, false})
+}
+
+func readFrame(t *testing.T, ws *websocket.Conn) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	_, raw, err := ws.Read(ctx)
+	check(t, err)
+	return string(raw)
+}
+
+func TestPathHelloNamesTheOwnerAndSendsTheLog(t *testing.T) {
+	ctx := t.Context()
+	p, ws, err := testPath(t, challenge, `{"t":"ready","ice":[],"ttl":3600,"acct":true}`)
+	check(t, err)
+	frame := proto.Devlog{Type: "devlog", User: "u1", Entries: []proto.Envelope{{Payload: "p", Key: "k", Signature: "s"}}}
+	check(t, p.Upload(ctx, []proto.Devlog{frame}))
+	check(t, p.Hello(ctx, "u1", func() []proto.Devlog { return []proto.Devlog{frame} }))
+	check(t, p.Upload(ctx, []proto.Devlog{frame, frame}))
+	want := `{"t":"devlog","user":"u1","entries":[{"p":"p","k":"k","s":"s"}]}`
+	eq(t, []string{readFrame(t, ws), readFrame(t, ws), readFrame(t, ws), readFrame(t, ws)},
+		[]string{`{"t":"acct","user":"u1"}`, want, want, want})
+	check(t, p.Hello(ctx, "", func() []proto.Devlog { return nil }))
+	check(t, p.Upload(ctx, []proto.Devlog{frame}))
+	check(t, p.Write(ctx, proto.RVFrame{Type: "mark"}))
+	eq(t, []string{readFrame(t, ws), readFrame(t, ws)}, []string{`{"t":"acct"}`, `{"t":"mark"}`})
+}
+
+func TestPathWithoutAccountsSendsNoAccountFrame(t *testing.T) {
+	ctx := t.Context()
+	p, ws, err := testPath(t, challenge, ready)
+	check(t, err)
+	frame := proto.Devlog{Type: "devlog", User: "u1", Entries: []proto.Envelope{}}
+	check(t, p.Hello(ctx, "u1", func() []proto.Devlog { t.Error("log read"); return nil }))
+	check(t, p.Upload(ctx, []proto.Devlog{frame}))
+	check(t, p.Write(ctx, proto.RVFrame{Type: "mark"}))
+	eq(t, readFrame(t, ws), `{"t":"mark"}`)
+}
+
+func TestPathAccountWritesReportAClosedPath(t *testing.T) {
+	ctx := t.Context()
+	frame := proto.Devlog{Type: "devlog", User: "u1", Entries: []proto.Envelope{}}
+	p, _, err := testPath(t, challenge, `{"t":"ready","ice":[],"ttl":3600,"acct":true}`)
+	check(t, err)
+	err = p.Hello(ctx, "u1", func() []proto.Devlog { p.Close(); return []proto.Devlog{frame} })
+	eq(t, err != nil, true)
+	eq(t, p.Upload(ctx, []proto.Devlog{frame}) != nil, true)
+	eq(t, p.Hello(ctx, "u1", func() []proto.Devlog { return nil }) != nil, true)
+}
+
+func TestPathPassesOnlyTheNamedPersonsAccountFrames(t *testing.T) {
+	ctx := t.Context()
+	p, _, err := testPath(t, challenge, `{"t":"ready","ice":[],"ttl":3600,"acct":true}`)
+	check(t, err)
+	var got []string
+	event := func(kind string, data []byte) error { got = append(got, kind+" "+string(data)); return nil }
+	frames := [][2]string{
+		{"devlog", `{"t":"devlog","user":"u1","entries":[]}`},
+		{"login", `{"t":"login","user":"u1"}`},
+	}
+	for _, f := range frames {
+		check(t, p.handle(ctx, f[0], []byte(f[1]), nil, event))
+	}
+	eq(t, got, []string(nil))
+	check(t, p.Hello(ctx, "u1", func() []proto.Devlog { return nil }))
+	for _, f := range append(frames,
+		[2]string{"devlog", `{"t":"devlog","user":"u2","entries":[]}`},
+		[2]string{"login", `{"t":"login","user":"u2"}`},
+		[2]string{"login", `{"t":"login","user":`},
+		[2]string{"login.done", `{"t":"login.done","id":"r","ok":true}`},
+	) {
+		check(t, p.handle(ctx, f[0], []byte(f[1]), nil, event))
+	}
+	eq(t, got, []string{
+		`devlog {"t":"devlog","user":"u1","entries":[]}`,
+		`login {"t":"login","user":"u1"}`,
+		`login.done {"t":"login.done","id":"r","ok":true}`,
+	})
+}

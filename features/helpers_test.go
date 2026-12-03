@@ -680,6 +680,7 @@ func (n *peerNode) initTransport(cfg peerNodeConfig) error {
 	channels := peer.Channels{"pty:": func(s *peer.Stream) { n.Host.ServeTerminal(s) }}
 	n.Peer = peer.New(n.Key, socks, n.Store, known, routes, inbound, channels)
 	n.Pairer.Peer = n.Peer
+	n.Host.RelayTerminal = func() bool { return node.RelayTerminal(n.livePaths()) }
 	n.Pairer.CodeChanged("")
 	n.servePath(rvPath)
 	return nil

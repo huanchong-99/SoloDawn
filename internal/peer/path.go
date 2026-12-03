@@ -54,6 +54,8 @@ type Path struct {
 	config proto.ICEConfig // its ICE holds only the entries pion accepts
 	renew  *time.Timer     // set by Serve; asks for fresh ICE servers
 	pace   pacer
+	named  string     // the user of the latest acct frame, under mu
+	log    sync.Mutex // held while Hello or Upload sends, so that their frames keep their order
 }
 
 // pacer keeps one rendezvous connection at 90 frames in any 11 seconds, below
@@ -173,12 +175,90 @@ func (p *Path) Hosts() bool {
 	defer p.mu.Unlock()
 	return p.config.Hosts
 }
+
+// Acct reports whether the server said, in ready or in its latest answer to
+// ice, that it has accounts: only then is it sent the account frames
+// (contracts/rendezvous.md 2.1 and 2.4).
+func (p *Path) Acct() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.config.Acct
+}
+
+// PTY reports whether the server said, in ready or in its latest answer to
+// ice, that terminal bytes may pass its relay (contracts/rendezvous.md
+// section 3).
+func (p *Path) PTY() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.config.PTY
+}
+
+// Hello names user, the person this device belongs to or "" for nobody, in
+// an acct frame, and then sends the frames log returns, on a server that
+// says acct; to any other it sends nothing (contracts/account.md section 5).
+// log is read once user is named, so that an entry for Upload is either in it
+// or sent after it.
+func (p *Path) Hello(ctx context.Context, user string, log func() []proto.Devlog) error {
+	if !p.Acct() {
+		return nil
+	}
+	p.log.Lock()
+	defer p.log.Unlock()
+	p.mu.Lock()
+	p.named = user
+	p.mu.Unlock()
+	if err := p.Write(ctx, proto.AcctHello{Type: "acct", User: user}); err != nil {
+		return err
+	}
+	return p.writeAll(ctx, log())
+}
+
+// Upload sends devlog frames of the person the latest Hello named, after the
+// frames of that Hello; with nobody named it sends nothing.
+func (p *Path) Upload(ctx context.Context, frames []proto.Devlog) error {
+	p.log.Lock()
+	defer p.log.Unlock()
+	if p.namedUser() == "" {
+		return nil
+	}
+	return p.writeAll(ctx, frames)
+}
+
+func (p *Path) writeAll(ctx context.Context, frames []proto.Devlog) error {
+	for _, f := range frames {
+		if err := p.Write(ctx, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *Path) namedUser() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.named
+}
+
+// forNamed reports whether the user of an account frame is the person the
+// latest Hello named: the service sends a person's frames only to a device
+// that names that person, and a frame for anyone else is dropped
+// (contracts/account.md section 5).
+func (p *Path) forNamed(data []byte) bool {
+	var f struct {
+		User string `json:"user"`
+	}
+	named := p.namedUser()
+	return proto.Decode(data, &f) == nil && named != "" && f.User == named
+}
 func (p *Path) send(ctx context.Context, to string, env proto.Envelope) error {
 	return p.write(ctx, encode(proto.Route{Type: "to", Key: to, Env: encode(env)}), toLimit)
 }
 
 // Serve reads this path until closure. Bad envelopes are dropped in isolation;
-// non-signalling events (presence, pairing, quota) belong to the caller.
+// non-signalling events (presence, pairing, quota, the account frames) belong
+// to the caller. A devlog or login frame reaches event only when its user is
+// the person the latest Hello named.
 func (p *Path) Serve(ctx context.Context, node *Peer, event func(string, []byte) error) error {
 	p.startRenewal(ctx)
 	defer p.renew.Stop()
@@ -224,6 +304,10 @@ func (p *Path) handle(ctx context.Context, kind string, data []byte, node *Peer,
 		node.Offline(p.id, f.Key)
 	case "ice":
 		return p.refresh(data)
+	case "devlog", "login":
+		if !p.forNamed(data) {
+			return nil
+		}
 	}
 	return event(kind, data)
 }
