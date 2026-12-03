@@ -31,22 +31,27 @@ const ttl = time.Hour
 var quiet = &logging.DefaultLoggerFactory{Writer: io.Discard, DefaultLogLevel: logging.LogLevelDisabled}
 
 type relay struct {
-	stun    string
-	urls    []string
-	secret  string
-	refused atomic.Int64 // Allocates refused by their credential or by a limit
+	stun     string
+	urls     []string
+	secret   string
+	pty      bool         // --relay-terminal: terminal bytes may pass the relay
+	accounts *accounts    // nil on a service without accounts, and on a node
+	refused  atomic.Int64 // Allocates refused by their credential or by a limit
 	ledger
 }
 
-// ice is the ready frame or the answer to an ice request. Every server of
-// this version hosts rooms, so both say so.
-func (r *relay) ice(kind, id string) proto.ICEConfig {
-	frame := proto.ICEConfig{Type: kind, ICE: []proto.ICEServer{}, TTL: int(ttl / time.Second), Hosts: true}
+// ice is the ready frame or the answer to an ice request, for a device and
+// the session its connection carried. Every server of this version hosts
+// rooms, so both say so; they also say whether the service has accounts, and
+// whether its relay may carry a terminal. With accounts, not every connection
+// gets the relay's credentials (contracts/rendezvous.md section 3).
+func (r *relay) ice(kind, id string, session []byte) proto.ICEConfig {
+	frame := proto.ICEConfig{Type: kind, ICE: []proto.ICEServer{}, TTL: int(ttl / time.Second), Hosts: true, Acct: r.accounts != nil, PTY: r.pty}
 	if r.stun == "" {
 		return frame
 	}
 	frame.ICE = append(frame.ICE, proto.ICEServer{URLs: []string{r.stun}})
-	if len(r.urls) != 0 {
+	if len(r.urls) != 0 && r.accounts.relays(session, id) {
 		// The only error is that of hash.Hash.Write, which never fails.
 		user, pass, _ := turn.GenerateLongTermTURNRESTCredentials(r.secret, r.alias(id), ttl)
 		frame.ICE = append(frame.ICE, proto.ICEServer{URLs: r.urls, Username: user, Credential: pass})
@@ -90,7 +95,7 @@ func (r *relay) alias(id string) string {
 func (o Options) start(udp net.PacketConn, tlsListener net.Listener, tlsPort int) (*relay, *turn.Server, error) {
 	local := udp.LocalAddr().(*net.UDPAddr)
 	addr := net.JoinHostPort(o.Domain, strconv.Itoa(local.Port))
-	r := &relay{stun: "stun:" + addr}
+	r := &relay{stun: "stun:" + addr, pty: o.RelayTerminal}
 	cfg := turn.ServerConfig{Realm: o.Domain, LoggerFactory: quiet, PacketConnConfigs: []turn.PacketConnConfig{{PacketConn: udp}}}
 	if tlsListener != nil {
 		r.limit, r.secret = o.QuotaMB<<20, rand.Text()
