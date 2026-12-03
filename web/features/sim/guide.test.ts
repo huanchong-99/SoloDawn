@@ -98,8 +98,14 @@ const list: Item[] = [
 
 let storage: Storage;
 let guides: Guide[] = [];
-const make = () => {
-  const guide = new Guide(port(), { storage, session: memory(), items: list });
+let session: Storage;
+const make = (
+  options: { port?: Partial<Port>; items?: Item[]; modal?: (dialog: Element) => boolean } = {},
+) => {
+  const guide = new Guide(
+    { ...port(), ...options.port },
+    { storage, session, items: options.items ?? list, modal: options.modal },
+  );
   guides.push(guide);
   return guide;
 };
@@ -113,6 +119,7 @@ const press = (target: EventTarget, name: string) =>
 beforeEach(() => {
   prefs.lang = 'zh-CN';
   storage = memory();
+  session = memory();
   went.length = 0;
 });
 
@@ -120,6 +127,8 @@ afterEach(() => {
   for (const guide of guides) if (guide.state.on) guide.close();
   guides = [];
   document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('the fix guide', () => {
@@ -266,8 +275,10 @@ describe('the demo panel with the fix guide', () => {
   it('shows the guide’s entry beside its button and its switch in the sheet', () => {
     const guide = make();
     guide.close();
-    new Panel(world, events, guide);
+    const demoPanel = new Panel(world, events, guide);
     const panel = document.querySelector<HTMLElement>('[data-demo=panel]')!;
+    // No computer online to print a pairing link: it says so, and the page does not reload.
+    expect(demoPanel.recover()).toBe(false);
     expect(panel.contains(guide.pill())).toBe(true);
     expect(guide.pill().textContent).toBe('修复指引3');
     const open = [...panel.querySelectorAll('button')].find((each) => each.textContent === '演示')!;
@@ -279,5 +290,158 @@ describe('the demo panel with the fix guide', () => {
     toggle.click();
     expect(guide.state.on).toBe(true);
     expect(dock()).not.toBeNull();
+    const label = () =>
+      [...panel.querySelectorAll('button')].find((each) =>
+        each.textContent?.startsWith('修复指引：'),
+      )!;
+    expect(label().textContent).toContain('（开）');
+    // Closed by Escape in its own panel: the switch says so at once.
+    press(key('all'), 'Escape');
+    expect(guide.state.on).toBe(false);
+    expect(label().textContent).toContain('（关）');
+    expect(label().getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('the fix guide’s safety', () => {
+  /** A page address whose reloads and assignments are only counted. */
+  function address() {
+    const at = Object.assign(new URL('http://demo.test/?demo=fresh#/groups'), {
+      assign: vi.fn(),
+      reload: vi.fn(),
+    });
+    vi.stubGlobal('location', at);
+    return at;
+  }
+
+  it('reloads three times within 20 s on the way to one item, then stops', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const at = address();
+    // A world other than the whole demo: every item first asks for it, by a reload.
+    const guide = make({ port: { world: { mode: 'fresh' } as World } });
+    for (let i = 0; i < 3; i++) {
+      guide.go(0);
+      expect(guide.status).toBe('reload');
+    }
+    expect(at.assign).toHaveBeenCalledTimes(3);
+    guide.go(0);
+    expect(guide.status).toBe('stuck');
+    expect(at.assign).toHaveBeenCalledTimes(3);
+    expect(dock().querySelector('.sdfg-status')!.textContent).toContain('页面刷新了几次');
+    expect(key('again').textContent).toBe('再试一次');
+  });
+
+  it('counts the reloads again after 20 s', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const at = address();
+    const guide = make({ port: { world: { mode: 'fresh' } as World } });
+    for (let i = 0; i < 3; i++) guide.go(0);
+    vi.setSystemTime(Date.now() + 21_000);
+    guide.go(0);
+    expect(guide.status).toBe('reload');
+    expect(at.assign).toHaveBeenCalledTimes(4);
+  });
+
+  const rejoin: Item = {
+    id: 'rejoin',
+    group: 'account',
+    title: { zh: '接回', en: 'Back' },
+    note: { zh: '说明', en: 'Note' },
+    need: { account: 'in' },
+    go: async (ctx) => ctx.rejoin(),
+    target: one('.rejoined'),
+  };
+
+  it('prints the pairing link once per visit of the item, not again after the reload', async () => {
+    const recover = vi.fn(() => true);
+    const guide = make({ port: { recover }, items: [rejoin] });
+    guide.go(0);
+    await vi.waitFor(() => expect(guide.status).toBe('reload'));
+    expect(recover).toHaveBeenCalledOnce();
+    // The page opened again on the same visit: it waits for the link instead of printing another.
+    const again = make({ port: { recover }, items: [rejoin] });
+    // The page before the reload is gone: its guide stops (after the new one read the state).
+    guide.close();
+    await vi.waitFor(() => expect(again.status).toBe('looking'));
+    expect(recover).toHaveBeenCalledOnce();
+    // Picked again: a new visit, a new link.
+    again.go(0);
+    await vi.waitFor(() => expect(recover).toHaveBeenCalledTimes(2));
+  });
+
+  it('says why when no computer is online to print the link, and can try again', async () => {
+    const recover = vi.fn(() => false);
+    const guide = make({ port: { recover }, items: [rejoin] });
+    guide.go(0);
+    await vi.waitFor(() => expect(guide.status).toBe('blocked'));
+    expect(dock().querySelector('.sdfg-status')!.textContent).toContain('没有在线的电脑');
+    guide.resolve();
+    expect(guide.status).toBe('blocked');
+    recover.mockReturnValue(true);
+    key('again').click();
+    await vi.waitFor(() => expect(guide.status).toBe('reload'));
+    expect(recover).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves its panel into an open modal dialog and back, keeping the focus', async () => {
+    const guide = make({ modal: (dialog) => dialog.hasAttribute('open') });
+    guide.go(0);
+    key('next').focus();
+    expect(document.activeElement).toBe(key('next'));
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    document.body.append(dialog);
+    await vi.waitFor(() => expect(dock().parentElement).toBe(dialog));
+    expect(document.activeElement).toBe(key('next'));
+    dialog.remove();
+    await vi.waitFor(() => expect(dock().parentElement).toBe(document.body));
+    expect(document.activeElement).toBe(key('next'));
+    expect(guide.state.at).toBe(0);
+  });
+
+  it('skips a fix whose lookup throws, without saying so four times a second', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const broken: Item = {
+      ...list[0],
+      go: undefined,
+      target: () => {
+        throw new Error('bad selector');
+      },
+    };
+    const guide = make({ items: [broken] });
+    guide.go(0);
+    await vi.waitFor(() => expect(guide.status).toBe('blocked'));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(warn).toHaveBeenCalledOnce();
+    expect(dock().querySelector('.sdfg-status')!.textContent).toContain('出了错');
+    warn.mockRestore();
+  });
+
+  it('is the list only on a narrow screen, and draws no frame there', async () => {
+    vi.stubGlobal('innerWidth', 500);
+    draw('<p class="first"></p>');
+    const guide = make();
+    guide.go(0);
+    await vi.waitFor(() => expect(guide.status).toBe('found'));
+    guide.draw();
+    const layer = document.querySelector<HTMLElement>('[data-demo=fix-guide-layer]')!;
+    expect(layer.hidden).toBe(true);
+    expect(dock().querySelector('h2')).toBeNull();
+    expect(dock().querySelectorAll('h3')).toHaveLength(3);
+    expect(dock().textContent).toContain('框和箭头要在更宽的屏幕上才显示');
+    expect(dock().querySelector('[aria-current=step]')!.textContent).toContain('第一处');
+    vi.stubGlobal('innerWidth', 1440);
+    guide.draw();
+    expect(layer.hidden).toBe(false);
+  });
+
+  it('leaves the page’s keys alone once closed', () => {
+    const guide = make();
+    guide.go(0);
+    guide.close();
+    const spy = vi.spyOn(guide, 'next');
+    press(document.body, 'ArrowRight');
+    expect(spy).not.toHaveBeenCalled();
+    expect(guide.state.at).toBe(0);
   });
 });

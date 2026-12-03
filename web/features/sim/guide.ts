@@ -48,15 +48,25 @@ interface State {
   visit: number;
 }
 
-type Status = 'going' | 'reload' | 'looking' | 'found' | 'prep' | 'missing' | 'stuck';
+type Status =
+  | 'going'
+  | 'reload'
+  | 'looking'
+  | 'found'
+  | 'prep'
+  | 'missing'
+  | 'stuck'
+  /** The way there cannot be taken now, for the reason `#why` gives. */
+  | 'blocked';
 
 /** What the guide needs of the demo. */
 export interface Port {
   world: World;
   director: Director;
   events: Events;
-  /** The panel's way back for a browser: a computer prints a pairing link, the page opens it. */
-  recover(): void;
+  /** The panel's way back for a browser: a computer prints a pairing link, the page opens it.
+   *  Whether it does, and so reloads the page: not without a computer online. */
+  recover(): boolean;
 }
 
 const words = {
@@ -82,7 +92,6 @@ const words = {
     en: 'The demo changes state; the page reloads…',
   },
   looking: { zh: '正在页面上找…', en: 'Looking on the page…' },
-  found: { zh: '已框出。', en: 'Framed on the page.' },
   missing: {
     zh: '页面上暂时没找到。可以再点一次这一条，或用演示面板把状态调回来。',
     en: 'Not on the page right now. Pick this item again, or set the state back with the demo panel.',
@@ -92,6 +101,18 @@ const words = {
     en: 'The page reloaded several times without getting here, so the guide stopped. Reset the demo from the panel and try again.',
   },
   again: { zh: '再试一次', en: 'Try again' },
+  offline: {
+    zh: '没有在线的电脑能打印配对链接：先在演示面板「电脑」里给 MacBook Pro 恢复网络，再试一次。',
+    en: 'No computer is online to print a pairing link: bring the MacBook Pro back online in the demo panel ("电脑"), then try again.',
+  },
+  narrow: {
+    zh: '窄屏只显示清单：点一条会打开对应的页面；框和箭头要在更宽的屏幕上才显示。',
+    en: 'On a narrow screen the guide is a list: an item opens its page; the frames and arrows show on a wider screen.',
+  },
+  broken: {
+    zh: '指引在页面上找这一处时出了错，先跳过它。',
+    en: 'The guide ran into an error looking for this on the page; skip it for now.',
+  },
 };
 
 const icons = {
@@ -134,7 +155,7 @@ function busyKey(target: EventTarget | null) {
     return true;
   return Boolean(
     target.closest(
-      '[role=radiogroup], [role=radio], [role=tablist], [role=tab], [role=menu], [role=listbox], [role=slider], [role=grid]',
+      'summary, [role=radiogroup], [role=radio], [role=tablist], [role=tab], [role=menu], [role=listbox], [role=slider], [role=grid], [role=switch], [role=spinbutton]',
     ),
   );
 }
@@ -155,6 +176,15 @@ function raise(element: HTMLElement) {
     if (element.matches(':popover-open')) element.hidePopover();
     element.showPopover();
   } catch {}
+}
+
+/** Whether a dialog is modal, as the browser has it. */
+function modal(dialog: Element) {
+  try {
+    return dialog.matches(':modal');
+  } catch {
+    return false;
+  }
 }
 
 /** The ancestors of an element that scroll, and so clip it. */
@@ -211,11 +241,28 @@ export class Guide {
   #timer: ReturnType<typeof setInterval> | undefined;
   #frameId = 0;
   #modal: Element | null = null;
+  /** Why the way to the current item cannot be taken now (`blocked`). */
+  #why: { zh: string; en: string } | undefined;
+  #listeners: (() => void)[] = [];
+  #isModal: (dialog: Element) => boolean;
+  #wide = true;
+  /** Where the focus was in the panel, and whether it was there at the last look. */
+  #lastFocus: HTMLElement | undefined;
+  #hadFocus = false;
+  #onKey = (event: KeyboardEvent) => this.#key(event, false);
 
   constructor(
     readonly port: Port,
-    options: { storage?: Storage; session?: Storage; items?: Item[]; start?: boolean } = {},
+    options: {
+      storage?: Storage;
+      session?: Storage;
+      items?: Item[];
+      start?: boolean;
+      /** Whether a dialog is modal; the browser's `:modal` unless a test says otherwise. */
+      modal?: (dialog: Element) => boolean;
+    } = {},
   ) {
+    this.#isModal = options.modal ?? modal;
     this.items = options.items ?? allItems;
     this.#storage = options.storage ?? localStorage;
     this.#session = options.session ?? sessionStorage;
@@ -263,9 +310,11 @@ export class Guide {
     this.#dock.setAttribute('role', 'region');
     this.#dock.tabIndex = -1;
     this.#dock.addEventListener('keydown', (event) => this.#key(event, true));
+    this.#dock.addEventListener('focusin', (event) => {
+      this.#lastFocus = event.target as HTMLElement;
+    });
     this.#pill.type = 'button';
     this.#pill.onclick = () => this.toggle();
-    document.addEventListener('keydown', (event) => this.#key(event, false));
     this.#renderPill();
   }
 
@@ -278,6 +327,12 @@ export class Guide {
     // While the guide is open its panel is the entry: the pill would stand under it.
     this.#pill.hidden = this.state.on;
     this.#pill.title = say(words.name, this.lang);
+    for (const changed of this.#listeners) changed();
+  }
+
+  /** Calls `changed` whenever the guide opens or closes (the demo panel's switch). */
+  listen(changed: () => void) {
+    this.#listeners.push(changed);
   }
 
   // The person's moves.
@@ -304,6 +359,7 @@ export class Guide {
     cancelAnimationFrame(this.#frameId);
     this.#timer = undefined;
     this.elements = [];
+    document.removeEventListener('keydown', this.#onKey);
     this.#dock.remove();
     this.#layer.remove();
     this.#renderPill();
@@ -455,10 +511,11 @@ export class Guide {
       selfHosted: (on) => setSelfHosted(this.#storage, on),
       rejoin: () => {
         const visit = String(this.state.visit);
-        if (this.#session.getItem(rejoinKey) === visit) return;
+        if (this.#session.getItem(rejoinKey) === visit || !live()) return;
+        // The page reloads only when a computer is there to print the link; say so only then.
+        if (!this.port.recover()) return this.#block(words.offline);
         this.#session.setItem(rejoinKey, visit);
         this.#set('reload');
-        this.port.recover();
       },
       resetAccount: () => {
         const sim = accountSim();
@@ -482,20 +539,18 @@ export class Guide {
     const item = this.item;
     this.elements = [];
     this.prep = undefined;
+    this.#why = undefined;
     this.#shownFor = undefined;
     this.#set('going');
     this.#closeDialogs();
     const change = unmet(item.need, this.#now());
-    if (change) {
-      if (this.#meet(change)) return;
-      return;
-    }
+    if (change) return void this.#meet(change);
     try {
       await item.go?.(this.ctx(token));
     } catch (error) {
       console.warn('fix guide:', item.id, error);
     }
-    if (token !== this.#token || this.status === 'reload' || this.status === 'stuck') return;
+    if (token !== this.#token || ['reload', 'stuck', 'blocked'].includes(this.status)) return;
     this.#session.removeItem(reloadKey);
     this.#since = Date.now();
     this.#set('looking');
@@ -504,10 +559,20 @@ export class Guide {
 
   // What is on the page.
 
-  /** Finds the current item's elements, or the step still missing, and says so. */
+  /** Finds the current item's elements, or the step still missing, and says so. A lookup that
+   *  throws is not tried again four times a second: the item is skipped, with one warning. */
   resolve() {
+    try {
+      this.#look();
+    } catch (error) {
+      if (this.status !== 'blocked') console.warn('fix guide:', this.item.id, error);
+      this.#block(words.broken);
+    }
+  }
+
+  #look() {
     if (!this.state.on || this.state.view === 'intro') return;
-    if (['going', 'reload', 'stuck'].includes(this.status)) return;
+    if (['going', 'reload', 'stuck', 'blocked'].includes(this.status)) return;
     const item = this.item;
     const found = item.target(document);
     let prep: Prep | undefined;
@@ -549,6 +614,13 @@ export class Guide {
     }
   }
 
+  /** The way to the current item cannot be taken now, for `why`. */
+  #block(why: { zh: string; en: string }) {
+    this.#why = why;
+    this.elements = [];
+    this.#set('blocked');
+  }
+
   #set(status: Status) {
     this.status = status;
     this.#render();
@@ -561,6 +633,8 @@ export class Guide {
     if (!this.#layer.isConnected) document.body.append(this.#layer);
     raise(this.#layer);
     raise(this.#dock);
+    document.removeEventListener('keydown', this.#onKey);
+    document.addEventListener('keydown', this.#onKey);
     this.#render();
     this.#renderPill();
     clearInterval(this.#timer);
@@ -581,6 +655,10 @@ export class Guide {
       this.#render();
       this.#renderPill();
     }
+    if (this.#wide !== innerWidth >= narrow) {
+      this.#wide = innerWidth >= narrow;
+      this.#render();
+    }
     this.#stack();
     this.resolve();
   }
@@ -588,21 +666,19 @@ export class Guide {
   /** Keeps the layer and the panel above the newest modal dialog, and the panel inside it, where
    *  alone it can be used. */
   #stack() {
-    const modals = [...document.querySelectorAll('dialog[open]')].filter((each) => {
-      try {
-        return each.matches(':modal');
-      } catch {
-        return false;
-      }
-    });
+    const modals = [...document.querySelectorAll('dialog[open]')].filter(this.#isModal);
     const modal = modals.at(-1) ?? null;
     const home = modal ?? document.body;
+    const focused = this.#dock.contains(document.activeElement);
+    if (focused) this.#lastFocus = document.activeElement as HTMLElement;
     if (this.#dock.parentElement !== home || !this.#dock.isConnected) {
-      const focused = this.#dock.contains(document.activeElement);
+      // A closed or removed dialog took the focus with the panel: it comes back to where it was.
+      const back = focused || this.#hadFocus ? this.#lastFocus : undefined;
       home.append(this.#dock);
       raise(this.#dock);
-      if (focused) this.#dock.focus();
+      if (back) (this.#dock.contains(back) ? back : this.#dock).focus();
     }
+    this.#hadFocus = this.#dock.contains(document.activeElement);
     if (!this.#layer.isConnected) document.body.append(this.#layer);
     if (modal !== this.#modal) {
       this.#modal = modal;
@@ -674,12 +750,10 @@ export class Guide {
     const focusKey = (document.activeElement as HTMLElement | null)?.dataset?.key;
     if (this.state.min) this.#dock.replaceChildren(this.#small(ofAll));
     else {
+      // On a narrow screen the guide is its list (web/README.md): no frame would show there.
+      const view = innerWidth < narrow ? 'list' : this.state.view;
       const body =
-        this.state.view === 'intro'
-          ? this.#intro()
-          : this.state.view === 'list'
-            ? this.#list()
-            : this.#current();
+        view === 'intro' ? this.#intro() : view === 'list' ? this.#list() : this.#current();
       this.#dock.replaceChildren(this.#top(ofAll), ...body);
     }
     if (focusKey && this.#dock.contains(document.activeElement) === false) {
@@ -841,18 +915,23 @@ export class Guide {
           say(act.label, lang),
         ),
       );
-    if (this.status === 'missing' || this.status === 'stuck')
+    if (['missing', 'stuck', 'blocked'].includes(this.status))
       acts.push(
         this.#button('sdfg-btn', 'again', '', () => this.go(this.state.at), say(words.again, lang)),
       );
     if (this.status === 'found' && !acts.length) return [];
+    if (this.status === 'found') return acts.length ? [el('div', 'sdfg-acts', ...acts)] : [];
     const text =
       this.status === 'prep' && this.prep
         ? say(this.prep.say, lang)
-        : say(words[this.status === 'prep' ? 'looking' : this.status], lang);
+        : this.status === 'blocked' && this.#why
+          ? say(this.#why, lang)
+          : say(
+              words[this.status === 'prep' || this.status === 'blocked' ? 'looking' : this.status],
+              lang,
+            );
     const line = el('p', `sdfg-status${this.status === 'prep' ? ' sdfg-todo' : ''}`);
     line.append(icon(this.status === 'prep' ? 'hand' : 'info'), el('span', '', text));
-    if (this.status === 'found') return [el('div', 'sdfg-acts', ...acts)];
     return [line, ...(acts.length ? [el('div', 'sdfg-acts', ...acts)] : [])];
   }
 
@@ -871,6 +950,7 @@ export class Guide {
   #list() {
     const lang = this.lang;
     const body = el('div', 'sdfg-body');
+    if (innerWidth < narrow) body.append(el('p', 'sdfg-status', say(words.narrow, lang)));
     for (const { key, items } of grouped(this.items)) {
       const head = el('h3', 'sdfg-sec', say(groups[key], lang));
       if (groups[key].fresh) head.append(el('span', 'sdfg-chip sdfg-new', say(words.fresh, lang)));
@@ -887,7 +967,7 @@ export class Guide {
           el('span', '', say(item.title, lang)),
           el('span', '', ...(item.finding ? [el('span', 'sdfg-chip', `#${item.finding}`)] : [])),
         );
-        if (index === this.state.at && this.state.view !== 'intro')
+        if (index === this.state.at && (this.state.view !== 'intro' || innerWidth < narrow))
           row.setAttribute('aria-current', 'step');
         list.append(el('li', '', row));
       }

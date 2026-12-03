@@ -54,6 +54,8 @@ export interface GuideLink {
   readonly state: { on: boolean };
   pill(): HTMLElement;
   toggle(): void;
+  /** Calls `changed` whenever the guide opens or closes, by any way. */
+  listen(changed: () => void): void;
 }
 
 export class Panel {
@@ -76,6 +78,8 @@ export class Panel {
     this.#box.dataset.demo = 'panel';
     document.body.append(this.#box);
     this.render();
+    // The guide's switch follows the guide, also when Escape or its own close button closed it.
+    guide?.listen(() => this.render());
     void this.#resume();
     addEventListener('hashchange', () => this.render());
     setInterval(() => {
@@ -296,13 +300,17 @@ export class Panel {
    *  this page opens it, and the computer answers in its room with its own key. */
   recover() {
     const node = this.events.computers().find((each) => each.paired && !each.down);
-    if (!node) return this.#say('没有在线的电脑能接回这个浏览器。');
+    if (!node) {
+      this.#say('没有在线的电脑能接回这个浏览器。');
+      return false;
+    }
     const secret = newSecret(crypto);
     // A link is read when the page opens: the page opens it again, and the panel of the new page
     // answers for the computer (#resume).
     sessionStorage.setItem(recovering, JSON.stringify({ device: node.device, secret }));
     location.hash = `#pair=${shown(secret)}`;
     location.reload();
+    return true;
   }
 
   /** The computer that printed the pairing link answers in its room once the page is there. */
@@ -314,8 +322,9 @@ export class Panel {
     const node = this.events.computers().find((each) => each.device === device);
     if (!node) return;
     // A computer that prints the link was set up before: the account type of each of its AIs is
-    // declared, so the browser is taken back without asking again.
-    for (const agent of node.agents ?? []) if (agent.account === null) agent.account = 'personal';
+    // declared (the first its CLI allows), so the browser is taken back without asking again.
+    for (const agent of node.agents ?? [])
+      if (agent.account === null) agent.account = agent.driver?.accounts[0] ?? 'personal';
     this.#say(`${node.name} 打印了配对链接，这个页面已经打开它。`);
     for (let tries = 0; tries < 20; tries++) {
       if (await answerRoom(node, secret, 'a')) return;

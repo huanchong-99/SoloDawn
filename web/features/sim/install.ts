@@ -112,7 +112,7 @@ export async function install() {
   const events = new Events(world, director);
   // The fix guide reaches the panel's way back for a browser; the panel shows the guide's entry.
   let panel: Panel | undefined;
-  const guide = new Guide({ world, director, events, recover: () => panel?.recover() });
+  const guide = new Guide({ world, director, events, recover: () => panel?.recover() ?? false });
   panel = new Panel(world, events, guide);
   if (fresh && mode !== 'full') location.hash = '#/onboarding';
   Object.assign(globalThis, { demo: { world, director, guide } });

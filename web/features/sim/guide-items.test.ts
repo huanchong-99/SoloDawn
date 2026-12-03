@@ -2,8 +2,17 @@
 // the owner reads them, each with both languages and the number of the finding it answers; what
 // has to change before an item shows; stepping around the ends; and each item finding its fix by
 // the client's own classes, roles and words, or the step still missing.
-import { afterEach, describe, expect, it } from 'vitest';
-import { grouped, groups, items, numberOf, stepFrom, unmet, type Item } from './guide-items';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  grouped,
+  groups,
+  items,
+  numberOf,
+  stepFrom,
+  unmet,
+  type Ctx,
+  type Item,
+} from './guide-items';
 
 const item = (id: string) => items.find((each) => each.id === id)!;
 
@@ -258,6 +267,63 @@ describe('finding each fix on the page', () => {
     location.hash = '#/groups/g/board?task=T2';
     expect(found(item('task-link'))).toEqual(['b-T2']);
     expect(found(item('rejoined'))).toEqual(['back', 'go']);
+  });
+
+  it('opens the finished task of the board and frames its card', async () => {
+    page(`<div id="b-T1"><button class="row-btn" aria-expanded="false"></button></div>
+      <div id="b-T2"><button class="row-btn" aria-expanded="false"></button><div class="tray"></div></div>`);
+    const row = document.querySelector<HTMLElement>('#b-T1 .row-btn')!;
+    const opened = vi.fn(() => {
+      row.setAttribute('aria-expanded', 'true');
+      const tray = document.createElement('div');
+      tray.className = 'tray';
+      row.after(tray);
+    });
+    row.addEventListener('click', opened);
+    const ctx = {
+      siteTasks: () => [
+        { id: 'T2', state: 'active' },
+        { id: 'T1', state: 'done' },
+      ],
+      route: vi.fn(async () => {}),
+      wait: async (target: Item['target']) => target(document.body),
+    } as unknown as Ctx;
+    const done = item('done-task');
+    expect(found(done)).toEqual([]);
+    await done.go!(ctx);
+    expect(ctx.route).toHaveBeenCalledWith(expect.stringMatching(/^#\/groups\/.+\/board$/));
+    expect(opened).toHaveBeenCalledOnce();
+    expect(found(done)).toEqual(['b-T1']);
+    // Open already: it is not closed again.
+    await done.go!(ctx);
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
+  it('finds the invitation by account in its open dialog only', () => {
+    page(`<div class="account-invite" id="closed"></div>
+      <dialog open><div class="account-invite" id="invite"></div></dialog>`);
+    const invite = item('invite-account');
+    expect(found(invite)).toEqual(['invite']);
+    expect(invite.keeps!(document.querySelector('dialog')!)).toBe(true);
+  });
+
+  it('frames the recovery card, and takes "None of my devices are at hand" on the way', async () => {
+    page(`<div class="flow"><section class="card account-timeout">
+      <button class="btn btn-ghost away" id="away"></button></section></div>`);
+    const recovery = item('recovery');
+    expect(found(recovery)).toEqual([]);
+    const clicked: string[] = [];
+    const ctx = {
+      phase: () => 'timeout',
+      click: async (target: Item['target']) => {
+        clicked.push(...target(document.body).map((each) => each.id));
+        return true;
+      },
+    } as unknown as Ctx;
+    await recovery.go!(ctx);
+    expect(clicked).toEqual(['away']);
+    page(`<section class="card account-recovery" id="recovery"></section>`);
+    expect(found(recovery)).toEqual(['recovery']);
   });
 
   it('skips what takes no room on the page', () => {

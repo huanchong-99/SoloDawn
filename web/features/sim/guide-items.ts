@@ -192,11 +192,15 @@ const openRelayCard = async (ctx: Ctx) => {
   ctx.selfHosted(false);
   await ctx.route(chat);
   await ctx.side();
-  await ctx.wait(() => relayCard(document).filter((each) => each.querySelector('.relay-hint')));
-  const toggle = relayCard(document)
-    .find((each) => each.querySelector('.relay-hint'))
-    ?.querySelector<HTMLButtonElement>('button.toggle[aria-expanded="false"]');
-  toggle?.click();
+  // The card with the relay mark; the one with a task link when the mark is not there (the
+  // computer or its AI is offline, which says so in place of the mark).
+  const card = (root: ParentNode) => {
+    const cards = relayCard(root);
+    const found = cards.find((each) => each.querySelector('.relay-hint')) ?? cards[0];
+    return found ? [found] : [];
+  };
+  const [found] = await ctx.wait(card, 3000);
+  found?.querySelector<HTMLButtonElement>('button.toggle[aria-expanded="false"]')?.click();
 };
 
 /** The login of a new device up to the number it shows, with `outcome` waiting for it. */
