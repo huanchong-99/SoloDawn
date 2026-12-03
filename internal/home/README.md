@@ -453,7 +453,10 @@ Push HTTP client that refuses redirects and dials only public IP addresses. A co
    So a `Send` must not wait for something that the sender of a command holds while it waits for
    its answer.
 4. `loop.Detach(conn)`, or the client's `Done()`. `conn.Gone()` tells the node that the loop
-   gave a connection up; the node need not detach it then.
+   gave a connection up; the node need not detach it then. `Detach` drops the frames that still
+   wait but does not wait for the one being sent: a `Send` may still be running when it returns.
+   Only `Close` of the loop waits for the sending goroutines; a client that must know that
+   nothing more arrives waits for that `Send` itself, as `node.LocalLink.Close` does.
 
 **Who may call what.** `Cmd`, `Ack`, `Detach`, `Welcome`, `Inbox`, `Tick`, `Event` and `Groups` never
 wait for a group and may be called from anywhere. The `build` of a `Welcome` runs under the lock
