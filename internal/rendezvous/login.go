@@ -221,6 +221,8 @@ func (a *accounts) find(q proto.AcctLookup) (proto.AcctPerson, error) {
 	if err != nil {
 		return found, err
 	}
+	a.writer.Lock()
+	defer a.writer.Unlock()
 	copied, err := a.owner(account)
 	if err != nil {
 		return found, err

@@ -110,7 +110,8 @@ plain HTTP `solodawn-state` without `Secure`, for the reason the session
 cookie below has two names. A callback is accepted when its `state`
 parameter equals that cookie, is remembered for this provider and was not
 used before; for a link, the request must also carry a live session of the
-remembered account.
+remembered account. The service remembers at most 4,096 states at a time:
+while it holds that many, a start makes none and fails as a callback does.
 
 **Callback.** In this order:
 

@@ -114,10 +114,10 @@ func TestAcctSendsTheCopyToAConnectionOfThePerson(t *testing.T) {
 	defer log.SetOutput(log.Writer())
 	log.SetOutput(&logged)
 	for _, method := range []string{"AccountOf", "Copy"} {
-		w.store.fails(method, errors.New("no "+method))
+		w.fails(method, errors.New("no "+method))
 		send(t, node, proto.AcctHello{Type: "acct", User: alice.ID()})
 		still(t, node)
-		w.store.fails(method, nil)
+		w.fails(method, nil)
 	}
 	if got := logged.String(); strings.Count(got, "accounts: no AccountOf\n") != 1 || strings.Count(got, "accounts: no Copy\n") != 1 {
 		t.Fatalf("logged %q", got)
@@ -247,10 +247,10 @@ func TestEntriesArriveAndGoToThePersonsConnections(t *testing.T) {
 	log.SetOutput(&logged)
 	sixth := entry(alice, alice.ID(), 6, "add", key(6).ID(), "node")
 	for _, method := range []string{"AccountOf", "Copy", "Extend"} {
-		w.store.fails(method, errors.New("no "+method))
+		w.fails(method, errors.New("no "+method))
 		send(t, node, proto.Devlog{Type: "devlog", User: alice.ID(), Entries: []proto.Envelope{sixth}})
 		still(t, node)
-		w.store.fails(method, nil)
+		w.fails(method, nil)
 		stored(grown, alice.ID(), aliceNode.ID(), aliceTablet.ID(), carol.ID(), key(5).ID())
 		still(t, browserConn)
 	}
@@ -389,7 +389,7 @@ func TestARevokeReachesOnlyAConnectionOfThatPerson(t *testing.T) {
 	var logged bytes.Buffer
 	defer log.SetOutput(log.Writer())
 	log.SetOutput(&logged)
-	w.store.fails("CloseSessionsOf", errors.New("no sessions"))
+	w.fails("CloseSessionsOf", errors.New("no sessions"))
 	removed := entry(alice, alice.ID(), 3, "revoke", aliceNode.ID(), "")
 	w.mustAppend(removed)
 	gets(t, node, removed)
@@ -450,12 +450,125 @@ func TestLastConnected(t *testing.T) {
 	}
 	// A store that fails is logged, and the connection is served.
 	for _, method := range []string{"Owners", "Seen"} {
-		w.store.fails(method, errors.New("no "+method))
+		w.fails(method, errors.New("no "+method))
 		c, _ := signal(t, w.url, aliceNode, nil)
 		still(t, c)
-		w.store.fails(method, nil)
+		w.fails(method, nil)
 		if !strings.Contains(logged.String(), "accounts: no "+method+"\n") {
 			t.Fatalf("%s: logged %q", method, logged.String())
 		}
+	}
+}
+
+// kept is what the service keeps in memory of the copies: the entries of
+// each person's log.
+func (w *acctWorld) kept() map[string][]proto.Envelope {
+	w.a.writer.Lock()
+	defer w.a.writer.Unlock()
+	kept := map[string][]proto.Envelope{}
+	for user, copied := range w.a.copies {
+		kept[user] = append([]proto.Envelope{}, copied.Entries...)
+	}
+	return kept
+}
+
+func TestTheCopyOfAPersonIsReadAndJudgedOnce(t *testing.T) {
+	w, c, account := bound(t)
+	bob := browser()
+	w.signIn(bob, "google", "bob")
+	w.store.called("Copy")
+	// Requests and frames of every kind read no copy from the store.
+	w.me(c, alice, alice.ID()).state()
+	node := w.reads(aliceNode, alice.ID())
+	gets(t, node, aliceLog[:2]...)
+	send(t, node, proto.Devlog{Type: "devlog", User: alice.ID(), Entries: aliceLog[1:]})
+	still(t, node)
+	opened := w.asks(w.second("alice"), key(6), "d", "b", "z").opened()
+	expect(t, node, proto.LoginAsk{Type: "login", ID: opened.ID, User: alice.ID(), Key: key(6).ID(), Device: "d", Browser: "b", Zone: "z", At: t0.UnixMilli()})
+	if out := w.denies(c, alice, opened.ID); out.status != http.StatusNoContent {
+		t.Fatalf("deny %d %s", out.status, out.said)
+	}
+	if found := w.post(bob, "/api/lookup", []byte(`{"provider":"google","handle":"alice@example.com"}`)); found.status != http.StatusOK {
+		t.Fatalf("lookup %d %s", found.status, found.said)
+	}
+	w.bind(c, alice, account, alice.ID(), false, aliceLog).state()
+	w.bind(c, alice, account, alice.ID(), false, aliceLog[:1]).refused(errForked)
+	if n := w.store.called("Copy"); n != 0 {
+		t.Fatalf("the store was asked for a copy %d times", n)
+	}
+	// What is kept is what the store holds, for the people who have a copy:
+	// not for a person no account is bound to, and not for nobody.
+	still(t, w.reads(carol, carol.ID()))
+	still(t, w.reads(key(7), ""))
+	if got := w.me(bob, carol, carol.ID()).state(); got.Kind != "bind" {
+		t.Fatalf("state %+v", got)
+	}
+	w.asks(bob, carol, "d", "b", "z").refused(errNoLogin)
+	if kept := w.kept(); !reflect.DeepEqual(kept, map[string][]proto.Envelope{alice.ID(): aliceLog}) || !reflect.DeepEqual(kept, w.store.copies) {
+		t.Fatalf("kept the copies of %d people", len(kept))
+	}
+	// After a restart the store is read once for a person, and judged.
+	w.store.called("Copy")
+	w.restarted()
+	for range 3 {
+		w.me(c, alice, alice.ID()).state()
+		send(t, node, proto.AcctHello{Type: "acct", User: alice.ID()})
+		gets(t, node, aliceLog...)
+	}
+	if n := w.store.called("Copy"); n != 1 || !reflect.DeepEqual(w.kept(), map[string][]proto.Envelope{alice.ID(): aliceLog}) {
+		t.Fatalf("after a restart the store was asked for a copy %d times", n)
+	}
+}
+
+func TestTheCopyInMemoryIsNeverAheadOfTheStore(t *testing.T) {
+	w, c, account := bound(t)
+	node := w.reads(aliceNode, alice.ID())
+	gets(t, node, aliceLog[:2]...)
+	var logged bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logged)
+	held := func(n int) {
+		t.Helper()
+		if got := w.me(c, alice, alice.ID()).state(); len(got.Entries) != n || len(w.store.copies[alice.ID()]) != n {
+			t.Fatalf("the copy has %d entries in an answer and %d in the store, want %d", len(got.Entries), len(w.store.copies[alice.ID()]), n)
+		}
+	}
+	// The store does not take an entry a frame brought: the log in memory
+	// had it already, so the copy is read again.
+	w.store.fails("Extend", errors.New("no room"))
+	w.store.called("Copy")
+	send(t, node, proto.Devlog{Type: "devlog", User: alice.ID(), Entries: aliceLog[2:]})
+	still(t, node)
+	held(2)
+	if n := w.store.called("Copy"); n != 1 || len(w.kept()[alice.ID()]) != 2 {
+		t.Fatalf("the store was asked for the copy %d times", n)
+	}
+	// Nor a bind: the copy in memory stays the one before.
+	w.store.fails("Bind", errors.New("no room"))
+	w.bind(c, alice, account, alice.ID(), false, aliceLog).refused(errInternal)
+	held(2)
+	// Once the store takes them, the same entries are accepted.
+	w.store.fails("Extend", nil)
+	w.store.fails("Bind", nil)
+	send(t, node, proto.Devlog{Type: "devlog", User: alice.ID(), Entries: aliceLog[2:]})
+	still(t, node)
+	held(3)
+	if n := w.store.called("Copy"); n != 0 || logged.String() == "" {
+		t.Fatalf("the store was asked for the copy %d times; logged %q", n, logged.String())
+	}
+}
+
+func TestAPersonAnAccountLeftHasNoCopyInMemory(t *testing.T) {
+	w, _, account := bound(t)
+	w.bind(w.second("alice"), carol, account, carol.ID(), true, carolLog).state()
+	if kept := w.kept(); !reflect.DeepEqual(kept, map[string][]proto.Envelope{carol.ID(): carolLog}) {
+		t.Fatalf("kept the copies of %d people", len(kept))
+	}
+	// Alice binds another account with her log, which is longer by now: all
+	// of it is new to the store.
+	bob := browser()
+	got := w.bind(bob, alice, w.signIn(bob, "google", "bob"), alice.ID(), false, aliceLog).state()
+	if got.Kind != "in" || !reflect.DeepEqual(got.Entries, aliceLog) || !reflect.DeepEqual(w.store.copies[alice.ID()], aliceLog) {
+		t.Fatalf("state %+v; the store has %d entries", got, len(w.store.copies[alice.ID()]))
 	}
 }

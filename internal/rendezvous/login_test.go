@@ -97,9 +97,9 @@ func TestALoginRequestGoesToThePersonsConnections(t *testing.T) {
 	w.asks(unbound, key(6), "d", "b", "z").refused(errNoLogin)
 	w.post(browser(), "/api/login", nil).refused(errUnauthorized)
 	for _, method := range []string{"Bound", "Copy"} {
-		w.store.fails(method, errors.New("boom"))
+		w.fails(method, errors.New("boom"))
 		w.asks(tabletBrowser, aliceTablet, "d", "b", "z").refused(errInternal)
-		w.store.fails(method, nil)
+		w.fails(method, nil)
 	}
 	if w.a.logins[account].id != again.ID || len(w.a.logins) != 1 {
 		t.Fatalf("logins %v", w.a.logins)
@@ -147,9 +147,9 @@ func TestALoginRequestIsRefusedByADeviceOfThePerson(t *testing.T) {
 	w.denies(tabletBrowser, aliceTablet, opened.ID).refused(errNotADevice)
 	w.post(browser(), "/api/login/deny", nil).refused(errUnauthorized)
 	for _, method := range []string{"Bound", "Copy"} {
-		w.store.fails(method, errors.New("boom"))
+		w.fails(method, errors.New("boom"))
 		w.denies(c, alice, opened.ID).refused(errInternal)
-		w.store.fails(method, nil)
+		w.fails(method, nil)
 	}
 	still(t, tablet)
 	if w.a.logins[account] == nil {
@@ -269,9 +269,9 @@ func TestLookupFindsThePersonOfALogin(t *testing.T) {
 		t.Fatal("a lookup pinned the session")
 	}
 	for _, method := range []string{"Session", "Find", "Bound", "Copy", "LastSeen", "Account"} {
-		w.store.fails(method, errors.New("boom"))
+		w.fails(method, errors.New("boom"))
 		lookup(bob, `{"provider":"github","handle":"alice-dev"}`).refused(errInternal)
-		w.store.fails(method, nil)
+		w.fails(method, nil)
 	}
 }
 
@@ -300,9 +300,9 @@ func TestAvatarAnswersTheStoredImage(t *testing.T) {
 	answered(c, string(proto.NewNonce())).refused(errNoImage)
 	answered(browser(), account).refused(errUnauthorized)
 	for _, method := range []string{"Session", "Avatar"} {
-		w.store.fails(method, errors.New("boom"))
+		w.fails(method, errors.New("boom"))
 		answered(bob, account).refused(errInternal)
-		w.store.fails(method, nil)
+		w.fails(method, nil)
 	}
 }
 
@@ -339,7 +339,7 @@ func TestACallbackThatFailsAfterItsStateIsLogged(t *testing.T) {
 	delete(w.idp.serve, "/github/user")
 	w.a.providers[0].TokenURL = "://none"
 	callback("google", "alice", w.begin(c, "google", ""))
-	w.store.fails("SignIn", errors.New("secret-store-detail"))
+	w.fails("SignIn", errors.New("secret-store-detail"))
 	callback("github", "alice", w.begin(c, "github", ""))
 	want := []string{
 		"accounts: sign-in at google failed at the token exchange, provider status 400",

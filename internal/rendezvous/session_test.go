@@ -118,9 +118,9 @@ func TestLinkNeedsTheSessionThatStartedIt(t *testing.T) {
 	if redirected(t, resp, "/?auth=failed#/onboarding"); len(resp.Cookies()) != 0 || len(w.a.states) != 0 {
 		t.Fatalf("cookies %v, remembered %v", resp.Cookies(), w.a.states)
 	}
-	w.store.fails("Session", errors.New("boom"))
+	w.fails("Session", errors.New("boom"))
 	redirected(t, w.get(browser(), "/auth/github/start?link=1"), failed)
-	w.store.fails("Session", nil)
+	w.fails("Session", nil)
 
 	// The callback of a link is taken only under a live session of the account.
 	c := browser()
@@ -265,11 +265,11 @@ func TestRelayCredentialsGoToThoseSignedInOrBound(t *testing.T) {
 	}
 	w.clock.Store(t0.UnixMilli())
 	// A store that fails gives nobody the relay.
-	w.store.fails("Session", errors.New("boom"))
+	w.fails("Session", errors.New("boom"))
 	if a, b := askAgain(), askStranger(); a != 0 || b != 1 {
 		t.Fatalf("without sessions: %d and %d relay entries", a, b)
 	}
-	w.store.fails("Owners", errors.New("boom"))
+	w.fails("Owners", errors.New("boom"))
 	if a := askStranger(); a != 0 {
 		t.Fatalf("without owners: %d relay entries", a)
 	}

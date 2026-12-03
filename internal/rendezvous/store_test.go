@@ -16,6 +16,7 @@ import (
 type memStore struct {
 	mu         sync.Mutex
 	fail       map[string]error
+	calls      map[string]int // how often each method was called
 	accounts   map[string]*memAccount
 	identities []*memIdentity
 	sessions   map[string]*memSession // by hash
@@ -40,7 +41,7 @@ type memSession struct {
 }
 
 func newMemStore() *memStore {
-	return &memStore{fail: map[string]error{}, accounts: map[string]*memAccount{}, sessions: map[string]*memSession{}, bound: map[string]string{}, claims: map[string]proto.Envelope{}, copies: map[string][]proto.Envelope{}, valid: map[string][]string{}, seen: map[string]int64{}}
+	return &memStore{fail: map[string]error{}, calls: map[string]int{}, accounts: map[string]*memAccount{}, sessions: map[string]*memSession{}, bound: map[string]string{}, claims: map[string]proto.Envelope{}, copies: map[string][]proto.Envelope{}, valid: map[string][]string{}, seen: map[string]int64{}}
 }
 
 // fails makes a method fail with an error, or with nil succeed again.
@@ -63,7 +64,17 @@ func (m *memStore) saw(at map[string]int64) {
 // that was asked of it.
 func (m *memStore) begin(method string) (func(), error) {
 	m.mu.Lock()
+	m.calls[method]++
 	return m.mu.Unlock, m.fail[method]
+}
+
+// called is how often a method was called since the last time this asked.
+func (m *memStore) called(method string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := m.calls[method]
+	m.calls[method] = 0
+	return n
 }
 
 func (m *memStore) identity(provider, subject string) *memIdentity {

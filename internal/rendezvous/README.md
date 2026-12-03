@@ -83,7 +83,10 @@ What the service does is [account](../../planning/contracts/account.md) and
   The service judges every device log with `internal/identity` and tells the store which devices
   are valid, as the complete set, never a difference.
 - **Sign-in.** A `state` is a random id, remembered in memory for 10 minutes with its provider
-  and, for a link, the account that started it, and used once. The browser's copy is a cookie
+  and, for a link, the account that started it, and used once. At most 4,096 are remembered:
+  starting a sign-in needs no session, and the process that holds them also signals and relays,
+  so while that many are held a start remembers nothing and is a `302` to the failure address,
+  like a callback that fails. The browser's copy is a cookie
   named as the session cookie is: `__Host-solodawn-state` with `Secure` on a TLS connection,
   `solodawn-state` on plain HTTP, both `HttpOnly`, `SameSite=Lax`, `Path=/`. The callback asks
   the provider's token address for JSON, reads the user address once, and never stores or logs
@@ -111,6 +114,14 @@ What the service does is [account](../../planning/contracts/account.md) and
   is taken after it, never before. A person who is bound again only extends the copy: the copy
   must be the beginning of the log that is sent, else 409 and nothing changes; the entries it
   lacks are appended, and the stored claim becomes that request's.
+- **The copy in memory.** `accounts.copies` keeps, for each bound person whose copy was needed,
+  the log as it was read from the store and judged from entry 1; `Bind` and `Extend` keep it in
+  step, so the store's copy is read and its signatures are verified once for a person, and a
+  frame verifies only the entries it brings. It is guarded by `accounts.writer`, which `acct.me`
+  and a lookup therefore take as well. A person without a copy is not kept, so the number of
+  bound accounts bounds it. An `Extend` that fails drops the person's log, which was already
+  ahead of the store, and a person whose account moved to another is dropped; a `Bind` that
+  fails leaves it as it was.
 - **Account frames.** `acct` and `devlog` are handled outside the server's lock; on a service
   without accounts, and `devlog` before `acct`, they are an unknown frame and close the
   connection. A connection of a person is one whose latest `acct` named that person and whose

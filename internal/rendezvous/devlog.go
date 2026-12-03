@@ -97,6 +97,7 @@ func (a *accounts) extend(user string, entries []proto.Envelope, from *client) e
 		return nil
 	}
 	if err := a.store.Extend(user, gained, valid(copied)); err != nil {
+		delete(a.copies, user) // the log in memory is ahead of the store now: read it again
 		return err
 	}
 	a.spread(account, before, copied, gained, from)

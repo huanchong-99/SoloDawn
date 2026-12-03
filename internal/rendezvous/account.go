@@ -90,10 +90,15 @@ type accounts struct {
 	// account from another person writes for two. The server's lock is
 	// taken after it, never before.
 	writer sync.Mutex
+	// copies are the device logs of bound people as the service verified
+	// them, by person: each is what the store holds as that person's copy,
+	// read and judged once and then kept in step with every Bind and
+	// Extend. They and the logs in them are guarded by writer.
+	copies map[string]*identity.Log
 }
 
 func newAccounts(store AccountStore, on []*provider, origin string) *accounts {
-	return &accounts{store: store, providers: on, origin: origin, client: providerClient(), now: time.Now, life: stateLife, states: map[string]signin{}, logins: map[string]*asking{}}
+	return &accounts{store: store, providers: on, origin: origin, client: providerClient(), now: time.Now, life: stateLife, states: map[string]signin{}, logins: map[string]*asking{}, copies: map[string]*identity.Log{}}
 }
 
 // routes adds the requests of the account service to the service's mux, and
@@ -299,6 +304,8 @@ func (a *accounts) unbound(user string) (string, error) {
 // bound completes the state of an account that is bound to state.User, from
 // the copy of that person's device log.
 func (a *accounts) bound(state proto.AcctState, device, user string) (proto.AcctState, error) {
+	a.writer.Lock()
+	defer a.writer.Unlock()
 	copied, err := a.copyOf(state.User)
 	if err != nil {
 		return state, err
@@ -309,14 +316,25 @@ func (a *accounts) bound(state proto.AcctState, device, user string) (proto.Acct
 	return state, err
 }
 
-// copyOf is the stored copy of a person's device log, judged again from
-// entry 1. A person without a copy has an empty log.
+// copyOf is the copy of a person's device log: the one in memory, or else
+// the stored one, judged from entry 1 and then kept, so that the store is
+// read and the signatures are verified once for a person and not for every
+// request and frame. A person without a copy has an empty log, which is not
+// kept: only bound people have one, so the accounts bound what is kept. Its
+// callers hold writer.
 func (a *accounts) copyOf(user string) (*identity.Log, error) {
+	if copied := a.copies[user]; copied != nil {
+		return copied, nil
+	}
 	entries, err := a.store.Copy(user)
 	if err != nil {
 		return nil, err
 	}
-	return identity.Replay(user, entries)
+	copied, err := identity.Replay(user, entries)
+	if err == nil && len(entries) != 0 {
+		a.copies[user] = copied
+	}
+	return copied, err
 }
 
 // standing is the kind of a device before an account that is bound to the
@@ -385,23 +403,26 @@ func (a *accounts) write(req request, p proto.AcctBind, l *identity.Log) error {
 	if bound != "" && bound != l.User && !p.Replace {
 		return errOtherPerson
 	}
-	return a.put(req, l)
+	return a.put(req, l, bound)
 }
 
 // put stores the claim of a request and the entries of its log that the
 // copy lacks, and passes those on as any entry the copy gains. The claim
 // that is stored is this request's, also when the account was bound to the
-// person before.
-func (a *accounts) put(req request, l *identity.Log) error {
-	held, err := a.lacking(l)
+// person before. was is the person the account was bound to, who has no copy
+// any more when that is another.
+func (a *accounts) put(req request, l *identity.Log, was string) error {
+	copied, err := a.lacking(l)
 	if err != nil {
 		return err
 	}
+	held := len(copied.Entries)
 	if err := a.store.Bind(req.account, l.User, req.Env, l.Entries[held:], valid(l)); err != nil {
 		return err
 	}
-	before, _ := identity.Replay(l.User, l.Entries[:held]) // the beginning of a log is a log
-	a.spread(req.account, valid(before), l, l.Entries[held:], nil)
+	delete(a.copies, was)
+	a.copies[l.User] = l
+	a.spread(req.account, valid(copied), l, l.Entries[held:], nil)
 	return nil
 }
 
@@ -418,16 +439,16 @@ func (a *accounts) bindable(account, user string) (string, error) {
 	return a.store.Bound(account)
 }
 
-// lacking is how many entries of a person's log the stored copy holds: none
-// for a person who has no copy. The copy must be the beginning of the log:
-// at every version it holds, the same envelope.
-func (a *accounts) lacking(l *identity.Log) (int, error) {
-	held, err := a.store.Copy(l.User)
+// lacking is the copy of a person's log, which must be the beginning of the
+// log they send: at every version it holds, the same envelope. The entries
+// after it are those the copy lacks: all of them for a person without one.
+func (a *accounts) lacking(l *identity.Log) (*identity.Log, error) {
+	copied, err := a.copyOf(l.User)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	if len(held) > len(l.Entries) || !slices.Equal(held, l.Entries[:len(held)]) {
-		return 0, errForked
+	if held := copied.Entries; len(held) > len(l.Entries) || !slices.Equal(held, l.Entries[:len(held)]) {
+		return nil, errForked
 	}
-	return len(held), nil
+	return copied, nil
 }

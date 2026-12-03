@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -485,7 +486,7 @@ func TestCallbackFailsWithoutAProviderOrAStore(t *testing.T) {
 	for _, method := range []string{"SignIn", "CloseSession", "OpenSession"} {
 		w := newAcctWorld(t)
 		c := browser()
-		w.store.fails(method, boom)
+		w.fails(method, boom)
 		if err := w.finish(c, "google", "?code=alice&state="+w.begin(c, "google", "")); !errors.Is(err, boom) {
 			t.Fatalf("%s: %v", method, err)
 		}
@@ -562,5 +563,48 @@ func TestImageOfAPerson(t *testing.T) {
 	account := w.signIn(browser(), "google", "alice")
 	if a := w.store.accounts[account]; a.avatar != nil || a.avatarType != "" || a.name != "Alice A" {
 		t.Fatalf("account %+v", a)
+	}
+}
+
+func TestStartRemembersAtMostSoManySignIns(t *testing.T) {
+	var logged bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logged)
+	w := newAcctWorld(t)
+	remembered := func() int {
+		w.a.mu.Lock()
+		defer w.a.mu.Unlock()
+		return len(w.a.states)
+	}
+	// One short of as many sign-ins as the service remembers were started.
+	w.a.mu.Lock()
+	for i := range 4095 {
+		w.a.states[fmt.Sprint("started ", i)] = signin{provider: "google"}
+	}
+	w.a.mu.Unlock()
+	c := browser()
+	state := w.begin(c, "google", "")
+	if remembered() != 4096 || maxStates != 4096 {
+		t.Fatalf("remembered %d of %d", remembered(), maxStates)
+	}
+	// Now a start fails as a callback does: nothing is remembered, no cookie
+	// is set, and nothing is logged. A link is no exception.
+	for _, who := range []*http.Client{browser(), c} {
+		for _, path := range []string{"/auth/google/start", "/auth/github/start", "/auth/github/start?link=1"} {
+			resp := w.get(who, path)
+			if redirected(t, resp, "/?auth=failed#/onboarding"); len(resp.Cookies()) != 0 || remembered() != 4096 {
+				t.Fatalf("%s: cookies %v, remembered %d", path, resp.Cookies(), remembered())
+			}
+		}
+	}
+	// A sign-in that was started goes on, and makes room for one more.
+	redirected(t, w.get(c, "/auth/google/callback?code=alice&state="+state), signedIn)
+	if remembered() != 4095 {
+		t.Fatalf("remembered %d", remembered())
+	}
+	w.begin(browser(), "github", "")
+	redirected(t, w.get(browser(), "/auth/github/start"), failed)
+	if remembered() != 4096 || logged.Len() != 0 {
+		t.Fatalf("remembered %d; logged %q", remembered(), logged.String())
 	}
 }

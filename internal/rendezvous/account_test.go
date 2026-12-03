@@ -136,6 +136,21 @@ func newAcctWorld(t *testing.T) *acctWorld {
 
 func (w *acctWorld) now() time.Time { return time.UnixMilli(w.clock.Load()) }
 
+// restarted drops the copies the service keeps in memory, as a restart of
+// the service does: the next use of one reads the store.
+func (w *acctWorld) restarted() {
+	w.a.writer.Lock()
+	defer w.a.writer.Unlock()
+	clear(w.a.copies)
+}
+
+// fails makes a method of the store fail, or with nil succeed again, for a
+// service that has nothing of the store in memory.
+func (w *acctWorld) fails(method string, err error) {
+	w.store.fails(method, err)
+	w.restarted()
+}
+
 // serve starts the service's handler with a relay and makes it the one the
 // world's requests go to.
 func (w *acctWorld) serve(r *relay) {
@@ -667,9 +682,9 @@ func TestAStoreThatFailsIsAnswered500(t *testing.T) {
 	for method, requests := range map[string][]request{"Session": {me}, "PinSession": {me}, "Account": {me}, "Bound": {me, bind}, "Copy": {me, bind}, "LastSeen": {me}, "AccountOf": {bind}, "Bind": {bind}, "CloseSession": {logout}} {
 		for _, ask := range requests {
 			w, c, account := bound(t)
-			w.store.fails(method, boom)
+			w.fails(method, boom)
 			ask(w, c, account).refused(errInternal)
-			w.store.fails(method, nil)
+			w.fails(method, nil)
 			if got := w.me(c, alice, "").state(); got.Kind != "in" || len(got.Entries) != 2 {
 				t.Fatalf("%s: afterwards %+v", method, got)
 			}
@@ -684,11 +699,15 @@ func TestAStoreThatFailsIsAnswered500(t *testing.T) {
 		w := newAcctWorld(t)
 		c := browser()
 		account := w.signIn(c, "google", "alice")
-		w.store.fails(method, boom)
+		w.fails(method, boom)
 		ask(w, c, account).refused(errInternal)
 	}
 	// A copy that is no log is the store's failure, not the device's.
 	w, c, _ := bound(t)
 	w.store.copies[alice.ID()] = aliceLog[1:]
+	w.restarted()
 	w.me(c, alice, "").refused(errInternal)
+	if len(w.a.copies) != 0 {
+		t.Fatal("a copy that is no log was kept")
+	}
 }

@@ -151,6 +151,11 @@ func readGitHub(answer []byte) (proto.AcctIdentity, string, error) {
 // A sign-in that was started is remembered for stateLife, in memory.
 const stateLife = 10 * time.Minute
 
+// maxStates is how many sign-ins the service remembers at a time. Starting
+// one needs no session, so without a bound anyone could fill the memory of
+// the process, which also signals and relays.
+const maxStates = 4096
+
 // Where a callback sends the browser, and nowhere else.
 const (
 	signedIn = "/#/onboarding"
@@ -168,14 +173,19 @@ var errState = errors.New("accounts: the state of the callback is not one this b
 
 var errRefused = errors.New("accounts: the identity cannot be put in the account")
 
-// remember makes the state of a sign-in: 16 random bytes in base64url.
-func (a *accounts) remember(s signin) string {
-	state := string(proto.NewNonce())
+// remember makes the state of a sign-in, 16 random bytes in base64url, and
+// keeps it until it is used or its time is over. While maxStates are kept it
+// makes none.
+func (a *accounts) remember(s signin) (string, bool) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.states) == maxStates {
+		return "", false
+	}
+	state := string(proto.NewNonce())
 	a.states[state] = s
-	a.mu.Unlock()
 	time.AfterFunc(a.life, func() { a.take(state) })
-	return state
+	return state, true
 }
 
 // take returns a remembered sign-in and forgets it: a state is used once.
@@ -218,7 +228,8 @@ func (a *accounts) redirect(r *http.Request, p *provider) string {
 
 // start sends the browser to the provider with a new state, which it also
 // gets in a cookie. With link=1 the sign-in adds the provider to the account
-// of the live session; without one it fails as a callback does.
+// of the live session; without one it fails as a callback does, and so does
+// any start while the service remembers as many sign-ins as it may.
 func (a *accounts) start(w http.ResponseWriter, r *http.Request, p *provider) {
 	s := signin{provider: p.name}
 	if r.URL.Query().Get("link") == "1" {
@@ -228,7 +239,11 @@ func (a *accounts) start(w http.ResponseWriter, r *http.Request, p *provider) {
 			return
 		}
 	}
-	state := a.remember(s)
+	state, ok := a.remember(s)
+	if !ok {
+		http.Redirect(w, r, failed, http.StatusFound)
+		return
+	}
 	setCookie(w, r, stateCookie, state, int(a.life/time.Second))
 	http.Redirect(w, r, p.authorize(a.redirect(r, p), state), http.StatusFound)
 }
