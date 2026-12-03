@@ -1,6 +1,6 @@
 <script lang="ts">
   import { taskLine } from '../../lib/board';
-  import { boardHash, jumpToMessage } from '../../lib/jump';
+  import { jumpToMessage } from '../../lib/jump';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
@@ -15,7 +15,9 @@
   const task = $derived(group.task(msg.body.task));
   const assignee = $derived(task ? group.member(task.assignee) : undefined);
   const assigneeName = $derived(task ? group.nameOf(task.assignee) : '');
-  const boardHref = $derived(task ? boardHash(group, task.req) : href('board', { g: group.g }));
+  // The address opens the board on this task's card (`?task=`), as a copied link does; a click
+  // takes the jump, which also opens the card's thread.
+  const boardHref = $derived(href('board', { g: group.g, task: task?.id }));
 </script>
 
 {#if !task}
@@ -62,26 +64,33 @@
 {/if}
 
 <style>
+  /* The task as one framed object in the main line: its row, and under it, flush with the frame's
+     bottom edge, the board card's three steps as a track of the row's width. */
+  .task,
+  .missing {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+  }
   .task {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    width: 100%;
-    min-width: 0;
+    overflow: hidden;
   }
 
-  /* The board card's three stages, reduced to a hairline under the row: no words, the row already
-     says the state. */
+  /* No words: the row says the state, and the track's name says the step. A step that comes
+     fills from the left; one taken back (sent back to work) empties toward it. */
   .task-steps {
     display: flex;
-    gap: 3px;
-    padding: 0 2px;
+    gap: 2px;
 
     i {
       position: relative;
       flex: 1;
       height: 3px;
-      border-radius: 2px;
       background: var(--surface-3);
       overflow: hidden;
     }
@@ -120,9 +129,6 @@
     min-height: 40px;
     height: 40px;
     padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    background: var(--surface-2);
     font-size: var(--fs-sm);
     min-width: 0;
   }
@@ -168,7 +174,7 @@
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
-    color: var(--dawn-text, var(--dawn));
+    color: var(--sky);
     font-size: var(--fs-xs);
     font-weight: 500;
     text-decoration: none;

@@ -31,7 +31,7 @@ afterEach(closePage);
 it.each([390, 1440])('returns from the board to the same conversation at %ipx', (width) => {
   board();
   openPage(href('board', { g }));
-  const back = one<HTMLAnchorElement>('a[aria-label="Back to the conversation"]');
+  const back = one<HTMLAnchorElement>('a[aria-label="Back to the chat"]');
   expect(back.getAttribute('href')).toBe(`#/groups/${g}`);
   expect(back.classList.contains('back')).toBe(false);
   go(back.hash);

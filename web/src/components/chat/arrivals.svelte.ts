@@ -1,15 +1,15 @@
-/** Counts the times a list grew: each new item that waits for the person, not those it had when
- *  the chat opened, nor those that left. */
+/** Counts the cards that came to wait for the person: each id not seen before, not those it had
+ *  when the chat opened, nor those that left. One that leaves as another comes still counts. */
 export class Arrivals {
   count = $state(0);
-  #seen: number;
+  #seen: Set<string>;
 
-  constructor(seen: number) {
-    this.#seen = seen;
+  constructor(ids: readonly string[]) {
+    this.#seen = new Set(ids);
   }
 
-  see(n: number): void {
-    if (n > this.#seen) this.count++;
-    this.#seen = n;
+  see(ids: readonly string[]): void {
+    if (ids.some((id) => !this.#seen.has(id))) this.count++;
+    this.#seen = new Set(ids);
   }
 }

@@ -34,8 +34,9 @@
   const needs = $derived(boardNeeds(group).length);
   // Each card that comes to wait for the person sends one pulse through the waiting strip; the
   // two names alternate so that the next arrival starts the animation again.
-  const arrivals = new Arrivals(untrack(() => group.waiting.length));
-  $effect(() => arrivals.see(group.waiting.length));
+  const waitingIds = () => group.waiting.map((msg) => msg.id);
+  const arrivals = new Arrivals(untrack(waitingIds));
+  $effect(() => arrivals.see(waitingIds()));
   const pulse = $derived(arrivals.count ? ['a', 'b'][arrivals.count % 2] : undefined);
   // Chat and board have changed places since the chat opened: the one that comes in arrives as a
   // page does. What the chat opens with arrives with the chat.
@@ -313,104 +314,189 @@
   .top {
     min-width: 0;
   }
-  /* While something waits for the person, the strip under the head is dawn: a tinted band with an
-     accent edge, and its count a filled pill, large enough to hit at a glance. */
+  /* While something waits for the person, the strip under the head asks for them (the person
+     once missed a card that had scrolled away under a thin strip): a band of soft dawn, and at its
+     start the count as a filled dawn pill with a dot, the one filled dawn of the page. The chips
+     stay neutral, raised off the band. */
   .top :global(.needbar) {
-    min-height: 46px;
+    position: relative;
+    isolation: isolate;
+    min-height: 48px;
     border-bottom-color: var(--need-line);
     background: var(--dawn-soft);
-    box-shadow: inset 3px 0 0 var(--dawn);
   }
+  /* The count stays at the start while the chips scroll under it, as after a jump to the last
+     one: the strip never hides what it is for. */
   .top :global(.needbar b) {
-    color: var(--on-dawn);
-    font-weight: 600;
-  }
-  .top :global(.needbar b::before) {
-    display: none;
+    position: sticky;
+    /* The sticking edge is inside the strip's padding: the band behind the pill reaches back out
+       to the strip's own edge. */
+    left: calc(-1 * var(--sp-4));
+    z-index: 1;
+    margin-left: calc(-1 * var(--sp-4));
+    padding: 0 var(--sp-2) 0 var(--sp-4);
+    background: var(--dawn-soft);
   }
   .top :global(.needbar b a) {
-    gap: 6px;
+    gap: 8px;
     height: 32px;
-    padding: 0 14px 0 10px;
+    padding: 0 14px 0 12px;
     border-radius: var(--r-full);
     background: var(--dawn);
     color: var(--on-dawn);
     font-size: var(--fs-ui);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
-  .top :global(.needbar b a::before) {
+  .top :global(.needbar b a span::before) {
     content: '';
-    position: static;
-    z-index: auto;
-    width: 8px;
-    height: 8px;
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
     border-radius: 50%;
-    background: var(--on-dawn);
-    opacity: 0.85;
+    background: currentColor;
+    vertical-align: 0.1em;
   }
-  .top :global(.needbar b a:hover) {
-    background: color-mix(in srgb, var(--dawn) 88%, var(--on-dawn));
+  /* Hover darkens the pill by a layer, as every press and hover does. */
+  .top :global(.needbar b a::after) {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--on-dawn);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .top :global(.needbar b a:active::after) {
+    opacity: 0.14;
   }
   .top :global(.needbar b a:focus-visible) {
     outline: var(--focus);
     outline-offset: 2px;
   }
   .top :global(.needbar a:not(.lead)) {
-    background: var(--surface);
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
-  .top[data-pulse='a'] :global(.needbar) {
-    animation: need-arrive-a 1100ms var(--ease-out);
-  }
-  .top[data-pulse='b'] :global(.needbar) {
-    animation: need-arrive-b 1100ms var(--ease-out);
-  }
-  .top[data-pulse='a'] :global(.needbar b a) {
-    animation: need-ring-a 1100ms var(--ease-out);
-  }
-  .top[data-pulse='b'] :global(.needbar b a) {
-    animation: need-ring-b 1100ms var(--ease-out);
-  }
-  @keyframes need-arrive-a {
-    from {
-      background: color-mix(in srgb, var(--dawn) 34%, var(--surface));
+  @media (hover: hover) {
+    .top :global(.needbar b a:hover::after) {
+      opacity: 0.08;
     }
   }
-  @keyframes need-arrive-b {
+  /* A card that comes to wait sends one pulse through the strip, once: the band glows and settles,
+     the pill lands with the spring and a ring leaves it. Opacity and transform only; under reduced
+     motion (base.css) nothing moves and the strip simply holds its stronger look. */
+  .top :global(.needbar::after),
+  .top :global(.needbar b::before),
+  .top :global(.needbar b a::before) {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .top :global(.needbar::after),
+  .top :global(.needbar b::before) {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    z-index: -1;
+    background: var(--dawn);
+  }
+  .top :global(.needbar b a::before) {
+    inset: -3px;
+    border: 2px solid var(--dawn);
+    border-radius: inherit;
+    background: none;
+    transition: none;
+  }
+  .top[data-pulse='a'] :global(.needbar::after),
+  .top[data-pulse='a'] :global(.needbar b::before) {
+    animation: need-glow-a 1400ms var(--ease-out);
+  }
+  .top[data-pulse='b'] :global(.needbar::after),
+  .top[data-pulse='b'] :global(.needbar b::before) {
+    animation: need-glow-b 1400ms var(--ease-out);
+  }
+  .top[data-pulse='a'] :global(.needbar b a) {
+    animation: need-land-a var(--dur-4) var(--spring);
+  }
+  .top[data-pulse='b'] :global(.needbar b a) {
+    animation: need-land-b var(--dur-4) var(--spring);
+  }
+  .top[data-pulse='a'] :global(.needbar b a::before) {
+    animation: need-ring-a 900ms var(--ease-out) 120ms;
+  }
+  .top[data-pulse='b'] :global(.needbar b a::before) {
+    animation: need-ring-b 900ms var(--ease-out) 120ms;
+  }
+  @keyframes need-glow-a {
+    20% {
+      opacity: 0.3;
+    }
+  }
+  @keyframes need-glow-b {
+    20% {
+      opacity: 0.3;
+    }
+  }
+  @keyframes need-land-a {
     from {
-      background: color-mix(in srgb, var(--dawn) 34%, var(--surface));
+      transform: scale(0.9);
+    }
+  }
+  @keyframes need-land-b {
+    from {
+      transform: scale(0.9);
     }
   }
   @keyframes need-ring-a {
     from {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--dawn) 70%, transparent);
+      opacity: 0.9;
     }
     to {
-      box-shadow: 0 0 0 10px transparent;
+      transform: scale(1.12, 1.45);
     }
   }
   @keyframes need-ring-b {
     from {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--dawn) 70%, transparent);
+      opacity: 0.9;
     }
     to {
-      box-shadow: 0 0 0 10px transparent;
+      transform: scale(1.12, 1.45);
     }
   }
-  /* The card a jump from the strip landed on (in a message of the main line, the card in it): a
-     dawn ring that fades. With reduced motion the ring stays still for as long, then goes. */
+  /* The card a jump from the strip landed on (in a message of the main line, the card in it): its
+     border lights in dawn and fades. Under reduced motion the light stays still for as long. */
   .chat :global([data-landing]:not(:has(> .card))),
   .chat :global([data-landing] > .card) {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dawn) 55%, transparent);
+    position: relative;
+  }
+  .chat :global([data-landing]:not(:has(> .card))::after),
+  .chat :global([data-landing] > .card::after) {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 2px solid var(--dawn);
+    border-radius: inherit;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--dawn) 22%, transparent);
+    pointer-events: none;
     animation: landing 1600ms var(--ease) forwards;
   }
   @keyframes landing {
-    0%,
-    35% {
-      box-shadow:
-        0 0 0 3px color-mix(in srgb, var(--dawn) 70%, transparent),
-        0 0 0 8px color-mix(in srgb, var(--dawn) 18%, transparent);
+    0% {
+      opacity: 0;
+      transform: scale(1.015);
+    }
+    12%,
+    55% {
+      opacity: 1;
+      transform: none;
     }
     100% {
-      box-shadow: 0 0 0 3px transparent;
+      opacity: 0;
     }
   }
   /* The board stands where the main line stands, above the dock, which keeps what is above the

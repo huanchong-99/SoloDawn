@@ -53,3 +53,22 @@ it('draws the three steps under the task row and follows the task as it moves', 
   flushSync();
   expect(marks()).toEqual(['done', 'done', 'done']);
 });
+
+it('marks the step in dawn while the task waits for the person, and the accent when it moves on', () => {
+  const { group, task } = mountTask({ state: 'active', step: 'work', wait: null });
+  const me = group.home.me.user;
+  group.apply([{ ...task, seq: task.seq + 1, wait: { kind: 'approval', who: [me], since: 1 } }]);
+  flushSync();
+  expect(marks()).toEqual(['wait', null, null]);
+
+  group.apply([{ ...task, seq: task.seq + 2, wait: null }]);
+  flushSync();
+  expect(marks()).toEqual(['now', null, null]);
+});
+
+it("links the row to the task's own card on the board", () => {
+  const { group, task } = mountTask({ state: 'active', step: 'work' });
+  expect(one<HTMLAnchorElement>('.task-row a').getAttribute('href')).toBe(
+    `#/groups/${encodeURIComponent(group.g)}/board?task=${encodeURIComponent(task.id)}`,
+  );
+});
