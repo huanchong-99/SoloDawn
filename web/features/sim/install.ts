@@ -12,6 +12,7 @@ import { simulate } from '../../src/lib/peer';
 import { Director } from './director';
 import { Events } from './events';
 import { Panel } from './panel';
+import { installNodes } from './rc16-nodes';
 import { installReminders } from './reminders';
 import { computers, seed } from './seed';
 import { fakeConnect } from './session';
@@ -102,6 +103,7 @@ export async function install() {
   const director = new Director(world);
   director.resume();
   simulate(fakeConnect(world));
+  installNodes(world, director);
   installReminders();
   new Panel(world, new Events(world, director));
   if (fresh && mode !== 'full') location.hash = '#/onboarding';

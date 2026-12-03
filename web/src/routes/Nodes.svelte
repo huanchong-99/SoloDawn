@@ -535,6 +535,8 @@
           <h3 id={`${uid}-browsers`}>{t('nodes.browsers.title')}</h3>
           <p class="muted sub">{t('nodes.browsers.lead')}</p>
         </div>
+        <!-- design-pass: the way to the settings page, where devices are removed. -->
+        <a class="btn btn-sm btn-ghost" href={href('settings')}>{t('nodes.browsers.manage')}</a>
       </header>
       <ul>
         {#each browsers as device (device.id)}

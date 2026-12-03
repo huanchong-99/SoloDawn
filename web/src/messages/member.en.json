@@ -97,5 +97,9 @@
   "member.remove.secretary": "The group will have no secretary until you choose another one.",
   "member.usage.turns": "All {cli} turns today",
   "member.usage.turns.short": "Turns today: {n}",
-  "member.model.default": "CLI default model"
+  "member.model.default": "CLI default model",
+  "member.terminal.selfHosted": "If you use a self-hosted client, this option can be turned on.",
+  "member.terminal.selfHosted.label": "Why the terminal cannot open",
+  "member.task.view": "View current task status",
+  "member.task.none": "No current task right now"
 }

@@ -10,6 +10,7 @@
     pathLabel,
     personTags,
     stalledTask,
+    terminalBlock,
     terminalDisabledReason,
     usageMeter,
     watchDisabledReason,
@@ -35,9 +36,11 @@
   import Profile from '../profile/Profile.svelte';
   import Quota from '../profile/Quota.svelte';
   import { suggestedTier } from '../profile/profile';
+  import RelayHint from '../terminal/RelayHint.svelte';
   import AskToWatch from '../watch/AskToWatch.svelte';
   import AddAI from './AddAI.svelte';
   import RemoveAI from './RemoveAI.svelte';
+  import TaskStatusLink from './TaskStatusLink.svelte';
 
   /** The member column of a group's chat: AI member cards, people, and the add-AI dialog. A card
    *  is its summary (name, state, CLI and model, quota, and what needs its owner) until it is
@@ -308,7 +311,9 @@
                       >
                         <Icon name="terminal" sm /><span>{t('member.terminal')}</span>
                       </button>
+                      {#if terminalBlock(net, ai) === 'relay' && net.path(host!)}<RelayHint />{/if}
                     {/if}
+                    {#if terminal}<TaskStatusLink {group} {ai} />{/if}
                     {@render editProfile()}
                     {@render editAccess()}
                     {#if ai.state === 'takeover'}

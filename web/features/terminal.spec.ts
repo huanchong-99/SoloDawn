@@ -335,9 +335,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         openPage(`#/groups/${website}`, 1440);
         await vi.waitFor(() => {
           flushSync();
-          expect(all('.member .card-foot a')).toHaveLength(1);
+          expect(all('.member .card-foot a[href^="#/terminal/"]')).toHaveLength(1);
         });
-        const link = one<HTMLAnchorElement>('.member .card-foot a');
+        const link = one<HTMLAnchorElement>('.member .card-foot a[href^="#/terminal/"]');
         expect(link.getAttribute('href')).toBe(`#/terminal/${website}/${claudeId}/${task12Id}`);
         go(link.getAttribute('href')!);
         await vi.waitFor(() => expect(workstation.channels).toHaveLength(1));
@@ -623,7 +623,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         () => {
           const btn = one<HTMLButtonElement>('.member .card-foot button');
           expect(btn.disabled).toBe(true);
-          expect(texts('.member .card-foot .hint')).toEqual(['Direct link only']);
+          expect(texts('.member .card-foot .hint')).toEqual([
+            'No current task right now',
+            'Direct link only',
+          ]);
+          expect(texts('.member .card-foot [role=tooltip]')).toEqual([
+            'If you use a self-hosted client, this option can be turned on.',
+          ]);
         },
       );
       When(
@@ -814,9 +820,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(texts('.member .st span')).toEqual(['Owner is driving']);
         expect(texts('.member .card-foot .btn-dawn')).toEqual(['Hand back']);
         expect(texts('.member .card-foot .hint')).toEqual([
+          'No current task right now',
           'Messages to it are queued until you hand back',
         ]);
-        expect(all('.member .card-foot a')).toEqual([]);
+        expect(all('.member .card-foot a[href^="#/terminal/"]')).toEqual([]);
       },
     );
     When('the owner clicks "Hand back" on the card', () => {

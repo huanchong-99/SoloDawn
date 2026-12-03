@@ -32,6 +32,7 @@
   import ModelFields from '../model/ModelFields.svelte';
   import { listedModels } from '../model/model';
   import ProfileFields from '../profile/ProfileFields.svelte';
+  import { crossComputer, crossGuide, full, shareRepo } from './create';
 
   /** The create-group dialog (contracts/commands.md 1.1): a name, the person's own name, the
    *  people already in one of their groups on the chosen computer, and their connected AIs, each
@@ -54,6 +55,11 @@
   let ais = $state<Record<string, ChosenAI>>({});
   let extras = $state.raw<Candidate[]>([]);
   let extraN = 0;
+  /** Further instances of a computer's CLI, each under the key of the one it was added from. */
+  let copies = $state.raw<(Candidate & { base: string })[]>([]);
+  let copyN = 0;
+  /** The shared repository of a group across computers, set with `group set` once it exists. */
+  let repo = $state('');
   let secretary = $state('');
   let busy = $state(false);
   let failed = $state('');
@@ -68,6 +74,8 @@
     code?: OpenCode;
     /** The refusal of `code new`. */
     codeFailed?: string;
+    /** The refusal of the `group set` that sets the shared repository. */
+    repoFailed?: string;
   }>();
   let clashing = $state(false);
   /** Where the code that was made, or why not, is shown. The footer sticks to the dialog's lower
@@ -86,11 +94,18 @@
   // External AIs are added with + External AI; each is a new entry.
   const candidates = $derived(allListed.filter((candidate) => candidate.agent !== 'external'));
   const externalSlots = $derived(allListed.filter((candidate) => candidate.agent === 'external'));
-  const allCandidates = $derived([...candidates, ...extras]);
+  const allCandidates = $derived([...candidates, ...extras, ...copies]);
   const isExternalKey = (key: string) => extras.some((extra) => extra.key === key);
   const candidateByKey = (key: string) => allCandidates.find((each) => each.key === key);
   const sharedWorkspace = (home: Home) =>
     Object.values(ais).find((other) => other.home === home && other.workspace)?.workspace ?? '';
+
+  const chosenList = $derived(
+    Object.entries(ais).map(([key, ai]) => ({ home: ai.home, external: isExternalKey(key) })),
+  );
+  /** Whether `home` runs as many of the chosen AIs as its host may run at once. */
+  const fullOf = (home: Home) => full(chosenList, home, nodes.infos.get(home)!.max_open);
+  const cross = $derived(crossComputer(chosenList));
 
   const listed = () => owned.find((home) => home === chosen);
   /** The computer chosen before, when it is still to be had, or else the first. */
@@ -117,17 +132,41 @@
    *  the first one ticked, until the person chooses another. */
   function tick(candidate: Candidate, on: boolean) {
     // A newly ticked AI is named so that no other ticked AI has its name.
-    if (on) {
-      const taken = Object.values(ais).map((ai) => ai.name);
-      ais[candidate.key] = {
-        home: candidate.home,
-        name: freeName(taken, cliName(candidate.agent)),
-        workspace: sharedWorkspace(candidate.home),
-        follow: true,
-        draft: draftOf(defaultsOf(candidate.home, candidate.agent)),
-      };
-    } else delete ais[candidate.key];
+    if (on) choose(candidate.key, candidate);
+    else delete ais[candidate.key];
     secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+  }
+
+  /** Chooses `candidate`'s CLI under `key`, named so that no other chosen AI has its name. */
+  function choose(key: string, candidate: Candidate) {
+    const taken = Object.values(ais).map((ai) => ai.name);
+    ais[key] = {
+      home: candidate.home,
+      name: freeName(taken, cliName(candidate.agent)),
+      workspace: sharedWorkspace(candidate.home),
+      follow: true,
+      draft: draftOf(defaultsOf(candidate.home, candidate.agent)),
+    };
+  }
+
+  /** Adds another instance of `candidate`'s CLI, with its own name, folder and settings; the first
+   *  is ticked when it is not yet. Focus moves to the new name. */
+  async function addCopy(candidate: Candidate) {
+    if (!ais[candidate.key]) return tick(candidate, true);
+    const key = `${candidate.key}:copy:${++copyN}`;
+    copies = [...copies, { ...candidate, key, base: candidate.key }];
+    choose(key, candidate);
+    await nextTick();
+    document.getElementById(`${uid}-name-${key}`)?.focus();
+  }
+
+  /** Removes an added instance and returns focus to the add button it came from. */
+  async function removeCopy(copy: Candidate & { base: string }) {
+    copies = copies.filter((each) => each.key !== copy.key);
+    delete ais[copy.key];
+    secretary = secretaryOf(Object.keys(ais), secretary, isExternalKey);
+    await nextTick();
+    document.getElementById(`${uid}-copy-add-${copy.base}`)?.focus();
   }
 
   /** Appends a new external AI entry on `slot`'s computer and moves focus to its name input. */
@@ -206,7 +245,8 @@
     }));
   }
 
-  function settle(
+  async function settle(
+    home: Home,
     made: { g: string; stopped?: Stop; code?: OpenCode },
     ids: string[],
     extNames: string[],
@@ -216,9 +256,17 @@
       return;
     }
     queueSetup(made.g, extNames);
+    const repoFailed = cross ? await shared(home, made.g) : '';
     // A code that was made is shown before the dialog closes, so that it can be copied.
-    if (!made.stopped && !made.code) return close(made.g);
-    outcome = after(made, ids);
+    if (!made.stopped && !made.code && !repoFailed) return close(made.g);
+    outcome = { ...after(made, ids), repoFailed };
+  }
+
+  /** Sets the shared repository of a new group across computers, when one was given, and notes
+   *  that this browser made such a group: the refusal code, or an empty string. */
+  async function shared(home: Home, g: string) {
+    crossGuide.value = 'seen';
+    return repo.trim() ? shareRepo(home, g, repo.trim()) : '';
   }
 
   async function submit(event: SubmitEvent) {
@@ -246,8 +294,8 @@
       ais: chosenAIs(keys),
       hours: coded ? hours : undefined,
     });
+    await settle(home, made, [...users.map((each) => each.user), ...keys], extNames);
     busy = false;
-    settle(made, [...users.map((each) => each.user), ...keys], extNames);
   }
 
   /** What became of the people, the AIs and the code of a group that exists. */
@@ -272,10 +320,11 @@
 
   /** Closes the dialog and opens the new group's chat, which shows as soon as it is listed. */
   function close(g = outcome!.g) {
-    name = member = secretary = '';
+    name = member = secretary = repo = '';
     people = {};
     ais = {};
     extras = [];
+    copies = [];
     coded = false;
     outcome = undefined;
     dialog.close();
@@ -288,6 +337,74 @@
     return worded ?? `${t('chat.error.other')} ${err.code}`;
   }
 </script>
+
+<!-- The folder, name, settings and secretary choice of a chosen CLI. -->
+{#snippet managed(candidate: Candidate, ai: ChosenAI)}
+  {@const key = candidate.key}
+  <div class="ai-fields">
+    <FolderPicker
+      home={candidate.home}
+      agent={candidate.agent}
+      ai={ai.name || cliName(candidate.agent)}
+      computer={candidate.hostName}
+      bind:workspace={() => ais[key]?.workspace ?? '', (path) => setWorkspace(candidate, path)}
+    />
+    <label class="field">
+      <span>
+        {t('groups.create.ai.name').replace('{ai}', () => cliName(candidate.agent))}
+      </span>
+      <input
+        id={`${uid}-name-${key}`}
+        class="input"
+        bind:value={ai.name}
+        required
+        pattern=".*\S.*"
+        maxlength="40"
+        disabled={Boolean(outcome)}
+      />
+    </label>
+    <FollowSwitch
+      bind:follow={ai.follow}
+      defaults={defaultsOf(candidate.home, candidate.agent)}
+      models={listedModels(candidate.home, candidate.agent) ?? []}
+      disabled={Boolean(outcome)}
+      onchange={(on) => {
+        if (!on) ai.draft = draftOf(defaultsOf(candidate.home, candidate.agent));
+      }}
+    />
+    {#if !ai.follow}
+      <div class="ai-custom">
+        <ModelFields
+          bind:draft={ai.draft}
+          models={listedModels(candidate.home, candidate.agent) ?? []}
+          suggest
+          disabled={Boolean(outcome)}
+        />
+        <ProfileFields
+          bind:draft={ai.draft}
+          skills={false}
+          share={secretary !== key}
+          disabled={Boolean(outcome)}
+        />
+      </div>
+    {/if}
+    <label class="check">
+      <input
+        type="radio"
+        name={`${uid}-secretary`}
+        checked={secretary === key}
+        disabled={Boolean(outcome)}
+        onchange={() => (secretary = key)}
+      />
+      <span>
+        {t('groups.create.ai.secretary').replace(
+          '{ai}',
+          () => ai.name.trim() || cliName(candidate.agent),
+        )}
+      </span>
+    </label>
+  </div>
+{/snippet}
 
 <dialog
   bind:this={dialog}
@@ -396,11 +513,13 @@
         {@const why = unavailable(candidate)}
         {@const ai = ais[candidate.key]}
         {@const said = outcome?.words[candidate.key]}
+        {@const busyHere = fullOf(candidate.home)}
+        {@const label = cliName(candidate.agent)}
         <div class="ai" class:on={ai}>
-          <label class="pick-row" class:dim={why}>
-            <Avatar id={candidate.key} name={cliName(candidate.agent)} cli={candidate.agent} />
+          <label class="pick-row" class:dim={why || (busyHere && !ai)}>
+            <Avatar id={candidate.key} name={label} cli={candidate.agent} />
             <span class="grow">
-              <b>{cliName(candidate.agent)}</b>
+              <b>{label}</b>
               <small>
                 {candidate.hostName}{#if why ?? said}{' '}·
                   <span class:bad={said?.bad}>{why ?? said?.text}</span>{/if}
@@ -409,77 +528,63 @@
             <input
               type="checkbox"
               checked={Boolean(ai)}
-              disabled={Boolean(why || outcome)}
+              disabled={Boolean(why || outcome || (busyHere && !ai))}
+              aria-describedby={busyHere && !ai ? `${uid}-full-${candidate.key}` : undefined}
               onchange={(event) => tick(candidate, event.currentTarget.checked)}
             />
           </label>
-          {#if ai}
-            <div class="ai-fields">
-              <FolderPicker
-                home={candidate.home}
-                agent={candidate.agent}
-                ai={ai.name || cliName(candidate.agent)}
-                computer={candidate.hostName}
-                bind:workspace={
-                  () => ais[candidate.key]?.workspace ?? '', (path) => setWorkspace(candidate, path)
-                }
-              />
-              <label class="field">
-                <span>
-                  {t('groups.create.ai.name').replace('{ai}', () => cliName(candidate.agent))}
-                </span>
-                <input
-                  class="input"
-                  bind:value={ai.name}
-                  required
-                  pattern=".*\S.*"
-                  maxlength="40"
-                  disabled={Boolean(outcome)}
-                />
-              </label>
-              <FollowSwitch
-                bind:follow={ai.follow}
-                defaults={defaultsOf(candidate.home, candidate.agent)}
-                models={listedModels(candidate.home, candidate.agent) ?? []}
-                disabled={Boolean(outcome)}
-                onchange={(on) => {
-                  if (!on) ai.draft = draftOf(defaultsOf(candidate.home, candidate.agent));
-                }}
-              />
-              {#if !ai.follow}
-                <div class="ai-custom">
-                  <ModelFields
-                    bind:draft={ai.draft}
-                    models={listedModels(candidate.home, candidate.agent) ?? []}
-                    suggest
-                    disabled={Boolean(outcome)}
-                  />
-                  <ProfileFields
-                    bind:draft={ai.draft}
-                    skills={false}
-                    share={secretary !== candidate.key}
-                    disabled={Boolean(outcome)}
-                  />
-                </div>
-              {/if}
-              <label class="check">
-                <input
-                  type="radio"
-                  name={`${uid}-secretary`}
-                  checked={secretary === candidate.key}
-                  disabled={Boolean(outcome)}
-                  onchange={() => (secretary = candidate.key)}
-                />
-                <span>
-                  {t('groups.create.ai.secretary').replace(
-                    '{ai}',
-                    () => ai.name.trim() || cliName(candidate.agent),
-                  )}
-                </span>
-              </label>
-            </div>
+          <!-- design-pass: "+ Add" beside a computer's CLI, for another instance of it. -->
+          <button
+            id={`${uid}-copy-add-${candidate.key}`}
+            type="button"
+            class="btn btn-sm btn-ghost"
+            aria-label={t('groups.create.copy.addOf')
+              .replace('{cli}', () => label)
+              .replace('{computer}', () => candidate.hostName)}
+            aria-describedby={busyHere ? `${uid}-full-${candidate.key}` : undefined}
+            disabled={Boolean(why || outcome || busyHere)}
+            onclick={() => void addCopy(candidate)}
+          >
+            <Icon name="plus" sm />{t('groups.create.copy.add')}
+          </button>
+          {#if busyHere && !why}
+            <!-- design-pass: why no further AI fits on this computer. -->
+            <p id={`${uid}-full-${candidate.key}`} class="hint">
+              {t('groups.create.full')
+                .replace('{computer}', () => candidate.hostName)
+                .replace('{max}', () => String(nodes.infos.get(candidate.home)!.max_open))}
+            </p>
           {/if}
+          {#if ai}{@render managed(candidate, ai)}{/if}
         </div>
+        {#each copies.filter((copy) => copy.base === candidate.key) as copy (copy.key)}
+          {@const twin = ais[copy.key]}
+          {@const twinSaid = outcome?.words[copy.key]}
+          {@const display = twin.name.trim() || label}
+          <!-- design-pass: another instance of the CLI above, with its own fields. -->
+          <div class="ai on" role="group" aria-labelledby={`${uid}-copy-title-${copy.key}`}>
+            <div class="pick-row">
+              <Avatar id={copy.key} name={label} cli={copy.agent} />
+              <span class="grow">
+                <b id={`${uid}-copy-title-${copy.key}`}>{display}</b>
+                <small>
+                  {label} · {copy.hostName}{#if twinSaid}{' '}·
+                    <span class:bad={twinSaid.bad}>{twinSaid.text}</span>{/if}
+                </small>
+              </span>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label={t('groups.create.ext.remove').replace('{ai}', () => display)}
+                disabled={Boolean(outcome)}
+                onclick={() => void removeCopy(copy)}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+            {@render managed(copy, twin)}
+          </div>
+        {/each}
       {/each}
       {#each extras as extra (extra.key)}
         {@const ai = ais[extra.key]}
@@ -576,11 +681,36 @@
       {/if}
     </fieldset>
 
+    {#if cross}
+      <!-- design-pass: the shared repository of a group across computers, with what goes in it. -->
+      <label class="field">
+        <span>{t('groups.create.repo')}</span>
+        <input
+          class="input"
+          bind:value={repo}
+          maxlength="300"
+          placeholder="https://github.com/<you>/<project>"
+          aria-describedby={`${uid}-repo-why`}
+          disabled={Boolean(outcome)}
+        />
+      </label>
+      <p id={`${uid}-repo-why`} class="hint">
+        {t(crossGuide.value === 'new' ? 'groups.create.repo.guide' : 'groups.create.repo.hint')}
+      </p>
+      {#if !repo.trim()}
+        <p class="hint warn" role="status">{t('groups.create.repo.unset')}</p>
+      {/if}
+    {/if}
+
     {#if failed}<Failure code={failed} />{/if}
     {#if clashing}<p class="hint bad" role="alert">{t('groups.create.names')}</p>{/if}
     <!-- Not when everyone was added and only the code was refused: that is said on its own. -->
-    {#if outcome && !outcome.code && !outcome.codeFailed}
+    {#if outcome && !outcome.code && !outcome.codeFailed && !outcome.repoFailed}
       <p class="hint warn" role="status">{t('groups.create.partly')}</p>
+    {/if}
+    {#if outcome?.repoFailed}
+      <p class="hint warn" role="status">{t('groups.create.repo.failed')}</p>
+      <Failure code={outcome.repoFailed} />
     {/if}
     <!-- The code that was made, or why not, beside the button the person just pressed. -->
     {#if outcome?.code || outcome?.codeFailed}
