@@ -64,7 +64,7 @@ jobs:
             | sudo tee /etc/apt/apt.conf.d/99-ci-timeouts >/dev/null
           for attempt in 1 2; do
             if sudo env "PATH=$PATH" DEBIAN_FRONTEND=noninteractive timeout --kill-after=10s 150s \
-              pnpm exec playwright install-deps ${{ matrix.browser }}; then
+              ./node_modules/.bin/playwright install-deps ${{ matrix.browser }}; then
               exit 0
             fi
             echo "::warning::playwright install-deps ${{ matrix.browser }} failed or timed out on attempt $attempt" >&2
