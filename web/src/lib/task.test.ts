@@ -297,6 +297,53 @@ describe('task helpers', () => {
     ]);
   });
 
+  it("words the chat track by the step's place and how the step stands", () => {
+    const { group, owner } = makeGroup(false);
+    const base = row<TaskRow>('row-task-waiting', { wait: null });
+    const track = (task: TaskRow, status: string) => {
+      const { line, mark } = taskSteps(group, task, status);
+      return [line, mark];
+    };
+
+    expect(track({ ...base, state: 'queued', step: 'work' }, 'Queued')).toEqual([
+      '0 of 3 steps · Queued',
+      undefined,
+    ]);
+    expect(track({ ...base, step: 'work' }, 'In progress')).toEqual([
+      'Step 1 of 3 · Working',
+      'now',
+    ]);
+    expect(track({ ...base, step: 'review' }, 'Sent back · round 1')).toEqual([
+      'Step 2 of 3 · In review',
+      'now',
+    ]);
+    const wait = { kind: 'decision', who: [owner.user], since: 1 };
+    expect(track({ ...base, step: 'work', wait }, 'Waiting for your decision')).toEqual([
+      'Step 1 of 3 · Waiting for your decision',
+      'wait',
+    ]);
+    expect(track({ ...base, state: 'failed', step: 'review' }, 'Stopped after $& 2')).toEqual([
+      'Step 2 of 3 · Stopped after $& 2',
+      'fail',
+    ]);
+    expect(track({ ...base, state: 'paused', step: 'review' }, 'Paused')).toEqual([
+      'Step 2 of 3 · Paused',
+      undefined,
+    ]);
+    expect(track({ ...base, state: 'done', step: 'review' }, 'Done · $1 94')).toEqual([
+      '3 of 3 steps · Done · $1 94',
+      'done',
+    ]);
+
+    prefs.lang = 'zh-CN';
+    expect(track({ ...base, step: 'review' }, '进行中')[0]).toBe('第 2 / 3 步 · 评审中');
+    expect(track({ ...base, step: 'work' }, '进行中')[0]).toBe('第 1 / 3 步 · 执行中');
+    expect(track({ ...base, state: 'queued', step: 'work' }, '排队中')[0]).toBe(
+      '0 / 3 步 · 排队中',
+    );
+    prefs.lang = 'en';
+  });
+
   it('formats review metadata and thread previews across present and missing members', () => {
     const { group } = makeGroup();
     const base = row<TaskRow>('row-task');

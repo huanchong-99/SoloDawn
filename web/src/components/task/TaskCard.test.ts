@@ -28,6 +28,7 @@ function mountTask(changes: Partial<TaskRow>) {
 }
 
 const marks = () => all('.task-steps i').map((i) => i.getAttribute('data-s'));
+const words = () => one('.task-steps + .step-words');
 
 it('draws the three steps under the task row and follows the task as it moves', () => {
   const { group, task } = mountTask({ state: 'active', step: 'work' });
@@ -36,10 +37,19 @@ it('draws the three steps under the task row and follows the task as it moves', 
   expect(one('.task-steps').getAttribute('aria-label')).toBe(
     'Progress: step 1 of 3, Work (Sent back · round 1)',
   );
+  expect(words().textContent?.trim()).toBe('Step 1 of 3 · Working');
+  expect(words().getAttribute('data-at')).toBe('now');
+  expect(words().querySelector('.live')).toBeTruthy();
 
   group.apply([{ ...task, seq: task.seq + 1, step: 'review' }]);
   flushSync();
   expect(marks()).toEqual(['done', 'now', null]);
+  expect(words().textContent?.trim()).toBe('Step 2 of 3 · In review');
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(words().textContent?.trim()).toBe('第 2 / 3 步 · 评审中');
+  prefs.lang = 'en';
+  flushSync();
 
   group.apply([{ ...task, seq: task.seq + 2, step: 'work' }]);
   flushSync();
@@ -48,10 +58,22 @@ it('draws the three steps under the task row and follows the task as it moves', 
   group.apply([{ ...task, seq: task.seq + 3, state: 'paused' }]);
   flushSync();
   expect(marks()).toEqual([null, null, null]);
+  expect(words().textContent?.trim()).toBe('Step 1 of 3 · Paused');
+  expect(words().getAttribute('data-at')).toBe('idle');
+  expect(words().querySelector('.live, svg')?.tagName.toLowerCase()).toBe('svg');
 
   group.apply([{ ...task, seq: task.seq + 4, state: 'done' }]);
   flushSync();
   expect(marks()).toEqual(['done', 'done', 'done']);
+  expect(words().textContent?.trim()).toMatch(/^3 of 3 steps · Done/);
+  expect(words().getAttribute('data-at')).toBe('done');
+});
+
+it('says a queued task has not started', () => {
+  mountTask({ state: 'queued', step: 'work' });
+  expect(marks()).toEqual([null, null, null]);
+  expect(words().textContent?.trim()).toBe('0 of 3 steps · Queued');
+  expect(words().getAttribute('data-at')).toBe('queued');
 });
 
 it('marks the step in dawn while the task waits for the person, and the accent when it moves on', () => {
@@ -60,6 +82,8 @@ it('marks the step in dawn while the task waits for the person, and the accent w
   group.apply([{ ...task, seq: task.seq + 1, wait: { kind: 'approval', who: [me], since: 1 } }]);
   flushSync();
   expect(marks()).toEqual(['wait', null, null]);
+  expect(words().textContent?.trim()).toBe('Step 1 of 3 · Waiting for your approval');
+  expect(words().getAttribute('data-at')).toBe('wait');
 
   group.apply([{ ...task, seq: task.seq + 2, wait: null }]);
   flushSync();

@@ -113,8 +113,21 @@ function currentMark(group: Group, task: TaskRow): StepMark {
   return waitsOnViewer(group, task) ? 'wait' : 'now';
 }
 
-/** Computes the three-step bar segments, trailing step text, and accessible summary. A done task
- *  has every segment done; a queued one, none. */
+/** The words of the step track in the chat's task line: the step's place, then how it stands —
+ *  what is being done while the step moves, the task's status while it waits, stops or idles. */
+function stepLine(task: TaskRow, at: number, cur: StepMark, status: string): string {
+  if (task.state === 'queued' || task.state === 'done') {
+    return t(`task.track.${task.state}`).replace('{status}', () => status);
+  }
+  const phase = cur === 'now' ? t(at ? 'task.track.now.review' : 'task.track.now.work') : status;
+  return t('task.track.at')
+    .replace('{n}', `${at + 1}`)
+    .replace('{phase}', () => phase);
+}
+
+/** Computes the three-step bar segments, trailing step text, accessible summary, and the words
+ *  and mark of the chat line's track (`mark`: how the step the task stands at stands). A done
+ *  task has every segment done; a queued one, none. */
 export function taskSteps(group: Group, task: TaskRow, status: string) {
   const at = task.state === 'done' ? stepKeys.length : Number(task.step === 'review');
   const cur = task.state === 'queued' ? undefined : currentMark(group, task);
@@ -123,20 +136,22 @@ export function taskSteps(group: Group, task: TaskRow, status: string) {
     label: t(`task.step.${key}`),
     mark: (i < at ? 'done' : i === at && cur) || undefined,
   }));
+  const line = stepLine(task, at, cur, status);
   if (task.state === 'queued') {
     const aria = t('task.steps.queued').replace('{status}', status);
-    return { items, summary: `${t('task.step.queued')} · 0 / 3`, aria };
+    return { items, summary: `${t('task.step.queued')} · 0 / 3`, aria, line, mark: cur };
   }
   if (task.state === 'done') {
     const aria = t('task.steps.done').replace('{status}', status);
-    return { items, summary: `${items[2].label} · 3 / 3`, aria };
+    const mark: StepMark = 'done';
+    return { items, summary: `${items[2].label} · 3 / 3`, aria, line, mark };
   }
   const step = items[at].label;
   const aria = t('task.steps.at')
     .replace('{n}', `${at + 1}`)
     .replace('{step}', step)
     .replace('{status}', status);
-  return { items, summary: `${step} · ${at + 1} / 3`, aria };
+  return { items, summary: `${step} · ${at + 1} / 3`, aria, line, mark: cur };
 }
 
 /** Formats the review line of `<dl class="kv">` from `task.review`, `task.reviewer` and `task.pass`. */

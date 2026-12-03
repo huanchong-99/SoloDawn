@@ -18,6 +18,14 @@
   // The address opens the board on this task's card (`?task=`), as a copied link does; a click
   // takes the jump, which also opens the card's thread.
   const boardHref = $derived(href('board', { g: group.g, task: task?.id }));
+  // The glyph before the track's words, so that how the step stands does not rest on colour.
+  const stepGlyph = {
+    done: 'check',
+    wait: 'bell',
+    fail: 'x',
+    queued: 'clock',
+    idle: 'pause',
+  } as const;
 </script>
 
 {#if !task}
@@ -30,6 +38,7 @@
   {@const badge = taskBadge(group, task)}
   {@const dot = badge.dot ?? (task.state === 'done' ? 'ok' : 'waiting')}
   {@const steps = taskSteps(group, task, badge.text)}
+  {@const at = steps.mark ?? (task.state === 'queued' ? 'queued' : 'idle')}
   <div class="task">
     <div class="task-row">
       <span class="st" data-st={dot} aria-hidden="true"><i></i></span>
@@ -60,12 +69,20 @@
         <i data-s={step.mark}></i>
       {/each}
     </div>
+    <span class="step-words" data-at={at} aria-hidden="true">
+      {#if at === 'now'}
+        <span class="live"></span>
+      {:else}
+        <Icon name={stepGlyph[at]} sm />
+      {/if}
+      <span class="cut">{steps.line}</span>
+    </span>
   </div>
 {/if}
 
 <style>
-  /* The task as one framed object in the main line: its row, and under it, flush with the frame's
-     bottom edge, the board card's three steps as a track of the row's width. */
+  /* The task as one framed object in the main line: its row, and under it a line of its own with
+     the board card's three steps as a track and, at its end, where the task is in words. */
   .task,
   .missing {
     box-sizing: border-box;
@@ -76,22 +93,33 @@
     background: var(--surface-2);
   }
   .task {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     overflow: hidden;
+
+    > .task-row {
+      grid-column: 1 / -1;
+      border-bottom: 1px solid var(--line);
+    }
   }
 
-  /* No words: the row says the state, and the track's name says the step. A step that comes
-     fills from the left; one taken back (sent back to work) empties toward it. */
+  /* Three segments of 6 px: done ok, the current step accent, waiting for the person dawn in
+     stripes, failed red; to come, an empty groove that shows on either theme. A step that comes
+     fills from the left; one taken back (sent back to work) empties toward it. While the step
+     moves, a light sweeps along its segment. */
   .task-steps {
     display: flex;
-    gap: 2px;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 0 10px 12px;
 
     i {
       position: relative;
       flex: 1;
-      height: 3px;
-      background: var(--surface-3);
+      height: 6px;
+      border-radius: 3px;
+      background: color-mix(in srgb, var(--text-3) 20%, transparent);
       overflow: hidden;
     }
     i::before {
@@ -113,10 +141,100 @@
       --fill: var(--sky);
     }
     i[data-s='wait'] {
-      --fill: var(--dawn);
+      --fill: repeating-linear-gradient(
+        -45deg,
+        var(--dawn) 0 4px,
+        color-mix(in srgb, var(--dawn) 40%, transparent) 4px 7px
+      );
     }
     i[data-s='fail'] {
       --fill: var(--danger);
+    }
+  }
+
+  .step-words {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 30ch;
+    padding: 0 12px 0 14px;
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    &[data-at='now'] {
+      color: var(--sky);
+    }
+    &[data-at='done'] {
+      color: var(--ok);
+    }
+    &[data-at='wait'] {
+      color: var(--dawn-text);
+    }
+    &[data-at='fail'] {
+      color: var(--danger);
+    }
+    :global(.i) {
+      width: 14px;
+      height: 14px;
+      stroke-width: 2;
+    }
+  }
+
+  /* The live mark of a step that moves: a dot in the accent with a ring that leaves it. */
+  .live {
+    position: relative;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin: 0 3px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .live::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .task-steps i[data-s='now']::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.75)),
+        transparent
+      );
+      transform: translateX(-100%);
+      animation: sweep 2.4s var(--ease) infinite;
+    }
+    .live::after {
+      animation: ring 1.8s var(--ease-out) infinite;
+    }
+  }
+  @keyframes sweep {
+    70%,
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes ring {
+    0% {
+      transform: scale(1);
+      opacity: 0.6;
+    }
+    100% {
+      transform: scale(2.4);
+      opacity: 0;
     }
   }
 
@@ -201,6 +319,15 @@
 
     .who .name {
       display: none;
+    }
+
+    .task-steps {
+      padding-left: 10px;
+    }
+
+    .step-words {
+      max-width: 22ch;
+      padding: 0 10px 0 12px;
     }
   }
 </style>
