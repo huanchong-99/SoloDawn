@@ -3,7 +3,8 @@
 // one whose computer the browser cannot reach, and `&reset` starts the world again. The client's
 // own code runs unchanged; this replaces only what is behind its connection (peer.ts `simulate`)
 // and the push service, and stores this browser's pairing with the world where the client keeps
-// its own (owner.ts).
+// its own (owner.ts). The fix guide (guide.ts) walks the owner through what the rc.16 preview
+// fixed.
 import { DeviceLog } from '../../src/lib/devlog';
 import { newId } from '../../src/lib/groups.svelte';
 import { loadDevice, type Device } from '../../src/lib/identity';
@@ -11,6 +12,7 @@ import { saveOwner } from '../../src/lib/owner';
 import { simulate } from '../../src/lib/peer';
 import { Director } from './director';
 import { Events } from './events';
+import { Guide } from './guide';
 import { Panel } from './panel';
 import { installNodes } from './rc16-nodes';
 import { installAccounts } from './rc16-account';
@@ -107,7 +109,11 @@ export async function install() {
   simulate(fakeConnect(world));
   installNodes(world, director);
   installReminders();
-  new Panel(world, new Events(world, director));
+  const events = new Events(world, director);
+  // The fix guide reaches the panel's way back for a browser; the panel shows the guide's entry.
+  let panel: Panel | undefined;
+  const guide = new Guide({ world, director, events, recover: () => panel?.recover() });
+  panel = new Panel(world, events, guide);
   if (fresh && mode !== 'full') location.hash = '#/onboarding';
-  Object.assign(globalThis, { demo: { world, director } });
+  Object.assign(globalThis, { demo: { world, director, guide } });
 }

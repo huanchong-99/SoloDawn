@@ -48,6 +48,14 @@ const restart = (mode: Mode) => {
   location.href = `${address(mode)}&reset`;
 };
 
+/** The fix guide (guide.ts) as the panel shows it: its entry point beside the panel's button and
+ *  its switch in the sheet. */
+export interface GuideLink {
+  readonly state: { on: boolean };
+  pill(): HTMLElement;
+  toggle(): void;
+}
+
 export class Panel {
   #box = el(
     'div',
@@ -63,6 +71,7 @@ export class Panel {
   constructor(
     readonly world: World,
     readonly events: Events,
+    readonly guide?: GuideLink,
   ) {
     this.#box.dataset.demo = 'panel';
     document.body.append(this.#box);
@@ -90,7 +99,10 @@ export class Panel {
     );
     toggle.setAttribute('aria-expanded', String(this.#open));
     const body = this.#open ? [this.#sheet()] : [];
-    this.#box.replaceChildren(...body, toggle);
+    const row = this.guide
+      ? [el('div', 'display:flex;align-items:center', toggle, this.guide.pill())]
+      : [toggle];
+    this.#box.replaceChildren(...body, ...row);
   }
 
   #sheet() {
@@ -104,6 +116,7 @@ export class Panel {
         'margin:4px 0 0;color:var(--text-2)',
         '模拟浏览器以外发生的事。没有真的电脑、AI 或网络。',
       ),
+      ...this.#fixGuide(),
       ...this.#pairing(),
       ...this.#computers(),
       this.#selfHosted(),
@@ -124,6 +137,19 @@ export class Panel {
       ...(this.world.mode === 'full' ? [] : [button('回到完整演示', () => restart('full'))]),
       ...note,
     );
+  }
+
+  /** The switch of the fix guide: arrows and frames over what this round fixed. */
+  #fixGuide() {
+    const guide = this.guide;
+    if (!guide) return [];
+    const on = guide.state.on;
+    const made = button(`修复指引：逐条指出本轮修了什么${on ? '（开）' : '（关）'}`, () => {
+      guide.toggle();
+      this.render();
+    });
+    made.setAttribute('aria-pressed', String(on));
+    return [el('div', headStyle, '修复指引'), made];
   }
 
   #pairing() {
@@ -261,14 +287,14 @@ export class Panel {
       end('denied', '拒绝'),
       end('timeout', '超时（20 秒）'),
       button(mark(conflict, '账号冲突'), () => (sim.setConflict(!conflict), this.render())),
-      button('在电脑上运行 solodawn pair-browser（设备都不在手边时）', () => this.#recover()),
+      button('在电脑上运行 solodawn pair-browser（设备都不在手边时）', () => this.recover()),
       button(selfHosted, () => location.assign(`${mode}&noaccounts`)),
     ];
   }
 
   /** The way back when no device is at hand: a computer of the person prints a pairing link,
    *  this page opens it, and the computer answers in its room with its own key. */
-  #recover() {
+  recover() {
     const node = this.events.computers().find((each) => each.paired && !each.down);
     if (!node) return this.#say('没有在线的电脑能接回这个浏览器。');
     const secret = newSecret(crypto);
@@ -287,6 +313,9 @@ export class Panel {
     const { device, secret } = JSON.parse(kept) as { device: string; secret: string };
     const node = this.events.computers().find((each) => each.device === device);
     if (!node) return;
+    // A computer that prints the link was set up before: the account type of each of its AIs is
+    // declared, so the browser is taken back without asking again.
+    for (const agent of node.agents ?? []) if (agent.account === null) agent.account = 'personal';
     this.#say(`${node.name} 打印了配对链接，这个页面已经打开它。`);
     for (let tries = 0; tries < 20; tries++) {
       if (await answerRoom(node, secret, 'a')) return;
