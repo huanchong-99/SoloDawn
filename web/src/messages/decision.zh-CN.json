@@ -21,5 +21,8 @@
   "decision.settled": "秘书已处理：{choice}",
   "decision.settled.badge": "秘书已处理",
   "decision.report.kind": "知会你",
-  "decision.report.asked": "{name} 问：{question}"
+  "decision.report.asked": "{name} 问：{question}",
+  "decision.asked": "秘书正在看",
+  "decision.asked.note": "秘书先看：它可能自己处理，也可能转给你。转给你或 5 分钟后才会提醒你；你也可以现在就拍板。",
+  "decision.asked.other": "秘书先看：它可能自己处理，也可能转给 {name} 拍板。"
 }

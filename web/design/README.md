@@ -300,9 +300,23 @@ primary first and a quiet note after them. The kind is told by glyph and words, 
   small ghost button at the row's end; open, the fields take the places of the values, the row
   has the whole width and "Done" stands under it. A task the person changed shows a soft accent
   "Changed" pill with the secretary's own choice beside it, and the hint by the confirm button
-  counts the changed tasks: one confirmation starts them all. Whether the secretary read the
+  counts the changed tasks: one confirmation starts them all. A model or level that is not set
+  reads 「不指定」 "Not set" in `--text-2`, with what it means under it in 12 px `--text-3`: the
+  AI's own setting, or for a level under a chosen model, the CLI's default
+  (`planning/contracts/step-3/profiles.md` section 9). The first option of each list says the
+  same in full; typed fields say it once under them. The lists are what the AI's CLI lists on
+  the person's own computer, else what its member row offers (`offers`); with neither, the
+  fields are typed. Whether the secretary read the
   models' notes online is a key-value row with a tick (`--ok`), or an info glyph when it could
   not.
+- **A question the secretary has first** (`asked`, `planning/contracts/messages.md` 3.3) is open
+  but waits for nobody: no dawn border, no dawn pill, and it is not in the waiting strip or any
+  count. Its pill is neutral, "With the secretary" (「秘书正在看」), led by a 6 px accent dot that
+  breathes as an AI at work does. Under the question, a quiet 13 px `--text-3` line beside the
+  secretary's 20 px picture says that the secretary looks first, and to a person in `to` that
+  they are reminded only when it is handed to them or after 5 minutes, and may decide now: the
+  options and the answer field stay live for them. When the card becomes theirs, the dawn pill
+  lands with the spring.
 - **A question the secretary settled** reads as a report, not a question: the kind "For your
   information", an ok pill, the outcome as the title ("Settled by the secretary: …"), the
   chosen option's effect, "<who> asked: <question>" in `--text-3`, the secretary's reason as
@@ -345,7 +359,7 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | A card comes to wait (the waiting strip)                 | once: the band glows (a dawn layer, opacity 0 → 0.3 → 0, 1.4 s), the count's pill lands with the spring from 0.9 and a 2 px dawn ring leaves it (scale to 1.12 × 1.45, fading, 900 ms)   |
 | The card a chip of the waiting strip led to              | its border lights in dawn with a soft halo, holds, and fades (1.6 s); under reduced motion it holds still as long                                                                        |
 | An AI is replying                                        | its row comes as a message does (fade, rise 8 px, scale from 0.98); the three dots breathe in turn (opacity 0.3 → 1, up 2 px, 1.4 s, 180 ms apart)                                       |
-| An AI at work                                            | a dot that breathes; with the dots of a running turn, the one motion that loops                                                                                                          |
+| An AI at work                                            | a dot that breathes; with the dots of a running turn and the dot of a decision the secretary has first, the one motion that loops                                                        |
 | The panel over the chat below 1024 px                    | slides in over a scrim in 320 ms, out in 140 ms                                                                                                                                          |
 | A dialog; a sheet on a phone                             | fade and scale from 0.97; up from the bottom edge                                                                                                                                        |
 | A menu, the stop panel, the mention list                 | fade and scale from 0.96 from the trigger's corner, 160 ms                                                                                                                               |
