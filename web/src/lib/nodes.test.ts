@@ -165,6 +165,17 @@ describe('Nodes', () => {
     expect(store.infos.get(home)).toEqual(info);
   });
 
+  it('tells the system of an owned computer from its host.info, and of no other device', async () => {
+    const store = new Nodes();
+    const home = new Home(me);
+    const { asked } = connectHome(home, { owner: true });
+    store.sync([home]);
+    asked[0].answer(hostAnswer({ device: 'D1', os: 'Linux' }));
+    await settle();
+    expect(store.osOf('D1')).toBe('Linux');
+    expect(store.osOf('D2')).toBe(undefined);
+  });
+
   it('exports a shared Nodes instance', () => {
     expect(nodes).toBeInstanceOf(Nodes);
   });

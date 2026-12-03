@@ -1,0 +1,328 @@
+// The wire of the account service: the login number, the three choices, the signed requests and
+// their errors, and the account frames on whichever session lends the page's signalling path.
+import { describe, expect, it, vi } from 'vitest';
+import { acctApi, AcctFailure, choicesOf, loginNumber, providersOf, Wire } from './acct-wire';
+import { Device, ed25519, verifyEnvelope } from './identity';
+import type { Heard, Session } from './peer';
+import type { Devlog, Envelope } from './proto';
+
+const device = async () =>
+  Device.of(crypto, await crypto.subtle.generateKey(ed25519, false, ['sign', 'verify']));
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const url = 'wss://rv.example/rv';
+const ready = (acct?: true) => ({ t: 'ready', ice: [], acct }) as unknown as Heard;
+const session = () => {
+  const send = vi.fn();
+  return { send, session: { send } as unknown as Session };
+};
+
+describe('the login number', () => {
+  it('is the number of the contract for its worked example', async () => {
+    expect(
+      await loginNumber(
+        crypto,
+        'WFMR02B3EruQAnjuP8MuJQ',
+        '2H5NpJyzmrQLkNIOU13J0n5GenM0QQediRzuCMk98-o',
+      ),
+    ).toBe(21);
+  });
+
+  it('is two digits, from the first two bytes of the hash', async () => {
+    // SHA-256 of these texts starts 0x64 0xbb and 0x49 0xfb: 10 + 25787 mod 90, 10 + 18939 mod 90.
+    expect(await loginNumber(crypto, 'a', 'b')).toBe(57);
+    expect(await loginNumber(crypto, 'a', 'c')).toBe(49);
+  });
+});
+
+describe('the three choices', () => {
+  it('holds the right number and two other different ones, in a drawn order', () => {
+    // Draws 47 (the right one, skipped), 10, 10 again (skipped), 99; then swaps 2↔0 and 1↔1.
+    const draws = [0.415, 0, 0.001, 0.999, 0.1, 0.6, 0.5];
+    const random = () => draws.shift()!;
+    expect(choicesOf(47, random)).toStrictEqual([99, 10, 47]);
+    expect(draws).toStrictEqual([0.5]);
+  });
+
+  it('keeps the order when every swap draws the last place', () => {
+    const draws = [0.2, 0.3, 0.99, 0.99, 0.5];
+    expect(choicesOf(50, () => draws.shift()!)).toStrictEqual([50, 28, 37]);
+    expect(draws).toStrictEqual([0.5]);
+  });
+});
+
+describe('the requests', () => {
+  it('asks for the providers, and reads a 404 as a service without accounts', async () => {
+    const fetch = vi.fn(async () => json(200, { providers: ['github'] }));
+    expect(await providersOf(fetch)).toStrictEqual(['github']);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/auth/providers', {
+      method: 'GET',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: undefined,
+    });
+    expect(await providersOf(async () => new Response('404 page not found', { status: 404 }))).toBe(
+      undefined,
+    );
+  });
+
+  it('fails on any other error, with its status and code', async () => {
+    const failing = providersOf(async () => json(500, { err: { code: 'internal', msg: 'x' } }));
+    await expect(failing).rejects.toStrictEqual(new AcctFailure(500, 'internal'));
+    await expect(failing).rejects.toThrow('account service: 500 internal');
+    const bare = providersOf(async () => new Response('bad gateway', { status: 502 }));
+    await expect(bare).rejects.toStrictEqual(new AcctFailure(502, ''));
+    await expect(bare).rejects.toHaveProperty('code', '');
+  });
+
+  it('signs every account request with the device key, as its payload text', async () => {
+    const me = await device();
+    const bodies: { path: string; body: { env: Envelope; entries?: Envelope[] } }[] = [];
+    const fetch = vi.fn(async (path: string | URL | Request, init?: RequestInit) => {
+      bodies.push({ path: String(path), body: JSON.parse(String(init!.body)) });
+      expect(init!.method).toBe('POST');
+      return path === '/api/login'
+        ? json(200, { id: 'WFMR02B3EruQAnjuP8MuJQ', deadline: 9 })
+        : new Response(null, { status: 204 });
+    });
+    const api = acctApi(fetch, me);
+    expect(await api.login({ device: 'tablet', browser: 'Firefox', zone: 'Asia/Bangkok' })).toEqual(
+      { id: 'WFMR02B3EruQAnjuP8MuJQ', deadline: 9 },
+    );
+    expect(await api.deny('WFMR02B3EruQAnjuP8MuJQ')).toBe(undefined);
+    await expect(api.me(undefined)).rejects.toThrow();
+    const [login, deny, ask] = bodies;
+    expect(login.path).toBe('/api/login');
+    expect(await verifyEnvelope(crypto, login.body.env)).toBe(true);
+    expect(login.body.env.k).toBe(me.id);
+    const sent = JSON.parse(login.body.env.p);
+    expect(Object.keys(sent)).toStrictEqual(['t', 'n', 'ts', 'device', 'browser', 'zone']);
+    expect(sent).toMatchObject({ t: 'acct.login', device: 'tablet', zone: 'Asia/Bangkok' });
+    expect(sent.n).toMatch(/^[\w-]{22}$/);
+    expect(Math.abs(sent.ts - Date.now())).toBeLessThan(1000);
+    expect(JSON.parse(deny.body.env.p)).toMatchObject({
+      t: 'acct.deny',
+      id: 'WFMR02B3EruQAnjuP8MuJQ',
+    });
+    expect(deny.path).toBe('/api/login/deny');
+    expect(ask.path).toBe('/api/me');
+    expect(Object.keys(JSON.parse(ask.body.env.p))).toStrictEqual(['t', 'n', 'ts']);
+    expect(ask.body).not.toHaveProperty('entries');
+  });
+});
+
+describe('the bind and logout bodies', () => {
+  it('carries entries for a bind and nothing for a logout', async () => {
+    const me = await device();
+    const inits: RequestInit[] = [];
+    const paths: string[] = [];
+    const fetch = async (path: string | URL | Request, init?: RequestInit) => {
+      paths.push(String(path));
+      inits.push(init!);
+      return new Response(null, { status: 204 });
+    };
+    const api = acctApi(fetch, me);
+    const entries = [{ p: '{}', k: me.id, s: 's' }];
+    await api.bind('acct', 'user', true, entries).catch(() => undefined);
+    await api.logout();
+    const bind = JSON.parse(String(inits[0].body));
+    expect(bind.entries).toStrictEqual(entries);
+    expect(JSON.parse(bind.env.p)).toMatchObject({
+      t: 'acct.bind',
+      account: 'acct',
+      user: 'user',
+      replace: true,
+    });
+    expect(paths).toStrictEqual(['/api/bind', '/auth/logout']);
+    expect(inits[1]).toStrictEqual({
+      method: 'POST',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: undefined,
+    });
+  });
+});
+
+describe('the account frames', () => {
+  const listener = () => ({ ready: vi.fn(), hear: vi.fn() });
+
+  it('go out only after a ready that says acct, on the lending path', () => {
+    const wire = new Wire();
+    const heard = listener();
+    wire.listener = heard;
+    const { send, session: lent } = session();
+    const loan = wire.attach(url, () => lent);
+    wire.acct('u');
+    loan.heard(url, ready());
+    wire.acct('u');
+    expect(send).not.toHaveBeenCalled();
+    expect(heard.ready).not.toHaveBeenCalled();
+    loan.heard('wss://other.example/rv', ready(true));
+    wire.acct('u');
+    expect(send).not.toHaveBeenCalled();
+    loan.heard(url, ready(true));
+    expect(heard.ready).toHaveBeenCalledOnce();
+    wire.acct('u');
+    wire.acct(undefined);
+    expect(send.mock.calls).toStrictEqual([
+      [url, { t: 'acct', user: 'u' }],
+      [url, { t: 'acct', user: undefined }],
+    ]);
+    loan.heard(url, { t: 'closed' });
+    wire.acct('u');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands on devlog, login and login.done, and nothing else', () => {
+    const wire = new Wire();
+    const heard = listener();
+    wire.listener = heard;
+    const loan = wire.attach(url, () => session().session);
+    const frames = [
+      { t: 'devlog', user: 'u', entries: [] },
+      { t: 'login', id: 'i' },
+      { t: 'login.done', id: 'i', ok: true },
+    ] as unknown as Heard[];
+    for (const frame of [...frames, { t: 'presence' } as unknown as Heard]) loan.heard(url, frame);
+    loan.heard('wss://other.example/rv', frames[0]);
+    expect(heard.hear.mock.calls).toStrictEqual(frames.map((frame) => [frame]));
+  });
+
+  it('splits a log into frames of at most 16 KiB', () => {
+    const wire = new Wire();
+    wire.listener = listener();
+    const { send, session: lent } = session();
+    const loan = wire.attach(url, () => lent);
+    loan.heard(url, ready(true));
+    const env = (i: number) => ({ p: 'x'.repeat(5000), k: String(i), s: 's' });
+    const entries = [0, 1, 2, 3, 4].map(env);
+    wire.log('u', entries);
+    wire.log('u', []);
+    const frames = send.mock.calls.map(([, frame]) => frame as Devlog);
+    expect(frames.map((f) => f.entries.map((e) => e.k))).toStrictEqual([
+      ['0', '1', '2'],
+      ['3', '4'],
+    ]);
+    expect(frames.every((f) => f.t === 'devlog' && f.user === 'u')).toBe(true);
+    expect(new TextEncoder().encode(JSON.stringify(frames[0])).length).toBeLessThanOrEqual(16384);
+  });
+
+  it('sends an entry alone in a frame even when it is larger than one', () => {
+    const wire = new Wire();
+    wire.listener = listener();
+    const { send, session: lent } = session();
+    wire.attach(url, () => lent).heard(url, ready(true));
+    const big = { p: 'x'.repeat(20000), k: 'k', s: 's' };
+    wire.log('u', [big, big]);
+    expect(send.mock.calls.map(([, f]) => (f as Devlog).entries.length)).toStrictEqual([1, 1]);
+  });
+
+  it('keeps entries together in a frame of exactly 16 KiB, and not one byte more', () => {
+    const wire = new Wire();
+    wire.listener = listener();
+    const { send, session: lent } = session();
+    wire.attach(url, () => lent).heard(url, ready(true));
+    const first = { p: 'x', k: 'a', s: 's' };
+    const empty = { t: 'devlog', user: 'u', entries: [first, { p: '', k: 'b', s: 's' }] };
+    const fill = 16384 - JSON.stringify(empty).length;
+    wire.log('u', [first, { p: 'x'.repeat(fill), k: 'b', s: 's' }]);
+    wire.log('u', [first, { p: 'x'.repeat(fill + 1), k: 'b', s: 's' }]);
+    expect(send.mock.calls.map(([, f]) => (f as Devlog).entries.length)).toStrictEqual([2, 1, 1]);
+  });
+
+  it('hands entries to the session that lent the path, while it lends it', async () => {
+    const wire = new Wire();
+    const apply = vi.fn(async () => true);
+    const frame: Devlog = { t: 'devlog', user: 'u', entries: [] };
+    const loan = wire.attach(url, () => session().session, apply);
+    expect(await wire.apply(frame)).toBe(true);
+    loan.detach();
+    expect(wire.apply(frame)).toBe(undefined);
+    expect(apply).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the handover of the path', () => {
+  it('opens a session of its own while no session lends the path', () => {
+    const wire = new Wire();
+    const close = vi.fn();
+    const open = vi.fn(() => close);
+    wire.own(open);
+    expect(open).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('hears the service on its own session, as a signed-in browser without computers', () => {
+    const wire = new Wire();
+    const heard = { ready: vi.fn(), hear: vi.fn() };
+    wire.listener = heard;
+    const { send, session: own } = session();
+    let hear!: (url: string, frame: Heard) => void;
+    wire.own((lend) => {
+      hear = lend(url, () => own).heard;
+      return () => {};
+    });
+    hear(url, ready(true));
+    wire.acct('u');
+    const login = { t: 'login', id: 'i' } as unknown as Heard;
+    hear(url, login);
+    expect(heard.ready).toHaveBeenCalledOnce();
+    expect(heard.hear).toHaveBeenCalledExactlyOnceWith(login);
+    expect(send).toHaveBeenCalledExactlyOnceWith(url, { t: 'acct', user: 'u' });
+  });
+
+  it('closes its own session when a session lends the path, and opens it again after', () => {
+    const wire = new Wire();
+    const heard = { ready: vi.fn(), hear: vi.fn() };
+    wire.listener = heard;
+    const closes: ReturnType<typeof vi.fn>[] = [];
+    const hears: ((url: string, frame: Heard) => void)[] = [];
+    wire.own((lend) => {
+      hears.push(lend(url, () => session().session).heard);
+      const close = vi.fn();
+      closes.push(close);
+      return close;
+    });
+    const { send, session: net } = session();
+    const loan = wire.attach(url, () => net);
+    expect(closes.map((c) => c.mock.calls.length)).toStrictEqual([1]);
+    hears[0](url, ready(true));
+    expect(heard.ready).not.toHaveBeenCalled();
+    loan.heard(url, ready(true));
+    wire.acct('u');
+    expect(send).toHaveBeenCalledOnce();
+    loan.detach();
+    expect(closes.map((c) => c.mock.calls.length)).toStrictEqual([1, 0]);
+    loan.heard(url, ready(true));
+    expect(heard.ready).toHaveBeenCalledOnce();
+    hears[1](url, ready(true));
+    expect(heard.ready).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a later loan alone when an earlier one ends', () => {
+    const wire = new Wire();
+    wire.listener = { ready: vi.fn(), hear: vi.fn() };
+    const open = vi.fn(() => () => {});
+    wire.own(open);
+    const first = wire.attach(url, () => session().session);
+    const { send, session: second } = session();
+    const loan = wire.attach(url, () => second);
+    first.detach();
+    expect(open).toHaveBeenCalledOnce();
+    loan.heard(url, ready(true));
+    wire.acct('u');
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('opens nothing of its own while a session lends the path', () => {
+    const wire = new Wire();
+    wire.attach(url, () => session().session);
+    const open = vi.fn(() => () => {});
+    wire.own(open);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('has nothing to open again when the account opened none', () => {
+    const wire = new Wire();
+    const loan = wire.attach(url, () => session().session);
+    expect(() => loan.detach()).not.toThrow();
+  });
+});

@@ -1,7 +1,14 @@
 import { mount } from 'svelte';
 import App from '../App.svelte';
 import Notice from '../Notice.svelte';
+import { providersOf, wire } from './acct-wire';
+import { accounts, type Provider } from './account';
+import { AccountService } from './account-server';
+import { browserOf, systemOf } from './browserlabel';
 import { ed25519, loadDevice, StorageBlocked, type KeyStore } from './identity';
+import { nodes } from './nodes.svelte';
+import { browserName, signalUrlOf } from './onboard.svelte';
+import { connect, type Session } from './peer';
 
 type Css = Pick<typeof CSS, 'supports'>;
 
@@ -27,9 +34,10 @@ export async function canKeepEd25519Key(crypto: Crypto): Promise<boolean> {
 /** Every colour in tokens.css is a light-dark() pair, and the build ships it as written. */
 export const hasLightDark = (css: Css) => css.supports('color', 'light-dark(#000, #fff)');
 
-/** What boot needs from the browser: its WebCrypto, CSS and storage. */
+/** What boot needs from the browser: its WebCrypto, CSS, storage and fetch. */
 export interface Browser extends KeyStore {
   css: Css;
+  fetch: typeof fetch;
 }
 
 /** Which notice replaces the application, if any: the browser is below the baseline
@@ -45,8 +53,54 @@ const blocked = (error: unknown) => {
   throw error;
 };
 
+/** Asks the page's rendezvous whether it has accounts (planning/contracts/account.md section 2)
+ *  and, when it has, provides them to the screens. A 404 leaves the client as a self-hosted
+ *  service has it. */
+export async function connectAccounts(browser: Browser) {
+  const providers = await providersOf(browser.fetch);
+  if (!providers) return;
+  const device = await loadDevice(browser);
+  const ua = navigator.userAgent;
+  const service = new AccountService(providers as Provider[], {
+    fetch: browser.fetch,
+    crypto: browser.crypto,
+    idb: browser.idb,
+    device,
+    wire,
+    storage: () => sessionStorage,
+    random: Math.random,
+    self: {
+      device: systemOf(ua),
+      browser: browserOf(ua),
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    },
+    os: (id) => nodes.osOf(id),
+    go: (url) => location.assign(url),
+    reload: () => location.reload(),
+  });
+  const failed = new URLSearchParams(location.search).get('auth') === 'failed';
+  service.heard = accounts.provide(service, await service.start(failed));
+  wire.own((lend) => {
+    const url = signalUrlOf();
+    const loan = lend(url, () => session);
+    const session: Session = connect({
+      urls: [url],
+      device,
+      known: () => false,
+      name: browserName,
+      heard: loan.heard,
+    });
+    return () => {
+      loan.detach();
+      session.close();
+    };
+  });
+}
+
 /** Mounts the application, or a notice in its place. */
 export async function boot(target: HTMLElement, browser: Browser) {
   const kind = await notice(browser);
-  return kind ? mount(Notice, { target, props: { kind } }) : mount(App, { target });
+  if (kind) return mount(Notice, { target, props: { kind } });
+  if (!accounts.on) await connectAccounts(browser);
+  return mount(App, { target });
 }

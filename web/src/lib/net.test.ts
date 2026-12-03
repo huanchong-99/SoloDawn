@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakePC, transportStats } from '../../features/peer-fakes';
 import App from '../App.svelte';
 import Indicator from '../components/nodes/Indicator.svelte';
+import { wire } from './acct-wire';
 import { DeviceLog } from './devlog';
 import { Home, homes } from './groups.svelte';
 import { Device, ed25519, encode, loadDevice } from './identity';
@@ -17,6 +18,7 @@ import { loadJoined, loadOwner, saveJoined, saveOwner } from './owner';
 import { codeWithHome, mac, newSecret, parseSecret, room, shown } from './pairing';
 import { Peer } from './peer';
 import { prefs } from './prefs.svelte';
+import { relayTerminal } from './terminal.svelte';
 import * as p from './proto';
 import { wireVersion } from './version';
 
@@ -653,6 +655,64 @@ it('shares a temporary watch-host connection and closes it only after the last w
   last();
   expect(homes).toEqual([kept]);
   expect(net.watchHost).toBeUndefined();
+});
+
+it('lends the page rendezvous to the account frames, follows its pty and passes entries on', async () => {
+  const listener = { ready: vi.fn(), hear: vi.fn() };
+  wire.listener = listener;
+  const browser = await loadDevice({ crypto, idb: () => idb });
+  const own = await newDevice();
+  const log = new DeviceLog(crypto, browser.id);
+  await log.apply(
+    await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+  );
+  await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Computer'));
+  await saveOwner(() => idb, log, { [own.id]: ['wss://rv-a.example/rv'] });
+  const { net, stop } = startTracked('live');
+  await vi.waitFor(() => expect(net.watchHost).toBeTypeOf('function'));
+  const page = clients[0];
+  const other = 'wss://rv-a.example/rv';
+  const node = clients.find((c) => c.url === other)!;
+  node.receive(other, { t: 'ready', ice: [], ttl: 3600, acct: true, pty: true });
+  expect(relayTerminal.allowed).toBe(false);
+  expect(listener.ready).not.toHaveBeenCalled();
+  page.receive(page.url, { t: 'ready', ice: [], ttl: 3600, acct: true, pty: true });
+  expect(relayTerminal.allowed).toBe(true);
+  expect(listener.ready).toHaveBeenCalledOnce();
+  node.receive(other, { t: 'ice', ice: [], ttl: 3600 });
+  expect(relayTerminal.allowed).toBe(true);
+  wire.acct(browser.id);
+  expect(page.sent.at(-1)).toStrictEqual({ t: 'acct', user: browser.id });
+
+  // An entry the account service passes on is kept and shown like any other, once.
+  const phone = await newDevice();
+  const added = await signDeviceEntry(browser, browser.id, 3, 'add', phone.id, 'browser', 'Phone');
+  const frame = { t: 'devlog' as const, user: browser.id, entries: [added] };
+  expect(await wire.apply(frame)).toBe(true);
+  expect(net.devices!.map((d) => d.id)).toContain(phone.id);
+  expect(await wire.apply(frame)).toBe(false);
+
+  // An entry a computer passes on goes on to the service too, once.
+  const ownPC = await answerNode(page, own, browser.id, 0);
+  ownPC.ctl.deliver(welcomeFrame(1, own.id, 'Computer'));
+  await vi.waitFor(() => expect(net.homes[0].ctl).toBeDefined());
+  const tablet = await newDevice();
+  const entry = await signDeviceEntry(browser, browser.id, 4, 'add', tablet.id, 'browser', 'Tab');
+  const devlogs = () => page.sent.filter((f) => f.t === 'devlog');
+  ownPC.ctl.deliver({ t: 'devlog', user: browser.id, entries: [entry] });
+  await vi.waitFor(() =>
+    expect(devlogs()).toStrictEqual([{ t: 'devlog', user: browser.id, entries: [entry] }]),
+  );
+  ownPC.ctl.deliver({ t: 'devlog', user: browser.id, entries: [entry] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(devlogs()).toHaveLength(1);
+
+  stop();
+  const sent = page.sent.length;
+  wire.acct(browser.id);
+  expect(page.sent).toHaveLength(sent);
+  wire.listener = undefined;
+  relayTerminal.allowed = false;
 });
 
 it('dials a computer that is paired after a watch of it has ended', async () => {

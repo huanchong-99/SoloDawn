@@ -1,13 +1,17 @@
 <script lang="ts">
   // The first page of onboarding on the official service: log in with Google or GitHub. There is
   // no way on without logging in; the footer tells how to host it instead.
-  import { accounts, providers } from '../../lib/account';
+  import { accounts } from '../../lib/account';
   import { t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
+  import { Busy } from './busy.svelte';
+  import Failed from './Failed.svelte';
   import ProviderMark from './ProviderMark.svelte';
 
   const uid = $props.id();
   let selfHost: HTMLDialogElement;
+  const busy = new Busy();
+  busy.failed = accounts.state.failed ? 'account.failed' : undefined;
 </script>
 
 <section class="card account-login" aria-labelledby={`${uid}-title`}>
@@ -19,7 +23,7 @@
     <li><Icon name="key" sm /><span>{t('account.login.key')}</span></li>
   </ul>
   <div class="providers">
-    {#each providers as provider (provider)}
+    {#each accounts.providers as provider (provider)}
       <button type="button" class="btn provider" onclick={() => accounts.choose(provider)}>
         <ProviderMark {provider} />
         <span class="grow">{t(`account.login.${provider}`)}</span>
@@ -27,6 +31,7 @@
       </button>
     {/each}
   </div>
+  <Failed {busy} />
   <p class="hint"><Icon name="lock" sm /><span>{t('account.login.stores')}</span></p>
   <footer>
     <button type="button" class="btn btn-ghost btn-sm" onclick={() => selfHost.showModal()}>

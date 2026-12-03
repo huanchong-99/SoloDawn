@@ -19,6 +19,12 @@ const systems: [RegExp, string][] = [
 
 const first = (list: [RegExp, string][], ua: string) => list.find(([test]) => test.test(ua))?.[1];
 
-/** "Chrome · macOS" from a user agent; "Browser" stands for a browser it does not name. */
+/** The browser of a user agent; "Browser" stands for one it does not name. */
+export const browserOf = (ua: string) => first(browsers, ua) ?? 'Browser';
+
+/** The system of a user agent, empty when it names none. */
+export const systemOf = (ua: string) => first(systems, ua) ?? '';
+
+/** "Chrome · macOS" from a user agent. */
 export const browserLabel = (ua: string) =>
-  [first(browsers, ua) ?? 'Browser', first(systems, ua)].filter(Boolean).join(' · ');
+  [browserOf(ua), systemOf(ua)].filter(Boolean).join(' · ');

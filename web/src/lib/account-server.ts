@@ -1,0 +1,409 @@
+// The account service of the page's rendezvous (planning/contracts/account.md): the real
+// AccountServer behind the account screens. Every request is signed with this browser's device
+// key (section 4); the person stays a signed device log that this browser keeps, and the service
+// only follows it (sections 5 to 7).
+
+import * as v from 'valibot';
+import {
+  acctApi,
+  AcctFailure,
+  choicesOf,
+  loginNumber,
+  type AcctApi,
+  type Listener,
+  type Wire,
+} from './acct-wire';
+import {
+  phaseOf,
+  type Account,
+  type AccountDevice,
+  type AccountServer,
+  type Heard,
+  type Pending,
+  type Phase,
+  type Provider,
+  type SignIn,
+  type State,
+} from './account';
+import { appendEntries, DeviceLog } from './devlog';
+import { decode, encode, fingerprint, type Device } from './identity';
+import { runTx } from './idbtx';
+import { loadOwner, saveOwner } from './owner';
+import {
+  AcctLoginAnswer,
+  DeviceEntry,
+  type AcctDevice,
+  type AcctState,
+  type Devlog,
+  type Envelope,
+  type RVLogin,
+  type RVLoginDone,
+} from './proto';
+
+/** What the account service needs from the page. */
+export interface Env {
+  fetch: typeof globalThis.fetch;
+  crypto: Crypto;
+  idb: () => IDBFactory;
+  device: Device;
+  /** The page's own signalling path, as the account frames use it. */
+  wire: Wire;
+  /** Where a login request waits across a reload of the tab. */
+  storage: () => Storage;
+  random: () => number;
+  /** This browser as it says of itself: its system, its browser and its time zone. */
+  self: { device: string; browser: string; zone: string };
+  /** The system of one of the owner's own computers, from its `host.info`. */
+  os: (device: string) => string | undefined;
+  /** Leaves the page for an address of the service. */
+  go: (url: string) => void;
+  reload: () => void;
+}
+
+/** What a sign-in found, with the phase it leads to when that is not its kind's. */
+type Found = SignIn & { phase?: Phase; forked?: boolean };
+
+const requestKey = 'solodawn.login';
+const live = (request: AcctLoginAnswer) => request.deadline > Date.now();
+const entryOf = (env: Envelope) => v.parse(DeviceEntry, JSON.parse(env.p));
+
+const accountOf = (account: AcctState['account']): Account => ({
+  name: account.name,
+  avatar: account.avatar,
+  logins: account.logins.map(({ provider, handle }) => ({
+    provider: provider as Provider,
+    handle,
+  })),
+});
+
+/** The device key and the person this browser kept, deleted when it leaves its person. */
+const forget = (idb: () => IDBFactory) =>
+  runTx<void>(idb, 'readwrite', undefined, (store) => {
+    store.delete('key');
+    store.delete('owner');
+    store.delete('joined');
+  });
+
+/** Inviting by account comes in part 2 of the account client. */
+const later = () => Promise.reject(new Error('account: inviting by account is not here yet'));
+
+export class AccountService implements AccountServer, Listener {
+  heard?: Heard;
+  #api: AcctApi;
+  #account!: string;
+  #kind?: AcctState['kind'];
+  #asked = new Map<string, RVLogin>();
+  #shown!: AccountDevice[];
+
+  constructor(
+    readonly providers: Provider[],
+    private readonly env: Env,
+    api = acctApi(env.fetch, env.device),
+  ) {
+    this.#api = api;
+    env.wire.listener = this;
+  }
+
+  get #me() {
+    return this.env.device.id;
+  }
+
+  /** What the screens start from: a sign-in when a session is live, else the login page, with
+   *  a failure line when the last sign-in failed. */
+  async start(failed: boolean): Promise<Partial<State>> {
+    try {
+      const found = await this.#find();
+      return {
+        phase: found.phase ?? phaseOf(found.kind),
+        account: found.account,
+        devices: found.devices,
+        bound: found.bound ?? [],
+        pending: found.pending,
+        forked: found.forked,
+      };
+    } catch (e) {
+      return { failed: failed || !(e instanceof AcctFailure && e.status === 401) };
+    }
+  }
+
+  authorize(provider: Provider) {
+    this.env.go(`/auth/${provider}/start`);
+  }
+
+  signIn() {
+    return this.#find();
+  }
+
+  async #find(): Promise<Found> {
+    const { log } = await loadOwner(this.env.crypto, this.env.idb);
+    let state = await this.#api.me(log?.user);
+    // A pending device whose owner is the bound person sends its log and asks again, once.
+    const again = state.kind === 'pending' && log !== undefined;
+    if (again) {
+      this.env.wire.log(log.user, log.entries);
+      state = await this.#api.me(log.user);
+    }
+    this.#account = state.account.id;
+    this.#kind = state.kind;
+    const base = { kind: state.kind, account: accountOf(state.account) };
+    if (state.kind === 'new') return { ...base, devices: await this.#start(false) };
+    if (state.kind === 'bind') return { ...base, devices: await this.#own(log!) };
+    if (state.kind === 'in') return this.#in(base, state, log);
+    if (log) {
+      const bound = await this.#listed(state.entries, state.devices);
+      const forked = state.kind === 'pending';
+      return { ...base, kind: 'conflict', devices: await this.#own(log), bound, forked };
+    }
+    return this.#waiting(base);
+  }
+
+  async #in(base: Omit<SignIn, 'devices'>, state: AcctState, log: DeviceLog | undefined) {
+    if (log) await this.#absorb(log, state.entries);
+    else if (!(await this.#adopt(state)))
+      return { ...base, devices: [], phase: 'timeout' as const };
+    return { ...base, devices: await this.#listed(state.entries, state.devices) };
+  }
+
+  /** Adoption by account (contracts/envelope.md section 6). */
+  async #adopt(state: AcctState) {
+    const request = this.#request();
+    if (!request || !live(request)) return false;
+    const log = await DeviceLog.replay(this.env.crypto, state.user!, state.entries);
+    if (!log.validDevices().some((by) => log.adopts(this.#me, by))) return false;
+    await saveOwner(this.env.idb, log, {});
+    this.#remember(undefined);
+    this.#announce(log);
+    return true;
+  }
+
+  async #waiting(base: Omit<SignIn, 'devices'>): Promise<Found> {
+    const request = this.#request();
+    if (!request) return { ...base, devices: [], pending: await this.resend() };
+    const pending = await this.#pending(request);
+    return {
+      ...base,
+      devices: [],
+      pending,
+      phase: live(request) ? undefined : 'timeout',
+    };
+  }
+
+  async #pending({ id, deadline }: AcctLoginAnswer): Promise<Pending> {
+    return { code: await loginNumber(this.env.crypto, id, this.#me), deadline };
+  }
+
+  async resend() {
+    const request = await this.#api.login(this.env.self);
+    this.#remember(request);
+    return this.#pending(request);
+  }
+
+  #request() {
+    let kept: unknown;
+    try {
+      kept = JSON.parse(this.env.storage().getItem(requestKey)!);
+    } catch {
+      // A tab that cannot keep a request, or kept no JSON, has none.
+    }
+    const request = v.safeParse(AcctLoginAnswer, kept);
+    return request.success ? request.output : undefined;
+  }
+
+  #remember(request: AcctLoginAnswer | undefined) {
+    try {
+      if (request) this.env.storage().setItem(requestKey, JSON.stringify(request));
+      else this.env.storage().removeItem(requestKey);
+    } catch {
+      // Without storage a reload of the tab ends the wait.
+    }
+  }
+
+  async bind(replace: boolean) {
+    const { log } = await loadOwner(this.env.crypto, this.env.idb);
+    return this.#bind(log!, replace);
+  }
+
+  async #bind(log: DeviceLog, replace: boolean) {
+    const state = await this.#api.bind(this.#account, log.user, replace, log.entries);
+    this.#kind = state.kind;
+    return this.#listed(state.entries, state.devices);
+  }
+
+  /** A browser that belongs to nobody writes entry 1 of a new log for itself and binds the
+   *  account to it; one that has a log binds the account to that. */
+  async #start(replace: boolean) {
+    const owner = await loadOwner(this.env.crypto, this.env.idb);
+    const log = owner.log ?? new DeviceLog(this.env.crypto, this.#me);
+    if (!owner.log) {
+      const name = `${this.env.self.device} · ${this.env.self.browser}`;
+      await log.apply(await this.#sign(log, 'add', this.#me, { kind: 'browser', name }));
+      await saveOwner(this.env.idb, log, {});
+      this.#announce(log);
+    }
+    return this.#bind(log, replace);
+  }
+
+  restart() {
+    return this.#start(true);
+  }
+
+  async answer(request: string, code: number | undefined) {
+    const asked = this.#asked.get(request)!;
+    if (code !== (await loginNumber(this.env.crypto, asked.id, asked.k))) {
+      await this.#api.deny(request);
+      return false;
+    }
+    const name = `${asked.device} · ${asked.browser}`;
+    await this.#append('add', asked.k, { kind: 'browser', name });
+    return true;
+  }
+
+  async remove(device: string) {
+    if (device === this.#me) {
+      await this.signOut(true);
+      return [];
+    }
+    await this.#append('revoke', device, {});
+    this.#shown = this.#shown.filter((each) => each.id !== device);
+    return this.#shown;
+  }
+
+  async signOut(removeThis: boolean) {
+    if (removeThis) await this.#append('revoke', this.#me, {});
+    await this.#api.logout();
+    this.#kind = undefined;
+    if (!removeThis) return;
+    await forget(this.env.idb);
+    this.env.reload();
+  }
+
+  link(provider: Provider): Promise<Account> {
+    this.env.go(`/auth/${provider}/start?link=1`);
+    return new Promise(() => {});
+  }
+
+  async admitted() {
+    const found = await this.#find();
+    if (found.kind !== 'in') throw new Error(`account: ${found.kind}, not in`);
+    return { account: found.account, devices: found.devices };
+  }
+
+  find = later;
+  invite = later;
+  withdraw = later;
+  accept = later;
+  ignore = later;
+
+  ready() {
+    void loadOwner(this.env.crypto, this.env.idb).then(({ log }) => {
+      this.#announce(log);
+      if (!log && this.#kind === 'pending') void this.#settle();
+    });
+  }
+
+  hear(frame: Devlog | RVLogin | RVLoginDone) {
+    if (frame.t === 'login') void this.#ask(frame);
+    else if (frame.t === 'devlog') void this.#devlog(frame);
+    else if (frame.id === this.#request()?.id) void this.#done(frame);
+  }
+
+  async #ask(frame: RVLogin) {
+    if (this.#kind !== 'in') return;
+    const { log } = await loadOwner(this.env.crypto, this.env.idb);
+    if (frame.user !== log!.user) return;
+    const number = await loginNumber(this.env.crypto, frame.id, frame.k);
+    this.#asked.set(frame.id, frame);
+    this.heard!.request({
+      id: frame.id,
+      device: frame.device,
+      browser: frame.browser,
+      place: frame.zone,
+      at: frame.at,
+      fingerprint: await fingerprint(this.env.crypto, decode(frame.k)!),
+      choices: choicesOf(number, this.env.random),
+    });
+  }
+
+  async #done(frame: RVLoginDone) {
+    if (frame.ok) return this.#settle();
+    this.#remember(undefined);
+    this.heard!.settled('denied');
+  }
+
+  async #settle() {
+    const found = await this.#find();
+    if (found.kind !== 'in' || found.phase) return;
+    this.heard!.devices(found.devices);
+    this.heard!.settled('confirmed');
+  }
+
+  async #devlog(frame: Devlog) {
+    const { log } = await loadOwner(this.env.crypto, this.env.idb);
+    if (frame.user === log?.user) await this.#absorb(log, frame.entries);
+  }
+
+  /** Applies entries to the owner's log and passes on the ones it accepts; leaves the person
+   *  when they revoke this browser. */
+  async #absorb(log: DeviceLog, entries: Envelope[]) {
+    if (!(await appendEntries(log, entries))) return;
+    await this.#keep(log, entries);
+    if (log.valid(this.#me)) return;
+    await forget(this.env.idb);
+    this.env.reload();
+  }
+
+  async #keep(log: DeviceLog, entries: Envelope[]) {
+    const { addrs } = await loadOwner(this.env.crypto, this.env.idb);
+    await saveOwner(this.env.idb, log, addrs);
+    await this.env.wire.apply({ t: 'devlog', user: log.user, entries });
+  }
+
+  /** Signs an entry of the owner's log and sends it as every entry travels: to the nodes and
+   *  homes of the open session, and to the service. */
+  async #append(op: 'add' | 'revoke', dev: string, named: { kind?: string; name?: string }) {
+    const { log } = await loadOwner(this.env.crypto, this.env.idb);
+    const env = await this.#sign(log!, op, dev, named);
+    await log!.apply(env);
+    this.env.wire.log(log!.user, [env]);
+    await this.#keep(log!, [env]);
+  }
+
+  #sign(log: DeviceLog, op: string, dev: string, named: { kind?: string; name?: string }) {
+    const n = encode(this.env.crypto.getRandomValues(new Uint8Array(16)));
+    const ver = log.entries.length + 1;
+    const user = log.user;
+    return this.env.device.sign(
+      JSON.stringify({ t: 'device', n, ts: Date.now(), user, ver, op, dev, ...named }),
+    );
+  }
+
+  #announce(log: DeviceLog | undefined) {
+    this.env.wire.acct(log?.user);
+    if (log) this.env.wire.log(log.user, log.entries);
+  }
+
+  /** This browser's own devices, from its log: the service lists them only once bound. */
+  #own(log: DeviceLog) {
+    const devices = log.validDevices().map((dev) => ({ dev, online: dev === this.#me }));
+    return this.#listed(log.entries, devices);
+  }
+
+  /** Devices as the screens show them: kind and name from the log, the system for the owner's
+   *  own computers only. */
+  async #listed(entries: Envelope[], devices: AcctDevice[]) {
+    const added = new Map(entries.map(entryOf).map((e) => [e.dev, e]));
+    this.#shown = await Promise.all(
+      devices.map(async ({ dev, online, seen }) => ({
+        id: dev,
+        kind: added.get(dev)!.kind as AccountDevice['kind'],
+        name: added.get(dev)!.name!,
+        os: this.env.os(dev),
+        online,
+        seen: seen ?? 0,
+        fingerprint: await fingerprint(this.env.crypto, decode(dev)!),
+        self: dev === this.#me,
+      })),
+    );
+    return this.#shown;
+  }
+}

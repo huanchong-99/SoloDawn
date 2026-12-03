@@ -5,6 +5,7 @@ import { find, lost, newId, type Group, type Home } from './groups.svelte';
 import type { Path } from './net.svelte';
 import { t } from './prefs.svelte';
 import type * as p from './proto';
+import type { Heard } from './peer';
 
 /** A key of the phone key row (`web/design/terminal.html`): `Ctrl` is sticky, the others send `seq`. */
 export interface PhoneKey {
@@ -18,9 +19,14 @@ export interface PhoneKey {
 export type TakeoverPhase =
   'idle' | 'starting' | 'active' | 'relay' | 'relayed' | 'ended' | 'error';
 
-/** Whether the rendezvous lets a terminal run over its relay, as a self-hosted one may. No server
- *  says so yet (the back end is to provide it), so it is off outside the demo. */
+/** Whether the rendezvous lets a terminal run over its relay, as a self-hosted one may: its
+ *  `ready` and every answer to `ice` say so with `pty` (planning/contracts/rendezvous.md 2.1). */
 export const relayTerminal = $state({ allowed: false });
+
+/** Follows `pty` in what the page's own rendezvous says. */
+export function heardPty(frame: Heard) {
+  if (frame.t === 'ready' || frame.t === 'ice') relayTerminal.allowed = frame.pty === true;
+}
 
 /** Whether a terminal may run on `path`: direct, or relayed where the relay allows it. */
 export const terminalPath = (path: Path) => path.kind === 'direct' || relayTerminal.allowed;

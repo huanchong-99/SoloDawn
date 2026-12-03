@@ -63,9 +63,11 @@
       <button type="button" class="btn btn-ghost" onclick={() => accounts.go('login')}>
         {t('account.cancel')}
       </button>
-      <button type="button" class="btn btn-danger" onclick={() => accounts.go('rebind')}>
-        {t('account.conflict.rebind')}
-      </button>
+      {#if !acct.forked}
+        <button type="button" class="btn btn-danger" onclick={() => accounts.go('rebind')}>
+          {t('account.conflict.rebind')}
+        </button>
+      {/if}
     </footer>
   </section>
 {:else}
