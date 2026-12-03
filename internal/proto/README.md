@@ -170,6 +170,19 @@ the type does not name, not with `Decode`.
   pointer so that 0 is told from left out; `new` and `show` are answered with `code` and
   `expires` in `CmdResult`), `join` on `Welcome`, `hosts` on `ICEConfig`, and the host's `join`,
   which is a `RoomData`; `leave` is a `RoomID`.
+- Accounts ([account.md](../../planning/contracts/account.md); [`account.go`](account.go)) add `acct`
+  and `pty` on `ICEConfig`; the rendezvous frames `AcctHello` (`acct`), `LoginAsk` (`login`) and
+  `LoginDone` (`login.done`, whose `ok` may be `false`), the `devlog` frame there being `Devlog`;
+  the signed payloads `AcctMe`, `AcctBind`, `AcctLogin` and `AcctDeny`, which start with
+  `AcctPayload` (`t`, `n`, `ts`; no `g`, no `to`) and travel in an `AcctRequest`; and the answers
+  `Providers`, `AcctState`, `AcctLoginAnswer`, `AcctPerson` and `AcctError`. They are bodies of HTTP
+  requests, not `ctl` frames: they have no `re` and no `ok`. `AcctIdentity` has no JSON form: it is
+  what the account service hands its store.
+- Invitations by person (`step-2/people.md` 2.7) add `InvitePerson`, `InviteOff` and `InviteCommand`
+  (an `invite` with `op`; `Invite`, without one, still asks for a link), `invites` (`PersonInvite`)
+  on `CmdResult`, a pointer so that the answer to `list` holds `[]` when there is none, and the
+  signalling payload `Invited`. A person's account in a group (`step-2/people.md` 2.8) adds
+  `MemberAcct` as `acct` on `HumanMemberRow` and on `MemberSet`.
 - Presets and knowledge-base documents (`step-3/knowledge.md`) add optional `type`
   (the field `NoteType`, JSON `type`) and `name` on `NoteRow` and `Note` (answered with `id` and `replaced`
   in `CmdResult`), `preset` on `BriefBody`, and `q` on `FetchKind`. The tool lists in

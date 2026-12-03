@@ -959,7 +959,11 @@ export const InviteOff = v.object({
 export type InviteOff = v.InferOutput<typeof InviteOff>;
 
 /** Asks for the open invitations by person; answered with `invites` in `CmdResult`. */
-export const InviteList = v.object({ t: v.literal('invite'), ...HomeCommand, op: v.literal('list') });
+export const InviteList = v.object({
+  t: v.literal('invite'),
+  ...HomeCommand,
+  op: v.literal('list'),
+});
 export type InviteList = v.InferOutput<typeof InviteList>;
 
 /** The signalling payload by which a home tells a device of an invited person that an invitation

@@ -80,10 +80,30 @@ AI:
 Optional, AI only: `task` (absent when its state names no task); every key
 of `usage`: `window`, `window_pct`, `window_resets`, `day_cap_pct`,
 `spend_today`, `spend_cap`, `turns_today`. `window` is `"5h"` or `"week"`
-when known, omitted otherwise. A person's row has no optional field. `follow`,
+when known, omitted otherwise. A person's row has one optional field,
+`acct`, below. `follow`,
 `true` while the four profile fields follow the defaults of the AI's CLI on
 its host, absent when the group has its own (`contracts/step-3/profiles.md`
 section 1a).
+
+Optional, person only: `acct`, what that person shows of their account
+(`contracts/account.md`), there once the person's own device sent it
+(`contracts/step-2/people.md` 2.8):
+
+```json
+"acct":{"provider":"github","handle":"kai-dev","avatar":"data:image/jpeg;base64,…"}
+```
+
+| Field | Values |
+| --- | --- |
+| `acct.provider` | `google` or `github` |
+| `acct.handle` | optional: the login at GitHub, without `@`. A Google account has none here: its address is not shown to a group |
+| `acct.avatar` | optional: a 64 by 64 image as a data URI, `data:image/png;base64,…` or `data:image/jpeg;base64,…`, at most 4,096 characters, so that the row stays well within its size. A client shows an image only in this form, and never loads one from an address in a row |
+
+The home stores `acct` as the person's device signed it and verifies no
+account. The name a person has in a group is still `name`, chosen per
+group; `acct` adds a mark beside it. A row without `acct` is drawn with the
+initial of `name`.
 
 `state` and `task` describe the AI in this group as a whole, derived by the
 host as `sessions.md` section 3 says. `since` is the home time at which the

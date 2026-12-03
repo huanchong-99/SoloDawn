@@ -7,6 +7,9 @@ migrations are an ordered list of SQL strings applied at start (section 7).
 The node has two roles, so the file has two groups of tables. A node that is
 home to no group simply has empty home tables.
 
+A rendezvous with accounts has a database of its own, another file with
+other tables: `contracts/account.md` section 9. No node has it.
+
 Draft: column lists may change during implementation. The shape (which
 tables exist and what each is for) is the contract.
 
@@ -167,7 +170,10 @@ CREATE TABLE setting (
   `offline` (false), `homes` (the list `host.info` shows,
   `contracts/datachannel.md` section 7), `invites` (an object from group id
   to that group's open invitation code: `code`, `by`, `expires`;
-  `contracts/step-2/people.md` 2.6), `defaults` (an object from agent to
+  `contracts/step-2/people.md` 2.6), `invited` (an object from group id to
+  the list of that group's open invitations by person, each with `id`,
+  `user`, `devs`, `name`, `acct`, `by` and `expires`;
+  `contracts/step-2/people.md` 2.7), `defaults` (an object from agent to
   the defaults of that CLI: `model`, `effort`, `tier`, `skills`; an agent
   that is not there has none; `contracts/step-3/profiles.md` section 1a),
   `moved` (an object from the id of a

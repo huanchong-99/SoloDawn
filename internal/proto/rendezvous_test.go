@@ -47,6 +47,6 @@ func accountFrames(t *testing.T, stun []ICEServer) {
 	// credentials. This server also lets a terminal pass its relay.
 	golden(t, "rv-ready-acct", ICEConfig{"ready", stun, 3600, true, true, true})
 	golden(t, "rv-acct", AcctHello{"acct", user})
-	golden(t, "rv-login", LoginAsk{"login", ID(loginID), user, device(newcomer), "iPad", "Safari", "Asia/Bangkok", ts})
+	golden(t, "rv-login", LoginAsk{"login", ID(loginID), user, device(newcomer), "tablet", "Firefox", "Asia/Bangkok", ts})
 	golden(t, "rv-login-done", LoginDone{"login.done", ID(loginID), true})
 }

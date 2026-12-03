@@ -2,8 +2,10 @@
 
 The rendezvous service lets two devices exchange the few messages needed to
 open a WebRTC connection, tells them their public address, and relays
-ciphertext when no direct path exists. It stores nothing; a hosted room's
-`data` is in memory while its host is connected.
+ciphertext when no direct path exists. Without accounts it stores nothing;
+a hosted room's `data` is in memory while its host is connected. A service
+whose operator turned accounts on also keeps what `contracts/account.md`
+section 9 lists, in one database file, and nothing else.
 
 The same signalling handler runs in every node, so a peer that can reach a
 node's address needs no server at all.
@@ -17,6 +19,7 @@ node's address needs no server at all.
 | `stun:<host>:3478` (UDP) | rendezvous | public address discovery |
 | `turn:<host>:3478` (UDP), `turns:<turn host>:443` (TLS) | rendezvous | relay |
 | `https://<host>/` | rendezvous | static web client and `install.md` |
+| `https://<host>/auth/…`, `https://<host>/api/…` | a rendezvous with accounts | sign-in and the account requests (`contracts/account.md` sections 3, 4 and 8); 404 on one without, and on every node |
 | `http://localhost:47800/` | every node | static web client for the local browser |
 
 A node asks for 47800 (TCP signalling and the local web client, UDP ICE) and
@@ -78,6 +81,14 @@ server -> {"t":"ready","ice":[ … ],"ttl":3600,"hosts":true}
 - `hosts` is optional: `true`, in `ready` and in every answer to `ice`, from a
   server that has hosted rooms (2.2). A device sends a `join` with `data`, or
   a `leave`, only on a connection whose server says it.
+- `acct` is optional: `true`, in `ready` and in every answer to `ice`, from a
+  server that has accounts. A device sends the frames of 2.4 only on a
+  connection whose server says it. With `acct`, the `ice` list has TURN
+  entries only for some connections (section 3).
+- `pty` is optional: `true`, in `ready` and in every answer to `ice`, from a
+  server started with `--relay-terminal`: its operator lets terminal bytes
+  pass its relay (section 3).
+- A node's own handler says none of the three.
 
 ### 2.2 Messages after `ready`
 
@@ -108,6 +119,7 @@ sends it as the `data` of its `join`.
 | `offer` | `to`, `conn`, `sdp`, `probe` | start connection `conn`; `probe` true (no relay candidates, an attempt to replace a relayed connection) is refused: the probe is not built (section 5) |
 | `answer` | `to`, `conn`, `sdp` | accept |
 | `ice` | `to`, `conn`, `cand`, `mid` | one trickled candidate |
+| `invited` | `to`, `g`, `id`, `name`, `by`, `expires` | a home tells a device of an invited person that an invitation by person is open (`contracts/step-2/people.md` 2.7). It has no `conn` and starts no connection; none of the rules below is about it |
 
 `conn` is a random id (`contracts/conventions.md` section 2). A receiver drops
 a `from` whose `k` is not the `k` of its envelope. Rules:
@@ -139,6 +151,26 @@ a `from` whose `k` is not the `k` of its envelope. Rules:
   was cut on 2026-11-21, section 5.1, point 10).
 - The offer creates one data channel labelled `ctl`, ordered and reliable.
 
+### 2.4 Account frames
+
+Only a server that says `acct` (2.1) has them, and only on a connection
+whose client sent `acct`: an older client is sent none, and to an older
+server, or before `acct`, each of them is an unknown `t`. What the server
+and the devices do with them is `contracts/account.md` sections 5 and 6.
+
+| Frame | Direction | Meaning |
+| --- | --- | --- |
+| `{"t":"acct","user":"<user id>"}` | client to server | this client reads the frames below. `user` is optional: the person the client's device belongs to, left out by a device that belongs to nobody. Sent after each `ready` that says `acct`, and again when the device's owner changes; the latest one counts |
+| `{"t":"devlog","user":"<user id>","entries":[{"p":"…","k":"…","s":"…"}]}` | both | entries of one person's device log, in order: the frame of `contracts/datachannel.md` 3.1. To the server: a device's own owner's log. From the server: the copy it keeps of the log of the `user` this connection named, whole after `acct` and each new entry after that. A log that does not fit in one frame goes in several |
+| `{"t":"login","id":"<id>","user":"<user id>","k":"<device id>","device":"…","browser":"…","zone":"…","at":<time>}` | server to client | the device `k` signed in to the account bound to `user` and asks to be added. The receiver acts on it only when `user` is its own owner |
+| `{"t":"login.done","id":"<id>","ok":true}` | server to client | to the device that asked: `ok` is `true` when the copy of the log holds it as a valid device, `false` when a device of the person refused |
+
+- `user` is always in `devlog` and `login`. The server sends a person's
+  `devlog` and `login` only on a connection that named that person in
+  `acct` and whose device is valid in the copy of that person's log
+  (`contracts/account.md` section 5).
+- These frames count toward the limits of this section like any other.
+
 ## 3. Relay
 
 - Standard TURN with time-limited credentials: `username` = expiry (Unix
@@ -147,6 +179,29 @@ a `from` whose `k` is not the `k` of its envelope. Rules:
   is random per process start; the library's issuer and verifier take the alias
   `[verified, S-6]`. Expiry is checked when a credential opens an allocation;
   later requests on it pass while the HMAC matches.
+- **With accounts** (2.1, `acct`), `ready` and the answers to `ice` carry
+  TURN entries only on a connection whose WebSocket request carried the
+  cookie of a live session, or whose device is valid in the copy of a bound
+  person's log (`contracts/account.md` sections 3 and 5); every other
+  connection gets the STUN entry alone. That is what makes signing in
+  required on such a service: signalling, rooms and STUN stay open to every
+  device, so a first computer can still be paired. The condition is judged
+  when the frame is built. A node whose owner binds an account after the
+  node got `ready` has no credentials until it asks for `ice` again, which
+  it does before a connection attempt once its list is older than half its
+  `ttl` (2.1).
+- **Terminal bytes.** A node accepts `takeover.start`
+  (`contracts/commands.md` section 2), and so opens a `pty:*` channel, on
+  a relayed connection only when every rendezvous it uses said `pty` in
+  its latest `ready` or answer to `ice`; otherwise it answers `relay`, as
+  it does without the mark. A node cannot tell whose relay carries a
+  connection, so one service that does not say it keeps the terminal to
+  direct paths, which is the rule without the mark (R-132). The official
+  service does not say it: its relay traffic is limited. The browser reads
+  the same mark to offer the terminal on a relayed path. Watching a
+  terminal (`watch:*`) stays on direct paths whatever the mark says.
+  Record:
+  [`2026-12-03-terminal-over-relay-switch.md`](../../docs/decisions/proposed/feature/2026-12-03-terminal-over-relay-switch.md).
 - **Limits**: 32 allocations per device and 128 per IPv4 address or IPv6 /64,
   486 beyond; permissions for 64 peer IPs per client address, refreshes always
   allowed. Relay sockets take UDP ports 20000-29999 (`--relay-ports`), outside
@@ -180,7 +235,8 @@ presence, room ids, the messages of pairing and invitation rooms (not
 encrypted, and kept in memory for a hosted room while its host is connected),
 and the signalling payloads, which are signed but not encrypted (SDP and ICE
 candidates, including local addresses). A relayed connection passes DTLS
-ciphertext. It writes none of it to disk.
+ciphertext. It writes none of it to disk. With accounts it also learns, and
+stores, what `contracts/account.md` section 9 lists.
 
 Not built: the local-network beacon (UDP multicast, port 47802) was cut on
 2026-11-21 (`internal/peer/README.md`, "Limitations"). The `Beacon` payload
@@ -318,5 +374,10 @@ solodawn rendezvous --domain rv.example --turn-domain turn.rv.example
   after 120 idle seconds, never an upgraded WebSocket; a TURN stream closed
   after 10 silent minutes, a write to it after 30 s unread. An accept error
   pauses accepting, 5 ms doubling to 1 s.
-- No database, configuration file or accounts. Nodes and web clients reach it
-  by a rendezvous URL; the web client it serves defaults to its own origin.
+- `--accounts <file>` with `--oauth <file>`: accounts
+  (`contracts/account.md` section 2). `--relay-terminal`: the service says
+  `pty` (section 3); an operator who sets it will want a larger
+  `--relay-quota-mb`.
+- Without `--accounts`: no database, configuration file or accounts. Nodes
+  and web clients reach the service by a rendezvous URL; the web client it
+  serves defaults to its own origin.

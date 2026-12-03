@@ -1,8 +1,8 @@
 # Contract, step 2: people
 
-How a second person comes into a group, by a link, by a code or added by
-an admin, what the three roles may do, and how a person leaves or is
-removed. It settles design point D-7 of `steps/parallel-plan-step-2-3.md`
+How a second person comes into a group, by a link, by a code, by their
+account or added by an admin, what the three roles may do, and how a
+person leaves or is removed. It settles design point D-7 of `steps/parallel-plan-step-2-3.md`
 and refines the row "People" of `steps/step-2-3.md`. Rules: R-134, R-136,
 R-138, R-140.
 
@@ -34,7 +34,8 @@ Home commands; `g` names the group (`contracts/commands.md`).
 ### 2.1 `invite`
 
 `{"t":"invite","n":"…","ts":…,"g":"…"}`. By an admin. Result: `link`,
-`expires`. The home creates a pairing secret (`contracts/envelope.md`
+`expires`. This is the `invite` without `op`; with `op` it invites a
+person by their account and makes no link (2.7). The home creates a pairing secret (`contracts/envelope.md`
 section 6: 80 random bits, valid 10 minutes, used once), marks it as an
 **invitation** for group `g` made by that admin, authenticates to its
 rendezvous services and joins the room of the secret. It writes no row:
@@ -67,11 +68,16 @@ The home accepts it when all of this holds:
 
 1. The connection is a joining connection, for `g`, whose invitation is
    open or whose code is the group's open code (2.6): else `forbidden`.
+   The connection of a device that an open invitation by person of `g`
+   names is one too (2.7).
 2. A device log was presented on this connection (section 4, step 7), it
    is valid, and at its end the signer `k` is a valid device: else
    `forbidden`. The person is the `user` of that log. The home judges the
    log it holds of that person, if any, with the entries the presented log
    adds to it (first accepted wins, `contracts/envelope.md` section 4).
+   On an invitation by person that person must be the `user` of the
+   invitation: else `forbidden`. Being one of its `devs` is not enough,
+   since anyone can be told a device id.
 3. That person is not a member of `g`, and `name` is unused in the group:
    else `conflict`. One exception, for a group restored from a copy
    (`contracts/step-2/export.md` section 4): a person who is already a
@@ -84,7 +90,7 @@ one transaction:
 - one `device` row per entry of the person's log, and the log in
   `device_log` (`contracts/storage.md` section 2);
 - a `system` message `member_joined` in the main line (section 6);
-- the invitation is used up; a code is not.
+- the invitation is used up, a link or one by person alike; a code is not.
 
 Then the home pushes `groups` to the connection, which from now on is the
 connection of a member's device (section 5).
@@ -95,7 +101,8 @@ connection of a member's device (section 5).
 "role":"admin"}`. By the owner. `id` is a person's row, not the owner's
 own (`forbidden`). `role` is `admin` or `member`; anything else is
 `bad_request`. The member row is updated. On a person's row `set` reads
-`role` and nothing else; on an AI's row it is the `set` of step 1.
+`role`, or `acct` (2.8), and nothing else; on an AI's row it is the `set`
+of step 1.
 
 ### 2.4 `member remove` of a person
 
@@ -224,6 +231,105 @@ secret in form (`contracts/envelope.md` section 6).
   with hyphens ignored and `a`–`z` upper-cased) and the client accepts only
   a `pair` card whose `k` matches that fingerprint.
 
+### 2.7 `invite` by person
+
+An admin invites a person the account service of their rendezvous found
+(`contracts/account.md` section 8), without handing over a link or a code.
+The invitation is kept by the home; the account service stores none and is
+not told of it.
+
+`{"t":"invite","n":"…","ts":…,"g":"…","op":"person","user":"<user id>",
+"devs":["<device id>"],"name":"Kai",
+"acct":{"provider":"github","handle":"kai-dev","avatar":"data:image/png;base64,…"}}`.
+By an admin. `op` is `person`, `off` or `list`.
+
+| `op` | Fields | Effect | Result |
+| --- | --- | --- | --- |
+| `person` | `user`, `devs`, `name`, `acct` | the home stores an invitation of that person to `g`, whose id is `n`, made by that admin, with `expires` = its clock + 7 days (`contracts/storage.md` section 2, `invited`). An open invitation of the same person to `g` ends | `expires` |
+| `off` | `id` | the invitation `id` ends; with none of that id, nothing changes | — |
+| `list` | — | nothing | `invites`: the open invitations by person of `g`, oldest first, each `{"id","user","name","acct","by","expires"}` with `by` the admin's member id; `[]` when there is none |
+
+- `user` is a device id (the id of a person). `devs` holds 1 to 16
+  device ids: the invited person's browsers, as the lookup gave them,
+  the first 16. `name` is 1 to 64 characters. `acct` is the object of
+  `contracts/rows.md` section 2, with the same checks. Anything else is
+  `bad_request`. The home cannot check that the account is that person's
+  or that the devices are: it trusts the admin, who trusts the account
+  service (`risks.md`).
+- `conflict` when the person is a member of `g`, or when `g` already has
+  12 open invitations by person and none of them is this person's: the
+  answer to `list` must fit a `ctl` message.
+- An invitation is **open** from `person` until it **ends**: a `join` on
+  it succeeds; `off`; a later `person` for the same person; the home's
+  clock reaches `expires`; the group moves
+  (`contracts/step-2/export.md` section 3). Ending deletes the stored
+  entry and closes the joining connections it admitted whose person is
+  not a member.
+- The receipt of `person` holds `expires`, so a repeat is answered as the
+  first time. The receipt of `list` records that it succeeded, never the
+  list: a repeat is answered `ok` with no field and the client sends a new
+  `list`, as for `code show` (2.6).
+
+**What the home does while an invitation is open.**
+
+1. It accepts signalling from each device in `devs`
+   (`contracts/envelope.md` section 3, check 2) and serves it as a joining
+   peer of `g` (section 5).
+2. It keeps those devices on the watch list of each rendezvous it is
+   connected to (`contracts/rendezvous.md` 2.2). The list holds 64 keys,
+   and a longer one closes the connection: the node lists the devices of
+   its open invitations, the newest invitation first, and cuts the list
+   at 64. A device beyond that is told nothing until an invitation ahead
+   of it ends.
+3. Each time the service says such a device is connected (`presence` with
+   `on: true`, also the one that answers the `watch`), the home sends it,
+   in a `to` frame, the signed payload
+
+```json
+{"t":"invited","n":"…","ts":…,"g":"<group id>","to":"<device id>",
+ "id":"<invitation id>","name":"Website","by":"owner","expires":1764204800000}
+```
+
+   `name` is the group's name and `by` the name the admin has in the
+   group. It is sent again at every later connection of that device while
+   the invitation is open.
+
+**What the invited device does.** A browser reads an `invited` payload
+from any signer, after the checks of `contracts/envelope.md` section 3
+other than check 2, and shows the card: who invites, to which group, until
+when. The home is the signer `k`. It shows one card per `id`, and none for
+a group it already reads.
+
+- **Accept**: the browser sends a signed `offer` to `k` on the signalling
+  path the payload came by and goes on as section 4.2 says.
+- **Ignore**: the browser remembers `id` and shows that card no more.
+  Nothing is sent: the invitation stays open on the home until it ends.
+
+The card says only what the signer wrote. Anyone who knows a device id can
+send such a payload; accepting one is what opening an invitation link is,
+and the person joins only the group whose home they then reach.
+
+### 2.8 `member set` with `acct`
+
+`{"t":"member","n":"…","ts":…,"g":"…","op":"set","id":"<member id>",
+"acct":{"provider":"github","handle":"kai-dev","avatar":"data:image/jpeg;base64,…"}}`.
+By the person of the row `id`, and nobody else: else `forbidden`. `acct`
+is the object of `contracts/rows.md` section 2 and replaces the one on the
+row. A `set` on a person's row carries `role` or `acct`, not both: else
+`bad_request`.
+
+The home checks the form and nothing more: `provider` is `google` or
+`github`; `handle`, when there, is 1 to 64 characters; `avatar`, when
+there, begins with `data:image/png;base64,` or `data:image/jpeg;base64,`
+and is at most 4,096 characters. Else `bad_request`. It does not check
+that the account exists or is that person's: the members of a group trust
+each other, and what the row shows is what that person's own device signed
+(`risks.md`).
+
+A browser that is signed in sends it to the home of each of its groups
+when it joins the group and when its account's provider, login or image
+is not what its own row shows.
+
 ## 3. The invitation is not a device pairing
 
 Section 6 of `contracts/envelope.md` enrols a device into a person: roles
@@ -241,6 +347,9 @@ effect:
 3. **A code is the one secret used more than once.** While it is open the
    home accepts a `pair` message under it from any number of devices, each
    for 10 minutes from its own message.
+4. **An invitation by person has no secret and no room.** The home knows
+   the devices it admits from the invitation itself (2.7). Point 2 holds
+   for it as for a link.
 
 ## 4. Flow: joining
 
@@ -297,18 +406,48 @@ code may be wrong or ended, or the group's computer off. Up to two
 devices that wait in the room get H's message when H comes; a third was
 answered `full` and tries again.
 
+### 4.2 Joining by an invitation by person
+
+Actors as above, with AS, the account part of RV.
+
+1. A opens "invite", types P's Google address or GitHub login, and A's
+   browser asks AS (`contracts/account.md` section 8). Nobody found: the
+   dialog says to use a link or a code.
+2. A sees P's name and image and confirms. A's browser fetches the image,
+   makes it a data URI, and sends `invite` with `op` `person` to H.
+3. H stores the invitation, watches P's devices and sends `invited` to
+   those that are connected, and to the others when they connect (2.7).
+4. B shows the card. P accepts and chooses a name, which B proposes from
+   P's account.
+5. B sends a signed `offer` to H; H accepts it because the invitation
+   names B. `ctl` opens. B sends `hello`; the `welcome` has `groups: []`,
+   `owner: false`, and `join` with the group of an open invitation that
+   names B. B takes the group from the card, not from `join`.
+6. Steps 7 to 10 of section 4 follow. At step 8 H also checks that the
+   log B presented is the invited person's (2.2). At step 9 B stores H
+   with the signalling URL the `invited` payload came by.
+
+A lists what is waiting with `invite` `op` `list` and withdraws one with
+`op` `off`.
+
 ## 5. What a node accepts from a joining peer and from a member
 
 Two rows of `contracts/datachannel.md` section 8 in step 2:
 
 | Peer is | Accepted |
 | --- | --- |
-| a joining peer: a device that passed the exchange of section 3 and whose person is not a member | `hello`; `devlog` for one person's log; `cmd` with a `join` payload for the group of its invitation or code. Every other request is answered `forbidden`. No `sync`, no `fetch`, no host surface |
+| a joining peer: a device that passed the exchange of section 3, or that an open invitation by person names (2.7), and whose person is not a member | `hello`; `devlog` for one person's log; `cmd` with a `join` payload for the group of its invitation or code. Every other request is answered `forbidden`. No `sync`, no `fetch`, no host surface |
 | a device of another member of a group homed here | home surface for that group; `devlog` |
 
 - A joining connection whose person is no member is closed when the
   invitation's time is reached; on a code, 10 minutes after its device's
-  `pair` message, or when the code ends.
+  `pair` message, or when the code ends; on an invitation by person, when
+  it ends.
+- **A device named by an invitation by person** may start a connection to
+  the home without any exchange in a room: the home accepts its signed
+  `offer` while the invitation is open. It is a joining peer of the
+  invitation's group, and a `join` for another group is `forbidden` unless
+  another open invitation names it there.
 - **A person added with `member add_person`** (2.5) has no joining
   connection. Their devices are those of the second row already, through
   another group homed here: the group they were added to is one more that
@@ -332,7 +471,7 @@ the home:
 
 | `code` | Always present | Optional |
 | --- | --- | --- |
-| `member_joined` | `member` (the new row), `by` (the admin who invited, who made the code, or who added the person with `member add_person`) | — |
+| `member_joined` | `member` (the new row), `by` (the admin who invited, by link or by person, who made the code, or who added the person with `member add_person`) | — |
 | `member_removed` | `user`, `name` (of the removed row, which is gone) | `by`, the member who removed them; absent when the person left |
 
 A role change writes no message: the row shows it.
@@ -381,6 +520,14 @@ A role change writes no message: the row shows it.
    the home's 12-hex-digit fingerprint (`contracts/envelope.md` section 2),
    and a joining client rejects any `pair` card whose device id does not
    match that fingerprint.
+
+9. **Limits of an invitation by person** (2026-12-04): 7 days, not
+   extended; one per person and group, 12 open ones per group, 16 devices
+   each. It names the browsers the person had when it was made: a browser
+   added later is not told and not admitted, and the admin invites again.
+   It reaches the person only through a rendezvous that the home and that
+   browser both use, which is the one whose account service found the
+   person.
 
 ## 8. Where this goes after step 1
 

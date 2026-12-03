@@ -28,7 +28,7 @@ func TestAccountGoldens(t *testing.T) {
 	golden(t, "acct-me", AcctMe{acctPayload("acct.me"), user})
 	bind := AcctBind{acctPayload("acct.bind"), ID(account), user, false}
 	golden(t, "acct-bind", bind)
-	login := AcctLogin{acctPayload("acct.login"), "iPad", "Safari", "Asia/Bangkok"}
+	login := AcctLogin{acctPayload("acct.login"), "tablet", "Firefox", "Asia/Bangkok"}
 	golden(t, "acct-login", login)
 	golden(t, "acct-deny", AcctDeny{acctPayload("acct.deny"), ID(loginID)})
 

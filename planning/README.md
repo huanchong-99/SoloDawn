@@ -125,7 +125,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `product-rules.md` | product behaviour already decided, numbered `R-n` |
 | `architecture.md` | fixed constraints, components, responsibilities, diagram, trust model, repository layout and import rules |
 | `sessions.md` | kinds of CLI session, their folder, levels and states |
-| `flows/pairing.md` | first run: browser and node pair, device list |
+| `flows/pairing.md` | first run: browser and node pair, device list, revoking a device, adding a browser by signing in |
 | `flows/connect.md` | finding a peer, racing paths, relay fallback |
 | `flows/sync.md` | how a client catches up with a group home |
 | `flows/agent-turn.md` | delivering a message to an AI and getting its reply |
@@ -137,6 +137,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `contracts/envelope.md` | identities, signed envelope, device log |
 | `contracts/vectors.md` | the shared test vectors that hold the Go node and the web client to `contracts/envelope.md` |
 | `contracts/rendezvous.md` | WebSocket signalling protocol, STUN and relay |
+| `contracts/account.md` | accounts on a rendezvous: Google and GitHub sign-in, the binding of an account to a person, adding a device by signing in, what the service stores |
 | `contracts/rendezvous-evidence.md` | what spike S-1 and the A.1 design review measured for the ICE rules, the sources read, and what is not verified |
 | `contracts/datachannel.md` | data-channel protocol: channels, framing, session, reading, inbox, terminal |
 | `contracts/conventions.md` | rules for everything on the wire: which fields are always present, requests and answers, sizes, and which task freezes which shape |
@@ -152,7 +153,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `contracts/diagnostics.md` | what a node logs and what a failing test leaves behind, so that one occurrence of a failure names its cause |
 | `contracts/step-2/authority.md` | step 2: the home decides on someone else's home; allow list, delegates, the secretary, the level cap (D-1, D-13) |
 | `contracts/step-2/labels.md` | step 2: the two labels of a turn, split from `confirm.md` (D-9) |
-| `contracts/step-2/people.md` | step 2: a second person in a group, by a link or added by an admin, the three roles, leaving and removal (D-7) |
+| `contracts/step-2/people.md` | step 2: a second person in a group, by a link, a code or their account, or added by an admin, the three roles, leaving and removal (D-7) |
 | `contracts/step-2/browser-trust.md` | step 2: what a browser shows about a home of another, the secretary warning (D-6) |
 | `contracts/step-2/confirm.md` | step 2: the owner's `confirm` card before an AI works for someone else, and the `information` label (D-8, D-9) |
 | `contracts/step-2/watch-team.md` | step 2: watching a takeover terminal (D-14) |
