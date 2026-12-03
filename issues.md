@@ -6,6 +6,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-03 · limitation · Parallel pull requests conflict in `issues.md` because every entry is added at the top of its section
+
+- Symptom: when parallel pull requests add entries to `issues.md`, merging one makes the others conflict on GitHub (`CONFLICTING`); on 2026-12-03, pull requests #523 and #531 each conflicted with `rebuild` twice in `issues.md`.
+- Cause: `issues.md` has two sections (`## Open` at `issues.md:7` and `## Resolved`), and every fix pull request prepends its entry immediately below the same section heading. The repository's local union merge driver (`issues.md merge=union` in `.git/info/attributes`) hides these collisions locally, whereas GitHub does not run `merge=union`.
+- Status: open, accepted for now. A proposal exists (option 2: one file per entry under a pending folder, folded into `issues.md` later), not adopted yet because it touches `.project-standard`'s record mapping (`.project-standard/PROJECT.md`).
+
 ### 2026-12-03 · limitation · gremlins reports a mutant LIVED when its `go test` is stopped by a signal
 
 - Symptom: two gremlins runs over `internal/host/deliver.go` (pull request #533, both with `GOFLAGS=-count=1`) disagreed on `deliver.go:872:16` (`v.item.Why == "decided"` in `routeSessionItem` negated; line 860 on `rebuild` at `551e55fc0`): KILLED without `-i`, LIVED with `-i`. The `-i` run was stopped after 82 results; its log prints `Shutting down gracefully...` on the line before the LIVED one and ends with `panic: send on closed channel` in `os/signal`, from a second signal. Pull request #523 had the same disagreement on `internal/home/run_group.go:83:16` (`s.Group.ID == ""` in `runReader`) in a run that was also stopped.
