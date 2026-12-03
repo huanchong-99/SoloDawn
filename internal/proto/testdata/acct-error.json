@@ -1,0 +1,6 @@
+{
+  "err": {
+    "code": "conflict",
+    "msg": "The account is bound to another person."
+  }
+}

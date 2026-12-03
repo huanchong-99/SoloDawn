@@ -40,6 +40,10 @@ func TestGroupGoldens(t *testing.T) {
 		MemberRow: MemberRow{RowHeader{"member", human, 3}, group, "human", user, "owner", ts},
 		Role:      "owner", Online: true,
 	})
+	golden(t, "row-member-human-acct", HumanMemberRow{
+		MemberRow: MemberRow{RowHeader{"member", id("joined member"), 820}, group, "human", other, "Kai", ts},
+		Role:      "member", Online: true, Acct: &kai,
+	})
 	aiRow := AIMemberRow{
 		MemberRow: MemberRow{RowHeader{"member", ai, 789}, group, "ai", user, "Codex", ts},
 		CLI:       "codex", Host: host, HostName: "workstation", Workspace: workspace, Account: "personal", Allow: []string{},
@@ -175,6 +179,9 @@ func TestGroupGoldens(t *testing.T) {
 		Link:    "https://rv.example/#join=7K2M-9QXD-4F8T-WB3N&g=" + group + "&home=" + host,
 		Expires: ts + 600000,
 	})
+	golden(t, "cmd-invites", CmdResult{Success: Success{11, true}, Invites: &[]PersonInvite{
+		{ID(id("invite person")), other, "Kai", kai, human, ts + 7*86_400_000},
+	}})
 	golden(t, "cmd-code", CmdResult{Success: Success{4, true}, Code: "7K2M-9QXD-4F8T-WB3N", Expires: ts + 86_400_000})
 	golden(t, "cmd-error", ErrorResponse{8, WireError{Code: "conflict", Message: "This card has already been decided."}})
 	golden(t, "cmd-moved", ErrorResponse{8, WireError{Code: "moved", Message: "The group has moved.", Home: host}})

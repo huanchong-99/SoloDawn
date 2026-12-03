@@ -119,16 +119,16 @@ those same commands.
 | `add_ai` | `id`, `cli` (one of `[a-z0-9_]+`, an agent the host runs), `name`, `workspace`, `account`, `secretary`, `approvers`, `profile`, `follow`, `tool` | a host whose owner is a member | member row with `host` = the signer and `workspace` as sent: the absolute path of the AI's folder on that host, which the host checked and resolved (`host.join`, section 2). The home stores it and never changes it. `name` must be unused in the group, else `conflict`. `secretary: true` is accepted when the group has none or the owner is an admin, and sets `group.secretary`; a previous secretary's member row loses the flag |
 | `add_person` | `user`, `name` | an admin | a person who is already a member of another group homed on this node becomes a member of this one, with no invitation (`contracts/step-2/people.md` section 2.5) |
 | `status` | `id`, `state`, `task`, `path`, `usage`, `event` | the member's host | member row updated; `event`, when present, becomes a `system` row (1.9) |
-| `set` | `id`, any of `name`, `account`, `allow`, `approvers`, `profile`, `follow`, `tool` | the AI's owner; for `approvers` alone, also the AI's host; for `follow` with the four profile fields, also the AI's host (`contracts/step-3/profiles.md` section 2) | member row updated. A new `name` must be unused in the group, else `conflict`. On a person's row, `set` takes `role` alone, by the owner (`contracts/step-2/people.md` section 2.3) |
+| `set` | `id`, any of `name`, `account`, `allow`, `approvers`, `profile`, `follow`, `tool` | the AI's owner; for `approvers` alone, also the AI's host; for `follow` with the four profile fields, also the AI's host (`contracts/step-3/profiles.md` section 2) | member row updated. A new `name` must be unused in the group, else `conflict`. On a person's row, `set` takes `role` alone, by the owner (`contracts/step-2/people.md` section 2.3), or `acct` alone, by that person (section 2.8) |
 | `remove` | `id` | the AI's owner, or an admin; for a person's row, `contracts/step-2/people.md` section 2.4 | refused with `conflict` while the AI is assignee or reviewer of a task that is not final: reassign or cancel first. Otherwise the member row is replaced by a `gone` marker. Removing the secretary clears `group.secretary` and writes `system` `no_secretary` |
 
 On `add_ai` and on `set` with `approvers`, the home adds the owner's user id
 to `approvers` when it is missing (`contracts/rows.md` section 2); the owner
 is the person whose host signed `add_ai`.
 
-Step 2 adds people: `invite`, `join`, `code` and `add_person`
-(`contracts/step-2/people.md` section 2), and `set` and `remove` on a
-person's row. `member set` never takes `workspace`: to move an AI to another
+Step 2 adds people: `invite` (by link, and by person with `op`), `join`,
+`code` and `add_person` (`contracts/step-2/people.md` section 2), and `set`
+and `remove` on a person's row. `member set` never takes `workspace`: to move an AI to another
 folder its owner removes it and adds it again.
 
 Step 3 adds the member's profile to `add_ai` and `set`, and `follow`

@@ -129,6 +129,8 @@ func wireCases() []wireCase {
 	add("ready that is false", "req-pass", true, false, "ready")
 	add("over that is true", "row-req", true, true, "over")
 	add("foundation that is true", "task-add", true, true, "foundation")
+	add("login.done ok that is false", "rv-login-done", true, false, "ok")
+	add("replace that is true", "acct-bind", true, true, "replace")
 
 	for _, c := range []struct {
 		file string

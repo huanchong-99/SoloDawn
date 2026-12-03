@@ -104,7 +104,13 @@ failure with one error code:
 2. `unknown_device`: `k` is a currently valid device of someone the receiver
    has a reason to listen to (the receiver's owner; a member of a group it
    homes; the home of a group it participates in; or a pairing peer, section
-   6).
+   6). Two more reasons come with an invitation by person
+   (`contracts/step-2/people.md` 2.7). A home listens to a device that an
+   open invitation of its own names. And an invited device listens to the
+   home of an invitation its person accepted: the device that signed the
+   `invited` payload, which that payload thereby names. The `invited`
+   payload itself is read from any signer: it only puts a card before a
+   person, who decides, and this check is not applied to it.
 3. `bad_request`: `p` is a JSON object in which `t` is a string, `n` an id
    and `ts` an integer; `g`, when there, is an id, and `to` a string. The
    payload is parsed at this point because the two checks that follow read
@@ -128,6 +134,15 @@ decision of an approval) checks that it names the exact thing the host is
 holding, and records what it has acted on.
 
 After that the payload is parsed and handled according to its type.
+
+**Payloads for an account service.** The types `acct.me`, `acct.bind`,
+`acct.login` and `acct.deny` are signed for the account part of a
+rendezvous and read by nothing else (`contracts/account.md` section 4).
+They carry `t`, `n` and `ts`, and neither `g` nor `to`: that service is no
+device and has no device id. It applies check 1, reads the payload, and
+holds `ts` to two minutes; in place of check 2 it has the session of the
+request. A node or a browser that is handed one drops it as a payload of a
+type it does not know.
 
 ## 4. Person and device log
 
@@ -206,6 +221,10 @@ Where logs live and how they spread:
   each side sends every log the peer has a reason to know (section 3,
   check 2), in full from version 1, in several frames, in order, if one
   frame cannot hold it.
+- A rendezvous with accounts keeps a copy of the log of each person bound
+  to an account, and passes entries between that person's connected
+  devices in the same frame (`contracts/account.md` section 5). It judges
+  every entry by the rules above and writes none.
 
 Two entries for one version make a fork, and receivers may then hold
 different logs. Step 1 does not resolve forks (`risks.md` K-4).
@@ -291,6 +310,19 @@ person, and when a new browser is added. Sequence in `flows/pairing.md`.
   verify a human identity.
 - When the newcomer has been enrolled, the client side sends `hello` again
   and reads `owner: true` from the new `welcome`.
+- **Adoption by account.** A browser that belongs to no person and has
+  asked to be added through an account (`contracts/account.md` section 6)
+  adopts the person of the log that `acct.me` answers, if all of this
+  holds: its own login request has not reached its `deadline`; the log is
+  valid; it contains an `add` for this browser whose signer is valid at
+  the end of the log; and at the end of the log this browser is valid. It
+  then stores the owner and the log in one step, and connects to that
+  person's nodes as any of their browsers does. No pairing secret is
+  involved: the `add` was signed by a device of the person, after the
+  person picked this browser's number on it. The service that carried the
+  log can sign no entry, but it chooses which log it answers, so the
+  browser's fingerprint on both screens is what a person compares
+  (`risks.md`).
 - The shared test vectors pin the secret bytes, the room id and both `mac`
   values.
 
@@ -303,7 +335,10 @@ trying rooms, and by the rendezvous from the room id.
 
 - No application-layer encryption: every channel is DTLS end to end, and
   signalling carries nothing secret.
-- No certificate authority, no accounts, no server-side identity.
+- No certificate authority and no server-side identity. An account
+  (`contracts/account.md`) is not an identity: the service that keeps
+  accounts holds no device key, can sign no entry of a device log, and is
+  told who a person is by that person's devices.
 - No canonical JSON, no key rotation, no multi-signature.
 
 ## 8. Shared test vectors

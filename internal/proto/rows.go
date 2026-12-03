@@ -57,8 +57,19 @@ type MemberRow struct {
 
 type HumanMemberRow struct {
 	MemberRow
-	Role   string `json:"role"`
-	Online bool   `json:"online"`
+	Role   string      `json:"role"`
+	Online bool        `json:"online"`
+	Acct   *MemberAcct `json:"acct,omitempty"`
+}
+
+// MemberAcct is what a person shows of their account to a group: the
+// provider, google or github; the login at GitHub, left out for Google, whose
+// address is not shown; and a small image as a data URI, left out when the
+// account has none (contracts/rows.md section 2).
+type MemberAcct struct {
+	Provider string `json:"provider"`
+	Handle   string `json:"handle,omitempty"`
+	Avatar   string `json:"avatar,omitempty"`
 }
 
 // AIMemberRow is an AI member. Workspace is the absolute path of the folder

@@ -4,7 +4,9 @@ Primitives are in `contracts/envelope.md` (pairing secret, `pair` message,
 device log) and `contracts/rendezvous.md` (rooms). Rules: R-138, R-152.
 
 Pairing always happens between one browser and one node. The browser offers
-the connection.
+the connection. Section E adds a browser without a pairing, through an
+account, where the rendezvous has accounts (`contracts/account.md`);
+sections A to D hold with and without them.
 
 ## A. First run: a browser meets its first node
 
@@ -137,17 +139,90 @@ person the link it prints to open in this browser.
 
 ## D. Revoking a device
 
-Postponed after version 1: no screen sends a `revoke`.
+Two screens send a `revoke`: "My devices", where the owner removes any
+device but the last valid one, and "Sign out and remove this device",
+where a browser removes itself (`contracts/account.md` section 7).
 
 1. From any of the owner's browsers, the owner chooses a device and
-   confirms.
+   confirms. The dialog says that the device can never reach the owner's
+   computers again with its key, and that this is not undone: it comes
+   back only as a new device, paired or confirmed again.
 2. That browser appends a `revoke` entry and sends it in a `devlog` frame to
-   every node of the owner and every home it is connected to.
+   every node of the owner and every home it is connected to, and, where
+   the rendezvous has accounts, to that service
+   (`contracts/rendezvous.md` 2.4).
 3. Each receiver that accepts the entry refuses new connections from the
-   revoked device (`unknown_device`). A node closes an open connection only
-   for a revoked device of a group member, not for one of the owner's.
+   revoked device (`unknown_device`) and closes the connection it has with
+   it. The account service passes the entry to the owner's connected
+   devices, the revoked one included, deletes that device's sessions and
+   closes its connection.
 4. Receivers that were offline get the entry when they next connect to a
-   peer that has it.
+   peer that has it, or to the account service.
+5. A browser that reads a `revoke` of itself in its owner's log deletes
+   its key, its owner and its log, and starts again as a new device.
+
+The last valid device of a person is never revoked: every implementation
+of the log refuses that entry (`contracts/envelope.md` section 4, rule 6),
+and the screens do not offer it.
+
+## E. Adding a browser by signing in
+
+Where the rendezvous has accounts. Actors: owner; N, the new browser; D, a
+browser of the owner that is signed in; AS, the account part of the
+rendezvous; the owner's nodes. Contract: `contracts/account.md` section 6.
+
+1. N has no key. It generates a device key and stores it; it belongs to
+   nobody.
+2. The owner signs in on N with Google or GitHub. AS sets a session.
+3. N sends `acct.me`, signed with its key. The account is bound to the
+   owner and N is not in the copy of the owner's log: `pending`, with that
+   copy and which of its devices are connected.
+4. N sends `acct.login` with what it says of itself. AS answers the id of
+   a login request and its deadline, 10 minutes ahead, and sends `login`
+   to the owner's connected devices.
+5. N shows the waiting page: its two-digit number, its own fingerprint,
+   the owner's computers greyed out, and the time left. It shows no group:
+   AS knows none.
+6. D gets `login` with its own owner as `user` and shows the card: N's
+   fingerprint, what N said of itself, and three numbers.
+7. The owner compares and picks N's number on D. D appends an `add` for N
+   to the owner's log and sends it to the nodes and homes it is connected
+   to and, in a `devlog` frame, to AS.
+8. AS appends the entry to its copy, sends it to the owner's other
+   connected devices, nodes included, and sends N `login.done` with
+   `ok: true`.
+9. N sends `acct.me` again, gets `in` with the log, and adopts the owner
+   (`contracts/envelope.md` section 6, by account).
+10. N connects to the owner's nodes as any of the owner's browsers does;
+    they hold the `add` from step 7 or 8. N reads its groups from them.
+
+- **Another number, or "not me"** at step 7: D sends `acct.deny`; AS sends
+  N `login.done` with `ok: false`, and N says that the sign-in was not
+  confirmed. D advises the owner to change the password of the Google or
+  GitHub account when the sign-in was not theirs.
+- **Nobody answers**: at the deadline N says so. N may ask again, which
+  makes a new request with a new number.
+- **No device at hand.** N's page says how to go on without one: on one of
+  the owner's computers, `solodawn pair-browser` prints a link for N
+  (section C), or `solodawn open` uses that computer's own browser. The
+  node's `add` for N reaches AS from N and from the node, and N's next
+  `acct.me` answers `in`: the signed entry is the proof, and nothing N
+  says of itself is. The person compares the fingerprint the command
+  printed with the one N shows, as in section C: a link from someone
+  else's computer would make N a device of that person, and `acct.me`
+  would then answer `conflict`, never a silent change of the binding.
+- **Every device is lost.** N offers to start again: it writes entry 1 of
+  a new log for itself and binds the account to it with `replace`
+  (`contracts/account.md` 4.2). The groups of the lost computers are not
+  recovered by this (R-134).
+- **A browser that already belongs to the owner** (added by a pairing
+  link, before or after the account was bound) signs in and gets `in` at
+  step 3: there is nothing to confirm.
+- **First sign-in of a person who has devices**: step 3 answers `bind`,
+  and the browser asks before it sends `acct.bind` with the owner's log.
+- **First sign-in of a new person**: step 3 answers `new`. The browser
+  writes entry 1 of its own log and binds; its first computer is then
+  added as in section B.
 
 ## What each party ends up knowing
 
@@ -156,3 +231,4 @@ Postponed after version 1: no screen sends a `revoke`.
 | browser | its key; the owner's device log; signalling addresses of the owner's nodes |
 | node | its key; the owner's device log |
 | rendezvous | during pairing: a room id and two device ids; afterwards nothing |
+| rendezvous with accounts | also: the account (name, handle, image), which person it is bound to, a copy of that person's device log, and when each of its devices was last connected (`contracts/account.md` section 9). No group and no content |

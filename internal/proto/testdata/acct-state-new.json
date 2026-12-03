@@ -1,0 +1,15 @@
+{
+  "kind": "new",
+  "account": {
+    "id": "5jgXLkAldLwgHEu_yGp9kw",
+    "name": "Mina",
+    "logins": [
+      {
+        "provider": "google",
+        "handle": "mina@example.com"
+      }
+    ]
+  },
+  "entries": [],
+  "devices": []
+}

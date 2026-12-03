@@ -78,6 +78,9 @@ type CmdResult struct {
 	Expires  int64  `json:"expires,omitempty"`
 	ID       string `json:"id,omitempty"`
 	Replaced *bool  `json:"replaced,omitempty"`
+	// Invites answers invite list, and nothing else has it: the open
+	// invitations by person of the group, an empty list when there is none.
+	Invites *[]PersonInvite `json:"invites,omitempty"`
 }
 
 type ErrorResponse struct {
