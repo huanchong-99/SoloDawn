@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/huanchong-99/SoloDawn/internal/identity"
 	"github.com/huanchong-99/SoloDawn/internal/proto"
@@ -24,12 +26,128 @@ func init() {
 	}
 }
 
+// The limits of an invitation by person (people.md 2.7 and 7.9): open 7
+// days, 12 open ones in a group, 16 devices each.
+const (
+	peopleInvitedLife  = 7 * 24 * 3_600_000
+	peopleInvitedOpen  = 12
+	peopleInvitedDevs  = 16
+	peopleTextMax      = 64
+	peopleAvatarMax    = 4_096
+	peopleAvatarPNG    = "data:image/png;base64,"
+	peopleAvatarJPEG   = "data:image/jpeg;base64,"
+	peopleInvitedShape = "an invitation by person names a device id as user, 1 to 16 device ids as devs, a name of 1 to 64 characters and an account"
+)
+
+var peopleProviders = []string{"google", "github"}
+
+// peopleInviteOps holds invite with an op: an invitation by person, its end
+// and the list of the open ones (people.md 2.7).
+var peopleInviteOps = map[string]Func{"person": peopleInvitePerson, "off": peopleInviteOff, "list": peopleInviteList}
+
+// peopleInvite is invite, by an admin: without op an invitation link
+// (people.md 2.1), with op one of peopleInviteOps.
 func peopleInvite(s *State, c Command) (Result, *Refusal) {
 	if !s.Admin(c.Who) {
 		return Result{}, &Refusal{"forbidden", "only an admin can invite"}
 	}
-	return Result{InviteBy: c.Who.Human}, nil
+	op, ok := c.field("op")
+	if op == "" && ok {
+		return Result{InviteBy: c.Who.Human}, nil
+	}
+	f := peopleInviteOps[op]
+	if f == nil {
+		return Result{}, &Refusal{"bad_request", "op is person, off or list"}
+	}
+	return f(s, c)
 }
+
+// peopleInvitePerson stores an invitation of a person who is not a member,
+// whose id is the command's n and which ends 7 days from now. It ends the
+// open invitation of the same person; the receipt holds expires.
+func peopleInvitePerson(s *State, c Command) (Result, *Refusal) {
+	var p proto.InvitePerson
+	if refusal := c.Decode(&p); refusal != nil {
+		return Result{}, refusal
+	}
+	if !peopleInviteFits(p) {
+		return Result{}, &Refusal{"bad_request", peopleInvitedShape}
+	}
+	if s.human(p.User) != "" {
+		return Result{}, &Refusal{"conflict", "the person is a member of the group already"}
+	}
+	others := peopleInvitedOthers(c.Invited, p.User)
+	if len(others) >= peopleInvitedOpen {
+		return Result{}, &Refusal{"conflict", "the group has 12 open invitations by person"}
+	}
+	inv := store.Invited{ID: string(c.Nonce), User: p.User, Devs: p.Devs, Name: p.Name, Acct: p.Acct, By: c.Who.Human, Expires: c.Now + peopleInvitedLife}
+	return Result{Answer: store.Outcome{Expires: inv.Expires}, Writes: []Write{peopleInvitedWrite{s.ID, append(others, inv), c.Now}}, CodeChanged: true}, nil
+}
+
+func peopleInviteFits(p proto.InvitePerson) bool {
+	return identity.IsDevice(p.User) && peopleDevsFit(p.Devs) && peopleNameFits(p.Name) && peopleAcctFits(p.Acct)
+}
+
+func peopleDevsFit(devs []string) bool {
+	return len(devs) >= 1 && len(devs) <= peopleInvitedDevs && !slices.ContainsFunc(devs, peopleNoDevice)
+}
+
+func peopleNoDevice(id string) bool { return !identity.IsDevice(id) }
+
+func peopleNameFits(name string) bool {
+	n := utf8.RuneCountInString(name)
+	return n >= 1 && n <= peopleTextMax
+}
+
+// peopleAcctFits checks the form of what a person shows of their account
+// (rows.md section 2) and nothing more: an empty handle or avatar is one
+// that is not there.
+func peopleAcctFits(a proto.MemberAcct) bool {
+	return slices.Contains(peopleProviders, a.Provider) && utf8.RuneCountInString(a.Handle) <= peopleTextMax && peopleAvatarFits(a.Avatar)
+}
+
+func peopleAvatarFits(avatar string) bool {
+	image := strings.HasPrefix(avatar, peopleAvatarPNG) || strings.HasPrefix(avatar, peopleAvatarJPEG)
+	return avatar == "" || image && len(avatar) <= peopleAvatarMax
+}
+
+// peopleInvitedOthers returns the open invitations of everyone but user.
+func peopleInvitedOthers(open []store.Invited, user string) []store.Invited {
+	return slices.DeleteFunc(slices.Clone(open), func(i store.Invited) bool { return i.User == user })
+}
+
+// peopleInviteOff ends the open invitation by person whose id is id; with
+// none of that id nothing changes.
+func peopleInviteOff(s *State, c Command) (Result, *Refusal) {
+	var p proto.InviteOff
+	if refusal := c.Decode(&p); refusal != nil {
+		return Result{}, refusal
+	}
+	left := slices.DeleteFunc(slices.Clone(c.Invited), func(i store.Invited) bool { return i.ID == string(p.ID) })
+	if len(left) == len(c.Invited) {
+		return Result{}, nil
+	}
+	return Result{Writes: []Write{peopleInvitedWrite{s.ID, left, c.Now}}, CodeChanged: true}, nil
+}
+
+// peopleInviteList answers the open invitations by person, oldest first.
+func peopleInviteList(_ *State, c Command) (Result, *Refusal) {
+	list := []proto.PersonInvite{}
+	for _, i := range c.Invited {
+		list = append(list, proto.PersonInvite{ID: proto.ID(i.ID), User: i.User, Name: i.Name, Acct: i.Acct, By: i.By, Expires: i.Expires})
+	}
+	return Result{Invites: &list}, nil
+}
+
+// peopleInvitedWrite stores the open invitations by person of a group
+// (storage.md section 2, invited).
+type peopleInvitedWrite struct {
+	group string
+	list  []store.Invited
+	now   int64
+}
+
+func (w peopleInvitedWrite) Put(tx *store.Tx) error { return tx.SetInvited(w.group, w.list, w.now) }
 
 func peopleJoin(s *State, c Command) (Result, *Refusal) {
 	by, open := peopleInvitation(c)
@@ -48,15 +166,28 @@ func peopleJoin(s *State, c Command) (Result, *Refusal) {
 
 // peopleInvitation returns the admin of a joining connection's invitation or
 // code and whether it is open: a code is open while it is the group's open
-// code, whose admin made it (people.md 2.2, point 1, and section 6).
+// code, whose admin made it (people.md 2.2, point 1, and section 6). A
+// connection that an invitation by person admitted needs an open one of the
+// group that names its device and the person of the log it presented: being
+// one of its devs is not enough (people.md 2.2, point 2).
 func peopleInvitation(c Command) (by string, open bool) {
 	switch {
 	case c.Joining == nil:
 		return "", false
+	case c.Joining.Person:
+		i := slices.IndexFunc(c.Invited, func(i store.Invited) bool { return i.User == c.Who.User && slices.Contains(i.Devs, c.Who.Device) })
+		return peopleInvitedBy(c.Invited, i), i >= 0
 	case c.Joining.Code == "":
 		return c.Joining.By, c.Joining.Open
 	}
 	return c.Code.By, string(c.Joining.Code) == c.Code.Secret
+}
+
+func peopleInvitedBy(open []store.Invited, i int) string {
+	if i < 0 {
+		return ""
+	}
+	return open[i].By
 }
 
 // peopleNewJoin lets the person of a joining connection in, uses an
@@ -68,6 +199,9 @@ func peopleNewJoin(s *State, c Command, name, by string) (Result, *Refusal) {
 		return Result{}, refusal
 	}
 	res.InviteUsed = c.Joining.Code == ""
+	if c.Joining.Person {
+		res.Writes, res.CodeChanged = append(res.Writes, peopleInvitedWrite{s.ID, peopleInvitedOthers(c.Invited, c.Who.User), c.Now}), true
+	}
 	for _, env := range log {
 		res.Writes = append(res.Writes, peopleLog{peopleDevice(env)})
 	}
@@ -155,15 +289,37 @@ func (w peopleLog) Put(tx *store.Tx) error {
 	return err
 }
 
-func peopleSetRole(s *State, c Command, person proto.HumanMemberRow) (Result, *Refusal) {
+// peopleSetHuman is member set on a person's row, which reads role (people.md
+// 2.3) or acct (2.8) and nothing else.
+func peopleSetHuman(s *State, c Command, person proto.HumanMemberRow) (Result, *Refusal) {
 	var p struct {
 		proto.MemberCommand
-		Role *string `json:"role,omitempty"`
+		Role *string           `json:"role,omitempty"`
+		Acct *proto.MemberAcct `json:"acct,omitempty"`
 	}
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
-	return peopleSet(s, c, person, proto.MemberSet{Role: p.Role})
+	if p.Acct == nil {
+		return peopleSet(s, c, person, proto.MemberSet{Role: p.Role})
+	}
+	if p.Role != nil {
+		return Result{}, &Refusal{"bad_request", "a set on a person's row carries role or acct, not both"}
+	}
+	return peopleSetAcct(c, person, *p.Acct)
+}
+
+// peopleSetAcct replaces what a person shows of their account on their own
+// row. Only that person sets it, and the home checks its form alone.
+func peopleSetAcct(c Command, person proto.HumanMemberRow, acct proto.MemberAcct) (Result, *Refusal) {
+	if c.Who.AI != "" || c.Who.User != person.User {
+		return Result{}, &Refusal{"forbidden", "only the person sets the account their own row shows"}
+	}
+	if !peopleAcctFits(acct) {
+		return Result{}, &Refusal{"bad_request", "acct has provider google or github, a handle of at most 64 characters and a PNG or JPEG data URI of at most 4096 characters"}
+	}
+	person.Acct = &acct
+	return Result{Rows: []Row{RowOf(person)}}, nil
 }
 
 func peopleSet(s *State, c Command, person proto.HumanMemberRow, p proto.MemberSet) (Result, *Refusal) {

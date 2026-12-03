@@ -33,6 +33,11 @@ type Joining struct {
 	// invitation. On a code the home reads By and whether it is open from
 	// the group's open code (Command.Code), not from By and Open.
 	Code identity.Secret
+	// Person says that an invitation by person admitted the connection
+	// (people.md 2.7): it names the device, and a join may be for any group
+	// homed here. The home reads Group, By and Open for it from the group's
+	// open invitations by person (Command.Invited), not from Joining.
+	Person bool
 	// Admit, when non-nil, is called by the home after an accepted join
 	// commits; used is Result.InviteUsed (true when a new member joined by
 	// an invitation, false when one joined by a code or an existing member
@@ -54,6 +59,13 @@ type InviteLink struct {
 type Inviter interface {
 	Invite(group, by, signer, nonce string) (InviteLink, error)
 	ReplayInvite(signer, nonce string) (InviteLink, bool)
+}
+
+// seamOpen is what the loop reads of a group's invitations in the
+// transaction of a command: its open code and its open invitations by person.
+type seamOpen struct {
+	code    store.Invite
+	invited []store.Invited
 }
 
 type seamDeferred struct {
@@ -83,28 +95,28 @@ func (c *Conn) seamJoining() *Joining {
 // applyJoining is Apply on a connection whose joining state is join (nil on an
 // ordinary connection).
 func (t Table) applyJoining(s *State, disk Disk, receipts Receipts, env proto.Envelope, join *Joining, now time.Time) (Result, error) {
-	res, _, err := t.seamRunTx(s, disk, receipts, env, join, store.Invite{}, now, false)
+	res, _, err := t.seamRunTx(s, disk, receipts, env, join, seamOpen{}, now, false)
 	return res, err
 }
 
-func (t Table) seamRunTx(s *State, disk Disk, receipts Receipts, env proto.Envelope, join *Joining, code store.Invite, now time.Time, deferInvite bool) (Result, seamDeferred, error) {
+func (t Table) seamRunTx(s *State, disk Disk, receipts Receipts, env proto.Envelope, join *Joining, open seamOpen, now time.Time, deferInvite bool) (Result, seamDeferred, error) {
 	hdr, refusal := s.open(env, join, now)
 	if refusal != nil {
 		return refused(refusal), seamDeferred{}, nil
 	}
-	return t.seamAfterOpen(s, disk, receipts, hdr, env, join, code, now, deferInvite)
+	return t.seamAfterOpen(s, disk, receipts, hdr, env, join, open, now, deferInvite)
 }
 
-func (t Table) seamAfterOpen(s *State, disk Disk, receipts Receipts, hdr proto.PayloadHeader, env proto.Envelope, join *Joining, code store.Invite, now time.Time, deferInvite bool) (Result, seamDeferred, error) {
+func (t Table) seamAfterOpen(s *State, disk Disk, receipts Receipts, hdr proto.PayloadHeader, env proto.Envelope, join *Joining, open seamOpen, now time.Time, deferInvite bool) (Result, seamDeferred, error) {
 	held, found, err := seamReceipt(receipts, env.Key, string(hdr.Nonce))
 	if err != nil {
 		return Result{}, seamDeferred{}, err
 	}
 	if found {
-		res, def := seamHeld(hdr, env.Key, held, deferInvite)
+		res, def := seamHeld(hdr, env, held, deferInvite)
 		return res, def, nil
 	}
-	res := t.run(s, Command{PayloadHeader: hdr, Env: env, Now: now.UnixMilli(), Disk: disk, Joining: join, Code: code})
+	res := t.run(s, Command{PayloadHeader: hdr, Env: env, Now: now.UnixMilli(), Disk: disk, Joining: join, Code: open.code, Invited: open.invited})
 	if deferInvite && res.InviteBy != "" {
 		return res, seamDeferred{create: true, hdr: hdr}, nil
 	}
@@ -119,15 +131,20 @@ func seamReceipt(receipts Receipts, signer, nonce string) (store.Outcome, bool, 
 	return held, err == nil, err
 }
 
-func seamHeld(hdr proto.PayloadHeader, signer string, held store.Outcome, deferInvite bool) (Result, seamDeferred) {
-	if deferInvite && held.OK && hdr.Type == keyInvite {
+// seamHeld answers a command again from its receipt. Only an invitation
+// link is answered from the Inviter; an invite with an op is answered as any
+// command.
+func seamHeld(hdr proto.PayloadHeader, env proto.Envelope, held store.Outcome, deferInvite bool) (Result, seamDeferred) {
+	op, _ := Command{Env: env}.field("op")
+	link := hdr.Type == keyInvite && op == ""
+	if deferInvite && held.OK && link {
 		return Result{}, seamDeferred{replay: true, hdr: hdr, held: held}
 	}
-	return seamReplayWith(nil, hdr.Type, signer, string(hdr.Nonce), held), seamDeferred{}
+	return seamReplayWith(nil, link, env.Key, string(hdr.Nonce), held), seamDeferred{}
 }
 
-func seamReplayWith(inv Inviter, typ, signer, nonce string, held store.Outcome) Result {
-	if !held.OK || typ != keyInvite {
+func seamReplayWith(inv Inviter, link bool, signer, nonce string, held store.Outcome) Result {
+	if !held.OK || !link {
 		return repeated(held)
 	}
 	if inv != nil {
@@ -162,7 +179,7 @@ func (s *State) seamFindWho(key string, c *Command) *Refusal {
 }
 
 func (s *State) seamJoiningWho(key string, c *Command) *Refusal {
-	if key != keyJoin || c.Joining.Group != s.ID {
+	if key != keyJoin || !c.Joining.Person && c.Joining.Group != s.ID {
 		return &Refusal{"forbidden", "a joining connection may only send join for its group"}
 	}
 	if s.Group.ID == "" {
@@ -207,8 +224,8 @@ func (g *runGroup) seamCommand(c *Conn, re int64, env proto.Envelope) {
 	res, err := g.transact(now, func(d Disk, tx *store.Tx) (Result, error) {
 		var out Result
 		var txErr error
-		codes, readErr := tx.Invites(now.UnixMilli())
-		out, def, txErr = g.loop.cfg.Tables.Commands.seamRunTx(g.state, d, tx, env, join, codes[g.state.ID], now, g.loop.cfg.Invite != nil)
+		open, readErr := seamReadOpen(tx, g.state.ID, now.UnixMilli())
+		out, def, txErr = g.loop.cfg.Tables.Commands.seamRunTx(g.state, d, tx, env, join, open, now, g.loop.cfg.Invite != nil)
 		out.byPerson = inboxByPerson(g.state, env.Key)
 		return out, errors.Join(readErr, txErr)
 	})
@@ -232,12 +249,20 @@ func (g *runGroup) seamCommand(c *Conn, re int64, env proto.Envelope) {
 	})
 }
 
+// seamReadOpen reads the open code and the open invitations by person of a
+// group, in the transaction of a command.
+func seamReadOpen(tx *store.Tx, group string, now int64) (seamOpen, error) {
+	codes, codeErr := tx.Invites(now)
+	invited, invitedErr := tx.Invited(now)
+	return seamOpen{codes[group], invited[group]}, errors.Join(codeErr, invitedErr)
+}
+
 func (g *runGroup) seamResolveInvite(signer string, res Result, def seamDeferred, err error) (Result, error) {
 	if err != nil {
 		return res, err
 	}
 	if def.replay {
-		return seamReplayWith(g.loop.cfg.Invite, keyInvite, signer, string(def.hdr.Nonce), def.held), nil
+		return seamReplayWith(g.loop.cfg.Invite, true, signer, string(def.hdr.Nonce), def.held), nil
 	}
 	if !def.create {
 		return res, nil

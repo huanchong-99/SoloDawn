@@ -6,6 +6,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-04 · limitation · An invitation by person does not let in a member of another group on the same home
+
+- Symptom: when an admin invites by account a person who is already a member of another group homed on the same computer, the person's browser is told of the invitation, but its connection to that computer stays an ordinary one and its `join` is answered `forbidden`.
+- Cause: a device that a log the node holds already names is served as a member's device, not as a joining peer (`serveOther`, `internal/node/invited.go:130`), so that its other groups keep working on that connection; `planning/contracts/step-2/people.md` section 5 does not say which wins when a device is both. Such a person is added with `member add_person` (people.md 2.5).
+- Status: open; for the coordinator to settle in the contract (unit N-INV of rc.16).
+
 ### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
 
 - Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, and its thinking level in the group details (the table in PR #553's description); the "open the terminal over the relay" switch; and every account screen. They work only in the demo.

@@ -232,6 +232,18 @@ func init() {
 			role := "admin"
 			return apply("owner", proto.MemberSet{MemberCommand: proto.MemberCommand{HomeCommand: proto.HomeCommand{Type: "member", Nonce: w.nextID("set"), Timestamp: w.now.UnixMilli(), Group: proto.ID(w.state.ID)}, Op: "set", ID: proto.ID(member)}, Role: &role}, nil)
 		})
+		setAcct := func(by, handle string) error {
+			acct := &proto.MemberAcct{Provider: "github", Handle: handle}
+			return apply(by, proto.MemberSet{MemberCommand: proto.MemberCommand{HomeCommand: proto.HomeCommand{Type: "member", Nonce: w.nextID("acct " + handle), Timestamp: w.now.UnixMilli(), Group: proto.ID(w.state.ID)}, Op: "set", ID: proto.ID(member)}, Acct: acct}, nil)
+		}
+		sc.Step(`^the visitor sets the account their row shows to GitHub "([^"]*)"$`, func(handle string) error { return setAcct("visitor", handle) })
+		sc.Step(`^the owner sets the account the visitor's row shows to GitHub "([^"]*)"$`, func(handle string) error { return setAcct("owner", handle) })
+		sc.Step(`^the visitor's row shows GitHub "([^"]*)"$`, func(handle string) error {
+			if acct := w.state.People[member].Acct; acct == nil || *acct != (proto.MemberAcct{Provider: "github", Handle: handle}) {
+				return fmt.Errorf("the visitor's row shows %+v", acct)
+			}
+			return nil
+		})
 		sc.Step(`^the visitor's stored role is admin$`, func() error {
 			if !w.last.Answer.OK || w.state.People[member].Role != "admin" {
 				return fmt.Errorf("role is %q", w.state.People[member].Role)

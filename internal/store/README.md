@@ -3,8 +3,8 @@
 `export.go` writes a standalone SQLite snapshot containing one group's rows
 (including markers), counters, unacknowledged inbox and its people's device
 logs and push subscriptions; no `setting`, so no invitation code. A move removes the group's
-data, deletes its entry of the `invites` setting (its invitation code ends) and records its new
-device in the `moved` setting. Import binds the group to the receiving node,
+data, deletes its entries of the `invites` and `invited` settings (its invitation code and its
+invitations by person end) and records its new device in the `moved` setting. Import binds the group to the receiving node,
 rebuilds the knowledge-base index and assigns destination-local inbox IDs.
 Receipts and session rows are not copied. The file's `PRAGMA user_version` is the node's schema
 version; `ExportedGroup` and `ImportGroup` refuse a file of another version in one line (a file of
@@ -65,11 +65,16 @@ the open invitation codes by group from the `invites` setting
 `expires`); an entry whose `expires` is not after `now` counts as none. The home reads it in every
 command's transaction and the node at its start. `SetInvite(group, code, now)` stores a group's
 code, or ends it with the zero `Invite`, and deletes every entry that has ended by `now`.
+`invited.go` keeps the open invitations by person in the `invited` setting
+([people](../../planning/contracts/step-2/people.md) 2.7): `Invited(now)` returns them by group,
+each group's oldest first, each an `Invited` (`id`, `user`, `devs`, `name`, `acct`, `by`,
+`expires`), without those whose `expires` is not after `now`; `SetInvited(group, list, now)`
+replaces a group's list, drops a group whose list is empty and every entry that has ended.
 
 `offers.go` remembers applied signalling offers across restarts: `RememberOffer(signer, conn, ts, now)`
 claims one offer and reports false when it was already claimed, and `HasOffer` asks. A claim
 expires 120 seconds after the offer's `ts`. `receipt.go` keeps the replayable `Outcome` of each
-accepted command by signer and nonce: `PutReceipt` writes it inside the command's transaction and
+accepted command by signer and nonce (with `expires` for an invitation by person): `PutReceipt` writes it inside the command's transaction and
 `Receipt` returns `sql.ErrNoRows` for a command that was not accepted. `TypedNotes` (`home_reads.go`)
 lists the live notes of one `type` of a group by name, or live context notes (`type ""`) by `pos`.
 

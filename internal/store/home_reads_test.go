@@ -379,3 +379,38 @@ func TestHomeKeepsTheInvitationCodes(t *testing.T) {
 	err = s.Write(func(tx *Tx) error { return tx.SetInvite("a", a, 0) })
 	equal(t, strings.Contains(err.Error(), "no such table: setting"), true)
 }
+
+func TestHomeKeepsTheInvitationsByPerson(t *testing.T) {
+	s := openDB(t, ":memory:")
+	open := func(now int64) map[string][]Invited {
+		got, err := within(t, s, func(tx *Tx) (map[string][]Invited, error) { return tx.Invited(now) })
+		check(t, err)
+		return got
+	}
+	set := func(group string, list []Invited, now int64) {
+		check(t, s.Write(func(tx *Tx) error { return tx.SetInvited(group, list, now) }))
+	}
+	stored := func() string { return scalar[string](t, s.db, "SELECT value FROM setting WHERE key='invited'") }
+	kai := Invited{ID: "i1", User: "u1", Devs: []string{"d1"}, Name: "Kai", Acct: proto.MemberAcct{Provider: "github", Handle: "kai"}, By: "m1", Expires: 200}
+	mina, ola := Invited{ID: "i2", User: "u2", Expires: 100}, Invited{ID: "i3", User: "u3", Expires: 300}
+	equal(t, open(0), map[string][]Invited{})
+	set("a", []Invited{kai, mina}, 0)
+	set("b", []Invited{ola}, 0)
+	equal(t, stored(), `{"a":[{"id":"i1","user":"u1","devs":["d1"],"name":"Kai","acct":{"provider":"github","handle":"kai"},"by":"m1","expires":200},`+
+		`{"id":"i2","user":"u2","devs":null,"name":"","acct":{"provider":""},"by":"","expires":100}],`+
+		`"b":[{"id":"i3","user":"u3","devs":null,"name":"","acct":{"provider":""},"by":"","expires":300}]}`)
+	equal(t, open(99), map[string][]Invited{"a": {kai, mina}, "b": {ola}})
+	equal(t, open(100), map[string][]Invited{"a": {kai}, "b": {ola}})
+	equal(t, open(200), map[string][]Invited{"b": {ola}})
+	set("b", nil, 200)
+	equal(t, stored(), `{}`)
+
+	_, err := s.db.Exec("UPDATE setting SET value='{' WHERE key='invited'")
+	check(t, err)
+	_, err = within(t, s, func(tx *Tx) (map[string][]Invited, error) { return tx.Invited(0) })
+	equal(t, err.Error(), "unexpected end of JSON input")
+	_, err = s.db.Exec("DROP TABLE setting")
+	check(t, err)
+	err = s.Write(func(tx *Tx) error { return tx.SetInvited("a", nil, 0) })
+	equal(t, strings.Contains(err.Error(), "no such table: setting"), true)
+}
