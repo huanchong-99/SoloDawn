@@ -178,15 +178,20 @@ describe('onboarding with an account', () => {
 });
 
 describe('a new device waiting', () => {
+  // The countdown ticks on a 1 s interval: the clock is fake, so a second passes only when a
+  // test says so.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const wait = (deadline = Date.now() + 600_000) =>
     provide({ phase: 'waiting', account, devices, pending: { code: 47, deadline } });
 
   it('shows the number, its fingerprint, the computers greyed and the time left', async () => {
     wait();
     show(AccountFlow, {});
-    await vi.waitFor(() =>
-      expect(text('.account-waiting .print code')).toMatch(/^[0-9A-F]{4}( [0-9A-F]{4})+$/),
-    );
     expect(text('h1')).toBe("Confirm it's you on a device that is logged in");
     expect(text('.account-code .sr')).toBe('Pick this number on the other device: 47');
     expect(texts('.account-waiting li b')).toEqual(['Desk', 'Home']);
@@ -195,6 +200,24 @@ describe('a new device waiting', () => {
       'Available once confirmed',
       'Available once confirmed',
     ]);
+    await vi.waitFor(() =>
+      expect(text('.account-waiting .print code')).toMatch(/^[0-9A-F]{4}( [0-9A-F]{4})+$/),
+    );
+  });
+
+  it('counts down a second at a time, and times out at the deadline', async () => {
+    wait(Date.now() + 2000);
+    show(AccountFlow, {});
+    expect(text('.account-waiting [role=timer]')).toBe('Expires in 2 s');
+    vi.advanceTimersByTime(999);
+    await settle();
+    expect(text('.account-waiting [role=timer]')).toBe('Expires in 2 s');
+    vi.advanceTimersByTime(1);
+    await settle();
+    expect(text('.account-waiting [role=timer]')).toBe('Expires in 1 s');
+    vi.advanceTimersByTime(1000);
+    await settle();
+    expect(accounts.state.phase).toBe('timeout');
   });
 
   it('keeps the countdown track to the number, not to other news of the account', async () => {
@@ -204,10 +227,12 @@ describe('a new device waiting', () => {
     const track = () => one<HTMLElement>('.track span').style.transform;
     expect(track()).toBe('scaleX(1)');
     // A second later the track has a second less; news of the devices does not refill it.
-    await vi.waitFor(() => expect(track()).not.toBe('scaleX(1)'), { timeout: 2000 });
+    vi.advanceTimersByTime(1000);
+    await settle();
+    expect(track()).toBe(`scaleX(${599 / 600})`);
     heard.devices(devices);
     await settle();
-    expect(track()).not.toBe('scaleX(1)');
+    expect(track()).toBe(`scaleX(${599 / 600})`);
   });
 
   it('times out when the deadline passes, and waits again on resend', async () => {
