@@ -36,7 +36,7 @@ The command must print `verified` and exit `0` before you create a tag. Handle a
   sh .github/scripts/verified.sh --wait <commit>
   ```
 
-- `not run` (exit `2`): run the `gh run rerun` commands printed by the script, then run `sh .github/scripts/verified.sh --wait <commit>`. Repeat at most once an hour. Do not tag the commit.
+- `not run` (exit `2`): only while `<commit>` is still the newest commit on `rebuild` (`origin/rebuild` head) and no merge is in flight, run the `gh run rerun` commands printed by the script, then run `sh .github/scripts/verified.sh --wait <commit>`. Repeat at most once an hour. Rerunning an older commit enters the same `rebuild` concurrency group and displaces the newest commit's waiting run; if `rebuild` has moved on, verify the new head or tag an earlier verified commit instead. Do not tag an unverified commit.
 - `FAILED` (exit `1`): stop and report the failing workflow and job. Do not rerun and do not tag.
 - To release the newest commit that is already verified instead of waiting:
 
@@ -137,9 +137,9 @@ Before closing a release, confirm every item below is true:
 | Symptom | Cause and fix |
 | --- | --- |
 | `verified.sh` prints `running` (exit `2`) | One or more required workflows are still in progress. Run `sh .github/scripts/verified.sh --wait <commit>` (checks every minute for up to 90 minutes). |
-| `verified.sh` prints `not run` with `gh run rerun` lines (exit `2`) | One or more jobs were cancelled without a runner or before starting. Run the printed rerun commands, then wait with `--wait`. Repeat at most once an hour; or tag an earlier verified commit. |
+| `verified.sh` prints `not run` with `gh run rerun` lines (exit `2`) | One or more jobs were cancelled without a runner or before starting. Only while `<commit>` is still the newest commit on `rebuild` and no merge is in flight, run the printed rerun commands (rerunning an older commit enters the same `rebuild` concurrency group and displaces the newest commit's waiting run), then wait with `--wait` (repeat at most once an hour); if `rebuild` has moved on, verify the new head or tag an earlier verified commit. |
 | `verified.sh` prints `FAILED` (exit `1`) | A real test or check job failed. Stop and report; fix the failure on `rebuild` rather than rerunning or tagging. |
-| `verified.sh` prints `missing` (exit `2`) | GitHub has not recorded a run for that workflow on the commit yet (for example right after a push or during a GitHub Actions outage). Wait up to 3 minutes with `--wait`; if still missing, wait for GitHub Actions to recover or tag an earlier verified commit. |
+| `verified.sh` prints `missing` (exit `2`) | GitHub has not recorded a run for that workflow on the commit yet (for example right after a push or during a GitHub Actions outage). Wait up to 3 minutes with `--wait`; if still missing, wait for GitHub Actions to recover or tag an earlier verified commit. Commits on `rebuild` from before `Apple WebKit` joined the workflow set have no `Apple WebKit` run and always show `Apple WebKit missing` — do not rerun old commits to try to clear it. |
 | `verified.sh` prints `gh api failed after 3 attempts` on stderr (exit `2`) | Transient GitHub API error or missing authentication. Check `gh auth status` and GitHub status, then retry once the API recovers. |
 | `Release` workflow run does not start after tag push | GitHub Actions event delivery may be delayed or degraded. Wait; never delete, move, force-push, or re-push the tag. If truly stuck, leave that tag untouched and cut a new `rc` number later (about one `rc` per day at most). |
 | `Release` workflow fails in `verified` and skips `build` | The tagged commit is not verified on `rebuild`. Never delete, move, force-push, or re-push the tag; verify a commit and publish under the next tag number. |
