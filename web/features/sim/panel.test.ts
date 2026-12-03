@@ -163,7 +163,14 @@ describe('the demo panel account group', () => {
   });
 
   it('lets a computer of the person take this browser back by a pairing link', async () => {
-    const home = { name: 'MacBook Pro', device: 'mbp', paired: true, down: false };
+    const anyAccount = { accounts: ['personal', 'team', 'api_key'] };
+    const keyOnly = { accounts: ['api_key'] };
+    const agents = [
+      { account: null, driver: anyAccount },
+      { account: 'team', driver: anyAccount },
+      { account: null, driver: keyOnly },
+    ];
+    const home = { name: 'MacBook Pro', device: 'mbp', paired: true, down: false, agents };
     vi.spyOn(events, 'computers').mockReturnValue([home] as never);
     const panel = open('');
     const reload = vi.fn();
@@ -182,6 +189,9 @@ describe('the demo panel account group', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(answerRoom).toHaveBeenCalledExactlyOnceWith(home, secret, 'a');
     expect(sessionStorage.getItem('sd-demo-recover')).toBeNull();
+    // A computer set up before has declared its AIs, each as its CLI allows: nothing is asked
+    // again.
+    expect(agents.map((each) => each.account)).toEqual(['personal', 'team', 'api_key']);
   });
 
   it('offers a server without accounts when there is none', () => {

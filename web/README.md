@@ -361,6 +361,19 @@ file in `src/routes/`. It edits neither the shell nor another area:
   fixed place); it refuses to remove an account's last device, as the client does; it lets in a
   browser that a computer of the account added by its own key (`admitted`, the recovery link);
   and it proxies account pictures or sends them as data URIs, since they go into `<img src>`.
+- **Fix guide (demo only).** Under `?demo`, a "修复指引" (fix guide) panel walks through the
+  changes of the rc.16 front-end preview: grouped and numbered, each with what changed in one line
+  and the number of the finding it answers. Picking one opens its page, dialog or demo state (the
+  account sim, the self-hosted switch, a pairing link), then frames the change, points an arrow at
+  it and captions it; when a step comes first (a card that only arrives after a choice), it
+  points at that step and offers to take it. ← and → step, Escape closes; the entry point stands
+  beside the "演示" button and as a switch in its sheet. The frame, the arrow and the caption let
+  the pointer through, and the guide lives in the top layer so it stays above the client's
+  dialogs (its panel moves into an open modal dialog, the only place that is not inert then). It
+  finds every change by the client's own classes, roles and words; no component carries an
+  attribute for it. The list is `features/sim/guide-items.ts`, the geometry
+  `features/sim/guide-find.ts`, the panel and the layer `features/sim/guide.ts`. Below 768 px it
+  is the list only. Like the rest of the demo, the production build contains none of it.
 - **Mock connection.** `mockCtl(onpush)` in `src/lib/mock.ts` is a `Ctl` that answers from the
   files of `internal/proto/testdata`: `hello` with `welcome`; `sync` with the pushes `reset` and
   `rows`, then `synced`; `fetch` with `fetched`; `host.info` from the examples' node;
