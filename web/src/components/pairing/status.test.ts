@@ -1,7 +1,8 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { flushSync } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import { all, closePage, show, text, texts } from '../../../features/page';
+import { all, closePage, one, show, text, texts } from '../../../features/page';
+import { accounts, type AccountServer } from '../../lib/account';
 import type { PairingSession } from '../../lib/onboard.svelte';
 import type { Path } from '../../lib/peer';
 import { prefs } from '../../lib/prefs.svelte';
@@ -254,4 +255,63 @@ it('lists the four managed CLIs in ai_none and shows Which AIs can join only for
   });
   expect(all('section.browser-card')).toHaveLength(1);
   expect(all('section.which')).toEqual([]);
+});
+
+it('tells a browser that rejoins a computer already set up that everything is kept', () => {
+  const driver = { accounts: ['personal', 'team', 'api_key'] };
+  const agents = [{ agent: 'claude', account: 'personal', driver }];
+  show(StatusPanel, {
+    session: { stage: 'ready', role: 'b', enrolled: true, agents } as unknown as PairingSession,
+  });
+  expect(text('.note[data-tone=ok]')).toBe('Reconnected: your groups and AIs are all here');
+  expect(all('section.card[aria-labelledby^=acct-h]')).toEqual([]);
+  expect(one<HTMLAnchorElement>('.done-btn').getAttribute('href')).toBe('#/groups');
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(text('.note[data-tone=ok]')).toBe('已接回，你的群和 AI 都在');
+});
+
+it('still asks for an undeclared AI account when a browser joins a computer by link', () => {
+  const driver = { accounts: ['personal', 'team', 'api_key'] };
+  const agents = [{ agent: 'claude', account: null, driver }];
+  show(StatusPanel, {
+    session: { stage: 'ready', role: 'b', enrolled: true, agents } as unknown as PairingSession,
+  });
+  expect(all('section.card[aria-labelledby^=acct-h]')).toHaveLength(1);
+  expect(one<HTMLAnchorElement>('.done-btn').getAttribute('href')).toBe('#/nodes');
+});
+
+it('reminds to answer the AI in its own chat, and says the server keeps only the account', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
+  for (const [lang, ask, trust] of [
+    [
+      'en',
+      'While installing, the AI may stop in its own chat to ask you something, such as whether to start at login. Go back to the AI and answer it there; this page may not tell you.',
+      'It stores your account, never your chats or code; through a relay it sees only ciphertext.',
+    ],
+    [
+      'zh-CN',
+      'AI 安装时可能会在它自己的对话里停下来问你，比如要不要开机自启。请回到 AI 那边回答它，网页上不一定会提示。',
+      '只存账号，不存你的聊天和代码；走中继时也只看得到密文。',
+    ],
+  ] as const) {
+    prefs.lang = lang;
+    show(Onboarding, { params: {}, net: { source: 'mock', homes: [], path: () => undefined } });
+    expect(text('.prompt .ask-back')).toBe(ask);
+    expect(texts('.trust li > span')[1]).toBe(trust);
+    expect(document.querySelector('.account-login')).toBeNull();
+    await closePage();
+  }
+});
+
+it('opens on the login on a server with accounts, before any pairing', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
+  prefs.lang = 'en';
+  accounts.provide({} as AccountServer, { phase: 'login' });
+  show(Onboarding, { params: {}, net: { source: 'mock', homes: [], path: () => undefined } });
+  expect(text('.account-login h1')).toBe('Log in to SoloDawn');
+  expect(document.querySelector('#prompt')).toBeNull();
+  expect(texts('header a')).not.toContain('I already have a node');
 });

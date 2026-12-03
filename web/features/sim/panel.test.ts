@@ -1,3 +1,5 @@
+// The account group of the demo panel marks who this browser is, what becomes of a new device's
+// login and the conflict, and sets off a login on another device only on a signed-in browser.
 // The pairing part of the demo panel: the code the person types is handed to the computer as they
 // typed it, also when the page shows a code and when the panel refreshes while they are away from
 // it, and the field is empty again once the computer heard it; an empty field hands over the
@@ -5,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Events } from './events';
 import { Panel } from './panel';
+import { accountSim, installAccounts } from './rc16-account';
 import type { World } from './world';
 
 const answerRoom = vi.hoisted(() => vi.fn(async () => true));
@@ -94,5 +97,46 @@ describe('the demo panel pairing a computer', () => {
     expect(panel.textContent).toContain('这不是配对码');
     await handOver(panel);
     expect(answerRoom).not.toHaveBeenCalled();
+  });
+});
+
+describe('the demo panel account group', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    installAccounts(world, new URLSearchParams('demo&reset'));
+  });
+
+  it('marks who this browser is and what becomes of its login', () => {
+    const panel = open('');
+    expect(button(panel, '✓ 新用户')).toBeDefined();
+    expect(button(panel, '已登录的老用户')).toBeDefined();
+    button(panel, '新设备登录：超时（20 秒）').click();
+    expect(accountSim()!.saved.outcome).toBe('timeout');
+    expect(button(panel, '✓ 新设备登录：超时（20 秒）')).toBeDefined();
+    button(panel, '账号冲突').click();
+    expect(accountSim()!.saved.conflict).toBe(true);
+    button(panel, '✓ 账号冲突').click();
+    expect(accountSim()!.saved.conflict).toBe(false);
+  });
+
+  it('asks a signed-in browser whether the iPad logging in is them', () => {
+    const panel = open('');
+    const asks = vi.spyOn(accountSim()!, 'someoneLogsIn');
+    button(panel, '有人正在登录（在这里弹出确认）').click();
+    expect(asks).not.toHaveBeenCalled();
+    expect(panel.textContent).toContain('先登录');
+    accountSim()!.saved.in = true;
+    accountSim()!.provide();
+    button(panel, '有人正在登录（在这里弹出确认）').click();
+    expect(asks).toHaveBeenCalledOnce();
+    expect(panel.textContent).toContain('它显示的数字是 47');
+  });
+
+  it('offers a server without accounts when there is none', () => {
+    history.replaceState(null, '', '/?demo');
+    installAccounts(world, new URLSearchParams('demo&noaccounts'));
+    const panel = open('');
+    expect(button(panel, '✓ 服务器没有账号功能（自部署）')).toBeDefined();
+    expect(button(panel, '新用户')).toBeUndefined();
   });
 });

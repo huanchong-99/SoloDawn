@@ -7,6 +7,14 @@
   import { href } from '../../lib/route.svelte';
 
   let { session }: { session: PairingSession } = $props();
+  // A link from `solodawn pair-browser` to a computer already set up: every AI's account type is
+  // declared, so nothing is asked again and the groups are all there.
+  const rejoined = $derived(
+    session.role === 'b' &&
+      session.stage === 'ready' &&
+      (session.agents ?? []).every((each) => each.account !== null),
+  );
+  const declaring = $derived(rejoined ? [] : (session.agents ?? []));
 
   const tones: Partial<Record<Stage, string>> = {
     linking: 'sky',
@@ -199,7 +207,7 @@
   open
 />
 
-{#each session.agents ?? [] as item (item.agent)}
+{#each declaring as item (item.agent)}
   {@const label = cliName(item.agent)}
   <section class="card" class:need={item.account === null} aria-labelledby={`acct-h-${item.agent}`}>
     <header class="card-head">
@@ -229,7 +237,16 @@
   </section>
 {/each}
 
-{#if session.stage === 'ready'}
+{#if rejoined}
+  <!-- design-pass: rejoined note for a computer already set up -->
+  <p class="note" data-tone="ok" role="status">
+    <Icon name="check" sm />
+    <span>{t('pairing.rejoined')}</span>
+  </p>
+  <a class="btn btn-dawn done-btn" href={href('groups')}>
+    {t('pairing.go_groups')}
+  </a>
+{:else if session.stage === 'ready'}
   <a class="btn btn-dawn done-btn" href={href('nodes')}>
     {t('pairing.done')}
   </a>

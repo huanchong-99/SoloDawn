@@ -16,17 +16,31 @@
 </script>
 
 <script lang="ts">
+  import { accounts } from '../lib/account';
+
   /** With a `cli` it is an AI's square, with `group` the larger rounded square of a group, and
-   *  otherwise a person's circle. `id` gives it its hue. */
+   *  otherwise a person's circle. `id` gives it its hue. A person's circle shows `image`, or the
+   *  avatar of their account when they have one, in place of the initial. */
   let {
     id,
     name,
     cli,
     size,
     group = false,
-  }: { id: string; name: string; cli?: string; size?: 'sm'; group?: boolean } = $props();
+    image,
+  }: {
+    id: string;
+    name: string;
+    cli?: string;
+    size?: 'sm';
+    group?: boolean;
+    image?: string;
+  } = $props();
 
   const mark = $derived(cli === undefined ? undefined : marks[cli]);
+  const picture = $derived(
+    cli !== undefined || group ? undefined : (image ?? accounts.known(id)?.avatar),
+  );
   // The first letter or digit of the name: a name may open with a bracket or a quote.
   const initial = $derived(/[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? '?');
 </script>
@@ -41,6 +55,9 @@
 >
   {#if mark}
     <svg viewBox="0 0 24 24">{@html mark}</svg>
+  {:else if picture}
+    <!-- design-pass: account avatar image inside the circle -->
+    <img src={picture} alt="" />
   {:else}
     {initial}
   {/if}
@@ -73,6 +90,13 @@
   svg {
     width: 58%;
     height: 58%;
+  }
+  /* design-pass: only fills the circle so the image works; the look is the designer's. */
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
   }
   .sm {
     --s: var(--av-sm, 20px);
