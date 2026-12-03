@@ -126,7 +126,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: during node shutdown, a `rows` frame arriving from a remote home right as `closeNet` runs could call `d.wg.Go` after `settleDelivery`'s `Wait` begins.
 - Cause: pre-existing shutdown gap in `internal/node/teams.go:17`: `connectHome` launches `go dial(ctx, device, run)` outside the tracked shutdown wait group.
-- Status: open, accepted (affects any store-touching `group_state` background work on teardown, not only `followDefaults`).
+- Status: open, accepted (affects any store-touching `group_state` background work on teardown, not only `followDefaults`). Checked on 2026-12-03 against the code of that day: with the node's own dialer this dispatch cannot happen. The `go` statement only calls `dialHome` (`internal/node/node.go:538-548`), which runs the dial and every session on `n.spawn`; `enterBg` (`node.go:363-371`) refuses new work once `closing` is set, `serveClient` returns only after its read loop (`internal/node/client.go:25-45`), and `Close` (`node.go:390-403`) waits on `nodeRuntime.bg` before `closeCore` settles the host. It holds only for a `dialFunc` that does not track its sessions.
 
 ### 2026-11-28 · note · `godog` `TestFeatures` subtests match scenario titles, not feature titles
 

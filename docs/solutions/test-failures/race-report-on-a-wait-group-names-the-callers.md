@@ -41,7 +41,7 @@ The `-race` acceptance job failed the scenario that restarts a host on its node'
 - Making the pump late with sleeps in a build overlay. A 150 ms sleep before the `d.wg.Go` in `pushRows`, alone (3 runs) or with a 30 ms sleep in `home_watch` so that the wait has to wait (4 runs): no report, although in the run that printed the times the start came 117 ms after `settleDelivery` had returned. A start 2 ms after `home_watch` ended, 30 ms into the wait (2 runs): the late start was printed, and again no report. The detector reported once the wait lasted 200 µs and the start came 100 µs after its end (5 of 5 runs); why the longer gaps hide the report was not looked into.
 
 ## Solution
-Read the report one call further down. The functions of `sync` get no entry and exit calls of the race detector (`noRaceFuncPkgs`, `cmd/internal/objabi/pkgspecial.go`), and the detector knows a function's place in the stack only from the call site its callee recorded on entry. So an access that `sync` reports itself has no frame for `WaitGroup.Wait` or `Go` and none for the function that called them: the first frame under `runtime.raceread()` is where that function was called. The address is the `sema` of a `sync.WaitGroup`, which the type uses as a model: a `Wait` that has to wait records a write, and the `Add` that takes the counter from zero records a read (`sync/waitgroup.go:190` and `:115` in Go 1.27). So the two real lines were inside the callees:
+Read the report one call further down. The functions of `sync` get no entry and exit calls of the race detector (`noRaceFuncPkgs`, `cmd/internal/objabi/pkgspecial.go`), and the detector knows a function's place in the stack only from the call site its callee recorded on entry. So an access that `sync` reports itself has no frame for `WaitGroup.Wait` or `Go` and none for the function that called them: the first frame under `runtime.raceread()` is where that function was called. The address is the `sema` of a `sync.WaitGroup`, which the type uses as a model: the first `Wait` that has to wait records a write, and the `Add` that takes the counter from zero records a read (`sync/waitgroup.go:190` and `:115` in Go 1.27). So the two real lines were inside the callees:
 
 - `settleDelivery`: `d.wg.Wait()` (`internal/host/deliver.go:148`);
 - `pushRows`: `h.bg(d.wg.Go, "group_state", …)` (`internal/host/deliver.go:440`).
@@ -74,7 +74,7 @@ The product never had the gap: a node closes the home loop between the link and 
 - A late start that the detector does not report is still there: print from the overlay, after the `d.wg.Go`, to see it.
 
 ## Related
-- `issues.md`: "A host restarted in a scenario was settled while its closed local link was still handing it a push"; "A restarted host was settled while its home loop could still push to it" (2026-11-24), whose limit this was.
+- `issues.md`: "A scenario settled a restarted host while its closed local link was still handing it a push"; "A restarted host was settled while its home loop could still push to it" (2026-11-24), whose limit this was.
 - [A test closes the store while its host still syncs a home](test-closes-the-store-before-the-host-settles.md): the other order a rig keeps around `Settle`.
 - [A race report that blames the next test](race-report-blames-the-next-test.md): another report whose lines are not the cause.
 
