@@ -67,6 +67,8 @@ pass over the original text never revisits inserted text.
 ## Related
 
 - `web/src/components/account/say.ts`
+- PR #553's review round fixed the same pattern in the brief and decision cards (names and option
+  labels put in with the function form of `replace`).
 
 ## Evidence
 
