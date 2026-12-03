@@ -952,7 +952,9 @@ For a **new** entry (no `board` row has `id`):
    fewer than 1,000 in all: else `limit`.
 8. `card`, when sent by an AI on an agreement or a decision, is a decision
    card that a person decided: `ok` is then that person and that card. Any
-   other `card` is `conflict`.
+   other `card` is `conflict`, and so is a card the secretary settled
+   (`body.settled`, `contracts/messages.md` 3.3): its `by` is an AI, and
+   only a person approves (R-172).
 
 The entry's `to` is the command's `named`. A person's agreement or
 decision is approved by its writer: `ok` is that person. A `blocked` entry

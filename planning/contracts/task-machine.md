@@ -167,7 +167,8 @@ is a person with role `owner` or `admin`. Items are inbox items
   when the secretary's member row is `offline` or `limited`. A queued
   `decision_asked` notice is retired when its card leaves `asked` before
   the secretary's host acknowledged it (rows 19c and 20, and a card that
-  expires).
+  expires). Where a row speaks of the pending cards of a task (rows 7 and
+  15, which make them `expired`), an `asked` decision card is among them.
 - **Done at review.** A passed review ends the task in the transaction of
   the review: no step follows, no host acts, and nothing is merged (R-24).
   What the project still needs, such as a merge, the secretary arranges

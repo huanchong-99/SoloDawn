@@ -241,10 +241,10 @@ frame has none.
   the task is active, the AI still has that role, and for `review` the
   task is at step `review` and its `report` is the item's `msg`. If not, the host
   refuses it (audit `refused`, then `ack`). A `notice` is delivered
-  whatever the task has become, with one exception: a `decision_asked`
-  whose card, in the copy the frame carries, is no longer `asked` is
-  refused like a work item that is no longer true, because the secretary
-  can no longer answer it. The home pushes a row change before the
+  whatever the task has become. That holds for `decision_asked` too: the
+  home deletes the item when its card leaves `asked` before it was
+  acknowledged, and a secretary that still answers a card that was handed
+  on meanwhile gets `conflict` from `answer_decision`. The home pushes a row change before the
   items it produces, and deletes items that a later change made pointless.
 - The host answers `{"t":"ack","g":"…","item":4411}` when it delivers the
   item to the session or refuses it. The home deletes an acknowledged item

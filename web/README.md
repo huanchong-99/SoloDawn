@@ -1099,6 +1099,11 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
 
 ## Known limitations
 
+- The schemas of `src/lib/proto.ts` read every shape of the secretary that rc.16 freezes
+  (`contracts/board.md` section 14), but two of them are not drawn yet. A decision card in the
+  state `asked` (`contracts/messages.md` 3.3) shows no badge and its options cannot be chosen,
+  though the contract lets a person answer it; and a task whose wait is `secretary` shows the
+  badge of a task in progress. The cards unit of rc.16 draws both (`../issues.md`).
 - A `moved` response to `cmd`, `sync` or `fetch` switches a group to the named home and
   preserves its cache. An existing destination connection is reused; an unknown destination is
   remembered for reconnecting on the current signalling paths (only nodes in the owner's device
