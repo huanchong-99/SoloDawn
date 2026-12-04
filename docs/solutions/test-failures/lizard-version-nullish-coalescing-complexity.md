@@ -41,7 +41,7 @@ In `web/src/lib/secretary.ts` (PR #567), extracting `orEmpty = (text) => text ??
 
 ## Why this works
 
-lizard 1.24.1 counts each `??` in TypeScript as two branches rather than one. Running the same `lizard` binary as the local gate ensures local measurements match the gate's numbers.
+lizard 1.24.1 counts each `??` in TypeScript as two branches. Running the same `lizard` binary as the local gate ensures local measurements match the gate's numbers.
 
 ## Prevention
 

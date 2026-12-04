@@ -235,7 +235,7 @@ Keep the backup readable only by operators. Losing the database loses no group a
 
 ### Protection for account endpoints
 
-In code, the account endpoints validate inputs at the boundary, cap request body sizes, bound remembered sign-in states in memory (so when full, only new sign-in starts fail while signalling and relay keep running), keep at most one open login request per account, and require a live session for `/api/lookup` and `/api/avatar/<id>`. See the [account contract](../../planning/contracts/account.md) (sections 3 and 11) for the exact limits.
+In code, the account endpoints validate inputs at the boundary, cap request body sizes, bound remembered sign-in states in memory (so when full, only new sign-in starts fail while signalling and relay keep running), keep at most one open login request per account, and require a live session for `/api/lookup` and `/api/avatar/<id>`. See the [account contract](../../planning/contracts/account.md) (sections 3, 4 and 11) for the exact limits.
 
 The program has no per-request rate limit and no filtering proxy. Network-level protection (rate limits, WAF, IP allow-lists) belongs to your deployment.
 
@@ -311,7 +311,7 @@ What the rendezvous does itself:
 - The relay hands out time-limited credentials, at most 32 allocations per device and 128 per source address, 64 peer addresses per client, and the daily byte quota per device. It refuses peers on private, carrier-grade NAT, loopback, link-local (cloud metadata) and other special ranges, and does not send to the server's own addresses (except its own relay sockets). It relays UDP only.
 - The relay sees only ciphertext.
 - A hosted room (an open invitation code) is kept in memory, with the host's one `pair` message, only while its host is connected; there is no 15-minute limit, and the room ends with the host's `leave` or its connection.
-- With accounts on, relay credentials are issued only to signed-in connections or devices valid in a bound person's log; request bodies and in-memory sign-in states are bounded in code ([account contract](../../planning/contracts/account.md), sections 3 and 11).
+- With accounts on, relay credentials are issued only to signed-in connections or devices valid in a bound person's log; request bodies and in-memory sign-in states are bounded in code ([account contract](../../planning/contracts/account.md), sections 3, 4 and 11).
 
 What it does **not** do:
 

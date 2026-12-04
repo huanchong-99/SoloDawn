@@ -25,7 +25,7 @@ In `planning/contracts/account.md` section 10, `AccountStore.Bind` and `AccountS
 ## Guidance
 
 1. Whenever a store interface takes a parameter meaning "the current complete set", state explicitly that the store replaces the stored set as a whole (deleting existing rows for that owner before inserting the new set in the same transaction) rather than appending to it.
-2. Whenever invariant checking lives outside the store transaction, state explicitly which layer holds the lock across read, judgement, and write.
+2. Whenever invariant checking lives outside the store transaction, state explicitly which layer serialises writes per person across read, judgement, and write.
 
 ## Why this matters
 
@@ -40,10 +40,10 @@ If a store implementation appends to `copy_device` instead of replacing it, revo
 
 In `planning/contracts/account.md` section 10:
 
-- "`valid` is the complete set of valid devices after the new entries are applied, never a diff; the store replaces `copy_device` for that person in the same transaction."
-- "One writer per person: the account service holds its writer lock from `Copy` through `Bind`/`Extend`."
+- "`valid` is the complete set of devices that are valid at the end of the log once those entries are appended, never a difference. The store deletes every `copy_device` row of that person and writes one per device of `valid`."
+- "The account service serialises what it writes for one person: from the `Copy` it judges entries against to the `Bind` or `Extend` that stores the outcome, it lets no other request and no other frame write that person's copy."
 
-In `internal/store/accounts_log.go:119-121`, `replaceValid` deletes every existing `copy_device` row for the person and then inserts the new `valid` slice in the same transaction.
+In `extend` (`internal/store/accounts_log.go:119-121`), the store deletes every `copy_device` row of the person and inserts the new `valid` slice in the same transaction.
 
 ## Related
 
@@ -54,5 +54,5 @@ In `internal/store/accounts_log.go:119-121`, `replaceValid` deletes every existi
 
 - **Source:** PR #561 (independent review of the account contract, commit `0f82312d` and follow-up on `planning/contracts/account.md`) and PR #562 (`internal/store/accounts_log.go:119-121`).
 - **Check:** Verified against `planning/contracts/account.md` section 10 and `internal/store/accounts_log.go:119-121`.
-- **Observed outcome:** `Bind` and `Extend` delete and re-insert `copy_device` for the person inside one transaction, and the service serialises writes under its writer lock.
+- **Observed outcome:** `Bind` and `Extend` delete and re-insert `copy_device` for the person inside one transaction, and the service serialises writes per person.
 - **Limits:** Caught in contract review before implementation; the append-only failure was not reproduced in code.
