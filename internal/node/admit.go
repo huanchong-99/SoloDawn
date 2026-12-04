@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -57,6 +58,7 @@ func (p *Pairer) ReplayInvite(signer, nonce string) (home.InviteLink, bool) {
 
 type joinConn struct {
 	group    string
+	person   bool // an invitation by person admitted it: a join may name any group
 	mu       sync.Mutex
 	admitted bool
 	log      *identity.Log
@@ -101,12 +103,13 @@ func (j *joinConn) presented() *identity.Log {
 // about it when a command arrives.
 type joinVia struct {
 	group    string
+	person   bool
 	conns    *map[Ctl]bool
 	snapshot func(c *sesConn, log *identity.Log) *home.Joining
 }
 
 func (p *Pairer) serveJoining(ctx context.Context, via joinVia, device string, raw Ctl) {
-	c := &sesConn{device: device, raw: raw, joining: &joinConn{group: via.group}}
+	c := &sesConn{device: device, raw: raw, joining: &joinConn{group: via.group, person: via.person}}
 	p.cfg.Sessions.serve(ctx, c, func() *home.Joining {
 		return via.snapshot(c, p.cfg.Logs.dvlWith(c.joining.presented()))
 	})
@@ -117,11 +120,11 @@ func (p *Pairer) serveJoining(ctx context.Context, via joinVia, device string, r
 
 func (j *joinConn) accepts(payload string) bool {
 	var cmd proto.Join
-	return proto.Decode([]byte(payload), &cmd) == nil && cmd.Type == "join" && string(cmd.Group) == j.group
+	return proto.Decode([]byte(payload), &cmd) == nil && cmd.Type == "join" && (j.person || string(cmd.Group) == j.group)
 }
 
 func (p *Pairer) inviteVia(a *pairAttempt) joinVia {
-	return joinVia{a.invitation.group, &a.joining, func(c *sesConn, log *identity.Log) *home.Joining {
+	return joinVia{a.invitation.group, false, &a.joining, func(c *sesConn, log *identity.Log) *home.Joining {
 		return &home.Joining{
 			Group: a.invitation.group, By: a.invitation.by, Open: p.attemptOpen(a), Log: log,
 			Admit: func(used bool) { p.admit(a, c, log, used) },
@@ -201,12 +204,7 @@ type codePeer struct {
 func (p *Pairer) CodeChanged(string) {
 	p.codeMu.Lock()
 	defer p.codeMu.Unlock()
-	now := p.cfg.Now().UnixMilli()
-	var open map[string]store.Invite
-	err := p.cfg.Store.Write(func(tx *store.Tx) (err error) {
-		open, err = tx.Invites(now)
-		return err
-	})
+	open, invited, err := p.readOpen(p.cfg.Now().UnixMilli())
 	if err != nil {
 		p.cfg.Sessions.cfg.Report(err)
 		return
@@ -218,9 +216,21 @@ func (p *Pairer) CodeChanged(string) {
 		tellRoom(paths, proto.RoomID{Type: "leave", Room: c.room})
 	}
 	for _, c := range began {
-		go p.watchCode(c, open[c.group].Expires)
+		go p.watchEnd(c.ended, open[c.group].Expires)
 		tellRoom(paths, c.hosting())
 	}
+	p.takeInvited(invited, paths)
+}
+
+// readOpen reads the open codes and the open invitations by person.
+func (p *Pairer) readOpen(now int64) (codes map[string]store.Invite, invited map[string][]store.Invited, err error) {
+	err = p.cfg.Store.Write(func(tx *store.Tx) error {
+		var codeErr, invitedErr error
+		codes, codeErr = tx.Invites(now)
+		invited, invitedErr = tx.Invited(now)
+		return errors.Join(codeErr, invitedErr)
+	})
+	return codes, invited, err
 }
 
 // takeCodes makes the codes in memory those that are open, and returns the
@@ -270,12 +280,16 @@ func tellRoom(paths []*peer.Path, frame any) {
 // HostCodes hosts the room of every open code on a path that has connected.
 // A full that answers one, because another device hosts the room or this
 // connection hosts 16, ends nothing: the code is hosted on the other paths,
-// and here when this path connects again.
+// and here when this path connects again. It also sends the path the watch
+// list of the devices of the open invitations by person, when there is one.
 func (p *Pairer) HostCodes(path *peer.Path) {
 	p.codeMu.Lock()
 	defer p.codeMu.Unlock()
 	for _, c := range p.openCodes() {
 		tellRoom([]*peer.Path{path}, c.hosting())
+	}
+	if len(p.watched) > 0 {
+		path.Write(context.Background(), proto.Watch{Type: "watch", Keys: p.watched})
 	}
 }
 
@@ -285,15 +299,16 @@ func (p *Pairer) openCodes() []*code {
 	return slices.Collect(maps.Values(p.codes))
 }
 
-// watchCode ends a code when the home's clock has reached expires: the entry
-// then counts as none, which CodeChanged finds. A timer does not run on the
-// clock that expires is read against, so one that ran out early is set again
-// for the time that is left, a second at least.
-func (p *Pairer) watchCode(c *code, expires int64) {
+// watchEnd ends a code, or an invitation by person, when the home's clock has
+// reached expires: the entry then counts as none, which CodeChanged finds. A
+// timer does not run on the clock that expires is read against, so one that
+// ran out early is set again for the time that is left, a second at least,
+// until ended is closed.
+func (p *Pairer) watchEnd(ended <-chan struct{}, expires int64) {
 	for {
 		left := time.Duration(expires-p.cfg.Now().UnixMilli()) * time.Millisecond
 		select {
-		case <-c.ended:
+		case <-ended:
 			return
 		case <-p.cfg.After(max(left, time.Second)):
 			p.CodeChanged("")
@@ -370,7 +385,7 @@ func (p *Pairer) takeDropped(device string, rec *codePeer) []Ctl {
 }
 
 func (p *Pairer) codeVia(rec *codePeer) joinVia {
-	return joinVia{rec.code.group, rec.joining, func(c *sesConn, log *identity.Log) *home.Joining {
+	return joinVia{rec.code.group, false, rec.joining, func(c *sesConn, log *identity.Log) *home.Joining {
 		return &home.Joining{Group: rec.code.group, Code: rec.code.secret, Log: log, Admit: func(bool) {
 			p.admitted(c, log, func() { delete(*rec.joining, c.raw) })
 		}}

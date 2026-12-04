@@ -78,8 +78,8 @@ export interface Env {
   /** Leaves the page for an address of the service. */
   go: (url: string) => void;
   reload: () => void;
-  /** How long to wait for the service to echo uploaded log entries before asking `acct.me` again. */
-  syncWaitMs?: number;
+  /** Backoff delays (ms) for retrying `acct.me` after uploading the local log on a live `/rv`. */
+  retryDelays?: readonly number[];
   /** The homes this browser currently holds. */
   homes?: () => readonly AccountHome[];
   /** Joins a group from a received invitation over the page's active signalling session. */
@@ -92,7 +92,8 @@ export interface Env {
 type Found = SignIn & { phase?: Phase; forked?: boolean };
 
 const requestKey = 'solodawn.login';
-const defaultSyncWaitMs = 5_000;
+const defaultRetryDelays = [200, 600, 1200];
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const live = (request: AcctLoginAnswer) => request.deadline > Date.now();
 const entryOf = (env: Envelope) => v.parse(DeviceEntry, JSON.parse(env.p));
 
@@ -164,9 +165,8 @@ export class AccountService implements AccountServer, Listener {
   #kind?: AcctState['kind'];
   #asked = new Map<string, RVLogin>();
   #shown!: AccountDevice[];
-  #serverSigs = new Set<string>();
-  #echoWaiters = new Set<() => void>();
   #leaving = false;
+  #retryDelays: readonly number[];
   #found = new WeakMap<Person, AcctPerson>();
   #sentGroup = new Map<string, string>();
   #received = new Map<string, { url: string; home: string; invite: Invited }>();
@@ -180,6 +180,7 @@ export class AccountService implements AccountServer, Listener {
     api = acctApi(env.fetch, env.device),
   ) {
     this.#api = api;
+    this.#retryDelays = env.retryDelays || defaultRetryDelays;
     env.wire.listener = this;
   }
 
@@ -208,41 +209,54 @@ export class AccountService implements AccountServer, Listener {
   async #find(): Promise<Found> {
     const { log } = await loadOwner(this.env.crypto, this.env.idb);
     let state = await this.#api.me(log?.user);
-    if (state.kind === 'pending' && log) {
-      const next = await this.#uploadAndRetry(log, state);
-      if (!next) return { kind: 'pending', account: accountOf(state.account), devices: [] };
-      state = next;
-    }
     this.#account = state.account.id;
     this.#accountData = state.account;
     this.#ownAcct = undefined;
     this.#user = state.user;
     this.#kind = state.kind;
+    if (state.kind === 'pending' && log) {
+      const next = await this.#uploadAndRetry(log, state);
+      if (!next) {
+        return { kind: state.kind, account: accountOf(state.account), devices: [], phase: 'login' };
+      }
+      state = next;
+      this.#kind = state.kind;
+    }
     return this.#resolve(state, log);
   }
 
   async #uploadAndRetry(log: DeviceLog, state: AcctState) {
-    this.#record(state.entries);
     if (!(await this.#absorb(log, state.entries))) return undefined;
-    if (!this.env.wire.ready) return state;
+    if (!this.env.wire.ready) return undefined;
     this.env.wire.log(log.user, log.entries);
-    await this.#waitEcho(log);
-    return this.#api.me(log.user);
+    for (const ms of this.#retryDelays) {
+      await wait(ms);
+      state = await this.#api.me(log.user);
+      if (state.kind !== 'pending') return state;
+    }
+    return state;
   }
 
   async #resolve(state: AcctState, log: DeviceLog | undefined): Promise<Found> {
     const base = { kind: state.kind, account: accountOf(state.account) };
     if (state.kind === 'new') return { ...base, devices: await this.#start(false) };
-    if (state.kind === 'bind') return { ...base, devices: await this.#own(log!) };
+    if (state.kind === 'bind') return { ...base, devices: await this.#listedFor(log!) };
     if (state.kind === 'in') return this.#in(base, state, log);
     if (log) return this.#conflict(base, state, log);
     return this.#waiting(base, state);
   }
 
   async #conflict(base: Omit<SignIn, 'devices'>, state: AcctState, log: DeviceLog): Promise<Found> {
+    this.#kind = undefined;
     const bound = await this.#verified(state.user!, state.entries, state.devices);
     const forked = state.kind === 'pending';
-    return { ...base, kind: 'conflict', devices: await this.#own(log), bound, forked };
+    return {
+      ...base,
+      kind: 'conflict',
+      devices: await this.#listedFor(log),
+      bound,
+      forked,
+    };
   }
 
   async #in(
@@ -255,7 +269,7 @@ export class AccountService implements AccountServer, Listener {
         ? log
         : undefined
       : await this.#adopt(state);
-    if (!verified) return { ...base, devices: [], phase: log ? undefined : ('timeout' as const) };
+    if (!verified) return { ...base, devices: [], phase: 'timeout' };
     return { ...base, devices: await this.#listedFor(verified, state.devices) };
   }
 
@@ -366,7 +380,17 @@ export class AccountService implements AccountServer, Listener {
   async signOut(removeThis: boolean) {
     if (removeThis) {
       this.#leaving = true;
-      await this.#append('revoke', this.#me, {});
+      try {
+        await this.#append('revoke', this.#me, {});
+        await this.#api.logout();
+      } catch (e) {
+        this.#leaving = false;
+        throw e;
+      }
+      this.#kind = undefined;
+      await forget(this.env.idb);
+      this.env.reload();
+      return;
     }
     await this.#api.logout();
     this.#kind = undefined;
@@ -375,9 +399,6 @@ export class AccountService implements AccountServer, Listener {
     this.#ownAcct = undefined;
     this.#received.clear();
     this.#sentGroup.clear();
-    if (!removeThis) return;
-    await forget(this.env.idb);
-    this.env.reload();
   }
 
   link(provider: Provider): Promise<Account> {
@@ -542,7 +563,7 @@ export class AccountService implements AccountServer, Listener {
     void loadOwner(this.env.crypto, this.env.idb).then(({ log }) => {
       this.#announce(log);
       if (this.#kind !== 'pending') return;
-      if (log) void this.#reconcileLog(log);
+      if (log) void this.#reconcileLog();
       else void this.#settle();
     });
   }
@@ -581,18 +602,13 @@ export class AccountService implements AccountServer, Listener {
     if (state.kind !== 'in') return;
     this.#account = state.account.id;
     this.#kind = state.kind;
-    const found = await this.#in(
-      { kind: state.kind, account: accountOf(state.account) },
-      state,
-      undefined,
-    );
-    if (found.phase) return;
-    this.heard!.devices(found.devices);
+    const log = await this.#adopt(state);
+    if (!log) return;
+    this.heard!.devices(await this.#listedFor(log, state.devices));
     this.heard!.settled('confirmed');
   }
 
-  async #reconcileLog(log: DeviceLog) {
-    await this.#waitEcho(log);
+  async #reconcileLog() {
     this.heard!.state(statePatch(await this.#find()));
   }
 
@@ -600,33 +616,8 @@ export class AccountService implements AccountServer, Listener {
     if (this.#leaving) return;
     const { log } = await loadOwner(this.env.crypto, this.env.idb);
     if (frame.user !== log?.user) return;
-    const waiting = this.#echoWaiters.size > 0;
-    this.#record(frame.entries);
     if (!(await this.#absorb(log, frame.entries))) return;
-    if (this.#kind === 'pending' && !waiting) this.heard!.state(statePatch(await this.#find()));
-  }
-
-  #record(entries: Envelope[]) {
-    for (const env of entries) this.#serverSigs.add(env.s);
-    for (const wake of [...this.#echoWaiters]) wake();
-  }
-
-  #waitEcho(log: DeviceLog) {
-    const done = () => log.entries.every((env) => this.#serverSigs.has(env.s));
-    if (done()) return Promise.resolve();
-    const limit = this.env.syncWaitMs || defaultSyncWaitMs;
-    return new Promise<void>((resolve) => {
-      const finish = () => {
-        clearTimeout(timer);
-        this.#echoWaiters.delete(check);
-        resolve();
-      };
-      const check = () => {
-        if (done()) finish();
-      };
-      const timer = setTimeout(finish, limit);
-      this.#echoWaiters.add(check);
-    });
+    if (this.#kind === 'pending') this.heard!.state(statePatch(await this.#find()));
   }
 
   /** Applies entries to the owner's log and passes on the ones it accepts; leaves the person
@@ -669,16 +660,11 @@ export class AccountService implements AccountServer, Listener {
     if (log) this.env.wire.log(log.user, log.entries);
   }
 
-  /** This browser's own devices, from its log: the service lists them only once bound. */
-  #own(log: DeviceLog) {
-    const devices = log.validDevices().map((dev) => ({ dev, online: dev === this.#me }));
-    return this.#listed(log.entries, devices);
-  }
-
-  #listedFor(log: DeviceLog, devices: AcctDevice[]) {
+  #listedFor(log: DeviceLog, devices?: AcctDevice[]) {
+    const byId = new Map(devices?.map((d) => [d.dev, d]));
     return this.#listed(
       log.entries,
-      devices.filter((d) => log.valid(d.dev)),
+      log.validDevices().map((dev) => byId.get(dev) || { dev, online: dev === this.#me }),
     );
   }
 

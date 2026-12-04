@@ -357,6 +357,9 @@ func TestLoopKeepsTheCodeAndTellsTheNode(t *testing.T) {
 		p.does(groupID, "join", `,"name":"`+name+`"`)
 		equal(t, used, []bool{false})
 		owner.next()
+		// Entering ends the person's invitations by person: the node reads
+		// them again.
+		told(1)
 		const joined = "SELECT data->>'$.body.by' FROM row WHERE r='msg' AND data->>'$.body.code'='member_joined' ORDER BY seq DESC LIMIT 1"
 		equal(t, runQuery[string](t, db, joined), grpOwnerID(groupID))
 	}
@@ -405,4 +408,66 @@ func TestLoopKeepsTheCodeAndTellsTheNode(t *testing.T) {
 		column := map[string]string{"receipt": "answer", "row": "data"}[table]
 		equal(t, runQuery[int](t, db, fmt.Sprintf(holds, table, column, column), made.Code, string(secret)), 0)
 	}
+}
+
+// An answer replayed from a receipt runs nothing after the commit: a join
+// sent again with its old nonce, on any joining connection, does not admit
+// the connection again (people.md section 5).
+func TestLoopReplayedJoinAdmitsNothing(t *testing.T) {
+	db := runOpen(t)
+	w := runStart(t, db, home.NodeTables())
+	owner := w.attach(browser)
+	owner.re++
+	w.loop.Cmd(owner.conn, owner.re, browser.Sign(fmt.Sprintf(`{"t":"group","n":%q,"ts":%d,"g":%q,"op":"create","name":"G","member_name":"owner"}`, groupID, clock, groupID)))
+	owner.gets(fmt.Sprintf(`{"re":%d,"ok":true}`, owner.re))
+	owner.next()
+	var admitted []bool
+	joining := func(key identity.Key) *runPeer {
+		p := w.attach(key)
+		p.conn.SetJoining(func() *home.Joining {
+			return &home.Joining{Group: groupID, By: grpOwnerID(groupID), Open: true, Log: logOf(t, key),
+				Admit: func(used bool) { admitted = append(admitted, used) }}
+		})
+		return p
+	}
+	join := w.cmd(guest, groupID, "join", `,"name":"Q"`)
+	p := joining(guest)
+	p.re++
+	w.loop.Cmd(p.conn, p.re, join)
+	p.gets(fmt.Sprintf(`{"re":%d,"ok":true}`, p.re))
+	equal(t, admitted, []bool{true})
+	again := joining(guest)
+	again.re++
+	w.loop.Cmd(again.conn, again.re, join)
+	again.gets(fmt.Sprintf(`{"re":%d,"ok":true}`, again.re))
+	again.quiet()
+	equal(t, admitted, []bool{true})
+}
+
+// The loop reads the group's invitations by person for invite and join, in
+// their transaction (people.md 2.7).
+func TestLoopReadsTheInvitationsByPerson(t *testing.T) {
+	db := runOpen(t)
+	var seen [][]store.Invited
+	keep := func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
+		seen = append(seen, c.Invited)
+		return home.Result{}, nil
+	}
+	tables := home.Tables{Commands: home.Table{"invite": keep, "join": keep, "note": keep, "group/create": func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
+		return home.Result{Rows: []home.Row{
+			home.RowOf(proto.GroupRow{RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "G", Home: s.Home}),
+			home.RowOf(person(ownerID, browser, "owner")),
+		}}, nil
+	}}}
+	w := runStart(t, db, tables)
+	inv := store.Invited{ID: id(30), User: nobody.ID(), Devs: []string{nobody.ID()}, Expires: clock + 1}
+	equal(t, db.Write(func(tx *store.Tx) error { return tx.SetInvited(groupID, []store.Invited{inv}, clock) }), nil)
+	owner := w.attach(browser)
+	owner.does(groupID, "group", `,"op":"create","name":"G","member_name":"owner"`)
+	owner.does(groupID, "invite", `,"op":"list"`)
+	owner.does(groupID, "note", `,"text":"x"`)
+	visitor := w.attach(nobody)
+	visitor.conn.SetJoining(func() *home.Joining { return &home.Joining{Person: true, Log: logOf(t, nobody)} })
+	visitor.does(groupID, "join", `,"name":"Kai"`)
+	equal(t, seen, [][]store.Invited{{inv}, nil, {inv}})
 }

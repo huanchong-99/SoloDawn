@@ -105,8 +105,10 @@ class FakeService {
   /** Extra entries or devices injected into `state()` to test tampering resistance. */
   extraEntries: Envelope[] = [];
   extraDevices: { dev: string; online: boolean; seen: number }[] = [];
-  /** Optional delay (ms) before applying and echoing a `devlog` frame, to test WS-vs-HTTP ordering. */
-  delayEchoMs = 0;
+  /** Device ids omitted from `state().devices` to test that the server cannot hide devices. */
+  omitDevices = new Set<string>();
+  /** Optional delay (ms) before applying a `devlog` frame, to test WS-vs-HTTP ordering. */
+  delayApplyMs = 0;
 
   async fetch(b: Browser, path: string, init: RequestInit) {
     this.calls.push(path);
@@ -146,7 +148,9 @@ class FakeService {
   state(kind: string) {
     const entries = [...(this.copy?.entries ?? []), ...this.extraEntries];
     const devices = [
-      ...(this.copy?.validDevices() ?? []).map((dev) => ({ dev, online: true, seen: 7 })),
+      ...(this.copy?.validDevices() ?? [])
+        .filter((dev) => !this.omitDevices.has(dev))
+        .map((dev) => ({ dev, online: true, seen: 7 })),
       ...this.extraDevices,
     ];
     const account = {
@@ -199,11 +203,11 @@ class FakeService {
     this.request = undefined;
   }
 
-  /** A frame a browser sends on its signalling path. */
+  /** A frame a browser sends on its signalling path (never echoed back to the sender, matching devlog.go). */
   async receive(b: Browser, frame: RVAcct | Devlog) {
     if (frame.t === 'acct') return void (b.user = frame.user);
     if (frame.user !== this.bound) return;
-    if (this.delayEchoMs) await new Promise((r) => setTimeout(r, this.delayEchoMs));
+    if (this.delayApplyMs) await new Promise((r) => setTimeout(r, this.delayApplyMs));
     const accepted: Envelope[] = [];
     for (const env of frame.entries) {
       const before = this.copy!.entries.length;
@@ -211,8 +215,10 @@ class FakeService {
       if (this.copy!.entries.length > before) accepted.push(env);
     }
     if (accepted.length) {
-      const echo: Devlog = { t: 'devlog', user: this.bound, entries: accepted };
-      for (const peer of this.browsers) if (peer.user === this.bound) peer.hear(url, echo as Frame);
+      const broadcast: Devlog = { t: 'devlog', user: this.bound, entries: accepted };
+      for (const peer of this.browsers) {
+        if (peer !== b && peer.user === this.bound) peer.hear(url, broadcast as Frame);
+      }
     }
     if (this.request && this.copy!.valid(this.request.k)) this.done(true);
   }
@@ -227,7 +233,7 @@ async function browser(
     homes?: () => readonly AccountHome[];
     join?: (invitation: Invitation, name: string, signal: AbortSignal) => Promise<{ g: string }>;
     avatar?: (url: string) => Promise<string | undefined>;
-    syncWaitMs?: number;
+    retryDelays?: readonly number[] | null;
   },
 ) {
   const idb = new IDBFactory();
@@ -273,8 +279,8 @@ async function browser(
     os: (id) => (id === node.id ? 'Linux' : undefined),
     go: b.go,
     reload: b.reload,
-    syncWaitMs: 30,
     ...extra,
+    retryDelays: extra?.retryDelays === null ? undefined : (extra?.retryDelays ?? [1, 1, 1]),
   });
   b.service.heard = b.heard as unknown as Heard;
   fake.browsers.push(b);
@@ -441,154 +447,74 @@ describe('signing in', () => {
     expect(await b.service.start(true)).toStrictEqual({ failed: true });
   });
 
-  it('waits for /rv at real startup, uploads the log, waits for echo, and settles to in', async () => {
+  it('waits for /rv at real startup without claiming a fork, uploads the log, and settles to in', async () => {
     const { fake, a, log } = await person();
-    const c = await browser(fake);
+    const c = await browser(fake, undefined, { retryDelays: [10, 20, 40] });
     // Real startup order: start() runs BEFORE /rv is ready.
     await log.apply(await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox'));
     await saveOwner(() => c.idb, log, {});
     fake.calls = [];
     const start = await c.service.start(false);
-    // No premature second /api/me while /rv is not ready.
+    // No premature second /api/me and no false forked conflict while /rv is not ready.
     expect(fake.calls).toStrictEqual(['/api/me']);
-    expect(start).toMatchObject({ phase: 'conflict', forked: true });
-    // Now /rv connects: ready() sends acct + devlog, waits for server echo, then settles to in.
+    expect(start).toMatchObject({ phase: 'login', devices: [] });
+    expect(start.forked).toBeUndefined();
+    // Now /rv connects: ready() sends acct + devlog and settles to in (no echo sent back to uploader).
+    fake.delayApplyMs = 5;
     c.hear(url, ready);
     await vi.waitFor(() =>
       expect(c.heard.state).toHaveBeenCalledWith(expect.objectContaining({ phase: 'in' })),
     );
-    expect(fake.calls).toStrictEqual(['/api/me', '/api/me']);
     expect(fake.copy!.valid(c.device.id)).toBe(true);
   });
 
-  it('sends its log once when /rv is already ready, waits for echo before asking again, and is in', async () => {
+  it('retries acct.me with the default backoff after uploading on a live /rv path', async () => {
     const { fake, a, log } = await person();
-    const c = await browser(fake);
-    c.hear(url, ready);
-    await vi.waitFor(() => expect(c.sent).toStrictEqual([{ t: 'acct', user: undefined }]));
-    const extra = await newDevice();
-    await log.apply(await entry(a.device, log.user, 3, 'add', extra.id, 'other'));
-    await log.apply(await entry(a.device, log.user, 4, 'add', c.device.id, 'tablet · Firefox'));
-    await saveOwner(() => c.idb, log, {});
-    // Delay the server's WS processing so an immediate /api/me would arrive before the frame.
-    fake.delayEchoMs = 20;
-    fake.calls = [];
-    const start = await c.service.start(false);
-    expect(start.phase).toBe('in');
-    expect(fake.calls).toStrictEqual(['/api/me', '/api/me']);
-    expect(fake.copy!.valid(c.device.id)).toBe(true);
-  });
-
-  it('waits until every missing entry is echoed before asking again, and clears its timer', async () => {
-    const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, { syncWaitMs: 5_000 });
-    c.hear(url, ready);
-    await vi.waitFor(() => expect(c.sent).toStrictEqual([{ t: 'acct', user: undefined }]));
-    const extra = await newDevice();
-    const e3 = await entry(a.device, log.user, 3, 'add', extra.id, 'other');
-    const e4 = await entry(a.device, log.user, 4, 'add', c.device.id, 'tablet · Firefox');
+    const c = await browser(fake, undefined, { retryDelays: null });
+    const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
     await log.apply(e3);
-    await log.apply(e4);
     await saveOwner(() => c.idb, log, {});
-    // Intercept server receive so we control exact partial echoes with fake timers.
+    // Intercept server receive so we apply e3 only after the first retry (200 ms) has failed.
     const realReceive = fake.receive.bind(fake);
     fake.receive = async (b, frame) => {
       if (frame.t === 'acct') return realReceive(b, frame);
     };
+    c.hear(url, ready);
+    await vi.waitFor(() => expect(c.sent).toHaveLength(2));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       fake.calls = [];
       const pending = c.service.start(false);
-      await vi.waitFor(() => expect(devlogs(c)).toHaveLength(1));
-      expect(fake.calls).toStrictEqual(['/api/me']);
+      // Let IDB loadOwner + first /api/me + #absorb finish so the 200 ms backoff timer is scheduled.
+      for (let i = 0; i < 6 && vi.getTimerCount() === 0; i++) await ownerOf(c);
       expect(vi.getTimerCount()).toBe(1);
-      // Partial echo (only e3, e4 still missing): must NOT send the second /api/me yet.
+      expect(devlogs(c)).toHaveLength(2);
+      expect(fake.calls).toStrictEqual(['/api/me']);
+      // First retry (200 ms): server still has not applied e3 -> still pending.
+      await vi.advanceTimersByTimeAsync(200);
+      for (let i = 0; i < 6 && fake.calls.length < 2; i++) await ownerOf(c);
+      expect(fake.calls).toStrictEqual(['/api/me', '/api/me']);
+      // Now server applies e3 (no echo sent back to c), second retry (600 ms) succeeds -> in.
       await fake.copy!.apply(e3);
-      c.hear(url, { t: 'devlog', user: log.user, entries: [e3] } as Frame);
-      // Wait for #devlog's loadOwner + appendEntries to finish (setTimeout is faked, IDB is real).
-      await ownerOf(c);
-      await ownerOf(c);
-      expect(fake.calls).toStrictEqual(['/api/me']);
-      expect(vi.getTimerCount()).toBe(1);
-      // Final echo (e4): wakes immediately, clears timer, and sends the second /api/me -> in.
-      await fake.copy!.apply(e4);
-      c.hear(url, { t: 'devlog', user: log.user, entries: [e4] } as Frame);
+      for (let i = 0; i < 6 && vi.getTimerCount() === 0; i++) await ownerOf(c);
+      await vi.advanceTimersByTimeAsync(600);
       const start = await pending;
       expect(start.phase).toBe('in');
-      expect(fake.calls).toStrictEqual(['/api/me', '/api/me']);
-      expect(vi.getTimerCount()).toBe(0);
+      expect(fake.calls).toStrictEqual(['/api/me', '/api/me', '/api/me']);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('skips the echo wait when state.entries already contains every local entry', async () => {
+  it('settles when a devlog update from another device arrives while pending', async () => {
     const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, { syncWaitMs: 5_000 });
-    const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
-    await log.apply(e3);
-    await fake.copy!.apply(e3);
-    await saveOwner(() => c.idb, log, {});
-    c.hear(url, ready);
-    await vi.waitFor(() => expect(c.sent).toHaveLength(2));
-    // First /api/me answers pending while state.entries already contains e3; second answers in.
-    const realMe = fake.me.bind(fake);
-    let first = true;
-    fake.me = (k, user) => {
-      if (first) {
-        first = false;
-        return fake.state('pending');
-      }
-      return realMe(k, user);
-    };
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const start = await c.service.start(false);
-      expect(start.phase).toBe('in');
-      expect(vi.getTimerCount()).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('reconciles on ready when the server already has all entries without an echo, and removes waiters', async () => {
-    const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, { syncWaitMs: 5_000 });
+    const c = await browser(fake);
     const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
     await log.apply(e3);
     await saveOwner(() => c.idb, log, {});
-    // Start before /rv is ready so c stays pending.
-    await c.service.start(false);
-    // Server already received e3 via another device before c's /rv connects (so no echo will come).
-    await fake.copy!.apply(e3);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      c.hear(url, ready);
-      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
-      await vi.advanceTimersByTimeAsync(5_000);
-      await vi.waitFor(() =>
-        expect(c.heard.state).toHaveBeenCalledWith(expect.objectContaining({ phase: 'in' })),
-      );
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('settles when a late devlog copy update arrives while pending, even after a prior wait', async () => {
-    const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, { syncWaitMs: 10 });
-    const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
-    await log.apply(e3);
-    await saveOwner(() => c.idb, log, {});
-    // First start with ready /rv while server drops devlog so #waitEcho times out and cleans up its waiter.
-    const realReceive = fake.receive.bind(fake);
-    fake.receive = async (b, frame) => {
-      if (frame.t === 'acct') return realReceive(b, frame);
-    };
-    c.hear(url, ready);
-    await vi.waitFor(() => expect(c.sent).toHaveLength(2));
-    await c.service.start(false);
-    // Now server gets e3 via another device and delivers it on /rv: must settle (waiter was deleted!).
+    // start() before /rv is ready leaves c pending without claiming a fork.
+    expect((await c.service.start(false)).phase).toBe('login');
+    // Server gets e3 via another device and delivers it on /rv.
     await fake.copy!.apply(e3);
     c.hear(url, { t: 'devlog', user: log.user, entries: [e3] } as Frame);
     await vi.waitFor(() =>
@@ -596,42 +522,56 @@ describe('signing in', () => {
     );
   });
 
-  it('shows the conflict without a rebind when the log forked from the copy', async () => {
+  it('shows the conflict without a rebind when the log forked, and does not pull back on later ready', async () => {
     const { fake, a, log } = await person();
     const c = await browser(fake);
-    c.hear(url, ready);
-    await vi.waitFor(() => expect(c.sent).toHaveLength(1));
     // This browser's log adds it at version 3; the service's copy holds another entry there.
     const mine = await DeviceLog.replay(crypto, log.user, log.entries);
     await mine.apply(await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox'));
     await fake.copy!.apply(await entry(a.device, log.user, 3, 'add', (await newDevice()).id, 'x'));
     await saveOwner(() => c.idb, mine, {});
+    // Real order: start() before /rv does not claim a fork yet; ready uploads, retries, and reports conflict.
     fake.calls = [];
-    const start = await c.service.start(false);
-    expect(start).toMatchObject({ phase: 'conflict', forked: true });
-    expect(start.bound!.map((d) => d.id)).toHaveLength(3);
-    expect(start.devices!.map((d) => d.id)).toHaveLength(3);
-    expect(fake.calls).toStrictEqual(['/api/me', '/api/me']);
-    expect(devlogs(c)).toHaveLength(1);
+    const first = await c.service.start(false);
+    expect(first).toMatchObject({ phase: 'login', devices: [] });
+    c.hear(url, ready);
+    await vi.waitFor(() =>
+      expect(c.heard.state).toHaveBeenCalledWith(
+        expect.objectContaining({ phase: 'conflict', forked: true }),
+      ),
+    );
+    const patch = c.heard.state.mock.calls[0][0];
+    expect(patch.bound).toHaveLength(3);
+    expect(patch.devices).toHaveLength(3);
+    expect(fake.calls).toStrictEqual(['/api/me', '/api/me', '/api/me', '/api/me', '/api/me']);
+    // After the user presses Cancel (back to login), a subsequent ready must NOT pull them back to conflict.
+    c.heard.state.mockClear();
+    fake.calls = [];
+    c.hear(url, ready);
+    await new Promise((r) => setTimeout(r, 25));
+    expect(c.heard.state).not.toHaveBeenCalled();
+    expect(fake.calls).toStrictEqual([]);
   });
 
-  it('builds My devices only from verified log entries, ignoring tampered entries or extra devices', async () => {
+  it('builds My devices from verified local log entries, ignoring tampered entries and resisting server omissions', async () => {
     const { fake, a } = await person();
     const evil = await newDevice();
     const forged = await entry(evil, a.device.id, 99, 'add', node.id, 'old lost phone');
     fake.extraEntries = [forged];
     fake.extraDevices = [{ dev: evil.id, online: true, seen: 9 }];
+    // Server omits the computer from state.devices: it must still appear from log.validDevices().
+    fake.omitDevices.add(node.id);
     const start = await a.service.start(false);
     expect(start.phase).toBe('in');
-    expect(start.devices!.map((d) => [d.id, d.name]).sort()).toStrictEqual(
+    expect(start.devices!.map((d) => [d.id, d.name, d.online, d.seen]).sort()).toStrictEqual(
       [
-        [a.device.id, 'laptop · Chrome'],
-        [node.id, 'workstation'],
+        [a.device.id, 'laptop · Chrome', true, 7],
+        [node.id, 'workstation', false, 0],
       ].sort(),
     );
   });
 
-  it('stops a revoked browser when acct.me returns pending with the revoke entry (case A)', async () => {
+  it('stops a revoked browser when acct.me returns pending with the revoke entry (case A) without waiting phase', async () => {
     const { fake, a, log } = await person();
     const b2 = await browser(fake);
     await log.apply(await entry(a.device, log.user, 3, 'add', b2.device.id, 'tablet · Firefox'));
@@ -639,9 +579,12 @@ describe('signing in', () => {
     // B1 revokes B2 while B2 is closed; server copy has the revoke.
     await fake.copy!.apply(log.entries[2]);
     await fake.copy!.apply(await entry(a.device, log.user, 4, 'revoke', b2.device.id));
+    // Even with a live /rv path, #absorb returning false stops before uploading or retrying.
+    b2.hear(url, ready);
+    await vi.waitFor(() => expect(b2.sent.length).toBeGreaterThan(0));
     fake.calls = [];
     const start = await b2.service.start(false);
-    expect(start).toMatchObject({ phase: 'waiting', devices: [] });
+    expect(start).toMatchObject({ phase: 'login', devices: [] });
     expect(fake.calls).toStrictEqual(['/api/me']);
     expect(b2.reload).toHaveBeenCalledOnce();
     expect(await ownerOf(b2)).toBeUndefined();
@@ -707,6 +650,28 @@ describe('a new device confirmed by its number', () => {
     // Only the person's own resend() starts a new request.
     await b.service.resend();
     expect(fake.calls).toContain('/api/login');
+    // While still pending on /rv reconnect, #settle() does nothing when acct.me is not in,
+    // even if the server's entries already contain this device.
+    const addB = await entry(a.device, fake.bound!, 3, 'add', b.device.id, 'tablet · Firefox');
+    await fake.copy!.apply(addB);
+    const realMe = fake.me.bind(fake);
+    fake.me = () => fake.state('pending');
+    b.heard.devices.mockClear();
+    b.heard.settled.mockClear();
+    fake.calls = [];
+    b.hear(url, ready);
+    await vi.waitFor(() => expect(fake.calls).toContain('/api/me'));
+    await new Promise((r) => setTimeout(r, 15));
+    expect(b.heard.devices).not.toHaveBeenCalled();
+    expect(b.heard.settled).not.toHaveBeenCalled();
+    // If acct.me returns in while the tab has no live request, #settle() does not adopt or throw.
+    fake.me = realMe;
+    b.storage.removeItem('solodawn.login');
+    b.hear(url, ready);
+    await vi.waitFor(() => expect(fake.calls).toStrictEqual(['/api/me', '/api/me']));
+    await new Promise((r) => setTimeout(r, 15));
+    expect(b.heard.devices).not.toHaveBeenCalled();
+    expect(b.heard.settled).not.toHaveBeenCalled();
   });
 
   it('is shown on a signed-in device of the person, with three numbers, the right one among them', async () => {
@@ -925,6 +890,7 @@ describe('the device log the service passes on', () => {
     expect((await loadOwner(crypto, () => a.idb)).addrs).toStrictEqual({
       [node.id]: ['ws://192.168.1.5:7777/rv'],
     });
+    expect(a.heard.state).not.toHaveBeenCalled();
   });
 
   it('starts no log for a browser that keeps none', async () => {
@@ -1005,6 +971,39 @@ describe('removing a device and signing out', () => {
     expect(await kept(a.idb, 'joined')).toBe(undefined);
     expect(await kept(a.idb, 'owner')).toBe(undefined);
     expect(order).toStrictEqual(['reload']);
+  });
+
+  it('ignores devlog during signOut(true) so reload fires once, and resets the guard if logout fails', async () => {
+    const { a, fake, log } = await person();
+    const realFetch = fake.fetch.bind(fake);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    fake.fetch = async (b, path, init) => {
+      if (path === '/auth/logout') await gate;
+      return realFetch(b, path, init);
+    };
+    const leaving = a.service.signOut(true);
+    await vi.waitFor(() => expect(devlogs(a).length).toBeGreaterThan(1));
+    const revoke = devlogs(a).at(-1)!.entries[0];
+    // Deliver the revoke frame while signOut(true) is still waiting on /auth/logout: must not double-reload.
+    a.hear(url, { t: 'devlog', user: log.user, entries: [revoke] } as Frame);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(a.reload).not.toHaveBeenCalled();
+    release();
+    await leaving;
+    expect(a.reload).toHaveBeenCalledOnce();
+
+    // If /auth/logout fails during signOut(true), #leaving resets so a later devlog is still processed.
+    const { a: a2, fake: fake2, log: log2 } = await person();
+    const realFetch2 = fake2.fetch.bind(fake2);
+    fake2.fetch = async (b, path, init) => {
+      if (path === '/auth/logout') return err(500, 'unavailable');
+      return realFetch2(b, path, init);
+    };
+    await expect(a2.service.signOut(true)).rejects.toThrow('account service: 500 unavailable');
+    const revoke2 = devlogs(a2).at(-1)!.entries[0];
+    a2.hear(url, { t: 'devlog', user: log2.user, entries: [revoke2] } as Frame);
+    await vi.waitFor(() => expect(a2.reload).toHaveBeenCalledOnce());
   });
 });
 

@@ -106,3 +106,17 @@ Feature: Step 2 people, invitations, roles, removal and host surfaces
     When P removes Q from the people group
     And P asks P1 for the code with show
     Then P1 answers ok with no code, and nothing answers the code that was open
+
+  Scenario: P invites Q by account; the browsers it names are told, a withdrawn invitation and an outsider are let in nowhere, and Q joins without a code (people.md 2.7, 4.2)
+    Given the people cast with P's group "Alpha" on P1
+    When P invites Q by account to the people group on P1
+    And P withdraws that invitation
+    Then Q's browser cannot open a connection to P1
+    When P invites Q by account to the people group on P1, naming a second browser of Q too
+    Then Q's second browser is sent P1's signed invitation to the people group by P
+    And a browser that no invitation names cannot open a connection to P1
+    When Q's browser connects to P1 and presents the log of another person that holds it
+    Then P1 refuses that join with "forbidden"
+    When Q's browser connects to P1 again and joins as "Q"
+    Then P1 holds Q as a member, let in by P
+    And P1 lists no open invitation by person
