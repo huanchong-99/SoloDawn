@@ -8,6 +8,7 @@ const start = () =>
     crypto,
     css: CSS,
     idb: () => indexedDB,
+    fetch: (input, init) => fetch(input, init),
   });
 
 // A development server plays a whole world behind the connection at `?demo`: computers, people

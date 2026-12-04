@@ -139,3 +139,13 @@ async function entry(crypto: Crypto, env: Envelope): Promise<Entry> {
   if (e === undefined || !isDevice(e.dev)) throw new Refused('bad_request');
   return e;
 }
+
+/** Applies entries one by one, as any peer passes them on: refused ones are dropped. Whether one of
+ *  them changed the log. */
+export async function appendEntries(log: DeviceLog, entries: Envelope[]): Promise<boolean> {
+  let changed = false;
+  for (const env of entries) {
+    if (await log.apply(env).catch(() => undefined)) changed = true;
+  }
+  return changed;
+}

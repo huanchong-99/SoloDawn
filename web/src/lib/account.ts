@@ -4,7 +4,8 @@
 // waits until an already logged-in device confirms it by the number it shows. The server keeps
 // only accounts and the account↔device list, never chats, code or groups. A server without
 // accounts (self-hosted) provides no `AccountServer`: then nothing here shows, and the browser
-// pairs by key as before. Only the demo provides one today (web/features/sim/rc16-account.ts).
+// pairs by key as before. A rendezvous with accounts provides account-server.ts; the demo provides
+// web/features/sim/rc16-account.ts.
 import { createSubscriber } from 'svelte/reactivity';
 
 export type Provider = 'google' | 'github';
@@ -93,6 +94,10 @@ export interface ReceivedInvite {
 
 /** What a server with accounts answers. Every call is the person's own. */
 export interface AccountServer {
+  /** The providers that are on; all of them when it does not say. */
+  readonly providers?: Provider[];
+  /** Leaves for the provider's own page; without it the login goes through `consent`. */
+  authorize?(provider: Provider): void;
   /** After the person agreed at the provider. `paired`: this browser already has devices. */
   signIn(provider: Provider, paired: boolean): Promise<SignIn>;
   /** Binds the account to this browser's devices; `replace` drops those it held. */
@@ -128,6 +133,8 @@ export interface Heard {
   /** The waiting device was confirmed or refused on another device. */
   settled(outcome: 'confirmed' | 'denied'): void;
   devices(devices: AccountDevice[]): void;
+  /** A later `/rv` ready or copy update resolved the sign-in state. */
+  state(patch: Partial<State>): void;
 }
 
 /** Where this browser stands with its account. `login` to `consent` (the provider's page) and
@@ -163,6 +170,10 @@ export interface State {
   answered?: 'added' | 'refused';
   sent: SentInvite[];
   received: ReceivedInvite[];
+  /** The last sign-in failed: the login page says so. */
+  failed?: boolean;
+  /** This browser's log forked from the account's copy: a rebind cannot help. */
+  forked?: boolean;
 }
 
 const blank = (): State => ({ phase: 'login', devices: [], bound: [], sent: [], received: [] });
@@ -236,13 +247,17 @@ export class Accounts {
   #update = () => {};
   #subscribe = createSubscriber((update) => {
     this.#update = update;
-    return () => (this.#update = () => {});
   });
 
   /** Whether the server has accounts. */
   get on() {
     this.#subscribe();
     return Boolean(this.#server);
+  }
+
+  get providers() {
+    this.#subscribe();
+    return this.#server?.providers ?? providers;
   }
 
   get state(): Readonly<State> {
@@ -268,7 +283,15 @@ export class Accounts {
         if (this.#state.phase === 'waiting') this.#set({ phase: outcome });
       },
       devices: (devices) => this.#set({ devices }),
+      state: (patch) => this.#set(patch),
     };
+  }
+
+  /** Returns to the self-hosted state (no account service). */
+  clear() {
+    this.#server = undefined;
+    this.#known = new Map();
+    this.#reset();
   }
 
   #set(patch: Partial<State>) {
@@ -291,7 +314,8 @@ export class Accounts {
   }
 
   choose(provider: Provider) {
-    this.#set({ phase: 'consent', provider });
+    if (this.#api.authorize) this.#api.authorize(provider);
+    else this.#set({ phase: 'consent', provider });
   }
 
   async agree(paired: boolean) {

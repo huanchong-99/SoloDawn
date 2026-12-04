@@ -18,6 +18,7 @@ import {
   type PTYResize,
   type Push,
   type RequestType,
+  type RVAcct,
   type RVJoin,
   type RVReady,
   type RVRoom,
@@ -662,8 +663,8 @@ export interface Session {
    *  and `onpath` with its path each time it is read, and with undefined when it is lost. A
    *  second peer for a node closes the first. */
   peer(target: string, listen: () => Listener, onpath?: (path: Path | undefined) => void): Peer;
-  /** Sends a pairing frame on one signalling path. */
-  send(url: string, frame: RVJoin | RVRoom): void;
+  /** Sends a pairing or account frame on one signalling path. */
+  send(url: string, frame: RVJoin | RVRoom | RVAcct | Devlog): void;
   /** Joins a room on an existing path and joins it again if that path reconnects. */
   watchRoom(url: string, id: string, heard: (url: string, frame: Heard) => void): () => void;
   /** How long, in milliseconds, a browser that joins a group waits for its home in the room: 10
@@ -827,7 +828,7 @@ class Signalling implements Hub, Session {
     return peer;
   }
 
-  send(url: string, frame: RVJoin | RVRoom) {
+  send(url: string, frame: RVJoin | RVRoom | RVAcct | Devlog) {
     this.#ways.get(url)?.client.send(frame);
   }
 
