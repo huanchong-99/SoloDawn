@@ -24,7 +24,7 @@ func init() {
 
 const (
 	cardAskedCode = "decision_asked"
-	cardAskedMS   = 5 * 60_000
+	cardAskedMS   = 300_000 // 5 minutes
 	// cardOpinionLimit is the most bytes of the text of a settle or refer,
 	// as JSON text in its payload.
 	cardOpinionLimit = 512
