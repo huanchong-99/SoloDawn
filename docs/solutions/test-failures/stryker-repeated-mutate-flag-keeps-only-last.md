@@ -7,7 +7,7 @@ problem_type: "test_failure"
 component: "testing_framework"
 symptoms:
   - "Passing `--mutate fileA --mutate fileB` mutates only `fileB` and silently skips `fileA`"
-root_cause: "cli_flag_override"
+root_cause: "config_error"
 resolution_type: "workflow_improvement"
 severity: "medium"
 applies_when:

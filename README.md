@@ -18,7 +18,7 @@ Open [https://app.solodawn.ai](https://app.solodawn.ai) and sign in with Google 
 
 The rendezvous service is the same `solodawn` binary (`solodawn rendezvous`). When you host your own:
 
-- **Accounts are optional:** without `--accounts` and `--oauth`, the server stores nothing and asks for no sign-in.
+- **Accounts are optional:** without `--accounts` and `--oauth`, the server stores no account data and asks for no sign-in.
 - **Relay terminal is switchable:** `--relay-terminal` lets interactive terminal takeover run over your own relay.
 
 See [Self-host a rendezvous and protect it](docs/cookbook/self-hosting.md).

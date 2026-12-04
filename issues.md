@@ -9,7 +9,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-12-04 · deviation · The test double home does not return `asked` cards on a cold read
 
 - Symptom: a cold read from the web test double home omits decision cards whose state is `asked`.
-- Cause: `web/features/home.ts` does not include `asked` cards in its cold-read response.
+- Cause: `web/features/home.ts:35,55` (`coldRead` keeps only `pending(row)`).
 - Status: open, low priority.
 
 ### 2026-12-04 · deviation · The web client shows decision buttons only to people in `to`, not to other admins
@@ -21,7 +21,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-12-04 · limitation · A single-task requirement with an added closing task gets one extra whole-requirement acceptance round
 
 - Symptom: when a requirement has a single task and the secretary adds a closing task (such as a merge) inside it, the requirement goes through one extra whole-requirement acceptance round before it can be archived.
-- Cause: the home cannot distinguish a closing task from a substantive task of the requirement; removing the extra round needs a mark for closing tasks in the contract and in `internal/home`.
+- Cause: `internal/home/cmd_req.go:150-179` (`rcmdArchiveTasksOK`, `rcmdCountDone`, `rcmdNeedsAccept`) counts every non-`Accept` done task in the requirement and requires whole acceptance when `doneParts >= 2`; the home cannot distinguish a closing task from a substantive task of the requirement. Removing the extra round needs a mark for closing tasks in the contract and in `internal/home`.
 - Status: open.
 
 ### 2026-12-04 · limitation · A member of another group on the same home cannot accept an invitation by person to a second group there
@@ -164,9 +164,9 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
 
-- Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, and its thinking level in the group details (the table in PR #553's description); the "open the terminal over the relay" switch; and every account screen. They work only in the demo.
-- Cause: the fields are optional front-end shapes that no Go code writes: `recommend` and `reason` (`web/src/lib/proto.ts:420-421`), `model`, `effort`, `check` and `why` of a brief task (`web/src/lib/proto.ts:371-375`), `lookup` (`web/src/lib/proto.ts:392`), the added-task summary (`web/src/lib/proto.ts:403-410`), `opinion` and `settled` (`web/src/lib/proto.ts:446-447`), `secretary_effort` (`web/src/lib/proto.ts:232,814`) and the person's choices in a brief's `confirm` argument. `relayTerminal.allowed` (`web/src/lib/terminal.svelte.ts:23`) is set only by the demo panel. No real `AccountServer` (`web/src/lib/account.ts:95`) exists; only the demo's `AccountSim` (`web/features/sim/rc16-account.ts:399-400`) provides one.
-- Status: open; fixed by the rc.16 back-end work, which freezes each field in a golden file under `internal/proto/testdata/`.
+- Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, its thinking level in the group details (the table in PR #553's description), and the "open the terminal over the relay" switch. They work only in the demo.
+- Cause: the fields are optional front-end shapes that no Go code writes yet: `recommend` and `reason` (`web/src/lib/proto.ts:469-470`), `model`, `effort`, `check` and `why` of a brief task (`web/src/lib/proto.ts:425-429`), `lookup` (`web/src/lib/proto.ts:445`), the added-task summary (`web/src/lib/proto.ts:458-463`), `opinion` and `settled` (`web/src/lib/proto.ts:504-505`), `secretary_effort` (`web/src/lib/proto.ts:265,886`) and the person's choices in a brief's `confirm` argument. `relayTerminal.allowed` (`web/src/lib/terminal.svelte.ts:23`) is set only by the demo panel.
+- Status: open; the golden files are already frozen by PR #565, and what remains is the Go side writing the fields.
 
 ### 2026-12-04 · limitation · The account screens work only in the demo
 
@@ -1127,8 +1127,8 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-12-04 · deviation · `contracts/rendezvous.md` 2.1 said a node's own handler sends none of `hosts`, `acct`, `pty`
 
 - Symptom: `planning/contracts/rendezvous.md` section 2.1 stated that a node's own handler says none of the three optional fields, whereas a node's handler sends `hosts: true` so it can host invitation rooms (PR #566).
-- Cause: wording error when `acct` and `pty` were added next to `hosts`.
-- Status: resolved on `rc16/d-doc-1`: section 2.1 now states that a node's own handler says `hosts`, and neither `acct` nor `pty`.
+- Cause: the sentence said none of the three, though the node's handler (`internal/rendezvous/server.go:34`, `relay{}`) answers with `hosts: true`.
+- Status: resolved by PR #575: section 2.1 now states that a node's own handler says `hosts`, and neither `acct` nor `pty`.
 
 ### 2026-12-04 · bug · A `revoke` signed the revoked device out of every account, not only the person's
 

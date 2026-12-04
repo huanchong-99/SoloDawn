@@ -4,7 +4,7 @@ date: "2026-12-04"
 category: "logic-errors"
 module: "internal/node"
 problem_type: "logic_error"
-component: "networking"
+component: "background_job"
 symptoms:
   - "Disconnecting from a rendezvous that forbids relayed terminals silently enables relayed terminals through another rendezvous"
   - "A test models removing a rendezvous by disconnecting it instead of removing it from configuration"

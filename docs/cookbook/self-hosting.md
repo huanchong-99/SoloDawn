@@ -205,6 +205,8 @@ The SQLite database lives at the path given to `--accounts` (for example `/var/l
 
 ### Register provider apps
 
+Accounts require `--domain` so the service has an `https://` origin and sets `Secure` cookies; running behind a TLS-terminating proxy with only `--listen` is not supported (see [`issues.md`](../../issues.md)).
+
 With `--domain`, the service's origin is `https://<domain>`, and each provider sends the browser back to `https://<your host>/auth/<provider>/callback`. Register the exact address below for each provider you turn on:
 
 - **Google**: create an OAuth client of type **Web application**. Set the authorized redirect URI to `https://<your host>/auth/google/callback`. Request only the scopes `openid`, `email`, and `profile`.
@@ -212,12 +214,14 @@ With `--domain`, the service's origin is `https://<domain>`, and each provider s
 
 ### When accounts are off
 
-If you omit `--accounts` and `--oauth`, or if the `--oauth` file is missing or has no enabled provider (empty strings or an empty `{}`):
+If you omit `--accounts` and `--oauth`, or if the `--oauth` file is missing or has no enabled provider (empty strings or `{}`):
 
 - every `/auth/*` and `/api/*` path answers `404`;
 - `ready` (and every `ice` answer) carries no `acct`;
 - `--accounts` creates no database file and nothing is stored;
 - the service behaves exactly as before.
+
+A file that is empty (0 bytes) or not valid JSON stops the start-up.
 
 ### Back up the account database
 
@@ -231,7 +235,7 @@ Keep the backup readable only by operators. Losing the database loses no group a
 
 ### Protection for account endpoints
 
-In code, the account endpoints validate inputs at the boundary, reject bodies over their limit before reading them whole (64 KiB, or 1 MiB for `/api/bind`), cap remembered sign-in states in memory at 4,096 (10 minutes; when full, new sign-in starts fail while signalling and relay keep running), keep at most one open login request per account (10 minutes), and require a live session for `/api/lookup` and `/api/avatar/<id>`.
+In code, the account endpoints validate inputs at the boundary, cap request body sizes, bound remembered sign-in states in memory (so when full, only new sign-in starts fail while signalling and relay keep running), keep at most one open login request per account, and require a live session for `/api/lookup` and `/api/avatar/<id>`. See the [account contract](../../planning/contracts/account.md) (sections 3 and 11) for the exact limits.
 
 The program has no per-request rate limit and no filtering proxy. Network-level protection (rate limits, WAF, IP allow-lists) belongs to your deployment.
 
@@ -245,7 +249,7 @@ A self-hosted rendezvous may allow terminal bytes over its relay by adding `--re
 solodawn rendezvous --domain rv.example.org --turn-domain turn.example.org --relay-terminal
 ```
 
-With `--relay-terminal`, the service includes `"pty":true` in `ready` and in every answer to `ice`. A node allows a relayed terminal only when every rendezvous it is configured with reports `pty` (if a node uses more than one rendezvous and any of them omits `pty` or is disconnected, the terminal stays direct-only). Watching someone else's terminal (`watch:*`) stays on direct paths regardless of `--relay-terminal`.
+With `--relay-terminal`, the service includes `"pty":true` in `ready` and in every answer to `ice`. See [terminal takeover](../../planning/flows/takeover.md) (section H) for the rule a node applies when deciding whether to allow a relayed terminal (including multi-rendezvous and `watch:*`).
 
 Interactive terminals send far more traffic than chat. If you turn `--relay-terminal` on, raise `--relay-quota-mb` (default `50` MiB per device per UTC day) to match your use.
 
@@ -269,7 +273,7 @@ Interactive terminals send far more traffic than chat. If you turn `--relay-term
 | `--relay-quota-mb <n>` | `50` | Relay allowance per device per UTC day, in MiB, both directions. `0` relays nothing. |
 | `--relay-terminal` | off | Let terminal bytes pass the relay (`"pty":true` in `ready` and `ice`). Raise `--relay-quota-mb` if you turn this on. |
 | `--accounts <file>` | none | SQLite database file for the account service, created when missing if a provider is on. Must be given with `--oauth`. |
-| `--oauth <file>` | none | JSON file with Google and/or GitHub OAuth credentials. Must be given with `--accounts`. Missing or empty leaves accounts off. |
+| `--oauth <file>` | none | JSON file with Google and/or GitHub OAuth credentials. Must be given with `--accounts`. A file that is missing, or in which no provider is on, leaves accounts off; a file that is not valid JSON stops the start-up. |
 
 `--listen` with an address also decides where the UDP port binds: `:443` binds all addresses, `10.0.0.5:443` binds UDP 3478 on `10.0.0.5` only. The address in the relay's `turns:` URL uses the port of `--listen`, so a non-443 port is advertised as such. A wrong option prints the message and exits with status 2; a start-up failure (name that does not resolve, port in use, unreadable certificate) prints the error and exits with status 1.
 
@@ -307,11 +311,11 @@ What the rendezvous does itself:
 - The relay hands out time-limited credentials, at most 32 allocations per device and 128 per source address, 64 peer addresses per client, and the daily byte quota per device. It refuses peers on private, carrier-grade NAT, loopback, link-local (cloud metadata) and other special ranges, and does not send to the server's own addresses (except its own relay sockets). It relays UDP only.
 - The relay sees only ciphertext.
 - A hosted room (an open invitation code) is kept in memory, with the host's one `pair` message, only while its host is connected; there is no 15-minute limit, and the room ends with the host's `leave` or its connection.
-- With accounts on, relay credentials are issued only to signed-in connections or devices valid in a bound person's log; request bodies and in-memory sign-in states (at most 4,096) are bounded in code.
+- With accounts on, relay credentials are issued only to signed-in connections or devices valid in a bound person's log; request bodies and in-memory sign-in states are bounded in code ([account contract](../../planning/contracts/account.md), sections 3 and 11).
 
 What it does **not** do:
 
-- Without accounts, it does not restrict **who** may sign in. Any key that answers the challenge is accepted, and anyone can make a new key. So its limits slow down a single client but do not cap total traffic. The daily relay quota counts per device key, not per server.
+- It does not restrict who may connect for signalling: any key that answers the challenge is accepted, and anyone can make a new key. With accounts on, only relay credentials need a sign-in (see [Accounts](#accounts)). So its limits slow down a single client but do not cap total traffic. The daily relay quota counts per device key, not per server.
 - It does not rate-limit HTTP requests on `/auth/*` or `/api/*`, does not limit total connections or relayed traffic across many source addresses, and does not detect a flood or a scan. Network-level rate limits and WAF belong to the deployment. In plain-HTTP mode (no `--domain`) the 256-connection limit does not apply.
 - It does not protect you from a rendezvous you do not trust. Whoever runs it can see which devices connect from which addresses and when, can refuse, delay or drop messages, and can pretend to be offline. Version 1 has no defence against a rendezvous that tampers with connection set-up. Use your own or one you trust.
 - It keeps no audit log of connections.

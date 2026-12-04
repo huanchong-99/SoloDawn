@@ -8,7 +8,7 @@ component: "testing_framework"
 symptoms:
   - "On Windows CI, `Register the node at login` and `Remove an installed login service` fail with `got true, want false` in `features/node_service_test.go:59`"
   - "A new acceptance feature that pairs a real node leaves the machine-wide `SoloDawn-<SID>` scheduled task behind for later scenarios in the same shard"
-root_cause: "missing_shared_cleanup"
+root_cause: "scope_issue"
 resolution_type: "test_fix"
 severity: "medium"
 applies_when:

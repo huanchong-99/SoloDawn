@@ -4,11 +4,11 @@ date: "2026-12-04"
 category: "security-issues"
 module: "internal/rendezvous"
 problem_type: "security_issue"
-component: "memory_safety"
+component: "background_job"
 symptoms:
   - "Repeated unauthenticated `GET /auth/<provider>/start` requests grow an in-memory map without bound inside the process that also serves signalling and relay"
   - "An attacker on one keep-alive connection can exhaust memory despite per-IP connection limits"
-root_cause: "unbounded_pre_auth_memory"
+root_cause: "missing_validation"
 resolution_type: "code_fix"
 severity: "high"
 applies_when:

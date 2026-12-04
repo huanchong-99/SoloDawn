@@ -4,11 +4,11 @@ date: "2026-12-04"
 category: "security-issues"
 module: "internal/rendezvous"
 problem_type: "security_issue"
-component: "logging"
+component: "background_job"
 symptoms:
   - "Unauthenticated callers can flood server logs by sending forged requests to `/auth/<provider>/callback`"
   - "Silent callback failures leave operators blind to misconfigured provider credentials or upstream outages"
-root_cause: "logging_before_auth_check"
+root_cause: "missing_validation"
 resolution_type: "code_fix"
 severity: "medium"
 applies_when:

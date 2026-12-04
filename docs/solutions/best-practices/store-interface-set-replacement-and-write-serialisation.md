@@ -5,11 +5,6 @@ category: "best-practices"
 module: "internal/store"
 problem_type: "best_practice"
 component: "database"
-symptoms:
-  - "Revoking a device removes it from the signed log, yet `Owners(device)` still returns the person"
-  - "Concurrent log extensions race on read-judge-write when neither the store nor the caller serialises writes per person"
-root_cause: "underspecified_contract"
-resolution_type: "documentation_fix"
 severity: "high"
 applies_when:
   - "Designing a database seam interface in a contract where a parameter carries a derived set (such as valid devices)"
@@ -23,44 +18,41 @@ tags:
 
 # State whether a store set parameter replaces or appends, and who serialises concurrent writes
 
-## Problem
+## Context
 
-When a contract defines a database seam whose method takes a slice representing "the current complete set" (such as `valid []string` in `AccountStore.Bind` and `AccountStore.Extend`), leaving unstated whether the store replaces the stored set or inserts into it allows an implementation to append rows instead of deleting removed ones. In the account service, appending to `copy_device` would leave a revoked device listed as valid: `Owners` would still name its person, and the service would continue issuing relay credentials and forwarding `devlog` and `login` frames to it. Similarly, when the store does not judge entries itself, leaving write serialisation unstated lets concurrent read-judge-write sequences race.
+In `planning/contracts/account.md` section 10, `AccountStore.Bind` and `AccountStore.Extend` accept `valid []string` representing the person's current set of valid devices, while the store cannot import `internal/identity` to recompute that set itself. During the independent review of PR #561, two underspecified points were caught in the contract: it did not say explicitly that `valid` replaces the stored set rather than appending to it, and it did not name which layer serialises concurrent read-judge-write calls per person.
 
-## Symptoms
+## Guidance
 
-- A revoked device remains in `copy_device` after `Extend`, silently defeating revocation at the store layer.
-- Two concurrent callers read the same stored log, judge against it independently, and overwrite or conflict on write.
+1. Whenever a store interface takes a parameter meaning "the current complete set", state explicitly that the store replaces the stored set as a whole (deleting existing rows for that owner before inserting the new set in the same transaction) rather than appending to it.
+2. Whenever invariant checking lives outside the store transaction, state explicitly which layer holds the lock across read, judgement, and write.
 
-## What did not work
+## Why this matters
 
-- Naming the parameter `valid []string` without explicitly stating that it is the complete set and that the store must delete existing rows for that owner before inserting the new set.
-- Assuming SQLite's single-writer lock alone serialises a read-judge-write cycle that spans `Copy` and `Extend`.
+If a store implementation appends to `copy_device` instead of replacing it, revoking a device removes it from the signed log while leaving it in `copy_device`, silently defeating revocation at the store layer. If neither the store nor the caller serialises read-judge-write per person, two concurrent callers can judge against the same snapshot and overwrite or conflict on write.
 
-## Solution
+## When to apply
 
-Specify both contracts explicitly on the interface (`planning/contracts/account.md` section 10):
+- When specifying any `Store` seam in a contract whose method accepts a caller-derived set alongside log entries.
+- When implementing a store write whose caller reads current state, validates entries, and then writes back.
 
-1. State that `valid` is the complete set of valid devices after the new entries are applied, never a diff, and that the store deletes every `copy_device` row for that person before writing one row per element of `valid` inside the same transaction.
-2. State who serialises concurrent writes: the account service holds its writer lock from `Copy` through `Bind`/`Extend`, so no other request or frame writes that person's copy concurrently.
+## Examples
 
-## Why this works
+In `planning/contracts/account.md` section 10:
 
-The store implementation cannot import `internal/identity` to recompute valid devices, so it relies on the contract to tell it the exact write semantics. Making replacement and write serialisation explicit removes ambiguity between the caller and the store.
+- "`valid` is the complete set of valid devices after the new entries are applied, never a diff; the store replaces `copy_device` for that person in the same transaction."
+- "One writer per person: the account service holds its writer lock from `Copy` through `Bind`/`Extend`."
 
-## Prevention
-
-- Whenever a contract interface accepts a derived set, write explicitly whether the store replaces the set as a whole or merges into it.
-- Whenever invariant checking lives outside the store transaction, state explicitly which layer serialises read-judge-write.
+In `internal/store/accounts_log.go:119-121`, `replaceValid` deletes every existing `copy_device` row for the person and then inserts the new `valid` slice in the same transaction.
 
 ## Related
 
 - `planning/contracts/account.md` section 10 ("`entries` and `valid`", "One writer per person").
-- `internal/store/accounts_log.go`.
+- `internal/store/accounts_log.go:119-121`.
 
 ## Evidence
 
-- **Source:** PR #561 (independent review of the account contract, commit `0f82312d` and follow-up on `planning/contracts/account.md`).
-- **Check:** Verified against `planning/contracts/account.md` section 10 and `internal/store/accounts_log.go`.
-- **Observed outcome:** `Bind` and `Extend` replace `copy_device` for the person in one transaction, and the service serialises writes under its writer lock.
-- **Limits:** Applies to any store seam where the caller computes derived state outside the store.
+- **Source:** PR #561 (independent review of the account contract, commit `0f82312d` and follow-up on `planning/contracts/account.md`) and PR #562 (`internal/store/accounts_log.go:119-121`).
+- **Check:** Verified against `planning/contracts/account.md` section 10 and `internal/store/accounts_log.go:119-121`.
+- **Observed outcome:** `Bind` and `Extend` delete and re-insert `copy_device` for the person inside one transaction, and the service serialises writes under its writer lock.
+- **Limits:** Caught in contract review before implementation; the append-only failure was not reproduced in code.
