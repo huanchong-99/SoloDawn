@@ -8,10 +8,10 @@ import (
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
 
-// wireVersion is the one protocol version there is: 1, 2 and 3 are what
-// earlier releases spoke, whose rows this version would misread
+// wireVersion is the one protocol version there is: 1 to 4 are what
+// earlier releases spoke, whose rows or turns this version would misread
 // (contracts/datachannel.md section 3).
-const wireVersion = 4
+const wireVersion = 5
 
 func sesDecodeHello(data json.RawMessage) (proto.Hello, *host.Error) {
 	var ver struct {

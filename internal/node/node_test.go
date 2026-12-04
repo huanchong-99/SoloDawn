@@ -852,7 +852,7 @@ func TestNodeBundlePermissionsWiring(t *testing.T) {
 
 	ownerKey := adoptTestBrowser(t, n)
 	fc := serveConn(t, n.sessions, ownerKey.ID(), false)
-	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 4, Kind: "browser", Name: "b", Addrs: []string{}})
+	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "b", Addrs: []string{}})
 	fc.next(t) // welcome
 	fc.next(t) // devlog
 
@@ -1019,7 +1019,7 @@ func dialTestRTC(t *testing.T, bPeer *peer.Peer, nodeID string) *peer.Connection
 func sendBrowserHello(t *testing.T, conn *peer.Connection, wantOwner bool) {
 	t.Helper()
 	raw, err := conn.Request(t.Context(), func(id int64) any {
-		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 4, Kind: "browser", Name: "b1", Addrs: []string{}}
+		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: wireVersion, Kind: "browser", Name: "b1", Addrs: []string{}}
 	})
 	mustNoErr(t, err)
 	var w proto.Welcome
@@ -1353,7 +1353,7 @@ func startAdoptedConn(t *testing.T, n *nodeRuntime, device string) *fakeCtl {
 	t.Helper()
 	fc := newFakeCtl()
 	n.spawn("test", func() { n.sessions.Serve(n.ctx, device, false, fc) })
-	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 4, Kind: "browser", Name: "b1", Addrs: []string{}})
+	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "b1", Addrs: []string{}})
 	fc.next(t)
 	fc.next(t)
 	return fc
@@ -1609,7 +1609,7 @@ func TestNodeWatchGrantAdmission(t *testing.T) {
 func checkWatchWelcome(t *testing.T, conn *peer.Connection) {
 	t.Helper()
 	raw, err := conn.Request(t.Context(), func(id int64) any {
-		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: 4, Kind: "browser", Name: "Watcher", Addrs: []string{}}
+		return proto.Hello{Request: proto.Request{Type: "hello", ID: id}, V: wireVersion, Kind: "browser", Name: "Watcher", Addrs: []string{}}
 	})
 	mustNoErr(t, err)
 	var welcome proto.Welcome
