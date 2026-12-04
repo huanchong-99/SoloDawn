@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -427,6 +428,9 @@ func TestRunGivesUpAClientThatStopsReading(t *testing.T) {
 			slow.watch(groupID, false)
 			<-inner.started
 			inner.hold = make(chan struct{})
+			var releaseHold sync.Once
+			unhold := func() { releaseHold.Do(func() { close(inner.hold) }) }
+			t.Cleanup(unhold)
 			p.watch(groupID, false)
 			note := func(n int) {
 				for range n {
@@ -445,12 +449,16 @@ func TestRunGivesUpAClientThatStopsReading(t *testing.T) {
 			}
 			last(w, p, slow)
 			runWait(t, slow.conn.Gone())
-			runWait(t, client.closed)
+			select {
+			case <-client.closed:
+			case <-time.After(2 * time.Second):
+				t.Fatal(timedOut(2*time.Second, "the loop to finish the backlogged client", nil))
+			}
 			note(1)
 			seen := online.all()
 			equal(t, []string{seen[1024], seen[len(seen)-1]}, []string{"true", "false"})
 			// The frames that waited are dropped.
-			close(inner.hold)
+			unhold()
 			slow.gets(runWelcomeFrame(proto.GroupSummary{Group: groupID, Name: "Website", Seq: 3}))
 			time.Sleep(20 * time.Millisecond)
 			equal(t, len(inner.got), 0)
@@ -494,7 +502,11 @@ func TestRunEndsAConnection(t *testing.T) {
 	plain.client.refuse.Store(true)
 	note()
 	runWait(t, refusing.conn.Gone())
-	runWait(t, refused.closed)
+	select {
+	case <-refused.closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal(timedOut(2*time.Second, "the loop to finish the refusing client", nil))
+	}
 	runWait(t, plain.conn.Gone())
 
 	// Two connections of one device: the device is online until both are gone.

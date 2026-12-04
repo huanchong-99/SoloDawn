@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -209,19 +208,28 @@ func TestFinishEndsWithoutThePeersClose(t *testing.T) {
 }
 
 // A finished connection stays open while the peer acknowledges more of what
-// was sent within every finishWait, however long the whole takes, and ends
-// finishWait after the last acknowledgement: a fixed time after Finish cut
-// what was still on its way on a slow machine (CI run 46116816286).
+// was sent within every finishWait, and ends finishWait after the last
+// acknowledgement, but never later than finishMax (1 s, A9.4) even if the
+// peer keeps slow-acking.
 func TestFinishWaitsWhileThePeerAcknowledges(t *testing.T) {
-	// Of 4 bytes sent the peer acknowledges one every 450 ms, acks times.
-	for _, acks := range []int{0, 3} {
+	// Of 10 bytes sent the peer acknowledges one every 450 ms, acks times.
+	cases := []struct {
+		acks int
+		want time.Duration
+	}{
+		{0, finishWait},
+		{1, (finishWait - finishTick) + finishWait},
+		{3, finishMax},
+		{10, finishMax},
+	}
+	for _, tc := range cases {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			c := &Connection{ctx: ctx, close: func(string) error { cancel(); return nil }}
 			start, every := time.Now(), finishWait-finishTick
-			go c.endIdle(func() uint64 { return uint64(4 - min(acks, int(time.Since(start)/every))) })
+			go c.endIdle(func() uint64 { return uint64(10 - min(tc.acks, int(time.Since(start)/every))) })
 			recv(t, c.Done())
-			eq(t, time.Since(start), time.Duration(acks)*every+finishWait)
+			eq(t, time.Since(start), tc.want)
 		})
 	}
 }
@@ -548,7 +556,6 @@ func openTCPPair(t *testing.T) (*Connection, *Connection) {
 	f := newPair(t)
 	offerEng := loopbackEngine()
 	offerEng.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeTCP4})
-	offerEng.SetICETCPMux(f.a.sockets.tcp)
 	f.a.sockets.offer = webrtc.NewAPI(webrtc.WithSettingEngine(offerEng))
 	ansEng := loopbackEngine()
 	ansEng.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeTCP4})
@@ -567,26 +574,104 @@ func openTCPPair(t *testing.T) (*Connection, *Connection) {
 	return c, s
 }
 
-// Finish ends the peer's connection over the default buffered ICE-TCP mux even
-// under GOMAXPROCS=1, where Close drops queued SCTP ABORT and DTLS close_notify
-// frames before bufferedConn flushes them.
-func TestFinishEndsPeerOverBufferedICETCP(t *testing.T) {
-	prev := runtime.GOMAXPROCS(1)
-	t.Cleanup(func() { runtime.GOMAXPROCS(prev) })
+type dropOnCloseListener struct {
+	net.Listener
+	arm *atomic.Bool
+}
+
+func (l *dropOnCloseListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	dc := &dropOnCloseConn{Conn: conn, arm: l.arm, closed: make(chan struct{})}
+	go dc.flushLoop()
+	return dc, nil
+}
+
+// dropOnCloseConn models an async ICE-TCP writer whose queue is discarded on
+// Close before the writer goroutine flushes it.
+type dropOnCloseConn struct {
+	net.Conn
+	arm    *atomic.Bool
+	mu     sync.Mutex
+	queued [][]byte
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *dropOnCloseConn) Write(b []byte) (int, error) {
+	if !c.arm.Load() {
+		return c.Conn.Write(b)
+	}
+	cp := append([]byte(nil), b...)
+	c.mu.Lock()
+	c.queued = append(c.queued, cp)
+	c.mu.Unlock()
+	return len(b), nil
+}
+
+func (c *dropOnCloseConn) flushLoop() {
+	tick := time.NewTicker(15 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-c.closed:
+			return
+		case <-tick.C:
+			c.mu.Lock()
+			pending := c.queued
+			c.queued = nil
+			c.mu.Unlock()
+			for _, b := range pending {
+				if _, err := c.Conn.Write(b); err != nil {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (c *dropOnCloseConn) Close() error {
+	c.once.Do(func() {
+		c.mu.Lock()
+		c.queued = nil
+		c.mu.Unlock()
+		close(c.closed)
+	})
+	return c.Conn.Close()
+}
+
+// Finish ends the peer's connection over ICE-TCP even when the underlying
+// async writer discards queued teardown frames on Close: Finish sends an
+// acknowledged ctl stream reset while the TCP socket is still open, whereas
+// Close drops queued SCTP ABORT and DTLS close_notify before they flush.
+func TestFinishEndsPeerWhenCloseDropsQueuedWrites(t *testing.T) {
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	var arm atomic.Bool
+	tcpListen = func(network, at string) (net.Listener, error) {
+		ln, err := saved(network, at)
+		if err != nil {
+			return nil, err
+		}
+		return &dropOnCloseListener{Listener: ln, arm: &arm}, nil
+	}
 	c, s := openTCPPair(t)
 	check(t, s.Send(proto.RVFrame{Type: "ping"}))
 	_, err := c.Read(t.Context())
 	check(t, err)
+	arm.Store(true)
 	s.Finish()
 	select {
 	case <-c.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("peer connection stayed open 2 s after Finish over buffered ICE-TCP")
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("peer connection stayed open 500 ms after Finish when Close drops queued writes")
 	}
 	select {
 	case <-s.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("local connection stayed open 2 s after Finish over buffered ICE-TCP")
+	case <-time.After(time.Second):
+		t.Fatal("local connection stayed open 1 s after Finish when Close drops queued writes")
 	}
 }
 

@@ -78,8 +78,7 @@ the channel handlers are the caller's.
   that it may have changed.
 - **Finish.** `Finish` closes `ctl`; the connection ends when the peer closes its side, or this
   side once the peer has acknowledged nothing more of what was sent for 500 ms (checked every
-  50 ms), since the peer's close may never arrive. A peer that still acknowledges keeps the
-  connection, however long the whole takes.
+  50 ms), and at most 1 s after `Finish` was called regardless of acknowledgements (A9.4).
 - **Close.** `Close` waits, under the `Peer` lock, for pion to free the mux, so no callback that
   takes the `Peer` lock may run inside `Close`. `Sockets.Close` closes every connection the
   ICE-TCP listener accepted, also one that has not sent its first STUN message, and once closed

@@ -26,7 +26,7 @@ type Ctl interface {
 	host.Owner
 	Read(ctx context.Context) (json.RawMessage, error)
 	Close() error
-	Finish() // closes it after what was sent has arrived
+	Finish() // closes ctl and ends the connection within 1 s
 }
 
 type (
@@ -602,6 +602,7 @@ func (s *Sessions) sesHostCmdFn(t string) CmdFunc {
 }
 
 func (c *sesConn) Done() <-chan struct{} { return c.raw.Done() }
+func (c *sesConn) Close() error          { return c.raw.Close() }
 func (c *sesConn) Finish()               { c.raw.Finish() }
 
 func (c *sesConn) send(frame any) error {

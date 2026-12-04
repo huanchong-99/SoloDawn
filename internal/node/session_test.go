@@ -1027,7 +1027,7 @@ func TestDeliberateClosesUseFinish(t *testing.T) {
 	p2.takeInvited(nil, nil)
 	mustEqual(t, inv.finished.Load(), true)
 
-	// sesLogChanged (device no longer allowed to stay)
+	// sesLogChanged (revoked / no-longer-allowed device): immediate Close, not Finish
 	db := sesOpenStore(t)
 	nodeKey, ownerKey, guestKey := sesKey("node"), sesKey("owner"), sesKey("guest")
 	logs := seedOwnedLogs(t, db, nodeKey, ownerKey)
@@ -1038,8 +1038,20 @@ func TestDeliberateClosesUseFinish(t *testing.T) {
 	revConn := &sesConn{device: guestKey.ID(), raw: rev, hub: s, welcomed: true}
 	s.conns[revConn] = true
 	s.sesLogChanged(guestKey.ID(), nil, false, nil)
-	mustEqual(t, rev.finished.Load(), true)
+	select {
+	case <-rev.Done():
+	default:
+		t.Fatal("revoked device connection was not closed immediately")
+	}
+	mustEqual(t, rev.finished.Load(), false)
 	delete(s.conns, revConn)
+
+	// cliLeave (outgoing host client leaving a home)
+	cli := newFakeCtl()
+	cliConn := &sesConn{device: guestKey.ID(), raw: cli, hub: s}
+	s.conns[cliConn] = true
+	s.cliLeave(cliConn)
+	mustEqual(t, cli.finished.Load(), true)
 
 	// closeUnknownDevice
 	unk := newFakeCtl()

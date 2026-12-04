@@ -3,13 +3,13 @@ title: "Keep TMPDIR and GOCACHE outside the module directory when running gremli
 date: "2026-12-04"
 category: "test-failures"
 module: "tooling"
-problem_type: tooling_issue
-component: "mutation_testing"
+problem_type: "workflow_issue"
+component: "testing_framework"
 symptoms:
   - "gremlins panics during workspace copy or fills the disk with recursive copies"
-root_cause: "recursive_copy"
-resolution_type: workflow_fix
-severity: medium
+root_cause: "config_error"
+resolution_type: "workflow_improvement"
+severity: "medium"
 applies_when:
   - "Running gremlins unleash from the Go module root"
 tags:
