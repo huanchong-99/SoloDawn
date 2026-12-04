@@ -29,6 +29,13 @@ type asking struct {
 	at     int64           // when it asked, by the service's clock
 }
 
+// deniedLogin is a refusal whose asking device had not yet subscribed with
+// acct when acct.deny arrived; kept in memory until delivery or deadline.
+type deniedLogin struct {
+	id       proto.ID
+	deadline int64
+}
+
 // frame is the login frame of the request for the devices of user.
 func (q *asking) frame(user string) proto.LoginAsk {
 	return proto.LoginAsk{Type: "login", ID: q.id, User: user, Key: q.device, Device: q.said.Device, Browser: q.said.Browser, Zone: q.said.Zone, At: q.at}
@@ -48,11 +55,34 @@ func (a *accounts) asked(account string) *asking {
 }
 
 // keep makes a request the open one of its account, in place of the one
-// before.
+// before, and clears any earlier undelivered refusal for the asking device.
 func (a *accounts) keep(account string, q *asking) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.logins[account] = q
+	delete(a.denied, q.device)
+}
+
+// keepDenied remembers a refusal until the asking device sends acct or the
+// request's deadline passes.
+func (a *accounts) keepDenied(q *asking) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.denied[q.device] = deniedLogin{id: q.id, deadline: q.at + loginLife.Milliseconds()}
+}
+
+// showDenied delivers a queued refusal to a device that just sent acct.
+// Its callers hold the server's lock.
+func (a *accounts) showDenied(c *client) {
+	a.mu.Lock()
+	d, ok := a.denied[c.id]
+	if ok {
+		delete(a.denied, c.id)
+	}
+	a.mu.Unlock()
+	if ok && a.now().UnixMilli() < d.deadline {
+		c.send(proto.LoginDone{Type: "login.done", ID: d.id, OK: false})
+	}
 }
 
 // drop deletes the open request of an account.
@@ -79,12 +109,17 @@ func (a *accounts) settle(account string, l *identity.Log) {
 }
 
 // done deletes a login request and tells the device that asked how it
-// ended, when that device reads the account frames. Its callers hold the
-// server's lock.
+// ended, when that device reads the account frames. A refusal before the
+// device has sent acct is held until it does (or until deadline). Its
+// callers hold the server's lock.
 func (a *accounts) done(account string, q *asking, ok bool) {
 	a.drop(account)
 	if c := a.server.online[q.device]; c != nil && c.acct {
 		c.send(proto.LoginDone{Type: "login.done", ID: q.id, OK: ok})
+		return
+	}
+	if !ok {
+		a.keepDenied(q)
 	}
 }
 

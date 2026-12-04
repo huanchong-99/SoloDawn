@@ -98,6 +98,7 @@ export interface Env {
 type Found = SignIn & { phase?: Phase; forked?: boolean };
 
 const requestKey = 'solodawn.login';
+export const signInReturnKey = 'solodawn.signin';
 const ignoredKey = 'sd-ignored-invites';
 const personJoinWait = 30_000;
 const defaultRetryDelays = [200, 600, 1200];
@@ -287,6 +288,7 @@ export class AccountService implements AccountServer, Listener {
   }
 
   authorize(provider: Provider) {
+    this.env.storage().setItem(signInReturnKey, 'groups');
     this.env.go(`/auth/${provider}/start`);
   }
 
@@ -490,6 +492,7 @@ export class AccountService implements AccountServer, Listener {
   }
 
   link(provider: Provider): Promise<Account> {
+    this.env.storage().setItem(signInReturnKey, 'settings');
     this.env.go(`/auth/${provider}/start?link=1`);
     return new Promise(() => {});
   }

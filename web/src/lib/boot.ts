@@ -3,14 +3,15 @@ import App from '../App.svelte';
 import Notice from '../Notice.svelte';
 import { providersOf, wire } from './acct-wire';
 import { accounts, type AccountServer, type Provider } from './account';
-import { AccountService } from './account-server';
+import { AccountService, signInReturnKey } from './account-server';
 import { browserOf, systemOf } from './browserlabel';
 import { homes } from './groups.svelte';
 import { ed25519, loadDevice, StorageBlocked, type KeyStore } from './identity';
 import { joinLive } from './net.svelte';
 import { nodes } from './nodes.svelte';
-import { browserName, signalUrlOf } from './onboard.svelte';
+import { browserName, hasLinkSecret, signalUrlOf } from './onboard.svelte';
 import { connect, Retry, type Session } from './peer';
+import { href, route } from './route.svelte';
 
 type Css = Pick<typeof CSS, 'supports'>;
 
@@ -58,6 +59,21 @@ const blocked = (error: unknown) => {
 const unavailable = { providers: [] } as unknown as AccountServer;
 let retryProbe: Retry | undefined;
 
+function maybeLeaveOnboarding(target: 'groups' | 'settings'): boolean {
+  if (
+    accounts.state.phase !== 'in' ||
+    !accounts.state.devices.some((d) => d.kind === 'node') ||
+    location.hash !== href('onboarding') ||
+    hasLinkSecret()
+  ) {
+    return false;
+  }
+  location.hash = href(target);
+  route.page = target;
+  route.params = {};
+  return true;
+}
+
 async function attachAccounts(browser: Browser, providers: Provider[]) {
   const device = await loadDevice(browser);
   const ua = navigator.userAgent;
@@ -81,7 +97,18 @@ async function attachAccounts(browser: Browser, providers: Provider[]) {
     join: joinLive,
   });
   const failed = new URLSearchParams(location.search).get('auth') === 'failed';
-  service.heard = accounts.provide(service, await service.start(failed));
+  const marker = sessionStorage.getItem(signInReturnKey);
+  sessionStorage.removeItem(signInReturnKey);
+  const returnTo = marker === 'settings' ? 'settings' : marker === 'groups' ? 'groups' : undefined;
+  const heard = accounts.provide(service, await service.start(failed));
+  if (returnTo && !maybeLeaveOnboarding(returnTo)) {
+    const onState = heard.state;
+    heard.state = (patch) => {
+      onState(patch);
+      if (maybeLeaveOnboarding(returnTo)) heard.state = onState;
+    };
+  }
+  service.heard = heard;
   wire.own((lend) => {
     const url = signalUrlOf();
     const loan = lend(url, () => session);

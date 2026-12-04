@@ -1,7 +1,6 @@
 // The "In the browser" sentences of step 2 (planning/steps/step-2-3-acceptance.md), each person in
 // a page of their own whose homes are the test homes of features/s2_cast.ts; watching runs against
 // real nodes.
-import { mkdir, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
@@ -18,7 +17,7 @@ import {
   startDirectSurface,
   type DirectSurface,
 } from './direct';
-import { startNet, type Net, type Node } from './nodes';
+import { startNet, writeInteractiveClaudeCli, type Net, type Node } from './nodes';
 
 type Id = keyof Window['s2']['ids'];
 
@@ -200,16 +199,6 @@ describe('step 2 in the browser', () => {
   });
 });
 
-// The fake Claude Code replays scripts and has no terminal: this one echoes what is typed there.
-const cli = `#!/bin/sh
-case " $* " in
-  " --version ") echo "2.1.311 (Claude Code)"; exit;;
-  *" -p "*) exit 1;;
-esac
-echo terminal ready
-while read -r line; do echo "got $line"; done
-`;
-
 const screen = (page: Page) => poll(() => page.locator('.xterm-rows').innerText());
 const bar = (page: Page) => poll(() => page.locator('.takeover b').innerText(), 30_000);
 const watching = (page: Page) =>
@@ -237,9 +226,7 @@ describe('watching a terminal, with real nodes', () => {
     'A9.20 A9.21 the owner answers on the terminal page, and the watcher starts by itself',
     { timeout: 180_000 },
     async () => {
-      const bin = join(inject('e2e').root, 'watch-bin');
-      await mkdir(bin);
-      await writeFile(join(bin, 'claude'), cli, { mode: 0o700 });
+      const bin = await writeInteractiveClaudeCli(join(inject('e2e').root, 'watch-bin'));
       const PATH = [bin, inject('e2e').bin, process.env.PATH].join(delimiter);
       const active = (net = await startNet({ nodes: 3, env: () => ({ PATH }) }));
       const direct = (surface = await startDirectSurface(active.rendezvous, inject('browser')));

@@ -169,6 +169,28 @@ func TestALoginRequestIsRefusedByADeviceOfThePerson(t *testing.T) {
 	w.denies(unbound, key(6), opened.ID).refused(errNoRequest)
 }
 
+func TestARefusalBeforeAcctIsDeliveredWhenTheAskingDeviceSubscribes(t *testing.T) {
+	w, c, _ := bound(t)
+	tabletBrowser := w.second("alice")
+	// Ask and deny before the asking device opens /rv and sends acct.
+	opened := w.asks(tabletBrowser, aliceTablet, "tablet", "Firefox", "Asia/Bangkok").opened()
+	out := w.denies(c, alice, opened.ID)
+	if out.status != http.StatusNoContent {
+		t.Fatalf("deny %d %s", out.status, out.said)
+	}
+	// Once the asking device subscribes with acct, it gets the refusal once.
+	tablet := w.reads(aliceTablet, "")
+	expect(t, tablet, proto.LoginDone{Type: "login.done", ID: opened.ID, OK: false})
+	still(t, tablet)
+	// A refusal whose deadline has already passed is not delivered.
+	expiredBrowser := w.second("alice")
+	expired := w.asks(expiredBrowser, key(6), "tablet", "Firefox", "Asia/Bangkok").opened()
+	w.denies(c, alice, expired.ID)
+	w.clock.Store(expired.Deadline)
+	late := w.reads(key(6), "")
+	still(t, late)
+}
+
 func TestALoginRequestEndsWhenTheLogHoldsTheDevice(t *testing.T) {
 	w, c, account := bound(t)
 	tabletBrowser := w.second("alice")

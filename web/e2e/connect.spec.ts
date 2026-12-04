@@ -3,14 +3,13 @@
 // relayed path indicators plus periodic host.info without probe migration), A1.11 (early and
 // duplicate ICE candidates buffered until setRemoteDescription) and A1.12 (single active tab lock
 // with a "-" device id, takeover and suppressed reconnect).
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, test } from 'vitest';
 import { launch } from './config';
 import {
-  exec,
   parseSignallingEnvelope,
   pickLanIPv4,
   poll,
@@ -21,127 +20,11 @@ import {
   type IceServer,
   type SignallingProxy,
 } from './direct';
-import { leader, startNet, stop, type Net, type Node } from './nodes';
+import { startNet, type Net, type Node } from './nodes';
+import { buildTurnRelayBin, startTurnRelay, type TurnRelay } from './turn-relay';
 
-const webDir = resolve(import.meta.dirname, '..');
-const repoDir = resolve(webDir, '..');
 const fpPattern = /[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}/;
 const pastInitialReconnectMs = 1400;
-
-const turnSource = `package main
-
-import (
-	"fmt"
-	"net"
-	"os"
-	"os/signal"
-	"sync"
-	"syscall"
-
-	"github.com/pion/turn/v5"
-)
-
-type relayPool struct {
-	turn.RelayAddressGeneratorStatic
-	mu    sync.Mutex
-	ports map[int]bool
-}
-
-func (g *relayPool) AllocatePacketConn(conf turn.AllocateListenerConfig) (net.PacketConn, net.Addr, error) {
-	conn, addr, err := g.RelayAddressGeneratorStatic.AllocatePacketConn(conf)
-	if err != nil {
-		return nil, nil, err
-	}
-	g.mu.Lock()
-	g.ports[addr.(*net.UDPAddr).Port] = true
-	g.mu.Unlock()
-	return relaySocket{PacketConn: conn, pool: g}, addr, nil
-}
-
-func (g *relayPool) hasPort(addr net.Addr) bool {
-	udp, ok := addr.(*net.UDPAddr)
-	if !ok {
-		return false
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.ports[udp.Port]
-}
-
-type relaySocket struct {
-	net.PacketConn
-	pool *relayPool
-}
-
-func (s relaySocket) ReadFrom(b []byte) (int, net.Addr, error) {
-	for {
-		n, addr, err := s.PacketConn.ReadFrom(b)
-		if err != nil || s.pool.hasPort(addr) {
-			return n, addr, err
-		}
-	}
-}
-
-func main() {
-	host := os.Args[1]
-	ip := net.ParseIP(host)
-	pc, err := net.ListenPacket("udp4", net.JoinHostPort(host, "0"))
-	if err != nil {
-		os.Exit(1)
-	}
-	gen := &relayPool{
-		RelayAddressGeneratorStatic: turn.RelayAddressGeneratorStatic{
-			RelayAddress: ip,
-			Address:      host,
-		},
-		ports: map[int]bool{},
-	}
-	srv, err := turn.NewServer(turn.ServerConfig{
-		Realm: "solodawn.test",
-		AuthHandler: func(r *turn.RequestAttributes) (string, []byte, bool) {
-			key := turn.GenerateAuthKey("peer", "solodawn.test", "secret")
-			return "peer", key, r.Username == "peer"
-		},
-		PacketConnConfigs: []turn.PacketConnConfig{{
-			PacketConn:            pc,
-			RelayAddressGenerator: gen,
-		}},
-	})
-	if err != nil {
-		os.Exit(1)
-	}
-	defer srv.Close()
-	fmt.Printf("turn:%s?transport=udp\\n", pc.LocalAddr().String())
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	<-sig
-}
-`;
-
-interface TurnProc {
-  url: string;
-  pid: number;
-  stop(): Promise<void>;
-}
-
-/** Starts the Pion relay-only TURN server in its own process group via `leader` and `stop`. */
-async function startTurnRelay(binPath: string, host: string, dir: string, pidRecord: string) {
-  const proc = leader('turn-relay', [binPath, host], {}, dir, pidRecord);
-  let url = '';
-  let exited = false;
-  void proc.closed.then(() => {
-    exited = true;
-  });
-  for (const end = Date.now() + 15_000; !url; await delay(15)) {
-    const match = /^(turn:\S+)\r?$/m.exec(proc.output());
-    if (match) url = match[1];
-    else if (exited || Date.now() > end) {
-      await stop(proc);
-      throw new Error(`turn-relay failed to print URL:\n${proc.output()}`);
-    }
-  }
-  return { url, pid: proc.pid, stop: () => stop(proc) } satisfies TurnProc;
-}
 
 /** Pairs a fresh browser on #/onboarding with node and waits until enrolment finishes. */
 async function pairBrowserOnPage(
@@ -496,19 +379,15 @@ describe('web client connections against real nodes (I-8)', () => {
   let net: Net | undefined;
   let contexts: BrowserContext[] = [];
   let proxies: SignallingProxy[] = [];
-  let turns: TurnProc[] = [];
+  let turns: TurnRelay[] = [];
 
   beforeAll(async () => {
     const { root, bin } = inject('e2e');
     const engine = inject('browser');
     workDir = await mkdtemp(join(root, 'i8-'));
-    const srcDir = join(workDir, 'src');
-    await mkdir(srcDir);
-    const goFile = join(srcDir, 'main.go');
     turnBin = join(bin, `turn-relay-${engine}`);
-    await writeFile(goFile, turnSource);
     const [, stun] = await Promise.all([
-      exec('go', ['build', '-o', turnBin, goFile], { cwd: repoDir }),
+      buildTurnRelayBin(turnBin, workDir),
       startStunResponder(engine === 'firefox' ? pickLanIPv4() : '127.0.0.1'),
     ]);
     stunServer = stun;
@@ -666,12 +545,11 @@ describe('web client connections against real nodes (I-8)', () => {
     ]);
     const engine = inject('browser');
     const relayHost = engine === 'firefox' ? pickLanIPv4() : '127.0.0.1';
-    const turn = await startTurnRelay(
-      turnBin,
-      relayHost,
-      net.dir,
-      join(inject('e2e').root, 'pids'),
-    );
+    const turn = await startTurnRelay(relayHost, {
+      binPath: turnBin,
+      dir: net.dir,
+      pidRecord: join(inject('e2e').root, 'pids'),
+    });
     turns.push(turn);
     const turnEntry: IceServer = {
       urls: [turn.url],

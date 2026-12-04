@@ -6,7 +6,13 @@ import { execFile } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import { createSocket, type Socket as UdpSocket } from 'node:dgram';
 import { mkdir, readFile, realpath } from 'node:fs/promises';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
@@ -391,22 +397,28 @@ function createEarlyReorderer(enabled: boolean): EarlyReorderer {
   };
 }
 
-async function forwardHttp(targetHttp: string, req: IncomingMessage, res: ServerResponse) {
-  try {
-    const upstream = await fetch(new URL(req.url ?? '/', targetHttp), {
+function forwardHttp(targetHttp: string, req: IncomingMessage, res: ServerResponse) {
+  const target = new URL(req.url ?? '/', targetHttp);
+  const upstream = httpRequest(
+    {
+      hostname: target.hostname,
+      port: target.port,
+      path: target.pathname + target.search,
       method: req.method,
-      signal: AbortSignal.timeout(10_000),
-    });
-    const headers: Record<string, string> = {};
-    upstream.headers.forEach((value, key) => {
-      if (key !== 'transfer-encoding' && key !== 'content-length') headers[key] = value;
-    });
-    res.writeHead(upstream.status, headers);
-    res.end(Buffer.from(await upstream.arrayBuffer()));
-  } catch {
-    res.writeHead(502);
+      headers: req.headers,
+      timeout: 10_000,
+    },
+    (reply) => {
+      res.writeHead(reply.statusCode ?? 502, reply.headers);
+      reply.pipe(res);
+    },
+  );
+  upstream.on('timeout', () => upstream.destroy(new Error('upstream timeout')));
+  upstream.on('error', () => {
+    if (!res.headersSent) res.writeHead(502);
     res.end();
-  }
+  });
+  req.pipe(upstream);
 }
 
 function acceptWsUpgrade(req: IncomingMessage, socket: Socket): boolean {

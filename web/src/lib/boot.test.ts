@@ -3,7 +3,14 @@ import { mount, unmount } from 'svelte';
 import App from '../App.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accounts, type AccountServer } from './account';
+import { signInReturnKey } from './account-server';
+import { wire } from './acct-wire';
 import { boot, canKeepEd25519Key, hasLightDark, type Browser } from './boot';
+import { DeviceLog } from './devlog';
+import { encode, loadDevice } from './identity';
+import { capturePairHash, takeLinkSecret } from './onboard.svelte';
+import { saveOwner } from './owner';
+import { route } from './route.svelte';
 
 type Call = (...args: unknown[]) => Promise<unknown>;
 
@@ -109,6 +116,8 @@ describe('boot', () => {
   afterEach(() => {
     unmount(app);
     accounts.clear();
+    sessionStorage.clear();
+    takeLinkSecret();
   });
 
   /** A browser with the test runtime's WebCrypto and a fresh, empty IndexedDB. */
@@ -228,6 +237,203 @@ describe('boot', () => {
       await vi.waitFor(() => expect(accounts.on).toBe(false));
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  async function pairedFixture(withNode = true) {
+    const idb = new IDBFactory();
+    const device = await loadDevice({ crypto, idb: () => idb });
+    const log = new DeviceLog(crypto, device.id);
+    const makeEntry = (ver: number, dev: string, kind: 'browser' | 'node', name: string) =>
+      device.sign(
+        JSON.stringify({
+          t: 'device',
+          n: encode(crypto.getRandomValues(new Uint8Array(16))),
+          ts: Date.now(),
+          user: device.id,
+          ver,
+          op: 'add',
+          dev,
+          kind,
+          name,
+        }),
+      );
+    await log.apply(await makeEntry(1, device.id, 'browser', 'laptop · Chrome'));
+    const devices = [{ dev: device.id, online: true, seen: Date.now() }];
+    if (withNode) {
+      const node = await loadDevice({ crypto, idb: () => new IDBFactory() });
+      await log.apply(await makeEntry(2, node.id, 'node', 'workstation'));
+      devices.push({ dev: node.id, online: true, seen: Date.now() });
+    }
+    await saveOwner(() => idb, log, {});
+    const account = {
+      id: 'mvIRMpsvyC5e_pBgYscwCA',
+      name: 'Alex',
+      logins: [{ provider: 'google', handle: 'alex@example.com' }],
+    };
+    const makeFetch = (kindForCall: (call: number) => 'in' | 'pending' | 'bind' = () => 'in') => {
+      let meCalls = 0;
+      return vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/auth/providers') {
+          return new Response(JSON.stringify({ providers: ['google'] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (String(input) === '/api/me') {
+          meCalls += 1;
+          const kind = kindForCall(meCalls);
+          return new Response(
+            JSON.stringify({
+              kind,
+              user: kind === 'bind' ? undefined : device.id,
+              entries: kind === 'in' ? log.entries : log.entries.slice(0, 1),
+              account,
+              devices: kind === 'in' ? devices : devices.slice(0, 1),
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(null, { status: 404 });
+      });
+    };
+    return { idb, device, log, makeFetch };
+  }
+
+  it('sends a paired, signed-in browser from #/onboarding straight to #/groups when the sign-in marker is set and clears it', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = { stale: '1' };
+    sessionStorage.setItem(signInReturnKey, 'groups');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(sessionStorage.getItem(signInReturnKey)).toBeNull();
+    expect(location.hash).toBe('#/groups');
+    expect(route.page).toBe('groups');
+    expect(route.params).toStrictEqual({});
+    expect(document.querySelector('nav')).not.toBeNull();
+    expect(document.querySelector('.onboarding')).toBeNull();
+  });
+
+  it('returns a paired, signed-in browser from #/onboarding to #/settings after linking another provider', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'settings');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(sessionStorage.getItem(signInReturnKey)).toBeNull();
+    expect(location.hash).toBe('#/settings');
+    expect(route.page).toBe('settings');
+    expect(document.querySelector('.onboarding')).toBeNull();
+  });
+
+  it('does not redirect a paired, signed-in browser that reloads #/onboarding without the sign-in marker', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(location.hash).toBe('#/onboarding');
+    expect(route.page).toBe('onboarding');
+    expect(document.querySelector('.onboarding')).not.toBeNull();
+  });
+
+  it('does not redirect a paired, signed-in browser on another page even if the sign-in marker is present', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#/settings';
+    route.page = 'settings';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'groups');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(sessionStorage.getItem(signInReturnKey)).toBeNull();
+    expect(location.hash).toBe('#/settings');
+    expect(route.page).toBe('settings');
+  });
+
+  it('keeps a waiting #pair= link instead of redirecting a signed-in browser', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#pair=pair-secret-123';
+    capturePairHash();
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'groups');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(location.hash).toBe('#/onboarding');
+    expect(route.page).toBe('onboarding');
+    expect(document.querySelector('.browser-card')).not.toBeNull();
+  });
+
+  it('keeps an unpaired signed-in browser on #/onboarding so it can pair its first computer', async () => {
+    const { idb, makeFetch } = await pairedFixture(false);
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'groups');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(location.hash).toBe('#/onboarding');
+    expect(route.page).toBe('onboarding');
+    expect(document.querySelector('.onboarding')).not.toBeNull();
+  });
+
+  it('keeps a paired browser on #/onboarding when the account phase is bind rather than in', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'groups');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch(() => 'bind') }));
+    expect(accounts.state.phase).toBe('bind');
+    expect(accounts.state.devices.some((d) => d.kind === 'node')).toBe(true);
+    expect(location.hash).toBe('#/onboarding');
+    expect(route.page).toBe('onboarding');
+  });
+
+  it('redirects once to #/groups when a sign-in callback starts pending and becomes in after log upload', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'groups');
+
+    const fetch = makeFetch((call) => (call === 1 ? 'pending' : 'in'));
+    app = await boot(document.body, browser({ idb: () => idb, fetch }));
+    expect(accounts.state.phase).toBe('login');
+    expect(location.hash).toBe('#/onboarding');
+
+    const send = vi.fn();
+    const loan = wire.lend('wss://rv.test/rv', () => ({ send, close: vi.fn() }) as never);
+    try {
+      loan.heard('wss://rv.test/rv', { t: 'ready', ice: [], ttl: 3600, acct: true });
+      await vi.waitFor(() => {
+        expect(accounts.state.phase).toBe('in');
+        expect(location.hash).toBe('#/groups');
+        expect(route.page).toBe('groups');
+      });
+      // One-time: navigating back to #/onboarding later must not redirect again on a state update.
+      location.hash = '#/onboarding';
+      route.page = 'onboarding';
+      route.params = {};
+      (wire.listener as unknown as { heard: { state: (p: { phase: 'in' }) => void } }).heard.state({
+        phase: 'in',
+      });
+      expect(location.hash).toBe('#/onboarding');
+      expect(route.page).toBe('onboarding');
+    } finally {
+      loan.detach();
     }
   });
 });

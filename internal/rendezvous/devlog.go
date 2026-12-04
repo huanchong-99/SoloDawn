@@ -50,6 +50,8 @@ func (a *accounts) hello(c *client, m fields) bool {
 	if copied.Valid(c.id) {
 		sendAll(c, logFrames(user, copied.Entries))
 		a.show(c, account, user)
+	} else {
+		a.showDenied(c)
 	}
 	return true
 }

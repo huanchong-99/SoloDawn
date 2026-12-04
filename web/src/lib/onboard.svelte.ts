@@ -111,6 +111,9 @@ export function capturePairHash() {
   location.hash = '#/onboarding';
 }
 
+/** Whether a `#pair=<secret>` link is waiting to be taken. */
+export const hasLinkSecret = () => pending !== undefined;
+
 /** Claims the secret captured from a `#pair=<secret>` link, once. */
 export function takeLinkSecret(): string | undefined {
   capturePairHash();
