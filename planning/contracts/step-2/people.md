@@ -311,7 +311,9 @@ a group it already reads.
 
 - **Accept**: the browser sends a signed `offer` to `k` on the signalling
   path the payload came by and goes on as section 4.2 says.
-- **Ignore**: the browser remembers `id` and shows that card no more.
+- **Ignore**: the browser remembers `id` with its `expires`
+  (`contracts/storage.md` section 5), drops it once expired, and shows that
+  card no more.
   Nothing is sent: the invitation stays open on the home until it ends.
 
 The card says only what the signer wrote. Anyone who knows a device id can
@@ -434,7 +436,14 @@ Actors as above, with AS, the account part of RV.
    names B. B takes the group from the card, not from `join`.
 6. Steps 7 to 10 of section 4 follow. At step 8 H also checks that the
    log B presented is the invited person's (2.2). At step 9 B stores H
-   with the signalling URL the `invited` payload came by.
+   with the signalling URL the `invited` payload came by. When a second
+   browser of the same person accepts after another device already joined
+   and the home's `welcome` already lists that group for this device, B
+   skips `join`, treats the invitation as accepted, and drops the card.
+
+While nothing answers, B waits for at most 30 seconds and then reports
+that the invitation may have been withdrawn or the home is offline; the
+person may cancel while it waits.
 
 A lists what is waiting with `invite` `op` `list` and withdraws one with
 `op` `off`.

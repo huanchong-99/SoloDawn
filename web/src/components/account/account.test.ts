@@ -8,6 +8,8 @@ import { all, closePage, fill, one, read, show, text, texts } from '../../../fea
 import {
   accounts,
   Accounts,
+  InviteCancelled,
+  InviteUnavailable,
   type AccountDevice,
   type AccountServer,
   type State,
@@ -77,7 +79,7 @@ function server() {
       expires: Date.now() + 7 * 86_400_000,
     })),
     withdraw: vi.fn(async () => {}),
-    accept: vi.fn(async () => 'g1'),
+    accept: vi.fn(async (_id: string, _name: string, _signal?: AbortSignal) => 'g1'),
     ignore: vi.fn(async () => {}),
     admitted: vi.fn(async () => ({ account, devices })),
   } satisfies AccountServer;
@@ -552,7 +554,9 @@ describe('invitations by account', () => {
     await settle();
     expect(one<HTMLInputElement>('.account-received input').value).toBe('Lin');
     button('Join').click();
-    await vi.waitFor(() => expect(api.accept).toHaveBeenCalledWith('w', 'Lin'));
+    await vi.waitFor(() =>
+      expect(api.accept).toHaveBeenCalledWith('w', 'Lin', expect.any(AbortSignal)),
+    );
     await vi.waitFor(() => expect(location.hash).toBe('#/groups/g1'));
   });
 
@@ -677,5 +681,57 @@ describe('a browser a computer of the account took back by its own key', () => {
     show(Admit, { session: link });
     await vi.waitFor(() => expect(text('[role=alert]')).toBe('That did not work. Try again.'));
     expect(accounts.state.phase).toBe('recovery');
+  });
+});
+
+describe('received invitation timeout, cancel, and withdraw refusal', () => {
+  const invite = { id: 'w', from: 'Wang', group: 'Website', expires: Date.now() + 86_400_000 };
+
+  it('shows unavailable wording when accept times out', async () => {
+    provide({ phase: 'in', account, received: [invite] });
+    api.accept.mockRejectedValueOnce(new InviteUnavailable());
+    show(ReceivedCard, { invite });
+    button('Accept').click();
+    await settle();
+    button('Join').click();
+    await vi.waitFor(() =>
+      expect(text('[role=alert]')).toBe(
+        'No answer from the home. The invitation may have been withdrawn or the home is offline.',
+      ),
+    );
+  });
+
+  it('cancels an in-flight accept without showing an alert', async () => {
+    provide({ phase: 'in', account, received: [invite] });
+    let captured: AbortSignal | undefined;
+    api.accept.mockImplementationOnce(
+      (_id: string, _name: string, signal?: AbortSignal) =>
+        new Promise((_res, rej) => {
+          captured = signal;
+          signal?.addEventListener('abort', () => rej(new InviteCancelled()), { once: true });
+        }),
+    );
+    show(ReceivedCard, { invite });
+    button('Accept').click();
+    await settle();
+    button('Join').click();
+    await vi.waitFor(() => expect(captured).toBeDefined());
+    button('Cancel').click();
+    await settle();
+    expect(captured?.aborted).toBe(true);
+    expect(document.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('shows failure via Busy when withdraw is refused', async () => {
+    const kai = { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } };
+    provide({
+      phase: 'in',
+      account,
+      sent: [{ id: 's1', g: 'g1', person: kai, expires: Date.now() + 86_400_000 }],
+    });
+    api.withdraw.mockRejectedValueOnce(new Error('lost'));
+    show(InviteByAccount, { g: 'g1' });
+    button('Withdraw').click();
+    await vi.waitFor(() => expect(text('[role=alert]')).toBe('That did not work. Try again.'));
   });
 });

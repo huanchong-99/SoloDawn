@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakePC, transportStats } from '../../features/peer-fakes';
 import App from '../App.svelte';
 import Indicator from '../components/nodes/Indicator.svelte';
+import { accounts, type AccountServer } from './account';
 import { wire } from './acct-wire';
 import { DeviceLog } from './devlog';
 import { Home, homes } from './groups.svelte';
 import { Device, ed25519, encode, loadDevice } from './identity';
 import { readCode, readInvitation } from './join';
 import { goldens } from './mock';
-import { mockHome, sourceOf, start } from './net.svelte';
+import { joinLive, mockHome, sourceOf, start } from './net.svelte';
 import { browserName } from './onboard.svelte';
 import { nodes } from './nodes.svelte';
 import * as owner from './owner';
@@ -658,7 +659,7 @@ it('shares a temporary watch-host connection and closes it only after the last w
 });
 
 it('lends the page rendezvous to the account frames, follows its pty and passes entries on', async () => {
-  const listener = { ready: vi.fn(), hear: vi.fn() };
+  const listener = { ready: vi.fn(), hear: vi.fn(), invited: vi.fn() };
   wire.listener = listener;
   const browser = await loadDevice({ crypto, idb: () => idb });
   const own = await newDevice();
@@ -2053,5 +2054,89 @@ describe('start (live)', () => {
     await vi.waitFor(() => expect(closeCount).toBe(2));
     tab1.stop();
     tab2.stop();
+  });
+
+  it('exposes joinLive only while a live session is active, and opens a session when only joined homes exist', async () => {
+    const inv = { g: makeId(), home: (await newDevice()).id, url: 'ws://home.example/rv' };
+    await expect(joinLive(inv, 'Kai', new AbortController().signal)).rejects.toMatchObject({
+      step: 'onboarding',
+      code: 'unpaired',
+    });
+
+    // Browser with NO paired nodes and accounts off, but ONE joined home: must still open a session.
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const joinedHome = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', browserName),
+    );
+    await saveOwner(() => idb, log, {});
+    await saveJoined(() => idb, {
+      [joinedHome.id]: { url: 'wss://joined.example/rv', name: 'Joined Home' },
+    });
+    const first = startTracked('live');
+    await vi.waitFor(() => expect(clients.length).toBeGreaterThan(0));
+    // Active live session: joinLive delegates (an already-aborted signal fails at hello/cancelled).
+    const aborted = new AbortController();
+    aborted.abort();
+    await expect(joinLive(inv, 'Kai', aborted.signal)).rejects.toMatchObject({
+      step: 'hello',
+      code: 'cancelled',
+    });
+
+    // Starting a second live session before stopping the first: stopping the first must NOT clear the second's joinLive.
+    const before = clients.length;
+    const second = startTracked('live');
+    await vi.waitFor(() => expect(clients.length).toBeGreaterThan(before));
+    first.stop();
+    await expect(joinLive(inv, 'Kai', aborted.signal)).rejects.toMatchObject({
+      step: 'hello',
+      code: 'cancelled',
+    });
+    second.stop();
+    await expect(joinLive(inv, 'Kai', new AbortController().signal)).rejects.toMatchObject({
+      step: 'onboarding',
+      code: 'unpaired',
+    });
+  });
+
+  it('refreshes account devices on session open and on remote devlog revoke', async () => {
+    const refreshDevices = vi.fn();
+    accounts.provide({ refreshDevices } as unknown as AccountServer, { phase: 'in' });
+    try {
+      const device = await loadDevice({ crypto, idb: () => indexedDB });
+      const nodeA = await newDevice();
+      const nodeB = await newDevice();
+      const log = new DeviceLog(crypto, device.id);
+      await log.apply(
+        await signDeviceEntry(device, device.id, 1, 'add', device.id, 'browser', 'this'),
+      );
+      await log.apply(await signDeviceEntry(device, device.id, 2, 'add', nodeA.id, 'node', 'desk'));
+      await log.apply(
+        await signDeviceEntry(device, device.id, 3, 'add', nodeB.id, 'node', 'laptop'),
+      );
+      await saveOwner(() => indexedDB, log, {});
+
+      const started = startTracked('live');
+      await vi.waitFor(() => expect(refreshDevices).toHaveBeenCalledTimes(1));
+      expect(refreshDevices.mock.calls[0][0].validDevices().sort()).toStrictEqual(
+        [device.id, nodeA.id, nodeB.id].sort(),
+      );
+
+      // Remote revoke arriving via node devlog push refreshes account devices live.
+      clients[0].ready();
+      const ownPC = await answerNode(clients[0], nodeA, device.id, 0);
+      ownPC.ctl.deliver(welcomeFrame(1, nodeA.id, 'desk'));
+      await vi.waitFor(() => expect(started.net.homes[0].ctl).toBeDefined());
+      const rev = await signDeviceEntry(nodeA, device.id, 4, 'revoke', nodeB.id);
+      ownPC.ctl.deliver({ t: 'devlog', user: device.id, entries: [rev] });
+      await vi.waitFor(() => expect(refreshDevices).toHaveBeenCalledTimes(2));
+      expect(refreshDevices.mock.calls[1][0].validDevices().sort()).toStrictEqual(
+        [device.id, nodeA.id].sort(),
+      );
+      started.stop();
+    } finally {
+      accounts.clear();
+    }
   });
 });

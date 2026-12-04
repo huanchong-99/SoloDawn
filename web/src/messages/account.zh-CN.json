@@ -133,6 +133,7 @@
   "account.received.ignore": "忽略",
   "account.received.name": "你在群里的名字",
   "account.received.join": "加入",
+  "account.received.unavailable": "群主电脑没有回应，邀请可能已被撤回或对方不在线。",
   "account.kind.node": "电脑",
   "account.kind.browser": "浏览器"
 }

@@ -5,6 +5,8 @@ import {
   Accounts,
   daysLeft,
   gated,
+  InviteCancelled,
+  InviteUnavailable,
   LastDevice,
   loginLabel,
   phaseOf,
@@ -15,6 +17,7 @@ import {
   shortLabel,
   type AccountDevice,
   type AccountServer,
+  type SentInvite,
   type SignIn,
 } from './account';
 
@@ -49,7 +52,12 @@ function server(found: Partial<SignIn> = {}) {
         ? { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } }
         : undefined,
     ),
-    invite: vi.fn(async (g: string, person) => ({ id: 'i2', g, person, expires: 9 })),
+    invite: vi.fn(async (g: string, person): Promise<SentInvite> => ({
+      id: 'i2',
+      g,
+      person,
+      expires: 9,
+    })),
     withdraw: vi.fn(async () => {}),
     accept: vi.fn(async () => 'g1'),
     ignore: vi.fn(async () => {}),
@@ -58,7 +66,7 @@ function server(found: Partial<SignIn> = {}) {
 }
 
 /** Accounts over a fake server, started with `start`. */
-function made(api = server(), start = {}) {
+function made(api: AccountServer = server(), start = {}) {
   const state = new Accounts();
   const heard = state.provide(api, start, { u1: { avatar: 'a.svg', login: account.logins[0] } });
   return { state, heard, api };
@@ -234,16 +242,88 @@ describe('a browser and its account', () => {
   });
 
   it('finds, invites and withdraws by account', async () => {
-    const { state, api } = made(server(), { phase: 'in' });
+    const mock = server();
+    const { state } = made(mock, { phase: 'in' });
     expect(await state.find('  kai ')).toMatchObject({ name: 'Kai' });
-    expect(api.find).toHaveBeenCalledWith('kai');
+    expect(mock.find).toHaveBeenCalledWith('kai');
     expect(await state.find('nobody')).toBeUndefined();
     const kai = (await state.find('kai'))!;
+    const otherGroup = { id: 'og', g: 'g2', person: kai, expires: 9 };
+    const otherProvider = {
+      id: 'op',
+      g: 'g1',
+      person: { name: 'Kai', login: { provider: 'google' as const, handle: '@kai' } },
+      expires: 9,
+    };
+    const otherHandle = {
+      id: 'oh',
+      g: 'g1',
+      person: { name: 'Other', login: { provider: 'github' as const, handle: '@other' } },
+      expires: 9,
+    };
+    state.provide(mock, { phase: 'in', sent: [otherGroup, otherProvider, otherHandle] });
     await state.invite('g1', kai);
-    expect(state.state.sent).toEqual([{ id: 'i2', g: 'g1', person: kai, expires: 9 }]);
-    await state.withdraw('i2');
-    expect(api.withdraw).toHaveBeenCalledWith('i2');
-    expect(state.state.sent).toEqual([]);
+    expect(state.state.sent).toEqual([
+      otherGroup,
+      otherProvider,
+      otherHandle,
+      { id: 'i2', g: 'g1', person: kai, expires: 9 },
+    ]);
+    // Re-inviting the same person in the same group replaces only that entry.
+    mock.invite.mockResolvedValueOnce({ id: 'i3', g: 'g1', person: kai, expires: 12 });
+    await state.invite('g1', kai);
+    expect(state.state.sent).toEqual([
+      otherGroup,
+      otherProvider,
+      otherHandle,
+      { id: 'i3', g: 'g1', person: kai, expires: 12 },
+    ]);
+    await state.withdraw('i3');
+    expect(mock.withdraw).toHaveBeenCalledWith('i3');
+    expect(state.state.sent).toEqual([otherGroup, otherProvider, otherHandle]);
+    // Re-inviting by Google matches an existing list entry (which has an empty handle) by user id.
+    const googleListed = {
+      id: 'g-old',
+      g: 'g1',
+      user: 'user-kai',
+      person: { name: 'Kai', login: { provider: 'google' as const, handle: '' } },
+      expires: 9,
+    };
+    const otherUser = {
+      id: 'g-other',
+      g: 'g1',
+      user: 'user-other',
+      person: { name: 'Other', login: { provider: 'google' as const, handle: '' } },
+      expires: 9,
+    };
+    const googleKai = {
+      name: 'Kai',
+      login: { provider: 'google' as const, handle: 'kai@example.com' },
+    };
+    state.provide(mock, { phase: 'in', sent: [googleListed, otherUser] });
+    mock.invite.mockResolvedValueOnce({
+      id: 'g-new',
+      g: 'g1',
+      user: 'user-kai',
+      person: googleKai,
+      expires: 20,
+    });
+    await state.invite('g1', googleKai);
+    expect(state.state.sent).toEqual([
+      otherUser,
+      { id: 'g-new', g: 'g1', user: 'user-kai', person: googleKai, expires: 20 },
+    ]);
+    expect(new InviteUnavailable().message).toBe('invitation unavailable');
+    expect(new InviteCancelled().message).toBe('invitation cancelled');
+    const refreshDevices = vi.fn();
+    state.provide({ ...mock, refreshDevices }, { phase: 'in' });
+    const fakeLog = { user: 'u1' } as never;
+    state.refreshDevices(fakeLog);
+    expect(refreshDevices).toHaveBeenCalledExactlyOnceWith(fakeLog);
+    state.provide({ ...mock, refreshDevices: undefined }, { phase: 'in' });
+    expect(() => state.refreshDevices(fakeLog)).not.toThrow();
+    state.clear();
+    expect(() => state.refreshDevices(fakeLog)).not.toThrow();
   });
 
   it('accepts or ignores an invitation, which then leaves the list', async () => {
@@ -252,11 +332,53 @@ describe('a browser and its account', () => {
       { id: 'b', from: 'X', group: 'Blog', expires: 9 },
     ];
     const { state, api } = made(server(), { phase: 'in', received });
-    expect(await state.accept('a', 'Lin')).toBe('g1');
-    expect(api.accept).toHaveBeenCalledWith('a', 'Lin');
+    const ctrl = new AbortController();
+    expect(await state.accept('a', 'Lin', ctrl.signal)).toBe('g1');
+    expect(api.accept).toHaveBeenCalledWith('a', 'Lin', ctrl.signal);
     await state.ignore('b');
     expect(api.ignore).toHaveBeenCalledWith('b');
     expect(state.state.received).toEqual([]);
+  });
+
+  it('replaces sent invitations for a group via list, receives invitations, and syncs rows when signed in', async () => {
+    const kai = { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } };
+    const other = { id: 'old-g2', g: 'g2', person: kai, expires: 9 };
+    const fresh = { id: 'new-g1', g: 'g1', person: kai, expires: 10 };
+    const list = vi.fn(async () => [fresh]);
+    const sync = vi.fn();
+    const known = vi.fn((id: string) =>
+      id === 'u1' ? { avatar: 'data:image/png;base64,a', login: kai.login } : undefined,
+    );
+    const { state, heard } = made(
+      { ...server(), list, sync, known },
+      { phase: 'in', account, sent: [{ id: 'stale', g: 'g1', person: kai, expires: 1 }, other] },
+    );
+    await state.list('g1');
+    expect(list).toHaveBeenCalledWith('g1');
+    expect(state.state.sent).toEqual([other, fresh]);
+
+    heard.received!({ id: 'r1', g: 'g3', from: 'Lin', group: 'Docs', expires: 99 });
+    expect(state.state.received).toEqual([
+      { id: 'r1', g: 'g3', from: 'Lin', group: 'Docs', expires: 99 },
+    ]);
+
+    expect(state.known('u1')).toEqual({ avatar: 'data:image/png;base64,a', login: kai.login });
+    expect(state.known('nobody')).toBeUndefined();
+
+    const homes = [{ id: 'h1' }];
+    state.sync(homes);
+    expect(sync).toHaveBeenCalledExactlyOnceWith(homes);
+
+    // Not signed in (even with account set): sync does nothing.
+    const out = made({ ...server(), sync }, { phase: 'waiting', account }).state;
+    out.sync(homes);
+    expect(sync).toHaveBeenCalledOnce();
+
+    // Server without list or sync: both are no-ops.
+    const plain = made(server(), { phase: 'in', account }).state;
+    await plain.list('g1');
+    plain.sync(homes);
+    expect(plain.state.sent).toEqual([]);
   });
 });
 

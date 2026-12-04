@@ -61,4 +61,21 @@ describe('reading the account state', () => {
     expect(read.mock.calls).toStrictEqual([['login']]);
     expect(accounts.state.phase).toBe('in');
   });
+
+  it('reruns an effect calling sync() once bind() enters phase in', async () => {
+    const accounts = new Accounts();
+    const sync = vi.fn();
+    const bind = vi.fn(async () => []);
+    const homes = [{ g: 'g1' }];
+    accounts.provide({ ...server, bind, sync }, { phase: 'bind' });
+    const stop = $effect.root(() => {
+      $effect(() => accounts.sync(homes));
+    });
+    flushSync();
+    expect(sync).not.toHaveBeenCalled();
+    await accounts.bind(false);
+    flushSync();
+    expect(sync).toHaveBeenCalledExactlyOnceWith(homes);
+    stop();
+  });
 });

@@ -35,6 +35,8 @@
     found = undefined;
     query = '';
   }
+
+  const withdraw = (id: string) => busy.run(() => accounts.withdraw(id));
 </script>
 
 <div class="account-invite">
@@ -106,7 +108,7 @@
             type="button"
             class="btn btn-ghost btn-sm"
             aria-label={say('account.invite.withdraw_of', { name: invite.person.name })}
-            onclick={() => accounts.withdraw(invite.id)}
+            onclick={() => withdraw(invite.id)}
           >
             {t('account.invite.withdraw')}
           </button>
