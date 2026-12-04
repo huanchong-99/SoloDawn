@@ -22,6 +22,16 @@ import {
   type RVWatch,
 } from './proto';
 
+const fits = (text: string, max: number) => {
+  const n = [...text].length;
+  return n >= 1 && n <= max;
+};
+
+/** True when `payload` is a well-formed `invited` signal within its text limits. */
+export function isInvited(payload: unknown): payload is Invited {
+  return v.is(Invited, payload) && fits(payload.name, 64) && fits(payload.by, 40);
+}
+
 type Outgoing = RVTo | RVWatch | RVJoin | RVRoom | RVICERequest | RVAcct | Devlog;
 const incoming = v.variant('t', [
   RVFrom,
@@ -198,7 +208,7 @@ function path(url: string, device: Device, known: Known, receive: Receive) {
     const opened = await openSignal(crypto, env, device.id, () => true, Date.now());
     if (!('header' in opened)) return false;
     const payload = JSON.parse(env.p);
-    if (opened.header.t === 'invited') return v.is(Invited, payload);
+    if (opened.header.t === 'invited') return isInvited(payload);
     return known(env.k) && v.is(SignalConn, payload);
   };
 

@@ -729,7 +729,7 @@ class Signalling implements Hub, Session {
       this.#fresh(way, frame);
     },
     ice: (way, frame) => this.#fresh(way, frame),
-    // rendezvous.ts has checked the envelope, and that its payload has a conn.
+    // rendezvous.ts has checked the envelope; non-invited frames carry a conn.
     from: (_, { k, env }) => {
       const payload = JSON.parse(env.p);
       this.#conns.get(`${k} ${payload.conn}`)?.signal(payload);

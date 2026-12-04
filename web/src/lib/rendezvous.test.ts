@@ -600,6 +600,50 @@ it('accepts a signed invited from an unknown signer with no conn, and drops malf
     k: stranger.id,
     env: await stranger.sign(JSON.stringify({ ...inv, expires: 'later' })),
   };
+  const emptyName = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(JSON.stringify({ ...inv, name: '' })),
+  };
+  const longName = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(JSON.stringify({ ...inv, name: '名'.repeat(65) })),
+  };
+  const emptyBy = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(JSON.stringify({ ...inv, by: '' })),
+  };
+  const longBy = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(JSON.stringify({ ...inv, by: '人'.repeat(41) })),
+  };
+  const minFit = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(
+      JSON.stringify({
+        ...inv,
+        n: '0123456789abcdefghijkg',
+        name: 'A',
+        by: 'B',
+      }),
+    ),
+  };
+  const maxFit = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(
+      JSON.stringify({
+        ...inv,
+        n: '0123456789abcdefghijkQ',
+        name: '名'.repeat(64),
+        by: '人'.repeat(40),
+      }),
+    ),
+  };
   const wrongK = { t: 'from' as const, k: node.id, env: good.env };
   const offer = {
     t: 'from' as const,
@@ -607,19 +651,36 @@ it('accepts a signed invited from an unknown signer with no conn, and drops malf
     env: await stranger.sign(
       JSON.stringify({
         t: 'offer',
-        n: '0123456789abcdef0123456789abcde2',
+        n: '0123456789abcdefghijkA',
         ts: Date.now(),
         to: browser.id,
-        conn: '0123456789abcdef0123456789abcde3',
+        conn: '0123456789abcdefghijkw',
         sdp: 'v=0',
       }),
     ),
   };
   const marker = { t: 'offline' as const, k: node.id };
-  await through(rv, receive, wrongTo, badShape, wrongK, offer, good, marker);
+  await through(
+    rv,
+    receive,
+    wrongTo,
+    badShape,
+    emptyName,
+    longName,
+    emptyBy,
+    longBy,
+    wrongK,
+    offer,
+    good,
+    minFit,
+    maxFit,
+    marker,
+  );
   expect(got(receive)).toStrictEqual([
     [remote, ready],
     [remote, good],
+    [remote, minFit],
+    [remote, maxFit],
     [remote, marker],
   ]);
 });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakePC, transportStats } from '../../features/peer-fakes';
 import App from '../App.svelte';
 import Indicator from '../components/nodes/Indicator.svelte';
+import { accounts, type AccountServer } from './account';
 import { wire } from './acct-wire';
 import { DeviceLog } from './devlog';
 import { Home, homes } from './groups.svelte';
@@ -2097,5 +2098,45 @@ describe('start (live)', () => {
       step: 'onboarding',
       code: 'unpaired',
     });
+  });
+
+  it('refreshes account devices on session open and on remote devlog revoke', async () => {
+    const refreshDevices = vi.fn();
+    accounts.provide({ refreshDevices } as unknown as AccountServer, { phase: 'in' });
+    try {
+      const device = await loadDevice({ crypto, idb: () => indexedDB });
+      const nodeA = await newDevice();
+      const nodeB = await newDevice();
+      const log = new DeviceLog(crypto, device.id);
+      await log.apply(
+        await signDeviceEntry(device, device.id, 1, 'add', device.id, 'browser', 'this'),
+      );
+      await log.apply(await signDeviceEntry(device, device.id, 2, 'add', nodeA.id, 'node', 'desk'));
+      await log.apply(
+        await signDeviceEntry(device, device.id, 3, 'add', nodeB.id, 'node', 'laptop'),
+      );
+      await saveOwner(() => indexedDB, log, {});
+
+      const started = startTracked('live');
+      await vi.waitFor(() => expect(refreshDevices).toHaveBeenCalledTimes(1));
+      expect(refreshDevices.mock.calls[0][0].validDevices().sort()).toStrictEqual(
+        [device.id, nodeA.id, nodeB.id].sort(),
+      );
+
+      // Remote revoke arriving via node devlog push refreshes account devices live.
+      clients[0].ready();
+      const ownPC = await answerNode(clients[0], nodeA, device.id, 0);
+      ownPC.ctl.deliver(welcomeFrame(1, nodeA.id, 'desk'));
+      await vi.waitFor(() => expect(started.net.homes[0].ctl).toBeDefined());
+      const rev = await signDeviceEntry(nodeA, device.id, 4, 'revoke', nodeB.id);
+      ownPC.ctl.deliver({ t: 'devlog', user: device.id, entries: [rev] });
+      await vi.waitFor(() => expect(refreshDevices).toHaveBeenCalledTimes(2));
+      expect(refreshDevices.mock.calls[1][0].validDevices().sort()).toStrictEqual(
+        [device.id, nodeA.id].sort(),
+      );
+      started.stop();
+    } finally {
+      accounts.clear();
+    }
   });
 });

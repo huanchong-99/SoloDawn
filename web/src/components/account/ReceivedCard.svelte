@@ -15,15 +15,26 @@
   let naming = $state(false);
   let name = $state(accounts.state.account?.name ?? '');
   const busy = new Busy();
+  let pending: AbortController | undefined;
 
   async function join(event: SubmitEvent) {
     event.preventDefault();
     const joining = name.trim();
     if (!joining) return;
+    const ctrl = (pending = new AbortController());
     let g: string | undefined;
-    await busy.run(async () => (g = await accounts.accept(invite.id, joining)));
+    await busy.run(async () => (g = await accounts.accept(invite.id, joining, ctrl.signal)));
+    if (pending === ctrl) pending = undefined;
     if (g) location.hash = href('chat', { g });
   }
+
+  function cancel() {
+    pending?.abort();
+    pending = undefined;
+    naming = false;
+  }
+
+  $effect(() => () => pending?.abort());
 
   const ignore = () => busy.run(() => accounts.ignore(invite.id));
 </script>
@@ -62,7 +73,7 @@
         <input class="input" bind:value={name} required maxlength="40" />
       </label>
       <div class="row">
-        <button type="button" class="btn btn-ghost" onclick={() => (naming = false)}>
+        <button type="button" class="btn btn-ghost" onclick={cancel}>
           {t('account.cancel')}
         </button>
         <button class="btn btn-dawn" disabled={busy.on || !name.trim()}>

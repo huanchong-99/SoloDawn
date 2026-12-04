@@ -1,8 +1,15 @@
 // What an account screen is doing: whether a call to the server is under way, and what became of
 // the last one that failed. A call always ends, so that a refused or lost answer never leaves a
 // button disabled for good.
-import { LastDevice } from '../../lib/account';
+import { InviteCancelled, InviteUnavailable, LastDevice } from '../../lib/account';
 import type { Key } from '../../lib/prefs.svelte';
+
+function failureKey(error: unknown): Key | undefined {
+  if (error instanceof InviteCancelled) return undefined;
+  if (error instanceof LastDevice) return 'account.devices.last';
+  if (error instanceof InviteUnavailable) return 'account.received.unavailable';
+  return 'account.failed';
+}
 
 export class Busy {
   on = $state(false);
@@ -17,7 +24,7 @@ export class Busy {
       await work();
       return true;
     } catch (error) {
-      this.failed = error instanceof LastDevice ? 'account.devices.last' : 'account.failed';
+      this.failed = failureKey(error);
       return false;
     } finally {
       this.on = false;

@@ -255,9 +255,9 @@ it('dials only the invited node, from a matching authenticated room message', as
     room: id,
     data: { t: 'pair', ...otherKind, mac: otherKindMac },
   });
+  await new Promise((r) => setTimeout(r, 0));
   expect(importKey).not.toHaveBeenCalled();
   expect(run.send).not.toHaveBeenCalled();
-  await Promise.resolve();
   expect(run.peer).not.toHaveBeenCalled();
   const listener = await run.matched();
   expect(importKey).toHaveBeenCalledTimes(2);
@@ -622,5 +622,20 @@ describe('joining by code', () => {
     const run = attempt(true, cancel.signal, [], { g, home, url });
     await expect(run.result).rejects.toMatchObject({ step: 'hello', code: 'cancelled' });
     expect(run.peer).not.toHaveBeenCalled();
+  });
+
+  it('skips join on a second browser when welcome already lists the invited group', async () => {
+    const invitedUrl = 'wss://invited.example/rv';
+    const run = attempt(true, undefined, [], { g, home, url: invitedUrl });
+    await vi.waitFor(() => expect(run.peer).toHaveBeenCalledOnce());
+    const listener = run.peer.mock.calls[0][1]();
+    listener.online({ request: run.request, send: run.push } as Ctl, {
+      ...welcome,
+      groups: [{ g, name: 'Website', seq: 1 }],
+    });
+    expect((await run.result).g).toBe(g);
+    expect(run.request).not.toHaveBeenCalled();
+    expect(run.push).not.toHaveBeenCalled();
+    expect(run.remember).toHaveBeenCalledExactlyOnceWith(home, invitedUrl, welcome.name);
   });
 });

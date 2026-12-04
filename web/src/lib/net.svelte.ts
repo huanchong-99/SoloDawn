@@ -171,7 +171,10 @@ function startLive(
     };
     const openSession = (log: DeviceLog, addrs: Record<string, string[]>, joined: JoinedHomes) => {
       if (!needsSession(log, joined)) return undefined;
-      const publish = () => setDevices(ownerDevices(log, device.id));
+      const publish = () => {
+        setDevices(ownerDevices(log, device.id));
+        accounts.refreshDevices(log);
+      };
       publish();
       const url = signalUrlOf();
       // This page's rendezvous and the addresses its nodes gave: a code is looked for on each

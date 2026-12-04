@@ -4,7 +4,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { loginNumber, wire, Wire } from './acct-wire';
-import { accounts, type Heard } from './account';
+import { Accounts, accounts, InviteCancelled, InviteUnavailable, type Heard } from './account';
 import { AccountService, type AccountHome } from './account-server';
 import { DeviceLog, Refused } from './devlog';
 import { Device, ed25519, encode, verifyEnvelope } from './identity';
@@ -234,6 +234,8 @@ async function browser(
     join?: (invitation: Invitation, name: string, signal: AbortSignal) => Promise<{ g: string }>;
     avatar?: (url: string) => Promise<string | undefined>;
     retryDelays?: readonly number[] | null;
+    ignoredStorage?: () => Storage;
+    joinWaitMs?: number;
   },
 ) {
   const idb = new IDBFactory();
@@ -460,12 +462,25 @@ describe('signing in', () => {
     expect(start).toMatchObject({ phase: 'login', devices: [] });
     expect(start.forked).toBeUndefined();
     // Now /rv connects: ready() sends acct + devlog and settles to in (no echo sent back to uploader).
-    fake.delayApplyMs = 5;
-    c.hear(url, ready);
-    await vi.waitFor(() =>
-      expect(c.heard.state).toHaveBeenCalledWith(expect.objectContaining({ phase: 'in' })),
-    );
-    expect(fake.copy!.valid(c.device.id)).toBe(true);
+    const tick = globalThis.setTimeout;
+    const until = async (ok: () => boolean) => {
+      for (let i = 0; i < 500 && !ok(); i++) await new Promise((r) => tick(r, 2));
+      expect(ok()).toBe(true);
+    };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fake.delayApplyMs = 5;
+      c.hear(url, ready);
+      await until(() => vi.getTimerCount() >= 2);
+      await vi.advanceTimersByTimeAsync(5);
+      await until(() => fake.copy!.valid(c.device.id));
+      await vi.advanceTimersByTimeAsync(10);
+      await until(() => c.heard.state.mock.calls.length > 0);
+      expect(c.heard.state).toHaveBeenCalledWith(expect.objectContaining({ phase: 'in' }));
+      expect(fake.copy!.valid(c.device.id)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('retries acct.me with the default backoff after uploading on a live /rv path', async () => {
@@ -474,30 +489,39 @@ describe('signing in', () => {
     const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
     await log.apply(e3);
     await saveOwner(() => c.idb, log, {});
-    // Intercept server receive so we apply e3 only after the first retry (200 ms) has failed.
+    // Intercept server receive so we apply e3 only after the first retry (200 ms) has returned pending.
     const realReceive = fake.receive.bind(fake);
     fake.receive = async (b, frame) => {
       if (frame.t === 'acct') return realReceive(b, frame);
     };
     c.hear(url, ready);
     await vi.waitFor(() => expect(c.sent).toHaveLength(2));
+    const tick = globalThis.setTimeout;
+    const waitForTimer = async () => {
+      for (let i = 0; i < 500 && vi.getTimerCount() === 0; i++) {
+        await new Promise((r) => tick(r, 2));
+      }
+      expect(vi.getTimerCount()).toBe(1);
+    };
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       fake.calls = [];
       const pending = c.service.start(false);
-      // Let IDB loadOwner + first /api/me + #absorb finish so the 200 ms backoff timer is scheduled.
-      for (let i = 0; i < 6 && vi.getTimerCount() === 0; i++) await ownerOf(c);
-      expect(vi.getTimerCount()).toBe(1);
+      // Wait until the 200 ms backoff timer is scheduled.
+      await waitForTimer();
       expect(devlogs(c)).toHaveLength(2);
       expect(fake.calls).toStrictEqual(['/api/me']);
-      // First retry (200 ms): server still has not applied e3 -> still pending.
-      await vi.advanceTimersByTimeAsync(200);
-      for (let i = 0; i < 6 && fake.calls.length < 2; i++) await ownerOf(c);
+      // Exact boundary: 199 ms has not retried yet; 200 ms runs retry #1 and schedules the 600 ms timer.
+      await vi.advanceTimersByTimeAsync(199);
+      expect(fake.calls).toStrictEqual(['/api/me']);
+      await vi.advanceTimersByTimeAsync(1);
+      await waitForTimer();
       expect(fake.calls).toStrictEqual(['/api/me', '/api/me']);
-      // Now server applies e3 (no echo sent back to c), second retry (600 ms) succeeds -> in.
+      // Only after retry #1 returned pending and scheduled the 600 ms timer does the server apply e3.
       await fake.copy!.apply(e3);
-      for (let i = 0; i < 6 && vi.getTimerCount() === 0; i++) await ownerOf(c);
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(599);
+      expect(fake.calls).toStrictEqual(['/api/me', '/api/me']);
+      await vi.advanceTimersByTimeAsync(1);
       const start = await pending;
       expect(start.phase).toBe('in');
       expect(fake.calls).toStrictEqual(['/api/me', '/api/me', '/api/me']);
@@ -1052,10 +1076,25 @@ describe('the other ways in', () => {
 });
 
 /** A fake home that stores person invitations (people.md 2.7) and member acct (2.8). */
-function fakeHome(g: string, members: HumanMemberRow[] = []) {
+function fakeHome(
+  g: string,
+  members: HumanMemberRow[] = [],
+  opts: { caller?: string; knownUsers?: Set<string> } = {},
+) {
   const invites = new Map<string, PersonInvite>();
   const sent: { fields: Record<string, unknown>; n?: string }[] = [];
   let nextErr: string | undefined;
+  const knownUsers = opts.knownUsers ?? new Set<string>();
+  const validAcct = (acct: MemberAcct | undefined) =>
+    Boolean(
+      acct &&
+      (acct.provider === 'google' || acct.provider === 'github') &&
+      (!acct.handle || [...acct.handle].length <= 64) &&
+      (!acct.avatar ||
+        (acct.avatar.length <= 4096 &&
+          (acct.avatar.startsWith('data:image/png;base64,') ||
+            acct.avatar.startsWith('data:image/jpeg;base64,')))),
+    );
   const home: AccountHome & {
     ctl: unknown;
     groups: { g: string; members: HumanMemberRow[] }[];
@@ -1078,11 +1117,21 @@ function fakeHome(g: string, members: HumanMemberRow[] = []) {
         return { re: 1, err: { code, msg: code } };
       }
       if (fields.t === 'invite' && fields.op === 'person') {
+        const user = fields.user as string;
+        const grp = home.groups.find((gr) => gr.g === fields.g);
+        if (grp?.members.some((m) => m.user === user))
+          return { re: 1, err: { code: 'conflict', msg: 'already a member' } };
+        if (knownUsers.has(user))
+          return { re: 1, err: { code: 'conflict', msg: 'in another group' } };
+        const others = [...invites.values()].filter((i) => i.user !== user);
+        if (others.length >= 12)
+          return { re: 1, err: { code: 'conflict', msg: '12 open invitations' } };
+        for (const [oldId, old] of invites) if (old.user === user) invites.delete(oldId);
         const expires = Date.now() + 7 * 86_400_000;
         const id = n!;
         invites.set(id, {
           id,
-          user: fields.user as string,
+          user,
           name: fields.name as string,
           acct: fields.acct as MemberAcct,
           by: 'Lin',
@@ -1094,14 +1143,19 @@ function fakeHome(g: string, members: HumanMemberRow[] = []) {
         return { re: 1, ok: true, invites: [...invites.values()] };
       }
       if (fields.t === 'invite' && fields.op === 'off') {
-        const id = fields.id as string;
-        if (!invites.delete(id)) return { re: 1, err: { code: 'not_found', msg: 'not_found' } };
+        invites.delete(fields.id as string);
         return { re: 1, ok: true };
       }
       if (fields.t === 'member' && fields.op === 'set') {
         const row = home.groups
           .find((gr) => gr.g === fields.g)
           ?.members.find((m) => m.id === fields.id);
+        if ('role' in fields && 'acct' in fields)
+          return { re: 1, err: { code: 'bad_request', msg: 'role or acct, not both' } };
+        if (opts.caller && row && row.user !== opts.caller)
+          return { re: 1, err: { code: 'forbidden', msg: 'own row only' } };
+        if ('acct' in fields && !validAcct(fields.acct as MemberAcct))
+          return { re: 1, err: { code: 'bad_request', msg: 'bad acct' } };
         if (row && row.kind === 'human') row.acct = fields.acct as MemberAcct;
         return { re: 1, ok: true };
       }
@@ -1188,7 +1242,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     await b.service.withdraw(sent.id);
     expect(home.invites.has(sent.id)).toBe(false);
     const sentBeforeSecondWithdraw = home.sent.length;
-    await expect(b.service.withdraw(sent.id)).rejects.toThrow();
+    await expect(b.service.withdraw(sent.id)).resolves.toBeUndefined();
     expect(home.sent).toHaveLength(sentBeforeSecondWithdraw);
 
     // list returns open invitations, stripping unsafe avatar URLs, and records their group for withdraw.
@@ -1222,7 +1276,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     // signOut clears remembered sent groups so withdraw fails without sending to the home.
     await b.service.signOut(false);
     const sentBeforeSignOutWithdraw = home.sent.length;
-    await expect(b.service.withdraw(sentSam.id)).rejects.toThrow();
+    await expect(b.service.withdraw(sentSam.id)).resolves.toBeUndefined();
     expect(home.sent).toHaveLength(sentBeforeSignOutWithdraw);
   });
 
@@ -1231,8 +1285,14 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     const existingGroup = 'HHHHHHHHHHHHHHHHHHHHHA';
     const home = fakeHome(existingGroup);
     home.groups.unshift({ g: 'IIIIIIIIIIIIIIIIIIIIIA', members: [] });
+    const ignoredStore = new MemoryStorage() as unknown as Storage;
     const join = vi.fn(async (_inv: Invitation, _name: string, _sig: AbortSignal) => ({ g: g1 }));
-    const b = await browser(fake, undefined, { homes: () => [home], join });
+    const b = await browser(fake, undefined, {
+      homes: () => [home],
+      join,
+      ignoredStorage: () => ignoredStore,
+      joinWaitMs: 30,
+    });
     await b.service.start(false);
 
     const makeInvited = (over: Partial<Invited> = {}): Invited => ({
@@ -1280,28 +1340,198 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
       expires: expect.any(Number),
     });
 
-    // Accept dials the home on the signalling path where invited arrived, and removes it so a second accept fails.
-    expect(await b.service.accept(invId, 'Kai')).toBe(g1);
-    expect(join).toHaveBeenCalledExactlyOnceWith(
-      { g: g1, home: 'home-1', url: pathUrl },
-      'Kai',
-      expect.any(AbortSignal),
-    );
-    await expect(b.service.accept(invId, 'Kai')).rejects.toThrow('expired');
+    // Accept dials the home on the signalling path where invited arrived, cleans up timer/listener,
+    // and removes it so a second accept fails.
+    const tick = globalThis.setTimeout;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const liveCtrl = new AbortController();
+      const removeSpy = vi.spyOn(liveCtrl.signal, 'removeEventListener');
+      let joinSig: AbortSignal | undefined;
+      join.mockImplementationOnce(async (_inv, _name, sig) => {
+        joinSig = sig;
+        return { g: g1 };
+      });
+      expect(await b.service.accept(invId, 'Kai', liveCtrl.signal)).toBe(g1);
+      expect(join).toHaveBeenCalledExactlyOnceWith(
+        { g: g1, home: 'home-1', url: pathUrl },
+        'Kai',
+        expect.any(AbortSignal),
+      );
+      expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function));
+      await vi.advanceTimersByTimeAsync(45);
+      expect(joinSig?.aborted).toBe(false);
+      await expect(b.service.accept(invId, 'Kai')).rejects.toThrow('expired');
 
-    // Security: accept after withdraw fails cleanly (home refuses join with not_found).
+      // Security: after withdrawal the real home is silent; accept times out with InviteUnavailable.
+      const inv2 = 'DDDDDDDDDDDDDDDDDDDDDA';
+      deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
+      join.mockImplementationOnce(
+        (_inv, _name, sig) =>
+          new Promise((_res, rej) =>
+            sig.addEventListener('abort', () => rej(new Error('cancelled')), { once: true }),
+          ),
+      );
+      const waitingUnavailable = b.service.accept(inv2, 'Kai').catch((e) => e);
+      for (let i = 0; i < 500 && vi.getTimerCount() === 0; i++) {
+        await new Promise((r) => tick(r, 2));
+      }
+      await vi.advanceTimersByTimeAsync(29);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await waitingUnavailable).toBeInstanceOf(InviteUnavailable);
+    } finally {
+      vi.useRealTimers();
+    }
     const inv2 = 'DDDDDDDDDDDDDDDDDDDDDA';
-    deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
-    join.mockRejectedValueOnce(new Error('join: not_found'));
-    await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('join: not_found');
 
-    // Ignore drops locally without sending anything, rejects accept, and suppresses repeats of the same id.
+    // Cancelling while waiting aborts the join signal immediately (not via timeout) and rejects
+    // with InviteCancelled (both mid-flight and already aborted).
+    const cancel = new AbortController();
+    let midFlightSig: AbortSignal | undefined;
+    let abortedImmediately = false;
+    join.mockImplementationOnce(
+      (_inv, _name, sig) =>
+        new Promise((_res, rej) => {
+          midFlightSig = sig;
+          sig.addEventListener('abort', () => rej(new Error('cancelled')), { once: true });
+          queueMicrotask(() => {
+            cancel.abort();
+            abortedImmediately = sig.aborted;
+          });
+        }),
+    );
+    await expect(b.service.accept(inv2, 'Kai', cancel.signal)).rejects.toBeInstanceOf(
+      InviteCancelled,
+    );
+    expect(midFlightSig?.aborted).toBe(true);
+    expect(abortedImmediately).toBe(true);
+    const alreadyAborted = new AbortController();
+    alreadyAborted.abort();
+    let preAbortedSig: AbortSignal | undefined;
+    join.mockImplementationOnce(async (_inv, _name, sig) => {
+      preAbortedSig = sig;
+      throw new Error('cancelled');
+    });
+    await expect(b.service.accept(inv2, 'Kai', alreadyAborted.signal)).rejects.toBeInstanceOf(
+      InviteCancelled,
+    );
+    expect(preAbortedSig?.aborted).toBe(true);
+    // Default 30 s person-invitation wait when env.joinWaitMs is omitted.
+    const bDefaultWait = await browser(fake, b.device, { homes: () => [home], join });
+    await bDefaultWait.service.start(false);
+    const waitId = 'WWWWWWWWWWWWWWWWWWWWWA';
+    bDefaultWait.service.invited(pathUrl, 'home-1', makeInvited({ id: waitId }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let settled = false;
+      join.mockImplementationOnce(
+        (_inv, _name, sig) =>
+          new Promise((_res, rej) =>
+            sig.addEventListener('abort', () => rej(new Error('cancelled')), { once: true }),
+          ),
+      );
+      const pending = bDefaultWait.service.accept(waitId, 'Kai').catch((e) => {
+        settled = true;
+        return e;
+      });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toBeInstanceOf(InviteUnavailable);
+    } finally {
+      vi.useRealTimers();
+    }
+    // Non-abort join errors pass through unchanged.
+    join.mockRejectedValueOnce(new Error('join: forbidden'));
+    await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('join: forbidden');
+
+    // Ignore drops locally without sending anything, persists in sd-ignored-invites across reload,
+    // and suppresses repeats of the same id.
     const sentBefore = b.sent.length;
     await b.service.ignore(inv2);
     expect(b.sent).toHaveLength(sentBefore);
     await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('expired');
     deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
     expect(b.heard.received).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(ignoredStore.getItem('sd-ignored-invites')!)).toHaveProperty(inv2);
+
+    // Reloaded service still ignores inv2, and drops expired entries (including exact boundary exp === now).
+    const staleId = 'SSSSSSSSSSSSSSSSSSSSSA';
+    const boundaryNow = Date.now();
+    ignoredStore.setItem(
+      'sd-ignored-invites',
+      JSON.stringify({
+        ...JSON.parse(ignoredStore.getItem('sd-ignored-invites')!),
+        [staleId]: boundaryNow,
+      }),
+    );
+    const bReloaded = await browser(fake, b.device, {
+      homes: () => [home],
+      join,
+      ignoredStorage: () => ignoredStore,
+    });
+    await bReloaded.service.start(false);
+    bReloaded.service.invited(pathUrl, 'home-1', makeInvited({ id: inv2 }));
+    expect(bReloaded.heard.received).not.toHaveBeenCalled();
+    const boundarySpy2 = vi.spyOn(Date, 'now').mockReturnValue(boundaryNow);
+    try {
+      bReloaded.service.invited(
+        pathUrl,
+        'home-1',
+        makeInvited({ id: staleId, expires: boundaryNow + 60_000 }),
+      );
+    } finally {
+      boundarySpy2.mockRestore();
+    }
+    expect(bReloaded.heard.received).toHaveBeenCalledOnce();
+    // Corrupt or unwritable storage degrades gracefully; in-memory ignored also drops at exact boundary.
+    ignoredStore.setItem('sd-ignored-invites', '{not-json');
+    bReloaded.service.invited(pathUrl, 'home-1', makeInvited({ id: 'TTTTTTTTTTTTTTTTTTTTTA' }));
+    expect(bReloaded.heard.received).toHaveBeenCalledTimes(2);
+    const broken = {
+      getItem() {
+        throw new Error('denied');
+      },
+      setItem() {
+        throw new Error('denied');
+      },
+    } as unknown as Storage;
+    const bBroken = await browser(fake, b.device, {
+      homes: () => [home],
+      ignoredStorage: () => broken,
+    });
+    await bBroken.service.start(false);
+    const memId = 'UUUUUUUUUUUUUUUUUUUUUA';
+    const memExp = Date.now() + 500;
+    bBroken.service.invited(pathUrl, 'home-1', makeInvited({ id: memId, expires: memExp }));
+    await bBroken.service.ignore(memId);
+    bBroken.service.invited(pathUrl, 'home-1', makeInvited({ id: memId, expires: memExp + 1000 }));
+    expect(bBroken.heard.received).toHaveBeenCalledTimes(1);
+    const memBoundarySpy = vi.spyOn(Date, 'now').mockReturnValue(memExp);
+    try {
+      bBroken.service.invited(
+        pathUrl,
+        'home-1',
+        makeInvited({ id: memId, expires: memExp + 10_000 }),
+      );
+    } finally {
+      memBoundarySpy.mockRestore();
+    }
+    expect(bBroken.heard.received).toHaveBeenCalledTimes(2);
+    // Default ignoredStorage uses localStorage, and unknown ignored ids default to a 7-day expiry.
+    localStorage.removeItem('sd-ignored-invites');
+    try {
+      const bLocal = await browser(fake, b.device, { homes: () => [home] });
+      await bLocal.service.start(false);
+      const beforeIgnore = Date.now();
+      await bLocal.service.ignore('VVVVVVVVVVVVVVVVVVVVVA');
+      const storedLocal = JSON.parse(localStorage.getItem('sd-ignored-invites')!);
+      expect(storedLocal['VVVVVVVVVVVVVVVVVVVVVA']).toBeGreaterThanOrEqual(
+        beforeIgnore + 7 * 86_400_000,
+      );
+    } finally {
+      localStorage.removeItem('sd-ignored-invites');
+    }
 
     // Accept on an invitation that expired at exact boundary (expires === now) fails cleanly.
     const inv3 = 'EEEEEEEEEEEEEEEEEEEEEA';
@@ -1457,30 +1687,154 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     expect(offlineHome.sent).toHaveLength(0);
     expect(other.acct?.handle).toBe('kai-dev');
 
-    // Second sync when row matches sends nothing.
+    // Second sync when row matches sends nothing; rows differing only in provider or handle do sync.
     b.service.sync([home]);
     await new Promise((r) => setTimeout(r, 10));
     expect(home.sent).toHaveLength(2);
+    const diffProv: HumanMemberRow = {
+      ...mine,
+      id: 'm-diff-prov',
+      acct: { provider: 'google', handle: 'lin-dev', avatar: jpeg },
+    };
+    const diffHandle: HumanMemberRow = {
+      ...mine,
+      id: 'm-diff-handle',
+      acct: { provider: 'github', handle: 'other-handle', avatar: jpeg },
+    };
+    const diffProvHome = fakeHome('g-diff-prov', [diffProv]);
+    const diffHandleHome = fakeHome('g-diff-handle', [diffHandle]);
+    b.service.sync([diffProvHome, diffHandleHome]);
+    await vi.waitFor(() => {
+      expect(diffProvHome.sent).toHaveLength(1);
+      expect(diffHandleHome.sent).toHaveLength(1);
+    });
 
-    // Differs in provider, handle, or avatar each triggers member set.
-    mine.acct = { provider: 'google', handle: 'lin-dev', avatar: jpeg };
-    b.service.sync([home]);
-    await vi.waitFor(() => expect(home.sent).toHaveLength(3));
-    mine.acct = { provider: 'github', handle: 'other-handle', avatar: jpeg };
-    b.service.sync([home]);
-    await vi.waitFor(() => expect(home.sent).toHaveLength(4));
-    mine.acct = { provider: 'github', handle: 'lin-dev', avatar: 'data:image/jpeg;base64,old' };
-    b.service.sync([home]);
-    await vi.waitFor(() => expect(home.sent).toHaveLength(5));
+    // signOut clears remembered pushed rows so a fresh sign-in can push again if the row changed.
+    await b.service.signOut(false);
+    b.session = true;
+    await b.service.start(false);
+    diffProv.acct = undefined;
+    b.service.sync([diffProvHome]);
+    await vi.waitFor(() => expect(diffProvHome.sent).toHaveLength(2));
 
-    // When a command fails, a later sync retries.
-    mine.acct = undefined;
-    home.failNext('lost');
-    b.service.sync([home]);
-    await vi.waitFor(() => expect(home.sent).toHaveLength(6));
-    b.service.sync([home]);
-    await vi.waitFor(() => expect(home.sent).toHaveLength(7));
-    expect(mine.acct).toEqual({ provider: 'github', handle: 'lin-dev', avatar: jpeg });
+    // Google login omits handle from member set acct (people.md 2.8); undefined GitHub handle omits handle too.
+    const fakeGoogle = new FakeService();
+    fakeGoogle.logins = [{ provider: 'google', handle: 'lin@example.com' }];
+    const bGoogle = await browser(fakeGoogle, undefined, {
+      homes: () => [],
+      avatar: vi.fn(async () => jpeg),
+    });
+    await bGoogle.service.start(false);
+    const googleRow: HumanMemberRow = {
+      ...mine,
+      id: 'm-google',
+      user: bGoogle.device.id,
+      acct: undefined,
+    };
+    const googleHome = fakeHome('g-google', [googleRow]);
+    bGoogle.service.sync([googleHome]);
+    await vi.waitFor(() => expect(googleHome.sent).toHaveLength(1));
+    expect(googleHome.sent[0].fields).toEqual({
+      t: 'member',
+      g: 'g-google',
+      op: 'set',
+      id: 'm-google',
+      acct: { provider: 'google', avatar: jpeg },
+    });
+    const fakeNoHandle = new FakeService();
+    fakeNoHandle.directory.set('github:gh-undef', {
+      user: 'u-gh-undef',
+      devs: ['dev-1'],
+      name: 'NoHandle',
+      provider: 'github',
+    });
+    const noHandleHome = fakeHome('g-nh');
+    const bNoHandle = await browser(fakeNoHandle, undefined, {
+      homes: () => [noHandleHome],
+      avatar: vi.fn(async () => undefined),
+    });
+    await bNoHandle.service.start(false);
+    const foundNoHandle = (await bNoHandle.service.find('gh-undef'))!;
+    await bNoHandle.service.invite('g-nh', foundNoHandle);
+    expect(noHandleHome.sent[0].fields).toMatchObject({ acct: { provider: 'github' } });
+    expect((noHandleHome.sent[0].fields.acct as MemberAcct).handle).toBeUndefined();
+
+    // Two browsers of the same person with different avatar encodings do not ping-pong.
+    const jpegA = 'data:image/jpeg;base64,browserA';
+    const jpegB = 'data:image/jpeg;base64,browserB';
+    const sharedRow: HumanMemberRow = {
+      ...mine,
+      id: 'm-shared',
+      user: myUser,
+      acct: undefined,
+    };
+    const sharedHome = fakeHome('g-shared', [sharedRow], { caller: myUser });
+    const bA = await browser(fake, b.device, {
+      homes: () => [sharedHome],
+      avatar: vi.fn(async () => jpegA),
+    });
+    const bB = await browser(fake, b.device, {
+      homes: () => [sharedHome],
+      avatar: vi.fn(async () => jpegB),
+    });
+    await bA.service.start(false);
+    await bB.service.start(false);
+    for (let round = 0; round < 6; round++) {
+      bA.service.sync([sharedHome]);
+      await new Promise((r) => setTimeout(r, 5));
+      bB.service.sync([sharedHome]);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(sharedHome.sent).toHaveLength(2);
+
+    // Failed local avatar fetch does not overwrite an existing row avatar with no avatar.
+    const keepRow: HumanMemberRow = {
+      ...mine,
+      id: 'm-keep',
+      user: myUser,
+      acct: { provider: 'github', handle: 'lin-dev', avatar: jpegA },
+    };
+    const keepHome = fakeHome('g-keep', [keepRow], { caller: myUser });
+    const bNoAvatar = await browser(fake, b.device, {
+      homes: () => [keepHome],
+      avatar: vi.fn(async () => undefined),
+    });
+    await bNoAvatar.service.start(false);
+    bNoAvatar.service.sync([keepHome]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(keepHome.sent).toHaveLength(0);
+    expect(keepRow.acct?.avatar).toBe(jpegA);
+
+    // Empty GitHub handle omits `handle` instead of sending `handle: ""`.
+    const fakeEmpty = new FakeService();
+    fakeEmpty.logins = [{ provider: 'github', handle: '' }];
+    const emptyRow: HumanMemberRow = { ...mine, id: 'm-empty', acct: undefined };
+    const bEmpty = await browser(fakeEmpty, undefined, {
+      homes: () => [],
+      avatar: vi.fn(async () => undefined),
+    });
+    await bEmpty.service.start(false);
+    emptyRow.user = bEmpty.device.id;
+    const emptyHome = fakeHome('g-empty', [emptyRow]);
+    bEmpty.service.sync([emptyHome]);
+    await vi.waitFor(() => expect(emptyHome.sent).toHaveLength(1));
+    expect(emptyHome.sent[0].fields).toEqual({
+      t: 'member',
+      g: 'g-empty',
+      op: 'set',
+      id: 'm-empty',
+      acct: { provider: 'github' },
+    });
+
+    // When a command fails, a later sync retries (failed push is not remembered).
+    const retryRow: HumanMemberRow = { ...mine, id: 'm-retry', user: myUser, acct: undefined };
+    const retryHome = fakeHome('g-retry', [retryRow], { caller: myUser });
+    retryHome.failNext('lost');
+    b.service.sync([retryHome]);
+    await vi.waitFor(() => expect(retryHome.sent).toHaveLength(1));
+    b.service.sync([retryHome]);
+    await vi.waitFor(() => expect(retryHome.sent).toHaveLength(2));
+    expect(retryRow.acct).toEqual({ provider: 'github', handle: 'lin-dev', avatar: jpeg });
 
     // Default avatar encoder path (without env.avatar override) calls fetch for the avatar URL.
     const fake2 = new FakeService();
@@ -1497,6 +1851,183 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     bDefault.service.sync([home2]);
     await vi.waitFor(() => expect(home2.sent).toHaveLength(1));
     expect(fake2.calls).toContain(`/api/avatar/${accountId}`);
+  });
+
+  it('guards lookup avatars, tolerates unknown withdraw and empty list, and matches real home refusals', async () => {
+    const fake = new FakeService();
+    fake.directory.set('github:evil', {
+      user: 'u-evil',
+      devs: ['dev-1'],
+      name: 'Evil',
+      provider: 'github',
+      handle: 'evil',
+      avatar: 'https://evil.example/a.png',
+    });
+    const knownUsers = new Set(['u-other-group']);
+    const existingMember: HumanMemberRow = {
+      r: 'member',
+      id: 'm-1',
+      seq: 1,
+      g: g1,
+      user: 'u-member',
+      name: 'Already',
+      last_seen: 0,
+      kind: 'human',
+      role: 'member',
+      online: true,
+    };
+    const home = fakeHome(g1, [existingMember], { caller: 'u-caller', knownUsers });
+    const encodeAvatar = vi.fn(async () => jpeg);
+    const b = await browser(fake, undefined, { homes: () => [home], avatar: encodeAvatar });
+    await b.service.start(false);
+
+    // Lookup avatar that does not start with /api/avatar/ is dropped and never fetched.
+    const evil = await b.service.find('evil');
+    expect(evil?.avatar).toBeUndefined();
+    await b.service.invite(g1, evil!);
+    expect(encodeAvatar).not.toHaveBeenCalled();
+
+    // Withdraw of an unknown id does not throw (real home answers ok and changes nothing).
+    await expect(b.service.withdraw('unknown-id')).resolves.toBeUndefined();
+
+    // List tolerates a missing invites field (e.g. receipt replay).
+    const replayHome: AccountHome = {
+      ctl: {},
+      groups: [{ g: 'g-replay', members: [] }],
+      command: async () => ({ re: 1, ok: true }),
+    };
+    const bReplay = await browser(fake, b.device, { homes: () => [replayHome] });
+    await bReplay.service.start(false);
+    expect(await bReplay.service.list('g-replay')).toEqual([]);
+
+    // Fake home enforces real conflict, forbidden, and bad_request rules.
+    expect(
+      await home.command(
+        {
+          t: 'invite',
+          g: g1,
+          op: 'person',
+          user: 'u-member',
+          devs: ['d1'],
+          name: 'A',
+          acct: { provider: 'google' },
+        },
+        'id-1',
+      ),
+    ).toMatchObject({ err: { code: 'conflict' } });
+    expect(
+      await home.command(
+        {
+          t: 'invite',
+          g: g1,
+          op: 'person',
+          user: 'u-other-group',
+          devs: ['d1'],
+          name: 'B',
+          acct: { provider: 'google' },
+        },
+        'id-2',
+      ),
+    ).toMatchObject({ err: { code: 'conflict' } });
+    expect(
+      await home.command({
+        t: 'member',
+        g: g1,
+        op: 'set',
+        id: 'm-1',
+        role: 'admin',
+        acct: { provider: 'google' },
+      }),
+    ).toMatchObject({ err: { code: 'bad_request' } });
+    expect(
+      await home.command({
+        t: 'member',
+        g: g1,
+        op: 'set',
+        id: 'm-1',
+        acct: { provider: 'google' },
+      }),
+    ).toMatchObject({ err: { code: 'forbidden' } });
+  });
+
+  it('updates My devices live without a reload on pairing a node, confirming a browser, and remote revoke', async () => {
+    const { fake, a, log } = await person();
+    const state = new Accounts();
+    const start = await a.service.start(false);
+    a.service.heard = state.provide(a.service, start);
+    const ids = () => state.state.devices.map((d) => d.id).sort();
+    expect(ids()).toStrictEqual([a.device.id, node.id].sort());
+    expect(state.state.devices.find((d) => d.id === node.id)).toMatchObject({
+      online: true,
+      seen: 7,
+    });
+
+    // 1. Confirming a second browser through answer() updates subscribed devices live.
+    a.hear(url, ready);
+    const b2 = await browser(fake);
+    const pending = await b2.service.start(false);
+    const req = fake.request!;
+    a.hear(url, {
+      t: 'login',
+      id: req.id,
+      user: log.user,
+      k: b2.device.id,
+      device: 'macOS',
+      browser: 'Safari',
+      zone: 'Asia/Tokyo',
+      at: 200,
+    });
+    await vi.waitFor(() => expect(state.state.request?.id).toBe(req.id));
+    expect(await a.service.answer(req.id, pending.pending!.code)).toBe(true);
+    expect(ids()).toStrictEqual([a.device.id, node.id, b2.device.id].sort());
+    expect(state.state.devices.find((d) => d.id === node.id)).toMatchObject({
+      online: true,
+      seen: 7,
+    });
+
+    // 2. Pairing a new node updates subscribed devices live via refreshDevices(log).
+    const node2 = await newDevice();
+    const { log: afterAnswer } = await loadOwner(crypto, () => a.idb);
+    const verNode2 = afterAnswer!.entries.length + 1;
+    await afterAnswer!.apply(
+      await entry(a.device, afterAnswer!.user, verNode2, 'add', node2.id, 'workstation'),
+    );
+    await saveOwner(() => a.idb, afterAnswer!, {});
+    state.refreshDevices(afterAnswer!);
+    await vi.waitFor(() =>
+      expect(ids()).toStrictEqual([a.device.id, node.id, b2.device.id, node2.id].sort()),
+    );
+    expect(state.state.devices.find((d) => d.id === node.id)).toMatchObject({
+      online: true,
+      seen: 7,
+    });
+
+    // 3. Receiving a remote revoke (devlog frame) updates subscribed devices live.
+    const rev = await entry(
+      b2.device,
+      afterAnswer!.user,
+      afterAnswer!.entries.length + 1,
+      'revoke',
+      node2.id,
+    );
+    a.hear(url, { t: 'devlog', user: log.user, entries: [rev] } as Frame);
+    await vi.waitFor(() =>
+      expect(ids()).toStrictEqual([a.device.id, node.id, b2.device.id].sort()),
+    );
+    expect(state.state.devices.find((d) => d.id === node.id)).toMatchObject({
+      online: true,
+      seen: 7,
+    });
+
+    // Guard: refreshDevices ignores another person's log and ignores calls when not signed in.
+    const stranger = await newDevice();
+    const otherLog = await logOf(stranger);
+    await a.service.refreshDevices(otherLog);
+    expect(ids()).toStrictEqual([a.device.id, node.id, b2.device.id].sort());
+    await a.service.signOut(false);
+    const beforeOut = state.state.devices;
+    await a.service.refreshDevices(afterAnswer!);
+    expect(state.state.devices).toBe(beforeOut);
   });
 });
 

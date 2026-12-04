@@ -7,6 +7,7 @@
 // pairs by key as before. A rendezvous with accounts provides account-server.ts; the demo provides
 // web/features/sim/rc16-account.ts.
 import { createSubscriber } from 'svelte/reactivity';
+import type { DeviceLog } from './devlog';
 
 export type Provider = 'google' | 'github';
 export const providers: Provider[] = ['google', 'github'];
@@ -125,12 +126,14 @@ export interface AccountServer {
   list?(g: string): Promise<SentInvite[]>;
   withdraw(id: string): Promise<void>;
   /** Accepts an invitation under a name; the group, once joined. */
-  accept(id: string, name: string): Promise<string | undefined>;
+  accept(id: string, name: string, signal?: AbortSignal): Promise<string | undefined>;
   ignore(id: string): Promise<void>;
   /** The account of a person in a group, read from their member row. */
   known?(id: string): Known | undefined;
   /** Sends this person's account to their own member rows when missing or changed. */
   sync?(homes: readonly unknown[]): void;
+  /** Rebuilds the shown device list from a verified owner log when it changes locally. */
+  refreshDevices?(log: DeviceLog): Promise<void> | void;
 }
 
 /** What the server tells the client without being asked. */
@@ -203,6 +206,20 @@ export const gated = (on: boolean, phase: Phase, page: string) =>
 
 /** Whether a device may be removed: never the last one. */
 export const removable = (devices: AccountDevice[]) => devices.length > 1;
+
+/** Thrown when an invitation by person gets no answer in time (withdrawn or home offline). */
+export class InviteUnavailable extends Error {
+  constructor() {
+    super('invitation unavailable');
+  }
+}
+
+/** Thrown when the person cancels accepting an invitation while it is waiting. */
+export class InviteCancelled extends Error {
+  constructor() {
+    super('invitation cancelled');
+  }
+}
 
 /** Removing the last device of an account is refused here too, not only by a disabled button:
  *  the list may shrink while a confirmation is open. */
@@ -393,7 +410,11 @@ export class Accounts {
 
   async invite(g: string, person: Person) {
     const sent = await this.#api.invite(g, person);
-    this.#set({ sent: [...this.#state.sent, sent] });
+    const same = (each: SentInvite) =>
+      each.g === g &&
+      each.person.login.provider === person.login.provider &&
+      each.person.login.handle === person.login.handle;
+    this.#set({ sent: [...this.#state.sent.filter((each) => !same(each)), sent] });
   }
 
   async list(g: string) {
@@ -407,8 +428,8 @@ export class Accounts {
     this.#set({ sent: this.#state.sent.filter((each) => each.id !== id) });
   }
 
-  async accept(id: string, name: string) {
-    const g = await this.#api.accept(id, name);
+  async accept(id: string, name: string, signal?: AbortSignal) {
+    const g = await this.#api.accept(id, name, signal);
     this.#drop(id);
     return g;
   }
@@ -419,7 +440,12 @@ export class Accounts {
   }
 
   sync(homes: readonly unknown[]) {
-    if (this.#state.phase === 'in') this.#api.sync?.(homes);
+    if (this.state.phase === 'in') this.#api.sync?.(homes);
+  }
+
+  /** Rebuilds the shown device list from the verified owner log after any local log change. */
+  refreshDevices(log: DeviceLog) {
+    void this.#server?.refreshDevices?.(log);
   }
 
   #drop(id: string) {

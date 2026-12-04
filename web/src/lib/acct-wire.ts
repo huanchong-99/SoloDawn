@@ -19,6 +19,14 @@ import {
   type RVLoginDone,
 } from './proto';
 
+const fits = (text: string, max: number) => {
+  const n = [...text].length;
+  return n >= 1 && n <= max;
+};
+
+const isInvited = (payload: unknown): payload is Invited =>
+  v.is(Invited, payload) && fits(payload.name, 64) && fits(payload.by, 40);
+
 /** An answer of the service that is an error: its HTTP status and `err.code`. */
 export class AcctFailure extends Error {
   constructor(
@@ -236,8 +244,8 @@ export class Wire {
   }
 
   #from(url: string, home: string, raw: string) {
-    const parsed = v.safeParse(Invited, JSON.parse(raw));
-    if (parsed.success) this.listener!.invited(url, home, parsed.output);
+    const payload = JSON.parse(raw);
+    if (isInvited(payload)) this.#listener?.invited(url, home, payload);
   }
 
   #hear(url: string, session: () => Session, frame: Heard) {

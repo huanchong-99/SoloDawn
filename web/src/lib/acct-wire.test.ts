@@ -365,10 +365,60 @@ describe('the handover of the path', () => {
     expect(wire.listener).toBeUndefined();
     expect(() => loan.heard(url, ready(true))).not.toThrow();
     expect(() => loan.heard(url, { t: 'devlog', user: 'u', entries: [] })).not.toThrow();
+    expect(() =>
+      loan.heard(url, {
+        t: 'from',
+        k: 'home-1',
+        env: {
+          k: 'home-1',
+          p: JSON.stringify({
+            t: 'invited',
+            n: '0123456789abcdefghijkA',
+            ts: 1,
+            g: '0123456789abcdefghijkQ',
+            to: 'dev-1',
+            id: '0123456789abcdefghijkg',
+            name: 'Website',
+            by: 'Lin',
+            expires: 99,
+          }),
+          s: 'sig',
+        },
+      }),
+    ).not.toThrow();
     const late = { ready: vi.fn(), hear: vi.fn(), invited: vi.fn() };
     wire.listener = late;
     expect(wire.listener).toBe(late);
     expect(late.ready).toHaveBeenCalledOnce();
+    // Over-limit or empty invited name/by are ignored; boundary lengths (1..64 and 1..40) pass.
+    const sendInvited = (name: string, by: string) =>
+      loan.heard(url, {
+        t: 'from',
+        k: 'home-1',
+        env: {
+          k: 'home-1',
+          p: JSON.stringify({
+            t: 'invited',
+            n: '0123456789abcdefghijkA',
+            ts: 1,
+            g: '0123456789abcdefghijkQ',
+            to: 'dev-1',
+            id: '0123456789abcdefghijkg',
+            name,
+            by,
+            expires: 99,
+          }),
+          s: 'sig',
+        },
+      });
+    sendInvited('', 'Lin');
+    sendInvited('A'.repeat(65), 'Lin');
+    sendInvited('Site', '');
+    sendInvited('Site', 'B'.repeat(41));
+    expect(late.invited).not.toHaveBeenCalled();
+    sendInvited('A', 'B');
+    sendInvited('名'.repeat(64), '人'.repeat(40));
+    expect(late.invited).toHaveBeenCalledTimes(2);
     wire.acct('u');
     expect(send).toHaveBeenCalledWith(url, { t: 'acct', user: 'u' });
     // Detaching listener when ready does not throw, and attaching when closed does not fire ready.

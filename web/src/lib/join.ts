@@ -302,12 +302,13 @@ async function finishJoin(
 ) {
   const { ctl, welcome } = await connection.ready;
   found.g ??= welcome.join;
-  await admit(ctl, welcome, found, name, options, connection.next);
+  const listed = welcome.groups.some((group) => group.g === found.g);
+  await admit(ctl, welcome, found, listed, name, options, connection.next);
   connection.next('remember');
   await options.remember(found.home!, found.url, welcome.name);
   checkCancel(options.signal, 'remember');
   connection.next('groups');
-  const groups = welcome.groups.some((group) => group.g === found.g)
+  const groups = listed
     ? { t: 'groups' as const, groups: welcome.groups }
     : await connection.listed;
   const group = groups.groups.find((group) => group.g === found.g)!.name;
@@ -325,12 +326,14 @@ async function finishJoin(
 async function admit(
   ctl: Ctl,
   welcome: Welcome,
-  { g }: Invitation,
+  { g, secret }: Invitation,
+  listed: boolean,
   name: string,
   { device, log }: JoinOptions,
   next: (step: JoinError['step']) => void,
 ) {
   if (welcome.v !== wireVersion) throw new JoinError('hello', 'version');
+  if (listed && !secret) return;
   next('devlog');
   presentLog(ctl, log);
   next('join');
