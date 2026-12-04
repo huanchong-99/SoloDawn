@@ -188,7 +188,7 @@ func cftRoleWait(d Disk, task proto.TaskRow) *proto.TaskWait {
 }
 
 func cftOrdinaryWait(d Disk, taskID string) *proto.TaskWait {
-	for _, kind := range []string{waitApproval, waitDecision} {
+	for _, kind := range []string{waitApproval, waitDecision, waitSecretary} {
 		for _, card := range tskPending(d, taskID) {
 			if card.Kind == kind {
 				return taskCardWait(card)

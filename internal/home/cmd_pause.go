@@ -53,7 +53,8 @@ func pauResume(s *State, c Command) (Result, *Refusal) {
 	if refusal := tskNonceFree(c); refusal != nil {
 		return Result{}, refusal
 	}
-	rows := pauRows(s, c, nil, pauCodeResumed)
+	handed := s.cardHandOn(c.Disk, c.Now)
+	rows := append(pauRows(s, c, nil, pauCodeResumed), handed.Rows...)
 	return Result{Rows: rows, Items: pauWake(s, c.Disk.Queued())}, nil
 }
 

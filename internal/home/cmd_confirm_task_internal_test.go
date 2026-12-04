@@ -105,10 +105,13 @@ func TestRoleCardOverlayAndOrdinaryWaits(t *testing.T) {
 	task.Wait = &proto.TaskWait{Kind: waitConfirm}
 	approval := proto.MsgRow{RowHeader: proto.RowHeader{ID: "app"}, Kind: waitApproval, Pos: 3, Timestamp: 1, Body: briefJSON(proto.ApprovalBody{Task: "t", Approvers: []string{"p"}}), State: &proto.CardState{Status: cardStatusPending}}
 	decision := proto.MsgRow{RowHeader: proto.RowHeader{ID: "dec"}, Kind: waitDecision, Pos: 2, Body: briefJSON(proto.DecisionBody{Task: &task.ID, To: []string{"p"}}), State: &proto.CardState{Status: cardStatusPending}}
-	d.Disk = cardTestDisk{approval, decision}
+	asked := proto.MsgRow{RowHeader: proto.RowHeader{ID: "ask"}, Kind: waitDecision, Pos: 1, Timestamp: 2, Body: briefJSON(proto.DecisionBody{Task: &task.ID, To: []string{"p"}}), State: &proto.CardState{Status: cardStatusAsked}}
+	d.Disk = cardTestDisk{approval, decision, asked}
 	cardTestSame(t, cftWait(d, task), &proto.TaskWait{Kind: waitApproval, Msg: "app", Who: []string{"p"}, Since: 1})
-	d.Disk = cardTestDisk{decision}
+	d.Disk = cardTestDisk{decision, asked}
 	cardTestSame(t, cftWait(d, task), &proto.TaskWait{Kind: waitDecision, Msg: "dec", Who: []string{"p"}})
+	d.Disk = cardTestDisk{asked}
+	cardTestSame(t, cftWait(d, task), &proto.TaskWait{Kind: waitSecretary, Msg: "ask", Since: 2})
 	d.Disk = cardTestDisk{}
 	cardTestSame(t, cftWait(d, task), (*proto.TaskWait)(nil))
 	task.Wait = &proto.TaskWait{Kind: waitReviewer}

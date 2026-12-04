@@ -70,7 +70,7 @@ func homeBputSteps(sc *godog.ScenarioContext, w *homeBputWorld) {
 		return errors.Join(w.putReq(num, "Another request", "working", nil), w.putTask(task, label, ai, "", "active", nil))
 	})
 	sc.Step(`^"([^"]*)" has the working AI "([^"]*)"$`, w.putAI)
-	sc.Step(`^the decision card (D\d+) is (pending|decided by "[^"]*")$`, w.putCard)
+	sc.Step(`^the decision card (D\d+) is (pending|decided by "[^"]*"|settled by "[^"]*")$`, w.putCard)
 	sc.Step(`^(REQ-\d+) has a running meeting that "([^"]*)" attends$`, func(label, ai string) error {
 		req, err := w.req(label)
 		if err != nil {
@@ -298,18 +298,22 @@ func (w *homeBputWorld) putAI(owner, name string) error {
 	}))
 }
 
-// putCard seeds a decision card of "ai-one" for Alex and Bob: pending, or
-// decided by the person that state names.
+// putCard seeds a decision card of "ai-one" for Alex and Bob: pending,
+// decided by the person that state names, or settled by the secretary.
 func (w *homeBputWorld) putCard(label, state string) error {
 	ms := w.clock.Load()
+	by, settled := strings.CutPrefix(state, "settled by ")
 	body, err := marshalNoEscape(proto.DecisionBody{Question: "Which way?", Options: []proto.DecisionOption{},
-		To: []string{w.keys["Alex"].ID(), w.keys["Bob"].ID()}})
+		To: []string{w.keys["Alex"].ID(), w.keys["Bob"].ID()}, Settled: proto.True(settled)})
 	if err != nil {
 		return err
 	}
 	card := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: w.id(label)}, Group: w.group, Main: true, By: w.id("ai-one"),
 		Kind: "decision", Timestamp: ms, Mentions: []string{}, Body: body, State: &proto.CardState{Status: "pending"}}
-	if by, decided := strings.CutPrefix(state, "decided by "); decided {
+	if settled {
+		who, choice := w.id(strings.Trim(by, `"`)), "A"
+		card.State = &proto.CardState{Status: "decided", By: &who, At: &ms, Choice: &choice}
+	} else if by, decided := strings.CutPrefix(state, "decided by "); decided {
 		who, text := w.id(strings.Trim(by, `"`)), "This way."
 		card.State = &proto.CardState{Status: "decided", By: &who, At: &ms, Text: &text}
 	}

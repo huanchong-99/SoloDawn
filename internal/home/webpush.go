@@ -246,7 +246,7 @@ func wpushApplyWrite(home string, w Write) {
 }
 
 func wpushNotify(s *State, msg proto.MsgRow) {
-	if msg.Pos != msg.Seq {
+	if !wpushReminds(msg) {
 		return
 	}
 	ev := wpushExtract(s, msg)
@@ -257,6 +257,19 @@ func wpushNotify(s *State, msg proto.MsgRow) {
 		Kind: ev.kind, Who: ev.who, Title: ev.title, Code: ev.code,
 	})))
 	wpushSend(s, ev, payload)
+}
+
+// wpushReminds says whether a row sends its reminder: a message row when it
+// is created, but a decision card when it is pending, which it is when
+// created or handed on from asked, and never the report of an added task
+// (planning/contracts/commands.md 1.7).
+func wpushReminds(msg proto.MsgRow) bool {
+	if msg.Kind == cardKindDecision {
+		return briefStatus(msg) == cardStatusPending
+	}
+	var added proto.AddedSummaryBody
+	json.Unmarshal(msg.Body, &added)
+	return msg.Pos == msg.Seq && (msg.Kind != sumKindSummary || added.Added == "")
 }
 
 // wpushTarget is what a click opens: the message, or the task, whose card

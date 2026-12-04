@@ -18,6 +18,7 @@ func (memDisk) Note(string) (proto.NoteRow, bool)         { return proto.NoteRow
 func (memDisk) TypedNotes(string) []proto.NoteRow         { return nil }
 func (memDisk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (memDisk) Pending() []proto.MsgRow                   { return nil }
+func (memDisk) Asked(int64) []proto.MsgRow                { return nil }
 func (d memDisk) Queued() []store.Item                    { return d }
 func (d memDisk) OtherMember(string) bool                 { return false }
 func (memDisk) DeviceLog(string) []proto.Envelope         { return nil }

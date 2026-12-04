@@ -141,6 +141,7 @@ func (d disk) Note(string) (proto.NoteRow, bool)         { return proto.NoteRow{
 func (d disk) TypedNotes(string) []proto.NoteRow         { return nil }
 func (d disk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (d disk) Pending() []proto.MsgRow                   { return nil }
+func (d disk) Asked(int64) []proto.MsgRow                { return nil }
 func (d disk) Queued() []store.Item                      { return nil }
 func (d disk) OtherMember(string) bool                   { return false }
 func (disk) DeviceLog(string) []proto.Envelope           { return nil }

@@ -61,10 +61,10 @@ func taddTask(s *State, c Command) (Result, *Refusal) {
 }
 
 // taddOpen finds the requirement of a task add and its newest confirmed
-// brief. An acceptance task stores no depends, so it names no task in after.
+// brief.
 func (s *State) taddOpen(d Disk, p proto.TaskAdd) (taddAdd, *Refusal) {
-	if p.Accept && len(p.After) > 0 {
-		return taddAdd{}, &Refusal{"bad_request", "an acceptance task waits for every task of its requirement and names none in after"}
+	if refusal := taddShape(p); refusal != nil {
+		return taddAdd{}, refusal
 	}
 	req, ok := s.Reqs[string(p.Req)]
 	if !ok {
@@ -75,6 +75,19 @@ func (s *State) taddOpen(d Disk, p proto.TaskAdd) (taddAdd, *Refusal) {
 		return taddAdd{}, &Refusal{"conflict", "a task is added to a requirement that is not archived and has a confirmed brief"}
 	}
 	return taddAdd{p, brief}, nil
+}
+
+// taddShape is what a task add must be by itself. An acceptance task stores
+// no depends, so it names no task in after; the secretary's choice is as in
+// an entry of a brief.
+func taddShape(p proto.TaskAdd) *Refusal {
+	if p.Accept && len(p.After) > 0 {
+		return &Refusal{"bad_request", "an acceptance task waits for every task of its requirement and names none in after"}
+	}
+	if !briefChoiceValid(proto.TaskChoice{Model: p.Model, Effort: p.Effort, Check: p.Check}) || !profileSkills(p.Why) {
+		return &Refusal{"bad_request", "model, effort, check and why are as in an entry of a brief"}
+	}
+	return nil
 }
 
 // taddBrief is the newest confirmed brief among the cards of a requirement,
@@ -192,6 +205,7 @@ func (s *State) taddCreate(c Command, a taddAdd) (Result, *Refusal) {
 		Origin: taddOrigin, Brief: a.brief.ID, Plan: a.Plan, Assignee: string(a.Assignee), Reviewer: string(a.Reviewer),
 		Foundation: a.Foundation, Pass: s.taddPass(a), Depends: taddDepends(a.After), Created: c.Now,
 		Stats: proto.TaskStats{Started: c.Now}, Req: string(a.Req), Accept: a.Accept, Fixes: string(a.Fixes),
+		Model: a.Model, Effort: a.Effort, Check: a.Check,
 	}
 	ev := Event{Kind: OnAdd, By: BySecretary, Now: c.Now, Blocked: tskHeld(s.Tasks, task), Busy: s.tskBusy(s.Tasks, id, task.Assignee)}
 	task, fx, err := Step(task, ev)
@@ -199,7 +213,19 @@ func (s *State) taddCreate(c Command, a taddAdd) (Result, *Refusal) {
 		return Result{}, &Refusal{err.Error(), "the assignee of the task is also its reviewer"}
 	}
 	items := tskItemCtx{taskID: id, assignMsg: tskFirstMsg(c.Disk, s.Tasks, task)}.items(fx.Items)
-	return Result{Rows: []Row{RowOf(task), RowOf(briefTaskMsg(s, c, id))}, Items: items, Answer: store.Outcome{Num: task.Num}}, nil
+	rows := []Row{RowOf(task), RowOf(briefTaskMsg(s, c, id)), RowOf(s.taddReport(c, a))}
+	return Result{Rows: rows, Items: items, Answer: store.Outcome{Num: task.Num}}, nil
+}
+
+// taddReport is the report of the added task in the main line, which the
+// secretary needs no confirmation for (planning/contracts/messages.md 2.5).
+// Its id follows from the nonce of the command.
+func (s *State) taddReport(c Command, a taddAdd) proto.MsgRow {
+	body := proto.AddedSummaryBody{Added: string(a.ID), Model: a.Model, Effort: a.Effort, Why: a.Why}
+	return proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: revDerivedID("SoloDawn added ", c.Nonce)}, Group: s.ID, Main: true, By: "system",
+		Kind: sumKindSummary, Timestamp: c.Now, Mentions: []string{}, Body: briefJSON(body),
+	}
 }
 
 // taddParts is what the parts that a result adds to a requirement, by a
