@@ -55,7 +55,7 @@ func (h *Host) untilRemoved(ctx context.Context, stop context.CancelFunc, key ai
 	for again := true; again; {
 		woken := extWaker(h, key)
 		if _, again = h.ExternalMember(key.member); again {
-			again, _ = extSlept(ctx, h, key.member, woken, nil)
+			again, _ = extSlept(ctx, woken, nil)
 		}
 	}
 }

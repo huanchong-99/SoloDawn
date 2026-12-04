@@ -114,13 +114,20 @@ func (h *Host) ExternalWait(ctx context.Context, member string, timeout *time.Du
 	expired := extExpiry(timeout)
 	for {
 		woken := extWaker(h, aiGroupKey{group: group, member: member})
-		if ho, ok, err := h.ExternalTake(group, member); ok || err != nil {
+		if ho, ok, err := h.extTakeMember(group, member); ok || err != nil {
 			return ho, ok, err
 		}
-		if again, err := extSlept(ctx, h, member, woken, expired); !again {
+		if again, err := extSlept(ctx, woken, expired); !again {
 			return proto.Handout{}, false, err
 		}
 	}
+}
+
+func (h *Host) extTakeMember(group, member string) (proto.Handout, bool, error) {
+	if _, ok := h.ExternalMember(member); !ok {
+		return proto.Handout{}, false, errNotExternal
+	}
+	return h.ExternalTake(group, member)
 }
 
 func extExpiry(timeout *time.Duration) <-chan time.Time {
@@ -132,12 +139,9 @@ func extExpiry(timeout *time.Duration) <-chan time.Time {
 
 // extSlept waits for a wake, the timeout or the end of ctx, and reports
 // whether to look again.
-func extSlept(ctx context.Context, h *Host, member string, woken <-chan struct{}, expired <-chan time.Time) (bool, error) {
+func extSlept(ctx context.Context, woken <-chan struct{}, expired <-chan time.Time) (bool, error) {
 	select {
 	case <-woken:
-		if _, ok := h.ExternalMember(member); !ok {
-			return false, errNotExternal
-		}
 		return true, nil
 	case <-expired:
 		return false, nil
