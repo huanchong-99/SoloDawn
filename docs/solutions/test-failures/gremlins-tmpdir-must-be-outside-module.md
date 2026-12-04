@@ -21,10 +21,10 @@ tags:
 # Keep TMPDIR and GOCACHE outside the module directory when running gremlins
 
 ## Problem
-Running `gremlins unleash` with `TMPDIR` (or `GOCACHE`) pointing inside the Go module directory causes gremlins to copy the module tree recursively into itself, panicking or filling the disk.
+Running `gremlins unleash` with `TMPDIR` (or `GOCACHE`) pointing inside the Go module directory failed with `panic: error, this is temporary` and wrote ~21 GB into the temp directory.
 
 ## Solution
 Always set `TMPDIR` and `GOCACHE` to directories outside the module root before invoking `gremlins unleash`.
 
 ## Why this works
-To isolate mutant builds, `gremlins` copies the entire module directory into a working copy under `TMPDIR`. When `TMPDIR` lives inside the module directory, the copy walk descends into its own destination directory; keeping `TMPDIR` and `GOCACHE` outside the module avoids recursive copying and cache churn inside the copied tree.
+To isolate mutant builds, `gremlins` copies the module directory into a working copy under `TMPDIR`. We infer that when `TMPDIR` lives inside the module directory, the copy walk descends into its own destination directory; keeping `TMPDIR` and `GOCACHE` outside the module avoids that recursion and prevents cache churn inside the copied tree.

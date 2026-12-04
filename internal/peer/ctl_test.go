@@ -209,24 +209,25 @@ func TestFinishEndsWithoutThePeersClose(t *testing.T) {
 
 // A finished connection stays open while the peer acknowledges more of what
 // was sent within every finishWait, and ends finishWait after the last
-// acknowledgement, but never later than finishMax (1 s, A9.4) even if the
-// peer keeps slow-acking.
+// acknowledgement, but never later than 900 ms (strictly within A9.4's 1 s)
+// even if the peer keeps slow-acking.
 func TestFinishWaitsWhileThePeerAcknowledges(t *testing.T) {
-	// Of 10 bytes sent the peer acknowledges one every 450 ms, acks times.
+	// Of 10 bytes sent the peer acknowledges one every 250 ms, acks times.
+	const every = 250 * time.Millisecond
 	cases := []struct {
 		acks int
 		want time.Duration
 	}{
 		{0, finishWait},
-		{1, (finishWait - finishTick) + finishWait},
-		{3, finishMax},
-		{10, finishMax},
+		{1, every + finishWait},
+		{3, 900 * time.Millisecond},
+		{10, 900 * time.Millisecond},
 	}
 	for _, tc := range cases {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			c := &Connection{ctx: ctx, close: func(string) error { cancel(); return nil }}
-			start, every := time.Now(), finishWait-finishTick
+			start := time.Now()
 			go c.endIdle(func() uint64 { return uint64(10 - min(tc.acks, int(time.Since(start)/every))) })
 			recv(t, c.Done())
 			eq(t, time.Since(start), tc.want)
