@@ -394,7 +394,7 @@ Feature: A request for another person's AI needs its owner's word
     Then the confirmation command answers "ok"
     And a confirmation "msg" row is seen as "decision":
       """
-      {"kind":"decision","body":{"question":"Which path?","to":["${Q}"]},"state":{"status":"pending"}}
+      {"kind":"decision","body":{"question":"Which path?","to":["${Q}"]},"state":{"status":"asked"}}
       """
     When confirmation browser Q sends as "remove":
       """
@@ -458,7 +458,7 @@ Feature: A request for another person's AI needs its owner's word
     And "Secretary" receives a confirmation turn matching "^== .* · confirmed · instruction\n-- from .P. in main · instruction$"
     And a confirmation "msg" row is seen as "decision":
       """
-      {"kind":"decision","body":{"question":"Which path?"},"state":{"status":"pending"}}
+      {"kind":"decision","body":{"question":"Which path?"},"state":{"status":"asked"}}
       """
     When confirmation browser P sends as "choose":
       """
