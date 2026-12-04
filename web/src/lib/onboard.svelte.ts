@@ -429,15 +429,19 @@ export class PairingSession {
     this.#noteRelay(frame);
     switch (frame.t) {
       case 'ready':
-        if (this.role === 'b') {
-          this.#roomTimer ??= setTimeout(() => this.#expireLink(run), linkPatience);
-        }
-        return this.#joinRoom(url);
+        return this.#onReady(run, url);
       case 'joined':
         return this.#sendPair(url, frame.room);
       case 'room':
         return this.#receivePair(run, frame.room, frame.data);
     }
+  }
+
+  #onReady(run: symbol, url: string) {
+    if (this.role === 'b') {
+      this.#roomTimer ??= setTimeout(() => this.#expireLink(run), linkPatience);
+    }
+    this.#joinRoom(url);
   }
 
   #joinRoom(url: string) {
