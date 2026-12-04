@@ -1,0 +1,19 @@
+{
+  "install.title": "App",
+  "install.lead": "Open SoloDawn in a window of its own, with its own icon.",
+  "install.prompt.title": "Install SoloDawn",
+  "install.prompt.body": "The app shares this browser's key and paired computers: nothing to set up again.",
+  "install.prompt.button": "Install",
+  "install.installed.title": "Installed",
+  "install.installed.body": "SoloDawn now opens in a window of its own, from your apps or the Home Screen.",
+  "install.menu.title": "Install from the browser",
+  "install.menu.body": "In Chrome or Edge, choose Install in the address bar or the browser's menu. On Android, choose Add to Home screen in the menu.",
+  "install.safari.title": "Add to Dock",
+  "install.safari.body": "In Safari, choose File › Add to Dock.",
+  "install.ios.title": "Add to Home Screen",
+  "install.ios.body": "Tap Share, then Add to Home Screen.",
+  "install.none.title": "Not offered by this browser",
+  "install.none.body": "Chrome, Edge and Safari can install SoloDawn as an app.",
+  "install.apart.account": "The app keeps its own storage, apart from Safari, so it starts as a new browser. Sign in there and confirm it from a device you already use.",
+  "install.apart.key": "The app keeps its own storage, apart from Safari, so it starts as a new browser. A link that adds a browser opens in Safari, not in the app, so the app can pair only a computer that has no owner yet."
+}

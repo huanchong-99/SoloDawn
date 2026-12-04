@@ -2,6 +2,7 @@
   import AccountSettings from '../components/account/AccountSettings.svelte';
   import DeviceSettings from '../components/account/DeviceSettings.svelte';
   import GuideCard from '../components/guide/GuideCard.svelte';
+  import InstallCard from '../components/install/InstallCard.svelte';
   import ReminderCard from '../components/reminder/ReminderCard.svelte';
   import { accents, choose, langs, prefs, t, themes } from '../lib/prefs.svelte';
   import type { PageProps } from '../lib/route.svelte';
@@ -24,6 +25,8 @@
   {/if}
 
   <ReminderCard {net} />
+
+  <InstallCard />
 
   <section class="card set" aria-labelledby="s-look">
     <header><h3 id="s-look">{t('settings.look')}</h3></header>

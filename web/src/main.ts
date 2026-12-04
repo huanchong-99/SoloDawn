@@ -1,7 +1,11 @@
 import './styles/tokens.css';
 import './styles/accents.css';
 import './styles/base.css';
+import { appInstall } from './lib/appinstall.svelte';
 import { boot } from './lib/boot';
+
+// Chromium offers the install once, at any page, before the shell may have mounted.
+appInstall.listen(window, matchMedia('(display-mode: standalone)'));
 
 const start = () =>
   boot(document.body, {

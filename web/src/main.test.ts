@@ -43,3 +43,18 @@ it('plays the demo world at ?demo on a development server, and only there', asyn
   expect(await load('?other', true)).toEqual(['boot BODY']);
   expect(await load('?demo', false)).toEqual(['boot BODY']);
 });
+
+it('hands the install entry the window and the standalone display mode', async () => {
+  const mode = { query: '' };
+  const media = vi
+    .spyOn(window, 'matchMedia')
+    .mockImplementation((query) => ({ ...mode, query }) as unknown as MediaQueryList);
+  const heard: unknown[][] = [];
+  vi.doMock('./lib/appinstall.svelte', () => ({
+    appInstall: { listen: (...args: unknown[]) => heard.push(args) },
+  }));
+  expect(await load('', false)).toEqual(['boot BODY']);
+  expect(heard).toEqual([[window, { query: '(display-mode: standalone)' }]]);
+  vi.doUnmock('./lib/appinstall.svelte');
+  media.mockRestore();
+});

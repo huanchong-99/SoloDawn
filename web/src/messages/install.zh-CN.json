@@ -1,0 +1,19 @@
+{
+  "install.title": "应用",
+  "install.lead": "让 SoloDawn 有自己的窗口和图标。",
+  "install.prompt.title": "安装 SoloDawn",
+  "install.prompt.body": "应用和这个浏览器共用密钥和已配对的电脑，不用重新设置。",
+  "install.prompt.button": "安装",
+  "install.installed.title": "已安装",
+  "install.installed.body": "现在可以从应用列表或主屏幕打开 SoloDawn，它有自己的窗口。",
+  "install.menu.title": "从浏览器安装",
+  "install.menu.body": "在 Chrome 或 Edge 中，点地址栏或浏览器菜单里的「安装」。在 Android 上，点菜单里的「添加到主屏幕」。",
+  "install.safari.title": "添加到程序坞",
+  "install.safari.body": "在 Safari 中，选择「文件」›「添加到程序坞」。",
+  "install.ios.title": "添加到主屏幕",
+  "install.ios.body": "点「共享」，再点「添加到主屏幕」。",
+  "install.none.title": "这个浏览器不支持安装",
+  "install.none.body": "Chrome、Edge 和 Safari 可以把 SoloDawn 安装成应用。",
+  "install.apart.account": "应用有自己的存储，和 Safari 分开，所以它会作为一个新浏览器启动。在应用里登录，再从你已经在用的设备上确认。",
+  "install.apart.key": "应用有自己的存储，和 Safari 分开，所以它会作为一个新浏览器启动。「添加浏览器」的链接会在 Safari 里打开，而不是在应用里，所以应用只能配对还没有主人的电脑。"
+}
