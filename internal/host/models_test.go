@@ -262,3 +262,64 @@ func TestOffersGoWithTheFirstStatusOfEachConnection(t *testing.T) {
 	agtEqual(t, memberOffers(h, again, "home-dev", runGroup1, runAI1), (*[]proto.ModelOffer)(nil))
 	agtEqual(t, memberOffers(h, again, "home-other", runGroup1, runAI1), &[]proto.ModelOffer{})
 }
+
+// A CLI whose model list changes on a manual refresh or a background reprobe
+// sends a member status with the new offers for each of its local AIs, and
+// none for an AI whose CLI did not change (contracts/commands.md 1.9).
+func TestOffersPushOnRefreshAndReprobe(t *testing.T) {
+	h, rh, _, _ := setupRunEnv(t)
+	Drivers = map[string]Driver{"claude": claudeDriver{}, "codex": codexDriver{}}
+	dir := modelBinaries(t)
+	t.Setenv("PATH", agtIsolatedPath(dir))
+	claudeWith := `{"session":"models","steps":[{"dir":"stdin","msg":{"type":"control_request"}},{"dir":"stdout","msg":` + claudeModelReply + `},{"dir":"eof"}]}`
+	modelScript(t, "claude", claudeWith)
+	modelScript(t, "codex", `{"session":"models","exit":1}`)
+	s1 := makeRunSession(SessionKey{Group: runGroup1, Member: runAI1}, GroupSession, runFolder("repo"))
+	s2 := makeRunSession(SessionKey{Group: runGroup1, Member: runAI2}, GroupSession, runFolder("repo"))
+	s2.Agent = "codex"
+	agtCheck(t, h.Sessions.Create(s1))
+	agtCheck(t, h.Sessions.Create(s2))
+	now := time.UnixMilli(1763600000000)
+	h.Now = func() time.Time { return now }
+	readStatus := func() proto.MemberStatus[any] {
+		t.Helper()
+		var got proto.MemberStatus[any]
+		agtCheck(t, proto.Decode([]byte(rh.waitCmd(t).raw), &got))
+		return got
+	}
+	wantClaude := cutOffers(modelWantClaude())
+	_, err := h.Agents(t.Context(), false)
+	agtCheck(t, err)
+	h.Settle()
+	first := map[proto.ID][]proto.ModelOffer{}
+	for range 2 {
+		st := readStatus()
+		agtEqual(t, st.Offers != nil, true)
+		first[st.ID] = *st.Offers
+	}
+	agtEqual(t, first, map[proto.ID][]proto.ModelOffer{runAI1: wantClaude, runAI2: {}})
+	// Unchanged refresh sends no member status.
+	_, err = h.Agents(t.Context(), true)
+	agtCheck(t, err)
+	h.Settle()
+	agtEqual(t, len(rh.cmds), 2)
+	// Changed list on refresh pushes only the changed CLI's AI.
+	modelScript(t, "claude", `{"session":"models","exit":1}`)
+	_, err = h.Agents(t.Context(), true)
+	agtCheck(t, err)
+	h.Settle()
+	st := readStatus()
+	agtEqual(t, st.ID, proto.ID(runAI1))
+	agtEqual(t, st.Offers, &[]proto.ModelOffer{})
+	agtEqual(t, len(rh.cmds), 3)
+	// Changed list on background reprobe after 60 s pushes only the changed CLI's AI.
+	modelScript(t, "claude", claudeWith)
+	now = now.Add(time.Minute)
+	_, err = h.Agents(t.Context(), false)
+	agtCheck(t, err)
+	h.Settle()
+	st = readStatus()
+	agtEqual(t, st.ID, proto.ID(runAI1))
+	agtEqual(t, st.Offers, &wantClaude)
+	agtEqual(t, len(rh.cmds), 4)
+}

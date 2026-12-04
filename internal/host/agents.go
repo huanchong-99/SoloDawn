@@ -96,11 +96,13 @@ func (p *agtPart) endReprobe() {
 	p.probing = false
 }
 
-func (p *agtPart) storeCache(expiresAt time.Time, found []agtFound) {
+func (p *agtPart) storeCache(expiresAt time.Time, found []agtFound) []agtFound {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	prev := p.found
 	p.expiresAt = expiresAt
 	p.found = append([]agtFound(nil), found...)
+	return prev
 }
 
 // Agents detects the supported AI CLIs on PATH, keeps the answer for 60 s,
@@ -148,21 +150,31 @@ func agtReprobe(ctx context.Context, h *Host, last []agtFound) {
 
 func agtProbe(ctx context.Context, h *Host, refresh bool) ([]agtFound, error) {
 	part := Part[agtPart](h)
+	found, prev, probed, err := agtProbeLocked(ctx, h, part, refresh)
+	if err != nil {
+		return nil, err
+	}
+	if probed {
+		pushChangedOffers(h, part, prev, found)
+	}
+	return found, nil
+}
+
+func agtProbeLocked(ctx context.Context, h *Host, part *agtPart, refresh bool) ([]agtFound, []agtFound, bool, error) {
 	part.probeMu.Lock()
 	defer part.probeMu.Unlock()
 	now := h.Now()
 	if found, ok := part.cached(now); ok && !refresh {
-		return found, nil
+		return found, nil, false, nil
 	}
 	found, err := agtProbeAll(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, false, err
 	}
 	if err := agtPersistFound(h.Store, found); err != nil {
-		return nil, err
+		return nil, nil, false, err
 	}
-	part.storeCache(now.Add(time.Minute), found)
-	return found, nil
+	return found, part.storeCache(now.Add(time.Minute), found), true, nil
 }
 
 func agtProbeAll(ctx context.Context) ([]agtFound, error) {

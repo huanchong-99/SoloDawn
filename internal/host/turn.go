@@ -804,7 +804,7 @@ func (c *turnCtx) noticeBody(it proto.Item, thread string, msg *proto.MsgRow) (s
 		lines = append(lines, it.Detail)
 	}
 	body, err := c.appendCarriedMsg(lines, msg)
-	if err != nil || it.Code != "decision_asked" {
+	if err != nil || msg == nil || it.Code != "decision_asked" {
 		return body, err
 	}
 	return body + "\n" + askedLines(*msg), nil

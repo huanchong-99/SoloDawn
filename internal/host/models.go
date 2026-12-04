@@ -325,3 +325,33 @@ func cutRunes(s string, n int) string {
 	runes := []rune(s)
 	return string(runes[:min(n, len(runes))])
 }
+
+// pushChangedOffers sends a member status for each local AI whose CLI's
+// probed model list changed (contracts/commands.md 1.9). memberOffers keeps
+// the send to lists that differ from what that AI last sent on its home link.
+func pushChangedOffers(h *Host, part *agtPart, prev, found []agtFound) {
+	slots := changedOfferSlots(h, prev, found)
+	if len(slots) == 0 {
+		return
+	}
+	h.bg(part.wg.Go, "offers_status", func() {
+		for _, slot := range slots {
+			sendMemberStatus(context.Background(), h, stateOf(h), slot.home, slot.group, slot.member, nil)
+		}
+	})
+}
+
+func changedOfferSlots(h *Host, prev, found []agtFound) []memberHomeSlot {
+	var slots []memberHomeSlot
+	for _, f := range found {
+		if !modelsEqual(prev, f) {
+			slots = append(slots, hostedSlots(h, f.agent)...)
+		}
+	}
+	return slots
+}
+
+func modelsEqual(list []agtFound, f agtFound) bool {
+	i := slices.IndexFunc(list, func(x agtFound) bool { return x.agent == f.agent })
+	return i >= 0 && reflect.DeepEqual(list[i].models, f.models)
+}

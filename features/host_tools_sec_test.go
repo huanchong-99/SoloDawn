@@ -606,7 +606,7 @@ func (w *secScenarioWorld) verifyReqBriefDetails(body proto.BriefBody) error {
 func (w *secScenarioWorld) whenAddTask(req, title, plan, assignee, reviewer, fixes string) error {
 	return w.callSecTool("add_task", map[string]any{
 		"req": req, "title": title, "plan": plan,
-		"assignee": assignee, "reviewer": reviewer, "fixes": fixes,
+		"assignee": assignee, "reviewer": reviewer, "fixes": fixes, "why": "Rework the failed part.",
 	})
 }
 

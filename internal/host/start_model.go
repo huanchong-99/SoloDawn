@@ -23,7 +23,7 @@ func memberLaunch(h *Host, s Session, launch Launch, turn Turn) Launch {
 			launch.Model, launch.Effort = task.Model, ""
 		}
 		launch.Effort = cmp.Or(task.Effort, launch.Effort)
-	case s.Secretary && turn.Coordinate:
+	case s.Kind == GroupSession && s.Secretary && turn.Coordinate:
 		group, _ := lookupRow[proto.GroupRow](h, s.Group, "group", s.Group)
 		launch.Effort = cmp.Or(group.SecretaryEffort, launch.Effort)
 	}

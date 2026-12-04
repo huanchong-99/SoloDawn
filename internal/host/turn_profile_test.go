@@ -174,6 +174,10 @@ func TestDecisionAskedNotice(t *testing.T) {
 	assertComposed(t, r.h, sec, ItemsTurn, []json.RawMessage{inMain},
 		secretaryTurnHeader+"== 1 of 1 · notice · information\nNotice (decision_asked)\n-- from \"Codex\" (AI) in main · information\n"+card+answer,
 		Turn{Kind: ItemsTurn})
+	noMsg := r.makeInboxItem(proto.Item{Item: 3, AI: proto.ID(tSecID), Why: "notice", Code: "decision_asked"}, nil, nil)
+	assertComposed(t, r.h, sec, ItemsTurn, []json.RawMessage{noMsg},
+		secretaryTurnHeader+"== 1 of 1 · notice · information\nNotice (decision_asked)",
+		Turn{Kind: ItemsTurn})
 }
 
 // A decided card the secretary answered reads as every decided card does,

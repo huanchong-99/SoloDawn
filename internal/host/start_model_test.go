@@ -298,6 +298,7 @@ func TestSecretaryEffortForCoordinationTurns(t *testing.T) {
 	agtEqual(t, memberLaunch(h, s, Launch{}, coordinate).Effort, "high")
 	putSecretaryEffort(h, runGroup1, "low")
 	agtEqual(t, memberLaunch(h, Session{SessionKey: key, Kind: GroupSession}, Launch{}, coordinate).Effort, "high")
+	agtEqual(t, memberLaunch(h, Session{SessionKey: key, Kind: ReviewSession, Secretary: true}, Launch{}, coordinate).Effort, "high")
 	for i, tc := range []struct {
 		turn   Turn
 		effort string
