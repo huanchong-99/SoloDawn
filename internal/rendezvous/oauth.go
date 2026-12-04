@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"maps"
 	"net/http"
 	"net/url"
@@ -150,7 +151,10 @@ func readGitHub(answer []byte) (proto.AcctIdentity, string, error) {
 // A sign-in that was started is remembered for stateLife, in memory.
 const stateLife = 10 * time.Minute
 
-const stateCookie = "solodawn-state"
+// maxStates is how many sign-ins the service remembers at a time. Starting
+// one needs no session, so without a bound anyone could fill the memory of
+// the process, which also signals and relays.
+const maxStates = 4096
 
 // Where a callback sends the browser, and nowhere else.
 const (
@@ -169,14 +173,19 @@ var errState = errors.New("accounts: the state of the callback is not one this b
 
 var errRefused = errors.New("accounts: the identity cannot be put in the account")
 
-// remember makes the state of a sign-in: 16 random bytes in base64url.
-func (a *accounts) remember(s signin) string {
-	state := string(proto.NewNonce())
+// remember makes the state of a sign-in, 16 random bytes in base64url, and
+// keeps it until it is used or its time is over. While maxStates are kept it
+// makes none.
+func (a *accounts) remember(s signin) (string, bool) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.states) == maxStates {
+		return "", false
+	}
+	state := string(proto.NewNonce())
 	a.states[state] = s
-	a.mu.Unlock()
 	time.AfterFunc(a.life, func() { a.take(state) })
-	return state
+	return state, true
 }
 
 // take returns a remembered sign-in and forgets it: a state is used once.
@@ -219,7 +228,8 @@ func (a *accounts) redirect(r *http.Request, p *provider) string {
 
 // start sends the browser to the provider with a new state, which it also
 // gets in a cookie. With link=1 the sign-in adds the provider to the account
-// of the live session; without one it fails as a callback does.
+// of the live session; without one it fails as a callback does, and so does
+// any start while the service remembers as many sign-ins as it may.
 func (a *accounts) start(w http.ResponseWriter, r *http.Request, p *provider) {
 	s := signin{provider: p.name}
 	if r.URL.Query().Get("link") == "1" {
@@ -229,18 +239,42 @@ func (a *accounts) start(w http.ResponseWriter, r *http.Request, p *provider) {
 			return
 		}
 	}
-	state := a.remember(s)
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: state, Path: "/auth", MaxAge: int(a.life / time.Second), HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	state, ok := a.remember(s)
+	if !ok {
+		http.Redirect(w, r, failed, http.StatusFound)
+		return
+	}
+	setCookie(w, r, stateCookie, state, int(a.life/time.Second))
 	http.Redirect(w, r, p.authorize(a.redirect(r, p), state), http.StatusFound)
 }
 
+// callback finishes a sign-in and sends the browser on. A failure after the
+// state was accepted is logged in one line: the provider, the step, and the
+// HTTP status the provider answered with. One before that is not, because
+// anyone can make it; and no line has the code or a token.
 func (a *accounts) callback(w http.ResponseWriter, r *http.Request, p *provider) {
 	to := signedIn
-	if a.finish(w, r, p) != nil {
+	if err := a.finish(w, r, p); err != nil {
 		to = failed
+		var f failure
+		if errors.As(err, &f) {
+			log.Printf("accounts: sign-in at %s failed at the %s, provider status %d", p.name, f.step, f.status)
+		}
 	}
 	http.Redirect(w, r, to, http.StatusFound)
 }
+
+// failure is a sign-in that failed after its state was accepted: the step
+// it failed at, and the HTTP status of the provider's answer, 0 where there
+// was none.
+type failure struct {
+	step   string
+	status int
+	cause  error
+}
+
+func (f failure) Error() string { return f.step + ": " + f.cause.Error() }
+func (f failure) Unwrap() error { return f.cause }
 
 // finish is the callback of contracts/account.md section 3, steps 1 to 6.
 // Every error is a sign-in that failed, and the browser is told no more.
@@ -253,12 +287,21 @@ func (a *accounts) finish(w http.ResponseWriter, r *http.Request, p *provider) e
 	if err != nil {
 		return err
 	}
-	account, ok, err := a.store.SignIn(who, s.account, a.now().UnixMilli())
+	if err := a.enter(w, r, who, s.account); err != nil {
+		return failure{"store write", 0, err}
+	}
+	return nil
+}
+
+// enter records what the provider said and, unless the sign-in is a link,
+// which keeps the session, opens a session.
+func (a *accounts) enter(w http.ResponseWriter, r *http.Request, who proto.AcctIdentity, link string) error {
+	account, ok, err := a.store.SignIn(who, link, a.now().UnixMilli())
 	if err != nil || !ok {
 		return errors.Join(err, errRefused)
 	}
-	if s.account != "" {
-		return nil // a link keeps the session
+	if link != "" {
+		return nil
 	}
 	return a.signIn(w, r, account)
 }
@@ -267,7 +310,7 @@ func (a *accounts) finish(w http.ResponseWriter, r *http.Request, p *provider) e
 // browser's cookie, is remembered for this provider and was not used before.
 func (a *accounts) returned(r *http.Request, p *provider) (signin, error) {
 	state := r.URL.Query().Get("state")
-	if c, err := r.Cookie(stateCookie); err != nil || c.Value != state {
+	if c, err := r.Cookie(cookieName(r, stateCookie)); err != nil || c.Value != state {
 		return signin{}, errState
 	}
 	s, ok := a.take(state)
@@ -291,32 +334,37 @@ func (a *accounts) holds(r *http.Request, account string) bool {
 // token, reads the user address once with it, and fetches the person's
 // image. The token ends with this call: it is neither stored nor logged.
 func (a *accounts) identify(ctx context.Context, p *provider, redirect, code string) (proto.AcctIdentity, error) {
-	token, err := a.token(ctx, p, redirect, code)
+	var who proto.AcctIdentity
+	var image string
+	token, status, err := a.token(ctx, p, redirect, code)
 	if err != nil {
-		return proto.AcctIdentity{}, err
+		return who, failure{"token exchange", status, err}
 	}
-	said, err := a.ask(ctx, http.MethodGet, p.UserURL, "", http.Header{"Authorization": {"Bearer " + token}})
+	said, status, err := a.ask(ctx, http.MethodGet, p.UserURL, "", http.Header{"Authorization": {"Bearer " + token}})
+	if err == nil {
+		who, image, err = p.read(said)
+	}
 	if err != nil {
-		return proto.AcctIdentity{}, err
+		return who, failure{"profile read", status, err}
 	}
-	who, image, err := p.read(said)
 	who.Provider = p.name
 	who.Avatar, who.AvatarType = a.image(ctx, p, image)
-	return who, err
+	return who, nil
 }
 
-// token exchanges the code of a callback for an access token. The token
-// address is asked for JSON: without that GitHub answers a form.
-func (a *accounts) token(ctx context.Context, p *provider, redirect, code string) (string, error) {
+// token exchanges the code of a callback for an access token, and returns
+// the status of the provider's answer too. The token address is asked for
+// JSON: without that GitHub answers a form.
+func (a *accounts) token(ctx context.Context, p *provider, redirect, code string) (string, int, error) {
 	form := url.Values{"client_id": {p.ClientID}, "client_secret": {p.ClientSecret}, "code": {code}, "redirect_uri": {redirect}, "grant_type": {"authorization_code"}}
-	said, err := a.ask(ctx, http.MethodPost, p.TokenURL, form.Encode(), http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Accept": {"application/json"}})
+	said, status, err := a.ask(ctx, http.MethodPost, p.TokenURL, form.Encode(), http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Accept": {"application/json"}})
 	var granted struct {
 		Token string `json:"access_token"`
 	}
 	if err != nil || json.Unmarshal(said, &granted) != nil || granted.Token == "" {
-		return "", errors.Join(err, errAnswer)
+		return "", status, errors.Join(err, errAnswer)
 	}
-	return granted.Token, nil
+	return granted.Token, status, nil
 }
 
 // maxAnswer is the most bytes an answer of a provider may have; so a
@@ -329,23 +377,24 @@ func providerClient() *http.Client {
 	return &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-// ask sends one request to a provider and returns the body of a 200 answer.
-func (a *accounts) ask(ctx context.Context, method, address, body string, header http.Header) ([]byte, error) {
+// ask sends one request to a provider and returns the body of a 200 answer,
+// and the HTTP status of the answer, 0 when there was none.
+func (a *accounts) ask(ctx context.Context, method, address, body string, header http.Header) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, method, address, strings.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	maps.Copy(req.Header, header)
 	resp, err := a.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
 	said, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 	if err != nil || resp.StatusCode != http.StatusOK || len(said) > maxAnswer {
-		return nil, errors.Join(err, errAnswer)
+		return nil, resp.StatusCode, errors.Join(err, errAnswer)
 	}
-	return said, nil
+	return said, resp.StatusCode, nil
 }
 
 // image fetches a person's image (contracts/account.md section 3, step 3):
@@ -356,7 +405,7 @@ func (a *accounts) image(ctx context.Context, p *provider, address string) ([]by
 	if err != nil || !p.serves(u) {
 		return nil, ""
 	}
-	data, _ := a.ask(ctx, http.MethodGet, address, "", nil)
+	data, _, _ := a.ask(ctx, http.MethodGet, address, "", nil)
 	if kind := http.DetectContentType(data); kind == "image/png" || kind == "image/jpeg" {
 		return data, kind
 	}

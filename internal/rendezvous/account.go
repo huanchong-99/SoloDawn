@@ -44,7 +44,9 @@ type AccountStore interface {
 	// pinned to afterwards: the caller answers 401 when it is another.
 	PinSession(hash []byte, device string) (pinned string, err error)
 	CloseSession(hash []byte) error
-	CloseSessionsOf(device string) error
+	// CloseSessionsOf deletes the sessions of account that are pinned to
+	// device, and no session of another account.
+	CloseSessionsOf(device, account string) error
 
 	// Bound is the person an account is bound to; AccountOf the reverse.
 	Bound(account string) (user string, err error)
@@ -72,34 +74,47 @@ type AccountStore interface {
 // operator turned no provider on has none, and every path below is 404.
 type accounts struct {
 	store     AccountStore
-	providers []*provider              // those that are on, google before github
-	origin    string                   // https and the domain; empty with --listen alone
-	client    *http.Client             // asks the providers
-	now       func() time.Time         // the service's clock
-	online    func(device string) bool // whether a device has a signalling connection
-	life      time.Duration            // of a sign-in that was started
-	mu        sync.Mutex               // guards states
-	states    map[string]signin        // the sign-ins that were started, by their state
+	providers []*provider        // those that are on, google before github
+	origin    string             // https and the domain; empty with --listen alone
+	client    *http.Client       // asks the providers
+	now       func() time.Time   // the service's clock
+	server    *server            // the signalling connections its frames go to
+	life      time.Duration      // of a sign-in that was started
+	mu        sync.Mutex         // guards states and logins
+	states    map[string]signin  // the sign-ins that were started, by their state
+	logins    map[string]*asking // the open login requests, by their account
 	// writer is held from the Copy that entries are judged against to the
-	// Bind or Extend that stores the outcome, so that one request at a time
-	// writes a person's copy (section 10). It is one lock for everybody: a
-	// bind that takes an account from another person writes for two.
+	// Bind or Extend that stores the outcome, and until what follows from
+	// them is sent, so that one request or frame at a time writes a person's
+	// copy (section 10). It is one lock for everybody: a bind that takes an
+	// account from another person writes for two. The server's lock is
+	// taken after it, never before.
 	writer sync.Mutex
+	// copies are the device logs of bound people as the service verified
+	// them, by person: each is what the store holds as that person's copy,
+	// read and judged once and then kept in step with every Bind and
+	// Extend. They and the logs in them are guarded by writer.
+	copies map[string]*identity.Log
 }
 
 func newAccounts(store AccountStore, on []*provider, origin string) *accounts {
-	return &accounts{store: store, providers: on, origin: origin, client: providerClient(), now: time.Now, life: stateLife, states: map[string]signin{}}
+	return &accounts{store: store, providers: on, origin: origin, client: providerClient(), now: time.Now, life: stateLife, states: map[string]signin{}, logins: map[string]*asking{}, copies: map[string]*identity.Log{}}
 }
 
-// routes adds the requests of the account service to the service's mux.
-func (a *accounts) routes(mux *http.ServeMux, online func(device string) bool) {
-	a.online = online
+// routes adds the requests of the account service to the service's mux, and
+// gives the service the signalling server whose connections it sends to.
+func (a *accounts) routes(mux *http.ServeMux, s *server) {
+	a.server = s
 	mux.HandleFunc("GET /auth/providers", a.list)
 	mux.HandleFunc("GET /auth/{provider}/start", a.at(a.start))
 	mux.HandleFunc("GET /auth/{provider}/callback", a.at(a.callback))
 	mux.HandleFunc("POST /auth/logout", a.logout)
 	mux.HandleFunc("POST /api/me", a.me)
 	mux.HandleFunc("POST /api/bind", a.bind)
+	mux.HandleFunc("POST /api/login", a.login)
+	mux.HandleFunc("POST /api/login/deny", a.deny)
+	mux.HandleFunc("POST /api/lookup", a.lookup)
+	mux.HandleFunc("GET /api/avatar/{account}", a.avatar)
 }
 
 // refusal is an error of the account service as it goes on the wire
@@ -121,6 +136,11 @@ var (
 	errAccount      = refusal{http.StatusForbidden, "forbidden", "The request names another account than the session's."}
 	errLog          = refusal{http.StatusForbidden, "forbidden", "The entries are no device log of the person in which the signer is valid."}
 	errProvider     = refusal{http.StatusNotFound, "not_found", "No such sign-in provider is on."}
+	errNoRequest    = refusal{http.StatusNotFound, "not_found", "The account has no open login request of this id."}
+	errNobody       = refusal{http.StatusNotFound, "not_found", "No account with this login is bound to a person."}
+	errNoImage      = refusal{http.StatusNotFound, "not_found", "The account has no image."}
+	errNotADevice   = refusal{http.StatusForbidden, "forbidden", "The signer is no valid device of the account's person."}
+	errNoLogin      = refusal{http.StatusConflict, "conflict", "The account is bound to nobody, or the device is one of its person's already."}
 	errOtherAccount = refusal{http.StatusConflict, "conflict", "These devices belong to another account."}
 	errOtherPerson  = refusal{http.StatusConflict, "conflict", "The account is bound to another person."}
 	errForked       = refusal{http.StatusConflict, "conflict", "The stored copy of the device log is not the beginning of this one."}
@@ -133,7 +153,7 @@ func answer(w http.ResponseWriter, v any, err error) {
 	if err != nil {
 		var refused refusal
 		if !errors.As(err, &refused) {
-			log.Printf("accounts: %v", err)
+			logFailure(err)
 			refused = refusal{http.StatusInternalServerError, "internal", "The account service failed."}
 		}
 		status, v = refused.status, proto.AcctError{Err: proto.WireError{Code: refused.code, Message: refused.msg}}
@@ -141,6 +161,13 @@ func answer(w http.ResponseWriter, v any, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
+}
+
+// logFailure logs a failure of the service itself, where one happened.
+func logFailure(err error) {
+	if err != nil {
+		log.Printf("accounts: %v", err)
+	}
 }
 
 // The body of a signed request is at most maxBody, that of acct.bind, which
@@ -277,11 +304,9 @@ func (a *accounts) unbound(user string) (string, error) {
 // bound completes the state of an account that is bound to state.User, from
 // the copy of that person's device log.
 func (a *accounts) bound(state proto.AcctState, device, user string) (proto.AcctState, error) {
-	entries, err := a.store.Copy(state.User)
-	if err != nil {
-		return state, err
-	}
-	copied, err := identity.Replay(state.User, entries)
+	a.writer.Lock()
+	defer a.writer.Unlock()
+	copied, err := a.copyOf(state.User)
 	if err != nil {
 		return state, err
 	}
@@ -289,6 +314,27 @@ func (a *accounts) bound(state proto.AcctState, device, user string) (proto.Acct
 	state.Entries = append(state.Entries, copied.Entries...)
 	state.Devices, err = a.devices(valid(copied))
 	return state, err
+}
+
+// copyOf is the copy of a person's device log: the one in memory, or else
+// the stored one, judged from entry 1 and then kept, so that the store is
+// read and the signatures are verified once for a person and not for every
+// request and frame. A person without a copy has an empty log, which is not
+// kept: only bound people have one, so the accounts bound what is kept. Its
+// callers hold writer.
+func (a *accounts) copyOf(user string) (*identity.Log, error) {
+	if copied := a.copies[user]; copied != nil {
+		return copied, nil
+	}
+	entries, err := a.store.Copy(user)
+	if err != nil {
+		return nil, err
+	}
+	copied, err := identity.Replay(user, entries)
+	if err == nil && len(entries) != 0 {
+		a.copies[user] = copied
+	}
+	return copied, err
 }
 
 // standing is the kind of a device before an account that is bound to the
@@ -309,7 +355,7 @@ func (a *accounts) devices(ids []string) ([]proto.AcctDevice, error) {
 	seen, err := a.store.LastSeen(ids)
 	devices := []proto.AcctDevice{}
 	for _, id := range ids {
-		devices = append(devices, proto.AcctDevice{Device: id, Online: a.online(id), Seen: seen[id]})
+		devices = append(devices, proto.AcctDevice{Device: id, Online: a.server.connected(id), Seen: seen[id]})
 	}
 	return devices, err
 }
@@ -348,8 +394,7 @@ func (a *accounts) rebind(req request, p proto.AcctBind) error {
 
 // write binds the account of a request to the person of a verified log, as
 // the one writer of that person's copy. An account leaves another person only
-// with replace. The claim that is stored is this request's, also when the
-// account was bound to the person before.
+// with replace.
 func (a *accounts) write(req request, p proto.AcctBind, l *identity.Log) error {
 	bound, err := a.bindable(req.account, l.User)
 	if err != nil {
@@ -358,11 +403,27 @@ func (a *accounts) write(req request, p proto.AcctBind, l *identity.Log) error {
 	if bound != "" && bound != l.User && !p.Replace {
 		return errOtherPerson
 	}
-	entries, err := a.lacking(l)
+	return a.put(req, l, bound)
+}
+
+// put stores the claim of a request and the entries of its log that the
+// copy lacks, and passes those on as any entry the copy gains. The claim
+// that is stored is this request's, also when the account was bound to the
+// person before. was is the person the account was bound to, who has no copy
+// any more when that is another.
+func (a *accounts) put(req request, l *identity.Log, was string) error {
+	copied, err := a.lacking(l)
 	if err != nil {
 		return err
 	}
-	return a.store.Bind(req.account, l.User, req.Env, entries, valid(l))
+	held := len(copied.Entries)
+	if err := a.store.Bind(req.account, l.User, req.Env, l.Entries[held:], valid(l)); err != nil {
+		return err
+	}
+	delete(a.copies, was)
+	a.copies[l.User] = l
+	a.spread(req.account, valid(copied), l, l.Entries[held:], nil)
+	return nil
 }
 
 // bindable holds that a person is bound to no other account, and returns the
@@ -378,16 +439,16 @@ func (a *accounts) bindable(account, user string) (string, error) {
 	return a.store.Bound(account)
 }
 
-// lacking are the entries of a person's log that the stored copy lacks: all
-// of them for a person who has no copy. The copy must be the beginning of the
-// log: at every version it holds, the same envelope.
-func (a *accounts) lacking(l *identity.Log) ([]proto.Envelope, error) {
-	held, err := a.store.Copy(l.User)
+// lacking is the copy of a person's log, which must be the beginning of the
+// log they send: at every version it holds, the same envelope. The entries
+// after it are those the copy lacks: all of them for a person without one.
+func (a *accounts) lacking(l *identity.Log) (*identity.Log, error) {
+	copied, err := a.copyOf(l.User)
 	if err != nil {
 		return nil, err
 	}
-	if len(held) > len(l.Entries) || !slices.Equal(held, l.Entries[:len(held)]) {
+	if held := copied.Entries; len(held) > len(l.Entries) || !slices.Equal(held, l.Entries[:len(held)]) {
 		return nil, errForked
 	}
-	return l.Entries[len(held):], nil
+	return copied, nil
 }

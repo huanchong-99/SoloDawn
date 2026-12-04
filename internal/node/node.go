@@ -270,7 +270,7 @@ func (n *nodeRuntime) wireServices() {
 	nameFn := func() string { return ReadName(n.db) }
 	n.sessions = NewSessions(SessionConfig{
 		ID: n.key.ID(), Version: Version, Store: n.db, Logs: n.logs,
-		Home: n.loop, Host: n.host, Name: nameFn, Addrs: n.addrs, OnAdopt: n.onAdopt,
+		Home: n.loop, Host: n.host, Name: nameFn, Addrs: n.addrs, OnAdopt: n.onAdopt, OnLog: n.acctLog,
 		Spawn: func(fn func()) { n.spawn("host_cmd", fn) }, Known: n.knownPeer,
 	})
 	var surface *Surface
@@ -292,6 +292,7 @@ func (n *nodeRuntime) wireServices() {
 	}
 	n.host.WatchersChanged = pushHostInfo
 	n.host.LoginChanged = pushHostInfo
+	n.host.RelayTerminal = n.relayTerminal
 	n.host.Sessions.OpenChanged = pushHostInfo
 	n.pairer.bind(n.sessions)
 	host.Part[netStatusPart](n.host).status = n.netStatus
@@ -341,9 +342,81 @@ func (n *nodeRuntime) startLocalHTTP(ln net.Listener) error {
 
 func (n *nodeRuntime) rvEvents(ctx context.Context, path *peer.Path) func(string, []byte) error {
 	return func(kind string, data []byte) error {
-		n.pairer.HandleEvent(ctx, path, kind, data)
+		switch kind {
+		case "devlog":
+			n.acctDevlog(path, data)
+		default:
+			n.pairer.HandleEvent(ctx, path, kind, data)
+		}
 		return nil
 	}
+}
+
+// rvFrameLimit is the largest signalling frame (contracts/rendezvous.md
+// section 2).
+const rvFrameLimit = 16_384
+
+// acctHello names the owner to an account service and sends the owner's whole
+// log (contracts/account.md section 5).
+func (n *nodeRuntime) acctHello(path *peer.Path) {
+	owner := n.logs.Owner()
+	path.Hello(n.ctx, owner, func() []proto.Devlog { return n.logs.frames(rvFrameLimit, owner) })
+}
+
+// acctLog keeps the account services current with the owner's log: a new
+// owner is named again with the whole log, and a new entry of the owner's log
+// is sent to each service but the one it came from. A node sends no other
+// person's log.
+func (n *nodeRuntime) acctLog(user string, entries []proto.Envelope, adopted bool, from any) {
+	if user != n.logs.Owner() {
+		return
+	}
+	for _, path := range n.remoteRVPaths() {
+		if path == from {
+			continue
+		}
+		if adopted {
+			n.acctHello(path)
+		} else {
+			path.Upload(n.ctx, dvlBatchFrames(rvFrameLimit, user, entries))
+		}
+	}
+}
+
+// acctDevlog applies the entries an account service sends to the log this
+// node keeps of that person; dvlCommit starts no log but the owner's, which a
+// node with an owner holds already. An accepted entry is passed on as any
+// accepted entry is, except back to path.
+func (n *nodeRuntime) acctDevlog(path *peer.Path, data []byte) {
+	var dl proto.Devlog
+	if proto.Decode(data, &dl) != nil {
+		return
+	}
+	if err := n.logs.dvlReceive(dl, path); err != nil {
+		log.Printf("node: device log from the account service: %v", err)
+	}
+}
+
+// RelayTerminal reports whether a node may carry a terminal over a relayed
+// connection: it is configured with a rendezvous, and each one it is
+// configured with has a live path in live whose latest ready or answer to ice
+// said pty (contracts/rendezvous.md section 3). A rendezvous that is still
+// connecting or reconnecting says no.
+func RelayTerminal(configured []string, live map[string]*peer.Path) bool {
+	for _, url := range configured {
+		if p := live[url]; p == nil || !p.PTY() {
+			return false
+		}
+	}
+	return len(configured) > 0
+}
+
+func (n *nodeRuntime) relayTerminal() bool {
+	configured := ReadRendezvous(n.db)
+	n.mu.Lock()
+	live := maps.Clone(n.rvPaths)
+	n.mu.Unlock()
+	return RelayTerminal(configured, live)
 }
 
 func (n *nodeRuntime) stepStartup() error {
@@ -704,6 +777,7 @@ func (n *nodeRuntime) serveOneRV(ctx context.Context, url string, loop *rvLoop) 
 	n.mu.Unlock()
 	loop.finishFirst(nil)
 	n.pairer.HostCodes(path)
+	n.acctHello(path)
 	stop := context.AfterFunc(ctx, func() { path.Close() })
 	path.Serve(ctx, n.peer, n.rvEvents(ctx, path))
 	stop()

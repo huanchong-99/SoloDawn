@@ -44,5 +44,11 @@
   "brief.lookup.offline": "Could not look online: these are the secretary's own judgement",
   "brief.choice.changed": "Changed",
   "brief.hint.changed": "You changed {n} of the tasks; one confirmation starts them all",
-  "brief.choice.was": "The secretary chose {choice}"
+  "brief.choice.was": "The secretary chose {choice}",
+  "brief.choice.unset": "Not set",
+  "brief.choice.own": "The AI's own setting",
+  "brief.choice.cli": "The CLI's default",
+  "brief.choice.own.option": "Not set (the AI's own setting)",
+  "brief.choice.cli.option": "Not set (the CLI's default for this model)",
+  "brief.choice.blank": "Leave a field empty to not set it: the model is then the AI's own setting, and a model without a level runs at its CLI's default level."
 }

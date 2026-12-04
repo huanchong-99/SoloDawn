@@ -18,7 +18,9 @@
   /** The model, thinking level and review method the secretary chose for one task of a brief, and
    *  why; `draft`, once the person has changed them. While `editing`, the person changes them
    *  here, in the places the values stood, choosing from what the CLI of the task's AI lists on
-   *  its computer. */
+   *  its computer, or typing them when nothing is listed. An empty value is "not set", and means
+   *  what contracts/step-3/profiles.md section 9 says: the AI's own setting, or for a level
+   *  under a chosen model, that CLI's default. */
   let {
     group,
     title,
@@ -44,9 +46,14 @@
   const uid = $props.id();
 
   const ai = $derived(group.member(assignee));
-  const models = $derived(
-    ai?.kind === 'ai' ? listedModels(hostHomeOf(homes, ai.host), ai.cli) : undefined,
-  );
+  /** What may be chosen for the task's AI: what its CLI lists in `host.info`, known for this
+   *  person's own computers, else the `offers` of its member row, as for a colleague's AI
+   *  (contracts/rows.md section 2). Neither, and the fields are typed. */
+  const models = $derived.by(() => {
+    if (ai?.kind !== 'ai') return undefined;
+    const listed = listedModels(hostHomeOf(homes, ai.host), ai.cli);
+    return listed?.length ? listed : ai.offers?.map((offer) => ({ ...offer, tier: '' }));
+  });
   const known = (check: string): check is (typeof checks)[number] =>
     (checks as readonly string[]).includes(check);
   const checkName = (check: string) =>
@@ -55,11 +62,18 @@
   const open = $derived(editing && draft !== undefined);
   const changed = $derived(draft !== undefined && !sameChoice(draft, choice));
   const nameOf = (model: string) =>
-    models?.find((each) => each.model === model)?.name || model || t('model.default');
+    models?.find((each) => each.model === model)?.name || model || t('brief.choice.unset');
   const modelName = $derived(nameOf(shown.model));
+  /** What an empty level means: the AI's own setting when no model is set either, else the
+   *  default of the chosen model's CLI. */
+  const levelMeans = (model: string) => (model ? 'brief.choice.cli' : 'brief.choice.own');
+  const unset = $derived({
+    model: t('brief.choice.own.option'),
+    effort: t(`${levelMeans(draft?.model ?? '')}.option`),
+  });
   /** The secretary's own choice, in one line, for a task the person changed. */
   const was = $derived(
-    [nameOf(choice.model), choice.effort || t('model.default'), checkName(choice.check)].join(
+    [nameOf(choice.model), choice.effort || t('brief.choice.unset'), checkName(choice.check)].join(
       ' · ',
     ),
   );
@@ -72,17 +86,28 @@
   };
 </script>
 
+{#snippet means(key: 'brief.choice.own' | 'brief.choice.cli')}
+  <!-- What an unset value means, on a line of its own under it. -->
+  <small>{t(key)}</small>
+{/snippet}
+
 <div class="choice" class:open>
   <!-- While the editor is open its fields stand where these values stood; the values stay for
        a screen reader as the summary of the task. -->
   <dl class="settings" class:sr={open}>
     <div>
       <dt>{t('model.model')}</dt>
-      <dd>{modelName}</dd>
+      <dd class:muted={!shown.model}>
+        {modelName}
+        {#if !shown.model}{@render means('brief.choice.own')}{/if}
+      </dd>
     </div>
     <div>
       <dt>{t('model.effort')}</dt>
-      <dd class:muted={!shown.effort}>{shown.effort || t('model.default')}</dd>
+      <dd class:muted={!shown.effort}>
+        {shown.effort || t('brief.choice.unset')}
+        {#if !shown.effort}{@render means(levelMeans(shown.model))}{/if}
+      </dd>
     </div>
     <div>
       <dt>{t('brief.check')}</dt>
@@ -94,7 +119,7 @@
   </dl>
   {#if open && draft}
     <div class="edit" id={`${uid}-edit`} use:takeFocus>
-      <ModelFields bind:draft models={models ?? []} {disabled} />
+      <ModelFields bind:draft models={models ?? []} {unset} {disabled} />
       <label class="field">
         <span id={`${uid}-check`}>{t('brief.check')}</span>
         <select class="input" aria-labelledby={`${uid}-check`} bind:value={draft.check} {disabled}>
@@ -104,6 +129,7 @@
           {#each checks as check (check)}<option value={check}>{checkName(check)}</option>{/each}
         </select>
       </label>
+      {#if !models?.length}<p class="typed">{t('brief.choice.blank')}</p>{/if}
     </div>
   {/if}
   {#if ontoggle}
@@ -170,6 +196,13 @@
     dd.muted {
       color: var(--text-2);
       font-weight: 400;
+    }
+    /* What an unset value means, under it: the AI's own setting, or the CLI's default. */
+    small {
+      display: block;
+      color: var(--text-3);
+      font-size: var(--fs-xs);
+      line-height: 1.4;
     }
   }
   .check {
@@ -264,6 +297,13 @@
       font-weight: 400;
     }
   }
+  /* Typed fields say once what leaving one empty does; a list says it in its first option. */
+  .typed {
+    grid-column: 1 / -1;
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+    line-height: 1.45;
+  }
   @keyframes settle {
     from {
       transform: translateY(-4px);
@@ -281,7 +321,8 @@
       order: 1;
       margin: 0 0 0 -10px;
     }
-    .edit {
+    .edit,
+    .open .edit {
       grid-template-columns: minmax(0, 1fr);
     }
   }

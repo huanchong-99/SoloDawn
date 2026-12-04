@@ -62,6 +62,17 @@ Feature: Brief, decision and summary cards of the web client
     When the connection to the home is lost
     Then the pending brief disables its action buttons while offline
 
+  Scenario: A decision the secretary has first reminds no one, and the person may still answer it (rc.16)
+    Given an AI has posted a decision for the owner that the secretary has first
+    Then the decision card says "With the secretary" in a neutral pill and that the owner is not reminded yet
+    And the chat shows no waiting strip and the card is not marked as waiting
+    When the owner picks option "B" on the card the secretary has first
+    Then the home receives a signed "choose" act with arg "B" on that card
+    And that decision card shows "Alex decided" and marks option "B" as "Chosen"
+    Given an AI has posted a second decision for the owner that the secretary has first
+    When the secretary refers it to the owner with the opinion "You know the users."
+    Then the waiting strip reads "Waiting on you · 1" and the card says "Needs you" under the secretary's opinion
+
   Scenario: Summary cards show the done task, review score, rounds and formatted duration
     Given the secretary has posted the golden summary for "T-12" with text "All criteria passed."
     And the secretary has posted summaries of 1 round in 45 minutes and of 3 rounds in 2 hours for a task the browser does not hold

@@ -879,7 +879,7 @@ func TestSessionErrorAndEdgePaths(t *testing.T) {
 		loop, h := newTestHomeAndHost(t, db, nodeKey, logs, now, nil)
 		s := NewSessions(SessionConfig{ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop, Host: h, Now: func() time.Time { return now }, Report: func(error) {}})
 
-		onSent := func() []proto.Devlog { return logs.frames(browserKey.ID()) }
+		onSent := func() []proto.Devlog { return logs.frames(ctlLimit, browserKey.ID()) }
 		fc1 := newFakeCtl()
 		fc1.failAfter = 1
 		sc1 := &sesConn{device: browserKey.ID(), raw: fc1}
