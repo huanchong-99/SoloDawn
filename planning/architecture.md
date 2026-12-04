@@ -24,8 +24,9 @@ does what and why. Step-by-step sequences are in `flows/`.
   the interactive CLI inside a pseudo-terminal. No ACP, no vendor agent SDK.
 - **C-6** One session has one owner process at any time. The node enforces
   this; the CLIs do not lock.
-- **C-7** The server stores no data and the system must keep working without
-  it (rules R-130 to R-133).
+- **C-7** The server stores only accounts and a copy of each bound person's
+  device log, and only where accounts are on (nothing otherwise), and the
+  system must keep working without it (rules R-130 to R-133).
 - **C-8** Validation happens at system boundaries only (README rule 3).
 - **C-9** The web client runs on browsers with native Ed25519 in WebCrypto.
   Spike S-7 fixed the lowest versions (`risks.md` Q-3). No signature
@@ -119,8 +120,13 @@ for the groups it is home to.
 - Relay: standard TURN over UDP and over TLS on port 443, short-lived
   credentials, a per-device daily byte quota kept in memory.
 - Serves the static web client.
-- Holds no database. Restarting it loses only what it holds in memory:
-  presence, pairing rooms, relay allocations and credentials, quota counters.
+- Optional account service (`contracts/account.md`), turned on with
+  `--accounts` and `--oauth`, keeping one SQLite database file (accounts,
+  sessions, bindings, copies of bound people's device logs, and
+  last-connected times). Without it, holds no database; restarting loses only
+  what it holds in memory: presence, pairing rooms, relay allocations and
+  credentials, quota counters (and, with accounts, open login requests and
+  sign-in states).
 
 Every node also exposes the signalling handler on its own port, so a peer
 that knows a node's address can signal to it without any server (R-133).
@@ -169,6 +175,10 @@ AI calling an AI on another machine is two ordinary messages through the home
 - **Person**: a set of devices, defined by a signed device log
   (`contracts/envelope.md`). The id of a person is the id of the first
   device in the log.
+- **Account**: an optional Google or GitHub sign-in bound to at most one
+  person on one rendezvous service (`contracts/account.md`). It is a
+  convenience label on a person and gives no authority over computers: only
+  device keys and the signed device log do.
 - **Signed envelope**: the one authentication primitive. A payload string, the
   signer's device id, and a signature over the payload bytes. Used for
   signalling, for every command to a home, and for anything a host acts on.
@@ -205,6 +215,7 @@ AI calling an AI on another machine is two ordinary messages through the home
 | audit record | the node that acted | nobody in version 1 (R-139) |
 | pending inbox of an AI | group home | the AI's host |
 | source code | the workspace of each AI, a folder of its owner on that AI's computer | nowhere by the platform: the project shares it its own way (R-111) |
+| accounts, bindings, copies of bound people's device logs, session hashes, device last-connected times | rendezvous with accounts (`--accounts`, optional; `contracts/account.md` section 9) | the bound person's devices (`devlog` and `acct.me`) |
 
 Clients keep caches, not replicas. A browser holds recent rows in memory; a
 host holds only cursors. Losing a client loses nothing. Losing a home loses
@@ -255,7 +266,7 @@ internal/host/          sessions, CLI drivers, MCP tools, pty, audit
   fakecli/{claude,codex,opencode,qwen}/   the fake CLIs for tests (main packages)
   instructions/         instruction texts per session kind
 internal/home/          command handling, task state machine, limits, inbox
-internal/rendezvous/    signalling handler, STUN, TURN, static file handler
+internal/rendezvous/    signalling handler, STUN, TURN, account service, static file handler
 internal/peer/          signalling client, pion connections, path detection
 internal/store/         SQLite schema and queries
 internal/identity/      keys, envelope sign and verify, device log
