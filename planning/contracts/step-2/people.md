@@ -129,7 +129,9 @@ Otherwise, in one transaction:
    homed here.
 4. A `system` message `member_removed` in the main line.
 5. When the command is not by that person, the group's code ends, if one
-   is open (2.6): the person removed may hold it.
+   is open (2.6): the person removed may hold it. The person's open
+   invitations by person to `g` end in every case (2.7); none is open while
+   they are a member, since entering ends them.
 
 The home pushes the state rows of this change to every connected node of
 that person, as the last rows it pushes them of the group. It then pushes
@@ -258,10 +260,15 @@ By an admin. `op` is `person`, `off` or `list`.
   service (`risks.md`).
 - `conflict` when the person is a member of `g`, or when `g` already has
   12 open invitations by person and none of them is this person's: the
-  answer to `list` must fit a `ctl` message.
-- An invitation is **open** from `person` until it **ends**: a `join` on
-  it succeeds; `off`; a later `person` for the same person; the home's
-  clock reaches `expires`; the group moves
+  answer to `list` must fit a `ctl` message. `conflict` too when the home
+  holds the person's device log, as it does while they are a member of
+  another group homed here (2.4, point 3): such a person is added with
+  `member add_person` (2.5), and an invitation would admit nobody.
+- An invitation is **open** from `person` until it **ends**: the person
+  becomes a member of `g` by any path, a `join` on it, a code, a link or
+  `member add_person`; the person is removed from `g` (2.4); `off`; a
+  later `person` for the same person; the home's clock reaches `expires`;
+  the group moves
   (`contracts/step-2/export.md` section 3). Ending deletes the stored
   entry and closes the joining connections it admitted whose person is
   not a member.
@@ -274,7 +281,9 @@ By an admin. `op` is `person`, `off` or `list`.
 
 1. It accepts signalling from each device in `devs`
    (`contracts/envelope.md` section 3, check 2) and serves it as a joining
-   peer of `g` (section 5).
+   peer of `g` (section 5). A device that watches a terminal on this node
+   (`contracts/step-2/watch-team.md`) keeps the connection that watching
+   gives it; that person joins by a link or a code.
 2. It keeps those devices on the watch list of each rendezvous it is
    connected to (`contracts/rendezvous.md` 2.2). The list holds 64 keys,
    and a longer one closes the connection: the node lists the devices of

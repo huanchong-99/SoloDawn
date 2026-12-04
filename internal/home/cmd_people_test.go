@@ -88,7 +88,7 @@ func TestPeopleJoin(t *testing.T) {
 	equal(t, res.InviteUsed, true)
 	equal(t, res.GroupsChanged, true)
 	equal(t, len(res.Rows), 4)
-	equal(t, len(res.Writes), 2)
+	equal(t, []any{len(res.Writes), res.CodeChanged}, []any{3, true})
 	equal(t, res.Rows[0].Value(), proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: id(180), Seq: 11},
 			Group: groupID, Kind: "human", User: nobody.ID(), Name: "visitor", LastSeen: clock}, Role: "member", Online: true,
@@ -151,7 +151,7 @@ func TestPeopleAdd(t *testing.T) {
 		s := grpState(t)
 		res := peopleApply(t, s, d, admin.by, nil, "member", fields)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, []any{res.GroupsChanged, res.InviteUsed, len(res.Writes), len(res.Rows)}, []any{true, false, 0, 4})
+		equal(t, []any{res.GroupsChanged, res.InviteUsed, len(res.Writes), len(res.Rows)}, []any{true, false, 1, 4})
 		equal(t, res.Rows[0].Value(), proto.HumanMemberRow{
 			MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: id(180), Seq: 11},
 				Group: groupID, Kind: "human", User: nobody.ID(), Name: "Mina", LastSeen: clock}, Role: "member", Online: true,
@@ -312,9 +312,9 @@ func TestPeopleRemovalCascades(t *testing.T) {
 		equal(t, res.Answer, store.Outcome{OK: true})
 		equal(t, []any{res.GroupsChanged, res.CodeChanged}, []any{true, true})
 		// The code ends with a removal by another (people.md 2.4, step 5).
-		wantWrites, wantForget := 2, person.User
+		wantWrites, wantForget := 3, person.User
 		if other {
-			wantWrites, wantForget = 1, ""
+			wantWrites, wantForget = 2, ""
 		}
 		equal(t, res.Forget, wantForget)
 		equal(t, len(res.Rows), 6)
@@ -350,7 +350,7 @@ func TestPeopleRemovalBusyAndLeaving(t *testing.T) {
 		}
 		equal(t, res.Answer, store.Outcome{OK: true})
 		// A person who leaves leaves the code open.
-		equal(t, []any{res.CodeChanged, len(res.Writes)}, []any{false, 1})
+		equal(t, []any{res.CodeChanged, len(res.Writes)}, []any{false, 2})
 		msg := res.Rows[len(res.Rows)-1].Value().(proto.MsgRow)
 		equal(t, string(msg.Body), fmt.Sprintf(`{"code":"member_removed","user":%q,"name":"guest-user"}`, device(6).ID()))
 	}
@@ -427,7 +427,7 @@ func TestPeopleJoinByCode(t *testing.T) {
 	s := grpState(t)
 	res := join(s, byCode, open)
 	equal(t, res.Answer, store.Outcome{OK: true})
-	equal(t, []any{res.InviteUsed, res.GroupsChanged, res.CodeChanged, len(res.Rows), len(res.Writes)}, []any{false, true, false, 4, 2})
+	equal(t, []any{res.InviteUsed, res.GroupsChanged, res.CodeChanged, len(res.Rows), len(res.Writes)}, []any{false, true, true, 4, 3})
 	msg := res.Rows[3].Value().(proto.MsgRow)
 	equal(t, string(msg.Body), fmt.Sprintf(`{"code":"member_joined","member":%q,"by":%q}`, id(181), grpAdmin))
 	s.Commit(res)

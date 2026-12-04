@@ -942,40 +942,66 @@ describe('Reminders', () => {
     expect(() => preference('reminder', ['off', 'on'] as const, 'off')).not.toThrow();
   });
 
-  it('does not cache a sent subscription if disabled or disconnected while command is in flight', async () => {
+  it('does not cache a sent subscription if disconnected while command is in flight', async () => {
     const store = new Reminders();
     const rig = makeEnv({ permission: 'granted' });
     const home = makeHomeRig([sampleGroup]);
     const origCommand = home.home.command.bind(home.home);
-    let mode: 'drop' | 'disable' | 'none' = 'drop';
+    let drop = true;
     home.home.command = async (fields, n) => {
       const answer = await origCommand(fields, n);
-      if (mode === 'drop') home.drop();
-      if (mode === 'disable' && !('off' in fields)) await store.disable([], rig.env);
+      if (drop) home.drop();
       return answer;
     };
 
     await store.enable([home.home], rig.env);
-    mode = 'none';
+    drop = false;
     home.resume();
     await store.sync([home.home], rig.env);
     expect(home.sent).toHaveLength(2);
+  });
 
-    const home2 = makeHomeRig([sampleGroup]);
-    const orig2 = home2.home.command.bind(home2.home);
-    mode = 'disable';
-    home2.home.command = async (fields, n) => {
-      const answer = await orig2(fields, n);
-      if (mode === 'disable' && !('off' in fields)) await store.disable([], rig.env);
-      return answer;
-    };
+  it('runs a sync begun before disable to its end first, and one begun after it not at all', async () => {
+    const store = new Reminders();
+    const rig = makeEnv({ permission: 'granted' });
+    const home = makeHomeRig([sampleGroup]);
+    await store.enable([home.home], rig.env);
+
+    const changed = store.setKind('done', false, [home.home], rig.env);
+    const again = store.sync([home.home], rig.env);
+    const off = store.disable([home.home], rig.env);
+    const late = store.sync([home.home], rig.env);
+    expect(await Promise.all([changed, again, off, late])).toEqual([
+      { ok: true },
+      { ok: true },
+      { ok: true },
+      { ok: true },
+    ]);
+    expect(home.sent.map((cmd) => (cmd.off ? 'off' : (cmd.on as string[]).length))).toEqual([
+      7,
+      6,
+      'off',
+    ]);
+    expect(rig.regs.size).toBe(0);
+    expect(await readIdbKey(rig.idb(), `vapid:${home.device}`)).toBeUndefined();
+  });
+
+  it('runs the next turn after one that failed', async () => {
+    const store = new Reminders();
+    const rig = makeEnv({ permission: 'granted' });
+    const home = makeHomeRig([sampleGroup]);
+    await store.enable([home.home], rig.env);
     const getRegs = rig.env.serviceWorker!.getRegistrations as ReturnType<typeof vi.fn>;
-    getRegs.mockClear();
-    await store.enable([home2.home], rig.env);
-    // Called once by `disable` inside `command`, not a second time by `#finishSync` once disabled.
-    expect(getRegs).toHaveBeenCalledTimes(1);
-    mode = 'none';
-    await store.enable([home2.home], rig.env);
-    expect(home2.sent).toHaveLength(2);
+    getRegs.mockRejectedValueOnce(new Error('registrations unavailable'));
+
+    await expect(store.setKind('done', false, [home.home], rig.env)).rejects.toThrow(
+      'registrations unavailable',
+    );
+    expect(await store.disable([home.home], rig.env)).toEqual({ ok: true });
+    expect(home.sent.map((cmd) => (cmd.off ? 'off' : (cmd.on as string[]).length))).toEqual([
+      7,
+      6,
+      'off',
+    ]);
   });
 });
