@@ -102,9 +102,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     await secondPage.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
   }
 
-  async function openSettings(page: Page, baseUrl: string) {
-    await page.goto(`${baseUrl}#/settings`);
-    await page.reload();
+  async function openSettings(page: Page) {
+    await page.locator('.account-menu').click();
+    await page.locator('.pop-menu a[href="#/settings"]').click();
     await page.locator('section.devices').waitFor({ state: 'visible', timeout: 15_000 });
   }
 
@@ -250,7 +250,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await pageB
           .getByRole('heading', { name: 'This login was refused' })
           .waitFor({ timeout: 15_000 });
-        await openSettings(pageA, surface.url);
+        await openSettings(pageA);
         // Only the workstation node + browser A should be in My devices (2 total).
         await poll(() => pageA.locator('section.devices .set-row').count()).toBe(2);
       });
@@ -281,7 +281,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       await pageB
         .getByRole('heading', { name: 'This login was refused' })
         .waitFor({ timeout: 15_000 });
-      await openSettings(pageA, surface.url);
+      await openSettings(pageA);
       await poll(() => pageA.locator('section.devices .set-row').count()).toBe(2);
     });
   });
@@ -309,7 +309,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       });
 
       When('the first browser removes the second browser in My devices', async () => {
-        await openSettings(pageA, surface.url);
+        await openSettings(pageA);
         await poll(() => pageA.locator('section.devices .set-row').count()).toBe(3);
         // Find the browser row that is NOT "This device" and NOT "Computer".
         const otherBrowserRow = pageA
@@ -428,7 +428,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
           await pageB
             .getByRole('heading', { name: 'Log in to SoloDawn' })
             .waitFor({ timeout: 15_000 });
-          await openSettings(pageA, surface.url);
+          await openSettings(pageA);
           await poll(() => pageA.locator('section.devices .set-row').count()).toBe(2);
           await signInWith(pageB, surface.url, 'google');
           await pageB.locator('.account-waiting').waitFor({ state: 'visible', timeout: 15_000 });
@@ -480,7 +480,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await pairOnOnboarding(pageB, surface.signal, acctNet.net.nodes[1], 'new-box');
         await finishOnboarding(pageB);
         await pageB.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
-        await openSettings(pageB, surface.url);
+        await openSettings(pageB);
         await poll(() => pageB.locator('section.devices .set-row').count()).toBe(2);
         await poll(() => pageB.locator('section.devices').textContent()).toContain('new-box');
       });
