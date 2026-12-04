@@ -182,7 +182,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
   inactive) and connects to each paired node from `owner.ts` through `peer.ts` (W-2), one
   `session.peer(node, ...)` per node, pausing while `#/onboarding` runs a pairing session and
   forwarding updates to this person's device log on both paired and joined connections.
-  The browser sends `hello` with `v: 3` without falling back to older protocol versions
+  The browser sends `hello` with `v: 5` without falling back to older protocol versions
   (`src/lib/version.ts`). `net.homes` is `homes` of `groups.svelte.ts`; `net.path(home)`
   is how this browser reaches a home now (`direct` or `relay`, the round trip, since when), and
   undefined while it does not; the mock's path is direct. `net.source` says which it is.
@@ -970,7 +970,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/lib/pairing.ts`           | pairing secret, invitation code, room id, mac, pair message check                   |
 | `src/lib/owner.ts`             | owner device log and node signalling URLs in IndexedDB                              |
 | `src/lib/join.ts`              | invitation reader, room pairing, log presentation, `join` and `home.add`            |
-| `src/lib/version.ts`           | hello protocol version 4, the shared `wireVersion`                                  |
+| `src/lib/version.ts`           | hello protocol version 5, the shared `wireVersion`                                  |
 | `src/lib/onboard.svelte.ts`    | onboarding pairing session, `#pair=` capture, `agent.set`, CLI and account labels   |
 | `src/lib/payload.ts`           | the payload fields the envelope and log checks read                                 |
 | `src/lib/prefs.svelte.ts`      | theme, language and `preference`, their persistence, `t`                            |
