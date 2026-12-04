@@ -42,11 +42,20 @@ a model id or effort containing `\n` or `\r` could inject fake turn headers (suc
    bodies (messages, notes, task plans, briefs, reviews, board notifications, decision answers,
    style presets) can also imitate SoloDawn headers (`== ...`, `-- ...`, `[SoloDawn] ...`). Every
    place that writes carried multi-line text passes it through `escapeCarried`
-   (`internal/host/turn_profile.go`), which normalizes `\r\n`/`\r` to `\n` and prefixes any line
-   starting with `==`, `--`, or `[SoloDawn]` (after optional spaces or tabs) with `> `.
+   (`internal/host/turn_profile.go`), which normalizes `\r\n`, `\r`, `\v`, `\f`, U+0085, U+2028
+   and U+2029 to `\n` and prefixes any line starting with `==`, `--`, or `[SoloDawn]` (after
+   optional Unicode whitespace `unicode.IsSpace` or format characters `unicode.Cf`) with `> `.
 3. **Check sibling fields in the same struct:** When fixing one field of a structure (for example
    `DecisionBody.Recommended`), audit every sibling field of that structure (`Question`, `Options`,
    `Opinion`, `State.Text`) in the same pass so no adjacent field is left unguarded.
+4. **Unicode whitespace and invisible format characters:** "Leading whitespace" in header-matching
+   guards must mean `unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)` (covering U+200B zero-width
+   space, U+FEFF BOM, U+00A0 no-break space, U+3000 ideographic space, `\v`, `\f`), not just ASCII
+   `" \t"`, because invisible format characters make a forged line look identical to a real header.
+5. **Audit every real header format before documenting the header rule:** Before defining "what is
+   a header" in a contract or instruction file, list every header format the code actually emits
+   (e.g., both `== ` item headers and `-- ` carried/history headers such as `-- from ...` and
+   `-- <kind> · from ...`) so the rule never contradicts real headers.
 
 ## Remote fields appearing in turn text
 
@@ -75,4 +84,4 @@ a model id or effort containing `\n` or `\r` could inject fake turn headers (suc
 | `Brief.Tasks[].Title` | `formatBriefMsg`, `briefPartLines` | **Host**: `%q` in `briefPartLines`, `oneLine` in `formatBriefMsg` (`internal/host/turn.go`) |
 | `Decision.Question`, `Options[].ID/Label/Effect`, `Recommended` | `formatDecisionMsg`, `appendOptions`, `decisionOptionLabel`, `askedLines` | **Host** cuts with `oneLine` (`internal/host/turn.go`) |
 | `ReviewItem.File` | `formatReviewLoc` | **Host** cuts with `oneLine` (`internal/host/turn.go`) |
-| Carried multi-line bodies (`Msg.Text`, `Board.Text`/`Veto.Text`, `Note.Text`, `Task.Plan`, `Brief` goal/criteria/scope/`State.Note`, `ReviewItem.Text`, `Decision.State.Text`/`Opinion`, style preset text) | `msgText`, `formatMsgContent`, `appendNotes`, `taskSpecLines`, `briefLines`, `appendScope`, `criteriaLines`, `formatDecisionMsg`, `formatConfirmedBrief`, `formatReviewMsg`, `formatReviewItem`, `boardAsked`, `boardAnswered`, `boardChanged`, `boardVetoed`, `appendTaskPreset` | **Host** escapes lines starting with `==`, `--`, or `[SoloDawn]` (after optional spaces/tabs) with `> ` (`escapeCarried` in `internal/host/turn_profile.go`) |
+| Carried multi-line bodies (`Msg.Text`, `Board.Text`/`Veto.Text`, `Note.Text`, `Task.Plan`, `Brief` goal/criteria/scope/`State.Note`, `ReviewItem.Text`, `Decision.State.Text`/`Opinion`, style preset text) | `msgText`, `formatMsgContent`, `appendNotes`, `taskSpecLines`, `briefLines`, `appendScope`, `criteriaLines`, `formatDecisionMsg`, `formatConfirmedBrief`, `formatReviewMsg`, `formatReviewItem`, `boardAsked`, `boardAnswered`, `boardChanged`, `boardVetoed`, `appendTaskPreset` | **Host** escapes lines starting with `==`, `--`, or `[SoloDawn]` (after optional Unicode whitespace or format characters) with `> ` (`escapeCarried` in `internal/host/turn_profile.go`) |

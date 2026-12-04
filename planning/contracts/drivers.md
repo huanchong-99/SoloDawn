@@ -391,10 +391,11 @@ Path events are sent on every switch. Ran go test ./...: 42 passed. Commit 9f2c1
   review and moves no file: across computers the work travels the way the
   project shares it, and SoloDawn carries text only (R-111).
 - Header per item, in the order of the examples: position, `why`, author,
-  place, authority, and the call id when the message is a `call`. Only a line
-  that begins with `== ` or `-- from ` at its very start is a header SoloDawn
-  wrote. In carried text, a line that begins with `==`, `--` or `[SoloDawn]`
-  after optional spaces is written with `> ` before it.
+  place, authority, and the call id when the message is a `call`. Only lines
+  that start at the very beginning with `== ` or `-- ` are SoloDawn's headers;
+  a line starting with `> ` is text a member wrote. In carried text, a line
+  that begins with `==`, `--` or `[SoloDawn]` after optional whitespace or
+  format characters is written with `> ` before it.
 - Session header labels: `task session T-<num>`, `review session T-<num>`,
   `group session` (for a working AI), and `secretary session`. Place in an
   item header is `in T-<num>` for a thread and `in main` for the main line.

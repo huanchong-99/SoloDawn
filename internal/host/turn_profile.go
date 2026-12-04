@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
@@ -80,11 +81,19 @@ func oneLine(s string) string {
 	return s
 }
 
-var carriedNewlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+var carriedNewlines = strings.NewReplacer(
+	"\r\n", "\n",
+	"\r", "\n",
+	"\v", "\n",
+	"\f", "\n",
+	"\u0085", "\n",
+	"\u2028", "\n",
+	"\u2029", "\n",
+)
 
 // escapeCarried prefixes any line of carried multi-line text that begins with
-// ==, -- or [SoloDawn] after optional spaces or tabs with "> ", so member text
-// cannot imitate SoloDawn's own turn headers.
+// ==, -- or [SoloDawn] after optional Unicode whitespace or format characters
+// with "> ", so member text cannot imitate SoloDawn's own turn headers.
 func escapeCarried(s string) string {
 	lines := strings.Split(carriedNewlines.Replace(s), "\n")
 	for i, line := range lines {
@@ -96,7 +105,9 @@ func escapeCarried(s string) string {
 }
 
 func looksLikeHeader(line string) bool {
-	trimmed := strings.TrimLeft(line, " \t")
+	trimmed := strings.TrimLeftFunc(line, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)
+	})
 	return strings.HasPrefix(trimmed, "==") ||
 		strings.HasPrefix(trimmed, "--") ||
 		strings.HasPrefix(trimmed, "[SoloDawn]")
