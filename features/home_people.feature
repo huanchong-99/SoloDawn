@@ -84,3 +84,12 @@ Feature: People join and leave a home group
     Then the code is still open
     When the owner removes the visitor
     Then the people group has no open code
+
+  Scenario: Only the person sets the account their own row shows (people.md 2.8 home half)
+    Given a people home with an invited visitor
+    When the visitor joins the people group
+    And the visitor sets the account their row shows to GitHub "kai-dev"
+    Then the visitor's row shows GitHub "kai-dev"
+    When the owner sets the account the visitor's row shows to GitHub "mallory"
+    Then the people command answers forbidden
+    And the visitor's row shows GitHub "kai-dev"

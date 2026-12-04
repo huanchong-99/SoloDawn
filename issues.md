@@ -24,12 +24,6 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Cause: `internal/home/cmd_req.go:150-179` (`rcmdArchiveTasksOK`, `rcmdCountDone`, `rcmdNeedsAccept`) counts every non-`Accept` done task in the requirement and requires whole acceptance when `doneParts >= 2`; the home cannot distinguish a closing task from a substantive task of the requirement. Removing the extra round needs a mark for closing tasks in the contract and in `internal/home`.
 - Status: open.
 
-### 2026-12-04 · limitation · A member of another group on the same home cannot accept an invitation by person to a second group there
-
-- Symptom: a person who already belongs to one group on a home gets `forbidden` on `join` when accepting an invitation by person to another group on that same home.
-- Cause: their connection to that home already counts as a member's connection, so `join` is forbidden.
-- Status: open, accepted for rc.16. Add the person with `member add_person` instead.
-
 ### 2026-12-04 · limitation · The closed-page reminder for a sign-in request has no payload shape
 
 - Symptom: a node cannot send a Web Push reminder for a `login` frame because `Reminder` requires `g` and `msg`, and a sign-in request has neither (`planning/contracts/account.md` section 6, PR #561).
@@ -161,6 +155,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: under an unbound account, `POST /api/me` answers `409` when the payload's `user` is bound to another account, revealing whether that person id is bound on this service (PR #568).
 - Cause: `internal/rendezvous/account.go` (`unbound`) checks `AccountOf(user)` before returning `bind`.
 - Status: open.
+
+### 2026-12-04 · deviation · An invitation by person is not made for a member of another group on the same home, nor admits a watcher
+
+- Symptom: inviting by account a person who is a member of another group homed on the same computer is answered `conflict`, telling the admin to use `member add_person`; a device that watches a terminal on that computer and is named by an invitation by person keeps its watching connection and cannot accept.
+- Cause: such devices are served by the node as a member's or a watcher's (`serveOther`, `internal/node/invited.go`), so that their other groups and their watch keep working on the one connection; the home therefore refuses the invitation of a person whose log it holds (`peopleInvitePerson`, `internal/home/cmd_people.go`). The coordinator decided both on 2026-12-04 (review of PR #574); `planning/contracts/step-2/people.md` 2.7 states them.
+- Status: accepted; a watcher joins by a link or a code.
 
 ### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
 

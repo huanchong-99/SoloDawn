@@ -520,6 +520,7 @@ func TestMeListsTheValidDevices(t *testing.T) {
 	w.bind(c, alice, string(w.me(c, alice, "").state().Account.ID), alice.ID(), false, log).state()
 	// The node is connected; the store knows when three of them last were.
 	conn, _ := signal(t, w.url, aliceNode, nil)
+	still(t, conn)
 	w.store.saw(map[string]int64{alice.ID(): 5, aliceNode.ID(): 6, aliceTablet.ID(): 7})
 	want := []proto.AcctDevice{{Device: alice.ID(), Seen: 5}, {Device: aliceNode.ID(), Online: true, Seen: 6}, {Device: carol.ID()}}
 	if got := w.me(c, alice, alice.ID()).state(); !reflect.DeepEqual(got.Devices, want) || !reflect.DeepEqual(got.Entries, log) {
