@@ -6,6 +6,90 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-04 · limitation · Invitation-by-person `conflict` and `forbidden` errors show the generic failure message
+
+- Symptom: when sending an invitation by person fails with `conflict` (duplicate name) or `forbidden`, the dialog shows the generic failure text rather than a specific reason (PR #581).
+- Cause: distinct failure wording is left for the UI round.
+- Status: open.
+
+### 2026-12-04 · limitation · No per-sender rate limit on received invitation cards
+
+- Symptom: any signed-in user can look up someone's devices and send them many invitation cards; display truncation bounds each card's length, not the number of cards (PR #581).
+- Cause: per-sender rate limiting on received invitation cards is not implemented in `web/src/lib/account-server.ts`.
+- Status: open.
+
+### 2026-12-04 · limitation · `account.received.unavailable` uses internal wording ("the home")
+
+- Symptom: the unavailable message on a received invitation card uses the internal term "the home" (`web/src/messages/account.en.json`, `account.received.unavailable`, PR #581).
+- Cause: user-facing copy refinement is left for the UI round.
+- Status: open.
+
+### 2026-12-04 · limitation · Two browsers with different avatar encodings each write the avatar once per page load
+
+- Symptom: when two browsers of the same person produce different JPEG encodings for the same avatar image, each browser writes its avatar once per page load (PR #581).
+- Cause: `AccountService.sync` (`web/src/lib/account-server.ts`) tracks the last-pushed value per row in memory to prevent cross-browser ping-pong within a session, which bounds writes to one per reload.
+- Status: open, accepted (bounded).
+
+### 2026-12-04 · limitation · An invitation card whose inviter left shows an empty inviter at the start of its title
+
+- Symptom: when the person who sent an invitation by person has left and `by` is empty, the received invitation card starts its title with an empty inviter (PR #581 final review).
+- Cause: `ReceivedCard.svelte` renders the title template with the empty inviter string; copy and layout handling are left for the UI round.
+- Status: open.
+
+### 2026-12-04 · limitation · `rendezvous.ts` imports `isInvited` from `acct-wire.ts` instead of `proto.ts`
+
+- Symptom: `web/src/lib/rendezvous.ts` imports the `isInvited` structural guard from `web/src/lib/acct-wire.ts` rather than keeping wire guards together in `web/src/lib/proto.ts` (PR #581 final review).
+- Cause: `isInvited` was placed in `acct-wire.ts` alongside the other account-wire helpers; it could move to `proto.ts`.
+- Status: open.
+
+### 2026-12-04 · limitation · Local gate runs the acceptance suite with Go's default 10-minute timeout
+
+- Symptom: the local gate runs the full acceptance suite with Go's default 10-minute timeout, which times out because the suite takes about 14 minutes on a developer Mac, while CI uses 30 minutes.
+- Cause: the local gate command omits `-timeout 30m`; a rule change to add `-timeout 30m` is prepared and waits for the owner.
+- Status: open.
+
+### 2026-12-04 · limitation · `lizard` cannot measure TypeScript class methods with `#private` or `async` members
+
+- Symptom: the local gate's CRAP check does not report cyclomatic complexity for methods of TypeScript classes that have `#private` or `async` members.
+- Cause: `lizard` parser limitation on TypeScript class syntax. Mutation testing still covers those methods.
+- Status: open (tool limitation).
+
+### 2026-12-04 · limitation · Official privacy page leaves contact address, log retention period, and operator entity open
+
+- Symptom: `web/public/privacy.html` (PR #576) gives no contact address for account deletion on request, sets no retention period for the server's system log, and names no hosting provider or legal entity behind "the SoloDawn project".
+- Cause: owner-supplied details were not yet decided when the page was written.
+- Status: open.
+
+### 2026-12-04 · limitation · Two `wpushReminds` mutants time out instead of being killed quickly
+
+- Symptom: `gremlins` reports two `TIMED OUT` mutants in `wpushReminds` (`internal/home/webpush.go:266,271`, PR #579).
+- Cause: the mutants are caught only by the Web Push tests waiting out their timeout; a test that asserts "no push" without waiting would turn them into `KILLED`.
+- Status: open.
+
+### 2026-12-04 · limitation · An `asked` card with an empty option `id` accepts `settle` without `arg`
+
+- Symptom: if an `asked` decision card contains a choice whose `id` is empty, `act settle` without `arg` is accepted (PR #579).
+- Cause: `internal/home/card_asked.go` matches `arg` against the card's option ids without rejecting an empty option id; triggering it requires a malformed card, and the secretary owner's authority still applies.
+- Status: open.
+
+### 2026-12-04 · limitation · An asking AI promoted to secretary within 5 minutes can settle its own card
+
+- Symptom: if an admin makes an asking AI the group's secretary while its `asked` decision card is still within the 5-minute window, that AI can settle its own card (PR #579).
+- Cause: the contract excludes the secretary's own cards only at creation (`planning/contracts/messages.md` 3.3); the secretary owner's authority still applies.
+- Status: open.
+
+### 2026-12-04 · limitation · `taddReplace` drops `model`, `effort`, and `check` when replacing an acceptance task
+
+- Symptom: when `taddReplace` rebuilds an acceptance task in `internal/home`, it does not copy the original task's `model`, `effort`, and `check` fields (PR #579).
+- Cause: `planning/contracts/board.md` (around line 1386) is silent on whether replaced acceptance tasks preserve those fields.
+- Status: open.
+
+### 2026-12-04 · limitation · Home does not validate several remote single-line fields against newlines or control characters
+
+- Symptom: the home does not check that a decision card's options are single-line (`internal/home/cmd_card.go:103`), `bputWhatFits` checks only `\n` although the contract says `what` is one line, `recommended` on a decision card is not checked to be one of the card's option ids, and `hevStatus` does not validate `Member.Workspace`, `Member.HostName`, or `Member.State` against control characters or line breaks (PR #584).
+- Cause: validation at the home boundary is incomplete; the host now cuts all single-line remote fields to one line when building turns (`internal/host`).
+- Status: open.
+
 ### 2026-12-04 · limitation · The login card cannot tell a `409` conflict from other sign-in failures
 
 - Symptom: after a failed sign-in the login card shows one note for every cause: a person who declined at the provider, a refused callback, and `acct.me` answered `409` because this browser's devices belong to another account. The note names the `409` case as one thing to try (`web/src/components/account/Login.svelte:17-20,42-46`).
@@ -34,12 +118,6 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when a requirement has a single task and the secretary adds a closing task (such as a merge) inside it, the requirement goes through one extra whole-requirement acceptance round before it can be archived.
 - Cause: `internal/home/cmd_req.go:150-179` (`rcmdArchiveTasksOK`, `rcmdCountDone`, `rcmdNeedsAccept`) counts every non-`Accept` done task in the requirement and requires whole acceptance when `doneParts >= 2`; the home cannot distinguish a closing task from a substantive task of the requirement. Removing the extra round needs a mark for closing tasks in the contract and in `internal/home`.
-- Status: open.
-
-### 2026-12-04 · limitation · The closed-page reminder for a sign-in request has no payload shape
-
-- Symptom: a node cannot send a Web Push reminder for a `login` frame because `Reminder` requires `g` and `msg`, and a sign-in request has neither (`planning/contracts/account.md` section 6, PR #561).
-- Cause: the reminder payload shape was left to the unit that builds sign-in reminders.
 - Status: open.
 
 ### 2026-12-04 · limitation · Deleting an account is not built
@@ -114,12 +192,6 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Cause: host unit tests and acceptance features hold the live tool list to `tools.json`, so it updates in the host unit that registers the tools (`planning/contracts/mcp-tools.md` section 7).
 - Status: open.
 
-### 2026-12-04 · deviation · The contract specifies protocol version 5 while the code still sends 4
-
-- Symptom: `planning/contracts/datachannel.md` and the `hello`/`welcome` golden examples say `v` 5, while `wireVersion` in `internal/node/version.go`, `web/src/lib/version.ts`, and `features/helpers_test.go` still sends 4 (PR #565).
-- Cause: the version bump lands with the home/host/web units that implement the `v` 5 behaviour.
-- Status: open.
-
 ### 2026-12-04 · limitation · A task waiting on the secretary shows the in-progress badge
 
 - Symptom: a task whose wait is `secretary` displays the badge of a task in progress (PR #565; the `asked` decision card badge and options were resolved by PR #569).
@@ -173,30 +245,6 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: inviting by account a person who is a member of another group homed on the same computer is answered `conflict`, telling the admin to use `member add_person`; a device that watches a terminal on that computer and is named by an invitation by person keeps its watching connection and cannot accept.
 - Cause: such devices are served by the node as a member's or a watcher's (`serveOther`, `internal/node/invited.go`), so that their other groups and their watch keep working on the one connection; the home therefore refuses the invitation of a person whose log it holds (`peopleInvitePerson`, `internal/home/cmd_people.go`). The coordinator decided both on 2026-12-04 (review of PR #574); `planning/contracts/step-2/people.md` 2.7 states them.
 - Status: accepted; a watcher joins by a link or a code.
-
-### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
-
-- Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, its thinking level in the group details (the table in PR #553's description), and the "open the terminal over the relay" switch. They work only in the demo.
-- Cause: the fields are optional front-end shapes that no Go code writes yet: `recommend` and `reason` (`web/src/lib/proto.ts:469-470`), `model`, `effort`, `check` and `why` of a brief task (`web/src/lib/proto.ts:425-429`), `lookup` (`web/src/lib/proto.ts:445`), the added-task summary (`web/src/lib/proto.ts:458-463`), `opinion` and `settled` (`web/src/lib/proto.ts:504-505`), `secretary_effort` (`web/src/lib/proto.ts:265,886`) and the person's choices in a brief's `confirm` argument. `relayTerminal.allowed` (`web/src/lib/terminal.svelte.ts:23`) is set only by the demo panel.
-- Status: open; the golden files are already frozen by PR #565, and what remains is the Go side writing the fields.
-
-### 2026-12-04 · limitation · The account screens work only in the demo
-
-- Symptom: a production build shows no login, no account menu and no account tab; onboarding is the key pairing it was before rc.16.
-- Cause: `accounts.on` is true only once an `AccountServer` is provided (`web/src/lib/account.ts:243-246,261-262`), and the only caller of `provide` is the demo (`web/features/sim/rc16-account.ts:400`), which the production bundle does not contain.
-- Status: open.
-
-### 2026-12-04 · limitation · An HTTPS page tries plain-HTTP LAN addresses, so the address bar says "not secure"
-
-- Symptom: opened over HTTPS, the web client also tries the plain-HTTP addresses its computers gave on the local network, and the browser marks the page "not secure".
-- Cause: the addresses the nodes gave are tried beside the page's own rendezvous (`ownAddrs`, `web/src/lib/net.svelte.ts:132-135`, used at `web/src/lib/net.svelte.ts:178`), whatever the page's own scheme.
-- Status: open.
-
-### 2026-12-04 · limitation · A closed private window stays in the "Browsers and phones" list and cannot be removed
-
-- Symptom: a private browser window that paired and was then closed keeps its row under "Browsers and phones" on the computers page, and there is no way to remove it.
-- Cause: the list shows every browser device of the person's device log (`web/src/routes/Nodes.svelte:40,545`); the "Manage my devices" link leads to the settings page, whose device removal has no back end yet (`web/src/routes/Nodes.svelte:538-542`).
-- Status: open; fixed when device removal gets its back end.
 
 ### 2026-12-04 · limitation · The demo's fix guide cannot find two of its targets once the demo's tasks have finished
 
@@ -1129,6 +1177,42 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Status: open until verified on a real iPhone or iPad for #525 alongside "Web Push VAPID `sub` URL is not yet checked against Apple's push service" (2026-11-22): two per-home registrations, closed-app delivery, tap opening the card, migration from the legacy root registration, leaving a home, and turning reminders off.
 
 ## Resolved
+
+### 2026-12-04 · limitation · A closed private window stays in the "Browsers and phones" list and cannot be removed
+
+- Symptom: a private browser window that paired and was then closed kept its row under "Browsers and phones" on the computers page with no way to remove it.
+- Cause: the settings page's device removal had no back end yet, and the device list did not refresh live when the verified owner device log changed.
+- Status: resolved by PR #571 (real device removal back end in `web/src/lib/account-server.ts`) and PR #581 (live `My devices` list updates without reload when the verified local `DeviceLog` changes).
+
+### 2026-12-04 · deviation · The contract specifies protocol version 5 while the code still sends 4
+
+- Symptom: `planning/contracts/datachannel.md` and the `hello`/`welcome` golden examples say `v` 5, while `wireVersion` in `internal/node/version.go`, `web/src/lib/version.ts`, and `features/helpers_test.go` still sends 4 (PR #565).
+- Cause: the version bump waited for the home/host/web units that implement the `v` 5 behaviour.
+- Status: resolved by PR #583 (`internal/node/version.go`, `web/src/lib/version.ts`, `features/helpers_test.go`).
+
+### 2026-12-04 · limitation · The closed-page reminder for a sign-in request has no payload shape
+
+- Symptom: a node cannot send a Web Push reminder for a `login` frame because `Reminder` requires `g` and `msg`, and a sign-in request has neither (`planning/contracts/account.md` section 6, PR #561).
+- Cause: the reminder payload shape was left to the unit that builds sign-in reminders.
+- Status: resolved by PR #580 (`planning/contracts/commands.md` §1.7, `planning/contracts/account.md` §6, `internal/home/webpush_login.go`, `web/src/sw.ts`).
+
+### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
+
+- Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, its thinking level in the group details (the table in PR #553's description), and the "open the terminal over the relay" switch. They work only in the demo.
+- Cause: the fields were optional front-end shapes that no Go code wrote yet (`web/src/lib/proto.ts`, `web/src/lib/terminal.svelte.ts`).
+- Status: resolved by PR #565 (contracts and golden files), PR #573 (host), PR #579 (home), and PR #571 (`relayTerminal.allowed` from `pty`).
+
+### 2026-12-04 · limitation · The account screens work only in the demo
+
+- Symptom: a production build shows no login, no account menu and no account tab; onboarding is the key pairing it was before rc.16.
+- Cause: `accounts.on` was true only once an `AccountServer` was provided, and only the demo provided one.
+- Status: resolved by PR #571 (`web/src/lib/account-server.ts`, `web/src/lib/acct-wire.ts`, `connectAccounts()` in `boot.ts`).
+
+### 2026-12-04 · limitation · An HTTPS page tries plain-HTTP LAN addresses, so the address bar says "not secure"
+
+- Symptom: opened over HTTPS, the web client also tries the plain-HTTP addresses its computers gave on the local network, and the browser marks the page "not secure" (finding 5).
+- Cause: the addresses the nodes gave were tried beside the page's own rendezvous regardless of page scheme (`web/src/lib/net.svelte.ts`).
+- Status: resolved by PR #571 (`pageAddrs()` keeps only `wss:` rendezvous addresses on an HTTPS page).
 
 ### 2026-12-04 · deviation · Closing tasks such as a merge land under "General" instead of inside their requirement
 

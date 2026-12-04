@@ -1,6 +1,6 @@
 # Agent Note: Accounts with Google and GitHub sign-in
 
-Status: proposed
+Status: implemented
 
 ## Problem
 
@@ -25,7 +25,7 @@ system works without the server (R-133), and "no accounts, no server-side identi
 ([envelope](../../../../planning/contracts/envelope.md), section 7, as it stood). A self-hoster
 would also have to register sign-in applications of their own.
 
-## Proposal
+## Decision
 
 The contract is [`planning/contracts/account.md`](../../../../planning/contracts/account.md). The
 owner's words below are translated from the Chinese of the coordinator's decision log, which is not
@@ -161,3 +161,7 @@ another, never joined with it.
 - **Not built:** deleting an account from the product (the operator does it on request, and the
   privacy page says so); one sign-in shared with the main site; a sign-in provider reachable from
   mainland China.
+
+## Verification
+
+- Implemented across PR #561 (`planning/contracts/account.md` and wire shapes), PR #562 (`internal/store` account database), PR #563 (node account frames), PR #566 and PR #568 (`internal/rendezvous` account service), PR #571 (web `AccountService` and `/rv` wire), PR #574 (invitation by person and member account profile), PR #575 (self-hosting cookbook, README, architecture, and risks), PR #576 (`web/public/privacy.html`), PR #580 (login Web Push reminders), PR #581 (web invitations by person, avatars, account lookup, and live device list updates), and PR #582 (self-reported time zone block and sign-in failure states).

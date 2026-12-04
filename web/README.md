@@ -1056,7 +1056,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/components/reminder/`     | settings notifications card with iOS hint (`ReminderCard`), `ReminderSync` mount    |
 | `src/components/status/`       | other-tab page the shell draws in place of the client in an inactive tab            |
 | `src/styles/`                  | `tokens.css`, `base.css` and `onboarding.css` (shared pairing and join layout)      |
-| `public/`                      | manifest, icon and `fonts/`, copied as they are                                     |
+| `public/`                      | manifest, icon, `privacy.html` and `fonts/`, copied as they are                     |
 | `features/web.spec.ts`         | steps of `../features/web.feature`                                                  |
 | `features/shell.spec.ts`       | steps of `../features/web_shell.feature`; `fixtures/` stand-ins                     |
 | `features/groups.spec.ts`      | steps of `../features/web_groups.feature`                                           |

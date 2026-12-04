@@ -1,6 +1,6 @@
 # Agent Note: How the secretary decides: it recommends, chooses per task, reports, and takes questions first
 
-Status: proposed
+Status: implemented
 
 ## Problem
 
@@ -17,15 +17,15 @@ a person for too much or decided too little.
   reviewer waited for a person to say how to review a small task.
 - When the secretary added a task to a requirement, nobody could see what it had chosen for it.
 - After a passed review the secretary was told to arrange "the closing step, such as a merge"
-  ([the earlier record](../../implemented/feature/2026-11-27-secretary-closing-step.md)), and a
+  ([the earlier record](./2026-11-27-secretary-closing-step.md)), and a
   test finding proposed to count the merge as the fixed last step of a requirement.
 
-## Proposal
+## Decision
 
 The owner decided the following on 2026-12-03, during the rc.15 test and in the discussion that
 closed it. His words are translated from the Chinese of the coordinator's decision log, which is
 not in the repository. This record continues
-[the secretary arranges each task's closing step](../../implemented/feature/2026-11-27-secretary-closing-step.md):
+[the secretary arranges each task's closing step](./2026-11-27-secretary-closing-step.md):
 that record stays as it is, and point 6 below changes one thing in it.
 
 1. **The meeting card has no default.** The secretary judges how large the request is, recommends
@@ -146,8 +146,12 @@ replaced by the owner's decision that no last step is fixed (point 6).
 - **Older nodes cannot connect.** With protocol version 5, a node of rc.15 must be updated before
   it works with a web client and a home of rc.16.
 
+## Verification
+
+- Implemented across PR #565 (secretary contracts and golden files), PR #569 (web `asked` decision card state and brief fallback label), PR #570 (secretary closing-step instructions), PR #573 (host tools, per-task model/effort/check, offers, and turn texts), PR #579 (home `asked` cards, `settle`/`refer`, 5-minute hand-on timer, and board approval guard), PR #583 (wire protocol version 5), and PR #584 (host turn-text header-forging protection).
+
 ## Related
 
-- [The secretary arranges each task's closing step](../../implemented/feature/2026-11-27-secretary-closing-step.md)
-- [Assignment by skills](../../implemented/feature/2026-11-27-r165-assignment-by-skills.md)
-- [The group board](./2026-11-29-group-board.md)
+- [The secretary arranges each task's closing step](./2026-11-27-secretary-closing-step.md)
+- [Assignment by skills](./2026-11-27-r165-assignment-by-skills.md)
+- [The group board](../../proposed/feature/2026-11-29-group-board.md)

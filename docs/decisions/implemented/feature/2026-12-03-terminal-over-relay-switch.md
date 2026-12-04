@@ -1,6 +1,6 @@
 # Agent Note: A self-hosted rendezvous may let the terminal pass its relay
 
-Status: proposed
+Status: implemented
 
 ## Problem
 
@@ -12,7 +12,7 @@ says nothing about one.
 The relay of the official service runs on the project's own server, whose traffic is limited. A
 self-hoster runs a relay of their own and may want the terminal on it.
 
-## Proposal
+## Decision
 
 The owner decided this on 2026-12-03, in the discussion that closed the rc.15 test. His words are
 translated from the Chinese of the coordinator's decision log, which is not in the repository.
@@ -66,3 +66,7 @@ enough. It is not part of this record.
   stops when the quota is spent.
 - A node that uses two services, one with the mark and one without, gets no terminal over a relay.
   That is the cautious reading of an ambiguous case, and the hint does not explain it.
+
+## Verification
+
+- Implemented across PR #561 (`planning/contracts/rendezvous.md` sections 2.1, 3, and 6), PR #563 (node `RelayTerminal` check and acceptance scenarios A7.5), PR #565 (`planning/flows/takeover.md` section H), PR #566 (`solodawn rendezvous --relay-terminal` flag and `pty: true` signalling field), PR #571 (web `relayTerminal.allowed` from `pty`), and PR #575 (`docs/cookbook/self-hosting.md` and `planning/risks.md` K-58).

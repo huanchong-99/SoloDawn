@@ -16,8 +16,8 @@ its "Applied in" names where it lived until then. K-26 to K-38 are what
 that decision costs. K-41 to K-48 are the limits of the group board
 ([record](../docs/decisions/proposed/feature/2026-11-29-group-board.md)).
 K-49 to K-59 are the limits of accounts and the relay-terminal switch
-([accounts](../docs/decisions/proposed/feature/2026-12-03-accounts-google-github.md),
-[relay-terminal](../docs/decisions/proposed/feature/2026-12-03-terminal-over-relay-switch.md)).
+([accounts](../docs/decisions/implemented/feature/2026-12-03-accounts-google-github.md),
+[relay-terminal](../docs/decisions/implemented/feature/2026-12-03-terminal-over-relay-switch.md)).
 
 | Id | Question | Decision | Applied in |
 | --- | --- | --- | --- |

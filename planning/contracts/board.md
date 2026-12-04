@@ -1751,7 +1751,7 @@ meeting turns go one after another; the numbers of section 13 are
 constants; `v` 4 and no migration; brief confirmation unchanged.
 
 Decided by the owner on 2026-12-03 and written here for rc.16 (the
-[record](../../docs/decisions/proposed/feature/2026-12-03-how-the-secretary-decides.md)
+[record](../../docs/decisions/implemented/feature/2026-12-03-how-the-secretary-decides.md)
 has his words): the meeting card has no default and carries the
 secretary's recommendation; the secretary chooses model, level and review
 method per task and the person confirms once; what the secretary adds
