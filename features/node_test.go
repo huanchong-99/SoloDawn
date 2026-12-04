@@ -128,7 +128,6 @@ func checkOneStatus(out string) (string, error) {
 }
 
 func (w *nodeScenarioWorld) startTwoNodesWithRendezvous(sharedURL string) error {
-	cleanWindowsLoginTaskIfAbsent(w.f.t, w.cleanup)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	w.ctx = ctx
 	w.cleanup(cancel)
@@ -168,7 +167,11 @@ func (w *nodeScenarioWorld) pairBothNodes(firstName, secondName string) error {
 	return w.collectListedNodes()
 }
 
+// pairRunningNode pairs a node process with the browser. The node it adopts
+// registers its login service, which on Windows is one task for the machine,
+// so the scenario removes it afterwards unless it was there before.
 func (w *nodeScenarioWorld) pairRunningNode(np *runningNodeProc, label string) (*peer.Connection, error) {
+	cleanWindowsLoginTaskIfAbsent(w.f.t, w.cleanup)
 	secret := identity.NewSecret()
 	pairDone := w.startNodePairCLI(np.env, secret.String(), label)
 	roomMsg, err := w.browser.exchangeRoom(w.ctx, secret, "a", "b")

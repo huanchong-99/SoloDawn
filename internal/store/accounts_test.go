@@ -18,7 +18,7 @@ type accountStore interface {
 	Session(hash []byte, now int64) (account, device string, err error)
 	PinSession(hash []byte, device string) (pinned string, err error)
 	CloseSession(hash []byte) error
-	CloseSessionsOf(device string) error
+	CloseSessionsOf(device, account string) error
 	Bound(account string) (user string, err error)
 	AccountOf(user string) (account string, err error)
 	Bind(account, user string, claim proto.Envelope, entries []proto.Envelope, valid []string) error
@@ -267,12 +267,31 @@ func TestSessions(t *testing.T) {
 	check(t, err)
 	equal(t, pinned, "")
 
-	check(t, a.OpenSession([]byte("t"), "A", 1<<60))
-	check(t, a.OpenSession([]byte("u"), "B", 1<<60))
-	_, err = a.PinSession([]byte("u"), "d1")
+	// Sessions pinned to one device in two accounts, and one pinned to
+	// nobody: only those of the account that is named are deleted.
+	for hash, account := range map[string]string{"t": "A", "u": "B", "v": "A"} {
+		check(t, a.OpenSession([]byte(hash), account, 1<<60))
+	}
+	for _, hash := range []string{"t", "u"} {
+		_, err = a.PinSession([]byte(hash), "d1")
+		check(t, err)
+	}
+	hashes := func() string {
+		return scalar[string](t, a.db, "SELECT coalesce(group_concat(CAST(hash AS TEXT), ''), '') FROM (SELECT hash FROM session ORDER BY hash)")
+	}
+	equal(t, hashes(), "tuv")
+	for _, other := range [][2]string{{"d2", "A"}, {"d1", "C"}, {"", "A"}, {"d1", ""}} {
+		check(t, a.CloseSessionsOf(other[0], other[1]))
+		equal(t, hashes(), "tuv")
+	}
+	check(t, a.CloseSessionsOf("d1", "A"))
+	equal(t, hashes(), "uv")
+	account, device, err = a.Session([]byte("u"), 0)
 	check(t, err)
-	check(t, a.CloseSessionsOf("d1"))
-	check(t, a.CloseSession([]byte("t")))
+	equal(t, account+"|"+device, "B|d1")
+	check(t, a.CloseSessionsOf("d1", "B"))
+	equal(t, hashes(), "v")
+	check(t, a.CloseSession([]byte("v")))
 	equal(t, scalar[int](t, a.db, "SELECT count(*) FROM session"), 0)
 }
 
@@ -467,7 +486,7 @@ func TestClosedAccounts(t *testing.T) {
 	_, err = a.PinSession([]byte("s"), "d1")
 	add(err)
 	add(a.CloseSession([]byte("s")))
-	add(a.CloseSessionsOf("d1"))
+	add(a.CloseSessionsOf("d1", "A"))
 	_, err = a.Bound("A")
 	add(err)
 	_, err = a.AccountOf("U")
