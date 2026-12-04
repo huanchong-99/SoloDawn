@@ -639,4 +639,36 @@ describe('joining by code', () => {
     expect(run.push).toHaveBeenCalledWith(expect.objectContaining({ t: 'devlog' }));
     expect(run.remember).toHaveBeenCalledExactlyOnceWith(home, invitedUrl, welcome.name);
   });
+
+  it('keeps the fresh connection open when serving the group triggers cancellation', async () => {
+    const cancel = new AbortController();
+    const run = attempt(true, cancel.signal, [], { g, home, url });
+    await vi.waitFor(() => expect(run.peer).toHaveBeenCalledOnce());
+    // Simulates ReceivedCard unmounting as soon as home.groups receives the newly joined group.
+    run.link.push.mockImplementationOnce(() => cancel.abort());
+    const listener = run.peer.mock.calls[0][1]();
+    run.request.mockResolvedValue({ re: 2, ok: true });
+    listener.online({ request: run.request, send: run.push } as Ctl, { ...welcome, groups: [] });
+    listener.push({ t: 'groups', groups: [{ g, name: 'Website', seq: 1 }] });
+    const joined = await run.result;
+    expect(joined.g).toBe(g);
+    expect(joined.peer).toBeDefined();
+    expect(cancel.signal.aborted).toBe(true);
+    expect(run.close).not.toHaveBeenCalled();
+  });
+
+  it('clears the pending timer when joining fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const run = attempt();
+      const listener = await run.matched();
+      run.request.mockResolvedValue({ re: 2, ok: true });
+      run.remember.mockRejectedValue(new Error('write failed'));
+      listener.online({ request: run.request, send: run.push } as Ctl, welcome);
+      await expect(run.result).rejects.toMatchObject({ step: 'remember', code: 'lost' });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
