@@ -138,7 +138,9 @@ home calls `Inviter.Invite(group, by, signer, nonce)` (on a `Loop`, on the group
 `Store.Write` before writing the `{ok: true}` receipt, so an `Invite` error leaves no receipt and
 never deadlocks `Store.Write`), and carries `Link` and `Expires` on `Result` without storing them in
 the receipt. On a joining connection, when an accepted command commits on `Loop`,
-`Joining.Admit(res.InviteUsed)` runs before the `ok` answer frame is queued. A repeated refusal
+`Joining.Admit(res.InviteUsed)` runs before the `ok` answer frame is queued, but never for an
+answer replayed from a receipt (`seamDeferred.again`): a `join` sent again with its old nonce
+admits nothing. A repeated refusal
 is answered with its code and a fixed `msg`, because a receipt holds no sentence.
 
 **The invitation code** ([people](../../planning/contracts/step-2/people.md) 2.6). `code` is by an
@@ -159,17 +161,21 @@ code's room. A call when nothing changed is harmless.
 
 **Invitations by person** ([people](../../planning/contracts/step-2/people.md) 2.2 and 2.7). `invite`
 with `op` is by an admin, else `forbidden`; an `op` other than `person`, `off` or `list` is
-`bad_request`. On a `Loop` every command's transaction reads `store.Tx.Invited(now)` into
-`c.Invited`, the group's open invitations by person, oldest first; one whose end is reached counts
-as none. `person` checks the form (`user` and each of 1 to 16 `devs` a device id, `name` 1 to 64
+`bad_request`. On a `Loop` the transaction of an `invite` or a `join`, and of no other command,
+reads `store.Tx.Invited(now)` into `c.Invited`, the group's open invitations by person, oldest
+first; one whose end is reached counts as none. `person` checks the form (`user` and each of 1 to 16 `devs` a device id, `name` 1 to 64
 characters, `acct` as for `member set`; `bad_request` otherwise), is `conflict` when the person is a
-member or the group has 12 open invitations of other people, and writes the group's list of the
+member, when the home holds their device log (`Disk.DeviceLog`: a member of another group here,
+whom `member add_person` adds) or when the group has 12 open invitations of other people, and writes the group's list of the
 setting `invited` (`store.Tx.SetInvited`) without that person's earlier invitation and with the new
 one: id the command's `n`, `by` the admin's member id, `expires` 7 days on, which is answered in
 `Result.Answer.Expires` and so kept in the receipt. `off` writes the list without the invitation of
 that `id`, and changes nothing when there is none. `list` answers `Result.Invites`, `[]` when none is
-open; the receipt holds only that it succeeded. A `person`, an `off` that ended one and a `join` that
-used one set `Result.CodeChanged`, so the node reads the invitations again. A `join` on a connection
+open; the receipt holds only that it succeeded. Every way in (`peopleEnter`: a `join` by link, code
+or invitation, and `member add_person`) and every removal end the person's invitations by person
+to the group (`store.Tx.EndInvited`), so a removed person does not come back on one they never
+used. A `person`, an `off` that ended one and every way in set `Result.CodeChanged`, so the node
+reads the invitations again. A `join` on a connection
 whose `Joining.Person` is set is open when an invitation in `c.Invited` names both the signer among
 its `devs` and the person of the presented log as its `user`: a device under another person is
 `forbidden`. Its `member_joined` names that invitation's `by`, and the accepted `join` writes the
@@ -1508,6 +1514,8 @@ command's transaction, after a restart and at the code's end, and the calls of
 and a `join` by code with every refusal; `features/home_people.feature` holds the home halves of
 A9.47, A9.48, A9.50 and A9.52, reading `c.Code` from a store's `invites` by hand, as it fills in
 `c.Joining`.
+`TestLoopReplayedJoinAdmitsNothing` and `TestLoopReadsTheInvitationsByPerson` (`people_seam_test.go`) hold
+that a replayed `join` runs no `Admit` and that only `invite` and `join` read `invited`.
 `cmd_people_invited_test.go` covers `invite` with `op` (`person`, `off`, `list`, their limits,
 form checks and repeats), a `join` on an invitation by person with every refusal, among them a named
 device under another person, and `member set` with `acct`; `features/home_people.feature` holds the

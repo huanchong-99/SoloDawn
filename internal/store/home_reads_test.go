@@ -405,6 +405,13 @@ func TestHomeKeepsTheInvitationsByPerson(t *testing.T) {
 	set("b", nil, 200)
 	equal(t, stored(), `{}`)
 
+	// Ending one person's invitations leaves the others'.
+	set("a", []Invited{kai, ola}, 0)
+	check(t, s.Write(func(tx *Tx) error { return tx.EndInvited("a", "u1", 0) }))
+	equal(t, open(0), map[string][]Invited{"a": {ola}})
+	check(t, s.Write(func(tx *Tx) error { return tx.EndInvited("a", "u3", 0) }))
+	equal(t, []any{open(0), stored()}, []any{map[string][]Invited{}, `{}`})
+
 	_, err := s.db.Exec("UPDATE setting SET value='{' WHERE key='invited'")
 	check(t, err)
 	_, err = within(t, s, func(tx *Tx) (map[string][]Invited, error) { return tx.Invited(0) })
@@ -412,5 +419,7 @@ func TestHomeKeepsTheInvitationsByPerson(t *testing.T) {
 	_, err = s.db.Exec("DROP TABLE setting")
 	check(t, err)
 	err = s.Write(func(tx *Tx) error { return tx.SetInvited("a", nil, 0) })
+	equal(t, strings.Contains(err.Error(), "no such table: setting"), true)
+	err = s.Write(func(tx *Tx) error { return tx.EndInvited("a", "u1", 0) })
 	equal(t, strings.Contains(err.Error(), "no such table: setting"), true)
 }

@@ -6,11 +6,11 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
-### 2026-12-04 · limitation · An invitation by person does not let in a member of another group on the same home
+### 2026-12-04 · deviation · An invitation by person is not made for a member of another group on the same home, nor admits a watcher
 
-- Symptom: when an admin invites by account a person who is already a member of another group homed on the same computer, the person's browser is told of the invitation, but its connection to that computer stays an ordinary one and its `join` is answered `forbidden`.
-- Cause: a device that a log the node holds already names is served as a member's device, not as a joining peer (`serveOther`, `internal/node/invited.go:130`), so that its other groups keep working on that connection; `planning/contracts/step-2/people.md` section 5 does not say which wins when a device is both. Such a person is added with `member add_person` (people.md 2.5).
-- Status: open; for the coordinator to settle in the contract (unit N-INV of rc.16).
+- Symptom: inviting by account a person who is a member of another group homed on the same computer is answered `conflict`, telling the admin to use `member add_person`; a device that watches a terminal on that computer and is named by an invitation by person keeps its watching connection and cannot accept.
+- Cause: such devices are served by the node as a member's or a watcher's (`serveOther`, `internal/node/invited.go`), so that their other groups and their watch keep working on the one connection; the home therefore refuses the invitation of a person whose log it holds (`peopleInvitePerson`, `internal/home/cmd_people.go`). The coordinator decided both on 2026-12-04 (review of PR #574); `planning/contracts/step-2/people.md` 2.7 states them.
+- Status: accepted; a watcher joins by a link or a code.
 
 ### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
 

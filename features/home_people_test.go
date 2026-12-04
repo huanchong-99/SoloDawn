@@ -282,7 +282,8 @@ func init() {
 			return w.checkAdded(member)
 		})
 		sc.Step(`^only this group's device rows and device log are retired$`, func() error {
-			if !w.last.Answer.OK || len(w.last.Rows) != 3 || len(w.last.Writes) != 0 || w.state.Logs[w.guest.ID()] != nil {
+			// The one write ends the person's invitations by person; none forgets the log.
+			if !w.last.Answer.OK || len(w.last.Rows) != 3 || len(w.last.Writes) != 1 || w.last.Forget != "" || w.state.Logs[w.guest.ID()] != nil {
 				return fmt.Errorf("unexpected group-local removal: %+v", w.last)
 			}
 			gone := w.last.Rows[1].Value().(proto.GoneRow)

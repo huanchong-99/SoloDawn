@@ -76,6 +76,9 @@ func peopleInvitePerson(s *State, c Command) (Result, *Refusal) {
 	if s.human(p.User) != "" {
 		return Result{}, &Refusal{"conflict", "the person is a member of the group already"}
 	}
+	if len(c.Disk.DeviceLog(p.User)) > 0 {
+		return Result{}, &Refusal{"conflict", "the person is in another group on this computer; add them with member add_person"}
+	}
 	others := peopleInvitedOthers(c.Invited, p.User)
 	if len(others) >= peopleInvitedOpen {
 		return Result{}, &Refusal{"conflict", "the group has 12 open invitations by person"}
@@ -149,6 +152,15 @@ type peopleInvitedWrite struct {
 
 func (w peopleInvitedWrite) Put(tx *store.Tx) error { return tx.SetInvited(w.group, w.list, w.now) }
 
+// peopleInvitedEnd ends the open invitations by person of a person to a
+// group, who entered it or was removed from it.
+type peopleInvitedEnd struct {
+	group, user string
+	now         int64
+}
+
+func (w peopleInvitedEnd) Put(tx *store.Tx) error { return tx.EndInvited(w.group, w.user, w.now) }
+
 func peopleJoin(s *State, c Command) (Result, *Refusal) {
 	by, open := peopleInvitation(c)
 	if !open || c.Who.User == "" {
@@ -199,9 +211,6 @@ func peopleNewJoin(s *State, c Command, name, by string) (Result, *Refusal) {
 		return Result{}, refusal
 	}
 	res.InviteUsed = c.Joining.Code == ""
-	if c.Joining.Person {
-		res.Writes, res.CodeChanged = append(res.Writes, peopleInvitedWrite{s.ID, peopleInvitedOthers(c.Invited, c.Who.User), c.Now}), true
-	}
 	for _, env := range log {
 		res.Writes = append(res.Writes, peopleLog{peopleDevice(env)})
 	}
@@ -233,7 +242,8 @@ func peopleAdd(s *State, c Command) (Result, *Refusal) {
 // peopleEnter writes what an accepted join writes: the member row of that
 // person, whose id is the n of the command, one device row per entry of their
 // log, and member_joined in the main line by the admin who invited or added
-// them.
+// them. It ends the person's open invitations by person to the group,
+// whatever way they came in (people.md 2.7).
 func peopleEnter(s *State, c Command, user, name, by string, log []proto.Envelope) (Result, *Refusal) {
 	if name == "" {
 		return Result{}, &Refusal{"bad_request", "a person comes into a group under a name"}
@@ -255,7 +265,8 @@ func peopleEnter(s *State, c Command, user, name, by string, log []proto.Envelop
 	}
 	body := proto.MemberJoinedBody{SystemCode: proto.SystemCode{Code: "member_joined"}, Member: person.ID, By: by}
 	rows := append([]Row{RowOf(person)}, devices...)
-	return Result{Rows: append(rows, peopleMessage(s, c, body)), GroupsChanged: true}, nil
+	return Result{Rows: append(rows, peopleMessage(s, c, body)), GroupsChanged: true, CodeChanged: true,
+		Writes: []Write{peopleInvitedEnd{s.ID, user, c.Now}}}, nil
 }
 
 func peopleLogRows(s *State, user string, log []proto.Envelope) ([]Row, *Refusal) {
@@ -366,6 +377,7 @@ func peopleRemoved(s *State, c Command, person proto.HumanMemberRow) Result {
 	if !c.Disk.OtherMember(person.User) {
 		res.Writes, res.Forget = append(res.Writes, peopleForget{person.User}), person.User
 	}
+	res.Writes = append(res.Writes, peopleInvitedEnd{s.ID, person.User, c.Now})
 	body := proto.MemberRemovedBody{SystemCode: proto.SystemCode{Code: "member_removed"}, User: person.User, Name: person.Name}
 	if c.Who.User != person.User {
 		body.By = &c.Who.Human

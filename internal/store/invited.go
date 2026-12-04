@@ -45,6 +45,15 @@ func (tx *Tx) SetInvited(group string, list []Invited, now int64) error {
 	return errors.Join(err, putErr)
 }
 
+// EndInvited ends the open invitations by person of user to a group: the
+// person became a member, by whatever path, or was removed
+// (planning/contracts/step-2/people.md 2.7).
+func (tx *Tx) EndInvited(group, user string, now int64) error {
+	open, err := tx.Invited(now)
+	left := slices.DeleteFunc(open[group], func(i Invited) bool { return i.User == user })
+	return errors.Join(err, tx.SetInvited(group, left, now))
+}
+
 func openInvited(open map[string][]Invited, now int64) map[string][]Invited {
 	for group, list := range open {
 		open[group] = slices.DeleteFunc(list, func(i Invited) bool { return i.Expires <= now })

@@ -294,3 +294,43 @@ func TestPeopleSetAcct(t *testing.T) {
 	equal(t, set(laptop, grpOwnerID(groupID), `,"as":"`+aiID+`"`+acct).Answer, store.Outcome{Code: "forbidden"})
 	equal(t, set(browser, grpOwnerID(groupID), acct).Answer, store.Outcome{OK: true})
 }
+
+// A person's invitations by person end when they enter the group, by any
+// path, and when they are removed: a removed person does not come back on an
+// invitation they never used (people.md 2.4 and 2.7).
+func TestPeopleEnteringOrLeavingEndsInvitations(t *testing.T) {
+	log := logOf(t, nobody, device(7))
+	other := invOpen(31, device(8), device(8))
+	open := []store.Invited{invOpen(30, nobody, device(7)), other}
+	s := grpState(t)
+	code := store.Invite{Secret: "7K2M9QXD4F8TWB3N", By: grpAdmin, Expires: clock + 86_400_000}
+	byCode := &home.Joining{Group: groupID, Code: "7K2M9QXD4F8TWB3N", Log: log}
+	res := peopleRun(t, s, "join", home.Command{Env: signed(device(7), "join", 181, `,"name":"Kai"`), Disk: disk{}, Joining: byCode, Code: code, Now: clock, Who: peopleJoiner(s, device(7), byCode)})
+	equal(t, []any{res.Answer, res.CodeChanged, invStored(t, res, open)}, []any{store.Outcome{OK: true}, true, []store.Invited{other}})
+
+	d := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): log.Entries}}
+	res = peopleApply(t, grpState(t), d, browser, nil, "member", fmt.Sprintf(`,"op":"add_person","user":%q,"name":"Kai"`, nobody.ID()))
+	equal(t, []any{res.Answer, res.CodeChanged, invStored(t, res, open)}, []any{store.Outcome{OK: true}, true, []store.Invited{other}})
+
+	for _, by := range []identity.Key{browser, device(6)} {
+		res = peopleApply(t, grpState(t), disk{}, by, nil, "member", fmt.Sprintf(`,"op":"remove","id":%q`, grpMember))
+		stale := invOpen(32, device(6), device(6))
+		equal(t, []any{res.Answer, invStored(t, res, []store.Invited{stale, other})}, []any{store.Outcome{OK: true}, []store.Invited{other}})
+	}
+
+	// After the removal the device is named by no open invitation, and its
+	// join is refused.
+	byPerson := &home.Joining{Person: true, Log: log}
+	again := peopleRun(t, grpState(t), "join", home.Command{Env: signed(device(7), "join", 182, `,"name":"Kai"`), Disk: disk{}, Joining: byPerson, Invited: []store.Invited{other}, Now: clock, Who: peopleJoiner(s, device(7), byPerson)})
+	equal(t, again.Answer, store.Outcome{Code: "forbidden"})
+}
+
+// A person whose device log this home holds is a member of another group
+// homed here: they are added with member add_person, not invited by account
+// (people.md 2.7).
+func TestPeopleInviteByPersonOfAnotherGroup(t *testing.T) {
+	d := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries}}
+	s := grpState(t)
+	res := peopleRun(t, s, "invite", home.Command{Env: signed(browser, "invite", 40, invPerson(nobody, nobody)), Disk: d, Now: clock, Who: invWho(s, browser)})
+	equal(t, []any{res.Answer, len(res.Writes)}, []any{store.Outcome{Code: "conflict"}, 0})
+}

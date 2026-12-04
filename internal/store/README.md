@@ -69,7 +69,8 @@ code, or ends it with the zero `Invite`, and deletes every entry that has ended 
 ([people](../../planning/contracts/step-2/people.md) 2.7): `Invited(now)` returns them by group,
 each group's oldest first, each an `Invited` (`id`, `user`, `devs`, `name`, `acct`, `by`,
 `expires`), without those whose `expires` is not after `now`; `SetInvited(group, list, now)`
-replaces a group's list, drops a group whose list is empty and every entry that has ended.
+replaces a group's list, drops a group whose list is empty and every entry that has ended;
+`EndInvited(group, user, now)` ends one person's invitations to a group.
 
 `offers.go` remembers applied signalling offers across restarts: `RememberOffer(signer, conn, ts, now)`
 claims one offer and reports false when it was already claimed, and `HasOffer` asks. A claim

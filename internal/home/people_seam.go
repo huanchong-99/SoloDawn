@@ -68,10 +68,13 @@ type seamOpen struct {
 	invited []store.Invited
 }
 
+// seamDeferred is what is left to do once the transaction of a command is
+// over. again says that the answer came from a receipt: nothing ran, and no
+// after-commit step of the command, such as Joining.Admit, runs either.
 type seamDeferred struct {
-	replay, create bool
-	hdr            proto.PayloadHeader
-	held           store.Outcome
+	replay, create, again bool
+	hdr                   proto.PayloadHeader
+	held                  store.Outcome
 }
 
 // SetJoining sets or clears (with nil) the snapshot function that marks c as a
@@ -114,6 +117,7 @@ func (t Table) seamAfterOpen(s *State, disk Disk, receipts Receipts, hdr proto.P
 	}
 	if found {
 		res, def := seamHeld(hdr, env, held, deferInvite)
+		def.again = true
 		return res, def, nil
 	}
 	res := t.run(s, Command{PayloadHeader: hdr, Env: env, Now: now.UnixMilli(), Disk: disk, Joining: join, Code: open.code, Invited: open.invited})
@@ -212,8 +216,8 @@ func (s *State) seamJoiner(device string, log *identity.Log) Who {
 	return w
 }
 
-func seamAdmit(join *Joining, res Result) {
-	if join != nil && join.Admit != nil && res.Answer.OK {
+func seamAdmit(join *Joining, res Result, def seamDeferred) {
+	if join != nil && join.Admit != nil && res.Answer.OK && !def.again {
 		join.Admit(res.InviteUsed)
 	}
 }
@@ -224,7 +228,7 @@ func (g *runGroup) seamCommand(c *Conn, re int64, env proto.Envelope) {
 	res, err := g.transact(now, func(d Disk, tx *store.Tx) (Result, error) {
 		var out Result
 		var txErr error
-		open, readErr := seamReadOpen(tx, g.state.ID, now.UnixMilli())
+		open, readErr := seamReadOpen(tx, g.state.ID, now.UnixMilli(), env)
 		out, def, txErr = g.loop.cfg.Tables.Commands.seamRunTx(g.state, d, tx, env, join, open, now, g.loop.cfg.Invite != nil)
 		out.byPerson = inboxByPerson(g.state, env.Key)
 		return out, errors.Join(readErr, txErr)
@@ -237,7 +241,7 @@ func (g *runGroup) seamCommand(c *Conn, re int64, env proto.Envelope) {
 		return
 	}
 	g.settle(res, now, func() {
-		seamAdmit(join, res)
+		seamAdmit(join, res, def)
 		if res.Forget != "" {
 			g.loop.cfg.Forget(res.Forget)
 		}
@@ -249,12 +253,18 @@ func (g *runGroup) seamCommand(c *Conn, re int64, env proto.Envelope) {
 	})
 }
 
-// seamReadOpen reads the open code and the open invitations by person of a
-// group, in the transaction of a command.
-func seamReadOpen(tx *store.Tx, group string, now int64) (seamOpen, error) {
+// seamReadOpen reads the open code of a group in the transaction of a
+// command, and its open invitations by person for invite and join, the only
+// commands that read them.
+func seamReadOpen(tx *store.Tx, group string, now int64, env proto.Envelope) (seamOpen, error) {
 	codes, codeErr := tx.Invites(now)
+	open := seamOpen{code: codes[group]}
+	if t, _ := (Command{Env: env}).field("t"); t != keyInvite && t != keyJoin {
+		return open, codeErr
+	}
 	invited, invitedErr := tx.Invited(now)
-	return seamOpen{codes[group], invited[group]}, errors.Join(codeErr, invitedErr)
+	open.invited = invited[group]
+	return open, errors.Join(codeErr, invitedErr)
 }
 
 func (g *runGroup) seamResolveInvite(signer string, res Result, def seamDeferred, err error) (Result, error) {

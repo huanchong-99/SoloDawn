@@ -359,3 +359,101 @@ func TestNodePassesPresenceToTheInvitations(t *testing.T) {
 	want := proto.Invited{Type: "invited", Nonce: got.Nonce, Timestamp: now.UnixMilli(), Group: sesID("group"), To: kai.ID(), ID: sesID("kai"), Expires: 9}
 	mustEqual(t, []any{to.Type, to.Key, env.Key, got}, []any{"to", kai.ID(), a.nodeKey.ID(), want})
 }
+
+// A join sent again with its old nonce is answered from the receipt and
+// admits nothing, whatever joining connection carries it: a device that once
+// joined and was removed, and has a new way in by a link, a code or an
+// invitation by person, stays a joining peer, with or without a log, and the
+// node does not fail (people.md section 5).
+func TestInvitedReplayedJoinAdmitsNothing(t *testing.T) {
+	for _, kind := range []string{"link", "code", "person"} {
+		for _, withLog := range []bool{false, true} {
+			t.Run(fmt.Sprint(kind, " log ", withLog), func(t *testing.T) { replayJoin(t, kind, withLog) })
+		}
+	}
+}
+
+func replayJoin(t *testing.T, kind string, withLog bool) {
+	r := newCodeRig(t)
+	rv := r.dialWatching(t, r.rvURL)
+	dev := sesKey("replay-device")
+	genesis := proto.Devlog{Type: "devlog", User: dev.ID(), Entries: []proto.Envelope{sesAddEntry(dev, dev.ID(), 1, dev.ID(), "browser", "first")}}
+	secret, _ := r.newCode(t, 24)
+	r.pairs(t, rv, dev, secret)
+	ctl := r.serve(t, dev)
+	codeHello(t, ctl)
+	ctl.push(genesis)
+	join := dev.Sign(string(dvlMustEncode(proto.Join{HomeCommand: inviteCommand(r.pairHarness, "join", r.group, "replayed"), Name: "Dev"})))
+	ctl.push(proto.Cmd{Request: proto.Request{Type: "cmd", ID: 2}, Env: join})
+	mustEqual(t, inviteJoinResult(t, ctl), proto.CmdResult{Success: proto.Success{Re: 2, OK: true}})
+	member, _, _ := r.member(t, dev)
+	r.cmd(t, proto.MemberCommand{HomeCommand: r.command("member"), Op: "remove", ID: proto.ID(member)})
+	mustEqual(t, r.logs.Known(dev.ID()), false)
+
+	var again *fakeCtl
+	switch kind {
+	case "link":
+		a := checkInviteLink(t, r.pairHarness, r.group, r.cmd(t, r.command("invite")))
+		again = startJoiningCtl(t, r.pairHarness, a, dev)
+	case "code":
+		next, _ := r.newCode(t, 24)
+		r.pairs(t, rv, dev, next)
+		again = r.serve(t, dev)
+		codeHello(t, again)
+	default:
+		r.invite(t, "replay", dev, dev)
+		again = r.serve(t, dev)
+		codeHello(t, again)
+	}
+	if withLog {
+		again.push(genesis)
+	}
+	again.push(proto.Cmd{Request: proto.Request{Type: "cmd", ID: 7}, Env: join})
+	mustEqual(t, inviteJoinResult(t, again), proto.CmdResult{Success: proto.Success{Re: 7, OK: true}})
+	again.push(proto.Sync{Request: proto.Request{Type: "sync", ID: 8}, Group: string(r.group)})
+	expectErr(t, again.next(t), 8, "forbidden")
+	var people int
+	mustNoErr(t, r.db.Write(func(tx *store.Tx) error {
+		return tx.QueryRow("SELECT count(*) FROM row WHERE g=? AND r='member' AND gone=0 AND data->>'$.kind'='human'", string(r.group)).Scan(&people)
+	}))
+	mustEqual(t, []any{r.logs.Known(dev.ID()), people}, []any{false, 1})
+}
+
+// A person invited by account who comes in by a code instead uses the
+// invitation up; once removed, the device is let in nowhere by it
+// (people.md 2.4 and 2.7).
+func TestInvitedEndsWhenThePersonEntersAnotherWay(t *testing.T) {
+	r := newCodeRig(t)
+	rv := r.dialWatching(t, r.rvURL)
+	kai := sesKey("invited-kai")
+	r.invite(t, "kai", kai, kai)
+	secret, _ := r.newCode(t, 24)
+	r.pairs(t, rv, kai, secret)
+	r.joins(t, kai, "Kai")
+	poll(t, 5*time.Second, "the invitation to end", func() string {
+		if w := r.watched(); len(w) != 0 {
+			return fmt.Sprint(w)
+		}
+		return ""
+	})
+	member, _, _ := r.member(t, kai)
+	r.cmd(t, proto.MemberCommand{HomeCommand: r.command("member"), Op: "remove", ID: proto.ID(member)})
+	mustEqual(t, r.pairer.Known(kai.ID()), false)
+	back := r.serve(t, kai)
+	mustEqual(t, codeHello(t, back).Join, "")
+	r.joinAs(back, kai, kai, nil, r.group, "Kai again")
+	expectErr(t, back.next(t), 2, "forbidden")
+}
+
+// A device that watches a terminal here is not made a joining peer by an
+// invitation by person that names it: its connection stays the one that
+// carries watch.start (people.md 2.7).
+func TestInvitedWatcherStaysAWatcher(t *testing.T) {
+	r := newCodeRig(t)
+	watcher := sesKey("invited-watcher")
+	seedWatchGrant(t, r.sessions.cfg.Host, string(sesID("watched-group")), string(sesID("watched-ai")), watcher.ID(), watcher.ID(), 1)
+	r.invite(t, "watcher", watcher, watcher)
+	mustEqual(t, r.pairer.Known(watcher.ID()), true)
+	ctl := r.serve(t, watcher)
+	mustEqual(t, codeHello(t, ctl).Join, "")
+}
