@@ -37,9 +37,11 @@ in the unit's file list, `bputCard` was missed on the first pass.
 
 ## Symptoms
 
-- A working AI posted a decision card that the secretary settled, then passed that card to
+Found in security review before shipping; without the fix, the following would happen:
+
+- A working AI could post a decision card that the secretary settles, then pass that card to
   `board put` to approve a new agreement or overwrite an entry a person had approved.
-- `ok.by` became the secretary's AI member id, bypassing the rule that only a person approves
+- `ok.by` would become the secretary's AI member id, bypassing the rule that only a person approves
   board agreements and decisions.
 
 ## What did not work
