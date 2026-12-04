@@ -103,9 +103,12 @@ export interface Listener {
 
 const frameLimit = 16 * 1024;
 
+const accountFrame = (frame: Heard): frame is Devlog | RVLogin | RVLoginDone =>
+  frame.t === 'devlog' || frame.t === 'login' || frame.t === 'login.done';
+
 /** The page's own signalling path of whichever session is open, as the account frames use it.
- *  While no session lends it, the account opens one of its own: a second connection of the
- *  device to the same server would replace the first. */
+ *  While no session lends it, the account opens one of its own only in the tab that holds the
+ *  single-tab lock: a second connection of the device to the same server would replace the first. */
 export class Wire {
   listener?: Listener;
   #send?: (frame: RVAcct | Devlog) => void;
@@ -113,6 +116,26 @@ export class Wire {
   #token?: object;
   #own?: () => () => void;
   #closeOwn?: () => void;
+  #claim?: object;
+
+  /** Whether a signalling path with accounts is ready to send frames now. */
+  get ready() {
+    return Boolean(this.#send);
+  }
+
+  /** Claims the single-tab lock so the account may open an own `/rv` connection while no session
+   *  lends a path. Calling the returned function releases the claim and closes any own session. */
+  claim() {
+    const id = {};
+    this.#claim = id;
+    if (!this.#token && !this.#closeOwn) this.#closeOwn = this.#own?.();
+    return () => {
+      if (this.#claim !== id) return;
+      this.#claim = undefined;
+      this.#closeOwn?.();
+      this.#closeOwn = undefined;
+    };
+  }
 
   /** Lends the account frames a session's path to `url`. `apply` takes entries the account service
    *  adds to the owner's log, as any accepted entry is taken. Returns what the session hears on
@@ -122,15 +145,16 @@ export class Wire {
     this.#closeOwn = undefined;
     const loan = this.#lend(url, session, apply);
     const detach = () => {
-      if (loan.detach()) this.#closeOwn = this.#own?.();
+      if (loan.detach() && this.#claim) this.#closeOwn = this.#own?.();
     };
     return { heard: loan.heard, detach };
   }
 
-  /** How the account opens a session of its own; opened now when no session lends a path. */
+  /** How the account opens a session of its own; opened now when this tab holds the lock and no
+   *  session lends a path. */
   own(open: (lend: Wire['lend']) => () => void) {
     this.#own = () => open(this.lend);
-    if (!this.#token) this.#closeOwn = this.#own();
+    if (this.#claim && !this.#token) this.#closeOwn = this.#own();
   }
 
   /** The loan of the account's own session. */
@@ -139,13 +163,7 @@ export class Wire {
   #lend(url: string, session: () => Session, apply?: (frame: Devlog) => unknown) {
     const token = {};
     const heard = (from: string, frame: Heard) => {
-      if (from !== url || this.#token !== token) return;
-      if (frame.t === 'ready') {
-        this.#send = frame.acct ? (f) => session().send(url, f) : undefined;
-        if (frame.acct) this.listener!.ready();
-      } else if (frame.t === 'closed') this.#send = undefined;
-      else if (frame.t === 'devlog' || frame.t === 'login' || frame.t === 'login.done')
-        this.listener!.hear(frame);
+      if (from === url && this.#token === token) this.#hear(url, session, frame);
     };
     this.#token = token;
     this.#send = undefined;
@@ -156,6 +174,17 @@ export class Wire {
       return mine;
     };
     return { heard, detach };
+  }
+
+  #hear(url: string, session: () => Session, frame: Heard) {
+    if (frame.t === 'ready') this.#ready(url, session, Boolean(frame.acct));
+    else if (frame.t === 'closed') this.#send = undefined;
+    else if (accountFrame(frame)) this.listener!.hear(frame);
+  }
+
+  #ready(url: string, session: () => Session, acct: boolean) {
+    this.#send = acct ? (f) => session().send(url, f) : undefined;
+    if (acct) this.listener!.ready();
   }
 
   /** Names the owner to the service (section 5). */

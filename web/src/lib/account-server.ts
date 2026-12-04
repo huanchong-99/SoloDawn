@@ -58,14 +58,26 @@ export interface Env {
   /** Leaves the page for an address of the service. */
   go: (url: string) => void;
   reload: () => void;
+  /** How long to wait for the service to echo uploaded log entries before asking `acct.me` again. */
+  syncWaitMs?: number;
 }
 
 /** What a sign-in found, with the phase it leads to when that is not its kind's. */
 type Found = SignIn & { phase?: Phase; forked?: boolean };
 
 const requestKey = 'solodawn.login';
+const defaultSyncWaitMs = 5_000;
 const live = (request: AcctLoginAnswer) => request.deadline > Date.now();
 const entryOf = (env: Envelope) => v.parse(DeviceEntry, JSON.parse(env.p));
+
+const statePatch = (found: Found): Partial<State> => ({
+  phase: found.phase || phaseOf(found.kind),
+  account: found.account,
+  devices: found.devices,
+  bound: found.bound || [],
+  pending: found.pending,
+  forked: found.forked,
+});
 
 const accountOf = (account: AcctState['account']): Account => ({
   name: account.name,
@@ -94,6 +106,9 @@ export class AccountService implements AccountServer, Listener {
   #kind?: AcctState['kind'];
   #asked = new Map<string, RVLogin>();
   #shown!: AccountDevice[];
+  #serverSigs = new Set<string>();
+  #echoWaiters = new Set<() => void>();
+  #leaving = false;
 
   constructor(
     readonly providers: Provider[],
@@ -112,15 +127,7 @@ export class AccountService implements AccountServer, Listener {
    *  a failure line when the last sign-in failed. */
   async start(failed: boolean): Promise<Partial<State>> {
     try {
-      const found = await this.#find();
-      return {
-        phase: found.phase ?? phaseOf(found.kind),
-        account: found.account,
-        devices: found.devices,
-        bound: found.bound ?? [],
-        pending: found.pending,
-        forked: found.forked,
-      };
+      return statePatch(await this.#find());
     } catch (e) {
       return { failed: failed || !(e instanceof AcctFailure && e.status === 401) };
     }
@@ -137,55 +144,72 @@ export class AccountService implements AccountServer, Listener {
   async #find(): Promise<Found> {
     const { log } = await loadOwner(this.env.crypto, this.env.idb);
     let state = await this.#api.me(log?.user);
-    // A pending device whose owner is the bound person sends its log and asks again, once.
-    const again = state.kind === 'pending' && log !== undefined;
-    if (again) {
-      this.env.wire.log(log.user, log.entries);
-      state = await this.#api.me(log.user);
+    if (state.kind === 'pending' && log) {
+      const next = await this.#uploadAndRetry(log, state);
+      if (!next) return { kind: 'pending', account: accountOf(state.account), devices: [] };
+      state = next;
     }
     this.#account = state.account.id;
     this.#kind = state.kind;
+    return this.#resolve(state, log);
+  }
+
+  async #uploadAndRetry(log: DeviceLog, state: AcctState) {
+    this.#record(state.entries);
+    if (!(await this.#absorb(log, state.entries))) return undefined;
+    if (!this.env.wire.ready) return state;
+    this.env.wire.log(log.user, log.entries);
+    await this.#waitEcho(log);
+    return this.#api.me(log.user);
+  }
+
+  async #resolve(state: AcctState, log: DeviceLog | undefined): Promise<Found> {
     const base = { kind: state.kind, account: accountOf(state.account) };
     if (state.kind === 'new') return { ...base, devices: await this.#start(false) };
     if (state.kind === 'bind') return { ...base, devices: await this.#own(log!) };
     if (state.kind === 'in') return this.#in(base, state, log);
-    if (log) {
-      const bound = await this.#listed(state.entries, state.devices);
-      const forked = state.kind === 'pending';
-      return { ...base, kind: 'conflict', devices: await this.#own(log), bound, forked };
-    }
-    return this.#waiting(base);
+    if (log) return this.#conflict(base, state, log);
+    return this.#waiting(base, state);
   }
 
-  async #in(base: Omit<SignIn, 'devices'>, state: AcctState, log: DeviceLog | undefined) {
-    if (log) await this.#absorb(log, state.entries);
-    else if (!(await this.#adopt(state)))
-      return { ...base, devices: [], phase: 'timeout' as const };
-    return { ...base, devices: await this.#listed(state.entries, state.devices) };
+  async #conflict(base: Omit<SignIn, 'devices'>, state: AcctState, log: DeviceLog): Promise<Found> {
+    const bound = await this.#verified(state.user!, state.entries, state.devices);
+    const forked = state.kind === 'pending';
+    return { ...base, kind: 'conflict', devices: await this.#own(log), bound, forked };
+  }
+
+  async #in(
+    base: Omit<SignIn, 'devices'>,
+    state: AcctState,
+    log: DeviceLog | undefined,
+  ): Promise<Found> {
+    const verified = log
+      ? (await this.#absorb(log, state.entries))
+        ? log
+        : undefined
+      : await this.#adopt(state);
+    if (!verified) return { ...base, devices: [], phase: log ? undefined : ('timeout' as const) };
+    return { ...base, devices: await this.#listedFor(verified, state.devices) };
   }
 
   /** Adoption by account (contracts/envelope.md section 6). */
   async #adopt(state: AcctState) {
     const request = this.#request();
-    if (!request || !live(request)) return false;
+    if (!request || !live(request)) return undefined;
     const log = await DeviceLog.replay(this.env.crypto, state.user!, state.entries);
-    if (!log.validDevices().some((by) => log.adopts(this.#me, by))) return false;
+    if (!log.validDevices().some((by) => log.adopts(this.#me, by))) return undefined;
     await saveOwner(this.env.idb, log, {});
     this.#remember(undefined);
     this.#announce(log);
-    return true;
+    return log;
   }
 
-  async #waiting(base: Omit<SignIn, 'devices'>): Promise<Found> {
+  async #waiting(base: Omit<SignIn, 'devices'>, state: AcctState): Promise<Found> {
+    const devices = await this.#verified(state.user!, state.entries, state.devices);
     const request = this.#request();
-    if (!request) return { ...base, devices: [], pending: await this.resend() };
+    if (!request) return { ...base, devices, pending: await this.resend() };
     const pending = await this.#pending(request);
-    return {
-      ...base,
-      devices: [],
-      pending,
-      phase: live(request) ? undefined : 'timeout',
-    };
+    return { ...base, devices, pending, phase: live(request) ? undefined : 'timeout' };
   }
 
   async #pending({ id, deadline }: AcctLoginAnswer): Promise<Pending> {
@@ -226,14 +250,14 @@ export class AccountService implements AccountServer, Listener {
   async #bind(log: DeviceLog, replace: boolean) {
     const state = await this.#api.bind(this.#account, log.user, replace, log.entries);
     this.#kind = state.kind;
-    return this.#listed(state.entries, state.devices);
+    return this.#listedFor(log, state.devices);
   }
 
   /** A browser that belongs to nobody writes entry 1 of a new log for itself and binds the
    *  account to it; one that has a log binds the account to that. */
   async #start(replace: boolean) {
     const owner = await loadOwner(this.env.crypto, this.env.idb);
-    const log = owner.log ?? new DeviceLog(this.env.crypto, this.#me);
+    const log = owner.log || new DeviceLog(this.env.crypto, this.#me);
     if (!owner.log) {
       const name = `${this.env.self.device} · ${this.env.self.browser}`;
       await log.apply(await this.#sign(log, 'add', this.#me, { kind: 'browser', name }));
@@ -269,7 +293,10 @@ export class AccountService implements AccountServer, Listener {
   }
 
   async signOut(removeThis: boolean) {
-    if (removeThis) await this.#append('revoke', this.#me, {});
+    if (removeThis) {
+      this.#leaving = true;
+      await this.#append('revoke', this.#me, {});
+    }
     await this.#api.logout();
     this.#kind = undefined;
     if (!removeThis) return;
@@ -297,7 +324,9 @@ export class AccountService implements AccountServer, Listener {
   ready() {
     void loadOwner(this.env.crypto, this.env.idb).then(({ log }) => {
       this.#announce(log);
-      if (!log && this.#kind === 'pending') void this.#settle();
+      if (this.#kind !== 'pending') return;
+      if (log) void this.#reconcileLog(log);
+      else void this.#settle();
     });
   }
 
@@ -331,25 +360,66 @@ export class AccountService implements AccountServer, Listener {
   }
 
   async #settle() {
-    const found = await this.#find();
-    if (found.kind !== 'in' || found.phase) return;
+    const state = await this.#api.me(undefined);
+    if (state.kind !== 'in') return;
+    this.#account = state.account.id;
+    this.#kind = state.kind;
+    const found = await this.#in(
+      { kind: state.kind, account: accountOf(state.account) },
+      state,
+      undefined,
+    );
+    if (found.phase) return;
     this.heard!.devices(found.devices);
     this.heard!.settled('confirmed');
   }
 
+  async #reconcileLog(log: DeviceLog) {
+    await this.#waitEcho(log);
+    this.heard!.state(statePatch(await this.#find()));
+  }
+
   async #devlog(frame: Devlog) {
+    if (this.#leaving) return;
     const { log } = await loadOwner(this.env.crypto, this.env.idb);
-    if (frame.user === log?.user) await this.#absorb(log, frame.entries);
+    if (frame.user !== log?.user) return;
+    const waiting = this.#echoWaiters.size > 0;
+    this.#record(frame.entries);
+    if (!(await this.#absorb(log, frame.entries))) return;
+    if (this.#kind === 'pending' && !waiting) this.heard!.state(statePatch(await this.#find()));
+  }
+
+  #record(entries: Envelope[]) {
+    for (const env of entries) this.#serverSigs.add(env.s);
+    for (const wake of [...this.#echoWaiters]) wake();
+  }
+
+  #waitEcho(log: DeviceLog) {
+    const done = () => log.entries.every((env) => this.#serverSigs.has(env.s));
+    if (done()) return Promise.resolve();
+    const limit = this.env.syncWaitMs || defaultSyncWaitMs;
+    return new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.#echoWaiters.delete(check);
+        resolve();
+      };
+      const check = () => {
+        if (done()) finish();
+      };
+      const timer = setTimeout(finish, limit);
+      this.#echoWaiters.add(check);
+    });
   }
 
   /** Applies entries to the owner's log and passes on the ones it accepts; leaves the person
-   *  when they revoke this browser. */
+   *  when they revoke this browser, whether or not this call changed the log. */
   async #absorb(log: DeviceLog, entries: Envelope[]) {
-    if (!(await appendEntries(log, entries))) return;
-    await this.#keep(log, entries);
-    if (log.valid(this.#me)) return;
+    if (await appendEntries(log, entries)) await this.#keep(log, entries);
+    if (log.valid(this.#me)) return true;
     await forget(this.env.idb);
     this.env.reload();
+    return false;
   }
 
   async #keep(log: DeviceLog, entries: Envelope[]) {
@@ -364,8 +434,8 @@ export class AccountService implements AccountServer, Listener {
     const { log } = await loadOwner(this.env.crypto, this.env.idb);
     const env = await this.#sign(log!, op, dev, named);
     await log!.apply(env);
-    this.env.wire.log(log!.user, [env]);
     await this.#keep(log!, [env]);
+    this.env.wire.log(log!.user, [env]);
   }
 
   #sign(log: DeviceLog, op: string, dev: string, named: { kind?: string; name?: string }) {
@@ -388,8 +458,19 @@ export class AccountService implements AccountServer, Listener {
     return this.#listed(log.entries, devices);
   }
 
-  /** Devices as the screens show them: kind and name from the log, the system for the owner's
-   *  own computers only. */
+  #listedFor(log: DeviceLog, devices: AcctDevice[]) {
+    return this.#listed(
+      log.entries,
+      devices.filter((d) => log.valid(d.dev)),
+    );
+  }
+
+  async #verified(user: string, entries: Envelope[], devices: AcctDevice[]) {
+    return this.#listedFor(await DeviceLog.replay(this.env.crypto, user, entries), devices);
+  }
+
+  /** Devices as the screens show them: kind and name from a verified log, the system for the
+   *  owner's own computers only. */
   async #listed(entries: Envelope[], devices: AcctDevice[]) {
     const added = new Map(entries.map(entryOf).map((e) => [e.dev, e]));
     this.#shown = await Promise.all(
@@ -399,7 +480,7 @@ export class AccountService implements AccountServer, Listener {
         name: added.get(dev)!.name!,
         os: this.env.os(dev),
         online,
-        seen: seen ?? 0,
+        seen: seen || 0,
         fingerprint: await fingerprint(this.env.crypto, decode(dev)!),
         self: dev === this.#me,
       })),

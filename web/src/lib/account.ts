@@ -133,6 +133,8 @@ export interface Heard {
   /** The waiting device was confirmed or refused on another device. */
   settled(outcome: 'confirmed' | 'denied'): void;
   devices(devices: AccountDevice[]): void;
+  /** A later `/rv` ready or copy update resolved the sign-in state. */
+  state(patch: Partial<State>): void;
 }
 
 /** Where this browser stands with its account. `login` to `consent` (the provider's page) and
@@ -281,7 +283,15 @@ export class Accounts {
         if (this.#state.phase === 'waiting') this.#set({ phase: outcome });
       },
       devices: (devices) => this.#set({ devices }),
+      state: (patch) => this.#set(patch),
     };
+  }
+
+  /** Returns to the self-hosted state (no account service). */
+  clear() {
+    this.#server = undefined;
+    this.#known = new Map();
+    this.#reset();
   }
 
   #set(patch: Partial<State>) {

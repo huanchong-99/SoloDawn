@@ -11,7 +11,9 @@
   const uid = $props.id();
   let selfHost: HTMLDialogElement;
   const busy = new Busy();
-  busy.failed = accounts.state.failed ? 'account.failed' : undefined;
+  $effect(() => {
+    busy.failed = accounts.state.failed ? 'account.failed' : undefined;
+  });
 </script>
 
 <section class="card account-login" aria-labelledby={`${uid}-title`}>

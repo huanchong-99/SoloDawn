@@ -354,4 +354,13 @@ describe('what the screens read', () => {
     await state.ignore('r2');
     expect(state.state.received.map((each) => each.id)).toStrictEqual(['r1']);
   });
+
+  it('applies a pushed state patch and clears back to self-hosted', () => {
+    const { state, heard } = made(server(), { phase: 'conflict', forked: true });
+    heard.state?.({ phase: 'in', forked: false, devices: two });
+    expect(state.state).toMatchObject({ phase: 'in', forked: false, devices: two });
+    state.clear();
+    expect(state.on).toBe(false);
+    expect(state.state.phase).toBe('login');
+  });
 });

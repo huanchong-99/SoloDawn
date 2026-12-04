@@ -2,13 +2,13 @@ import { mount } from 'svelte';
 import App from '../App.svelte';
 import Notice from '../Notice.svelte';
 import { providersOf, wire } from './acct-wire';
-import { accounts, type Provider } from './account';
+import { accounts, type AccountServer, type Provider } from './account';
 import { AccountService } from './account-server';
 import { browserOf, systemOf } from './browserlabel';
 import { ed25519, loadDevice, StorageBlocked, type KeyStore } from './identity';
 import { nodes } from './nodes.svelte';
 import { browserName, signalUrlOf } from './onboard.svelte';
-import { connect, type Session } from './peer';
+import { connect, Retry, type Session } from './peer';
 
 type Css = Pick<typeof CSS, 'supports'>;
 
@@ -53,15 +53,13 @@ const blocked = (error: unknown) => {
   throw error;
 };
 
-/** Asks the page's rendezvous whether it has accounts (planning/contracts/account.md section 2)
- *  and, when it has, provides them to the screens. A 404 leaves the client as a self-hosted
- *  service has it. */
-export async function connectAccounts(browser: Browser) {
-  const providers = await providersOf(browser.fetch);
-  if (!providers) return;
+const unavailable = { providers: [] } as unknown as AccountServer;
+let retryProbe: Retry | undefined;
+
+async function attachAccounts(browser: Browser, providers: Provider[]) {
   const device = await loadDevice(browser);
   const ua = navigator.userAgent;
-  const service = new AccountService(providers as Provider[], {
+  const service = new AccountService(providers, {
     fetch: browser.fetch,
     crypto: browser.crypto,
     idb: browser.idb,
@@ -95,6 +93,31 @@ export async function connectAccounts(browser: Browser) {
       session.close();
     };
   });
+}
+
+async function probeAccounts(browser: Browser) {
+  let providers: string[] | undefined;
+  try {
+    providers = await providersOf(browser.fetch);
+  } catch {
+    accounts.provide(unavailable, { phase: 'login', failed: true });
+    return false;
+  }
+  if (!providers) accounts.clear();
+  else await attachAccounts(browser, providers as Provider[]);
+  return true;
+}
+
+/** Asks the page's rendezvous whether it has accounts (planning/contracts/account.md section 2)
+ *  and, when it has, provides them to the screens. A 404 leaves the client as a self-hosted
+ *  service has it; any other failure shows the failure line and retries with back-off. */
+export async function connectAccounts(browser: Browser) {
+  retryProbe?.stop();
+  retryProbe = undefined;
+  if (await probeAccounts(browser)) return;
+  const retry = new Retry(() => void probeAccounts(browser).then((ok) => !ok && retry.after(0)));
+  retryProbe = retry;
+  retry.after(0);
 }
 
 /** Mounts the application, or a notice in its place. */

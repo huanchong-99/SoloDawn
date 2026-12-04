@@ -241,38 +241,52 @@ describe('the account frames', () => {
 });
 
 describe('the handover of the path', () => {
-  it('opens a session of its own while no session lends the path', () => {
+  it('opens nothing of its own until this tab holds the lock, then opens and closes with the lock', () => {
     const wire = new Wire();
     const close = vi.fn();
     const open = vi.fn(() => close);
     wire.own(open);
+    expect(open).not.toHaveBeenCalled();
+    const release = wire.claim();
     expect(open).toHaveBeenCalledOnce();
     expect(close).not.toHaveBeenCalled();
+    const second = wire.claim();
+    expect(open).toHaveBeenCalledOnce();
+    release();
+    expect(close).not.toHaveBeenCalled();
+    second();
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('hears the service on its own session, as a signed-in browser without computers', () => {
     const wire = new Wire();
     const heard = { ready: vi.fn(), hear: vi.fn() };
     wire.listener = heard;
+    wire.claim();
     const { send, session: own } = session();
     let hear!: (url: string, frame: Heard) => void;
     wire.own((lend) => {
       hear = lend(url, () => own).heard;
       return () => {};
     });
+    expect(wire.ready).toBe(false);
     hear(url, ready(true));
+    expect(wire.ready).toBe(true);
     wire.acct('u');
     const login = { t: 'login', id: 'i' } as unknown as Heard;
     hear(url, login);
     expect(heard.ready).toHaveBeenCalledOnce();
     expect(heard.hear).toHaveBeenCalledExactlyOnceWith(login);
     expect(send).toHaveBeenCalledExactlyOnceWith(url, { t: 'acct', user: 'u' });
+    hear(url, { t: 'closed' });
+    expect(wire.ready).toBe(false);
   });
 
-  it('closes its own session when a session lends the path, and opens it again after', () => {
+  it('closes its own session when a session lends the path, and opens it again after if still claimed', () => {
     const wire = new Wire();
     const heard = { ready: vi.fn(), hear: vi.fn() };
     wire.listener = heard;
+    const release = wire.claim();
     const closes: ReturnType<typeof vi.fn>[] = [];
     const hears: ((url: string, frame: Heard) => void)[] = [];
     wire.own((lend) => {
@@ -295,11 +309,18 @@ describe('the handover of the path', () => {
     expect(heard.ready).toHaveBeenCalledOnce();
     hears[1](url, ready(true));
     expect(heard.ready).toHaveBeenCalledTimes(2);
+    // Losing the tab lock closes the own session, and a later detach does not reopen one.
+    const nextLoan = wire.attach(url, () => net);
+    expect(closes.map((c) => c.mock.calls.length)).toStrictEqual([1, 1]);
+    release();
+    nextLoan.detach();
+    expect(closes).toHaveLength(2);
   });
 
   it('leaves a later loan alone when an earlier one ends', () => {
     const wire = new Wire();
     wire.listener = { ready: vi.fn(), hear: vi.fn() };
+    wire.claim();
     const open = vi.fn(() => () => {});
     wire.own(open);
     const first = wire.attach(url, () => session().session);
@@ -314,6 +335,7 @@ describe('the handover of the path', () => {
 
   it('opens nothing of its own while a session lends the path', () => {
     const wire = new Wire();
+    wire.claim();
     wire.attach(url, () => session().session);
     const open = vi.fn(() => () => {});
     wire.own(open);
@@ -322,6 +344,7 @@ describe('the handover of the path', () => {
 
   it('has nothing to open again when the account opened none', () => {
     const wire = new Wire();
+    wire.claim();
     const loan = wire.attach(url, () => session().session);
     expect(() => loan.detach()).not.toThrow();
   });

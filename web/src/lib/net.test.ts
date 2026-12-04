@@ -1998,4 +1998,60 @@ describe('start (live)', () => {
       'ws://127.0.0.1:47800/rv',
     ]);
   });
+
+  it('keeps the account wire own connection inside the single-tab lock across both orders and takeover', async () => {
+    const { wire } = await import('./acct-wire');
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: createFakeLocks() });
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const own = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+    );
+    await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own'));
+    await saveOwner(() => idb, log, {});
+
+    let openCount = 0;
+    let closeCount = 0;
+    wire.own(() => {
+      openCount += 1;
+      return () => {
+        closeCount += 1;
+      };
+    });
+    // Before any tab holds the lock, wire opens no own connection.
+    expect(openCount).toBe(0);
+
+    // Order 1: tab 1 holds the lock on onboarding (own connection opens), tab 2 waits without opening one.
+    location.hash = '#/onboarding';
+    const tab1 = startTracked('live');
+    await vi.waitFor(() => expect(openCount).toBe(1));
+    const tab2 = startTracked('live');
+    await vi.waitFor(() => expect(tab2.net.otherTab).toBe(true));
+    expect(openCount).toBe(1);
+    expect(closeCount).toBe(0);
+
+    // Takeover: tab 2 steals the lock; tab 1 yields and tab 2 holds the single own connection.
+    tab2.net.useHere?.();
+    await vi.waitFor(() => expect(tab1.net.otherTab).toBe(true));
+    await vi.waitFor(() => expect(tab2.net.otherTab).toBe(false));
+    expect(openCount).toBe(1);
+
+    // Order 2: tab 2 switches to groups (net session attaches, closing own), then tab 1 takes over:
+    // tab 2's detach must NOT reopen an own connection when it loses the lock.
+    location.hash = '#/groups';
+    window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }));
+    await vi.waitFor(() => expect(closeCount).toBe(1));
+    await vi.waitFor(() => expect(clients.length).toBeGreaterThan(0));
+    const opensBeforeSteal = openCount;
+    tab1.net.useHere?.();
+    await vi.waitFor(() => expect(tab2.net.otherTab).toBe(true));
+    await vi.waitFor(() => expect(tab1.net.otherTab).toBe(false));
+    // Tab 2 lost the lock so its detach does NOT open a second own connection; only tab 1 (the new
+    // lock holder) opens while attaching its net session, and then closes it once attached.
+    expect(openCount).toBe(opensBeforeSteal + 1);
+    await vi.waitFor(() => expect(closeCount).toBe(2));
+    tab1.stop();
+    tab2.stop();
+  });
 });

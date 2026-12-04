@@ -149,6 +149,7 @@ function startLive(
   setDevices: (devices: OwnerDevice[]) => void,
 ) {
   const activeTab = (device: Device, signal: AbortSignal) => {
+    const releaseAcct = wire.claim();
     let session: Session | undefined;
     let detachAcct = () => {};
     let joining: AbortController | undefined;
@@ -381,7 +382,7 @@ function startLive(
     addEventListener('hashchange', () => void syncRoute(), { signal });
     void syncRoute();
     return new Promise<void>((resolve) =>
-      signal.addEventListener('abort', () => (close(), resolve())),
+      signal.addEventListener('abort', () => (releaseAcct(), close(), resolve())),
     );
   };
 
