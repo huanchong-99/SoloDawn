@@ -82,6 +82,7 @@ export interface Person {
 export interface SentInvite {
   id: string;
   g: string;
+  user?: string;
   person: Person;
   expires: number;
 }
@@ -412,8 +413,10 @@ export class Accounts {
     const sent = await this.#api.invite(g, person);
     const same = (each: SentInvite) =>
       each.g === g &&
-      each.person.login.provider === person.login.provider &&
-      each.person.login.handle === person.login.handle;
+      (sent.user
+        ? each.user === sent.user
+        : each.person.login.provider === person.login.provider &&
+          each.person.login.handle === person.login.handle);
     this.#set({ sent: [...this.#state.sent.filter((each) => !same(each)), sent] });
   }
 

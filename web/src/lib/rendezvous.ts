@@ -1,9 +1,9 @@
 import * as v from 'valibot';
+import { isInvited } from './acct-wire';
 import { openSignal, utf8, type Device, type Known } from './identity';
 import {
   Devlog,
   Id,
-  Invited,
   RVChallenge,
   RVFrom,
   RVICEAnswer,
@@ -21,16 +21,6 @@ import {
   type RVTo,
   type RVWatch,
 } from './proto';
-
-const fits = (text: string, max: number) => {
-  const n = [...text].length;
-  return n >= 1 && n <= max;
-};
-
-/** True when `payload` is a well-formed `invited` signal within its text limits. */
-export function isInvited(payload: unknown): payload is Invited {
-  return v.is(Invited, payload) && fits(payload.name, 64) && fits(payload.by, 40);
-}
 
 type Outgoing = RVTo | RVWatch | RVJoin | RVRoom | RVICERequest | RVAcct | Devlog;
 const incoming = v.variant('t', [

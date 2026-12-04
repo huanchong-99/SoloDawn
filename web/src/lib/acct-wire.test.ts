@@ -390,7 +390,7 @@ describe('the handover of the path', () => {
     wire.listener = late;
     expect(wire.listener).toBe(late);
     expect(late.ready).toHaveBeenCalledOnce();
-    // Over-limit or empty invited name/by are ignored; boundary lengths (1..64 and 1..40) pass.
+    // Any valid invited shape passes through (including empty `by`, 70-char name, and >40-char `by`).
     const sendInvited = (name: string, by: string) =>
       loan.heard(url, {
         t: 'from',
@@ -411,14 +411,10 @@ describe('the handover of the path', () => {
           s: 'sig',
         },
       });
-    sendInvited('', 'Lin');
-    sendInvited('A'.repeat(65), 'Lin');
     sendInvited('Site', '');
-    sendInvited('Site', 'B'.repeat(41));
-    expect(late.invited).not.toHaveBeenCalled();
-    sendInvited('A', 'B');
-    sendInvited('名'.repeat(64), '人'.repeat(40));
-    expect(late.invited).toHaveBeenCalledTimes(2);
+    sendInvited('名'.repeat(70), 'Lin');
+    sendInvited('Site', '人'.repeat(45));
+    expect(late.invited).toHaveBeenCalledTimes(3);
     wire.acct('u');
     expect(send).toHaveBeenCalledWith(url, { t: 'acct', user: 'u' });
     // Detaching listener when ready does not throw, and attaching when closed does not fire ready.

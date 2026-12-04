@@ -1340,6 +1340,37 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
       expires: expect.any(Number),
     });
 
+    // Empty `by` (inviting admin left), 65-80 char group name, and >40 char inviter are accepted
+    // and truncated only for display (group to 80, inviter to 40).
+    deliver(pathUrl, 'home-1', makeInvited({ id: '111111111111111111111A', by: '' }));
+    deliver(
+      pathUrl,
+      'home-1',
+      makeInvited({ id: '222222222222222222222A', name: '名'.repeat(70), by: 'Lin' }),
+    );
+    deliver(
+      pathUrl,
+      'home-1',
+      makeInvited({ id: '333333333333333333333A', name: '名'.repeat(85), by: '人'.repeat(45) }),
+    );
+    expect(b.heard.received).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '111111111111111111111A', from: '', group: 'Website' }),
+    );
+    expect(b.heard.received).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: '222222222222222222222A',
+        group: '名'.repeat(70),
+        from: 'Lin',
+      }),
+    );
+    expect(b.heard.received).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: '333333333333333333333A',
+        group: '名'.repeat(80),
+        from: '人'.repeat(40),
+      }),
+    );
+
     // Accept dials the home on the signalling path where invited arrived, cleans up timer/listener,
     // and removes it so a second accept fails.
     const tick = globalThis.setTimeout;
@@ -1452,7 +1483,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     expect(b.sent).toHaveLength(sentBefore);
     await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('expired');
     deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
-    expect(b.heard.received).toHaveBeenCalledTimes(2);
+    expect(b.heard.received).toHaveBeenCalledTimes(5);
     expect(JSON.parse(ignoredStore.getItem('sd-ignored-invites')!)).toHaveProperty(inv2);
 
     // Reloaded service still ignores inv2, and drops expired entries (including exact boundary exp === now).
@@ -1549,7 +1580,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     await expect(b.service.accept(inv3, 'Kai')).rejects.toThrow('expired');
     const inv4 = 'FFFFFFFFFFFFFFFFFFFFFA';
     deliver(pathUrl, 'home-1', makeInvited({ id: inv4 }));
-    expect(b.heard.received).toHaveBeenCalledTimes(3);
+    expect(b.heard.received).toHaveBeenCalledTimes(6);
   });
 
   it('sends member set acct only for own rows, skips matching or offline, and exposes stored avatars via known()', async () => {
@@ -2019,11 +2050,15 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
       seen: 7,
     });
 
-    // Guard: refreshDevices ignores another person's log and ignores calls when not signed in.
+    // Guard: refreshDevices ignores another person's log, missing heard, and calls when signed out.
     const stranger = await newDevice();
     const otherLog = await logOf(stranger);
     await a.service.refreshDevices(otherLog);
     expect(ids()).toStrictEqual([a.device.id, node.id, b2.device.id].sort());
+    const savedHeard = a.service.heard;
+    a.service.heard = undefined;
+    await expect(a.service.refreshDevices(afterAnswer!)).resolves.toBeUndefined();
+    a.service.heard = savedHeard;
     await a.service.signOut(false);
     const beforeOut = state.state.devices;
     await a.service.refreshDevices(afterAnswer!);

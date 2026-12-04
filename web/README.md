@@ -210,8 +210,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `devs` at 16 and `name` at 64 characters. Signed `invited` payloads arriving on any signalling
   path (`contracts/rendezvous.md` 2.3) are accepted from unknown signers without a `conn`, filtered
   to this device when signed in and not expired or already in the group, and accepted by joining
-  directly over the page's shared `/rv` session (`contracts/step-2/people.md` 4.2); ignoring an
-  invitation drops it locally. After sign-in, `AccountService.sync` writes `member set` with `acct`
+  directly over the page's shared `/rv` session (`contracts/step-2/people.md` 4.2), waiting up to
+  30 seconds while allowing cancellation; ignoring an invitation persists its id and expiry in
+  `localStorage` (`sd-ignored-invites`). After sign-in, `AccountService.sync` writes `member set` with `acct`
   (`contracts/step-2/people.md` 2.8, encoding avatars as 64×64 JPEG data URIs of at most 4,096
   characters) to this person's own member rows when missing or changed, and `accounts.known`
   exposes stored row avatars and account marks.

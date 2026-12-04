@@ -224,9 +224,12 @@ function joinFailure(error: unknown, aborted: boolean, timedOut: boolean) {
   return error;
 }
 
+const clip = (text: string, max: number) => [...text].slice(0, max).join('');
+
 const sentOf = (g: string, inv: PersonInvite): SentInvite => ({
   id: inv.id,
   g,
+  user: inv.user,
   person: {
     name: inv.name,
     avatar: isRowAvatar(inv.acct.avatar) ? inv.acct.avatar : undefined,
@@ -532,7 +535,7 @@ export class AccountService implements AccountServer, Listener {
     );
     if (answer.err) throw new Error(answer.err.code);
     this.#sentGroup.set(id, g);
-    return { id, g, person: { ...person, avatar }, expires: answer.expires! };
+    return { id, g, user: found.user, person: { ...person, avatar }, expires: answer.expires! };
   }
 
   async list(g: string): Promise<SentInvite[]> {
@@ -598,8 +601,8 @@ export class AccountService implements AccountServer, Listener {
     this.heard!.received({
       id: invite.id,
       g: invite.g,
-      from: invite.by,
-      group: invite.name,
+      from: clip(invite.by, 40),
+      group: clip(invite.name, 80),
       expires: invite.expires,
     });
   }
@@ -736,8 +739,8 @@ export class AccountService implements AccountServer, Listener {
 
   /** Rebuilds the shown device list from a verified owner log and notifies subscribers. */
   async refreshDevices(log: DeviceLog) {
-    if (log.user !== this.#user) return;
-    this.heard!.devices(await this.#listedFor(log));
+    if (log.user !== this.#user || !this.heard) return;
+    this.heard.devices(await this.#listedFor(log));
   }
 
   /** Applies entries to the owner's log and passes on the ones it accepts; leaves the person

@@ -333,9 +333,9 @@ async function admit(
   next: (step: JoinError['step']) => void,
 ) {
   if (welcome.v !== wireVersion) throw new JoinError('hello', 'version');
-  if (listed && !secret) return;
   next('devlog');
   presentLog(ctl, log);
+  if (listed && !secret) return;
   next('join');
   const env = await device.sign(JSON.stringify({ t: 'join', n: newId(), ts: Date.now(), g, name }));
   const answer = await ctl.request({ t: 'cmd', env });

@@ -17,6 +17,7 @@ import {
   shortLabel,
   type AccountDevice,
   type AccountServer,
+  type SentInvite,
   type SignIn,
 } from './account';
 
@@ -51,7 +52,12 @@ function server(found: Partial<SignIn> = {}) {
         ? { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } }
         : undefined,
     ),
-    invite: vi.fn(async (g: string, person) => ({ id: 'i2', g, person, expires: 9 })),
+    invite: vi.fn(async (g: string, person): Promise<SentInvite> => ({
+      id: 'i2',
+      g,
+      person,
+      expires: 9,
+    })),
     withdraw: vi.fn(async () => {}),
     accept: vi.fn(async () => 'g1'),
     ignore: vi.fn(async () => {}),
@@ -275,6 +281,38 @@ describe('a browser and its account', () => {
     await state.withdraw('i3');
     expect(mock.withdraw).toHaveBeenCalledWith('i3');
     expect(state.state.sent).toEqual([otherGroup, otherProvider, otherHandle]);
+    // Re-inviting by Google matches an existing list entry (which has an empty handle) by user id.
+    const googleListed = {
+      id: 'g-old',
+      g: 'g1',
+      user: 'user-kai',
+      person: { name: 'Kai', login: { provider: 'google' as const, handle: '' } },
+      expires: 9,
+    };
+    const otherUser = {
+      id: 'g-other',
+      g: 'g1',
+      user: 'user-other',
+      person: { name: 'Other', login: { provider: 'google' as const, handle: '' } },
+      expires: 9,
+    };
+    const googleKai = {
+      name: 'Kai',
+      login: { provider: 'google' as const, handle: 'kai@example.com' },
+    };
+    state.provide(mock, { phase: 'in', sent: [googleListed, otherUser] });
+    mock.invite.mockResolvedValueOnce({
+      id: 'g-new',
+      g: 'g1',
+      user: 'user-kai',
+      person: googleKai,
+      expires: 20,
+    });
+    await state.invite('g1', googleKai);
+    expect(state.state.sent).toEqual([
+      otherUser,
+      { id: 'g-new', g: 'g1', user: 'user-kai', person: googleKai, expires: 20 },
+    ]);
     expect(new InviteUnavailable().message).toBe('invitation unavailable');
     expect(new InviteCancelled().message).toBe('invitation cancelled');
     const refreshDevices = vi.fn();

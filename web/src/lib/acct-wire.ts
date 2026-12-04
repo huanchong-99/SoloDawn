@@ -19,13 +19,8 @@ import {
   type RVLoginDone,
 } from './proto';
 
-const fits = (text: string, max: number) => {
-  const n = [...text].length;
-  return n >= 1 && n <= max;
-};
-
-const isInvited = (payload: unknown): payload is Invited =>
-  v.is(Invited, payload) && fits(payload.name, 64) && fits(payload.by, 40);
+/** True when `payload` is a well-formed `invited` signal (rendezvous.md section 2.3). */
+export const isInvited = (payload: unknown): payload is Invited => v.is(Invited, payload);
 
 /** An answer of the service that is an error: its HTTP status and `err.code`. */
 export class AcctFailure extends Error {

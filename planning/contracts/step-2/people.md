@@ -441,6 +441,10 @@ Actors as above, with AS, the account part of RV.
    and the home's `welcome` already lists that group for this device, B
    skips `join`, treats the invitation as accepted, and drops the card.
 
+While nothing answers, B waits for at most 30 seconds and then reports
+that the invitation may have been withdrawn or the home is offline; the
+person may cancel while it waits.
+
 A lists what is waiting with `invite` `op` `list` and withdraws one with
 `op` `off`.
 

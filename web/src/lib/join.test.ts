@@ -625,7 +625,7 @@ describe('joining by code', () => {
     expect(run.peer).not.toHaveBeenCalled();
   });
 
-  it('skips join on a second browser when welcome already lists the invited group', async () => {
+  it('presents devlog but skips join on a second browser when welcome already lists the invited group', async () => {
     const invitedUrl = 'wss://invited.example/rv';
     const run = attempt(true, undefined, [], { g, home, url: invitedUrl });
     await vi.waitFor(() => expect(run.peer).toHaveBeenCalledOnce());
@@ -636,7 +636,7 @@ describe('joining by code', () => {
     });
     expect((await run.result).g).toBe(g);
     expect(run.request).not.toHaveBeenCalled();
-    expect(run.push).not.toHaveBeenCalled();
+    expect(run.push).toHaveBeenCalledWith(expect.objectContaining({ t: 'devlog' }));
     expect(run.remember).toHaveBeenCalledExactlyOnceWith(home, invitedUrl, welcome.name);
   });
 });
