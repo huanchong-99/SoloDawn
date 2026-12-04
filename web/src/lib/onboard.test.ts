@@ -846,8 +846,10 @@ describe('PairingSession live role a and role b flows', () => {
     peer.listener.push({ t: 'groups', groups: [] });
     peer.listener.push({ t: 'devlog', user: node1.id, entries: [] });
     peer.listener.online(ctl, welcomeOf(node1.id, true, 'Mac One v2'));
+    await new Promise((r) => setTimeout(r, 15));
     expect(session.node?.name).toBe('Mac One v2');
     expect(peer.sent).toHaveLength(1);
+    expect(requests).toHaveLength(2);
     peer.listener.offline();
     expect(session.stage).toBe('accounts');
 
@@ -1518,6 +1520,7 @@ describe('PairingSession live role a and role b flows', () => {
     hubs[1].peers[0].listener.push({ t: 'devlog', user: owner.id, entries: [e1, e2, e3b] });
     await until(() => expect(cancelled.stage).toBe('confirm'));
     const trusting = cancelled.trustComputer();
+    expect(cancelled.stage).toBe('linking');
     cancelled.destroy();
     await trusting;
     expect(quietCtl.request).not.toHaveBeenCalled();

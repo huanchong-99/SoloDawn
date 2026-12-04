@@ -247,7 +247,7 @@ export class PairingSession {
   /** Confirms that the node met over a `#pair=` link is the person's computer and adopts its log. */
   async trustComputer() {
     const log = this.#pendingLog;
-    if (this.stage !== 'confirm' || !log) return;
+    if (!log) return;
     this.#pendingLog = undefined;
     this.#addrs[this.node!.id] = this.#pendingAddrs!;
     this.#pendingAddrs = undefined;
@@ -429,15 +429,19 @@ export class PairingSession {
     this.#noteRelay(frame);
     switch (frame.t) {
       case 'ready':
-        if (this.role === 'b') {
-          this.#roomTimer ??= setTimeout(() => this.#expireLink(run), linkPatience);
-        }
-        return this.#joinRoom(url);
+        return this.#onReady(run, url);
       case 'joined':
         return this.#sendPair(url, frame.room);
       case 'room':
         return this.#receivePair(run, frame.room, frame.data);
     }
+  }
+
+  #onReady(run: symbol, url: string) {
+    if (this.role === 'b') {
+      this.#roomTimer ??= setTimeout(() => this.#expireLink(run), linkPatience);
+    }
+    this.#joinRoom(url);
   }
 
   #joinRoom(url: string) {
