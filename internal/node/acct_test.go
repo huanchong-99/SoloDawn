@@ -3,14 +3,20 @@ package node
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
+	"encoding/base64"
+	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/huanchong-99/SoloDawn/internal/home"
 	"github.com/huanchong-99/SoloDawn/internal/identity"
 	"github.com/huanchong-99/SoloDawn/internal/peer"
 	"github.com/huanchong-99/SoloDawn/internal/proto"
@@ -86,7 +92,7 @@ func newAcctNode(t *testing.T) acctNode {
 	a.logs = seedOwnedLogs(t, db, a.nodeKey, a.ownerKey)
 	now := time.UnixMilli(1763600000000)
 	loop, h := newTestHomeAndHost(t, db, a.nodeKey, a.logs, now, nil)
-	a.n = &nodeRuntime{ctx: t.Context(), db: db, logs: a.logs, host: h, rvPaths: map[string]*peer.Path{}}
+	a.n = &nodeRuntime{ctx: t.Context(), db: db, logs: a.logs, loop: loop, host: h, rvPaths: map[string]*peer.Path{}}
 	a.n.sessions = NewSessions(SessionConfig{ID: a.nodeKey.ID(), Store: db, Logs: a.logs, Home: loop, Host: h, OnLog: a.n.acctLog, Now: func() time.Time { return now }})
 	return a
 }
@@ -232,5 +238,113 @@ func TestServiceRevokeDisconnectsTheRevokedDevice(t *testing.T) {
 	case <-revoked.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("a device the service revoked stayed connected")
+	}
+}
+
+type acctPushTransport struct{ base http.RoundTripper }
+
+func (tr acctPushTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	clone.URL.Scheme = "http"
+	clone.URL.Host = "127.0.0.1:" + req.URL.Port()
+	return tr.base.RoundTrip(clone)
+}
+
+type acctPushPeer struct {
+	replies chan any
+	done    chan struct{}
+}
+
+func (p *acctPushPeer) Send(frame any) error { p.replies <- frame; return nil }
+func (p *acctPushPeer) Close()              { close(p.done) }
+func (p *acctPushPeer) Done() <-chan struct{} {
+	return p.done
+}
+
+func acctPushCmd(t *testing.T, loop *home.Loop, dev identity.Key, body any) {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	mustNoErr(t, err)
+	peerConn := &acctPushPeer{replies: make(chan any, 4), done: make(chan struct{})}
+	conn := loop.Attach(dev.ID(), peerConn)
+	loop.Cmd(conn, 1, dev.Sign(string(raw)))
+	<-peerConn.replies
+	loop.Detach(conn)
+	<-conn.Gone()
+}
+
+func acctPushKeys(t *testing.T, seed byte, srvURL string) (proto.PushSubscription, proto.VAPIDKeys) {
+	t.Helper()
+	ua, err := ecdh.P256().NewPrivateKey(bytes.Repeat([]byte{seed}, 32))
+	mustNoErr(t, err)
+	vp, err := ecdh.P256().NewPrivateKey(bytes.Repeat([]byte{seed + 1}, 32))
+	mustNoErr(t, err)
+	u, err := url.Parse(srvURL)
+	mustNoErr(t, err)
+	return proto.PushSubscription{
+			Endpoint: "https://push.test:" + u.Port() + "/login",
+			P256DH:   base64.RawURLEncoding.EncodeToString(ua.PublicKey().Bytes()),
+			Auth:     base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{seed + 2}, 16)),
+		}, proto.VAPIDKeys{
+			Public:  base64.RawURLEncoding.EncodeToString(vp.PublicKey().Bytes()),
+			Private: base64.RawURLEncoding.EncodeToString(vp.Bytes()),
+		}
+}
+
+func TestNodeLoginFrameRemindsOfflineBrowser(t *testing.T) {
+	a := newAcctNode(t)
+	pushed := make(chan []byte, 4)
+	pushSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		pushed <- body
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(pushSrv.Close)
+
+	now := time.UnixMilli(1763600000000)
+	loop, err := home.StartLoop(home.LoopConfig{
+		Store: a.n.db, Home: a.nodeKey.ID(), OwnerFn: a.logs.Owner,
+		Logs: a.logs.Log, Tables: home.NodeTables(), Now: func() time.Time { return now },
+		PushClient: &http.Client{Transport: acctPushTransport{http.DefaultTransport}},
+	})
+	mustNoErr(t, err)
+	t.Cleanup(loop.Close)
+	a.n.loop = loop
+
+	gid := proto.ID("rZNvy-1jH6Z-BcPqA5U5BQ")
+	acctPushCmd(t, loop, a.ownerKey, proto.GroupCreate{
+		GroupCommand: proto.GroupCommand{HomeCommand: proto.HomeCommand{Type: "group", Nonce: gid, Timestamp: now.UnixMilli(), Group: gid}, Op: "create"},
+		Name:         "Website", MemberName: "Owner",
+	})
+	sub, vapid := acctPushKeys(t, 7, pushSrv.URL)
+	acctPushCmd(t, loop, a.ownerKey, proto.PushOn{
+		HomeCommand: proto.HomeCommand{Type: "push", Nonce: proto.ID("w8X1r2T3u4V5w6X7y8Z9aA"), Timestamp: now.UnixMilli(), Group: gid},
+		Sub:         sub, VAPID: vapid, On: []string{},
+	})
+
+	srv, srvURL := startAcctServer(t, `{"t":"ready","ice":[],"ttl":3600,"acct":true}`)
+	path := a.dial(t, srvURL)
+	a.n.acctHello(path)
+	srv.next(t)
+	srv.next(t)
+	a.serve(t, path)
+
+	owner := a.ownerKey.ID()
+	other := sesKey("stranger").ID()
+	srv.send <- `{"t":"login","id":"bad","user":"` + owner + `"}`
+	srv.send <- `{"t":"login","id":"WFMR02B3EruQAnjuP8MuJQ","user":"` + other + `","k":"` + a.newKey.ID() + `","device":"tablet","browser":"Firefox","zone":"Asia/Bangkok","at":1763600000000}`
+	srv.send <- `{"t":"login","id":"WFMR02B3EruQAnjuP8MuJQ","user":"` + owner + `","k":"` + a.newKey.ID() + `","device":"tablet","browser":"Firefox","zone":"Asia/Bangkok","at":1763600000000}`
+	srv.send <- `{"t":"login","id":"WFMR02B3EruQAnjuP8MuJQ","user":"` + owner + `","k":"` + a.newKey.ID() + `","device":"tablet","browser":"Firefox","zone":"Asia/Bangkok","at":1763600000000}`
+	select {
+	case <-pushed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("offline browser did not receive login reminder")
+	}
+	mustNoErr(t, path.Write(t.Context(), proto.RVFrame{Type: "mark"}))
+	mustEqual(t, srv.next(t), `{"t":"mark"}`)
+	select {
+	case extra := <-pushed:
+		t.Fatalf("unexpected extra push: %d bytes", len(extra))
+	case <-time.After(50 * time.Millisecond):
 	}
 }

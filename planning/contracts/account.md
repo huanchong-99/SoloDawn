@@ -400,8 +400,13 @@ drops the frame, because its refusal would be answered 401, and goes on
 applying `devlog` frames as before. A signed-in browser shows the card: the fingerprint of `k`, the three things the asking device
 said of itself, marked as self-reported, the time, and three numbers: the
 one above and two others it draws itself, different from it and from each
-other, between 10 and 99, in an order it shuffles. A node shows nothing
-and may remind its owner's browsers (`contracts/commands.md` 1.7).
+other, between 10 and 99, in an order it shuffles. A node shows nothing and reminds its owner's offline subscribed browsers
+with a `login` reminder (`contracts/commands.md` 1.7), at most once per
+request id while the request can be open (about 10 minutes). The reminder
+names the lowest-id group of this home whose members include P and never
+carries the asking device's self-reported `device`, `browser`, `zone`, key
+or request id; a node that is home to no group with P as a member, or holds
+no subscription of P, sends nothing.
 
 - The person picks the right number: this browser appends an `add` entry
   to its owner's log, `dev` = `k`, `kind` `browser`, `name` = `device`,

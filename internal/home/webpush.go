@@ -119,6 +119,7 @@ func wpushControl(_, address string, _ syscall.RawConn) error {
 
 type wpushHome struct {
 	subs map[string]wpushSub
+	seen map[string]time.Time
 	loop *Loop
 }
 
@@ -154,7 +155,7 @@ func (w wpushDrop) Put(tx *store.Tx) error {
 func wpushFor(home string) *wpushHome {
 	h := wpushHomes[home]
 	if h == nil {
-		h = &wpushHome{subs: map[string]wpushSub{}}
+		h = &wpushHome{subs: map[string]wpushSub{}, seen: map[string]time.Time{}}
 		wpushHomes[home] = h
 	}
 	return h
@@ -168,7 +169,7 @@ func (l *Loop) wpushLoad() error {
 	}
 	wpushMu.Lock()
 	h := wpushFor(l.cfg.Home)
-	h.subs, h.loop = loaded, l
+	h.subs, h.seen, h.loop = loaded, map[string]time.Time{}, l
 	wpushMu.Unlock()
 	return nil
 }
@@ -252,7 +253,7 @@ func wpushNotify(s *State, msg proto.MsgRow) {
 	// slices.Clip sets cap == len so webpush-go allocates its own buffer
 	// instead of writing the padding delimiter into shared spare capacity.
 	payload := slices.Clip([]byte(briefJSON(proto.Reminder{
-		Group: proto.ID(s.ID), Msg: proto.ID(wpushTarget(msg)), GroupName: s.Group.Name,
+		Group: proto.ID(s.ID), Msg: wpushTarget(msg), GroupName: s.Group.Name,
 		Kind: ev.kind, Who: ev.who, Title: ev.title, Code: ev.code,
 	})))
 	wpushSend(s, ev, payload)

@@ -477,7 +477,7 @@ func TestMeetReminderPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, rem, proto.Reminder{
-		Group: proto.ID(wpushGroupTwo), Msg: proto.ID(id(156)), GroupName: "Board", Kind: "meeting", Who: "Dawn", Title: "CSV Export Meeting",
+		Group: proto.ID(wpushGroupTwo), Msg: id(156), GroupName: "Board", Kind: "meeting", Who: "Dawn", Title: "CSV Export Meeting",
 	})
 	w.loop.Close()
 	equal(t, len(got), 0)

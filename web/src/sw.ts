@@ -78,6 +78,7 @@ const labels: Record<ReminderLang, Record<string, string>> = {
     mention: 'Mention',
     done: 'Task done',
     meeting: 'Design meeting',
+    login: 'A new device is signing in to your account',
     task_failed: 'Task stopped',
     login_invalid: 'Sign-in no longer valid',
   },
@@ -89,6 +90,7 @@ const labels: Record<ReminderLang, Record<string, string>> = {
     mention: '提及',
     done: '任务完成',
     meeting: '设计会议',
+    login: '有新设备正在登录你的账号',
     task_failed: '任务已停下',
     login_invalid: '登录状态已失效',
   },
@@ -156,6 +158,13 @@ async function onPush(scope: SwScope, raw: string | undefined): Promise<void> {
   });
 }
 
+function clickUrl(base: string, target: ReminderTarget): string {
+  if (!target.msg) return base;
+  const query = `?msg=${encodeURIComponent(target.msg)}&kind=${encodeURIComponent(target.kind)}`;
+  const hash = `#/groups/${encodeURIComponent(target.g)}`;
+  return new URL(`${query}${hash}`, base).href;
+}
+
 async function onClick(scope: SwScope, notification: SwNotification): Promise<void> {
   notification.close();
   const target = notification.data;
@@ -164,12 +173,10 @@ async function onClick(scope: SwScope, notification: SwNotification): Promise<vo
   const existing = windows.find((win) => win.url.startsWith(base));
   if (existing) {
     await existing.focus();
-    existing.postMessage({ t: 'reminder', ...target });
+    if (target.msg) existing.postMessage({ t: 'reminder', ...target });
     return;
   }
-  const query = `?msg=${encodeURIComponent(target.msg)}&kind=${encodeURIComponent(target.kind)}`;
-  const hash = `#/groups/${encodeURIComponent(target.g)}`;
-  await scope.clients.openWindow(new URL(`${query}${hash}`, base).href);
+  await scope.clients.openWindow(clickUrl(base, target));
 }
 
 /** Attaches lifecycle, `push`, and `notificationclick` listeners to a service worker scope. */
