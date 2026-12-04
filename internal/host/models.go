@@ -327,14 +327,18 @@ func cutRunes(s string, n int) string {
 }
 
 // pushChangedOffers sends a member status for each local AI whose CLI's
-// probed model list changed (contracts/commands.md 1.9). memberOffers keeps
-// the send to lists that differ from what that AI last sent on its home link.
+// probed model list changed since the previous probe (contracts/commands.md
+// 1.9). The first probe (prev == nil) pushes nothing: the first status after
+// hello already carries offers.
 func pushChangedOffers(h *Host, part *agtPart, prev, found []agtFound) {
+	if prev == nil {
+		return
+	}
 	slots := changedOfferSlots(h, prev, found)
 	if len(slots) == 0 {
 		return
 	}
-	h.bg(part.wg.Go, "offers_status", func() {
+	part.start(h, "offers_status", func() {
 		for _, slot := range slots {
 			sendMemberStatus(context.Background(), h, stateOf(h), slot.home, slot.group, slot.member, nil)
 		}

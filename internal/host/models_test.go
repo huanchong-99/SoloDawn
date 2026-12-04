@@ -288,38 +288,46 @@ func TestOffersPushOnRefreshAndReprobe(t *testing.T) {
 		return got
 	}
 	wantClaude := cutOffers(modelWantClaude())
+	// The first probe (prev == nil) pushes no member status: the first status
+	// after hello already carries offers.
 	_, err := h.Agents(t.Context(), false)
 	agtCheck(t, err)
-	h.Settle()
-	first := map[proto.ID][]proto.ModelOffer{}
-	for range 2 {
-		st := readStatus()
-		agtEqual(t, st.Offers != nil, true)
-		first[st.ID] = *st.Offers
-	}
-	agtEqual(t, first, map[proto.ID][]proto.ModelOffer{runAI1: wantClaude, runAI2: {}})
+	Part[agtPart](h).wg.Wait()
+	agtEqual(t, len(rh.cmds), 0)
 	// Unchanged refresh sends no member status.
 	_, err = h.Agents(t.Context(), true)
 	agtCheck(t, err)
-	h.Settle()
-	agtEqual(t, len(rh.cmds), 2)
+	Part[agtPart](h).wg.Wait()
+	agtEqual(t, len(rh.cmds), 0)
 	// Changed list on refresh pushes only the changed CLI's AI.
 	modelScript(t, "claude", `{"session":"models","exit":1}`)
 	_, err = h.Agents(t.Context(), true)
 	agtCheck(t, err)
-	h.Settle()
+	Part[agtPart](h).wg.Wait()
 	st := readStatus()
 	agtEqual(t, st.ID, proto.ID(runAI1))
 	agtEqual(t, st.Offers, &[]proto.ModelOffer{})
-	agtEqual(t, len(rh.cmds), 3)
+	agtEqual(t, len(rh.cmds), 1)
 	// Changed list on background reprobe after 60 s pushes only the changed CLI's AI.
 	modelScript(t, "claude", claudeWith)
 	now = now.Add(time.Minute)
 	_, err = h.Agents(t.Context(), false)
 	agtCheck(t, err)
-	h.Settle()
+	Part[agtPart](h).wg.Wait()
 	st = readStatus()
 	agtEqual(t, st.ID, proto.ID(runAI1))
 	agtEqual(t, st.Offers, &wantClaude)
-	agtEqual(t, len(rh.cmds), 4)
+	agtEqual(t, len(rh.cmds), 2)
+	// An agent absent from prev is treated as changed.
+	agtEqual(t, modelsEqual([]agtFound{{agent: "codex"}}, agtFound{agent: "claude"}), false)
+	// After Settle, neither reprobe nor a changed refresh starts background work.
+	h.Settle()
+	Part[agtPart](h).start(h, "after_settle", func() { t.Error("started after settle") })
+	modelScript(t, "claude", `{"session":"models","exit":1}`)
+	_, err = h.Agents(t.Context(), true)
+	agtCheck(t, err)
+	now = now.Add(time.Minute)
+	_, err = h.Agents(t.Context(), false)
+	agtCheck(t, err)
+	agtEqual(t, len(rh.cmds), 2)
 }
