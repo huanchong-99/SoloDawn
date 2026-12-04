@@ -299,26 +299,23 @@ func sendPreparedPost(ctx context.Context, h *Host, c Caller, p preparedPost) (a
 	return idResult{ID: string(hdr.Nonce)}, nil
 }
 
-func marshalPreparedPost(hdr proto.HomeCommand, p preparedPost) string {
-	if p.req != "" {
-		return marshalWire(proto.Post[proto.SummarySigned]{
-			HomeCommand: hdr,
-			Kind:        p.kind,
-			Thread:      p.thread,
-			Main:        p.main,
-			Text:        p.text,
-			Mentions:    p.mentions,
-			Body:        proto.SummarySigned{Req: p.req},
-		})
-	}
-	return marshalWire(proto.Post[proto.EmptyBody]{
+func marshalPostWithBody[B any](hdr proto.HomeCommand, p preparedPost, body B) string {
+	return marshalWire(proto.Post[B]{
 		HomeCommand: hdr,
 		Kind:        p.kind,
 		Thread:      p.thread,
 		Main:        p.main,
 		Text:        p.text,
 		Mentions:    p.mentions,
+		Body:        body,
 	})
+}
+
+func marshalPreparedPost(hdr proto.HomeCommand, p preparedPost) string {
+	if p.req != "" {
+		return marshalPostWithBody(hdr, p, proto.SummarySigned{Req: p.req})
+	}
+	return marshalPostWithBody(hdr, p, proto.EmptyBody{})
 }
 
 func callReadThread(ctx context.Context, h *Host, c Caller, raw json.RawMessage) (any, error) {

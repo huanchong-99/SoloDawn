@@ -365,23 +365,7 @@ function mapTaskState(group: Group, task: p.TaskRow): TaskStateMapping {
   return mapper ? mapper(group, task) : fallbackTask('blocked', task);
 }
 
-/** Maps one task row to its board group, words and pill tone (board.md section 3.1). */
-export function taskLine(group: Group, task: p.TaskRow): TaskLine {
-  const mapped = mapTaskState(group, task);
-  if (mapped.fallback) {
-    const header = `T-${task.num} ${task.title}`;
-    return {
-      group: mapped.group,
-      status: mapped.status,
-      words: mapped.words,
-      tone: mapped.tone,
-      header,
-      line: `${header} · ${mapped.words}`,
-    };
-  }
-  const assignee = memberName(group, task.assignee);
-  const reviewer = task.reviewer ? `, review "${memberName(group, task.reviewer)}"` : '';
-  const header = `T-${task.num} "${task.title}" · "${assignee}"${reviewer}`;
+function buildTaskLine(mapped: TaskStateMapping, header: string): TaskLine {
   return {
     group: mapped.group,
     status: mapped.status,
@@ -390,6 +374,17 @@ export function taskLine(group: Group, task: p.TaskRow): TaskLine {
     header,
     line: `${header} · ${mapped.words}`,
   };
+}
+
+/** Maps one task row to its board group, words and pill tone (board.md section 3.1). */
+export function taskLine(group: Group, task: p.TaskRow): TaskLine {
+  const mapped = mapTaskState(group, task);
+  if (mapped.fallback) {
+    return buildTaskLine(mapped, `T-${task.num} ${task.title}`);
+  }
+  const assignee = memberName(group, task.assignee);
+  const reviewer = task.reviewer ? `, review "${memberName(group, task.reviewer)}"` : '';
+  return buildTaskLine(mapped, `T-${task.num} "${task.title}" · "${assignee}"${reviewer}`);
 }
 
 const isReqCardMsg = (id: string) => (msg: p.MsgRow) =>
