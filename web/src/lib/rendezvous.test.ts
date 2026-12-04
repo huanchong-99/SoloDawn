@@ -569,3 +569,57 @@ it('sends nothing on a path the server closed, before or after ready', async () 
     ]),
   );
 });
+
+it('accepts a signed invited from an unknown signer with no conn, and drops malformed or misaddressed ones', async () => {
+  const { receive, rv } = connect([remote]);
+  await rv.authenticate();
+  const stranger = await newDevice();
+  const inv = {
+    t: 'invited',
+    n: 'CCCCCCCCCCCCCCCCCCCCCA',
+    ts: Date.now(),
+    g: 'AAAAAAAAAAAAAAAAAAAAAA',
+    to: browser.id,
+    id: 'BBBBBBBBBBBBBBBBBBBBBA',
+    name: 'Website',
+    by: 'Lin',
+    expires: Date.now() + 60_000,
+  };
+  const good = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(JSON.stringify(inv)),
+  };
+  const wrongTo = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(JSON.stringify({ ...inv, to: node.id })),
+  };
+  const badShape = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(JSON.stringify({ ...inv, expires: 'later' })),
+  };
+  const wrongK = { t: 'from' as const, k: node.id, env: good.env };
+  const offer = {
+    t: 'from' as const,
+    k: stranger.id,
+    env: await stranger.sign(
+      JSON.stringify({
+        t: 'offer',
+        n: '0123456789abcdef0123456789abcde2',
+        ts: Date.now(),
+        to: browser.id,
+        conn: '0123456789abcdef0123456789abcde3',
+        sdp: 'v=0',
+      }),
+    ),
+  };
+  const marker = { t: 'offline' as const, k: node.id };
+  await through(rv, receive, wrongTo, badShape, wrongK, offer, good, marker);
+  expect(got(receive)).toStrictEqual([
+    [remote, ready],
+    [remote, good],
+    [remote, marker],
+  ]);
+});

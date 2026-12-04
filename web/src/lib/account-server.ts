@@ -8,6 +8,8 @@ import {
   acctApi,
   AcctFailure,
   choicesOf,
+  encodeAvatar,
+  isRowAvatar,
   loginNumber,
   type AcctApi,
   type Listener,
@@ -19,26 +21,44 @@ import {
   type AccountDevice,
   type AccountServer,
   type Heard,
+  type Known,
+  type Login,
   type Pending,
+  type Person,
   type Phase,
   type Provider,
+  type SentInvite,
   type SignIn,
   type State,
 } from './account';
 import { appendEntries, DeviceLog } from './devlog';
+import { newId, type Home, type Member } from './groups.svelte';
 import { decode, encode, fingerprint, type Device } from './identity';
 import { runTx } from './idbtx';
+import type { Invitation } from './join';
 import { loadOwner, saveOwner } from './owner';
 import {
   AcctLoginAnswer,
   DeviceEntry,
   type AcctDevice,
+  type AcctPerson,
   type AcctState,
   type Devlog,
   type Envelope,
+  type HumanMemberRow,
+  type Invited,
+  type MemberAcct,
+  type PersonInvite,
   type RVLogin,
   type RVLoginDone,
 } from './proto';
+
+/** A home as the account service reads its groups and sends commands to it. */
+export interface AccountHome {
+  readonly ctl?: unknown;
+  readonly groups: readonly { readonly g: string; readonly members: readonly Member[] }[];
+  command: Home['command'];
+}
 
 /** What the account service needs from the page. */
 export interface Env {
@@ -60,6 +80,12 @@ export interface Env {
   reload: () => void;
   /** How long to wait for the service to echo uploaded log entries before asking `acct.me` again. */
   syncWaitMs?: number;
+  /** The homes this browser currently holds. */
+  homes?: () => readonly AccountHome[];
+  /** Joins a group from a received invitation over the page's active signalling session. */
+  join?: (invitation: Invitation, name: string, signal: AbortSignal) => Promise<{ g: string }>;
+  /** Encodes an avatar URL as a 64x64 JPEG data URI of at most 4,096 characters. */
+  avatar?: (url: string) => Promise<string | undefined>;
 }
 
 /** What a sign-in found, with the phase it leads to when that is not its kind's. */
@@ -96,19 +122,57 @@ const forget = (idb: () => IDBFactory) =>
     store.delete('joined');
   });
 
-/** Inviting by account comes in part 2 of the account client. */
-const later = () => Promise.reject(new Error('account: inviting by account is not here yet'));
+const parseLookup = (query: string): [Provider, string] | undefined => {
+  if (query.indexOf('@') > 0) return ['google', query];
+  const handle = query.startsWith('@') ? query.slice(1) : query;
+  return handle ? ['github', handle] : undefined;
+};
+
+const loginOf = (provider: string, handle: string | undefined): Login => ({
+  provider: provider as Provider,
+  handle: provider === 'github' && handle ? `@${handle}` : (handle ?? ''),
+});
+
+const acctOf = (provider: string, handle?: string, avatar?: string): MemberAcct => ({
+  provider: provider as MemberAcct['provider'],
+  ...(provider === 'github'
+    ? { handle: handle!.startsWith('@') ? handle!.slice(1) : handle! }
+    : {}),
+  ...(avatar ? { avatar } : {}),
+});
+
+const sameAcct = (a: MemberAcct | undefined, b: MemberAcct) =>
+  Boolean(a && a.provider === b.provider && a.handle === b.handle && a.avatar === b.avatar);
+
+const sentOf = (g: string, inv: PersonInvite): SentInvite => ({
+  id: inv.id,
+  g,
+  person: {
+    name: inv.name,
+    avatar: isRowAvatar(inv.acct.avatar) ? inv.acct.avatar : undefined,
+    login: loginOf(inv.acct.provider, inv.acct.handle),
+  },
+  expires: inv.expires,
+});
 
 export class AccountService implements AccountServer, Listener {
   heard?: Heard;
   #api: AcctApi;
   #account!: string;
+  #accountData?: AcctState['account'];
+  #user?: string;
   #kind?: AcctState['kind'];
   #asked = new Map<string, RVLogin>();
   #shown!: AccountDevice[];
   #serverSigs = new Set<string>();
   #echoWaiters = new Set<() => void>();
   #leaving = false;
+  #found = new WeakMap<Person, AcctPerson>();
+  #sentGroup = new Map<string, string>();
+  #received = new Map<string, { url: string; home: string; invite: Invited }>();
+  #ignored = new Set<string>();
+  #ownAcct?: Promise<MemberAcct>;
+  #pushing = new Set<string>();
 
   constructor(
     readonly providers: Provider[],
@@ -150,6 +214,9 @@ export class AccountService implements AccountServer, Listener {
       state = next;
     }
     this.#account = state.account.id;
+    this.#accountData = state.account;
+    this.#ownAcct = undefined;
+    this.#user = state.user;
     this.#kind = state.kind;
     return this.#resolve(state, log);
   }
@@ -199,6 +266,7 @@ export class AccountService implements AccountServer, Listener {
     const log = await DeviceLog.replay(this.env.crypto, state.user!, state.entries);
     if (!log.validDevices().some((by) => log.adopts(this.#me, by))) return undefined;
     await saveOwner(this.env.idb, log, {});
+    this.#user = log.user;
     this.#remember(undefined);
     this.#announce(log);
     return log;
@@ -249,6 +317,9 @@ export class AccountService implements AccountServer, Listener {
 
   async #bind(log: DeviceLog, replace: boolean) {
     const state = await this.#api.bind(this.#account, log.user, replace, log.entries);
+    this.#accountData = state.account;
+    this.#ownAcct = undefined;
+    this.#user = log.user;
     this.#kind = state.kind;
     return this.#listedFor(log, state.devices);
   }
@@ -299,6 +370,11 @@ export class AccountService implements AccountServer, Listener {
     }
     await this.#api.logout();
     this.#kind = undefined;
+    this.#user = undefined;
+    this.#accountData = undefined;
+    this.#ownAcct = undefined;
+    this.#received.clear();
+    this.#sentGroup.clear();
     if (!removeThis) return;
     await forget(this.env.idb);
     this.env.reload();
@@ -315,11 +391,152 @@ export class AccountService implements AccountServer, Listener {
     return { account: found.account, devices: found.devices };
   }
 
-  find = later;
-  invite = later;
-  withdraw = later;
-  accept = later;
-  ignore = later;
+  async find(query: string): Promise<Person | undefined> {
+    const parsed = parseLookup(query);
+    if (!parsed) return undefined;
+    const found = await this.#api.lookup(parsed[0], parsed[1]);
+    if (!found) return undefined;
+    const person: Person = {
+      name: found.name,
+      avatar: found.avatar,
+      login: loginOf(found.provider, found.handle ?? parsed[1]),
+    };
+    this.#found.set(person, found);
+    return person;
+  }
+
+  async invite(g: string, person: Person): Promise<SentInvite> {
+    const home = this.#homeOf(g)!;
+    const found = this.#found.get(person)!;
+    const avatar = found.avatar ? await this.#encodeAvatar(found.avatar) : undefined;
+    const acct = acctOf(found.provider, found.handle, avatar);
+    const id = newId();
+    const answer = await home.command(
+      {
+        t: 'invite',
+        g,
+        op: 'person',
+        user: found.user,
+        devs: found.devs.slice(0, 16),
+        name: [...found.name].slice(0, 64).join(''),
+        acct,
+      },
+      id,
+    );
+    if (answer.err) throw new Error(answer.err.code);
+    this.#sentGroup.set(id, g);
+    return { id, g, person: { ...person, avatar }, expires: answer.expires! };
+  }
+
+  async list(g: string): Promise<SentInvite[]> {
+    const home = this.#homeOf(g);
+    if (!home) return [];
+    const answer = await home.command({ t: 'invite', g, op: 'list' });
+    if (answer.err) throw new Error(answer.err.code);
+    const list = answer.invites!.map((inv) => sentOf(g, inv));
+    for (const inv of list) this.#sentGroup.set(inv.id, g);
+    return list;
+  }
+
+  async withdraw(id: string) {
+    const g = this.#sentGroup.get(id)!;
+    const answer = await this.#homeOf(g)!.command({ t: 'invite', g, op: 'off', id });
+    if (answer.err) throw new Error(answer.err.code);
+    this.#sentGroup.delete(id);
+  }
+
+  async accept(id: string, name: string) {
+    const entry = this.#received.get(id);
+    if (!entry || entry.invite.expires <= Date.now()) throw new Error('expired');
+    const inv: Invitation = { g: entry.invite.g, home: entry.home, url: entry.url };
+    const { g } = await this.env.join!(inv, name, new AbortController().signal);
+    this.#received.delete(id);
+    return g;
+  }
+
+  async ignore(id: string) {
+    this.#ignored.add(id);
+    this.#received.delete(id);
+  }
+
+  invited(url: string, home: string, invite: Invited) {
+    if (this.#kind !== 'in' || invite.to !== this.#me || invite.expires <= Date.now()) return;
+    if (this.#ignored.has(invite.id) || this.#received.has(invite.id)) return;
+    if (this.#homeOf(invite.g)) return;
+    this.#received.set(invite.id, { url, home, invite });
+    this.heard!.received({
+      id: invite.id,
+      g: invite.g,
+      from: invite.by,
+      group: invite.name,
+      expires: invite.expires,
+    });
+  }
+
+  known(id: string): Known | undefined {
+    for (const home of this.#homes()) {
+      for (const group of home.groups) {
+        const person = group.members.find(
+          (m): m is HumanMemberRow => m.kind === 'human' && m.user === id && Boolean(m.acct),
+        );
+        if (person?.acct) {
+          return {
+            avatar: isRowAvatar(person.acct.avatar) ? person.acct.avatar : undefined,
+            login: loginOf(person.acct.provider, person.acct.handle),
+          };
+        }
+      }
+    }
+    return undefined;
+  }
+
+  sync(homes: readonly unknown[]) {
+    if (this.#kind !== 'in') return;
+    const targets: { home: AccountHome; g: string; mine: HumanMemberRow }[] = [];
+    for (const home of homes as readonly AccountHome[]) {
+      if (!home.ctl) continue;
+      for (const group of home.groups) {
+        const mine = group.members.find(
+          (m): m is HumanMemberRow => m.kind === 'human' && m.user === this.#user,
+        );
+        if (mine) targets.push({ home, g: group.g, mine });
+      }
+    }
+    if (targets.length) void this.#syncOwn(targets);
+  }
+
+  async #syncOwn(targets: { home: AccountHome; g: string; mine: HumanMemberRow }[]) {
+    const want = await this.#myAcct();
+    for (const { home, g, mine } of targets) {
+      const key = `${g}:${mine.id}`;
+      if (sameAcct(mine.acct, want) || this.#pushing.has(key)) continue;
+      this.#pushing.add(key);
+      void home
+        .command({ t: 'member', g, op: 'set', id: mine.id, acct: want })
+        .finally(() => this.#pushing.delete(key));
+    }
+  }
+
+  #myAcct() {
+    this.#ownAcct ??= (async () => {
+      const { logins, avatar: url } = this.#accountData!;
+      const avatar = url ? await this.#encodeAvatar(url) : undefined;
+      return acctOf(logins[0].provider, logins[0].handle, avatar);
+    })();
+    return this.#ownAcct;
+  }
+
+  #homes() {
+    return this.env.homes!();
+  }
+
+  #homeOf(g: string) {
+    return this.#homes().find((home) => home.groups.some((group) => group.g === g));
+  }
+
+  #encodeAvatar(url: string) {
+    return (this.env.avatar ?? ((at: string) => encodeAvatar(this.env.fetch, at)))(url);
+  }
 
   ready() {
     void loadOwner(this.env.crypto, this.env.idb).then(({ log }) => {

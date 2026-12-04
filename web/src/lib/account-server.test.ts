@@ -4,14 +4,24 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { loginNumber, wire, Wire } from './acct-wire';
-import { accounts, type AccountServer, type Heard } from './account';
-import { AccountService } from './account-server';
+import { accounts, type Heard } from './account';
+import { AccountService, type AccountHome } from './account-server';
 import { DeviceLog, Refused } from './devlog';
 import { Device, ed25519, encode, verifyEnvelope } from './identity';
 import { runTx } from './idbtx';
+import type { Invitation } from './join';
 import { loadOwner, saveJoined, saveOwner } from './owner';
 import type { Heard as Frame, Session } from './peer';
-import type { Devlog, Envelope, RVAcct } from './proto';
+import type {
+  AcctPerson,
+  Devlog,
+  Envelope,
+  HumanMemberRow,
+  Invited,
+  MemberAcct,
+  PersonInvite,
+  RVAcct,
+} from './proto';
 
 const connected = vi.hoisted(() => ({ close: vi.fn(), options: [] as unknown[] }));
 vi.mock('./peer', () => ({
@@ -84,6 +94,11 @@ class FakeService {
   copy?: DeviceLog;
   /** People bound to another account. */
   elsewhere = new Set<string>();
+  directory = new Map<string, AcctPerson>();
+  logins: { provider: string; handle: string }[] = [
+    { provider: 'google', handle: 'lin@example.com' },
+  ];
+  avatar?: string = `/api/avatar/${accountId}`;
   request?: { id: string; k: string; deadline: number };
   browsers: Browser[] = [];
   calls: string[] = [];
@@ -100,6 +115,14 @@ class FakeService {
       return new Response(null, { status: 204 });
     }
     if (!b.session) return err(401, 'unauthorized');
+    if (path === '/api/lookup') {
+      const { provider, handle } = JSON.parse(String(init.body)) as {
+        provider: string;
+        handle: string;
+      };
+      const found = this.directory.get(`${provider}:${handle.toLowerCase()}`);
+      return found ? json(200, found) : err(404, 'not_found');
+    }
     const body = JSON.parse(String(init.body)) as { env: Envelope; entries?: Envelope[] };
     if (!(await verifyEnvelope(crypto, body.env))) return err(403, 'forbidden');
     const p = JSON.parse(body.env.p);
@@ -129,8 +152,8 @@ class FakeService {
     const account = {
       id: accountId,
       name: 'Lin Zhou',
-      logins: [{ provider: 'google', handle: 'lin@example.com' }],
-      avatar: `/api/avatar/${accountId}`,
+      logins: this.logins,
+      ...(this.avatar ? { avatar: this.avatar } : {}),
     };
     return json(200, { kind, account, user: this.bound, entries, devices });
   }
@@ -197,7 +220,16 @@ class FakeService {
 
 const ready = { t: 'ready', ice: [], acct: true } as unknown as Frame;
 
-async function browser(fake: FakeService, device?: Device, syncWaitMs = 30) {
+async function browser(
+  fake: FakeService,
+  device?: Device,
+  extra?: {
+    homes?: () => readonly AccountHome[];
+    join?: (invitation: Invitation, name: string, signal: AbortSignal) => Promise<{ g: string }>;
+    avatar?: (url: string) => Promise<string | undefined>;
+    syncWaitMs?: number;
+  },
+) {
   const idb = new IDBFactory();
   const wire = new Wire();
   const b = {
@@ -210,7 +242,13 @@ async function browser(fake: FakeService, device?: Device, syncWaitMs = 30) {
     reload: vi.fn(),
     go: vi.fn(),
     session: true,
-    heard: { request: vi.fn(), settled: vi.fn(), devices: vi.fn(), state: vi.fn() },
+    heard: {
+      request: vi.fn(),
+      settled: vi.fn(),
+      devices: vi.fn(),
+      state: vi.fn(),
+      received: vi.fn(),
+    },
   } as unknown as Browser;
   const lent = {
     send: (_: string, frame: RVAcct | Devlog) => {
@@ -235,7 +273,8 @@ async function browser(fake: FakeService, device?: Device, syncWaitMs = 30) {
     os: (id) => (id === node.id ? 'Linux' : undefined),
     go: b.go,
     reload: b.reload,
-    syncWaitMs,
+    syncWaitMs: 30,
+    ...extra,
   });
   b.service.heard = b.heard as unknown as Heard;
   fake.browsers.push(b);
@@ -442,7 +481,7 @@ describe('signing in', () => {
 
   it('waits until every missing entry is echoed before asking again, and clears its timer', async () => {
     const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, 5_000);
+    const c = await browser(fake, undefined, { syncWaitMs: 5_000 });
     c.hear(url, ready);
     await vi.waitFor(() => expect(c.sent).toStrictEqual([{ t: 'acct', user: undefined }]));
     const extra = await newDevice();
@@ -485,7 +524,7 @@ describe('signing in', () => {
 
   it('skips the echo wait when state.entries already contains every local entry', async () => {
     const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, 5_000);
+    const c = await browser(fake, undefined, { syncWaitMs: 5_000 });
     const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
     await log.apply(e3);
     await fake.copy!.apply(e3);
@@ -514,7 +553,7 @@ describe('signing in', () => {
 
   it('reconciles on ready when the server already has all entries without an echo, and removes waiters', async () => {
     const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, 5_000);
+    const c = await browser(fake, undefined, { syncWaitMs: 5_000 });
     const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
     await log.apply(e3);
     await saveOwner(() => c.idb, log, {});
@@ -537,7 +576,7 @@ describe('signing in', () => {
 
   it('settles when a late devlog copy update arrives while pending, even after a prior wait', async () => {
     const { fake, a, log } = await person();
-    const c = await browser(fake, undefined, 10);
+    const c = await browser(fake, undefined, { syncWaitMs: 10 });
     const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
     await log.apply(e3);
     await saveOwner(() => c.idb, log, {});
@@ -1001,7 +1040,6 @@ describe('the other ways in', () => {
     expect(devices.map((d) => [d.id, d.name])).toStrictEqual([[b.device.id, 'tablet · Firefox']]);
     expect(b.sent.at(-2)).toStrictEqual({ t: 'acct', user: b.device.id });
   });
-
   it('reuses the existing local owner log when restarting from a device that already has one', async () => {
     const { fake } = await person();
     const b = await browser(fake);
@@ -1012,18 +1050,454 @@ describe('the other ways in', () => {
     expect(fake.bound).toBe(own.user);
     expect(devices.map((d) => [d.id, d.name])).toStrictEqual([[b.device.id, 'laptop · Chrome']]);
   });
+});
 
-  it('has no invitations by account yet', async () => {
+/** A fake home that stores person invitations (people.md 2.7) and member acct (2.8). */
+function fakeHome(g: string, members: HumanMemberRow[] = []) {
+  const invites = new Map<string, PersonInvite>();
+  const sent: { fields: Record<string, unknown>; n?: string }[] = [];
+  let nextErr: string | undefined;
+  const home: AccountHome & {
+    ctl: unknown;
+    groups: { g: string; members: HumanMemberRow[] }[];
+    invites: Map<string, PersonInvite>;
+    sent: typeof sent;
+    failNext(code: string): void;
+  } = {
+    ctl: {},
+    groups: [{ g, members }],
+    invites,
+    sent,
+    failNext: (code: string) => {
+      nextErr = code;
+    },
+    async command(fields, n) {
+      sent.push({ fields, n });
+      if (nextErr) {
+        const code = nextErr;
+        nextErr = undefined;
+        return { re: 1, err: { code, msg: code } };
+      }
+      if (fields.t === 'invite' && fields.op === 'person') {
+        const expires = Date.now() + 7 * 86_400_000;
+        const id = n!;
+        invites.set(id, {
+          id,
+          user: fields.user as string,
+          name: fields.name as string,
+          acct: fields.acct as MemberAcct,
+          by: 'Lin',
+          expires,
+        });
+        return { re: 1, ok: true, expires };
+      }
+      if (fields.t === 'invite' && fields.op === 'list') {
+        return { re: 1, ok: true, invites: [...invites.values()] };
+      }
+      if (fields.t === 'invite' && fields.op === 'off') {
+        const id = fields.id as string;
+        if (!invites.delete(id)) return { re: 1, err: { code: 'not_found', msg: 'not_found' } };
+        return { re: 1, ok: true };
+      }
+      if (fields.t === 'member' && fields.op === 'set') {
+        const row = home.groups
+          .find((gr) => gr.g === fields.g)
+          ?.members.find((m) => m.id === fields.id);
+        if (row && row.kind === 'human') row.acct = fields.acct as MemberAcct;
+        return { re: 1, ok: true };
+      }
+      return { re: 1, ok: true };
+    },
+  };
+  return home;
+}
+
+describe('invitations by person (people.md 2.7 and 4.2)', () => {
+  const g1 = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const invId = 'BBBBBBBBBBBBBBBBBBBBBA';
+  const jpeg = 'data:image/jpeg;base64,abc123';
+
+  it('looks up by GitHub handle or Google email, invites with <=16 devs & <=64-char name, lists, and withdraws', async () => {
     const fake = new FakeService();
-    const service: AccountServer = (await browser(fake)).service;
-    const later = 'account: inviting by account is not here yet';
-    await expect(service.find('kai')).rejects.toThrow(later);
-    await expect(
-      service.invite('g', { name: 'k', login: { provider: 'github', handle: 'k' } }),
-    ).rejects.toThrow(later);
-    await expect(service.withdraw('i')).rejects.toThrow(later);
-    await expect(service.accept('i', 'n')).rejects.toThrow(later);
-    await expect(service.ignore('i')).rejects.toThrow(later);
+    const devs = Array.from({ length: 20 }, (_, i) => `dev-${i}`);
+    const longName = 'K'.repeat(70);
+    fake.directory.set('github:kai-dev', {
+      user: 'u-kai',
+      devs,
+      name: longName,
+      provider: 'github',
+      handle: 'kai-dev',
+      avatar: '/api/avatar/kai',
+    });
+    fake.directory.set('google:sam@example.com', {
+      user: 'u-sam',
+      devs: ['dev-sam'],
+      name: 'Sam',
+      provider: 'google',
+    });
+    const home = fakeHome(g1);
+    const encodeAvatar = vi.fn(async () => jpeg);
+    const b = await browser(fake, undefined, { homes: () => [home], avatar: encodeAvatar });
+    await b.service.start(false);
+
+    // Bare '@' or unknown returns undefined.
+    expect(await b.service.find('@')).toBeUndefined();
+    expect(await b.service.find('nobody')).toBeUndefined();
+
+    // GitHub lookup with leading '@' and without.
+    const kai = (await b.service.find('@kai-dev'))!;
+    expect(kai).toEqual({
+      name: longName,
+      avatar: '/api/avatar/kai',
+      login: { provider: 'github', handle: '@kai-dev' },
+    });
+    expect(await b.service.find('kai-dev')).toEqual(kai);
+
+    // Invite sends op:person with 16 devs, 64-char name, encoded avatar, GitHub handle without '@'.
+    const sent = await b.service.invite(g1, kai);
+    expect(encodeAvatar).toHaveBeenCalledExactlyOnceWith('/api/avatar/kai');
+    expect(sent.g).toBe(g1);
+    expect(sent.person.avatar).toBe(jpeg);
+    expect(home.sent[0].fields).toEqual({
+      t: 'invite',
+      g: g1,
+      op: 'person',
+      user: 'u-kai',
+      devs: devs.slice(0, 16),
+      name: 'K'.repeat(64),
+      acct: { provider: 'github', handle: 'kai-dev', avatar: jpeg },
+    });
+    expect(sent.id).toBe(home.sent[0].n);
+
+    // Google lookup & invite omits handle in MemberAcct and skips avatar when absent.
+    const sam = (await b.service.find('sam@example.com'))!;
+    expect(sam).toEqual({
+      name: 'Sam',
+      avatar: undefined,
+      login: { provider: 'google', handle: 'sam@example.com' },
+    });
+    const sentSam = await b.service.invite(g1, sam);
+    expect(home.sent[1].fields).toMatchObject({
+      t: 'invite',
+      op: 'person',
+      user: 'u-sam',
+      acct: { provider: 'google' },
+    });
+    expect((home.sent[1].fields.acct as MemberAcct).handle).toBeUndefined();
+
+    // Withdraw an invitation right after invite() (before list() runs), then verify second withdraw fails without sending.
+    await b.service.withdraw(sent.id);
+    expect(home.invites.has(sent.id)).toBe(false);
+    const sentBeforeSecondWithdraw = home.sent.length;
+    await expect(b.service.withdraw(sent.id)).rejects.toThrow();
+    expect(home.sent).toHaveLength(sentBeforeSecondWithdraw);
+
+    // list returns open invitations, stripping unsafe avatar URLs, and records their group for withdraw.
+    const preExistingId = 'GGGGGGGGGGGGGGGGGGGGGA';
+    home.invites.set(preExistingId, {
+      id: preExistingId,
+      user: 'u-pre',
+      name: 'Pre',
+      acct: { provider: 'github', handle: 'pre-dev' },
+      by: 'Lin',
+      expires: Date.now() + 86_400_000,
+    });
+    home.invites.get(sentSam.id)!.acct.avatar = 'https://evil.example/a.png';
+    const listed = await b.service.list(g1);
+    expect(listed.map((i) => [i.id, i.person.avatar, i.person.login])).toEqual([
+      [sentSam.id, undefined, { provider: 'google', handle: '' }],
+      [preExistingId, undefined, { provider: 'github', handle: '@pre-dev' }],
+    ]);
+    expect(await b.service.list('unknown-group')).toEqual([]);
+    await b.service.withdraw(preExistingId);
+    expect(home.invites.has(preExistingId)).toBe(false);
+
+    // Home errors reject cleanly.
+    home.failNext('conflict');
+    await expect(b.service.invite(g1, sam)).rejects.toThrow('conflict');
+    home.failNext('forbidden');
+    await expect(b.service.list(g1)).rejects.toThrow('forbidden');
+    home.failNext('not_found');
+    await expect(b.service.withdraw(sentSam.id)).rejects.toThrow('not_found');
+
+    // signOut clears remembered sent groups so withdraw fails without sending to the home.
+    await b.service.signOut(false);
+    const sentBeforeSignOutWithdraw = home.sent.length;
+    await expect(b.service.withdraw(sentSam.id)).rejects.toThrow();
+    expect(home.sent).toHaveLength(sentBeforeSignOutWithdraw);
+  });
+
+  it('receives invited payloads, accepts over the shared path, ignores locally, and enforces all security checks', async () => {
+    const fake = new FakeService();
+    const existingGroup = 'HHHHHHHHHHHHHHHHHHHHHA';
+    const home = fakeHome(existingGroup);
+    home.groups.unshift({ g: 'IIIIIIIIIIIIIIIIIIIIIA', members: [] });
+    const join = vi.fn(async (_inv: Invitation, _name: string, _sig: AbortSignal) => ({ g: g1 }));
+    const b = await browser(fake, undefined, { homes: () => [home], join });
+    await b.service.start(false);
+
+    const makeInvited = (over: Partial<Invited> = {}): Invited => ({
+      t: 'invited',
+      n: 'CCCCCCCCCCCCCCCCCCCCCA',
+      ts: Date.now(),
+      g: g1,
+      to: b.device.id,
+      id: invId,
+      name: 'Website',
+      by: 'Lin',
+      expires: Date.now() + 60_000,
+      ...over,
+    });
+    const deliver = (fromUrl: string, fromHome: string, inv: Invited) =>
+      b.hear(fromUrl, {
+        t: 'from',
+        k: fromHome,
+        env: { k: fromHome, p: JSON.stringify(inv), s: 'sig' },
+      } as unknown as Frame);
+
+    // Security: invited for another device is ignored.
+    deliver(url, 'home-1', makeInvited({ to: 'other-device' }));
+    // Security: expired invited (including exact boundary expires === now) is ignored.
+    const exactNow = Date.now();
+    const boundarySpy = vi.spyOn(Date, 'now').mockReturnValue(exactNow);
+    try {
+      deliver(url, 'home-1', makeInvited({ expires: exactNow }));
+    } finally {
+      boundarySpy.mockRestore();
+    }
+    // Group already read is ignored (even when the home holds multiple groups).
+    deliver(url, 'home-1', makeInvited({ g: existingGroup }));
+    expect(b.heard.received).not.toHaveBeenCalled();
+
+    // Valid invited arrives on a signalling path and is deduplicated by id.
+    const pathUrl = 'wss://home-rv.example/rv';
+    deliver(pathUrl, 'home-1', makeInvited());
+    deliver(pathUrl, 'home-1', makeInvited());
+    expect(b.heard.received).toHaveBeenCalledExactlyOnceWith({
+      id: invId,
+      g: g1,
+      from: 'Lin',
+      group: 'Website',
+      expires: expect.any(Number),
+    });
+
+    // Accept dials the home on the signalling path where invited arrived, and removes it so a second accept fails.
+    expect(await b.service.accept(invId, 'Kai')).toBe(g1);
+    expect(join).toHaveBeenCalledExactlyOnceWith(
+      { g: g1, home: 'home-1', url: pathUrl },
+      'Kai',
+      expect.any(AbortSignal),
+    );
+    await expect(b.service.accept(invId, 'Kai')).rejects.toThrow('expired');
+
+    // Security: accept after withdraw fails cleanly (home refuses join with not_found).
+    const inv2 = 'DDDDDDDDDDDDDDDDDDDDDA';
+    deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
+    join.mockRejectedValueOnce(new Error('join: not_found'));
+    await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('join: not_found');
+
+    // Ignore drops locally without sending anything, rejects accept, and suppresses repeats of the same id.
+    const sentBefore = b.sent.length;
+    await b.service.ignore(inv2);
+    expect(b.sent).toHaveLength(sentBefore);
+    await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('expired');
+    deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
+    expect(b.heard.received).toHaveBeenCalledTimes(2);
+
+    // Accept on an invitation that expired at exact boundary (expires === now) fails cleanly.
+    const inv3 = 'EEEEEEEEEEEEEEEEEEEEEA';
+    const soon = Date.now() + 50;
+    deliver(pathUrl, 'home-1', makeInvited({ id: inv3, expires: soon }));
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(soon);
+    try {
+      await expect(b.service.accept(inv3, 'Kai')).rejects.toThrow('expired');
+    } finally {
+      nowSpy.mockRestore();
+    }
+
+    // Security: signOut clears received invitations and ignores subsequent invited frames.
+    await b.service.signOut(false);
+    await expect(b.service.accept(inv3, 'Kai')).rejects.toThrow('expired');
+    const inv4 = 'FFFFFFFFFFFFFFFFFFFFFA';
+    deliver(pathUrl, 'home-1', makeInvited({ id: inv4 }));
+    expect(b.heard.received).toHaveBeenCalledTimes(3);
+  });
+
+  it('sends member set acct only for own rows, skips matching or offline, and exposes stored avatars via known()', async () => {
+    const fake = new FakeService();
+    fake.logins = [{ provider: 'github', handle: '@lin-dev' }];
+    const otherUser = 'other-user-id';
+    let currentHomes: AccountHome[] = [];
+    const avatarSpy = vi.fn(async () => jpeg);
+    const b = await browser(fake, undefined, {
+      homes: () => currentHomes,
+      avatar: avatarSpy,
+    });
+    await b.service.start(false);
+    const myUser = b.device.id;
+
+    const mine: HumanMemberRow = {
+      r: 'member',
+      g: g1,
+      seq: 1,
+      id: 'm-mine',
+      kind: 'human',
+      user: myUser,
+      name: 'Lin',
+      role: 'owner',
+      online: true,
+      last_seen: 1,
+    };
+    const other: HumanMemberRow = {
+      r: 'member',
+      g: g1,
+      seq: 2,
+      id: 'm-other',
+      kind: 'human',
+      user: otherUser,
+      name: 'Kai',
+      role: 'member',
+      online: true,
+      last_seen: 2,
+      acct: { provider: 'github', handle: 'kai-dev', avatar: 'data:image/png;base64,xyz' },
+    };
+    const badAvatar: HumanMemberRow = {
+      r: 'member',
+      g: g1,
+      seq: 3,
+      id: 'm-bad',
+      kind: 'human',
+      user: 'u-bad',
+      name: 'Eve',
+      role: 'member',
+      online: true,
+      last_seen: 3,
+      acct: { provider: 'google', avatar: 'https://evil.example/pic.png' },
+    };
+    const aiRow = {
+      kind: 'ai',
+      id: 'ai-1',
+      user: otherUser,
+      acct: { provider: 'google' },
+    } as unknown as HumanMemberRow;
+    const aiMine = {
+      kind: 'ai',
+      id: 'ai-mine',
+      user: myUser,
+    } as unknown as HumanMemberRow;
+    const gSecond = 'JJJJJJJJJJJJJJJJJJJJJA';
+    const mineSecond: HumanMemberRow = { ...mine, g: gSecond, id: 'm-mine' };
+    const home = fakeHome(g1, [aiRow, aiMine, other, mine, badAvatar]);
+    home.groups.push({ g: gSecond, members: [mineSecond] });
+    const noMineHome = fakeHome('g-nomine', [aiRow, other]);
+    const offlineHome = fakeHome('g-off', [{ ...mine, id: 'm-off' }]);
+    offlineHome.ctl = undefined;
+    currentHomes = [home, noMineHome, offlineHome];
+
+    // Pending browser (user known, kind !== 'in') must NOT sync member rows.
+    const pendingB = await browser(fake, undefined, {
+      homes: () => [home],
+      avatar: async () => jpeg,
+    });
+    await pendingB.service.start(false);
+    pendingB.service.sync([home]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(home.sent).toHaveLength(0);
+
+    // Group with no own row sends nothing and does not even fetch the avatar.
+    b.service.sync([noMineHome]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(noMineHome.sent).toHaveLength(0);
+    expect(avatarSpy).not.toHaveBeenCalled();
+
+    // known() ignores non-human rows and returns stored valid data-URI avatar and account mark.
+    expect(b.service.known(otherUser)).toEqual({
+      avatar: 'data:image/png;base64,xyz',
+      login: { provider: 'github', handle: '@kai-dev' },
+    });
+    expect(b.service.known('u-bad')).toEqual({
+      avatar: undefined,
+      login: { provider: 'google', handle: '' },
+    });
+    expect(b.service.known(myUser)).toBeUndefined();
+
+    // sync() updates ONLY own row on online home, with acct (never role), and deduplicates while in-flight.
+    const realCmd = home.command.bind(home);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held = true;
+    home.command = async (fields, n) => {
+      if (held) {
+        held = false;
+        await gate;
+      }
+      return realCmd(fields, n);
+    };
+    b.service.sync([home, offlineHome]);
+    b.service.sync([home, offlineHome]);
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    await vi.waitFor(() => expect(home.sent).toHaveLength(2));
+    expect(home.sent.map((s) => s.fields)).toEqual([
+      {
+        t: 'member',
+        g: gSecond,
+        op: 'set',
+        id: 'm-mine',
+        acct: { provider: 'github', handle: 'lin-dev', avatar: jpeg },
+      },
+      {
+        t: 'member',
+        g: g1,
+        op: 'set',
+        id: 'm-mine',
+        acct: { provider: 'github', handle: 'lin-dev', avatar: jpeg },
+      },
+    ]);
+    expect('role' in home.sent[0].fields).toBe(false);
+    expect(offlineHome.sent).toHaveLength(0);
+    expect(other.acct?.handle).toBe('kai-dev');
+
+    // Second sync when row matches sends nothing.
+    b.service.sync([home]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(home.sent).toHaveLength(2);
+
+    // Differs in provider, handle, or avatar each triggers member set.
+    mine.acct = { provider: 'google', handle: 'lin-dev', avatar: jpeg };
+    b.service.sync([home]);
+    await vi.waitFor(() => expect(home.sent).toHaveLength(3));
+    mine.acct = { provider: 'github', handle: 'other-handle', avatar: jpeg };
+    b.service.sync([home]);
+    await vi.waitFor(() => expect(home.sent).toHaveLength(4));
+    mine.acct = { provider: 'github', handle: 'lin-dev', avatar: 'data:image/jpeg;base64,old' };
+    b.service.sync([home]);
+    await vi.waitFor(() => expect(home.sent).toHaveLength(5));
+
+    // When a command fails, a later sync retries.
+    mine.acct = undefined;
+    home.failNext('lost');
+    b.service.sync([home]);
+    await vi.waitFor(() => expect(home.sent).toHaveLength(6));
+    b.service.sync([home]);
+    await vi.waitFor(() => expect(home.sent).toHaveLength(7));
+    expect(mine.acct).toEqual({ provider: 'github', handle: 'lin-dev', avatar: jpeg });
+
+    // Default avatar encoder path (without env.avatar override) calls fetch for the avatar URL.
+    const fake2 = new FakeService();
+    const bDefault = await browser(fake2, undefined, { homes: () => [home] });
+    await bDefault.service.start(false);
+    const mine2: HumanMemberRow = {
+      ...mine,
+      id: 'm-mine-2',
+      user: bDefault.device.id,
+      acct: undefined,
+    };
+    const home2 = fakeHome('g2', [mine2]);
+    fake2.calls = [];
+    bDefault.service.sync([home2]);
+    await vi.waitFor(() => expect(home2.sent).toHaveLength(1));
+    expect(fake2.calls).toContain(`/api/avatar/${accountId}`);
   });
 });
 

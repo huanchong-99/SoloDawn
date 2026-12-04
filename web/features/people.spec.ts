@@ -1,6 +1,7 @@
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { flushSync } from 'svelte';
 import { expect, vi, type MockInstance } from 'vitest';
+import { accounts, type AccountServer, type Person, type SentInvite } from '../src/lib/account';
 import { homes, type Home } from '../src/lib/groups.svelte';
 import { JoinError, readCode, readInvitation } from '../src/lib/join';
 import { goldens } from '../src/lib/mock';
@@ -774,4 +775,99 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       );
     });
   });
+
+  Scenario(
+    'An owner invites a person by account, lists open invitations and withdraws one',
+    ({ Given, When, Then }) => {
+      const earlier: SentInvite = {
+        id: 'inv-earlier',
+        g,
+        person: { name: 'Mina', login: { provider: 'github', handle: '@mina-dev' } },
+        expires: Date.now() + 3 * 86_400_000,
+      };
+      const kai: Person = { name: 'Kai', login: { provider: 'github', handle: '@kai-dev' } };
+      let listed: string[] = [];
+      let foundQueries: string[] = [];
+      let invited: [string, Person][] = [];
+      let withdrawn: string[] = [];
+
+      Given(
+        'I am the group owner with accounts enabled and an open invitation by account',
+        async () => {
+          listed = [];
+          foundQueries = [];
+          invited = [];
+          withdrawn = [];
+          const srv = {
+            providers: ['github'],
+            list: async (group: string) => {
+              listed.push(group);
+              return [earlier];
+            },
+            find: async (q: string) => {
+              foundQueries.push(q);
+              return q === '@kai-dev' ? kai : undefined;
+            },
+            invite: async (group: string, person: Person): Promise<SentInvite> => {
+              invited.push([group, person]);
+              return {
+                id: 'inv-kai',
+                g: group,
+                person,
+                expires: Date.now() + 7 * 86_400_000,
+              };
+            },
+            withdraw: async (id: string) => {
+              withdrawn.push(id);
+            },
+          } as unknown as AccountServer;
+          accounts.provide(srv, { phase: 'in' });
+          await openAs('owner');
+          command.mockResolvedValue({ re: 1, ok: true });
+        },
+      );
+
+      When('I open "Invite"', () => {
+        button('Invite').click();
+        flushSync();
+      });
+
+      Then('the dialog loads the open invitation by account', async () => {
+        await vi.waitFor(() => {
+          expect(listed).toEqual([g]);
+          expect(activeDialog().textContent).toContain('Mina');
+        });
+      });
+
+      When(
+        'I search for a person by handle, invite them, and withdraw the earlier invitation',
+        async () => {
+          const dialog = activeDialog();
+          const input = dialog.querySelector<HTMLInputElement>('.account-invite input')!;
+          fill(input, '@kai-dev');
+          flushSync();
+          button('Find', dialog).click();
+          await vi.waitFor(() => expect(foundQueries).toEqual(['@kai-dev']));
+          await vi.waitFor(() => expect(button('Send invitation', dialog)).toBeDefined());
+          button('Send invitation', dialog).click();
+          await vi.waitFor(() => expect(invited).toEqual([[g, kai]]));
+          await vi.waitFor(() => expect(button('Withdraw', dialog)).toBeDefined());
+          button('Withdraw', dialog).click();
+          await vi.waitFor(() => expect(withdrawn).toEqual(['inv-earlier']));
+        },
+      );
+
+      Then(
+        'the sent invitations show the new person and no longer show the withdrawn one',
+        async () => {
+          await vi.waitFor(() => {
+            const body = activeDialog().textContent ?? '';
+            expect(body).toContain('Kai');
+            expect(body).not.toContain('Mina');
+          });
+          accounts.clear();
+        },
+      );
+    },
+  );
 });

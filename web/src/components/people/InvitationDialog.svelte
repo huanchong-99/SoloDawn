@@ -55,7 +55,11 @@
   let codeBusy = $state(false);
   let codeFailure = $state('');
   $effect(() => {
-    if (group.home.ctl) untrack(() => void sendOp('show'));
+    if (!group.home.ctl) return;
+    untrack(() => {
+      void sendOp('show');
+      if (tabbed) void accounts.list(group.g).catch(() => {});
+    });
   });
 
   /** A refusal of `show` is not said: the section then offers a new code, whose refusal is. */

@@ -3,6 +3,7 @@ import { openSignal, utf8, type Device, type Known } from './identity';
 import {
   Devlog,
   Id,
+  Invited,
   RVChallenge,
   RVFrom,
   RVICEAnswer,
@@ -189,12 +190,17 @@ function path(url: string, device: Device, known: Known, receive: Receive) {
     return frame.t === 'ice' ? credentials(frame) : frame;
   }
 
-  // The relay's sender must be the signer, and conn a random id, as on a node
-  // (internal/peer/signal.go).
-  const accepts = async ({ k, env }: RVFrom) =>
-    k === env.k &&
-    'header' in (await openSignal(crypto, env, device.id, known, Date.now())) &&
-    v.is(SignalConn, JSON.parse(env.p));
+  // The relay's sender must be the signer. `invited` is read from any signer and has no conn
+  // (contracts/envelope.md section 3, contracts/rendezvous.md section 2.3); every other `from`
+  // needs a known signer and a conn.
+  const accepts = async ({ k, env }: RVFrom) => {
+    if (k !== env.k) return false;
+    const opened = await openSignal(crypto, env, device.id, () => true, Date.now());
+    if (!('header' in opened)) return false;
+    const payload = JSON.parse(env.p);
+    if (opened.header.t === 'invited') return v.is(Invited, payload);
+    return known(env.k) && v.is(SignalConn, payload);
+  };
 
   socket.onclose = ({ code }) => {
     end();

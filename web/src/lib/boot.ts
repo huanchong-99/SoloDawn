@@ -5,7 +5,9 @@ import { providersOf, wire } from './acct-wire';
 import { accounts, type AccountServer, type Provider } from './account';
 import { AccountService } from './account-server';
 import { browserOf, systemOf } from './browserlabel';
+import { homes } from './groups.svelte';
 import { ed25519, loadDevice, StorageBlocked, type KeyStore } from './identity';
+import { joinLive } from './net.svelte';
 import { nodes } from './nodes.svelte';
 import { browserName, signalUrlOf } from './onboard.svelte';
 import { connect, Retry, type Session } from './peer';
@@ -75,6 +77,8 @@ async function attachAccounts(browser: Browser, providers: Provider[]) {
     os: (id) => nodes.osOf(id),
     go: (url) => location.assign(url),
     reload: () => location.reload(),
+    homes: () => homes,
+    join: joinLive,
   });
   const failed = new URLSearchParams(location.search).get('auth') === 'failed';
   service.heard = accounts.provide(service, await service.start(failed));

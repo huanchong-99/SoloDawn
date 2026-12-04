@@ -591,4 +591,36 @@ describe('joining by code', () => {
     expect((await run.result).g).toBe(g);
     expect(JSON.parse(run.request.mock.calls[0][0].env.p)).toMatchObject({ t: 'join', g });
   });
+
+  it('joins directly by invitation by person with no room, using the card group and url', async () => {
+    const invitedUrl = 'wss://invited.example/rv';
+    const run = attempt(true, undefined, [], { g, home, url: invitedUrl });
+    await vi.waitFor(() => expect(run.peer).toHaveBeenCalledOnce());
+    expect(run.watchRoom).not.toHaveBeenCalled();
+    expect(run.peer.mock.calls[0][0]).toBe(home);
+    const listener = run.peer.mock.calls[0][1]();
+    const other = encode(new Uint8Array(16).fill(2));
+    run.request.mockResolvedValue({ re: 2, ok: true });
+    listener.online({ request: run.request, send: run.push } as Ctl, {
+      ...welcome,
+      groups: [],
+      join: other,
+    });
+    listener.push({ t: 'groups', groups: [{ g, name: 'Website', seq: 1 }] });
+    expect((await run.result).g).toBe(g);
+    expect(JSON.parse(run.request.mock.calls[0][0].env.p)).toMatchObject({
+      t: 'join',
+      g,
+      name: 'Joiner',
+    });
+    expect(run.remember).toHaveBeenCalledExactlyOnceWith(home, invitedUrl, welcome.name);
+  });
+
+  it('aborts at hello when an invitation by person is already cancelled', async () => {
+    const cancel = new AbortController();
+    cancel.abort();
+    const run = attempt(true, cancel.signal, [], { g, home, url });
+    await expect(run.result).rejects.toMatchObject({ step: 'hello', code: 'cancelled' });
+    expect(run.peer).not.toHaveBeenCalled();
+  });
 });

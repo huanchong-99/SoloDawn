@@ -87,6 +87,7 @@ export interface SentInvite {
 
 export interface ReceivedInvite {
   id: string;
+  g?: string;
   from: string;
   group: string;
   expires: number;
@@ -121,10 +122,15 @@ export interface AccountServer {
   admitted(): Promise<{ account: Account; devices: AccountDevice[] }>;
   find(query: string): Promise<Person | undefined>;
   invite(g: string, person: Person): Promise<SentInvite>;
+  list?(g: string): Promise<SentInvite[]>;
   withdraw(id: string): Promise<void>;
   /** Accepts an invitation under a name; the group, once joined. */
   accept(id: string, name: string): Promise<string | undefined>;
   ignore(id: string): Promise<void>;
+  /** The account of a person in a group, read from their member row. */
+  known?(id: string): Known | undefined;
+  /** Sends this person's account to their own member rows when missing or changed. */
+  sync?(homes: readonly unknown[]): void;
 }
 
 /** What the server tells the client without being asked. */
@@ -135,6 +141,7 @@ export interface Heard {
   devices(devices: AccountDevice[]): void;
   /** A later `/rv` ready or copy update resolved the sign-in state. */
   state(patch: Partial<State>): void;
+  received(invite: ReceivedInvite): void;
 }
 
 /** Where this browser stands with its account. `login` to `consent` (the provider's page) and
@@ -235,7 +242,7 @@ export const shortLabel = ({ provider, handle }: Login) =>
 
 /** The account of a person in a group, by user or member id, as `Avatar` draws it. */
 export interface Known {
-  avatar: string;
+  avatar?: string;
   login: Login;
 }
 
@@ -268,7 +275,7 @@ export class Accounts {
   /** The account of a person in a group, if they have one. */
   known(id: string) {
     this.#subscribe();
-    return this.#known.get(id);
+    return this.#server?.known?.(id) ?? this.#known.get(id);
   }
 
   /** A server with accounts, what it said of this browser at start, and the accounts of the
@@ -284,6 +291,7 @@ export class Accounts {
       },
       devices: (devices) => this.#set({ devices }),
       state: (patch) => this.#set(patch),
+      received: (invite) => this.#set({ received: [...this.#state.received, invite] }),
     };
   }
 
@@ -388,6 +396,12 @@ export class Accounts {
     this.#set({ sent: [...this.#state.sent, sent] });
   }
 
+  async list(g: string) {
+    if (!this.#api.list) return;
+    const listed = await this.#api.list(g);
+    this.#set({ sent: [...this.#state.sent.filter((each) => each.g !== g), ...listed] });
+  }
+
   async withdraw(id: string) {
     await this.#api.withdraw(id);
     this.#set({ sent: this.#state.sent.filter((each) => each.id !== id) });
@@ -402,6 +416,10 @@ export class Accounts {
   async ignore(id: string) {
     await this.#api.ignore(id);
     this.#drop(id);
+  }
+
+  sync(homes: readonly unknown[]) {
+    if (this.#state.phase === 'in') this.#api.sync?.(homes);
   }
 
   #drop(id: string) {

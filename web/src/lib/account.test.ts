@@ -58,7 +58,7 @@ function server(found: Partial<SignIn> = {}) {
 }
 
 /** Accounts over a fake server, started with `start`. */
-function made(api = server(), start = {}) {
+function made(api: AccountServer = server(), start = {}) {
   const state = new Accounts();
   const heard = state.provide(api, start, { u1: { avatar: 'a.svg', login: account.logins[0] } });
   return { state, heard, api };
@@ -257,6 +257,47 @@ describe('a browser and its account', () => {
     await state.ignore('b');
     expect(api.ignore).toHaveBeenCalledWith('b');
     expect(state.state.received).toEqual([]);
+  });
+
+  it('replaces sent invitations for a group via list, receives invitations, and syncs rows when signed in', async () => {
+    const kai = { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } };
+    const other = { id: 'old-g2', g: 'g2', person: kai, expires: 9 };
+    const fresh = { id: 'new-g1', g: 'g1', person: kai, expires: 10 };
+    const list = vi.fn(async () => [fresh]);
+    const sync = vi.fn();
+    const known = vi.fn((id: string) =>
+      id === 'u1' ? { avatar: 'data:image/png;base64,a', login: kai.login } : undefined,
+    );
+    const { state, heard } = made(
+      { ...server(), list, sync, known },
+      { phase: 'in', account, sent: [{ id: 'stale', g: 'g1', person: kai, expires: 1 }, other] },
+    );
+    await state.list('g1');
+    expect(list).toHaveBeenCalledWith('g1');
+    expect(state.state.sent).toEqual([other, fresh]);
+
+    heard.received!({ id: 'r1', g: 'g3', from: 'Lin', group: 'Docs', expires: 99 });
+    expect(state.state.received).toEqual([
+      { id: 'r1', g: 'g3', from: 'Lin', group: 'Docs', expires: 99 },
+    ]);
+
+    expect(state.known('u1')).toEqual({ avatar: 'data:image/png;base64,a', login: kai.login });
+    expect(state.known('nobody')).toBeUndefined();
+
+    const homes = [{ id: 'h1' }];
+    state.sync(homes);
+    expect(sync).toHaveBeenCalledExactlyOnceWith(homes);
+
+    // Not signed in (even with account set): sync does nothing.
+    const out = made({ ...server(), sync }, { phase: 'waiting', account }).state;
+    out.sync(homes);
+    expect(sync).toHaveBeenCalledOnce();
+
+    // Server without list or sync: both are no-ops.
+    const plain = made(server(), { phase: 'in', account }).state;
+    await plain.list('g1');
+    plain.sync(homes);
+    expect(plain.state.sent).toEqual([]);
   });
 });
 

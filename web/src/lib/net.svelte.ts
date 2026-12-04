@@ -4,6 +4,7 @@
 // address has `?nomock`; everywhere else the homes are the paired nodes, reached through peer.ts
 // under the single-tab Web Lock of tablock.ts.
 import { SvelteMap } from 'svelte/reactivity';
+import { accounts } from './account';
 import { wire } from './acct-wire';
 import { appendEntries, type DeviceLog } from './devlog';
 import { Home, homes } from './groups.svelte';
@@ -148,6 +149,9 @@ function startLive(
   setWatchHost: (watch: WatchHost | undefined) => void,
   setDevices: (devices: OwnerDevice[]) => void,
 ) {
+  const needsSession = (log: DeviceLog, joined: JoinedHomes) =>
+    pairedNodes(log).length > 0 || Object.keys(joined).length > 0 || accounts.on;
+
   const activeTab = (device: Device, signal: AbortSignal) => {
     const releaseAcct = wire.claim();
     let session: Session | undefined;
@@ -166,7 +170,7 @@ function startLive(
       return home;
     };
     const openSession = (log: DeviceLog, addrs: Record<string, string[]>, joined: JoinedHomes) => {
-      if (!pairedNodes(log).length) return undefined;
+      if (!needsSession(log, joined)) return undefined;
       const publish = () => setDevices(ownerDevices(log, device.id));
       publish();
       const url = signalUrlOf();
@@ -401,6 +405,14 @@ function startLive(
   }, clear);
 }
 
+let liveJoin: Join | undefined;
+
+/** Joins a group over the page's active live session (used when accepting an invitation by person). */
+export const joinLive: Join = (invitation, name, signal) => {
+  if (!liveJoin) return Promise.reject(new JoinError('onboarding', 'unpaired'));
+  return liveJoin(invitation, name, signal);
+};
+
 /** Starts reaching the homes from a source; `stop` takes back what it added. Only a development
  *  build has the mock: the build leaves it out, and the wire examples with it. */
 export function start(source: Source) {
@@ -470,7 +482,10 @@ export function start(source: Source) {
       waitForUseHere,
       () => (tabPending = false),
       (value) => (loading = value),
-      (run) => (join = run),
+      (run) => {
+        if (run || liveJoin === join) liveJoin = run;
+        join = run;
+      },
       (run) => (watchHost = run),
       (list) => (devices = list),
     );

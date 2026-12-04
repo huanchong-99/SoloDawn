@@ -204,6 +204,17 @@ file in `src/routes/`. It edits neither the shell nor another area:
   group `welcome.join` names. On success, it remembers the home and that path in IndexedDB (store
   `device`, key `joined`), notifies its connected own nodes with `home.add`, and starts reading
   the new group on the same connection.
+- **Invitations by person and avatars.** When the rendezvous has accounts enabled (`AccountService`
+  in `src/lib/account-server.ts`), an admin searches for a person via `POST /api/lookup` and sends
+  `invite` (`person`, `off`, `list`; `contracts/step-2/people.md` 2.7) to the group's home, capping
+  `devs` at 16 and `name` at 64 characters. Signed `invited` payloads arriving on any signalling
+  path (`contracts/rendezvous.md` 2.3) are accepted from unknown signers without a `conn`, filtered
+  to this device when signed in and not expired or already in the group, and accepted by joining
+  directly over the page's shared `/rv` session (`contracts/step-2/people.md` 4.2); ignoring an
+  invitation drops it locally. After sign-in, `AccountService.sync` writes `member set` with `acct`
+  (`contracts/step-2/people.md` 2.8, encoding avatars as 64×64 JPEG data URIs of at most 4,096
+  characters) to this person's own member rows when missing or changed, and `accounts.known`
+  exposes stored row avatars and account marks.
 - **Homes heard of.** Each `host.info` of an own node names the groups whose home it knows
   (`contracts/step-2/people.md` section 7, point 2): `net.svelte.ts` dials and remembers those
   homes (`Home.onhomes`), so another browser of the person shows the groups they joined. Until its

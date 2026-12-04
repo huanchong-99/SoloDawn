@@ -17,12 +17,14 @@ import { wireVersion } from './version';
 
 /** What a person was given to join a group. A link names the group and its home
  *  (contracts/step-2/people.md section 4); a code carries the secret and the home's 12-hex-digit
- *  fingerprint, and the home's `pair` message and the `welcome` name the device and group (4.1). */
+ *  fingerprint (4.1); an invitation by person names the group, home and signalling URL with no
+ *  secret or room (4.2). */
 export interface Invitation {
-  secret: string;
+  secret?: string;
   g?: string;
   home?: string;
   fp?: string;
+  url?: string;
 }
 
 export class JoinError extends Error {
@@ -44,7 +46,7 @@ export class JoinError extends Error {
 }
 
 /** A `#join=` link: its secret, group and home, read without contacting the home. */
-export function readInvitation(hash: string): Required<Omit<Invitation, 'fp'>> | undefined {
+export function readInvitation(hash: string): Required<Omit<Invitation, 'fp' | 'url'>> | undefined {
   if (!hash.startsWith('#join=')) return undefined;
   const fields = new URLSearchParams(hash.slice(1));
   const g = fields.get('g');
@@ -60,7 +62,7 @@ export function readInvitation(hash: string): Required<Omit<Invitation, 'fp'>> |
 /** A code as a person typed it: white space is removed and the rest read as a 28-character
  *  invitation code (secret + home fingerprint, contracts/step-2/people.md 2.6); undefined for a
  *  text that is no code. */
-export function readCode(text: string): Invitation | undefined {
+export function readCode(text: string): (Invitation & { secret: string }) | undefined {
   try {
     return parseInvitationCode(text.replace(/\s/g, ''));
   } catch {}
@@ -187,10 +189,10 @@ function homeMatches({ home, fp }: Invitation, k: string) {
  *  the secret. */
 async function invitationPair(invitation: Invitation, data: Pair) {
   if (data.kind !== 'node' || !(await homeMatches(invitation, data.k))) return false;
-  return verifyPair(crypto, invitation.secret, data, 'a');
+  return verifyPair(crypto, invitation.secret!, data, 'a');
 }
 
-function open(found: Found, options: JoinOptions, id: string, pair: Pair) {
+function open(found: Found, options: JoinOptions, roomOf?: { id: string; pair: Pair }) {
   const ready = Promise.withResolvers<{ ctl: Ctl; welcome: Welcome }>();
   const listed = Promise.withResolvers<Groups>();
   void listed.promise.catch(() => {});
@@ -202,7 +204,7 @@ function open(found: Found, options: JoinOptions, id: string, pair: Pair) {
     ready.reject(error);
     listed.reject(error);
   };
-  const stop = joinRoom(found, options, id, pair, () => {
+  const dial = () => {
     step = 'hello';
     peer = options.dial(
       found.home!,
@@ -230,7 +232,8 @@ function open(found: Found, options: JoinOptions, id: string, pair: Pair) {
       },
       options.onpath,
     );
-  });
+  };
+  const stop = roomOf ? joinRoom(found, options, roomOf.id, roomOf.pair, dial) : (dial(), () => {});
   return {
     stop,
     get peer() {
@@ -253,17 +256,24 @@ function open(found: Found, options: JoinOptions, id: string, pair: Pair) {
   };
 }
 
-/** Joins the group of a link or a code; answers with the group and the outcome of telling the
- *  person's nodes its home. */
+async function roomFor(secret: string, k: string, name: string) {
+  const fields = { role: 'b' as const, k, kind: 'browser' as const, name };
+  const id = await room(crypto, secret);
+  const pair: Pair = { t: 'pair', ...fields, mac: await mac(crypto, secret, fields) };
+  return { id, pair };
+}
+
+/** Joins the group of a link, a code or an invitation by person; answers with the group and the
+ *  outcome of telling the person's nodes its home. */
 export async function joinGroup(invitation: Invitation, name: string, options: JoinOptions) {
   const { device, log, signal, browserName } = options;
   if (!log.valid(device.id)) throw new JoinError('onboarding', 'unpaired');
-  const fields = { role: 'b' as const, k: device.id, kind: 'browser' as const, name: browserName };
-  const id = await room(crypto, invitation.secret);
-  const pair: Pair = { t: 'pair', ...fields, mac: await mac(crypto, invitation.secret, fields) };
-  checkCancel(signal, 'room');
-  const found: Found = { ...invitation, url: options.url };
-  const connection = open(found, options, id, pair);
+  const roomOf = invitation.secret
+    ? await roomFor(invitation.secret, device.id, browserName)
+    : undefined;
+  checkCancel(signal, roomOf ? 'room' : 'hello');
+  const found: Found = { ...invitation, url: invitation.url || options.url };
+  const connection = open(found, options, roomOf);
   const stop = abortPending(
     signal,
     (code) => {
@@ -274,26 +284,7 @@ export async function joinGroup(invitation: Invitation, name: string, options: J
     options.session.roomWait,
   );
   try {
-    const { ctl, welcome } = await connection.ready;
-    found.g ??= welcome.join;
-    await admit(ctl, welcome, found, name, options, connection.next);
-    connection.next('remember');
-    await options.remember(found.home!, found.url, welcome.name);
-    checkCancel(signal, 'remember');
-    connection.next('groups');
-    const groups = await (welcome.groups.some((group) => group.g === found.g)
-      ? { t: 'groups' as const, groups: welcome.groups }
-      : connection.listed);
-    const group = groups.groups.find((group) => group.g === found.g)!.name;
-    const nodes = options.ownNodes();
-    connection.next('home.add');
-    const envelopes = await Promise.all(
-      nodes.map((node) => homeNotice(node, found as GroupHome, group, found.url)),
-    );
-    checkCancel(signal, 'home.add');
-    const notices = notify(nodes, envelopes);
-    connection.serve(ctl, welcome, groups);
-    return { g: found.g!, peer: connection.peer, notices };
+    return await finishJoin(connection, found, name, options);
   } catch (error) {
     connection.close();
     throw connection.error(error);
@@ -301,6 +292,34 @@ export async function joinGroup(invitation: Invitation, name: string, options: J
     connection.stop();
     stop();
   }
+}
+
+async function finishJoin(
+  connection: ReturnType<typeof open>,
+  found: Found,
+  name: string,
+  options: JoinOptions,
+) {
+  const { ctl, welcome } = await connection.ready;
+  found.g ??= welcome.join;
+  await admit(ctl, welcome, found, name, options, connection.next);
+  connection.next('remember');
+  await options.remember(found.home!, found.url, welcome.name);
+  checkCancel(options.signal, 'remember');
+  connection.next('groups');
+  const groups = welcome.groups.some((group) => group.g === found.g)
+    ? { t: 'groups' as const, groups: welcome.groups }
+    : await connection.listed;
+  const group = groups.groups.find((group) => group.g === found.g)!.name;
+  const nodes = options.ownNodes();
+  connection.next('home.add');
+  const envelopes = await Promise.all(
+    nodes.map((node) => homeNotice(node, found as GroupHome, group, found.url)),
+  );
+  checkCancel(options.signal, 'home.add');
+  const notices = notify(nodes, envelopes);
+  connection.serve(ctl, welcome, groups);
+  return { g: found.g!, peer: connection.peer, notices };
 }
 
 async function admit(

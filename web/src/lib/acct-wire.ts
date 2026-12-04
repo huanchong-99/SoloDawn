@@ -8,8 +8,10 @@ import type { Heard, Session } from './peer';
 import {
   AcctError,
   AcctLoginAnswer,
+  AcctPerson,
   AcctProviders,
   AcctState,
+  Invited,
   type Devlog,
   type Envelope,
   type RVAcct,
@@ -71,6 +73,43 @@ export async function providersOf(fetch: typeof globalThis.fetch) {
   }
 }
 
+/** Whether a row avatar is a PNG or JPEG data URI within the 4,096-character limit (rows.md 2). */
+export const isRowAvatar = (value: string | undefined): value is string =>
+  typeof value === 'string' &&
+  value.length <= 4096 &&
+  (value.startsWith('data:image/png;base64,') || value.startsWith('data:image/jpeg;base64,'));
+
+const avatarQualities = [0.85, 0.7, 0.55, 0.4, 0.25, 0.1];
+
+/** Fetches an avatar image and encodes it as a 64x64 JPEG data URI of at most 4,096 characters
+ *  (account.md 8); returns undefined if it cannot be fetched or fits at no quality. */
+export async function encodeAvatar(
+  fetch: typeof globalThis.fetch,
+  url: string,
+): Promise<string | undefined> {
+  try {
+    const answer = await fetch(url);
+    if (!answer.ok) return undefined;
+    const bitmap = await createImageBitmap(await answer.blob());
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0, 64, 64);
+      for (const q of avatarQualities) {
+        const uri = canvas.toDataURL('image/jpeg', q);
+        if (isRowAvatar(uri)) return uri;
+      }
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    // Unavailable or undecodable avatar; proceed without one.
+  }
+  return undefined;
+}
+
 /** The requests of the account service for one device. */
 export function acctApi(fetch: typeof globalThis.fetch, device: Device) {
   const signed = async (path: string, t: string, fields: object, entries?: Envelope[]) => {
@@ -90,6 +129,14 @@ export function acctApi(fetch: typeof globalThis.fetch, device: Device) {
       v.parse(AcctLoginAnswer, await signed('/api/login', 'acct.login', fields)),
     deny: (id: string) => signed('/api/login/deny', 'acct.deny', { id }),
     logout: () => call(fetch, 'POST', '/auth/logout'),
+    lookup: async (provider: string, handle: string) => {
+      try {
+        return v.parse(AcctPerson, await call(fetch, 'POST', '/api/lookup', { provider, handle }));
+      } catch (e) {
+        if (e instanceof AcctFailure && e.status === 404) return undefined;
+        throw e;
+      }
+    },
   };
 }
 export type AcctApi = ReturnType<typeof acctApi>;
@@ -99,6 +146,7 @@ export interface Listener {
   /** The path is ready and its service has accounts. */
   ready(): void;
   hear(frame: Devlog | RVLogin | RVLoginDone): void;
+  invited(url: string, home: string, invite: Invited): void;
 }
 
 const frameLimit = 16 * 1024;
@@ -163,7 +211,9 @@ export class Wire {
   #lend(url: string, session: () => Session, apply?: (frame: Devlog) => unknown) {
     const token = {};
     const heard = (from: string, frame: Heard) => {
-      if (from === url && this.#token === token) this.#hear(url, session, frame);
+      if (this.#token !== token) return;
+      if (frame.t === 'from') this.#from(from, frame.k, frame.env.p);
+      else if (from === url) this.#hear(url, session, frame);
     };
     this.#token = token;
     this.#send = undefined;
@@ -176,6 +226,11 @@ export class Wire {
     return { heard, detach };
   }
 
+  #from(url: string, home: string, raw: string) {
+    const parsed = v.safeParse(Invited, JSON.parse(raw));
+    if (parsed.success) this.listener!.invited(url, home, parsed.output);
+  }
+
   #hear(url: string, session: () => Session, frame: Heard) {
     if (frame.t === 'ready') this.#ready(url, session, Boolean(frame.acct));
     else if (frame.t === 'closed') this.#send = undefined;
@@ -186,7 +241,6 @@ export class Wire {
     this.#send = acct ? (f) => session().send(url, f) : undefined;
     if (acct) this.listener!.ready();
   }
-
   /** Names the owner to the service (section 5). */
   acct(user: string | undefined) {
     this.#send?.({ t: 'acct', user });
