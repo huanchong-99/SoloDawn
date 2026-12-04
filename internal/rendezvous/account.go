@@ -74,15 +74,16 @@ type AccountStore interface {
 // operator turned no provider on has none, and every path below is 404.
 type accounts struct {
 	store     AccountStore
-	providers []*provider        // those that are on, google before github
-	origin    string             // https and the domain; empty with --listen alone
-	client    *http.Client       // asks the providers
-	now       func() time.Time   // the service's clock
-	server    *server            // the signalling connections its frames go to
-	life      time.Duration      // of a sign-in that was started
-	mu        sync.Mutex         // guards states and logins
-	states    map[string]signin  // the sign-ins that were started, by their state
-	logins    map[string]*asking // the open login requests, by their account
+	providers []*provider            // those that are on, google before github
+	origin    string                 // https and the domain; empty with --listen alone
+	client    *http.Client           // asks the providers
+	now       func() time.Time       // the service's clock
+	server    *server                // the signalling connections its frames go to
+	life      time.Duration          // of a sign-in that was started
+	mu        sync.Mutex             // guards states, logins and denied
+	states    map[string]signin      // the sign-ins that were started, by their state
+	logins    map[string]*asking     // the open login requests, by their account
+	denied    map[string]deniedLogin // refusals waiting for the asking device to send acct
 	// writer is held from the Copy that entries are judged against to the
 	// Bind or Extend that stores the outcome, and until what follows from
 	// them is sent, so that one request or frame at a time writes a person's
@@ -98,7 +99,7 @@ type accounts struct {
 }
 
 func newAccounts(store AccountStore, on []*provider, origin string) *accounts {
-	return &accounts{store: store, providers: on, origin: origin, client: providerClient(), now: time.Now, life: stateLife, states: map[string]signin{}, logins: map[string]*asking{}, copies: map[string]*identity.Log{}}
+	return &accounts{store: store, providers: on, origin: origin, client: providerClient(), now: time.Now, life: stateLife, states: map[string]signin{}, logins: map[string]*asking{}, denied: map[string]deniedLogin{}, copies: map[string]*identity.Log{}}
 }
 
 // routes adds the requests of the account service to the service's mux, and
