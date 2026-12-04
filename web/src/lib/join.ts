@@ -284,7 +284,7 @@ export async function joinGroup(invitation: Invitation, name: string, options: J
     options.session.roomWait,
   );
   try {
-    return await finishJoin(connection, found, name, options);
+    return await finishJoin(connection, found, name, options, stop);
   } catch (error) {
     connection.close();
     throw connection.error(error);
@@ -299,6 +299,7 @@ async function finishJoin(
   found: Found,
   name: string,
   options: JoinOptions,
+  stop: () => void,
 ) {
   const { ctl, welcome } = await connection.ready;
   found.g ??= welcome.join;
@@ -319,6 +320,7 @@ async function finishJoin(
   );
   checkCancel(options.signal, 'home.add');
   const notices = notify(nodes, envelopes);
+  stop();
   connection.serve(ctl, welcome, groups);
   return { g: found.g!, peer: connection.peer, notices };
 }

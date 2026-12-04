@@ -722,6 +722,26 @@ describe('received invitation timeout, cancel, and withdraw refusal', () => {
     expect(document.querySelector('[role=alert]')).toBeNull();
   });
 
+  it('cancels an in-flight accept when ReceivedCard unmounts', async () => {
+    provide({ phase: 'in', account, received: [invite] });
+    let captured: AbortSignal | undefined;
+    api.accept.mockImplementationOnce(
+      (_id: string, _name: string, signal?: AbortSignal) =>
+        new Promise((_res, rej) => {
+          captured = signal;
+          signal?.addEventListener('abort', () => rej(new InviteCancelled()), { once: true });
+        }),
+    );
+    show(ReceivedCard, { invite });
+    button('Accept').click();
+    await settle();
+    button('Join').click();
+    await vi.waitFor(() => expect(captured).toBeDefined());
+    closePage();
+    await settle();
+    expect(captured?.aborted).toBe(true);
+  });
+
   it('shows failure via Busy when withdraw is refused', async () => {
     const kai = { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } };
     provide({
