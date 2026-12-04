@@ -88,7 +88,7 @@ server -> {"t":"ready","ice":[ … ],"ttl":3600,"hosts":true}
 - `pty` is optional: `true`, in `ready` and in every answer to `ice`, from a
   server started with `--relay-terminal`: its operator lets terminal bytes
   pass its relay (section 3).
-- A node's own handler says none of the three.
+- A node's own handler says `hosts`, and neither `acct` nor `pty`.
 
 ### 2.2 Messages after `ready`
 

@@ -6,6 +6,156 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-04 · deviation · The test double home does not return `asked` cards on a cold read
+
+- Symptom: a cold read from the web test double home omits decision cards whose state is `asked`.
+- Cause: `web/features/home.ts:35,55` (`coldRead` keeps only `pending(row)`).
+- Status: open, low priority.
+
+### 2026-12-04 · deviation · The web client shows decision buttons only to people in `to`, not to other admins
+
+- Symptom: a group admin who is not listed in a decision card's `to` sees no decision buttons on `pending` or `asked` cards, although the contract lets any admin answer.
+- Cause: `web/src/components/decision/DecisionCard.svelte` gates the controls on membership in `to`; `pending` cards already behaved this way.
+- Status: open, low priority.
+
+### 2026-12-04 · limitation · A single-task requirement with an added closing task gets one extra whole-requirement acceptance round
+
+- Symptom: when a requirement has a single task and the secretary adds a closing task (such as a merge) inside it, the requirement goes through one extra whole-requirement acceptance round before it can be archived.
+- Cause: `internal/home/cmd_req.go:150-179` (`rcmdArchiveTasksOK`, `rcmdCountDone`, `rcmdNeedsAccept`) counts every non-`Accept` done task in the requirement and requires whole acceptance when `doneParts >= 2`; the home cannot distinguish a closing task from a substantive task of the requirement. Removing the extra round needs a mark for closing tasks in the contract and in `internal/home`.
+- Status: open.
+
+### 2026-12-04 · limitation · The closed-page reminder for a sign-in request has no payload shape
+
+- Symptom: a node cannot send a Web Push reminder for a `login` frame because `Reminder` requires `g` and `msg`, and a sign-in request has neither (`planning/contracts/account.md` section 6, PR #561).
+- Cause: the reminder payload shape was left to the unit that builds sign-in reminders.
+- Status: open.
+
+### 2026-12-04 · limitation · Deleting an account is not built
+
+- Symptom: there is no request or screen to delete an account on a rendezvous with accounts (PR #561).
+- Cause: not implemented; an operator removes rows from the `--accounts` database by hand.
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · Linking an identity of a bound account fails with the general sign-in error
+
+- Symptom: when a person tries to link a Google or GitHub identity whose own account is already bound to a person, the callback redirects to `/?auth=failed#/onboarding` without telling them why (PR #561).
+- Cause: `planning/contracts/account.md` section 3 routes every callback failure to the same redirect address.
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · A browser added after an invitation by person was made is not notified or admitted
+
+- Symptom: a browser added to a person's device log after an admin created an invitation by person receives no `invited` notice and cannot join with that invitation (PR #561, `planning/risks.md` K-56).
+- Cause: the invitation records the person's browsers at creation time (`planning/contracts/step-2/people.md` 2.7).
+- Status: open, accepted; the admin invites again.
+
+### 2026-12-04 · limitation · Google's 64-pixel avatar size suffix is unverified
+
+- Symptom: whether replacing the size suffix on Google's `picture` URL with `=s64-c` always returns a 64-pixel image has not been verified against Google (`planning/contracts/account.md` section 3, `[unverified]`, PR #561).
+- Cause: automated tests run against a stand-in OAuth provider; an unreadable or oversized image leaves the account without an avatar and fails nothing.
+- Status: open.
+
+### 2026-12-04 · limitation · Device system in "My devices" is shown only for the person's own computers
+
+- Symptom: "My devices" shows the operating system for computers whose `host.info` is known, not for other devices listed from the account service (PR #561).
+- Cause: neither the device log nor the account service stores the system (`planning/contracts/account.md` 4.1).
+- Status: open, accepted.
+
+### 2026-12-04 · deviation · Sign-in request card uses time zone and separate device and browser fields instead of the preview's `place`
+
+- Symptom: the rc.16 front-end preview showed a single `place` string on the sign-in request card; the contract carries self-reported `zone`, `device`, and `browser` separately (`planning/contracts/account.md` section 6, PR #561).
+- Cause: the service stores no locations and does not geolocate IP addresses.
+- Status: open, accepted deviation from the preview.
+
+### 2026-12-04 · limitation · A session is pinned to one device, so a browser with a new key signs in again
+
+- Symptom: if a browser clears its device key and starts again, its existing session cookie is answered `401` on signed requests and it must sign in again (`planning/contracts/account.md` section 3, PR #561).
+- Cause: sessions are pinned to the first device that signs under them.
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · `AccountStore.Bind` and `Extend` fail on a `nil` `valid` slice
+
+- Symptom: passing a `nil` `valid` slice to `Accounts.Bind` or `Accounts.Extend` fails with a SQLite `NOT NULL` error on `copy_device.device` (PR #562).
+- Cause: `json_each('null')` yields one `NULL` row; a valid device log always has at least one valid device, so the account service never passes `nil`.
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · An open relayed terminal is re-checked only when its connection's path changes
+
+- Symptom: if a rendezvous stops advertising `pty` or a configured rendezvous disconnects while a relayed terminal is already open, that terminal stays open until the connection's path changes (PR #563).
+- Cause: `internal/host/takeover.go` (`terminalPath`) is consulted on `takeover.start` and on path-change events, not on rendezvous `ice` updates or disconnects.
+- Status: open.
+
+### 2026-12-04 · limitation · No model is chosen per task for a reviewer
+
+- Symptom: a brief specifies a model and thinking level for each task's assignee only; a review session runs with the reviewer's own setting (PR #565).
+- Cause: `planning/contracts/messages.md` 2.1 and `planning/contracts/step-3/profiles.md` section 9 scope per-task choices to the assignee.
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · A rework task that should run on another model gets no confirmation card
+
+- Symptom: when a rework task needs a different model than the original task, there is no confirmation card to change it (PR #565).
+- Cause: not built in rc.16.
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · `tools.json` does not yet hold the new secretary tool arguments and `answer_decision`
+
+- Symptom: `internal/proto/testdata/tools.json` does not include `answer_decision` or the new arguments of `propose_brief`, `offer_meeting`, and `add_task` (PR #565).
+- Cause: host unit tests and acceptance features hold the live tool list to `tools.json`, so it updates in the host unit that registers the tools (`planning/contracts/mcp-tools.md` section 7).
+- Status: open.
+
+### 2026-12-04 · deviation · The contract specifies protocol version 5 while the code still sends 4
+
+- Symptom: `planning/contracts/datachannel.md` and the `hello`/`welcome` golden examples say `v` 5, while `wireVersion` in `internal/node/version.go`, `web/src/lib/version.ts`, and `features/helpers_test.go` still sends 4 (PR #565).
+- Cause: the version bump lands with the home/host/web units that implement the `v` 5 behaviour.
+- Status: open.
+
+### 2026-12-04 · limitation · A task waiting on the secretary shows the in-progress badge
+
+- Symptom: a task whose wait is `secretary` displays the badge of a task in progress (PR #565; the `asked` decision card badge and options were resolved by PR #569).
+- Cause: the web task badge does not yet distinguish the `secretary` wait value.
+- Status: open.
+
+### 2026-12-04 · limitation · Structured CLI web search for model notes is not verified across CLIs
+
+- Symptom: whether each supported CLI's structured session can search the web to read vendor model notes has not been verified (PR #565).
+- Cause: when a CLI cannot search online, the secretary sets `lookup.online` to `false` and the brief says the models were not looked up.
+- Status: open.
+
+### 2026-12-04 · limitation · The secretary cannot settle a question that has no options
+
+- Symptom: a decision card without choices cannot be settled by the secretary and is always referred to people (PR #565).
+- Cause: `act` `settle` selects one of the card's options (`planning/contracts/commands.md` 1.4).
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · A rendezvous with accounts behind a TLS-terminating proxy is not supported
+
+- Symptom: running `solodawn rendezvous` with `--listen` alone behind a proxy that terminates TLS builds an `http://` callback URL and sets cookies without `Secure` (PR #566).
+- Cause: without `--domain`, the origin is `http://` plus the request's `Host` (`internal/rendezvous/oauth.go`, `redirect`; `internal/rendezvous/session.go`, `cookieName`).
+- Status: open; `--domain` is the supported way.
+
+### 2026-12-04 · limitation · The account database is queried while the signalling lock is held
+
+- Symptom: building `ready` and `ice` frames, and recording last-connected times, perform SQLite calls under the signalling server's lock (PR #566, PR #568).
+- Cause: `internal/rendezvous/server.go` (`connect`, `dispatch`) calls `internal/rendezvous/session.go` (`relays`) and `internal/rendezvous/devlog.go` (`seen`) under the server lock.
+- Status: open; two indexed reads and one small write.
+
+### 2026-12-04 · limitation · Account frames are dropped silently when a receiver's queue is full
+
+- Symptom: a `devlog`, `login`, or `login.done` frame that exceeds a receiver's 128-frame signalling queue is dropped without closing either connection (PR #568, `planning/risks.md` K-59).
+- Cause: account frames use the same bounded send queue as every server frame (`internal/rendezvous/server.go`, `sendFrom`).
+- Status: open, accepted; a device receives the full copy again at its next `acct` (and via `acct.me`), and an asking device checks `acct.me` on reconnect.
+
+### 2026-12-04 · limitation · `POST /api/lookup` reveals which browser of a person was connected most recently
+
+- Symptom: any signed-in caller who knows a person's exact Google address or GitHub login learns the order in which that person's valid browsers were last connected (PR #568, `planning/risks.md` K-51).
+- Cause: `internal/rendezvous/login.go` (`lastFirst`) orders `devs` by `last_seen` descending, as `planning/contracts/account.md` section 8 specifies.
+- Status: open, accepted as specified by the contract.
+
+### 2026-12-04 · limitation · The self-reported `user` of `acct.me` lets a signed-in caller probe whether a person id is bound
+
+- Symptom: under an unbound account, `POST /api/me` answers `409` when the payload's `user` is bound to another account, revealing whether that person id is bound on this service (PR #568).
+- Cause: `internal/rendezvous/account.go` (`unbound`) checks `AccountOf(user)` before returning `bind`.
+- Status: open.
+
 ### 2026-12-04 · deviation · An invitation by person is not made for a member of another group on the same home, nor admits a watcher
 
 - Symptom: inviting by account a person who is a member of another group homed on the same computer is answered `conflict`, telling the admin to use `member add_person`; a device that watches a terminal on that computer and is named by an invitation by person keeps its watching connection and cannot accept.
@@ -14,9 +164,9 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
 
-- Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, and its thinking level in the group details (the table in PR #553's description); the "open the terminal over the relay" switch; and every account screen. They work only in the demo.
-- Cause: the fields are optional front-end shapes that no Go code writes: `recommend` and `reason` (`web/src/lib/proto.ts:420-421`), `model`, `effort`, `check` and `why` of a brief task (`web/src/lib/proto.ts:371-375`), `lookup` (`web/src/lib/proto.ts:392`), the added-task summary (`web/src/lib/proto.ts:403-410`), `opinion` and `settled` (`web/src/lib/proto.ts:446-447`), `secretary_effort` (`web/src/lib/proto.ts:232,814`) and the person's choices in a brief's `confirm` argument. `relayTerminal.allowed` (`web/src/lib/terminal.svelte.ts:23`) is set only by the demo panel. No real `AccountServer` (`web/src/lib/account.ts:95`) exists; only the demo's `AccountSim` (`web/features/sim/rc16-account.ts:399-400`) provides one.
-- Status: open; fixed by the rc.16 back-end work, which freezes each field in a golden file under `internal/proto/testdata/`.
+- Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, its thinking level in the group details (the table in PR #553's description), and the "open the terminal over the relay" switch. They work only in the demo.
+- Cause: the fields are optional front-end shapes that no Go code writes yet: `recommend` and `reason` (`web/src/lib/proto.ts:469-470`), `model`, `effort`, `check` and `why` of a brief task (`web/src/lib/proto.ts:425-429`), `lookup` (`web/src/lib/proto.ts:445`), the added-task summary (`web/src/lib/proto.ts:458-463`), `opinion` and `settled` (`web/src/lib/proto.ts:504-505`), `secretary_effort` (`web/src/lib/proto.ts:265,886`) and the person's choices in a brief's `confirm` argument. `relayTerminal.allowed` (`web/src/lib/terminal.svelte.ts:23`) is set only by the demo panel.
+- Status: open; the golden files are already frozen by PR #565, and what remains is the Go side writing the fields.
 
 ### 2026-12-04 · limitation · The account screens work only in the demo
 
@@ -29,12 +179,6 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: opened over HTTPS, the web client also tries the plain-HTTP addresses its computers gave on the local network, and the browser marks the page "not secure".
 - Cause: the addresses the nodes gave are tried beside the page's own rendezvous (`ownAddrs`, `web/src/lib/net.svelte.ts:132-135`, used at `web/src/lib/net.svelte.ts:178`), whatever the page's own scheme.
 - Status: open.
-
-### 2026-12-04 · deviation · Closing tasks such as a merge land under "General" instead of inside their requirement
-
-- Symptom: a closing step the secretary requests after a review passes (for example the merge of the task's branch) appears as a direct task in the board's "General" section (其他), not in the requirement it closes.
-- Cause: the secretary's instructions have it request the closing step from the assignee (`internal/host/instructions/secretary.md:37,53`) without saying which requirement the work belongs to; the closing task is then opened as a direct task, which names no requirement (`Re: nil`, `Origin: "direct"`, `internal/host/tools_task.go:109-115`), and the board files such tasks under the group's own row (`generalRow`, `web/src/lib/board.ts:163-176`; `web/src/components/board/Section.svelte:37`).
-- Status: open; to be fixed in the secretary's instructions.
 
 ### 2026-12-04 · limitation · A closed private window stays in the "Browsers and phones" list and cannot be removed
 
@@ -973,6 +1117,48 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Status: open until verified on a real iPhone or iPad for #525 alongside "Web Push VAPID `sub` URL is not yet checked against Apple's push service" (2026-11-22): two per-home registrations, closed-app delivery, tap opening the card, migration from the legacy root registration, leaving a home, and turning reminders off.
 
 ## Resolved
+
+### 2026-12-04 · deviation · Closing tasks such as a merge land under "General" instead of inside their requirement
+
+- Symptom: a closing step the secretary requests after a review passes (for example the merge of the task's branch) appeared as a direct task in the board's "General" section (其他), not in the requirement it closes (finding 21).
+- Cause: the secretary's instructions had it request the closing step from the assignee (`internal/host/instructions/secretary.md:37,53`) without naming the requirement, so the closing task was opened as a direct task (`Re: nil`, `Origin: "direct"`).
+- Status: resolved by PR #570 (`internal/host/instructions/secretary.md`, `task.md`, `group.md`). The secretary now arranges closing steps with `add_task` inside the requirement.
+
+### 2026-12-04 · deviation · `contracts/rendezvous.md` 2.1 said a node's own handler sends none of `hosts`, `acct`, `pty`
+
+- Symptom: `planning/contracts/rendezvous.md` section 2.1 stated that a node's own handler says none of the three optional fields, whereas a node's handler sends `hosts: true` so it can host invitation rooms (PR #566).
+- Cause: the sentence said none of the three, though the node's handler (`internal/rendezvous/server.go:34`, `relay{}`) answers with `hosts: true`.
+- Status: resolved by PR #575: section 2.1 now states that a node's own handler says `hosts`, and neither `acct` nor `pty`.
+
+### 2026-12-04 · bug · A `revoke` signed the revoked device out of every account, not only the person's
+
+- Symptom: revoking a device in one person's log deleted every session pinned to that device across all accounts, letting another bound account sign a victim's device out of its own account (PR #568).
+- Cause: `AccountStore.CloseSessionsOf` took only `device`, deleting every matching row in `session`.
+- Status: resolved by PR #568 (`internal/store/accounts_log.go`, `internal/rendezvous/devlog.go` `spread`, `planning/contracts/account.md` sections 5 and 10). `CloseSessionsOf` now takes `(device, account)`.
+
+### 2026-12-04 · limitation · Sign-in states were held in memory without a bound
+
+- Symptom: each `GET /auth/<provider>/start` stored a 10-minute state in memory without a cap in the process that also serves signalling and relay (PR #566).
+- Cause: `internal/rendezvous/oauth.go` (`remember`) had no maximum count.
+- Status: resolved by PR #568 (`internal/rendezvous/oauth.go`, `planning/contracts/account.md` section 3). At most 4,096 states are remembered at a time.
+
+### 2026-12-04 · limitation · The `state` cookie had no `__Host-` prefix
+
+- Symptom: the OAuth `state` cookie used `Path=/auth` without the `__Host-` prefix over HTTPS, allowing a network attacker on a plain-HTTP visit to plant a `state` cookie (PR #566).
+- Cause: `internal/rendezvous/oauth.go` and `planning/contracts/account.md` section 3 did not use `__Host-solodawn-state` with `Path=/`.
+- Status: resolved by PR #568 (`internal/rendezvous/oauth.go`, `planning/contracts/account.md` section 3).
+
+### 2026-12-04 · deviation · Brief card labelled an empty model or level "The CLI's default"
+
+- Symptom: the brief card labelled an unset model or thinking level "The CLI's default", whereas by `planning/contracts/step-3/profiles.md` section 9 an unset model falls back to the AI's own member setting (PR #565).
+- Cause: wording in `web/src/components/brief/TaskChoice.svelte` before the secretary contract settled section 9.
+- Status: resolved by PR #569 (`web/src/components/brief/TaskChoice.svelte`, `web/src/components/model/ModelFields.svelte`).
+
+### 2026-12-04 · deviation · `planning/flows/takeover.md` still described takeover as direct-only
+
+- Symptom: after `planning/contracts/rendezvous.md` section 3 added `--relay-terminal`, `planning/flows/takeover.md` still described terminal takeover as direct-only (PR #563).
+- Cause: `flows/takeover.md` was owned by the next contract unit.
+- Status: resolved by PR #565 (`planning/flows/takeover.md` section H).
 
 ### 2026-12-03 · bug · A node stopped by SIGTERM waited up to 30 s for a connection on its ICE-TCP port that had not finished its first STUN message
 

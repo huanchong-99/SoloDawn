@@ -116,9 +116,10 @@ starts the node in the background by itself when none is running yet.
 
 If there is no browser page yet — for example, when installing from the release
 page by hand or with an AI assistant — ask the person to open
-`https://app.solodawn.ai/` in their browser and give the onboarding prompt
-shown there to the AI on the computer (or, by hand, open it yourself and follow
-the prompt): pairing from that prompt starts the node.
+`https://app.solodawn.ai/` in their browser, sign in with Google or GitHub,
+and give the onboarding prompt shown there to the AI on the computer (or, by
+hand, open it yourself and follow the prompt): pairing from that prompt starts
+the node.
 
 To start the node directly instead (for example, to use the local web client on
 this computer), run it in a terminal on Linux or Windows and keep that terminal

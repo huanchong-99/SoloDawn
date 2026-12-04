@@ -8,7 +8,7 @@ kind: tutorial
 
 SoloDawn needs a small public service, the **rendezvous**, so that your computers and browsers can find each other. The official one is only a convenience: the rendezvous is one program file, `solodawn rendezvous`, the same `solodawn` binary that runs on your computers. This page shows how to run your own, how to point nodes and browsers at it, and how to protect it. Hand it to your AI: every command below is meant to be run by an assistant on a Linux server that you own.
 
-The rendezvous never sees what you and your AIs say. Devices sign in to it with their keys, it passes small connection messages between them, it tells each device its public address (STUN), and it relays encrypted packets when no direct path works (TURN). It has no database, no accounts and no configuration file. The relay carries data that is already encrypted end to end; the rendezvous sees who connects, from which address, when, and how many bytes the relay moved.
+The rendezvous never sees what you and your AIs say. Devices sign in to it with their keys, it passes small connection messages between them, it tells each device its public address (STUN), and it relays encrypted packets when no direct path works (TURN). Without accounts it has no database and no configuration file. You can optionally turn accounts on with Google or GitHub sign-in (see [Accounts](#accounts)); the service then keeps one SQLite database of accounts and each bound person's signed device list, and still stores no group, message, task, note or code. The relay carries data that is already encrypted end to end; the rendezvous sees who connects, from which address, when, and how many bytes the relay moved.
 
 The program defends only itself against ordinary misuse (limits listed in [What the program does](#what-the-program-does-and-does-not-do)). Keeping strangers away from it, from your computers and from your data is done outside the program, in [Protect it from the outside](#protect-it-from-the-outside).
 
@@ -161,7 +161,7 @@ Also check that:
 
 ## Update
 
-A new release replaces the program file; nothing else changes, because the server keeps no data besides its certificates.
+A new release replaces the program file; nothing else changes, because the server keeps no data besides its certificates (and the account database if you turned accounts on, which stays across updates).
 
 ```sh
 # After downloading and checking the new release as in install.md:
@@ -175,11 +175,89 @@ Direct connections that are already open do not pass through the server and stay
 
 **Invitation codes need the rendezvous of this version.** The rendezvous of this version keeps a room for each open code (16 at most for one connection) and says so to every device that connects (`"hosts":true` in its `ready` frame and in every answer to a request for ICE servers); a node asks it to host a code's room only where it says so. Update the rendezvous before, or together with, the nodes. On an older rendezvous a code can be made but nothing answers it; pairing and one-time links are not affected, and no connection is closed. Invite a person by link until that rendezvous is updated.
 
+## Accounts
+
+Accounts are optional. When turned on, people sign in with Google or GitHub, new browsers can find their person through the account, and admins can invite people by their Google address or GitHub login. Signing in is required on a service with accounts: relay credentials are issued only to a signed-in connection or to a device valid in a bound person's log, while signalling, pairing rooms and STUN stay open so a first computer can still be paired. An account gives no authority over computers: device keys and the signed device log still decide that.
+
+### Turn accounts on
+
+Pass both `--accounts` and `--oauth` to `solodawn rendezvous` (giving one without the other is a start-up error):
+
+```sh
+solodawn rendezvous --domain rv.example.org --turn-domain turn.example.org \
+  --accounts /var/lib/solodawn/accounts.db --oauth /etc/solodawn/oauth.json
+```
+
+In the systemd unit from step 2, add `StateDirectory=solodawn` under `[Service]` so `/var/lib/solodawn` is created and owned by the `solodawn` service account, and keep `/etc/solodawn/oauth.json` readable only by `solodawn` (for example `chmod 600` and `chown solodawn:solodawn`).
+
+The `--oauth` file is JSON, read once at start:
+
+```json
+{
+  "google": { "client_id": "...", "client_secret": "..." },
+  "github": { "client_id": "...", "client_secret": "..." }
+}
+```
+
+A provider is **on** when both its `client_id` and `client_secret` are non-empty. You may enable Google, GitHub, or both.
+
+The SQLite database lives at the path given to `--accounts` (for example `/var/lib/solodawn/accounts.db`). The service creates the file on start only when at least one provider is on. It stores accounts, provider identities, session cookie hashes, account-to-person bindings, a copy of each bound person's signed device log, and when each device was last connected ([account contract](../../planning/contracts/account.md), section 9). It never stores provider access tokens, refresh tokens, passwords, groups, messages, tasks, notes, code, or folder paths.
+
+### Register provider apps
+
+Accounts require `--domain` so the service has an `https://` origin and sets `Secure` cookies; running behind a TLS-terminating proxy with only `--listen` is not supported (see [`issues.md`](../../issues.md)).
+
+With `--domain`, the service's origin is `https://<domain>`, and each provider sends the browser back to `https://<your host>/auth/<provider>/callback`. Register the exact address below for each provider you turn on:
+
+- **Google**: create an OAuth client of type **Web application**. Set the authorized redirect URI to `https://<your host>/auth/google/callback`. Request only the scopes `openid`, `email`, and `profile`.
+- **GitHub**: create an **OAuth App**. Set the authorization callback URL to `https://<your host>/auth/github/callback`. Request no scopes (public profile only), and leave **Device Flow** off.
+
+### When accounts are off
+
+If you omit `--accounts` and `--oauth`, or if the `--oauth` file is missing or has no enabled provider (empty strings or `{}`):
+
+- every `/auth/*` and `/api/*` path answers `404`;
+- `ready` (and every `ice` answer) carries no `acct`;
+- `--accounts` creates no database file and nothing is stored;
+- the service behaves exactly as before.
+
+A file that is empty (0 bytes) or not valid JSON stops the start-up.
+
+### Back up the account database
+
+The account database uses SQLite in WAL mode. Back it up while the service is running with `sqlite3`'s `.backup` command rather than copying the `.db` file directly:
+
+```sh
+sqlite3 /var/lib/solodawn/accounts.db ".backup '/var/backups/solodawn-accounts.db'"
+```
+
+Keep the backup readable only by operators. Losing the database loses no group and no device (everybody signs in and binds their devices again), but keeping a backup avoids re-binding.
+
+### Protection for account endpoints
+
+In code, the account endpoints validate inputs at the boundary, cap request body sizes, bound remembered sign-in states in memory (so when full, only new sign-in starts fail while signalling and relay keep running), keep at most one open login request per account, and require a live session for `/api/lookup` and `/api/avatar/<id>`. See the [account contract](../../planning/contracts/account.md) (sections 3, 4 and 11) for the exact limits.
+
+The program has no per-request rate limit and no filtering proxy. Network-level protection (rate limits, WAF, IP allow-lists) belongs to your deployment.
+
+## Terminal over the relay
+
+On the official service (`app.solodawn.ai`), interactive terminal takeover is direct-only and never goes over the relay, because the relay is meant for small data and is paid for by the project.
+
+A self-hosted rendezvous may allow terminal bytes over its relay by adding `--relay-terminal` to `ExecStart`:
+
+```sh
+solodawn rendezvous --domain rv.example.org --turn-domain turn.example.org --relay-terminal
+```
+
+With `--relay-terminal`, the service includes `"pty":true` in `ready` and in every answer to `ice`. See [terminal takeover](../../planning/flows/takeover.md) (section H) for the rule a node applies when deciding whether to allow a relayed terminal (including multi-rendezvous and `watch:*`).
+
+Interactive terminals send far more traffic than chat. If you turn `--relay-terminal` on, raise `--relay-quota-mb` (default `50` MiB per device per UTC day) to match your use.
+
 ## Options, ports and files
 
 ### Options
 
-`solodawn rendezvous` takes these options and nothing else. It reads no environment variable of its own and no configuration file. (`XDG_CACHE_HOME` and `HOME` only decide where the certificate cache goes.)
+`solodawn rendezvous` takes these options and nothing else. It reads no environment variable of its own and no configuration file besides the `--oauth` file when given. (`XDG_CACHE_HOME` and `HOME` only decide where the certificate cache goes.)
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -193,6 +271,9 @@ Direct connections that are already open do not pass through the server and stay
 | `--udp-port <n>` | `3478` | UDP port for STUN and TURN. |
 | `--relay-ports <first-last>` | `20000-29999` | UDP ports for relay sockets. Both ends 1 to 65535, in order. A narrower range allows fewer simultaneous relayed connections; the firewall must match. |
 | `--relay-quota-mb <n>` | `50` | Relay allowance per device per UTC day, in MiB, both directions. `0` relays nothing. |
+| `--relay-terminal` | off | Let terminal bytes pass the relay (`"pty":true` in `ready` and `ice`). Raise `--relay-quota-mb` if you turn this on. |
+| `--accounts <file>` | none | SQLite database file for the account service, created when missing if a provider is on. Must be given with `--oauth`. |
+| `--oauth <file>` | none | JSON file with Google and/or GitHub OAuth credentials. Must be given with `--accounts`. A file that is missing, or in which no provider is on, leaves accounts off; a file that is not valid JSON stops the start-up. |
 
 `--listen` with an address also decides where the UDP port binds: `:443` binds all addresses, `10.0.0.5:443` binds UDP 3478 on `10.0.0.5` only. The address in the relay's `turns:` URL uses the port of `--listen`, so a non-443 port is advertised as such. A wrong option prints the message and exits with status 2; a start-up failure (name that does not resolve, port in use, unreadable certificate) prints the error and exits with status 1.
 
@@ -214,7 +295,9 @@ A **node** listens on TCP and UDP 47800 (signalling and a local web page) and TC
 | --- | --- |
 | The binary | The whole service, including the web client and `install.md` of its release |
 | `<cache dir>/solodawn/certs/` (`/var/cache/solodawn/certs/` with the unit above; the user's cache directory otherwise: `~/.cache` on Linux, `~/Library/Caches` on macOS, `%LocalAppData%` on Windows) | Certificates and the ACME account key that the certificate library keeps. Only with automatic certificates |
-| Nothing else | No log file (output goes to the journal), no database, no state |
+| `--oauth <file>` (for example `/etc/solodawn/oauth.json`) | Provider client IDs and secrets, read once at start. Only when accounts are configured |
+| `--accounts <file>` (for example `/var/lib/solodawn/accounts.db`) | SQLite database of accounts, sessions, bindings and device-log copies. Created only when at least one provider is on |
+| Nothing else | No log file (output goes to the journal); without accounts, no database and no state |
 
 ## What the program does and does not do
 
@@ -228,11 +311,12 @@ What the rendezvous does itself:
 - The relay hands out time-limited credentials, at most 32 allocations per device and 128 per source address, 64 peer addresses per client, and the daily byte quota per device. It refuses peers on private, carrier-grade NAT, loopback, link-local (cloud metadata) and other special ranges, and does not send to the server's own addresses (except its own relay sockets). It relays UDP only.
 - The relay sees only ciphertext.
 - A hosted room (an open invitation code) is kept in memory, with the host's one `pair` message, only while its host is connected; there is no 15-minute limit, and the room ends with the host's `leave` or its connection.
+- With accounts on, relay credentials are issued only to signed-in connections or devices valid in a bound person's log; request bodies and in-memory sign-in states are bounded in code ([account contract](../../planning/contracts/account.md), sections 3, 4 and 11).
 
 What it does **not** do:
 
-- It does not restrict **who** may sign in. Any key that answers the challenge is accepted, and anyone can make a new key. So its limits slow down a single client but do not cap total traffic. The daily relay quota counts per device key, not per server.
-- It does not limit total connections or relayed traffic across many source addresses, and does not detect a flood or a scan. In plain-HTTP mode (no `--domain`) the 256-connection limit does not apply.
+- It does not restrict who may connect for signalling: any key that answers the challenge is accepted, and anyone can make a new key. With accounts on, only relay credentials need a sign-in (see [Accounts](#accounts)). So its limits slow down a single client but do not cap total traffic. The daily relay quota counts per device key, not per server.
+- It does not rate-limit HTTP requests on `/auth/*` or `/api/*`, does not limit total connections or relayed traffic across many source addresses, and does not detect a flood or a scan. Network-level rate limits and WAF belong to the deployment. In plain-HTTP mode (no `--domain`) the 256-connection limit does not apply.
 - It does not protect you from a rendezvous you do not trust. Whoever runs it can see which devices connect from which addresses and when, can refuse, delay or drop messages, and can pretend to be offline. Version 1 has no defence against a rendezvous that tampers with connection set-up. Use your own or one you trust.
 - It keeps no audit log of connections.
 - It cannot refuse relay traffic to a NAT64 prefix that your own network chose (only the standard ranges are listed); use the server's outbound firewall for that.
@@ -267,6 +351,7 @@ The setup you chose in [Choose your setup](#choose-your-setup) decides who can g
 | Start-up error `relay needs a distinct --turn-domain` | Give `--turn-domain` a name other than `--domain`, or use `--no-relay`. |
 | `--domain is required for TLS and STUN` | `--cert`, `--turn-domain` or `--no-relay` was given without `--domain`. |
 | `--cert and --key must be supplied together` | Give both files or neither. |
+| `--accounts and --oauth must be supplied together` | Give both flags or neither. |
 | Error naming a lookup of the domain | The name does not resolve from the server. Fix DNS. |
 | `bind: permission denied` on 443 | The unit lacks `AmbientCapabilities=CAP_NET_BIND_SERVICE`, or a non-root user runs it by hand. |
 | `bind: address already in use` | Another program holds 443 or UDP 3478. Stop it, or use `--listen` and `--udp-port` (devices find the relay port from the server, but the firewall must match). |
@@ -278,6 +363,7 @@ The setup you chose in [Choose your setup](#choose-your-setup) decides who can g
 ## References
 
 - [Rendezvous contract](../../planning/contracts/rendezvous.md): wire protocol, relay limits and section 6, self-hosting.
+- [Account contract](../../planning/contracts/account.md): accounts, OAuth sign-in, what the service stores and boundary checks.
 - [Rendezvous module](../../internal/rendezvous/README.md): how the service is built.
 - [install.md](../../install.md): installing, updating and backing up a node.
 - [Real-machine checklist](i11-real-machine-checklist.md): proving direct and relayed paths on real networks.
