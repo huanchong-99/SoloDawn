@@ -44,6 +44,8 @@ export interface StartOptions {
   awaitNodes?: boolean;
   /** More environment for node i, such as SOLODAWN_FAKE_CLAUDE_SCRIPT; it wins over the harness. */
   env?: (node: number) => Env;
+  /** Extra flags passed to `solodawn rendezvous`, e.g. `--accounts`, `--oauth`, `--relay-terminal`. */
+  rendezvousArgs?: string[];
 }
 
 export type Proc = ReturnType<typeof leader>;
@@ -74,12 +76,12 @@ export class Net {
   #record = ''; // <run>/pids, which outlives the net's directory for the run's teardown
 
   /** Starts them; when that fails, stops what it started and removes the directory first. */
-  async start({ nodes, awaitNodes = true, env = () => ({}) }: StartOptions) {
+  async start({ nodes, awaitNodes = true, env = () => ({}), rendezvousArgs = [] }: StartOptions) {
     const { root, bin } = inject('e2e');
     this.#record = join(root, 'pids');
     this.dir = await mkdtemp(join(root, 'n-'));
     try {
-      this.rendezvous = await this.#rendezvous(bin);
+      this.rendezvous = await this.#rendezvous(bin, rendezvousArgs);
       for (let i = 0; i < nodes; i++) this.nodes.push(await this.#node(bin, i, env(i)));
       if (awaitNodes) await Promise.all(this.nodes.map((node) => node.ready()));
     } catch (error) {
@@ -104,11 +106,11 @@ export class Net {
     if (errors.length) throw new AggregateError(errors, 'some processes did not stop');
   }
 
-  async #rendezvous(bin: string): Promise<Rendezvous> {
+  async #rendezvous(bin: string, extra: string[]): Promise<Rendezvous> {
     const env = environment(bin, await this.#home('rv'));
     for (let attempt = 1; ; attempt++) {
       const port = await freePort();
-      const listen = ['rendezvous', '--listen', `127.0.0.1:${port}`];
+      const listen = ['rendezvous', '--listen', `127.0.0.1:${port}`, ...extra];
       const proc = this.#start('rendezvous', [join(bin, 'solodawn'), ...listen], env);
       const url = `http://127.0.0.1:${port}/`;
       try {
