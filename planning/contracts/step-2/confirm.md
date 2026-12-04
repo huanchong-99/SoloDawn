@@ -186,7 +186,8 @@ needs its owner's word**:
   at step `review`. `wait.kind` gains this value for `active` tasks.
 - "Wait cleared" (`contracts/task-machine.md` section 2) recomputes in this
   order: such a pending `confirm` card, else the oldest pending approval
-  card, else the pending decision card, else `null`.
+  card, else the pending decision card, else the oldest `asked` decision
+  card (`wait.kind = secretary`, no `who`), else `null`.
 - Confirmed: each `active` task from the request gets the item for its
   current step and the AI's role, as on activation. Tasks that become
   active later, and later reviews, get theirs too.

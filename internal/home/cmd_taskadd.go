@@ -223,7 +223,7 @@ func (s *State) taddCreate(c Command, a taddAdd) (Result, *Refusal) {
 func (s *State) taddReport(c Command, a taddAdd) proto.MsgRow {
 	body := proto.AddedSummaryBody{Added: string(a.ID), Model: a.Model, Effort: a.Effort, Why: a.Why}
 	return proto.MsgRow{
-		RowHeader: proto.RowHeader{Type: "msg", ID: revDerivedID("SoloDawn added ", c.Nonce)}, Group: s.ID, By: "system",
+		RowHeader: proto.RowHeader{Type: "msg", ID: revDerivedID("SoloDawn added ", c.Nonce)}, Group: s.ID, Main: true, By: "system",
 		Kind: sumKindSummary, Timestamp: c.Now, Mentions: []string{}, Body: briefJSON(body),
 	}
 }

@@ -1202,7 +1202,8 @@ closed and 1,000 in all for a requirement.
   `closed` closes the entry and clears its veto.
 - **Approval.** A person's agreement or decision is approved by the person who writes it. An AI's
   is approved only through `card`, a decision card that a person decided, which names the approver
-  (`by`, `at`, `card`). `board ok` is a person's: it approves an agreement or a decision, and lifts
+  (`by`, `at`, `card`); a card the secretary settled (`body.settled`) is refused with `conflict`
+  because its `by` is an AI (`bputCard`). `board ok` is a person's: it approves an agreement or a decision, and lifts
   a veto when it is by who gave the veto or by an admin. `board veto` is a person's too, on an
   entry that is neither closed nor vetoed: the entry becomes `vetoed`, loses its `wait` and
   keeps who, when and why.

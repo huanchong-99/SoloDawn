@@ -181,7 +181,7 @@ func homeSecReport(w *homeBoardWorld, n int, model, why string) error {
 			continue
 		}
 		want := proto.AddedSummaryBody{Added: task, Model: model, Why: why}
-		if body != want || report.Seq != msg.Seq+1 || report.By != "system" || report.Thread != nil || report.Env != nil {
+		if body != want || report.Seq != msg.Seq+1 || !report.Main || report.By != "system" || report.Thread != nil || report.Env != nil {
 			return fmt.Errorf("the report is %s; the task message has seq %d", raw, msg.Seq)
 		}
 		return nil

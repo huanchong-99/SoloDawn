@@ -158,7 +158,7 @@ func TestTaddCreatesATaskOfTheRequirement(t *testing.T) {
 		Timestamp: clock, Mentions: []string{}, Body: briefRaw(t, proto.TaskBody{Task: taddNew}),
 	}
 	wantReport := proto.MsgRow{
-		RowHeader: proto.RowHeader{Type: "msg", ID: taddReportID(130), Seq: 13}, Pos: 13, Group: groupID, By: "system", Kind: "summary",
+		RowHeader: proto.RowHeader{Type: "msg", ID: taddReportID(130), Seq: 13}, Pos: 13, Group: groupID, Main: true, By: "system", Kind: "summary",
 		Timestamp: clock, Mentions: []string{}, Body: json.RawMessage(`{"added":"` + taddNew + `","why":""}`),
 	}
 	rows := briefRows(res)
@@ -291,8 +291,8 @@ func TestTaddWritesTheChoiceAndTheReport(t *testing.T) {
 	task := res.Rows[0].Value().(proto.TaskRow)
 	equal(t, []string{task.Model, task.Effort, task.Check}, []string{strings.Repeat("é", 100), strings.Repeat("é", 32), "browser"})
 	report := res.Rows[2].Value().(proto.MsgRow)
-	equal(t, []any{report.ID, report.Kind, report.By, report.Thread, report.Env, report.State},
-		[]any{taddReportID(130), "summary", "system", (*string)(nil), (*proto.Envelope)(nil), (*proto.CardState)(nil)})
+	equal(t, []any{report.ID, report.Kind, report.Main, report.By, report.Thread, report.Env, report.State},
+		[]any{taddReportID(130), "summary", true, "system", (*string)(nil), (*proto.Envelope)(nil), (*proto.CardState)(nil)})
 	equal(t, report.Body, briefRaw(t, proto.AddedSummaryBody{Added: taddNew, Model: strings.Repeat("é", 100), Effort: strings.Repeat("é", 32), Why: why}))
 	equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taddNew, Msg: taddNew}})
 }
