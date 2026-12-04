@@ -5,23 +5,21 @@
 //   `--oauth <temp json>` (plus optional `--relay-terminal`) and real node processes.
 // - UI helpers for signing in, pairing, creating groups, and forcing a TURN relay path.
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { expect, inject } from 'vitest';
 import {
   createGroup as fillCreateGroup,
-  exec,
   finishOnboarding,
   makeFolder,
   poll,
   readPairingCode,
-  type IceServer,
 } from './direct';
-import { leader, startNet, stop, withTimeout, type Env, type Net, type Node } from './nodes';
+import { startNet, withTimeout, type Env, type Net, type Node } from './nodes';
+export { startTurnRelay, type TurnRelay } from './turn-relay';
 
 /** Valid 1x1 transparent PNG (67 bytes) served by FakeOAuth's avatar endpoint. */
 const tinyPng = Buffer.from(
@@ -286,10 +284,17 @@ export async function signInWith(page: Page, baseUrl: string, provider: Provider
   const label = provider === 'google' ? 'Log in with Google' : 'Log in with GitHub';
   const button = page.getByRole('button', { name: label });
   await button.waitFor({ state: 'visible', timeout: 15_000 });
+  const origin = new URL(baseUrl).origin;
   await Promise.all([
-    page.waitForURL((u) => u.origin === new URL(baseUrl).origin, { timeout: 15_000 }),
+    page.waitForResponse(
+      (res) => res.url().startsWith(`${origin}/auth/`) && res.url().includes('/callback'),
+      { timeout: 15_000 },
+    ),
     button.click(),
   ]);
+  await page.waitForURL((u) => u.origin === origin && !u.pathname.startsWith('/auth/'), {
+    timeout: 15_000,
+  });
 }
 
 /** Completes the first-time pairing on `#/onboarding` with a real node and waits for enrolment. */
@@ -341,134 +346,4 @@ export async function createGroup(page: Page, node: Node, folderName: string, gr
   await newBtn.click();
   await fillCreateGroup(page, { name: groupName, member: 'Alpha' });
   await poll(() => page.getByText(groupName, { exact: true }).first().isVisible()).toBe(true);
-}
-
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-
-const turnRelaySource = `package main
-
-import (
-	"fmt"
-	"net"
-	"os"
-	"os/signal"
-	"sync"
-	"syscall"
-
-	"github.com/pion/turn/v5"
-)
-
-type relayPool struct {
-	turn.RelayAddressGeneratorStatic
-	mu    sync.Mutex
-	ports map[int]bool
-}
-
-func (p *relayPool) AllocatePacketConn(conf turn.AllocateListenerConfig) (net.PacketConn, net.Addr, error) {
-	conn, addr, err := p.RelayAddressGeneratorStatic.AllocatePacketConn(conf)
-	if err != nil {
-		return nil, nil, err
-	}
-	if udp, ok := conn.LocalAddr().(*net.UDPAddr); ok {
-		p.mu.Lock()
-		p.ports[udp.Port] = true
-		p.mu.Unlock()
-	}
-	return relaySocket{PacketConn: conn, pool: p}, addr, nil
-}
-
-func (p *relayPool) hasPort(addr net.Addr) bool {
-	udp, ok := addr.(*net.UDPAddr)
-	if !ok {
-		return false
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.ports[udp.Port]
-}
-
-type relaySocket struct {
-	net.PacketConn
-	pool *relayPool
-}
-
-func (s relaySocket) ReadFrom(b []byte) (int, net.Addr, error) {
-	for {
-		n, addr, err := s.PacketConn.ReadFrom(b)
-		if err != nil || s.pool.hasPort(addr) {
-			return n, addr, err
-		}
-	}
-}
-
-func main() {
-	host := os.Args[1]
-	ip := net.ParseIP(host)
-	pc, err := net.ListenPacket("udp4", net.JoinHostPort(host, "0"))
-	if err != nil {
-		os.Exit(1)
-	}
-	gen := &relayPool{
-		RelayAddressGeneratorStatic: turn.RelayAddressGeneratorStatic{
-			RelayAddress: ip,
-			Address:      host,
-		},
-		ports: map[int]bool{},
-	}
-	srv, err := turn.NewServer(turn.ServerConfig{
-		Realm: "solodawn.test",
-		AuthHandler: func(r *turn.RequestAttributes) (string, []byte, bool) {
-			key := turn.GenerateAuthKey("peer", "solodawn.test", "secret")
-			return "peer", key, r.Username == "peer"
-		},
-		PacketConnConfigs: []turn.PacketConnConfig{{
-			PacketConn:            pc,
-			RelayAddressGenerator: gen,
-		}},
-	})
-	if err != nil {
-		os.Exit(1)
-	}
-	defer srv.Close()
-	fmt.Printf("turn:%s?transport=udp\\n", pc.LocalAddr().String())
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	<-sig
-}
-`;
-
-export interface TurnRelay {
-  ice: IceServer;
-  stop(): Promise<void>;
-}
-
-/** Builds once per e2e run and starts a local relay-only Pion TURN server for relay-path tests. */
-export async function startTurnRelay(host: string): Promise<TurnRelay> {
-  const { root } = inject('e2e');
-  const binPath = join(root, 'turn-relay-acct');
-  const srcDir = join(root, 'turn-relay-acct-src');
-  await mkdir(srcDir, { recursive: true });
-  const srcFile = join(srcDir, 'main.go');
-  await writeFile(srcFile, turnRelaySource, 'utf8');
-  await exec('go', ['build', '-o', binPath, srcFile], { cwd: repoRoot });
-
-  const proc = leader('turn-relay', [binPath, host], {}, root, join(root, 'pids'));
-  let url = '';
-  let exited = false;
-  void proc.closed.then(() => {
-    exited = true;
-  });
-  await poll(async () => {
-    const match = /^(turn:\S+)\r?$/m.exec(proc.output());
-    if (match) {
-      url = match[1];
-      return true;
-    }
-    if (exited) throw new Error(`turn-relay exited early:\n${proc.output()}`);
-    return false;
-  }).toBe(true);
-  return {
-    ice: { urls: [url], username: 'peer', credential: 'secret' },
-    stop: () => stop(proc),
-  };
 }

@@ -1,3 +1,4 @@
+@web
 Feature: Browser end-to-end account invitations and avatars
   Tests invitation by account (lookup by GitHub login, receive, accept, withdraw, ignore) and
   member row avatars and account marks against the real rendezvous binary, real nodes, and a

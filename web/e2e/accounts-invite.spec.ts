@@ -14,7 +14,7 @@ import { launch, type BrowserName } from './config';
 import { openDirectContext, poll, startDirectSurface, type DirectSurface } from './direct';
 
 const engine: BrowserName = inject('browser');
-const feature = await loadFeature('../features/e2e_accounts_invite.feature');
+const feature = await loadFeature('../features/web_accounts_invite.feature');
 
 describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   let browser: Browser;
@@ -182,9 +182,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
 
       Then('the wait ends within 30 s with the unavailable message', async () => {
         const failed = invitee.locator('.account-received .failed');
-        await failed.waitFor({ state: 'visible', timeout: 35_000 });
+        await failed.waitFor({ state: 'visible', timeout: 32_000 });
         const elapsedMs = Date.now() - startedAt;
-        expect(elapsedMs).toBeLessThan(35_000);
+        expect(elapsedMs).toBeLessThan(32_000);
         await poll(() => failed.textContent()).toContain(
           'No answer from the home. The invitation may have been withdrawn or the home is offline.',
         );
@@ -195,13 +195,14 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   Scenario(
     'Ignoring a received invitation keeps it ignored after a reload',
     ({ Given, When, Then }) => {
+      let acctNet: AccountNet;
       let admin: Page;
       let invitee: Page;
 
       Given(
         'an accounts-enabled rendezvous with two nodes and an invitation sent by account',
         async () => {
-          ({ admin, invitee } = await bootTwoPeople('Ignore Team'));
+          ({ acctNet, admin, invitee } = await bootTwoPeople('Ignore Team'));
           const dlg = await lookupAndSendInvite(admin);
           await dlg.locator('footer button').click();
           await invitee.locator('.account-received').waitFor({ state: 'visible', timeout: 15_000 });
@@ -217,9 +218,19 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       });
 
       Then('the invitation stays hidden after reload', async () => {
-        // Wait for the group view to settle with the connected home, then verify no card returns.
-        await poll(() => invitee.locator('.bar a.conn').getAttribute('data-st')).toBe('ok');
-        expect(await invitee.locator('.account-received').count()).toBe(0);
+        // Positive sync point: send a second invitation to a different group after the reload
+        // and wait for it to arrive, proving the invited-delivery channel is live before asserting
+        // the ignored invitation did not reappear.
+        await createGroup(admin, acctNet.net.nodes[0], 'proj-inv-2', 'Fresh Team');
+        const dlg = await lookupAndSendInvite(admin);
+        await dlg.locator('footer button').click();
+        await poll(async () => {
+          const texts = await invitee.locator('.account-received').allTextContents();
+          return texts.some((t) => t.includes('Fresh Team'));
+        }).toBe(true);
+        const cards = await invitee.locator('.account-received').allTextContents();
+        expect(cards.length).toBe(1);
+        expect(cards.some((t) => t.includes('Ignore Team'))).toBe(false);
       });
     },
   );

@@ -65,3 +65,13 @@ Feature: Browser end-to-end account flows
     Given a rendezvous started without oauth and one node
     When a fresh browser checks auth providers and opens the app
     Then auth providers answers 404 and pairing works without login
+
+  Scenario: Already-paired browser binds its existing person to a fresh account on first sign-in
+    Given a browser already paired with a node before signing in
+    When that browser signs in to a fresh account on an accounts-enabled rendezvous
+    Then it sees the bind card and confirming binds its existing devices and groups to the account
+
+  Scenario: Already-paired browser signing into a bound account sees conflict and rebinds
+    Given an accounts-enabled rendezvous with a bound account and another already-paired browser
+    When the second already-paired browser signs into the bound account
+    Then it sees the conflict card with both device sets and can rebind to replace the old devices

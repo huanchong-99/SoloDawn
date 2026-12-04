@@ -1,5 +1,7 @@
 // End-to-end test for the rendezvous `--relay-terminal` switch over a forced TURN relay path.
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { afterAll, beforeAll, expect, inject } from 'vitest';
 import {
@@ -22,7 +24,17 @@ import {
 } from './direct';
 
 const engine: BrowserName = inject('browser');
-const feature = await loadFeature('../features/e2e_accounts_relay.feature');
+const feature = await loadFeature('../features/web_accounts_relay.feature');
+
+// Interactive fake Claude Code CLI so `takeover.start` opens a real PTY session.
+const interactiveClaudeCli = `#!/bin/sh
+case " $* " in
+  " --version ") echo "2.1.311 (Claude Code)"; exit;;
+  *" -p "*) exit 1;;
+esac
+echo terminal ready
+while read -r line; do echo "got $line"; done
+`;
 
 describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   let browser: Browser;
@@ -30,9 +42,13 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   const proxies: SignallingProxy[] = [];
   const turns: TurnRelay[] = [];
   const nets: AccountNet[] = [];
+  let cliBinDir = '';
 
   beforeAll(async () => {
     browser = await launch(engine);
+    cliBinDir = join(inject('e2e').root, `relay-cli-${process.pid}`);
+    await mkdir(cliBinDir, { recursive: true });
+    await writeFile(join(cliBinDir, 'claude'), interactiveClaudeCli, { mode: 0o700 });
   });
 
   AfterEachScenario(async () => {
@@ -44,12 +60,14 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
 
   afterAll(async () => {
     await browser?.close();
+    if (cliBinDir) await rm(cliBinDir, { recursive: true, force: true }).catch(() => {});
   });
 
   /** Boots a rendezvous with or without `--relay-terminal` behind a forced TURN relay proxy
    *  (`dropDirect`), pairs, binds, creates a group with an AI, and opens its member card. */
   async function openAiCardOverRelay(relayTerminal: boolean): Promise<Page> {
-    const acctNet = await startAccountNet({ nodes: 1, relayTerminal });
+    const PATH = [cliBinDir, inject('e2e').bin, process.env.PATH].join(delimiter);
+    const acctNet = await startAccountNet({ nodes: 1, relayTerminal, env: () => ({ PATH }) });
     nets.push(acctNet);
 
     const turnHost = engine === 'firefox' ? pickLanIPv4() : '127.0.0.1';
@@ -106,6 +124,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
 
       Then('opening the AI terminal over relay is refused', async () => {
         const card = pageWithout.locator('.member').first();
+        // Wait for RelayHint first: it only renders once the peer path is known to be a relay
+        // (unlike a disabled button alone, which also shows while offline or path is unknown).
+        await card.locator('.relay-hint').waitFor({ state: 'visible', timeout: 15_000 });
         const disabledBtn = card.getByRole('button', { name: 'Open terminal' });
         await disabledBtn.waitFor({ state: 'visible', timeout: 15_000 });
         expect(await disabledBtn.isDisabled()).toBe(true);
@@ -122,6 +143,12 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await link.waitFor({ state: 'visible', timeout: 15_000 });
         await link.click();
         await poll(() => pageWith.url().includes('terminal')).toBe(true);
+        // Confirm the terminal page reports a relay connection and that takeover.start succeeded.
+        await pageWith
+          .locator('aside.info .st[data-st="limited"]')
+          .waitFor({ state: 'visible', timeout: 15_000 });
+        await pageWith.locator('.takeover.driving').waitFor({ state: 'visible', timeout: 15_000 });
+        await poll(() => pageWith.locator('.xterm-rows').innerText()).toContain('terminal ready');
       });
     },
   );

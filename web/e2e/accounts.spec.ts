@@ -21,7 +21,7 @@ import {
 } from './direct';
 
 const engine: BrowserName = inject('browser');
-const feature = await loadFeature('../features/e2e_accounts.feature');
+const feature = await loadFeature('../features/web_accounts.feature');
 
 describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   let browser: Browser;
@@ -383,7 +383,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
           .waitFor({ timeout: 15_000 });
         await signInWith(pageA, surface.url, 'google');
         await poll(() => pageA.locator('.account-menu').count()).toBe(1);
-        await pageA.goto(`${surface.url}#/groups`);
+        // Real OAuth callback lands on #/onboarding; use the page's own link into groups.
+        const goGroups = pageA.locator('header.top a[href="#/groups"].btn');
+        await goGroups.waitFor({ state: 'visible', timeout: 15_000 });
+        await goGroups.click();
         await pageA.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
         await poll(() => pageA.getByText('Keep Team', { exact: true }).first().isVisible()).toBe(
           true,
@@ -483,6 +486,11 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await openSettings(pageB);
         await poll(() => pageB.locator('section.devices .set-row').count()).toBe(2);
         await poll(() => pageB.locator('section.devices').textContent()).toContain('new-box');
+        // Per account.md §4.2, the old device's next acct.me after replace gets conflict (cut off).
+        await pageA.reload();
+        await pageA.locator('.account-conflict').waitFor({ state: 'visible', timeout: 15_000 });
+        await poll(() => pageA.locator('.account-conflict').textContent()).toContain('new-box');
+        await poll(() => pageA.locator('.account-conflict').textContent()).toContain('old-box');
       });
     },
   );
@@ -564,7 +572,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await pageB.locator('.account-login').waitFor({ state: 'visible', timeout: 15_000 });
         await pageB.getByRole('button', { name: 'Log in with Google' }).click();
         await pageB.locator('.account-menu').waitFor({ state: 'attached', timeout: 15_000 });
-        await pageB.goto(`${surface.url}#/groups`);
+        // Real OAuth callback lands on #/onboarding; use the page's own link into groups.
+        const goGroups = pageB.locator('header.top a[href="#/groups"].btn');
+        await goGroups.waitFor({ state: 'visible', timeout: 15_000 });
+        await goGroups.click();
         await pageB.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
         await poll(() => pageB.getByText('Rejoin Team', { exact: true }).first().isVisible()).toBe(
           true,
@@ -649,6 +660,123 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await finishOnboarding(page);
         expect(await page.locator('.account-menu').count()).toBe(0);
       });
+    },
+  );
+
+  Scenario(
+    'Already-paired browser binds its existing person to a fresh account on first sign-in',
+    ({ Given, When, Then }) => {
+      let acctNet: AccountNet;
+      let surface: DirectSurface;
+      let page: Page;
+
+      Given('a browser already paired with a node before signing in', async () => {
+        ({ acctNet, surface } = await boot(1));
+        ({ page } = await openPage(surface));
+        // Simulate a browser that paired before the rendezvous enabled accounts.
+        await page.route('**/auth/providers', (route) => route.fulfill({ status: 404 }));
+        await page.goto(`${surface.url}#/onboarding`);
+        await pairOnOnboarding(page, surface.signal, acctNet.net.nodes[0], 'existing-box');
+        await finishOnboarding(page);
+        await createGroup(page, acctNet.net.nodes[0], 'proj-bind', 'Pre-Account Team');
+        await page.unroute('**/auth/providers');
+        await page.reload();
+        await page
+          .getByRole('heading', { name: 'Log in to SoloDawn' })
+          .waitFor({ timeout: 15_000 });
+      });
+
+      When(
+        'that browser signs in to a fresh account on an accounts-enabled rendezvous',
+        async () => {
+          await signInWith(page, surface.url, 'google');
+        },
+      );
+
+      Then(
+        'it sees the bind card and confirming binds its existing devices and groups to the account',
+        async () => {
+          const bindCard = page.locator('.account-bind');
+          await bindCard.waitFor({ state: 'visible', timeout: 15_000 });
+          await poll(() => bindCard.textContent()).toContain('existing-box');
+          await bindCard.locator('button.btn-dawn').click();
+          await page.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
+          await poll(() =>
+            page.getByText('Pre-Account Team', { exact: true }).first().isVisible(),
+          ).toBe(true);
+          await openSettings(page);
+          await poll(() => page.locator('section.devices').textContent()).toContain('existing-box');
+        },
+      );
+    },
+  );
+
+  Scenario(
+    'Already-paired browser signing into a bound account sees conflict and rebinds',
+    ({ Given, When, Then }) => {
+      let acctNet: AccountNet;
+      let surface: DirectSurface;
+      let pageA: Page;
+      let pageB: Page;
+
+      Given(
+        'an accounts-enabled rendezvous with a bound account and another already-paired browser',
+        async () => {
+          ({ acctNet, surface } = await boot(2));
+          ({ page: pageA } = await openPage(surface));
+          await firstSignInAndBind(
+            pageA,
+            surface.url,
+            surface.signal,
+            acctNet.net.nodes[0],
+            'google',
+            'bound-box',
+          );
+          ({ page: pageB } = await openPage(surface));
+          // Pair pageB before accounts are enabled so its owner log is unbound to any account.
+          await pageB.route('**/auth/providers', (route) => route.fulfill({ status: 404 }));
+          await pageB.goto(`${surface.url}#/onboarding`);
+          await pairOnOnboarding(pageB, surface.signal, acctNet.net.nodes[1], 'local-box');
+          await finishOnboarding(pageB);
+          await createGroup(pageB, acctNet.net.nodes[1], 'proj-rebind', 'Local Team');
+          await pageB.unroute('**/auth/providers');
+          await pageB.reload();
+          await pageB
+            .getByRole('heading', { name: 'Log in to SoloDawn' })
+            .waitFor({ timeout: 15_000 });
+        },
+      );
+
+      When('the second already-paired browser signs into the bound account', async () => {
+        await signInWith(pageB, surface.url, 'google');
+      });
+
+      Then(
+        'it sees the conflict card with both device sets and can rebind to replace the old devices',
+        async () => {
+          const conflictCard = pageB.locator('.account-conflict');
+          await conflictCard.waitFor({ state: 'visible', timeout: 15_000 });
+          await poll(() => conflictCard.textContent()).toContain('bound-box');
+          await poll(() => conflictCard.textContent()).toContain('local-box');
+          await conflictCard.locator('button.btn-danger').click();
+
+          const rebindCard = pageB.locator('.account-rebind');
+          await rebindCard.waitFor({ state: 'visible', timeout: 15_000 });
+          await poll(() => rebindCard.textContent()).toContain('bound-box');
+          await rebindCard.locator('button.btn-danger.solid').click();
+
+          await pageB.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
+          await poll(() => pageB.getByText('Local Team', { exact: true }).first().isVisible()).toBe(
+            true,
+          );
+          await openSettings(pageB);
+          await poll(() => pageB.locator('section.devices').textContent()).toContain('local-box');
+
+          // Old browser A is now cut off on its next acct.me.
+          await pageA.reload();
+          await pageA.locator('.account-conflict').waitFor({ state: 'visible', timeout: 15_000 });
+        },
+      );
     },
   );
 });
