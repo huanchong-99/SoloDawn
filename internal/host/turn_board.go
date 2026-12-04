@@ -805,7 +805,7 @@ func (c *turnCtx) buildBoard(p parsedItem, _ bool) (itemBlock, int, error) {
 }
 
 func boardAsked(_ *turnCtx, _ boardView, e boardEntry) string {
-	return fmt.Sprintf("You are asked (%s): %s\nAnswer on the board: board_put with kind decision or agreement and refs [%q].", e.ID, e.Text, e.ID)
+	return fmt.Sprintf("You are asked (%s): %s\nAnswer on the board: board_put with kind decision or agreement and refs [%q].", e.ID, escapeCarried(e.Text), e.ID)
 }
 
 func boardAnswered(_ *turnCtx, v boardView, e boardEntry) string {
@@ -819,7 +819,7 @@ func boardAnswered(_ *turnCtx, v boardView, e boardEntry) string {
 		return fmt.Sprintf("Your question %s is answered.", e.ID)
 	}
 	answer := slices.MaxFunc(answers, func(a, b boardEntry) int { return cmp.Compare(a.Seq, b.Seq) })
-	return fmt.Sprintf("Your question %s is answered by %s (%s): %s", e.ID, answer.ID, answer.Kind, answer.Text)
+	return fmt.Sprintf("Your question %s is answered by %s (%s): %s", e.ID, answer.ID, answer.Kind, escapeCarried(answer.Text))
 }
 
 func boardChanged(c *turnCtx, v boardView, e boardEntry) string {
@@ -830,7 +830,7 @@ func boardChanged(c *turnCtx, v boardView, e boardEntry) string {
 	case "vetoed":
 		return fmt.Sprintf("%s (%s) was vetoed by %q", e.ID, e.Kind, c.memberName(row.Veto.By))
 	}
-	return fmt.Sprintf("%s (%s) changed, version %d: %s", e.ID, e.Kind, row.Rev, e.Text)
+	return fmt.Sprintf("%s (%s) changed, version %d: %s", e.ID, e.Kind, row.Rev, escapeCarried(e.Text))
 }
 
 func boardUnblocked(_ *turnCtx, v boardView, e boardEntry) string {
@@ -866,7 +866,7 @@ func boardVetoed(c *turnCtx, v boardView, e boardEntry) string {
 	if veto.Text == "" {
 		return fmt.Sprintf("%q vetoed your entry %s.", c.memberName(veto.By), e.ID)
 	}
-	return fmt.Sprintf("%q vetoed your entry %s: %s", c.memberName(veto.By), e.ID, veto.Text)
+	return fmt.Sprintf("%q vetoed your entry %s: %s", c.memberName(veto.By), e.ID, escapeCarried(veto.Text))
 }
 
 // buildMeet is the turn of an attendee in a design meeting: the meeting, the
@@ -886,7 +886,7 @@ func (c *turnCtx) buildMeet(p parsedItem, _ bool) (itemBlock, int, error) {
 	lines := []string{
 		fmt.Sprintf("Design meeting of %s %q, round %d of at most %d.", v.label(), req.Title, round, meetingRounds),
 		c.attendLine(card.Attendees),
-		"Topic: " + card.Topic,
+		"Topic: " + oneLine(card.Topic),
 		meetRules,
 	}
 	lines = append(lines, c.meetBoard(v)...)
@@ -976,7 +976,7 @@ func criteriaLines(msg proto.MsgRow) ([]string, error) {
 	}
 	lines := []string{fmt.Sprintf("Acceptance criteria of %q:", brief.Title)}
 	for i, criterion := range brief.Criteria {
-		lines = append(lines, fmt.Sprintf("%d. %s", i+1, criterion))
+		lines = append(lines, fmt.Sprintf("%d. %s", i+1, escapeCarried(criterion)))
 	}
 	return lines, nil
 }

@@ -80,6 +80,28 @@ func oneLine(s string) string {
 	return s
 }
 
+var carriedNewlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+// escapeCarried prefixes any line of carried multi-line text that begins with
+// ==, -- or [SoloDawn] after optional spaces or tabs with "> ", so member text
+// cannot imitate SoloDawn's own turn headers.
+func escapeCarried(s string) string {
+	lines := strings.Split(carriedNewlines.Replace(s), "\n")
+	for i, line := range lines {
+		if looksLikeHeader(line) {
+			lines[i] = "> " + line
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func looksLikeHeader(line string) bool {
+	trimmed := strings.TrimLeft(line, " \t")
+	return strings.HasPrefix(trimmed, "==") ||
+		strings.HasPrefix(trimmed, "--") ||
+		strings.HasPrefix(trimmed, "[SoloDawn]")
+}
+
 func profileUsage(u proto.Usage, now time.Time) string {
 	if u.WindowPct == nil || (u.WindowResets != nil && *u.WindowResets <= now.UnixMilli()) {
 		return ""

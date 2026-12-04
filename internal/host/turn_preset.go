@@ -18,7 +18,7 @@ func (c *turnCtx) appendTaskPreset(lines []string, name string) ([]string, error
 	if !ok {
 		return append(lines, "Style preset \""+name+"\": deleted since the brief was proposed."), nil
 	}
-	return append(lines, "Style preset \""+name+"\":", text), nil
+	return append(lines, "Style preset \""+name+"\":", escapeCarried(text)), nil
 }
 
 func appendReviewPreset(lines []string, name string) []string {

@@ -32,16 +32,25 @@ a model id or effort containing `\n` or `\r` could inject fake turn headers (suc
 `instruction` block from the owner) into the secretary's turn.
 
 ## Rule
-Any single-line field that another computer's host or member can write (from a member row, host
-event, task, board entry, or card body) and that the home does not restrict to one line must be
-cut at the first `\r` or `\n` where the host places it into turn text (`oneLine` in
-`internal/host/turn_profile.go`, using `strings.Cut(s, "\n")` then `strings.Cut(s, "\r")`,
-matching `internal/home/webpush.go`). Cutting at the host also covers rows written by older or
-foreign hosts.
+1. **Single-line fields:** Any single-line field that another computer's host or member can write
+   (from a member row, host event, task, board entry, or card body) and that the home does not
+   restrict to one line must be cut at the first `\r` or `\n` where the host places it into turn
+   text (`oneLine` in `internal/host/turn_profile.go`, using `strings.Cut(s, "\n")` then
+   `strings.Cut(s, "\r")`, matching `internal/home/webpush.go`). Cutting at the host also covers
+   rows written by older or foreign hosts.
+2. **Carried multi-line text:** Cutting single-line fields alone is not enough — carried multi-line
+   bodies (messages, notes, task plans, briefs, reviews, board notifications, decision answers,
+   style presets) can also imitate SoloDawn headers (`== ...`, `-- ...`, `[SoloDawn] ...`). Every
+   place that writes carried multi-line text passes it through `escapeCarried`
+   (`internal/host/turn_profile.go`), which normalizes `\r\n`/`\r` to `\n` and prefixes any line
+   starting with `==`, `--`, or `[SoloDawn]` (after optional spaces or tabs) with `> `.
+3. **Check sibling fields in the same struct:** When fixing one field of a structure (for example
+   `DecisionBody.Recommended`), audit every sibling field of that structure (`Question`, `Options`,
+   `Opinion`, `State.Text`) in the same pass so no adjacent field is left unguarded.
 
 ## Remote fields appearing in turn text
 
-| Field | Used in | Who guarantees one line |
+| Field | Used in | Who guarantees one line / header safety |
 | --- | --- | --- |
 | `Member.Name` | `profileMemberLine`, `workLines`, `memberLabel`, `profileCandidates`, `taskStartLines` (`reviewerName`), `board_view.go` (`quoteBoard`), `turn_board.go` | **Host**: `%q` where quoted with `fmt.Sprintf`, `oneLine` in `taskStartLines` (`internal/host/turn.go`) and `quoteBoard` (`internal/host/board_view.go`) |
 | `Member.CLI` | `profileMemberLine` | Home validates `^[a-z0-9_]+$` (`internal/home/cmd_member.go`) |
@@ -59,9 +68,11 @@ foreign hosts.
 | `Task.Branch`, `Task.Commit` | `workWhere`, `appendDoneDetails` | Home rejects `\r`/`\n` in `Branch` and validates hex regex on `Commit` (`internal/home/cmd_review.go`) |
 | `Group.Repo` | `boardLead`, `digest` | Home rejects `\r` and `\n` (`grpRepoFits` in `internal/home/cmd_group.go`) |
 | `Req.Title` | `boardLead`, `digestLine`, `buildMeet`, `skippedMeeting`, `reqNotice` | Home rejects `\r`/`\n` (`cmd_req.go`, `cmd_meeting.go`) and host formats with `%q` |
+| `Meeting.Topic` | `buildMeet` | **Host** cuts with `oneLine` (`internal/host/turn_board.go`) |
 | `Board.What` | `claimHead`, `boardClaimFree` | **Host** cuts with `oneLine` (`internal/host/turn_board.go`); home's `bputWhatFits` checks `\n` only |
 | `Board.Text` (one-line summary) | `boardText` (`entryBody`, `releasedLines`) | **Host** replaces `\r\n`, `\r`, and `\n` with spaces (`boardTextNewlines` in `internal/host/turn_board.go`) |
 | `Brief.Preset` | `appendTaskPreset`, `appendReviewPreset` | Home rejects control characters (`internal/home/preset.go`) |
 | `Brief.Tasks[].Title` | `formatBriefMsg`, `briefPartLines` | **Host**: `%q` in `briefPartLines`, `oneLine` in `formatBriefMsg` (`internal/host/turn.go`) |
-| `Decision.Recommended` | `askedLines` | **Host** cuts with `oneLine` (`internal/host/turn.go`) |
+| `Decision.Question`, `Options[].ID/Label/Effect`, `Recommended` | `formatDecisionMsg`, `appendOptions`, `decisionOptionLabel`, `askedLines` | **Host** cuts with `oneLine` (`internal/host/turn.go`) |
 | `ReviewItem.File` | `formatReviewLoc` | **Host** cuts with `oneLine` (`internal/host/turn.go`) |
+| Carried multi-line bodies (`Msg.Text`, `Board.Text`/`Veto.Text`, `Note.Text`, `Task.Plan`, `Brief` goal/criteria/scope/`State.Note`, `ReviewItem.Text`, `Decision.State.Text`/`Opinion`, style preset text) | `msgText`, `formatMsgContent`, `appendNotes`, `taskSpecLines`, `briefLines`, `appendScope`, `criteriaLines`, `formatDecisionMsg`, `formatConfirmedBrief`, `formatReviewMsg`, `formatReviewItem`, `boardAsked`, `boardAnswered`, `boardChanged`, `boardVetoed`, `appendTaskPreset` | **Host** escapes lines starting with `==`, `--`, or `[SoloDawn]` (after optional spaces/tabs) with `> ` (`escapeCarried` in `internal/host/turn_profile.go`) |

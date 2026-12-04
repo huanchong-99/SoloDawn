@@ -34,7 +34,10 @@ No event after switching back to direct (conn/switch.go:88).
 ```
 
 The second line has the author, the place and the label of that message,
-in the words of the step 1 header. Its text follows it.
+in the words of the step 1 header. Its text follows it. To keep carried
+text from forging a header, lines in it that begin with `==`, `--` or
+`[SoloDawn]` after optional spaces are prefixed with `> `
+(`contracts/drivers.md` section 3).
 
 ## 2. The label of an item
 
