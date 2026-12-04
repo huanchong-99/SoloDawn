@@ -71,6 +71,16 @@ type (
 		codeMu    sync.Mutex
 		codes     map[string]*code     // the open codes, by group
 		codePeers map[string]*codePeer // the joining peers of codes, by device
+		// invited holds, under mu, the open invitations by person by device
+		// they name, newest first, and invitedConns the joining connections of
+		// those devices that are not admitted. Under codeMu: invitedKey names
+		// the open invitations read last, invitedEnded is closed when they
+		// change, and watched is the watch list sent for them.
+		invited      map[string][]personInvite
+		invitedConns map[string]*map[Ctl]bool
+		invitedKey   string
+		invitedEnded chan struct{}
+		watched      []string
 	}
 	pairAttempt struct {
 		role, wantRole, room, label, saveName, pathUsed string
@@ -113,6 +123,7 @@ func newPairer(cfg PairConfig) *Pairer {
 	return &Pairer{
 		cfg: cfg, attempts: map[*pairAttempt]bool{}, links: map[string]*pairAttempt{},
 		codes: map[string]*code{}, codePeers: map[string]*codePeer{},
+		invited: map[string][]personInvite{}, invitedConns: map[string]*map[Ctl]bool{}, invitedEnded: make(chan struct{}),
 	}
 }
 
@@ -134,8 +145,8 @@ func (p *Pairer) Close() {
 }
 
 // Known reports whether device completed a room exchange on an active
-// attempt or under an open code.
-func (p *Pairer) Known(device string) bool { return len(p.Routes(device)) > 0 }
+// attempt or under an open code, or an open invitation by person names it.
+func (p *Pairer) Known(device string) bool { return len(p.Routes(device)) > 0 || p.isInvited(device) }
 
 // Routes returns the active signalling routes for a pairing peer, or nil.
 func (p *Pairer) Routes(device string) []peer.Route {
@@ -160,7 +171,7 @@ func (p *Pairer) Serve(ctx context.Context, device string, raw Ctl) {
 	case rec != nil:
 		p.serveJoining(ctx, p.codeVia(rec), device, raw)
 	case a == nil:
-		p.cfg.Sessions.Serve(ctx, device, false, raw)
+		p.serveOther(ctx, device, raw)
 	case a.invitation.group != "":
 		p.serveJoining(ctx, p.inviteVia(a), device, raw)
 	default:

@@ -12,6 +12,9 @@ type Outcome struct {
 	ID       string `json:"id,omitempty"`
 	Replaced *bool  `json:"replaced,omitempty"`
 	Code     string `json:"code,omitempty"`
+	// Expires is when an invitation by person ends, which its receipt holds
+	// (planning/contracts/step-2/people.md 2.7).
+	Expires int64 `json:"expires,omitempty"`
 }
 
 func (tx *Tx) PutReceipt(signer, nonce string, ts int64, result Outcome) error {

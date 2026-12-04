@@ -6,6 +6,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-04 · deviation · An invitation by person is not made for a member of another group on the same home, nor admits a watcher
+
+- Symptom: inviting by account a person who is a member of another group homed on the same computer is answered `conflict`, telling the admin to use `member add_person`; a device that watches a terminal on that computer and is named by an invitation by person keeps its watching connection and cannot accept.
+- Cause: such devices are served by the node as a member's or a watcher's (`serveOther`, `internal/node/invited.go`), so that their other groups and their watch keep working on the one connection; the home therefore refuses the invitation of a person whose log it holds (`peopleInvitePerson`, `internal/home/cmd_people.go`). The coordinator decided both on 2026-12-04 (review of PR #574); `planning/contracts/step-2/people.md` 2.7 states them.
+- Status: accepted; a watcher joins by a link or a code.
+
 ### 2026-12-04 · limitation · The rc.16 front end shows fields the back end does not send yet
 
 - Symptom: on the real service the rc.16 screens for these fields stay empty or unused: the secretary's recommendation on a meeting card, its model, thinking level, review method and reason for each task of a brief, the note on whether it read the models' notes online, its opinion on a working AI's question and the questions it settled itself, its report of a task it added, and its thinking level in the group details (the table in PR #553's description); the "open the terminal over the relay" switch; and every account screen. They work only in the demo.
