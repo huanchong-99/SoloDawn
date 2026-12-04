@@ -13,8 +13,6 @@
     <title>Privacy · SoloDawn</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
-      /* A standalone page: the values are those of src/styles/tokens.css and accents.css
-         (the default theme colour), written out because the page loads none of the app. */
       @font-face {
         font-family: 'Geist';
         src: url('/fonts/Geist-Variable.woff2') format('woff2');
@@ -423,7 +421,9 @@
             devices.
           </li>
           <li>
-            We share none of it with anyone. Google or GitHub take part only in the sign-in you
+            We do not sell, rent or hand over what we store. The one exception is the lookup
+            described in section 2: a signed-in person who types your exact Google address or GitHub
+            login can see your name and picture. Google or GitHub take part only in the sign-in you
             choose.
           </li>
           <li>
@@ -585,8 +585,9 @@
         <p>
           Someone else signed in to the service can find your account only by typing your exact
           Google address or GitHub login, so that they can invite you to a group. There is no search
-          by part of a name or an address. They then see your name and picture, your GitHub login,
-          and whether your browsers are connected.
+          by part of a name or an address. They then see your name and picture and the ids of your
+          browsers, and the rendezvous presence tells them whether those browsers are connected. A
+          lookup finds you only once your account is bound to your devices.
         </p>
         <p>
           The name and picture that members of your groups see are sent by your own browser to the
@@ -600,7 +601,10 @@
           <li>Groups, their names, their members, and invitations.</li>
           <li>Messages, tasks, notes, boards, code and folder paths.</li>
           <li>Passwords, access tokens and refresh tokens.</li>
-          <li>Network addresses or locations, and any history of your connections.</li>
+          <li>
+            Network addresses or locations, or any history of your connections beyond the one time
+            each device last connected.
+          </li>
           <li>
             The private keys of your devices. Each browser and computer keeps its own key, and the
             key never leaves it.
@@ -686,6 +690,11 @@
           <li>
             The relay refused requests to open relayed connections: a count, at most once a minute.
           </li>
+          <li>
+            The program itself fails while serving a request: Go's standard library then writes a
+            line that holds the connection's network address, followed by a stack trace. This
+            happens only on a fault in the program.
+          </li>
         </ul>
         <p>No fixed retention period has been set for the server's log yet.</p>
       </section>
@@ -693,12 +702,13 @@
       <section class="part" id="sharing">
         <h2><span class="n">7</span>Sharing</h2>
         <p>
-          We do not sell, rent or give what we store to anyone. The only other party is the sign-in
-          provider you choose, and only during the sign-in itself: you sign in on Google's or
-          GitHub's own page, the provider sends you back with a one-time code, and the service uses
-          it once to read your profile and fetches your picture from the provider's image server.
-          Like any sign-in, this tells the provider that you signed in to SoloDawn. What Google or
-          GitHub do with that is covered by their own privacy policies.
+          We do not sell or rent what we store, and we give it to no one, except what “Who else sees
+          it” in section 2 describes. The only other party that receives anything about you is the
+          sign-in provider you choose, and only during the sign-in itself: you sign in on Google's
+          or GitHub's own page, the provider sends you back with a one-time code, and the service
+          uses it once to read your profile and fetches your picture from the provider's image
+          server. Like any sign-in, this tells the provider that you signed in to SoloDawn. What
+          Google or GitHub do with that is covered by their own privacy policies.
         </p>
       </section>
 
