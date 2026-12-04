@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0e11" />
+    <meta
+      name="description"
+      content="What the official SoloDawn service at app.solodawn.ai stores, what passes through it, and what it never sees."
+    />
+    <title>Privacy · SoloDawn</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <style>
+      /* A standalone page: the values are those of src/styles/tokens.css and accents.css
+         (the default theme colour), written out because the page loads none of the app. */
+      @font-face {
+        font-family: 'Geist';
+        src: url('/fonts/Geist-Variable.woff2') format('woff2');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Geist Mono';
+        src: url('/fonts/GeistMono-Variable.woff2') format('woff2');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      :root {
+        color-scheme: light dark;
+        --bg: oklch(0.958 0.017 268);
+        --surface: oklch(0.991 0.004 268);
+        --surface-2: oklch(0.948 0.02 268);
+        --line: oklch(0.905 0.03 268);
+        --text: oklch(0.21 0.02 268);
+        --text-2: oklch(0.43 0.035 268);
+        --text-3: oklch(0.5 0.04 268);
+        --sky: #3a57e8;
+        --sky-soft: color-mix(in srgb, var(--sky) 12%, var(--surface));
+        --dawn: #f2a23a;
+        --shadow-1: 0 1px 2px rgb(16 24 40 / 0.05);
+        --horizon: linear-gradient(
+          90deg,
+          transparent,
+          #4a5fe0 18%,
+          #c7609a 52%,
+          #f4b256 78%,
+          transparent
+        );
+        --font-sans:
+          'Geist', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+          'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'Segoe UI', system-ui, sans-serif;
+        --font-mono:
+          'Geist Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+        --r-sm: 6px;
+        --r-lg: 14px;
+        --r-xl: 18px;
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --measure: 680px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: oklch(0.165 0.03 268);
+          --surface: oklch(0.205 0.03 268);
+          --surface-2: oklch(0.245 0.032 268);
+          --line: oklch(0.3 0.04 268);
+          --text: oklch(0.95 0.008 268);
+          --text-2: oklch(0.8 0.025 268);
+          --text-3: oklch(0.68 0.035 268);
+          --sky: #8fa3ff;
+          --dawn: #f4b256;
+          --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px / 1.6 var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        overflow-wrap: break-word;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      dl,
+      dd {
+        margin: 0;
+        padding: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        font-weight: 600;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+        text-wrap: balance;
+      }
+      a {
+        color: var(--sky);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--sky);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+        padding: 1px 5px;
+        border-radius: var(--r-sm);
+        background: var(--surface-2);
+        overflow-wrap: anywhere;
+      }
+
+      /* The top bar: the mark, the name, the way back. */
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        max-width: calc(var(--measure) + 32px);
+        margin: 0 auto;
+        padding: 16px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--text);
+        font-weight: 600;
+        font-size: 16px;
+      }
+      .brand:hover {
+        text-decoration: none;
+      }
+      .brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+      }
+      .back {
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .horizon {
+        height: 1px;
+        background: var(--horizon);
+        transform-origin: left;
+        animation: sweep 900ms var(--ease-out) both;
+      }
+      @keyframes sweep {
+        from {
+          transform: scaleX(0);
+          opacity: 0;
+        }
+      }
+
+      main {
+        max-width: calc(var(--measure) + 32px);
+        margin: 0 auto;
+        padding: 32px 16px 64px;
+      }
+      .note {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 12px;
+        padding: 10px 14px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        background: var(--sky-soft);
+        color: var(--text-2);
+        font-size: 14px;
+      }
+      .note a {
+        font-weight: 500;
+      }
+      header.page {
+        margin: 40px 0 28px;
+      }
+      header.page h1 {
+        font-size: clamp(30px, 5vw, 40px);
+      }
+      .lede {
+        margin-top: 12px;
+        color: var(--text-2);
+        font-size: 17px;
+      }
+      .date {
+        margin-top: 12px;
+        color: var(--text-3);
+        font-size: 13px;
+      }
+
+      .card {
+        padding: 28px 32px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-xl);
+        background: var(--surface);
+        box-shadow: var(--shadow-1);
+      }
+      .short {
+        animation: rise 500ms var(--ease-out) both;
+      }
+      @keyframes rise {
+        from {
+          transform: translateY(12px);
+          opacity: 0;
+        }
+      }
+
+      .eyebrow {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-3);
+      }
+      .short ul {
+        list-style: none;
+        margin-top: 12px;
+        display: grid;
+        gap: 10px;
+      }
+      .short li {
+        position: relative;
+        padding-left: 20px;
+      }
+      .short li::before {
+        content: '';
+        position: absolute;
+        left: 2px;
+        top: 0.62em;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--dawn);
+      }
+
+      nav.toc {
+        margin: 32px 0 8px;
+      }
+      nav.toc ol {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: toc;
+        columns: 2;
+        column-gap: 24px;
+        font-size: 14px;
+      }
+      nav.toc li {
+        counter-increment: toc;
+        break-inside: avoid;
+        padding: 3px 0;
+      }
+      nav.toc li::before {
+        content: counter(toc) '.';
+        display: inline-block;
+        min-width: 24px;
+        color: var(--text-3);
+        font-variant-numeric: tabular-nums;
+      }
+
+      section.part {
+        margin-top: 44px;
+        scroll-margin-top: 16px;
+      }
+      section.part > h2 {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        font-size: 20px;
+      }
+      section.part > h2 .n {
+        color: var(--text-3);
+        font-size: 15px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      section.part > p,
+      section.part > ul,
+      section.part > .card {
+        margin-top: 14px;
+      }
+      section.part > h3 {
+        margin-top: 26px;
+        font-size: 16px;
+      }
+      section.part > ul {
+        padding-left: 20px;
+      }
+      section.part li + li {
+        margin-top: 6px;
+      }
+      .muted {
+        color: var(--text-2);
+      }
+
+      /* Field by field: the name on the left, what and why on the right; stacked on a phone. */
+      dl.rows {
+        display: grid;
+        grid-template-columns: minmax(140px, max-content) 1fr;
+      }
+      dl.rows dt code {
+        white-space: nowrap;
+      }
+      dl.rows dt,
+      dl.rows dd {
+        padding: 14px 0;
+        border-top: 1px solid var(--line);
+      }
+      dl.rows dt:first-of-type,
+      dl.rows dt:first-of-type + dd {
+        border-top: 0;
+        padding-top: 0;
+      }
+      dl.rows dt {
+        padding-right: 16px;
+        font-weight: 600;
+      }
+      dl.rows dd p + p {
+        margin-top: 6px;
+      }
+      .why {
+        color: var(--text-2);
+        font-size: 14px;
+      }
+
+      footer {
+        margin-top: 56px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        color: var(--text-3);
+        font-size: 13px;
+      }
+
+      @media (max-width: 600px) {
+        main {
+          padding-top: 20px;
+        }
+        header.page {
+          margin-top: 28px;
+        }
+        .card {
+          padding: 20px;
+        }
+        nav.toc ol {
+          columns: 1;
+        }
+        dl.rows {
+          display: block;
+        }
+        dl.rows dt {
+          padding: 14px 0 2px;
+        }
+        dl.rows dd {
+          padding: 0 0 14px;
+          border-top: 0;
+        }
+        dl.rows dt:first-of-type {
+          padding-top: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .horizon,
+        .short {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <a class="brand" href="/"><img src="/icon.svg" alt="" />SoloDawn</a>
+      <a class="back" href="/">Open SoloDawn</a>
+    </div>
+    <div class="horizon" aria-hidden="true"></div>
+
+    <main>
+      <p class="note">
+        <span>This page is about the official service at app.solodawn.ai.</span>
+        <a href="/">Back to SoloDawn</a>
+      </p>
+
+      <header class="page">
+        <h1>Privacy</h1>
+        <p class="lede">
+          What the official SoloDawn service keeps about you, what only passes through it, and what
+          it never sees.
+        </p>
+        <p class="date">Last updated <time datetime="2026-12-04">4 December 2026</time></p>
+      </header>
+
+      <div class="card short">
+        <h2 class="eyebrow">In short</h2>
+        <ul>
+          <li>
+            Your groups, chats, tasks, notes and code live on your own computers. The service never
+            stores them.
+          </li>
+          <li>
+            When you sign in with Google or GitHub, the service keeps a small account: your name,
+            your picture, your Google address or GitHub login, and a copy of the signed list of your
+            devices.
+          </li>
+          <li>
+            We share none of it with anyone. Google or GitHub take part only in the sign-in you
+            choose.
+          </li>
+          <li>
+            Traffic through our relay is end-to-end encrypted, and nothing that passes through the
+            service is written to disk.
+          </li>
+        </ul>
+      </div>
+
+      <nav class="toc" aria-labelledby="toc-title">
+        <h2 class="eyebrow" id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#service">The service</a></li>
+          <li><a href="#stored">What we store</a></li>
+          <li><a href="#never">What we never store</a></li>
+          <li><a href="#passing">What passes through</a></li>
+          <li><a href="#cookies">Cookies</a></li>
+          <li><a href="#logs">Logs</a></li>
+          <li><a href="#sharing">Sharing</a></li>
+          <li><a href="#deleting">Deleting your data</a></li>
+          <li><a href="#self-hosted">Self-hosted services</a></li>
+          <li><a href="#changes">Changes</a></li>
+        </ol>
+      </nav>
+
+      <section class="part" id="service">
+        <h2><span class="n">1</span>Who runs the service and what it does</h2>
+        <p>
+          The official service at app.solodawn.ai is run by the SoloDawn project. It serves the
+          SoloDawn web app and helps your browsers and your computers reach each other: it passes
+          the short messages that set up a connection between two of your devices, tells a device
+          its public network address, and relays encrypted traffic when no direct path exists.
+        </p>
+        <p>
+          The work itself happens elsewhere. Your groups, chats, tasks, notes and code live on your
+          own computers, and your browser talks to them over encrypted connections, directly
+          whenever a direct path exists. The service does not store any of it.
+        </p>
+      </section>
+
+      <section class="part" id="stored">
+        <h2><span class="n">2</span>What we store when you sign in</h2>
+        <p>
+          On the official service you sign in with Google or with GitHub. The service then keeps the
+          following in its account database.
+        </p>
+
+        <h3>Your account</h3>
+        <div class="card">
+          <dl class="rows">
+            <dt>Sign-in identity</dt>
+            <dd>
+              <p>
+                Which provider you used, and that provider's own id for you. One account can have
+                both a Google and a GitHub sign-in.
+              </p>
+              <p class="why">Why: to know it is you when you sign in again.</p>
+            </dd>
+            <dt>Name</dt>
+            <dd>
+              <p>
+                Your name as the provider gives it. On GitHub, your login when you have set no name.
+              </p>
+              <p class="why">
+                Why: so that you, and people who look you up to invite you, see who you are.
+              </p>
+            </dd>
+            <dt>Picture</dt>
+            <dd>
+              <p>
+                A 64-pixel copy of your profile picture, fetched once at each sign-in from the
+                provider's image server. It is kept only when it is a PNG or JPEG image.
+              </p>
+              <p class="why">Why: the same as your name.</p>
+            </dd>
+            <dt>Address or login</dt>
+            <dd>
+              <p>
+                With Google, your email address, and only when Google says it is verified. With
+                GitHub, your login.
+              </p>
+              <p class="why">
+                Why: so that a group admin who knows it can invite you by it, and so that you can
+                tell your sign-ins apart.
+              </p>
+            </dd>
+            <dt>Dates</dt>
+            <dd>
+              <p>When the account was created, and when you last signed in.</p>
+            </dd>
+          </dl>
+        </div>
+
+        <h3>Your devices</h3>
+        <div class="card">
+          <dl class="rows">
+            <dt>Device list</dt>
+            <dd>
+              <p>
+                Your devices keep a signed list of the computers and browsers that belong to you,
+                and the service keeps a copy. Each entry holds a device's public key, whether it is
+                a computer or a browser, the name it was given, a time and a signature. Beside it
+                the service keeps the signed statement that ties your account to that list.
+              </p>
+              <p>
+                The service can check this list but cannot change it: only your own devices can sign
+                an entry.
+              </p>
+              <p class="why">
+                Why: so that a new browser where you sign in can find your computers.
+              </p>
+            </dd>
+            <dt>Last connected</dt>
+            <dd>
+              <p>When each device in your list last connected to the service.</p>
+              <p class="why">Why: it is shown in your list of devices.</p>
+            </dd>
+            <dt>Sessions</dt>
+            <dd>
+              <p>
+                For each sign-in: a hash of the random value in your session cookie (never the value
+                itself), the account, the device it was first used from, and when it ends.
+              </p>
+              <p class="why">Why: to keep you signed in on that browser.</p>
+            </dd>
+          </dl>
+        </div>
+
+        <h3>What we ask Google and GitHub for</h3>
+        <p>
+          From Google, the scopes <code>openid email profile</code>: your name, email address and
+          picture. From GitHub, no scope: only your public profile. The provider returns an access
+          token, which the service uses once to read your profile and then drops. It is never stored
+          or logged, so after you sign in the service cannot read your Google or GitHub account.
+        </p>
+
+        <h3>How long we keep it</h3>
+        <ul>
+          <li>
+            Your account and the copy of your device list stay for as long as the account exists.
+            Your name, picture, and address or login are replaced with what the provider says each
+            time you sign in.
+          </li>
+          <li>
+            A session lasts 30 days from the sign-in. It ends earlier when you log out or when its
+            device is removed. Sessions that have ended are deleted from the database the next time
+            anyone signs in.
+          </li>
+          <li>The time a device last connected is kept until the device is removed.</li>
+          <li>
+            Two things are held in memory only, never on disk, for at most 10 minutes: a sign-in
+            that has started and not yet come back from the provider; and a request from a new
+            device to join your account, with what that device says about itself (its kind of
+            device, its browser and its time zone), which your other devices are shown.
+          </li>
+        </ul>
+
+        <h3>Who else sees it</h3>
+        <p>
+          Someone else signed in to the service can find your account only by typing your exact
+          Google address or GitHub login, so that they can invite you to a group. There is no search
+          by part of a name or an address. They then see your name and picture, your GitHub login,
+          and whether your browsers are connected.
+        </p>
+        <p>
+          The name and picture that members of your groups see are sent by your own browser to the
+          computers that run those groups, not by the service.
+        </p>
+      </section>
+
+      <section class="part" id="never">
+        <h2><span class="n">3</span>What we never store</h2>
+        <ul>
+          <li>Groups, their names, their members, and invitations.</li>
+          <li>Messages, tasks, notes, boards, code and folder paths.</li>
+          <li>Passwords, access tokens and refresh tokens.</li>
+          <li>Network addresses or locations, and any history of your connections.</li>
+          <li>
+            The private keys of your devices. Each browser and computer keeps its own key, and the
+            key never leaves it.
+          </li>
+        </ul>
+      </section>
+
+      <section class="part" id="passing">
+        <h2><span class="n">4</span>What passes through without being stored</h2>
+        <h3>Setting up connections</h3>
+        <p>
+          To introduce two of your devices to each other, the service sees some things while they
+          are connected to it: each device's id and network address; which devices it is waiting
+          for, and whether they are online; the pairing and invitation-code rooms, and the messages
+          in them, which are not encrypted; and the messages that set up a connection, which are
+          signed but not encrypted and include network addresses. The service holds all of this in
+          memory only and writes none of it to disk.
+        </p>
+        <h3>The relay</h3>
+        <p>
+          When two of your devices cannot reach each other directly, their connection passes through
+          the relay. That connection is end-to-end encrypted between the two devices: the relay
+          passes only encrypted data that it cannot read, and stores none of it. To apply a daily
+          limit, it counts the bytes it relays for each device each day, in memory. On the official
+          service only the devices of people who have signed in may use the relay, and terminal
+          sessions never go through it.
+        </p>
+        <h3>Reminders</h3>
+        <p>
+          If you turn on notifications, reminders are sent by the computer that runs your group,
+          through your browser maker's push service, encrypted for your browser. The official
+          service takes no part in them.
+        </p>
+      </section>
+
+      <section class="part" id="cookies">
+        <h2><span class="n">5</span>Cookies</h2>
+        <p>The service sets two cookies, both only for signing in.</p>
+        <div class="card">
+          <dl class="rows">
+            <dt><code>__Host-solodawn</code></dt>
+            <dd>
+              <p>
+                Your sign-in session: a random value, of which the service stores only a hash. It
+                lasts 30 days from the sign-in and is cleared when you log out.
+              </p>
+            </dd>
+            <dt><code>__Host-solodawn-state</code></dt>
+            <dd>
+              <p>
+                Set when you start signing in, and checked when Google or GitHub sends you back, so
+                that only the sign-in this browser started can finish. It lasts 10 minutes.
+              </p>
+            </dd>
+          </dl>
+        </div>
+        <p>
+          Both are sent only over HTTPS and cannot be read by scripts on the page. There are no
+          analytics, advertising or tracking cookies or scripts.
+        </p>
+        <p class="muted">
+          Apart from cookies, the app keeps this browser's own key, your device list and your
+          settings in the browser's storage on your device.
+        </p>
+      </section>
+
+      <section class="part" id="logs">
+        <h2><span class="n">6</span>Logs</h2>
+        <p>
+          The service keeps no log of requests or connections. It writes a line to the server's log
+          only in these cases:
+        </p>
+        <ul>
+          <li>
+            A sign-in fails after Google or GitHub has been reached: the line names the provider,
+            the step that failed and the status code the provider answered with. It holds no code,
+            token or profile data.
+          </li>
+          <li>
+            The account service itself fails: the line holds the error, which can name the internal
+            id of the account or person it was working on.
+          </li>
+          <li>
+            The relay refused requests to open relayed connections: a count, at most once a minute.
+          </li>
+        </ul>
+        <p>No fixed retention period has been set for the server's log yet.</p>
+      </section>
+
+      <section class="part" id="sharing">
+        <h2><span class="n">7</span>Sharing</h2>
+        <p>
+          We do not sell, rent or give what we store to anyone. The only other party is the sign-in
+          provider you choose, and only during the sign-in itself: you sign in on Google's or
+          GitHub's own page, the provider sends you back with a one-time code, and the service uses
+          it once to read your profile and fetches your picture from the provider's image server.
+          Like any sign-in, this tells the provider that you signed in to SoloDawn. What Google or
+          GitHub do with that is covered by their own privacy policies.
+        </p>
+      </section>
+
+      <section class="part" id="deleting">
+        <h2><span class="n">8</span>Deleting your data</h2>
+        <p>In the app, under Settings and then Account:</p>
+        <ul>
+          <li>
+            <strong>Remove a device</strong> in “My devices”. Your browser signs the removal, and
+            the service records it, ends that device's sessions, disconnects it and forgets when it
+            last connected. The device stays in your signed list, marked as removed, because the
+            list only ever grows.
+          </li>
+          <li>
+            <strong>Log out of the account only.</strong> This deletes your session. Your account
+            stays, and this browser stays one of your devices.
+          </li>
+          <li>
+            <strong>Log out and remove this device.</strong> This browser is removed as above, logs
+            out, and deletes its key and its device list from the browser.
+          </li>
+          <li>The last device of an account cannot be removed.</li>
+          <li>Your name and picture follow your provider: change them there and sign in again.</li>
+        </ul>
+        <p>
+          Deleting the account itself is not in the app yet. Until it is, the operator of the
+          service deletes an account on request.
+        </p>
+      </section>
+
+      <section class="part" id="self-hosted">
+        <h2><span class="n">9</span>Self-hosted services</h2>
+        <p>
+          Anyone can run their own SoloDawn service. This page covers only the official service at
+          app.solodawn.ai. A self-hosted service is run by whoever hosts it, and its accounts, if it
+          has any, know nothing of the accounts here. A self-hosted service that is set up without
+          sign-in keeps no database at all.
+        </p>
+      </section>
+
+      <section class="part" id="changes">
+        <h2><span class="n">10</span>Changes to this page</h2>
+        <p>
+          When what the service stores or logs changes, this page changes with it, and so does the
+          date at the top. This version is dated 4 December 2026.
+        </p>
+      </section>
+
+      <footer>SoloDawn · <a href="/">app.solodawn.ai</a></footer>
+    </main>
+  </body>
+</html>
