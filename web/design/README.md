@@ -556,14 +556,26 @@ accent only on what can be acted on, red only for what cannot be undone.
   (12vh from it) with a shield on `--sky-soft`, the title and who is logging in in one line. The
   three numbers are three raised keys of 72 px with 34/600 figures, equal thirds of an inset
   band: the visual focus. The chosen one takes the accent border and `--sky-soft` while it is
-  sent; the others dim. What the new device says of itself (tagged "as the device reports"), the
-  place, the time and the fingerprint follow as a compact grid of 13 px. "Not me" is the plain
+  sent; the others dim. What the new device says of itself, its device, browser and time zone,
+  stands in one hairline frame (no fill: the numbers above are on the inset fill) headed by an
+  info glyph and "Self-reported by the new device, not checked", since the service checks none
+  of it; the time and the fingerprint follow outside the frame. Both are one compact 13 px grid
+  whose values start at one edge (a subgrid). The time zone is the IANA name the device sent,
+  shown as it came: no place is looked up from an address. "Not me" is the plain
   danger button the dialog's width. The outcome replaces the numbers: an ok note, or the danger
   note with the advice to secure the provider account. Focus starts on the title, never on a
   number. Put away unanswered (Escape), the request stays: a 32 px soft dawn pill under the top
   bar ("A login is waiting for your answer") opens it again.
 - **A call that fails** leaves its buttons usable and says so in one red line with the alert
-  glyph under the actions.
+  glyph under the actions, the glyph at the first line when the words wrap.
+- **A login that fails** is the login card's own news: under the provider buttons, a danger
+  note on the soft red, "Sign-in did not go through." as its lead words and then what to try,
+  naming the case where this browser's devices are bound to another account. While the sign-in
+  service cannot be reached there are no buttons to press: a neutral note in a dashed frame, the
+  place the buttons will take, stands there with a slowly turning glyph and says it is trying
+  again on its own; the buttons appear when it answers.
+- **A conflict whose log forked** says that the two records split and that a rebind would not
+  mend it; "Cancel" is then the one action and a plain button, not a ghost.
 - **Settings.** The account card: a 44 px picture, the name, one line of what the account is
   for, "Log out" as a plain button; the logins with their neutral marks, "Add another" as a
   small button with the missing provider's mark. My devices: 36 px tiles, the dot and the state,

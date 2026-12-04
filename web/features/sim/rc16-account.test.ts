@@ -192,7 +192,7 @@ describe('a signed-in browser', () => {
     expect(accounts.state.request).toMatchObject({
       device: 'iPad',
       browser: 'Safari',
-      place: '泰国 曼谷',
+      place: 'Asia/Bangkok',
     });
     expect([...accounts.state.request!.choices].sort()).toEqual([12, 47, 85]);
     await settled(accounts.answer(12));
