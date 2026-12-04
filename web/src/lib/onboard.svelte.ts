@@ -2,6 +2,7 @@
 // and shared CLI and account labels (planning/flows/pairing.md sections A, B and C;
 // planning/contracts/envelope.md sections 2, 4 and 6; planning/contracts/datachannel.md sections 3
 // and 7; planning/contracts/commands.md section 2).
+import { wire } from './acct-wire';
 import { browserLabel } from './browserlabel';
 import { DeviceLog } from './devlog';
 import { lost, newId } from './groups.svelte';
@@ -196,6 +197,7 @@ export class PairingSession {
   #pendingAddrs: string[] | undefined;
   #addrs: Record<string, string[]> = {};
   #session: Session | undefined;
+  #detachAcct = () => {};
   #peer: Peer | undefined;
   #ctl: Ctl | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
@@ -326,6 +328,7 @@ export class PairingSession {
     this.#pendingAddrs = undefined;
     this.#session?.close();
     this.#session = undefined;
+    this.#detachAcct();
     this.#peer = undefined;
     this.#ctl = undefined;
   }
@@ -357,12 +360,18 @@ export class PairingSession {
     this.#startCountdown();
     const loaded = await this.#loadAndSign(run);
     if (!loaded || !this.#active(run)) return;
+    const url = signalUrlOf();
+    const acct = wire.attach(url, () => this.#session!);
+    this.#detachAcct = acct.detach;
     this.#session = connect({
-      urls: [signalUrlOf()],
+      urls: [url],
       device: loaded,
       known: (id) => id === this.node?.id || Boolean(this.#ownerLog?.valid(id)),
       name: browserName,
-      heard: (url, frame) => void this.#onHeard(run, url, frame),
+      heard: (url, frame) => {
+        acct.heard(url, frame);
+        void this.#onHeard(run, url, frame);
+      },
     });
   }
 

@@ -8,6 +8,7 @@ import {
   LastDevice,
   loginLabel,
   phaseOf,
+  providerName,
   removable,
   secondsLeft,
   seenAgo,
@@ -284,5 +285,82 @@ describe('a browser added by a computer of the account', () => {
     await state.admitted();
     expect(api.admitted).toHaveBeenCalled();
     expect(state.state).toMatchObject({ phase: 'in', account, devices: two });
+  });
+});
+
+describe('what the screens read', () => {
+  it('names the providers', () => {
+    expect(providerName).toStrictEqual({ google: 'Google', github: 'GitHub' });
+  });
+
+  it('says why the last device stays', () => {
+    expect(new LastDevice().message).toBe('the last device of an account cannot be removed');
+  });
+
+  it('says a day ago as yesterday, and counts from exactly one day and one hour', () => {
+    const now = 10 * 24 * 3_600_000;
+    expect(seenAgo(now - 24 * 3_600_000, now, 'en')).toBe('yesterday');
+    expect(seenAgo(now - 24 * 3_600_000 + 1, now, 'en')).toBe('23 hours ago');
+    expect(seenAgo(now - 3_600_000, now, 'en')).toBe('1 hour ago');
+    expect(seenAgo(now - 3_600_000 + 1, now, 'en')).toBe('59 minutes ago');
+    expect(seenAgo(now, now, 'en')).toBe('this minute');
+    expect(seenAgo(now - 24 * 3_600_000, now, 'zh-CN')).toBe('昨天');
+  });
+
+  it('offers the providers the server has, or all of them', () => {
+    expect(new Accounts().providers).toStrictEqual(['google', 'github']);
+    const { state } = made(Object.assign(server(), { providers: ['github' as const] }));
+    expect(state.providers).toStrictEqual(['github']);
+  });
+
+  it('leaves for the provider when the server has its own page, else asks the consent', () => {
+    const authorize = vi.fn();
+    const { state } = made(Object.assign(server(), { authorize }));
+    state.choose('github');
+    expect(authorize).toHaveBeenCalledExactlyOnceWith('github');
+    expect(state.state.phase).toBe('login');
+    const consent = made();
+    consent.state.choose('google');
+    expect(consent.state.state).toMatchObject({ phase: 'consent', provider: 'google' });
+  });
+
+  it('removes a device the list no longer holds without logging out', async () => {
+    const { state, api } = made(server(), { phase: 'in', devices: two });
+    await state.remove('gone');
+    expect(api.remove).toHaveBeenCalledWith('gone');
+    expect(state.state.phase).toBe('in');
+    expect(state.state.devices.map((each) => each.id)).toEqual(['this', 'phone']);
+  });
+
+  it('drops the devices of a conflict once admitted', async () => {
+    const { state } = made(server(), { phase: 'waiting', bound: two });
+    await state.admitted();
+    expect(state.state.bound).toStrictEqual([]);
+  });
+
+  it('keeps the other invitations when one goes', async () => {
+    const person = { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } };
+    const sent = [
+      { id: 'i1', g: 'g', person, expires: 9 },
+      { id: 'i2', g: 'g', person, expires: 9 },
+    ];
+    const received = [
+      { id: 'r1', from: 'Kai', group: 'G', expires: 9 },
+      { id: 'r2', from: 'Ana', group: 'H', expires: 9 },
+    ];
+    const { state } = made(server(), { phase: 'in', sent, received });
+    await state.withdraw('i1');
+    expect(state.state.sent.map((each) => each.id)).toStrictEqual(['i2']);
+    await state.ignore('r2');
+    expect(state.state.received.map((each) => each.id)).toStrictEqual(['r1']);
+  });
+
+  it('applies a pushed state patch and clears back to self-hosted', () => {
+    const { state, heard } = made(server(), { phase: 'conflict', forked: true });
+    heard.state?.({ phase: 'in', forked: false, devices: two });
+    expect(state.state).toMatchObject({ phase: 'in', forked: false, devices: two });
+    state.clear();
+    expect(state.on).toBe(false);
+    expect(state.state.phase).toBe('login');
   });
 });

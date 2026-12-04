@@ -2,6 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { mount, unmount } from 'svelte';
 import App from '../App.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { accounts, type AccountServer } from './account';
 import { boot, canKeepEd25519Key, hasLightDark, type Browser } from './boot';
 
 type Call = (...args: unknown[]) => Promise<unknown>;
@@ -105,20 +106,32 @@ describe('hasLightDark', () => {
 
 describe('boot', () => {
   let app: Record<string, never>;
-  afterEach(() => unmount(app));
+  afterEach(() => {
+    unmount(app);
+    accounts.clear();
+  });
 
   /** A browser with the test runtime's WebCrypto and a fresh, empty IndexedDB. */
   const browser = (replace: Partial<Browser> = {}): Browser => ({
     crypto,
     css: withLightDark,
     idb: () => new IDBFactory(),
+    fetch: async () => new Response('404 page not found', { status: 404 }),
     ...replace,
   });
   const notice = () => document.querySelector('h1')!.textContent;
 
   it('mounts the application once the device key is kept', async () => {
     const idb = new IDBFactory();
-    app = await boot(document.body, browser({ idb: () => idb }));
+    const fetch = vi.fn(async () => new Response('404 page not found', { status: 404 }));
+    app = await boot(document.body, browser({ idb: () => idb, fetch }));
+    // A rendezvous without accounts: nothing of them shows, as on a self-hosted service.
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0]).toStrictEqual([
+      '/auth/providers',
+      expect.objectContaining({ method: 'GET' }),
+    ]);
+    expect(accounts.on).toBe(false);
     expect(document.querySelector('nav')).not.toBeNull();
     expect(notice()).toBe('Chats');
     expect((await idb.databases()).map((d) => d.name)).toStrictEqual(['solodawn']);
@@ -156,5 +169,65 @@ describe('boot', () => {
       TypeError,
     );
     app = mount(App, { target: document.body });
+  });
+
+  it('asks nothing of the rendezvous when the accounts are provided already', async () => {
+    // As the demo world of a development server provides them before boot.
+    accounts.provide({} as AccountServer, { phase: 'in' });
+    const fetch = vi.fn(async () => new Response(null, { status: 404 }));
+    app = await boot(document.body, browser({ fetch }));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(accounts.on).toBe(true);
+  });
+
+  it('mounts with the failure text and retries when /auth/providers fails with 5xx or a network error', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let attempt = 0;
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/auth/providers') {
+          attempt += 1;
+          if (attempt === 1) return new Response('bad gateway', { status: 502 });
+          if (attempt === 2) throw new TypeError('network down');
+          return new Response(JSON.stringify({ providers: ['github'] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(null, { status: 401 });
+      });
+      app = await boot(document.body, browser({ fetch }));
+      expect(accounts.on).toBe(true);
+      expect(accounts.providers).toStrictEqual([]);
+      expect(accounts.state).toMatchObject({ phase: 'login', failed: true });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(attempt).toBe(2);
+      expect(accounts.state.failed).toBe(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      await vi.waitFor(() => expect(accounts.providers).toStrictEqual(['github']));
+      expect(accounts.state).toMatchObject({ phase: 'login', failed: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns to self-hosted when a retried /auth/providers probe answers 404', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let attempt = 0;
+      const fetch = vi.fn(async () => {
+        attempt += 1;
+        return attempt === 1
+          ? new Response('server error', { status: 500 })
+          : new Response('not found', { status: 404 });
+      });
+      app = await boot(document.body, browser({ fetch }));
+      expect(accounts.on).toBe(true);
+      expect(accounts.state.failed).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      await vi.waitFor(() => expect(accounts.on).toBe(false));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

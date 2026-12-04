@@ -31,6 +31,7 @@ async function open(hash = '') {
     crypto: browserCrypto,
     css: browserCss,
     idb: browserIdb,
+    fetch: async () => new Response('404 page not found', { status: 404 }),
   });
   svelte.flushSync();
 }

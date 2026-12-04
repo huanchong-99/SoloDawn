@@ -9,6 +9,7 @@ import {
   vi,
   type FakeTimersConfig,
 } from 'vitest';
+import { wire } from './acct-wire';
 import { DeviceLog } from './devlog';
 import { lost } from './groups.svelte';
 import { Device, ed25519, encode, loadDevice, verifyEnvelope } from './identity';
@@ -578,6 +579,24 @@ describe('PairingSession mock, countdown and storage checks', () => {
   it('does not claim that the node keeps trying a direct connection', () => {
     expect(textIn('en', 'pairing.status.relay_note')).not.toMatch(/keeps trying/);
     expect(textIn('zh-CN', 'pairing.status.relay_note')).not.toMatch(/继续尝试/);
+  });
+
+  it('lends its signalling path to the account frames until it ends', async () => {
+    const listener = { ready: vi.fn(), hear: vi.fn() };
+    wire.listener = listener;
+    const session = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    const hub = hubs[0];
+    const url = hub.options.urls[0];
+    hub.options.heard!(url, { t: 'ready', ice: [], ttl: 3600, acct: true });
+    expect(listener.ready).toHaveBeenCalledOnce();
+    wire.acct('u');
+    expect(hub.sent.at(-1)).toStrictEqual({ url, frame: { t: 'acct', user: 'u' } });
+    session.destroy();
+    const sent = hub.sent.length;
+    wire.acct('v');
+    expect(hub.sent).toHaveLength(sent);
+    wire.listener = undefined;
   });
 
   it('tracks hasRelay from ready, ice and closed frames and resets on start', async () => {

@@ -4,7 +4,8 @@
 // address has `?nomock`; everywhere else the homes are the paired nodes, reached through peer.ts
 // under the single-tab Web Lock of tablock.ts.
 import { SvelteMap } from 'svelte/reactivity';
-import type { DeviceLog } from './devlog';
+import { wire } from './acct-wire';
+import { appendEntries, type DeviceLog } from './devlog';
 import { Home, homes } from './groups.svelte';
 import { loadDevice, type Device } from './identity';
 import { joinGroup, JoinError, presentLog, type Invitation } from './join';
@@ -14,6 +15,7 @@ import {
   loadOwner,
   saveJoined,
   saveOwner,
+  pageAddrs,
   signalAddrs,
   type JoinedHomes,
 } from './owner';
@@ -22,6 +24,7 @@ import { connect, type Peer, type Session } from './peer';
 import type { Devlog, Welcome } from './proto';
 import { parse } from './route.svelte';
 import { runTab } from './tablock';
+import { heardPty } from './terminal.svelte';
 import { hello } from './version';
 
 /** Where the homes come from: the wire examples, or the nodes. */
@@ -134,14 +137,6 @@ const ownAddrs = (log: DeviceLog, addrs: Record<string, string[]>) =>
     .filter(([id]) => log.valid(id))
     .flatMap(([, list]) => signalAddrs(list));
 
-async function appendEntries(log: DeviceLog, entries: Devlog['entries']): Promise<boolean> {
-  let changed = false;
-  for (const env of entries) {
-    if (await log.apply(env).catch(() => undefined)) changed = true;
-  }
-  return changed;
-}
-
 function startLive(
   added: Map<string, Home>,
   paths: SvelteMap<Home, Path>,
@@ -154,7 +149,9 @@ function startLive(
   setDevices: (devices: OwnerDevice[]) => void,
 ) {
   const activeTab = (device: Device, signal: AbortSignal) => {
+    const releaseAcct = wire.claim();
     let session: Session | undefined;
+    let detachAcct = () => {};
     let joining: AbortController | undefined;
     let epoch = 0;
     let read = false;
@@ -176,24 +173,38 @@ function startLive(
       // This page's rendezvous and the addresses its nodes gave: a code is looked for on each
       // (contracts/step-2/people.md 4.1).
       const ownPaths = [...new Set([url, ...ownAddrs(log, addrs)])];
-      const urls = [...ownPaths, ...Object.values(joined).map((h) => h.url)];
+      const urls = pageAddrs(
+        [...ownPaths, ...Object.values(joined).map((h) => h.url)],
+        location.protocol,
+      );
       const invited = new Set<string>();
       const watches = new Map<string, number>();
+      const acct = wire.attach(
+        url,
+        () => hub,
+        (frame) => onDevlog(frame),
+      );
+      detachAcct = acct.detach;
       const hub = connect({
         urls,
         device,
         known: (id) =>
           log.valid(id) || Object.hasOwn(joined, id) || invited.has(id) || watches.has(id),
         name: browserName,
+        heard: (from, frame) => {
+          if (from === url) heardPty(frame);
+          acct.heard(from, frame);
+        },
       });
       const peers = new Map<string, Pick<Peer, 'send' | 'close'>>();
       const controller = (joining = new AbortController());
       const onDevlog = async (frame: Devlog) => {
-        if (!(await appendEntries(log, frame.entries)) || session !== hub) return;
+        if (!(await appendEntries(log, frame.entries)) || session !== hub) return false;
         await saveOwner(() => indexedDB, log, addrs);
         publish();
         syncPeers();
         for (const p of peers.values()) presentLog(p, log);
+        return true;
       };
       /** A home that this browser hears of from a node, which is dialled unless it is already. */
       const reach = (id: string) => {
@@ -218,7 +229,8 @@ function startLive(
             link.push(frame);
             switch (frame.t) {
               case 'devlog':
-                if (frame.user === log.user) void onDevlog(frame);
+                if (frame.user === log.user)
+                  void onDevlog(frame).then((added) => added && wire.log(log.user, frame.entries));
                 break;
               case 'host.info':
                 nodes.receive(home, frame);
@@ -347,6 +359,7 @@ function startLive(
       joining?.abort();
       session?.close();
       session = undefined;
+      detachAcct();
       for (const home of added.values()) {
         clearTimeout(reachTimers.get(home));
         home.reaching = false;
@@ -369,7 +382,7 @@ function startLive(
     addEventListener('hashchange', () => void syncRoute(), { signal });
     void syncRoute();
     return new Promise<void>((resolve) =>
-      signal.addEventListener('abort', () => (close(), resolve())),
+      signal.addEventListener('abort', () => (releaseAcct(), close(), resolve())),
     );
   };
 

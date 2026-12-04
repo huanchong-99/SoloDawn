@@ -21,6 +21,11 @@ export function isSignalAddr(raw: string): boolean {
 /** Keeps only `ws:` and `wss:` signalling URLs. */
 export const signalAddrs = (urls: readonly string[]): string[] => urls.filter(isSignalAddr);
 
+/** The signalling URLs a page with `protocol` may try: an HTTPS page that opened a plain `ws:`
+ *  address would be marked insecure by the browser, so it keeps only `wss:`. */
+export const pageAddrs = (urls: readonly string[], protocol: string) =>
+  protocol === 'https:' ? urls.filter((url) => url.startsWith('wss:')) : [...urls];
+
 /** What the browser stores once enrolled as a device of its owner. */
 export interface StoredOwner {
   user: string;
