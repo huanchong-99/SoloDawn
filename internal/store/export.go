@@ -124,7 +124,8 @@ func exportRows(out *Tx, table string, rows *sql.Rows) error {
 	return rows.Err()
 }
 
-// moveGroup deletes the group's rows, ends its invitation code and records
+// moveGroup deletes the group's rows, ends its invitation code and its
+// invitations by person, and records
 // where it went (planning/contracts/step-2/export.md section 3).
 func (tx *Tx) moveGroup(group, to string) error {
 	for _, table := range []string{"row", "grp", "inbox", "kb"} {
@@ -132,7 +133,7 @@ func (tx *Tx) moveGroup(group, to string) error {
 			return err
 		}
 	}
-	_, err := tx.Exec(`UPDATE setting SET value=json_remove(value,'$."'||?||'"') WHERE key='invites'`, group)
+	_, err := tx.Exec(`UPDATE setting SET value=json_remove(value,'$."'||?||'"') WHERE key IN ('invites','invited')`, group)
 	_, movedErr := tx.Exec(`INSERT INTO setting(key,value) VALUES('moved',json_object(?,?))
 		ON CONFLICT(key) DO UPDATE SET value=json_patch(value,excluded.value)`, group, to)
 	return errors.Join(err, movedErr)

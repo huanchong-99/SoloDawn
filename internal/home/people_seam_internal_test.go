@@ -114,6 +114,13 @@ func TestApplyJoiningChecksAndPopulatesCommand(t *testing.T) {
 		})
 	}
 
+	// A connection that an invitation by person admitted may send join for any
+	// group: the home's join reads the group's invitations, not Joining.Group.
+	res, err = table.applyJoining(group(t), cardTestDisk(nil), seamTestReceipts{}, signed(stranger, "join", 12, `,"name":"Q"`), &Joining{Group: id(8), Person: true, Log: joinLog}, now)
+	runSame(t, err, nil)
+	runSame(t, res.Answer, store.Outcome{OK: true})
+	runSame(t, got.Who, Who{Device: stranger.ID(), User: stranger.ID()})
+
 	// Without a valid log entry for the signer, Who carries only Device.
 	res, err = table.applyJoining(group(t), cardTestDisk(nil), seamTestReceipts{}, signed(stranger, "join", 8, `,"name":"Q"`), &Joining{Group: groupID, Open: true}, now)
 	runSame(t, err, nil)

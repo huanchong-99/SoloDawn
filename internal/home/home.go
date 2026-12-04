@@ -247,9 +247,14 @@ type Result struct {
 	InviteUsed bool   // true when an accepted join consumes its invitation; a code is never consumed
 	Forget     string // user id of a removed person whose device log leaves the node
 
+	// Invites answers invite list, and is omitted from the receipt
+	// (planning/contracts/step-2/people.md 2.7).
+	Invites *[]proto.PersonInvite
+
 	// CodeChanged says that the group's invitation code was made or may have
-	// ended: once the result is committed, LoopConfig.CodeChanged is called
-	// (planning/contracts/step-2/people.md 2.6).
+	// ended, or that its invitations by person changed: once the result is
+	// committed, LoopConfig.CodeChanged is called
+	// (planning/contracts/step-2/people.md 2.6 and 2.7).
 	CodeChanged bool
 
 	// GroupsChanged says that the list of groups a peer may read has changed:
@@ -269,7 +274,8 @@ func (r Result) Frame(re int64) any {
 	return proto.CmdResult{
 		Success: proto.Success{Re: re, OK: true}, Num: r.Answer.Num,
 		Passed: r.Answer.Passed, Round: r.Answer.Round, ID: r.Answer.ID,
-		Replaced: r.Answer.Replaced, Link: r.Link, Code: r.Code, Expires: r.Expires,
+		Replaced: r.Answer.Replaced, Link: r.Link, Code: r.Code, Expires: max(r.Expires, r.Answer.Expires),
+		Invites: r.Invites,
 	}
 }
 
@@ -302,6 +308,9 @@ type Command struct {
 	// Code is the group's open invitation code, read in the command's
 	// transaction; its Secret is empty when none is open.
 	Code store.Invite
+	// Invited is the group's open invitations by person, oldest first, read
+	// in the command's transaction.
+	Invited []store.Invited
 }
 
 // Decode reads the payload into v, the wire type of the command.

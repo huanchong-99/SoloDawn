@@ -345,6 +345,8 @@ func (n *nodeRuntime) rvEvents(ctx context.Context, path *peer.Path) func(string
 		switch kind {
 		case "devlog":
 			n.acctDevlog(path, data)
+		case "presence":
+			n.pairer.Presence(ctx, path, data)
 		default:
 			n.pairer.HandleEvent(ctx, path, kind, data)
 		}

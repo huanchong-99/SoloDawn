@@ -60,10 +60,11 @@ clears the counter; crashes do not count.
 | show the group an accepted device-log entry | a `proto.DeviceRow` in `Result.Rows`; `Commit` applies its entry to the state's log |
 | do after a commit what a pure function cannot, such as a Web Push | a function `func(s *State, res Result)` and `After.Add(name, f)` in its file's `init` |
 | know in a hook which devices are connected | `s.Online[device]` |
-| answer with result fields | `Result.Answer.Num`, `.Passed`, `.Round`, `.ID`, `.Replaced`, for `invite` `Result.Link` and `Result.Expires`, and for `code` `Result.Code` and `Result.Expires` |
+| answer with result fields | `Result.Answer.Num`, `.Passed`, `.Round`, `.ID`, `.Replaced`, for `invite` `Result.Link` and `Result.Expires`, for `invite` `person` `Result.Answer.Expires` (which the receipt keeps), for `invite` `list` `Result.Invites`, and for `code` `Result.Code` and `Result.Expires` |
 | create or replay an invitation | `Result.InviteBy` (the inviting admin's member id) with `LoopConfig.Invite` (`Inviter`) |
 | make, end or show the group's invitation code | `cmd_people.go`: `code/new`, `code/off`, `code/show`; `c.Code`, the open code that the loop reads in the command's transaction; `Result.CodeChanged` with `LoopConfig.CodeChanged`, called after the commit |
-| handle a joining connection | `c.Joining`, attached with `conn.SetJoining(fn)` on `Loop`, with `Joining.Code` on a connection that came by a code; `Result.InviteUsed` marks consumption |
+| invite a person by account, withdraw or list those invitations | `cmd_people.go`: `invite` with `op` `person`, `off` or `list`; `c.Invited`, the group's open invitations by person that the loop reads in the command's transaction; `Result.CodeChanged` with `LoopConfig.CodeChanged` |
+| handle a joining connection | `c.Joining`, attached with `conn.SetJoining(fn)` on `Loop`, with `Joining.Code` on a connection that came by a code and `Joining.Person` on one that an invitation by person admitted; `Result.InviteUsed` marks consumption |
 | admit or remove a person, or change their role | `cmd_people.go`: `join`, `member/add_person`, human `member/set` and `member/remove` |
 | have the node drop a removed person's device log | `Result.Forget` (their user id) with `LoopConfig.Forget`, called after the commit and before the `groups` push |
 | check another group's membership in a transaction | `Disk.OtherMember(user)` excludes the current group |
@@ -114,11 +115,11 @@ does one of those eight types without its field. `Add` panics when a key is give
    and a `to` must be `State.Home`;
 2. `g` is `State.ID`, else `bad_request`;
 3. the receipt: a command answered before gets that outcome and nothing runs, except a succeeded
-   `invite`, which asks `Inviter.ReplayInvite` and answers with the original `link` and `expires`
+   `invite` without `op` (a link), which asks `Inviter.ReplayInvite` and answers with the original `link` and `expires`
    while the invitation is open, or `conflict` otherwise;
 4. the payload names a key, and the key is in the table, else `bad_request`;
-5. on a joining connection (`c.Joining != nil`), only `join` with `c.Joining.Group == State.ID` is
-   accepted (`forbidden` otherwise), then `State.Group.ID` must exist (`not_found` otherwise), `as`
+5. on a joining connection (`c.Joining != nil`), only `join` with `c.Joining.Group == State.ID`, or
+   any `join` when `c.Joining.Person` is set, is accepted (`forbidden` otherwise), then `State.Group.ID` must exist (`not_found` otherwise), `as`
    must be absent (`bad_request` for non-text or empty, `forbidden` when present), and `c.Who` gets
    `Device` plus `User` and `Human` when the signer is valid in `c.Joining.Log`; on an ordinary
    connection, the group exists (`not_found` otherwise; only `group/create` reaches its function
@@ -137,7 +138,9 @@ home calls `Inviter.Invite(group, by, signer, nonce)` (on a `Loop`, on the group
 `Store.Write` before writing the `{ok: true}` receipt, so an `Invite` error leaves no receipt and
 never deadlocks `Store.Write`), and carries `Link` and `Expires` on `Result` without storing them in
 the receipt. On a joining connection, when an accepted command commits on `Loop`,
-`Joining.Admit(res.InviteUsed)` runs before the `ok` answer frame is queued. A repeated refusal
+`Joining.Admit(res.InviteUsed)` runs before the `ok` answer frame is queued, but never for an
+answer replayed from a receipt (`seamDeferred.again`): a `join` sent again with its old nonce
+admits nothing. A repeated refusal
 is answered with its code and a fixed `msg`, because a receipt holds no sentence.
 
 **The invitation code** ([people](../../planning/contracts/step-2/people.md) 2.6). `code` is by an
@@ -155,6 +158,28 @@ removed also ends the code. `new`, `off`, that removal, and a move (`Loop.Export
 destination) set `Result.CodeChanged` or call `LoopConfig.CodeChanged(group)` after the commit, on
 the group's goroutine and outside `Store.Write`: the node reads the entry and hosts or leaves the
 code's room. A call when nothing changed is harmless.
+
+**Invitations by person** ([people](../../planning/contracts/step-2/people.md) 2.2 and 2.7). `invite`
+with `op` is by an admin, else `forbidden`; an `op` other than `person`, `off` or `list` is
+`bad_request`. On a `Loop` the transaction of an `invite` or a `join`, and of no other command,
+reads `store.Tx.Invited(now)` into `c.Invited`, the group's open invitations by person, oldest
+first; one whose end is reached counts as none. `person` checks the form (`user` and each of 1 to 16 `devs` a device id, `name` 1 to 64
+characters, `acct` as for `member set`; `bad_request` otherwise), is `conflict` when the person is a
+member, when the home holds their device log (`Disk.DeviceLog`: a member of another group here,
+whom `member add_person` adds) or when the group has 12 open invitations of other people, and writes the group's list of the
+setting `invited` (`store.Tx.SetInvited`) without that person's earlier invitation and with the new
+one: id the command's `n`, `by` the admin's member id, `expires` 7 days on, which is answered in
+`Result.Answer.Expires` and so kept in the receipt. `off` writes the list without the invitation of
+that `id`, and changes nothing when there is none. `list` answers `Result.Invites`, `[]` when none is
+open; the receipt holds only that it succeeded. Every way in (`peopleEnter`: a `join` by link, code
+or invitation, and `member add_person`) and every removal end the person's invitations by person
+to the group (`store.Tx.EndInvited`), so a removed person does not come back on one they never
+used. A `person`, an `off` that ended one and every way in set `Result.CodeChanged`, so the node
+reads the invitations again. A `join` on a connection
+whose `Joining.Person` is set is open when an invitation in `c.Invited` names both the signer among
+its `devs` and the person of the presented log as its `user`: a device under another person is
+`forbidden`. Its `member_joined` names that invitation's `by`, and the accepted `join` writes the
+list without it. `Joining.Group`, `Open` and `By` are not read for it.
 
 **Who.** `Who` carries the signer, the person whose log holds it, that person's member id and the
 AI of `as`. A signer without `as` is a person and, where a command's table names a host, also that
@@ -274,8 +299,8 @@ and `Loop.Fetch`, takes the names that start with `fet`, its tests too, and its 
 start with `TestFetch`.
 `export.go` exports `Loop.ExportGroup` and `Loop.ImportGroup`. The home answers `cmd`, `sync`,
 and `fetch` for moved groups with `moved` and the destination device ID from the `moved` map
-loaded by `StartLoop`. A move ends the group's invitation code: the store deletes its entry of
-`invites` in the move's transaction, and the loop calls `LoopConfig.CodeChanged`; a copy does
+loaded by `StartLoop`. A move ends the group's invitation code and its invitations by person: the
+store deletes its entries of `invites` and `invited` in the move's transaction, and the loop calls `LoopConfig.CodeChanged`; a copy does
 neither. In the import's transaction the home writes the `device` rows that the group
 lacks of its people's logs in `device_log` (`importDevices`): this node may have accepted entries that
 the file does not hold.
@@ -291,7 +316,7 @@ start with `rnd`, their tests too, and their test functions start with `TestRoun
 (`retention.go`) takes the names that start with `ret`, exports `Retain`, and its test functions
 start with `TestRetention`.
 The step-2 people seam (`people_seam.go`) takes the unexported names that start with `seam` and
-`keyInvite` / `keyJoin`, and exports `Joining` (with `Code`), `InviteLink`,
+`keyInvite` / `keyJoin`, and exports `Joining` (with `Code` and `Person`), `InviteLink`,
 `Inviter` and `(*Conn).SetJoining`. Group people handlers (`cmd_people.go`) take the names that
 start with `people`, their tests too, and their test functions start with `TestPeople`. Confirmation
 gating and role cards (`cmd_confirm.go`, `cmd_confirm_task.go`) take `cfm` and `cft`, their tests
@@ -577,9 +602,12 @@ function that moves a task calls it and adds nothing to its rules.
   `since` and `last_seen` `c.Now`, `path` `local` when `c.Who.Device == s.Home` and `direct`
   otherwise, `allow` `[]`, `usage` `{}`, and `follow` as sent; when `secretary` is true, any previous secretary loses
   the flag and `group.secretary` becomes `id`.
-- **`member/set`.** Handles both a person's `role` (`peopleSet`, `cmd_people.go:136-145`: only the
+- **`member/set`.** Handles a person's `role` (`peopleSet`, `cmd_people.go`: only the
   group owner changes another person's `role`, to `admin` or `member`, else `forbidden` or
-  `bad_request`; the owner's own row cannot be changed) and AI settings: sending none of `name`,
+  `bad_request`; the owner's own row cannot be changed), a person's `acct` (`peopleSetAcct`: only
+  that person, not an AI of theirs, else `forbidden`; `provider` `google` or `github`, `handle` at
+  most 64 characters, `avatar` empty or a PNG or JPEG data URI of at most 4,096 characters, else
+  `bad_request`; both `role` and `acct` is `bad_request`) and AI settings: sending none of `name`,
   `account`, `allow`, `approvers`, `tool`, `follow` and `ProfileSet` (`model`, `effort`, `tier`,
   `skills`), an empty `name`, an unknown `account`, or a non-`true` `follow` is `bad_request`. An
   unknown `id` is `not_found`. For an AI, the rules of [profiles](../../planning/contracts/step-3/profiles.md)
@@ -1538,6 +1566,12 @@ command's transaction, after a restart and at the code's end, and the calls of
 and a `join` by code with every refusal; `features/home_people.feature` holds the home halves of
 A9.47, A9.48, A9.50 and A9.52, reading `c.Code` from a store's `invites` by hand, as it fills in
 `c.Joining`.
+`TestLoopReplayedJoinAdmitsNothing` and `TestLoopReadsTheInvitationsByPerson` (`people_seam_test.go`) hold
+that a replayed `join` runs no `Admit` and that only `invite` and `join` read `invited`.
+`cmd_people_invited_test.go` covers `invite` with `op` (`person`, `off`, `list`, their limits,
+form checks and repeats), a `join` on an invitation by person with every refusal, among them a named
+device under another person, and `member set` with `acct`; `features/home_people.feature` holds the
+home half of 2.8 and `features/s2_people.feature` the invitation by person end to end.
 `webpush_test.go` covers `push`, `After["push"]`, `StartLoop` subscription loading and `Close`
 drain, RFC 8291 decryption, per-browser eligibility and revocation, and `404`/`410` eviction in
 memory and `push_sub`. `features/home_webpush.feature` holds the backend half of acceptance test
