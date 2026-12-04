@@ -59,7 +59,7 @@ const blocked = (error: unknown) => {
 const unavailable = { providers: [] } as unknown as AccountServer;
 let retryProbe: Retry | undefined;
 
-function maybeLeaveOnboarding(): boolean {
+function maybeLeaveOnboarding(target: 'groups' | 'settings'): boolean {
   if (
     accounts.state.phase !== 'in' ||
     !accounts.state.devices.some((d) => d.kind === 'node') ||
@@ -68,8 +68,8 @@ function maybeLeaveOnboarding(): boolean {
   ) {
     return false;
   }
-  location.hash = href('groups');
-  route.page = 'groups';
+  location.hash = href(target);
+  route.page = target;
   route.params = {};
   return true;
 }
@@ -97,14 +97,15 @@ async function attachAccounts(browser: Browser, providers: Provider[]) {
     join: joinLive,
   });
   const failed = new URLSearchParams(location.search).get('auth') === 'failed';
-  const returnedFromSignIn = sessionStorage.getItem(signInReturnKey) === '1';
+  const marker = sessionStorage.getItem(signInReturnKey);
   sessionStorage.removeItem(signInReturnKey);
+  const returnTo = marker === 'settings' ? 'settings' : marker === 'groups' ? 'groups' : undefined;
   const heard = accounts.provide(service, await service.start(failed));
-  if (returnedFromSignIn && !maybeLeaveOnboarding()) {
+  if (returnTo && !maybeLeaveOnboarding(returnTo)) {
     const onState = heard.state;
     heard.state = (patch) => {
       onState(patch);
-      if (maybeLeaveOnboarding()) heard.state = onState;
+      if (maybeLeaveOnboarding(returnTo)) heard.state = onState;
     };
   }
   service.heard = heard;

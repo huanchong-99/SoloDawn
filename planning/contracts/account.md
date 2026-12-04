@@ -155,13 +155,9 @@ while it holds that many, a start makes none and fails as a callback does.
    session the request carried is deleted. A link keeps the session.
 7. It answers `302` to `/#/onboarding`. Every failure of this list, a
    refused state, and a person who declined at the provider answer `302` to
-   `/?auth=failed#/onboarding`. The service redirects nowhere else. Before
-   leaving for the provider, the browser writes a one-time marker in
-   `sessionStorage`; on the callback load to `/#/onboarding` (and only on
-   a load that carries and clears that marker, never when a `#pair=` link
-   is waiting), a browser that is `in` with a paired computer—either at
-   boot or once a `pending` log upload settles to `in`—goes straight to
-   `/#/groups` without starting a new pairing.
+   `/?auth=failed#/onboarding`. The service redirects nowhere else. For how
+   the browser routes an already-paired device after the callback, see
+   `flows/pairing.md` section E.
 
 **Session.** A session is 32 random bytes, sent as base64url in a cookie
 and stored as their SHA-256. It lasts 30 days from the sign-in. Over HTTPS
@@ -323,8 +319,9 @@ device's place in a log decides nothing about what it is shown.
 account (section 6). Neither depends on a session: a device that is signed
 out of the account gets both, and keeps its log current from the first. To
 a device that is not valid in the copy and whose login request was refused
-before it sent `acct`, the service sends `login.done` (`ok: false`) once if
-the request's deadline has not passed. A device sends `acct` after every `ready` that says
+while it had no connection that had sent `acct` (including during a
+reconnect), the service sends `login.done` (`ok: false`) once if the
+request's deadline has not passed. A device sends `acct` after every `ready` that says
 `acct`, and again when its owner changes. After each `acct` a device sends
 its owner's whole log in `devlog` frames, and from then on every entry of
 that log that it writes or accepts. A node sends its owner's log, not the
@@ -428,9 +425,10 @@ no subscription of P, sends nothing.
   the open request of the session's account and the signer is valid at the
   end of the copy of that account's person: else 404 for an unknown `id`,
   403 otherwise. It deletes the request and sends the asking device
-  `{"t":"login.done","id":"…","ok":false}`; if the asking device has not
-  yet sent `acct`, the refusal is kept in memory and delivered once when
-  that device sends `acct`, up to the request's deadline.
+  `{"t":"login.done","id":"…","ok":false}`; if at that moment the asking
+  device has no connection that has sent `acct` (including during a
+  reconnect), the refusal is kept in memory and delivered once when that
+  device sends `acct`, up to the request's deadline.
 
 **The end.** When the copy holds the asking device as valid (section 5,
 point 5), the service deletes the request and sends the asking device

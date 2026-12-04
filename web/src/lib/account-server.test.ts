@@ -1051,8 +1051,10 @@ describe('the other ways in', () => {
     const fake = new FakeService();
     const b = await browser(fake);
     b.service.authorize('github');
-    expect(b.storage.getItem('solodawn.signin')).toBe('1');
+    expect(b.storage.getItem('solodawn.signin')).toBe('groups');
+    b.storage.removeItem('solodawn.signin');
     void b.service.link('google');
+    expect(b.storage.getItem('solodawn.signin')).toBe('settings');
     expect(b.go.mock.calls).toStrictEqual([['/auth/github/start'], ['/auth/google/start?link=1']]);
     expect(b.service.providers).toStrictEqual(['google', 'github']);
   });

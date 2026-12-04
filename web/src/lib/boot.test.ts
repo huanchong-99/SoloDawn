@@ -305,7 +305,7 @@ describe('boot', () => {
     location.hash = '#/onboarding';
     route.page = 'onboarding';
     route.params = { stale: '1' };
-    sessionStorage.setItem(signInReturnKey, '1');
+    sessionStorage.setItem(signInReturnKey, 'groups');
 
     app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
     expect(accounts.state.phase).toBe('in');
@@ -314,6 +314,21 @@ describe('boot', () => {
     expect(route.page).toBe('groups');
     expect(route.params).toStrictEqual({});
     expect(document.querySelector('nav')).not.toBeNull();
+    expect(document.querySelector('.onboarding')).toBeNull();
+  });
+
+  it('returns a paired, signed-in browser from #/onboarding to #/settings after linking another provider', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'settings');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(sessionStorage.getItem(signInReturnKey)).toBeNull();
+    expect(location.hash).toBe('#/settings');
+    expect(route.page).toBe('settings');
     expect(document.querySelector('.onboarding')).toBeNull();
   });
 
@@ -335,7 +350,7 @@ describe('boot', () => {
     location.hash = '#/settings';
     route.page = 'settings';
     route.params = {};
-    sessionStorage.setItem(signInReturnKey, '1');
+    sessionStorage.setItem(signInReturnKey, 'groups');
 
     app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
     expect(accounts.state.phase).toBe('in');
@@ -350,7 +365,7 @@ describe('boot', () => {
     capturePairHash();
     route.page = 'onboarding';
     route.params = {};
-    sessionStorage.setItem(signInReturnKey, '1');
+    sessionStorage.setItem(signInReturnKey, 'groups');
 
     app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
     expect(accounts.state.phase).toBe('in');
@@ -364,7 +379,7 @@ describe('boot', () => {
     location.hash = '#/onboarding';
     route.page = 'onboarding';
     route.params = {};
-    sessionStorage.setItem(signInReturnKey, '1');
+    sessionStorage.setItem(signInReturnKey, 'groups');
 
     app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
     expect(accounts.state.phase).toBe('in');
@@ -378,7 +393,7 @@ describe('boot', () => {
     location.hash = '#/onboarding';
     route.page = 'onboarding';
     route.params = {};
-    sessionStorage.setItem(signInReturnKey, '1');
+    sessionStorage.setItem(signInReturnKey, 'groups');
 
     app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch(() => 'bind') }));
     expect(accounts.state.phase).toBe('bind');
@@ -392,7 +407,7 @@ describe('boot', () => {
     location.hash = '#/onboarding';
     route.page = 'onboarding';
     route.params = {};
-    sessionStorage.setItem(signInReturnKey, '1');
+    sessionStorage.setItem(signInReturnKey, 'groups');
 
     const fetch = makeFetch((call) => (call === 1 ? 'pending' : 'in'));
     app = await boot(document.body, browser({ idb: () => idb, fetch }));

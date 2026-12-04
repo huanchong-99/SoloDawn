@@ -217,7 +217,16 @@ rendezvous; the owner's nodes. Contract: `contracts/account.md` section 6.
   recovered by this (R-134).
 - **A browser that already belongs to the owner** (added by a pairing
   link, before or after the account was bound) signs in and gets `in` at
-  step 3: there is nothing to confirm.
+  step 3: there is nothing to confirm. Before leaving for the provider
+  (for sign-in or for linking another provider from Settings), the browser
+  writes a one-time return marker in `sessionStorage`; on the callback
+  load to `/#/onboarding`—and only when that load carries and clears the
+  marker, never when a `#pair=` link is waiting—a paired browser that is
+  `in` (either at boot or once a `pending` log upload settles to `in`)
+  goes straight to `/#/groups` after sign-in or `/#/settings` after
+  linking, without starting a new pairing. An ordinary reload of
+  `/#/onboarding` (such as adding another computer from "My computers")
+  has no marker and stays on onboarding.
 - **First sign-in of a person who has devices**: step 3 answers `bind`,
   and the browser asks before it sends `acct.bind` with the owner's log.
 - **First sign-in of a new person**: step 3 answers `new`. The browser
