@@ -53,15 +53,31 @@ func (c *turnCtx) profileMemberLine(ai proto.AIMemberRow) string {
 
 // profileOffers is what a working AI's CLI lists, for the secretary to choose
 // a task's model and effort from (contracts/step-3/profiles.md section 3).
+// Each model id and effort is cut to one line so a remote host's offers cannot
+// forge lines in the secretary's turn.
 func profileOffers(offers []proto.ModelOffer) string {
 	models := make([]string, len(offers))
 	for i, o := range offers {
-		models[i] = o.Model
+		models[i] = oneLine(o.Model)
 		if len(o.Efforts) > 0 {
-			models[i] += " (" + strings.Join(o.Efforts, ", ") + ")"
+			models[i] += " (" + joinOneLine(o.Efforts) + ")"
 		}
 	}
 	return strings.Join(models, " · ")
+}
+
+func joinOneLine(items []string) string {
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = oneLine(item)
+	}
+	return strings.Join(out, ", ")
+}
+
+func oneLine(s string) string {
+	s, _, _ = strings.Cut(s, "\n")
+	s, _, _ = strings.Cut(s, "\r")
+	return s
 }
 
 func profileUsage(u proto.Usage, now time.Time) string {

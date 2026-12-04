@@ -696,7 +696,7 @@ func (c *turnCtx) buildResume(p parsedItem, _ bool) (itemBlock, int, error) {
 
 func (c *turnCtx) buildDecided(p parsedItem, _ bool) (itemBlock, int, error) {
 	thread := itemThread(string(p.item.Task), p.msg)
-	auth := authorityLabel(c.takesPart(thread) || (p.msg != nil && p.msg.By == c.s.Member))
+	auth := authorityLabel(c.decidedInstruct(thread, p.msg))
 	if p.msg == nil {
 		return itemBlock{why: "decided", authority: auth}, 0, nil
 	}
@@ -705,6 +705,16 @@ func (c *turnCtx) buildDecided(p parsedItem, _ bool) (itemBlock, int, error) {
 		return itemBlock{}, 0, err
 	}
 	return itemBlock{why: "decided", authority: auth, body: c.formatCarriedDecision(*p.msg, content)}, 0, nil
+}
+
+// decidedInstruct is true for a task's workflow decision, and for a main-line
+// card the caller raised itself when a person decided it; a card settled by
+// the secretary in main is information (contracts/step-3/profiles.md section 3).
+func (c *turnCtx) decidedInstruct(thread string, msg *proto.MsgRow) bool {
+	if c.takesPart(thread) {
+		return true
+	}
+	return msg != nil && msg.By == c.s.Member && c.humanUser(stateBy(msg.State)) != ""
 }
 
 func formatApprovalMsg(msg proto.MsgRow) (string, error) {
