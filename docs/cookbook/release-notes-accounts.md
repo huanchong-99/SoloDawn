@@ -48,7 +48,7 @@ Review during this release closed several security issues, among them:
 - **A secretary-settled card is never a person's approval.** A decision card settled by the secretary cannot be accepted as a human approval on the group board.
 - **Remote text can no longer imitate headers in AI turns.** Single-line remote fields are cut to one line and carried multi-line text is escaped so remote content cannot forge SoloDawn turn headers.
 - **Revoking a device no longer signs out another account's sessions.** Revoking a device ends only that device's sessions on its own account.
-- **The number of pending sign-ins is capped.** Pending sign-in requests are bounded so unconfirmed requests cannot grow without limit.
+- **The number of sign-in attempts in progress is capped at 4,096.** Unconfirmed sign-in requests cannot grow without limit.
 - **The sign-in state cookie uses the `__Host-` prefix.** The sign-in state cookie is bound to the exact HTTPS host and root path.
 
 ---

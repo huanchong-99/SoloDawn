@@ -15,19 +15,19 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 ### 2026-12-04 · limitation · A joining connection's pending device log has no size cap
 
 - Symptom: a joining connection admitted for an invitation by person buffers incoming device-log entries without a dedicated size cap before `join` (PR #574).
-- Cause: `internal/node/invited.go` does not enforce an extra cap on pending `devlog` entries on a joining connection beyond the frame limit.
+- Cause: `joinConn.stage` (`internal/node/admit.go:76`) applies incoming `proto.Devlog` entries to `j.log` with no total cap.
 - Status: open.
 
 ### 2026-12-04 · limitation · A refused `join` writes a receipt
 
 - Symptom: when a `join` on an invitation-by-person connection is refused, the home still writes a command receipt (PR #574).
-- Cause: `internal/home` records command outcomes uniformly, including refused `join` commands.
+- Cause: `seamAfterOpen` (`internal/home/people_seam.go:123-127`) calls `receipts.PutReceipt` for every command outcome returned by `t.run`, including a `join` refused by `peopleJoin` (`internal/home/cmd_people.go:164`).
 - Status: open.
 
 ### 2026-12-04 · limitation · While waiting for sign-in confirmation, a second tab sends a new `acct.login` and replaces the first
 
 - Symptom: if a second tab opens while the first tab is waiting for sign-in confirmation, the second tab sends a new `acct.login` request that replaces the first (PR #571).
-- Cause: `web/src/lib/account-server.ts` stores the waiting request in `sessionStorage`, which is per-tab and not shared across tabs.
+- Cause: `#waiting`, `#request`, and `#remember` (`web/src/lib/account-server.ts:377-409`) keep the waiting request in `this.env.storage()`, which `web/src/lib/boot.ts:70` binds to per-tab `sessionStorage`, so a second tab finds no saved request and calls `resend()` (`web/src/lib/account-server.ts:380,390`).
 - Status: open.
 
 ### 2026-12-04 · limitation · Sign-in confirmation `deadline` comes from the server and is not capped locally
@@ -56,14 +56,14 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-12-04 · bug · A narrow race in `internal/host/models.go` can send an older offers list after a newer one
 
-- Symptom: concurrent model-probe updates in `internal/host/models.go` (`offersPart` / `memberOffers`) can send an older offers list after a newer one (PR #573).
-- Cause: offer snapshot publication and status sending are not ordered by probe sequence.
+- Symptom: concurrent model-probe updates in `offersPart.changed` (`internal/host/models.go:249-261`) can send an older offers list after a newer one (PR #573).
+- Cause: offer snapshot publication and status sending are not ordered by probe sequence (`internal/host/models.go:249-261`).
 - Status: open.
 
 ### 2026-12-04 · limitation · A resumed turn with no entries runs at the member's own effort
 
 - Symptom: when a host resumes a turn that carries no entries, it starts at the member's own thinking level rather than the group's secretary effort (PR #573).
-- Cause: `coordinationTurn` (`internal/host/deliver.go`) inspects the turn's items to decide whether `Turn.Coordinate` is true, and an empty item slice yields false.
+- Cause: `coordinationTurn` (`internal/host/start_model.go:35`, called at `internal/host/deliver.go:1451`) returns false for a turn without items, as `planning/contracts/step-3/profiles.md` section 10 says; the next coordination turn restarts the CLI.
 - Status: open.
 
 ### 2026-12-04 · limitation · Invitation-by-person `conflict` and `forbidden` errors show the generic failure message
