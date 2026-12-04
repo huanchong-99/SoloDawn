@@ -193,6 +193,7 @@ func registerSupersetTools(t *testing.T, lists proto.ToolLists) {
 		"net_status":          {Description: "network status", Schema: nil, Call: noop},
 		"propose_brief":       {Description: "propose a brief", Schema: find(lists.Secretary, "propose_brief"), For: func(c Caller) bool { return c.Secretary }, Call: noop},
 		"set_task":            {Description: "update a task", Schema: find(lists.Secretary, "set_task"), For: func(c Caller) bool { return c.Secretary }, Call: noop},
+		"answer_decision":     {Description: "answer a decision", Schema: find(lists.Secretary, "answer_decision"), For: func(c Caller) bool { return c.Secretary }, Call: noop},
 		"board_put":           {Description: "put a board entry", Schema: find(lists.Secretary, "board_put"), Call: noop},
 		"board_read":          {Description: "read a board section", Schema: find(lists.Secretary, "board_read"), Call: noop},
 		"meeting_pass":        {Description: "pass meeting turn", Schema: find(lists.Secretary, "meeting_pass"), For: func(c Caller) bool { return c.Kind == GroupSession }, Call: noop},

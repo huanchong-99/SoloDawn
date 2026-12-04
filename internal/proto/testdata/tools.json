@@ -309,6 +309,21 @@
             "goal": {
               "type": "string"
             },
+            "lookup": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "online": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "online"
+              ],
+              "additionalProperties": false
+            },
             "preset": {
               "type": "string"
             },
@@ -351,6 +366,14 @@
                   "assignee": {
                     "type": "string"
                   },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "test",
+                      "browser"
+                    ]
+                  },
                   "depends": {
                     "type": "array",
                     "default": [],
@@ -359,14 +382,23 @@
                       "minimum": 0
                     }
                   },
+                  "effort": {
+                    "type": "string"
+                  },
                   "foundation": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "model": {
+                    "type": "string"
                   },
                   "reviewer": {
                     "type": "string"
                   },
                   "title": {
+                    "type": "string"
+                  },
+                  "why": {
                     "type": "string"
                   }
                 },
@@ -418,6 +450,28 @@
           },
           "required": [
             "task"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "answer_decision",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "choice": {
+              "type": "string"
+            },
+            "decision": {
+              "type": "string"
+            },
+            "opinion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision",
+            "opinion"
           ],
           "additionalProperties": false
         }
@@ -532,6 +586,16 @@
                 "type": "string"
               }
             },
+            "reason": {
+              "type": "string"
+            },
+            "recommend": {
+              "type": "string",
+              "enum": [
+                "start",
+                "skip"
+              ]
+            },
             "req": {
               "type": "string"
             },
@@ -547,7 +611,9 @@
           },
           "required": [
             "topic",
-            "attendees"
+            "attendees",
+            "recommend",
+            "reason"
           ],
           "additionalProperties": false
         }
@@ -571,12 +637,26 @@
             "assignee": {
               "type": "string"
             },
+            "check": {
+              "type": "string",
+              "enum": [
+                "read",
+                "test",
+                "browser"
+              ]
+            },
+            "effort": {
+              "type": "string"
+            },
             "fixes": {
               "type": "string"
             },
             "foundation": {
               "type": "boolean",
               "default": false
+            },
+            "model": {
+              "type": "string"
             },
             "plan": {
               "type": "string"
@@ -589,6 +669,9 @@
             },
             "title": {
               "type": "string"
+            },
+            "why": {
+              "type": "string"
             }
           },
           "required": [
@@ -596,7 +679,8 @@
             "title",
             "plan",
             "assignee",
-            "reviewer"
+            "reviewer",
+            "why"
           ],
           "additionalProperties": false
         }

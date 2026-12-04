@@ -142,6 +142,95 @@ func hostStartModelSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the model-choice session retained its CLI id$`, w.keptID)
 	sc.Step(`^model-choice member "([^"]*)" starts a task whose model is refused$`, func(name string) error { return w.run(name, false, true) })
 	sc.Step(`^model-choice reports a crash and task fail with the original session id$`, w.crashed)
+	sc.Step(`^the task of model-choice member "([^"]*)" chooses model "([^"]*)" and effort "([^"]*)"$`, w.chooseForTask)
+	sc.Step(`^model-choice member "([^"]*)" starts a turn on its task$`, w.runTask)
+	sc.Step(`^the model-choice host joins "([^"]*)" as secretary "([^"]*)" with model "([^"]*)" and effort "([^"]*)"$`, w.joinSecretary)
+	sc.Step(`^the model-choice group sets the secretary's effort "([^"]*)"$`, w.secretaryEffort)
+	sc.Step(`^model-choice secretary "([^"]*)" takes a coordination turn$`, func(name string) error {
+		return w.runTurn(name, host.Turn{Kind: host.ItemsTurn, Coordinate: true}, false)
+	})
+	sc.Step(`^model-choice secretary "([^"]*)" is spoken to in the main line$`, func(name string) error {
+		return w.runTurn(name, host.Turn{Kind: host.ItemsTurn}, true)
+	})
+}
+
+// chooseForTask writes the task row the member's task session starts from
+// (contracts/step-3/profiles.md section 9).
+func (w *choiceWorld) chooseForTask(name, model, effort string) error {
+	group := string(joinGroupIDs["Website"])
+	task := proto.TaskRow{
+		RowHeader: proto.RowHeader{Type: "task", ID: hrTask1, Seq: 3}, Group: group, Num: 1, Title: "Fix it", Origin: "direct",
+		State: "active", Step: "work", Assignee: w.members[name], Depends: []string{}, Model: model, Effort: effort,
+	}
+	w.h.Rows.Put(group, "task", hrTask1, json.RawMessage(accJSON(task)))
+	return nil
+}
+
+func (w *choiceWorld) runTask(name string) error {
+	w.key = host.SessionKey{Group: string(joinGroupIDs["Website"]), Member: w.members[name]}
+	s, _ := w.current()
+	w.key.Task = hrTask1
+	s.SessionKey, s.Kind, s.CLISession = w.key, host.TaskSession, ""
+	if err := w.h.Sessions.Create(s); err != nil {
+		return err
+	}
+	restore, err := w.setScript(s, w.profiles[name], false)
+	if err != nil {
+		return err
+	}
+	defer restore()
+	if err := host.Runner.Turn(context.Background(), w.h, w.key, "run", host.Turn{Kind: host.ItemsTurn, Thread: hrTask1}); err != nil {
+		return err
+	}
+	return w.completedRun(false)
+}
+
+func (w *choiceWorld) joinSecretary(agent, name, model, effort string) error {
+	tier, skills := "standard", "Go"
+	workspace, err := aiWorkspace(w.root, joinGroupIDs["Website"], name)
+	if err != nil {
+		return err
+	}
+	p := proto.HostJoin{HostCommand: proto.HostCommand{Type: "host.join", Nonce: w.nextNonce(), Timestamp: time.Now().UnixMilli(), To: w.h.Key.ID()}, Group: joinGroupIDs["Website"], Home: "home-remote", Agent: agent, Name: name, Workspace: workspace, Secretary: true, ProfileSet: proto.ProfileSet{Model: &model, Effort: &effort, Tier: &tier, Skills: &skills}}
+	if _, err := host.Surface["host.join"](context.Background(), w.h, nil, "owner-browser", json.RawMessage(accJSON(p))); err != nil {
+		return err
+	}
+	w.home.mu.Lock()
+	add := w.home.adds[len(w.home.adds)-1]
+	w.home.mu.Unlock()
+	profile := proto.Profile{Model: model, Effort: effort, Tier: tier, Skills: skills}
+	w.profiles[name], w.members[name] = profile, string(add.ID)
+	m := proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: string(add.ID)}, Group: string(p.Group), Kind: "ai", Name: name}, CLI: agent, Host: w.h.Key.ID(), Secretary: true, Allow: []string{}, Approvers: []string{}, Profile: profile}
+	w.h.Rows.Put(string(p.Group), "member", string(add.ID), json.RawMessage(accJSON(m)))
+	return nil
+}
+
+func (w *choiceWorld) secretaryEffort(effort string) error {
+	group := string(joinGroupIDs["Website"])
+	raw, _ := w.h.Rows.Get(group, "group", group)
+	var row proto.GroupRow
+	if err := proto.Decode(raw, &row); err != nil {
+		return err
+	}
+	row.SecretaryEffort = effort
+	w.h.Rows.Put(group, "group", group, json.RawMessage(accJSON(row)))
+	return nil
+}
+
+// runTurn gives the member's group session a turn of the kind given; with
+// restarted, the CLI started at another level is closed and resumed first.
+func (w *choiceWorld) runTurn(name string, turn host.Turn, restarted bool) error {
+	w.key = host.SessionKey{Group: string(joinGroupIDs["Website"]), Member: w.members[name]}
+	s, _ := w.current()
+	restore, err := w.setScript(s, w.profiles[name], false)
+	if err != nil {
+		return err
+	}
+	defer restore()
+	if err := host.Runner.Turn(context.Background(), w.h, w.key, "run", turn); err != nil {
+		return err
+	}
+	return w.completedRun(restarted)
 }
 
 func (w *choiceWorld) setup(f fixtures, cleanup func(func()), first, second string) error {
