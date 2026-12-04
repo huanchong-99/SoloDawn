@@ -255,10 +255,20 @@ func TestGroupSetEachFieldIndividually(t *testing.T) {
 			set:  func(p *proto.GroupSet) { v := ""; p.Repo = &v },
 			want: func(g *proto.GroupRow) { g.Repo = "" },
 		},
+		"secretary effort of 32 code points by admin": {
+			by:   guest,
+			set:  func(p *proto.GroupSet) { v := strings.Repeat("é", 32); p.SecretaryEffort = &v },
+			want: func(g *proto.GroupRow) { g.SecretaryEffort = strings.Repeat("é", 32) },
+		},
+		"no secretary effort any more": {
+			by:   browser,
+			set:  func(p *proto.GroupSet) { v := ""; p.SecretaryEffort = &v },
+			want: func(g *proto.GroupRow) { g.SecretaryEffort = "" },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := grpState(t)
-			s.Group.Reqs, s.Group.Repo = 4, "file:///srv/old.git"
+			s.Group.Reqs, s.Group.Repo, s.Group.SecretaryEffort = 4, "file:///srv/old.git", "low"
 			wantGroup := s.Group
 			wantGroup.Seq = 11
 			c.want(&wantGroup)
@@ -362,6 +372,14 @@ func TestGroupSetRefusals(t *testing.T) {
 		},
 		"with a repo of two lines": {
 			set:  func(p *proto.GroupSet) { v := "git@example.com:a.git\ngit@example.com:b.git"; p.Repo = &v },
+			code: "bad_request",
+		},
+		"with a secretary effort of 33 code points": {
+			set:  func(p *proto.GroupSet) { v := strings.Repeat("é", 33); p.SecretaryEffort = &v },
+			code: "bad_request",
+		},
+		"with a secretary effort of a control": {
+			set:  func(p *proto.GroupSet) { v := "hi\tgh"; p.SecretaryEffort = &v },
 			code: "bad_request",
 		},
 		"with a repo that holds a carriage return": {

@@ -119,6 +119,7 @@ func wpushControl(_, address string, _ syscall.RawConn) error {
 
 type wpushHome struct {
 	subs map[string]wpushSub
+	seen map[string]time.Time
 	loop *Loop
 }
 
@@ -154,7 +155,7 @@ func (w wpushDrop) Put(tx *store.Tx) error {
 func wpushFor(home string) *wpushHome {
 	h := wpushHomes[home]
 	if h == nil {
-		h = &wpushHome{subs: map[string]wpushSub{}}
+		h = &wpushHome{subs: map[string]wpushSub{}, seen: map[string]time.Time{}}
 		wpushHomes[home] = h
 	}
 	return h
@@ -168,7 +169,7 @@ func (l *Loop) wpushLoad() error {
 	}
 	wpushMu.Lock()
 	h := wpushFor(l.cfg.Home)
-	h.subs, h.loop = loaded, l
+	h.subs, h.seen, h.loop = loaded, map[string]time.Time{}, l
 	wpushMu.Unlock()
 	return nil
 }
@@ -245,17 +246,30 @@ func wpushApplyWrite(home string, w Write) {
 }
 
 func wpushNotify(s *State, msg proto.MsgRow) {
-	if msg.Pos != msg.Seq {
+	if !wpushReminds(msg) {
 		return
 	}
 	ev := wpushExtract(s, msg)
 	// slices.Clip sets cap == len so webpush-go allocates its own buffer
 	// instead of writing the padding delimiter into shared spare capacity.
 	payload := slices.Clip([]byte(briefJSON(proto.Reminder{
-		Group: proto.ID(s.ID), Msg: proto.ID(wpushTarget(msg)), GroupName: s.Group.Name,
+		Group: proto.ID(s.ID), Msg: wpushTarget(msg), GroupName: s.Group.Name,
 		Kind: ev.kind, Who: ev.who, Title: ev.title, Code: ev.code,
 	})))
 	wpushSend(s, ev, payload)
+}
+
+// wpushReminds says whether a row sends its reminder: a message row when it
+// is created, but a decision card when it is pending, which it is when
+// created or handed on from asked, and never the report of an added task
+// (planning/contracts/commands.md 1.7).
+func wpushReminds(msg proto.MsgRow) bool {
+	if msg.Kind == cardKindDecision {
+		return briefStatus(msg) == cardStatusPending
+	}
+	var added proto.AddedSummaryBody
+	json.Unmarshal(msg.Body, &added)
+	return msg.Pos == msg.Seq && (msg.Kind != sumKindSummary || added.Added == "")
 }
 
 // wpushTarget is what a click opens: the message, or the task, whose card

@@ -109,6 +109,7 @@ describe('formatReminder', () => {
       ['mention', 'Task stopped', '任务已停下'],
       ['done', 'Task done', '任务完成'],
       ['meeting', 'Design meeting', '设计会议'],
+      ['login', 'A new device is signing in to your account', '有新设备正在登录你的账号'],
       ['custom', 'custom', 'custom'],
     ] as const;
     for (const [kind, enLabel, zhLabel] of cases) {
@@ -172,6 +173,20 @@ describe('the wire example of a confirm reminder', () => {
     expect(formatReminder(reminder, 'zh-CN')).toEqual({
       title: 'Website · 有人想用你的 AI',
       body: 'Codex',
+    });
+  });
+});
+
+describe('the wire example of a login reminder', () => {
+  it('shows the sign-in notice in English and Chinese with an empty body', () => {
+    const reminder = decode(Reminder, goldens['push-reminder-login']);
+    expect(formatReminder(reminder, 'en')).toEqual({
+      title: 'Website · A new device is signing in to your account',
+      body: '',
+    });
+    expect(formatReminder(reminder, 'zh-CN')).toEqual({
+      title: 'Website · 有新设备正在登录你的账号',
+      body: '',
     });
   });
 });
@@ -314,6 +329,57 @@ describe('service worker events', () => {
     });
     expect(close).toHaveBeenCalledTimes(1);
     expect(rig.opened).toEqual(['https://app.example/sub/?msg=m%2F2&kind=k%2F3#/groups/g%2F1']);
+  });
+
+  it('opens the app start page when clicking a login reminder with no window open, and focuses without jumping when one is open', async () => {
+    const idb = new IDBFactory();
+    await seedPushGroups(idb, { 'dev-1': [sampleGroup] });
+    const closedRig = makeScope({
+      href: 'https://app.example/sub/sw.js',
+      search: '?lang=en&home=dev-1',
+      scope: 'https://app.example/sub/push/dev-1/',
+      idb,
+    });
+    await closedRig.fire('push', { data: { text: () => goldens['push-reminder-login'] } });
+    expect(closedRig.shown).toEqual([
+      {
+        title: 'Website · A new device is signing in to your account',
+        options: {
+          body: '',
+          icon: 'https://app.example/sub/icon.svg',
+          tag: `${sampleGroup}/`,
+          renotify: true,
+          data: { g: sampleGroup, msg: '', kind: 'login' },
+        },
+      },
+    ]);
+
+    const closeClosed = vi.fn();
+    await closedRig.fire('notificationclick', {
+      notification: { data: { g: sampleGroup, msg: '', kind: 'login' }, close: closeClosed },
+    });
+    expect(closeClosed).toHaveBeenCalledTimes(1);
+    expect(closedRig.opened).toEqual(['https://app.example/sub/']);
+
+    const inside: SwClient = {
+      url: 'https://app.example/sub/#/settings',
+      focus: vi.fn(() => Promise.resolve()),
+      postMessage: vi.fn(),
+    };
+    const openRig = makeScope({
+      href: 'https://app.example/sub/sw.js',
+      search: '?lang=en&home=dev-1',
+      scope: 'https://app.example/sub/push/dev-1/',
+      windows: [inside],
+    });
+    const closeOpen = vi.fn();
+    await openRig.fire('notificationclick', {
+      notification: { data: { g: sampleGroup, msg: '', kind: 'login' }, close: closeOpen },
+    });
+    expect(closeOpen).toHaveBeenCalledTimes(1);
+    expect(inside.focus).toHaveBeenCalledTimes(1);
+    expect(inside.postMessage).not.toHaveBeenCalled();
+    expect(openRig.opened).toEqual([]);
   });
 
   it('binds globalThis automatically only when ServiceWorkerGlobalScope exists', async () => {

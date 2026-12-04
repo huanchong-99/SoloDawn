@@ -54,10 +54,12 @@ func (d homeCardDisk) Queued() []store.Item                      { return nil }
 func (d homeCardDisk) OtherMember(string) bool                   { return false }
 func (d homeCardDisk) DeviceLog(string) []proto.Envelope         { return nil }
 
+func (homeCardDisk) Asked(int64) []proto.MsgRow { return nil }
+
 func (d homeCardDisk) Pending() []proto.MsgRow {
 	var list []proto.MsgRow
 	for _, m := range d {
-		if m.State != nil && m.State.Status == "pending" {
+		if m.State != nil && (m.State.Status == "pending" || m.State.Status == "asked") {
 			list = append(list, m)
 		}
 	}

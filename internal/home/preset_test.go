@@ -29,6 +29,7 @@ func (d *presetDisk) Thread(*string, int64, int) []proto.MsgRow {
 	return nil
 }
 func (d *presetDisk) Pending() []proto.MsgRow         { return nil }
+func (d *presetDisk) Asked(int64) []proto.MsgRow      { return nil }
 func (d *presetDisk) Queued() []store.Item            { return nil }
 func (d *presetDisk) OtherMember(string) bool         { return false }
 func (*presetDisk) DeviceLog(string) []proto.Envelope { return nil }

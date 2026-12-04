@@ -1262,7 +1262,7 @@ export type PushOff = v.InferOutput<typeof PushOff>;
 /** What a subscribed browser receives through its push service (commands.md 1.7). */
 export const Reminder = v.object({
   g: Id,
-  msg: Id,
+  msg: str,
   group: str,
   kind: str,
   who: str,

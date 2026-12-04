@@ -26,6 +26,7 @@ const (
 	cardKindDecision = "decision"
 
 	cardStatusPending  = "pending"
+	cardStatusAsked    = "asked"
 	cardStatusApproved = "approved"
 	cardStatusDenied   = "denied"
 	cardStatusDecided  = "decided"
@@ -33,6 +34,7 @@ const (
 
 type cardPostSpec struct {
 	kind     string
+	status   string
 	on       EventKind
 	taskID   string
 	who      []string
@@ -58,7 +60,7 @@ func cardPostApproval(s *State, c Command) (Result, *Refusal) {
 		return Result{}, refusal
 	}
 	spec := cardPostSpec{
-		kind: cardKindApproval, on: OnApproval, taskID: p.Body.Task, who: p.Body.Approvers,
+		kind: cardKindApproval, status: cardStatusPending, on: OnApproval, taskID: p.Body.Task, who: p.Body.Approvers,
 		text: p.Text, mentions: mentions, re: p.Re, body: p.Body,
 	}
 	return s.cardWritePost(c, spec)
@@ -90,8 +92,9 @@ func cardPostDecision(s *State, c Command) (Result, *Refusal) {
 	if refusal != nil {
 		return Result{}, refusal
 	}
+	p.Body.Opinion, p.Body.Settled = "", false
 	spec := cardPostSpec{
-		kind: cardKindDecision, on: OnDecision, taskID: cardTaskStr(p.Body.Task), who: p.Body.To,
+		kind: cardKindDecision, status: s.cardStatusOf(c.Who, p.Body.To), on: OnDecision, taskID: cardTaskStr(p.Body.Task), who: p.Body.To,
 		text: p.Text, mentions: mentions, re: p.Re, body: p.Body,
 	}
 	return s.cardWritePost(c, spec)
@@ -136,11 +139,11 @@ func (s *State) cardWritePost(c Command, spec cardPostSpec) (Result, *Refusal) {
 }
 
 func (s *State) cardPostMain(c Command, spec cardPostSpec) (Result, *Refusal) {
-	card, refusal := s.cardNewMsg(c, spec.kind, nil, spec.text, spec.mentions, spec.re, spec.body)
+	card, refusal := s.cardNewMsg(c, spec, nil)
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	return Result{Rows: []Row{RowOf(card)}}, nil
+	return Result{Rows: []Row{RowOf(card)}, Items: s.cardAskedItems(spec, card)}, nil
 }
 
 func (s *State) cardPostOnTask(c Command, spec cardPostSpec) (Result, *Refusal) {
@@ -151,18 +154,26 @@ func (s *State) cardPostOnTask(c Command, spec cardPostSpec) (Result, *Refusal) 
 	id := string(c.Nonce)
 	ev := Event{
 		Kind: spec.on, By: s.cardPoster(c.Who), Member: c.Who.AI, Now: c.Now,
-		Card:    PendingCard{Kind: spec.kind, Msg: id, Who: spec.who, Since: c.Timestamp},
+		Card:    cardOpen(spec, id, c.Timestamp),
 		Pending: tskPending(c.Disk, task.ID),
 	}
 	moved, _, err := Step(task, ev)
 	if err != nil {
 		return Result{}, &Refusal{err.Error(), "the task machine refused the card"}
 	}
-	card, refusal := s.cardNewMsg(c, spec.kind, &task.ID, spec.text, spec.mentions, spec.re, spec.body)
+	card, refusal := s.cardNewMsg(c, spec, &task.ID)
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	return Result{Rows: []Row{RowOf(card), RowOf(postAdvanceThread(moved, card))}}, nil
+	return Result{Rows: []Row{RowOf(card), RowOf(postAdvanceThread(moved, card))}, Items: s.cardAskedItems(spec, card)}, nil
+}
+
+// cardOpen is the card a post opens, as the task machine reads it.
+func cardOpen(spec cardPostSpec, id string, ts int64) PendingCard {
+	if spec.status == cardStatusAsked {
+		return PendingCard{Kind: waitSecretary, Msg: id, Since: ts}
+	}
+	return PendingCard{Kind: spec.kind, Msg: id, Who: spec.who, Since: ts}
 }
 
 func (s *State) cardPoster(w Who) Sender {
@@ -172,14 +183,14 @@ func (s *State) cardPoster(w Who) Sender {
 	return ByAI
 }
 
-func (s *State) cardNewMsg(c Command, kind string, thread *string, text string, mentions []string, re *proto.ID, body any) (proto.MsgRow, *Refusal) {
+func (s *State) cardNewMsg(c Command, spec cardPostSpec, thread *string) (proto.MsgRow, *Refusal) {
 	if _, taken := c.Disk.Msg(string(c.Nonce)); taken {
 		return proto.MsgRow{}, &Refusal{"conflict", "a message with the id of the card exists"}
 	}
 	return proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: string(c.Nonce)}, Group: s.ID, Thread: thread, Main: true,
-		By: c.Who.Member(), Kind: kind, Timestamp: c.Timestamp, Text: text, Mentions: mentions,
-		Re: (*string)(re), Body: briefJSON(body), State: &proto.CardState{Status: cardStatusPending}, Env: &c.Env,
+		By: c.Who.Member(), Kind: spec.kind, Timestamp: c.Timestamp, Text: spec.text, Mentions: spec.mentions,
+		Re: (*string)(spec.re), Body: briefJSON(spec.body), State: &proto.CardState{Status: spec.status}, Env: &c.Env,
 	}, nil
 }
 
@@ -205,7 +216,7 @@ func (s *State) cardDecideApproval(c Command, status string) (Result, *Refusal) 
 		return Result{}, &Refusal{"conflict", "the approval card is no longer pending"}
 	}
 	decided := cardActed(card, c, status, nil, nil)
-	return s.cardFinishAct(c, decided, body.Task, OnApprove, body.Approvers, body.AI), nil
+	return s.cardFinishAct(c, decided, body.Task, OnApprove, ByPerson, body.Approvers, body.AI), nil
 }
 
 func (s *State) cardMayApprove(w Who, body proto.ApprovalBody) bool {
@@ -225,11 +236,11 @@ func cardChoose(s *State, c Command) (Result, *Refusal) {
 	if !s.cardMayChoose(c.Who, body.To) {
 		return Result{}, &Refusal{"forbidden", "only a listed person or an admin decides a decision card"}
 	}
-	if briefStatus(card) != cardStatusPending {
-		return Result{}, &Refusal{"conflict", "the decision card is no longer pending"}
+	if status := briefStatus(card); status != cardStatusPending && status != cardStatusAsked {
+		return Result{}, &Refusal{"conflict", "the decision card is no longer open"}
 	}
 	decided := cardActed(card, c, cardStatusDecided, cardOpt(act.Arg), cardOpt(act.Text))
-	return s.cardFinishAct(c, decided, cardTaskStr(body.Task), OnChoose, body.To, card.By), nil
+	return s.cardFinishAct(c, decided, cardTaskStr(body.Task), OnChoose, ByPerson, body.To, card.By), nil
 }
 
 func cardChooseFields(c Command) bool {
@@ -249,14 +260,14 @@ func (s *State) cardMayChoose(w Who, to []string) bool {
 	return w.AI == "" && (slices.Contains(to, w.User) || s.Admin(w))
 }
 
-func (s *State) cardFinishAct(c Command, decided proto.MsgRow, taskID string, on EventKind, who []string, asker string) Result {
+func (s *State) cardFinishAct(c Command, decided proto.MsgRow, taskID string, on EventKind, by Sender, who []string, asker string) Result {
 	if taskID == "" {
 		items := s.cardItems([]TaskItem{{Why: itemDecided, AI: asker}}, "", decided.ID)
 		return Result{Rows: []Row{RowOf(decided)}, Items: items}
 	}
 	task := s.Tasks[taskID]
 	ev := Event{
-		Kind: on, By: ByPerson, Now: c.Now,
+		Kind: on, By: by, Now: c.Now,
 		Card:    PendingCard{Kind: decided.Kind, Msg: decided.ID, Who: who, Since: decided.Timestamp},
 		Asker:   asker,
 		Pending: tskPending(c.Disk, task.ID),
@@ -283,7 +294,7 @@ func cardOpenAct(c Command, kind string, validArgs func(Command) bool) (proto.Ac
 }
 
 func cardActed(card proto.MsgRow, c Command, status string, choice, text *string) proto.MsgRow {
-	by, at, act := c.Who.Human, c.Now, c.Env
+	by, at, act := c.Who.Member(), c.Now, c.Env
 	card.State = &proto.CardState{Status: status, By: &by, At: &at, Choice: choice, Text: text, Act: &act}
 	return card
 }

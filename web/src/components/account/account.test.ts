@@ -177,6 +177,31 @@ describe('onboarding with an account', () => {
     button('Rebind').click();
     await vi.waitFor(() => expect(api.bind).toHaveBeenCalledWith(true));
   });
+
+  it('offers no rebind when this browser forked from the account, and says why', () => {
+    provide({ phase: 'conflict', forked: true, account, devices, bound: [dev('Old', 'node')] });
+    show(AccountFlow, {});
+    expect(text('.account-conflict > p')).toContain('rebinding would not mend it');
+    expect(texts('.account-conflict footer button')).toEqual(['Cancel']);
+    expect(one('.account-conflict footer button').classList.contains('btn-ghost')).toBe(false);
+  });
+
+  it('says a sign-in did not go through under the providers, and what to try', () => {
+    provide({ phase: 'login', failed: true });
+    show(AccountFlow, {});
+    expect(texts('.account-login .provider')).toEqual(['Log in with Google', 'Log in with GitHub']);
+    expect(text('.account-login [role=alert] b')).toBe('Sign-in did not go through.');
+    expect(text('.account-login [role=alert]')).toContain('bound to another account');
+  });
+
+  it('says the sign-in service cannot be reached, with no provider to press, while it retries', () => {
+    accounts.provide({ ...server(), providers: [] }, { phase: 'login', failed: true });
+    show(AccountFlow, {});
+    expect(document.querySelector('.account-login .provider')).toBeNull();
+    expect(document.querySelector('.account-login [role=alert]')).toBeNull();
+    expect(text('.account-login [role=status] b')).toBe('The sign-in service cannot be reached.');
+    expect(text('.account-login [role=status]')).toContain('Trying again on its own');
+  });
 });
 
 describe('a new device waiting', () => {
@@ -297,7 +322,7 @@ describe('a device already in the account', () => {
     id: 'r1',
     device: 'iPad',
     browser: 'Safari',
-    place: 'Bangkok',
+    place: 'Asia/Bangkok',
     at: Date.UTC(2026, 0, 1, 8, 30),
     fingerprint: 'B81F 2E6C 94D3',
     choices: [47, 12, 85],
@@ -309,11 +334,11 @@ describe('a device already in the account', () => {
     heard.request(request);
     await settle();
     expect(text('dialog h2')).toBe('Is this you logging in?');
-    expect(texts('dialog dd').slice(0, 3)).toEqual([
-      'iPad as the device reports',
-      'Safari as the device reports',
-      'Bangkok',
-    ]);
+    // The three things the new device says of itself stand together, marked as not checked.
+    expect(text('dialog .said-head')).toBe('Self-reported by the new device, not checked');
+    expect(texts('dialog .said dt')).toEqual(['Device', 'Browser', 'Time zone']);
+    expect(texts('dialog .said dd')).toEqual(['iPad', 'Safari', 'Asia/Bangkok']);
+    expect(texts('dialog .seen dt')).toEqual(['Time', "New device's fingerprint"]);
     expect(text('dialog dd code')).toBe('B81F 2E6C 94D3');
     expect(texts('.account-choices button')).toEqual(['47', '12', '85']);
     expect(text('dialog header p')).toBe('iPad · Safari is logging in to your account.');

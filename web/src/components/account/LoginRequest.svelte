@@ -2,9 +2,12 @@
   // On a device already in the account: a new device is logging in. The person picks the number
   // it shows, or "not me". Its name and browser are only what it says of itself. The card comes
   // down from the top of the screen (up from the bottom edge on a phone), and its three numbers
-  // land one after another: the numbers are what the person looks at. Focus starts on the
-  // title, never on a number, so a stray Enter answers nothing. Put away unanswered (Escape), the
-  // request stays: a small dawn pill under the top bar opens it again.
+  // land one after another: the numbers are what the person looks at. Under them, the three things
+  // the new device says of itself (its device, browser and time zone) stand together in one
+  // hairline block headed "self-reported, not checked": the service checks none of them
+  // (planning/contracts/account.md section 6). The time and the fingerprint follow outside it.
+  // Focus starts on the title, never on a number, so a stray Enter answers nothing. Put away
+  // unanswered (Escape), the request stays: a small dawn pill under the top bar opens it again.
   import { accounts, type LoginRequest } from '../../lib/account';
   import { clock } from '../../lib/when';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -83,21 +86,31 @@
         </div>
       </fieldset>
     {/if}
-    <!-- What the new device says of itself, and what the server saw: small, under the numbers. -->
-    <dl class="account-request">
-      <dt>{t('account.ask.device')}</dt>
-      <dd>{request.device} <small class="badge">{t('account.ask.self')}</small></dd>
-      <dt>{t('account.ask.browser')}</dt>
-      <dd>{request.browser} <small class="badge">{t('account.ask.self')}</small></dd>
-      <dt>{t('account.ask.place')}</dt>
-      <dd>{request.place}</dd>
-      <dt>{t('account.ask.time')}</dt>
-      <dd>
-        <time datetime={new Date(request.at).toISOString()}>{clock(request.at, prefs.lang)}</time>
-      </dd>
-      <dt>{t('account.ask.fingerprint')}</dt>
-      <dd><code>{request.fingerprint}</code></dd>
-    </dl>
+    <!-- What the new device says of itself, then the time and its key's fingerprint: small, under
+         the numbers, the values of both in one column. `place` holds the time zone it sent. -->
+    <div class="account-request">
+      <div class="said" role="group" aria-labelledby={`${uid}-said`}>
+        <p class="said-head" id={`${uid}-said`}>
+          <Icon name="info" sm /><span>{t('account.ask.self')}</span>
+        </p>
+        <dl>
+          <dt>{t('account.ask.device')}</dt>
+          <dd>{request.device}</dd>
+          <dt>{t('account.ask.browser')}</dt>
+          <dd>{request.browser}</dd>
+          <dt>{t('account.ask.zone')}</dt>
+          <dd>{request.place}</dd>
+        </dl>
+      </div>
+      <dl class="seen">
+        <dt>{t('account.ask.time')}</dt>
+        <dd>
+          <time datetime={new Date(request.at).toISOString()}>{clock(request.at, prefs.lang)}</time>
+        </dd>
+        <dt>{t('account.ask.fingerprint')}</dt>
+        <dd><code>{request.fingerprint}</code></dd>
+      </dl>
+    </div>
     <Failed {busy} />
     <footer class="row">
       {#if answered}
@@ -274,26 +287,58 @@
   fieldset:disabled .number:not(.picked) {
     opacity: 0.5;
   }
-  /* The details: label and value on one line each, in a compact grid. */
+  /* The details: label and value on one line each, in a compact grid whose two columns the
+     self-reported block and the rows after it share (subgrid), so every value starts at one edge.
+     The block is a hairline frame, not a fill: the numbers above already sit on the inset fill,
+     and what is framed is only what the device said. */
   .account-request {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: 6px var(--sp-4);
+    gap: var(--sp-3) var(--sp-4);
     font-size: var(--fs-sm);
 
+    dl {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: subgrid;
+      row-gap: 6px;
+    }
     dt {
       color: var(--text-3);
     }
     dd {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
       min-width: 0;
+      overflow-wrap: anywhere;
     }
     code {
       letter-spacing: 0.04em;
     }
+  }
+  .said {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    row-gap: var(--sp-2);
+    padding: 10px 12px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+  }
+  .said-head {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+
+    :global(.i) {
+      flex: none;
+    }
+  }
+  /* The rows after the block start where the block's own rows do. */
+  .seen {
+    padding-inline: 13px;
   }
   footer {
     padding-top: var(--sp-3);

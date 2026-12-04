@@ -535,6 +535,8 @@ func TestBputApprovesByItsWriterOrByADecidedCard(t *testing.T) {
 	alex, a := bputPerson(bputAlex), bputAI(bputA)
 	decided, pending := w.card(cardKindDecision, cardStatusDecided), w.card(cardKindDecision, cardStatusPending)
 	approval, expired := w.card(cardKindApproval, cardStatusDecided), w.card(cardKindDecision, "expired")
+	settled := w.card(cardKindDecision, cardStatusDecided)
+	w.d[len(w.d)-1].Body = briefJSON(proto.DecisionBody{Settled: true})
 
 	// A person approves the agreement or the decision they write, and nothing else.
 	for kind, approved := range map[string]bool{boardAgreement: true, boardDecision: true, boardQuestion: false, boardClaim: false} {
@@ -557,14 +559,15 @@ func TestBputApprovesByItsWriterOrByADecidedCard(t *testing.T) {
 		who Who
 		put bputF
 	}{
-		"a pending card":           {a, w.put(boardDecision, bputF{"card": pending})},
-		"an expired card":          {a, w.put(boardDecision, bputF{"card": expired})},
-		"a decided approval card":  {a, w.put(boardDecision, bputF{"card": approval})},
-		"no message":               {a, w.put(boardDecision, bputF{"card": bputID(99)})},
-		"a card sent by a person":  {alex, w.put(boardDecision, bputF{"card": decided})},
-		"a card on a question":     {a, w.put(boardQuestion, bputF{"card": decided})},
-		"a card on a claim":        {a, w.put(boardClaim, bputF{"card": decided})},
-		"a card on a blocked note": {a, w.put(boardBlocked, bputF{"card": decided, "refs": []string{bputTask1}})},
+		"a pending card":                  {a, w.put(boardDecision, bputF{"card": pending})},
+		"an expired card":                 {a, w.put(boardDecision, bputF{"card": expired})},
+		"a decided approval card":         {a, w.put(boardDecision, bputF{"card": approval})},
+		"a card settled by the secretary": {a, w.put(boardDecision, bputF{"card": settled})},
+		"no message":                      {a, w.put(boardDecision, bputF{"card": bputID(99)})},
+		"a card sent by a person":         {alex, w.put(boardDecision, bputF{"card": decided})},
+		"a card on a question":            {a, w.put(boardQuestion, bputF{"card": decided})},
+		"a card on a claim":               {a, w.put(boardClaim, bputF{"card": decided})},
+		"a card on a blocked note":        {a, w.put(boardBlocked, bputF{"card": decided, "refs": []string{bputTask1}})},
 	} {
 		if said := w.refused("conflict", c.who, "put", c.put); said != noCard {
 			t.Errorf("%s: %q", name, said)

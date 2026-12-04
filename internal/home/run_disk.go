@@ -139,6 +139,11 @@ func (d *runDisk) Pending() []proto.MsgRow {
 	return runList[proto.MsgRow](d, data, err)
 }
 
+func (d *runDisk) Asked(cut int64) []proto.MsgRow {
+	data, err := d.tx.Asked(d.group, cut)
+	return runList[proto.MsgRow](d, data, err)
+}
+
 func (d *runDisk) Queued() []store.Item {
 	items, err := d.tx.Queued(d.group)
 	d.err = errors.Join(d.err, err)

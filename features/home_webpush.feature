@@ -34,3 +34,14 @@ Feature: Encrypted Web Push reminders from the home
     And the owner's node reports "Codex" in "Website" with "login_invalid" and detail "Token expired."
     Then the push endpoint of the first browser receives 1 encrypted notification
     And decrypted by the first browser, the reminder is for group "Website", kind "mention", who "Codex" and title "" and code "login_invalid", with none of "Token expired."
+
+  Scenario: Offline browser gets a login reminder once per request id even with no event types enabled
+    Given a home with the group "Website", two browsers of the owner, and the owner's node hosting "Codex"
+    When the first browser subscribes to Web Push for ""
+    And the second browser subscribes to Web Push for "mention, approval"
+    And the first browser disconnects while the second browser and the owner's node stay connected
+    And the home receives a login request "WFMR02B3EruQAnjuP8MuJQ" for the owner
+    And the home receives a login request "WFMR02B3EruQAnjuP8MuJQ" for the owner
+    Then the push endpoint of the first browser receives 1 encrypted notification
+    And decrypted by the first browser, the reminder is for group "Website", kind "login", who "" and title "", with none of "WFMR02B3EruQAnjuP8MuJQ" or "tablet"
+    And the push endpoint of the second browser receives 0 notifications

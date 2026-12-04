@@ -1448,6 +1448,7 @@ func runSessionTurn(h *Host, d *delivery, key aiGroupKey, ai aiInfo, session Ses
 	if jumping {
 		turn.Jump = true
 	}
+	turn.Coordinate = coordinationTurn(rawItems)
 	if err := commitTurnItems(h, ai.agent, session.SessionKey, batch); err != nil {
 		log.Printf("host: commit delivered %v: %v", session.SessionKey, err)
 		d.prependHeld(key, batch)

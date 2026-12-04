@@ -41,3 +41,13 @@ Feature: Host model discovery
     When the model-discovery host has probed again
     And the model-discovery host receives host.info
     Then the model-discovery host answers the new list
+
+  Scenario: The first member status after each hello carries what the CLI lists, cut to its bounds (rc.16)
+    Given a model-discovery host with scripted Claude Code and Codex
+    And the scripted claude list has 30 models, the first with an id of 101 characters and the second with 10 levels and a name of 120 characters
+    And the model-discovery host receives host.info
+    And the model-discovery host has a claude member "One"
+    When the model-discovery host says hello to the member's home
+    Then the member status offers 24 models: "long-name" with 8 levels and a name of 100 characters, then "model-0" to "model-22"
+    When the model-discovery host says hello to the member's home again
+    Then the member status offers 24 models: "long-name" with 8 levels and a name of 100 characters, then "model-0" to "model-22"

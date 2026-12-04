@@ -117,15 +117,25 @@ func requestDecision(s session) Tool {
 
 var netStatus = tool("net_status", nil)
 
+// choiceArgs are the secretary's choice for a task (rc.16, contracts/mcp-tools.md section 7).
+func choiceArgs(args map[string]ToolArg) map[string]ToolArg {
+	args["model"] = text()
+	args["effort"] = text()
+	args["check"] = choice("read", "test", "browser")
+	args["why"] = text()
+	return args
+}
+
 func hsTools() (offerMeeting, addTask, archiveReq Tool) {
 	strList := ToolArg{Type: "array", Items: new(text()), Default: []any{}}
 	offerMeeting = tool("offer_meeting", map[string]ToolArg{
 		"title": text(), "topic": text(), "attendees": texts(), "requester": text(), "req": text(),
-	}, "topic", "attendees")
-	addTask = tool("add_task", map[string]ToolArg{
+		"recommend": choice("start", "skip"), "reason": text(),
+	}, "topic", "attendees", "recommend", "reason")
+	addTask = tool("add_task", choiceArgs(map[string]ToolArg{
 		"req": text(), "title": text(), "plan": text(), "assignee": text(), "reviewer": text(),
 		"after": strList, "accept": boolean(false), "fixes": text(), "foundation": boolean(false),
-	}, "req", "title", "plan", "assignee", "reviewer")
+	}), "req", "title", "plan", "assignee", "reviewer", "why")
 	archiveReq = tool("archive_requirement", map[string]ToolArg{"req": text(), "keep": texts()}, "req", "keep")
 	return
 }
@@ -139,16 +149,19 @@ func toolLists() ToolLists {
 	depends := ToolArg{Type: "array", Items: new(integer(0)), Default: []any{}}
 	brief := tool("propose_brief", map[string]ToolArg{
 		"title": text(), "goal": text(), "criteria": texts(), "scope_in": texts(), "scope_out": texts(),
-		"tasks": list(map[string]ToolArg{
+		"tasks": list(choiceArgs(map[string]ToolArg{
 			"title": text(), "assignee": text(), "reviewer": text(),
 			"foundation": boolean(false), "depends": depends, "after": texts(), "accept": boolean(false),
-		}, "title", "assignee", "reviewer"),
+		}), "title", "assignee", "reviewer"),
 		"requester":  text(),
 		"replaces":   text(),
 		"preset":     text(),
 		"req":        text(),
 		"agreements": list(map[string]ToolArg{"text": text(), "to": texts(), "entry": text()}),
+		"lookup": {Type: "object", Properties: map[string]ToolArg{"date": text(), "online": {Type: "boolean"}},
+			Required: []string{"online"}, AdditionalProperties: new(false)},
 	}, "title", "goal", "criteria", "scope_in", "scope_out", "tasks")
+	answerDecision := tool("answer_decision", map[string]ToolArg{"choice": text(), "decision": text(), "opinion": text()}, "decision", "opinion")
 	setTask := tool("set_task", map[string]ToolArg{
 		"task": text(), "assignee": text(), "reviewer": text(), "action": choice("pause", "resume", "cancel"),
 	}, "task")
@@ -162,7 +175,7 @@ func toolLists() ToolLists {
 	offerMeeting, addTask, archiveReq := hsTools()
 	external := session{posts: []string{"text", "progress", "question"}}
 	return ToolLists{
-		Secretary: ToolList{slices.Concat(everyAI(secretary, true), []Tool{requestDecision(secretary), netStatus, brief, setTask, boardPutTool(secretary), boardReadTool(secretary), meetingPass, offerMeeting, addTask, archiveReq})},
+		Secretary: ToolList{slices.Concat(everyAI(secretary, true), []Tool{requestDecision(secretary), netStatus, brief, setTask, answerDecision, boardPutTool(secretary), boardReadTool(secretary), meetingPass, offerMeeting, addTask, archiveReq})},
 		Group:     ToolList{slices.Concat(everyAI(group, false), []Tool{startTask, requestDecision(group), netStatus, boardPutTool(group), boardReadTool(group), meetingPass})},
 		Review:    ToolList{slices.Concat(everyAI(task, false), []Tool{review, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
 		Task:      ToolList{slices.Concat(everyAI(task, false), []Tool{submit, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
@@ -237,7 +250,7 @@ func TestToolListsFollowTheSessionKinds(t *testing.T) {
 		list ToolList
 		also []string
 	}{
-		"secretary": {lists.Secretary, []string{"propose_brief", "set_task", "meeting_pass", "offer_meeting", "add_task", "archive_requirement"}},
+		"secretary": {lists.Secretary, []string{"propose_brief", "set_task", "answer_decision", "meeting_pass", "offer_meeting", "add_task", "archive_requirement"}},
 		"group":     {lists.Group, []string{"start_task", "meeting_pass"}},
 		"review":    {lists.Review, []string{"submit_review"}},
 		"task":      {lists.Task, []string{"submit_task"}},

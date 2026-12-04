@@ -21,6 +21,7 @@ func TestRetention(t *testing.T) {
 	}{
 		{"old", "text", "", old, 1}, {"boundary", "text", "", cut, 2}, {"ledger", "review", "", old, 3},
 		{"pending", "decision", "pending", old, 4}, {"closed", "decision", "decided", old, 5},
+		{"asked", "decision", "asked", old, 15},
 		{"confirmed", "brief", "confirmed", old, 6}, {"unneeded", "brief", "confirmed", old, 7},
 	} {
 		r := msg(x.id, x.seq, nil, true, x.kind)
@@ -61,7 +62,7 @@ func TestRetention(t *testing.T) {
 
 	retain := func() { check(t, s.Write(func(tx *Tx) error { return tx.Retain(now, 2) })) }
 	retain()
-	equal(t, scalar[string](t, s.db, "SELECT group_concat(id,',' ORDER BY seq) FROM row WHERE g='g'"), "boundary,ledger,pending,confirmed,just-done,active,queue,memory,recent-gone")
+	equal(t, scalar[string](t, s.db, "SELECT group_concat(id,',' ORDER BY seq) FROM row WHERE g='g'"), "boundary,ledger,pending,confirmed,just-done,active,queue,memory,asked,recent-gone")
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(g||':'||purged,',' ORDER BY g) FROM grp"), "g:20,other:39,third:49")
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(id) FROM inbox"), "2")
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(what) FROM audit"), "boundary")

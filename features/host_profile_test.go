@@ -43,6 +43,7 @@ func hostProfileSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the submission returns conflict naming the offline strong secretary and no report was posted$`, sub.checkBlocked)
 	sc.Step(`^the host receives the task row with the escalation answered and the assignee retries$`, sub.submitAfterAnswer)
 	sc.Step(`^the retried submission posts its summary as the report in the task's thread$`, sub.thenReported)
+	registerProfileChoiceSteps(sc, w)
 }
 
 type profileTurnWorld struct {

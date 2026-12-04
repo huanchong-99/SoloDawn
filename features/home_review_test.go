@@ -48,6 +48,7 @@ func (w *homeReviewWorld) Note(string) (proto.NoteRow, bool)         { return pr
 func (w *homeReviewWorld) TypedNotes(string) []proto.NoteRow         { return nil }
 func (w *homeReviewWorld) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (w *homeReviewWorld) Pending() []proto.MsgRow                   { return nil }
+func (w *homeReviewWorld) Asked(int64) []proto.MsgRow                { return nil }
 func (w *homeReviewWorld) Queued() []store.Item                      { return nil }
 func (w *homeReviewWorld) OtherMember(string) bool                   { return false }
 func (w *homeReviewWorld) DeviceLog(string) []proto.Envelope         { return nil }

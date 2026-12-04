@@ -58,7 +58,7 @@ func TestSurfaceDefaultsReadHelpersAndNulls(t *testing.T) {
 	}
 
 	fc := serveConn(t, s, ownerKey.ID(), false)
-	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 4, Kind: "browser", Name: "b", Addrs: []string{}})
+	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "b", Addrs: []string{}})
 	fc.next(t) // welcome
 	fc.next(t) // devlog
 
@@ -270,7 +270,7 @@ func TestSurfaceHostPermitA111ToA114(t *testing.T) {
 	})
 
 	fc := serveConn(t, s, ownerKey.ID(), false)
-	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: 4, Kind: "browser", Name: "b", Addrs: []string{}})
+	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "b", Addrs: []string{}})
 	fc.next(t) // welcome
 	fc.next(t) // devlog
 
