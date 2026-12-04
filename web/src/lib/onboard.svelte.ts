@@ -247,7 +247,7 @@ export class PairingSession {
   /** Confirms that the node met over a `#pair=` link is the person's computer and adopts its log. */
   async trustComputer() {
     const log = this.#pendingLog;
-    if (!log) return;
+    if (this.stage !== 'confirm' || !log) return;
     this.#pendingLog = undefined;
     this.#addrs[this.node!.id] = this.#pendingAddrs!;
     this.#pendingAddrs = undefined;

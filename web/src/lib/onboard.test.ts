@@ -846,8 +846,8 @@ describe('PairingSession live role a and role b flows', () => {
     peer.listener.push({ t: 'groups', groups: [] });
     peer.listener.push({ t: 'devlog', user: node1.id, entries: [] });
     peer.listener.online(ctl, welcomeOf(node1.id, true, 'Mac One v2'));
-    await new Promise((r) => setTimeout(r, 15));
-    expect(session.node?.name).toBe('Mac One v2');
+    await until(() => expect(session.node?.name).toBe('Mac One v2'));
+    await loadOwner(crypto, () => idb);
     expect(peer.sent).toHaveLength(1);
     expect(requests).toHaveLength(2);
     peer.listener.offline();
@@ -1524,6 +1524,37 @@ describe('PairingSession live role a and role b flows', () => {
     cancelled.destroy();
     await trusting;
     expect(quietCtl.request).not.toHaveBeenCalled();
+
+    // When a host.info push moves stage away from 'confirm' while #pendingLog is still set,
+    // trustComputer() must do nothing and must not adopt the unconfirmed log.
+    idb = new IDBFactory();
+    vi.stubGlobal('indexedDB', idb);
+    const link3 = newSecret(crypto);
+    location.hash = `#pair=${shown(link3)}`;
+    const shifted = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(3));
+    const browser3 = await loadDevice({ crypto, idb: () => idb });
+    hubs[2].options.heard!(hubs[2].options.urls[0], {
+      t: 'room',
+      room: await room(crypto, link3),
+      data: { t: 'pair', ...nodeSelf, mac: await mac(crypto, link3, nodeSelf) },
+    });
+    await until(() => expect(hubs[2].peers).toHaveLength(1));
+    const shiftedCtl = makeCtl(async () => welcomeOf(node.id, true, 'Desk Mac'));
+    hubs[2].peers[0].listener.online(shiftedCtl, welcomeOf(node.id, false, 'Desk Mac'));
+    const e3c = await signDeviceAdd(node, owner.id, 3, browser3.id, 'browser', 'Browser');
+    hubs[2].peers[0].listener.push({ t: 'devlog', user: owner.id, entries: [e1, e2, e3c] });
+    await until(() => expect(shifted.stage).toBe('confirm'));
+    hubs[2].peers[0].listener.push({
+      ...hostInfoOf(node.id, [], 'Desk Mac'),
+      t: 'host.info',
+    });
+    await until(() => expect(shifted.stage).toBe('ready'));
+    await shifted.trustComputer();
+    expect(shifted.stage).toBe('ready');
+    expect(shiftedCtl.request).not.toHaveBeenCalled();
+    expect((await loadOwner(crypto, () => idb)).log).toBeUndefined();
+    shifted.destroy();
   });
 
   it('refuses a lying welcome.owner=true in role b on unowned and already-owned browsers (M3)', async () => {
