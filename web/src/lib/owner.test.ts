@@ -6,6 +6,7 @@ import {
   isSignalAddr,
   loadJoined,
   loadOwner,
+  pageAddrs,
   saveJoined,
   saveOwner,
   signalAddrs,
@@ -182,5 +183,22 @@ describe('signalAddrs', () => {
     expect(isSignalAddr('ws://192.0.2.10:47800/rv')).toBe(true);
     expect(isSignalAddr('https://rv.example/rv')).toBe(false);
     expect(isSignalAddr('not a url')).toBe(false);
+  });
+});
+
+describe('the signalling addresses a page tries', () => {
+  const urls = ['wss://rv.example/rv', 'ws://192.168.1.5:7777/rv', 'wss://node.example/rv'];
+
+  it('keeps only wss on an HTTPS page, which a plain ws address would mark insecure', () => {
+    expect(pageAddrs(urls, 'https:')).toStrictEqual([
+      'wss://rv.example/rv',
+      'wss://node.example/rv',
+    ]);
+  });
+
+  it('keeps every address on an HTTP page', () => {
+    const kept = pageAddrs(urls, 'http:');
+    expect(kept).toStrictEqual(urls);
+    expect(kept).not.toBe(urls);
   });
 });

@@ -1408,13 +1408,19 @@ describe('MCP tool lists', () => {
     expect(secretaryTools.propose_brief.properties.tasks.items!.properties!.accept.default).toBe(
       false,
     );
-    expect(secretaryTools.offer_meeting.required).toEqual(['topic', 'attendees']);
+    expect(secretaryTools.offer_meeting.required).toEqual([
+      'topic',
+      'attendees',
+      'recommend',
+      'reason',
+    ]);
     expect(secretaryTools.add_task.required).toEqual([
       'req',
       'title',
       'plan',
       'assignee',
       'reviewer',
+      'why',
     ]);
     expect(secretaryTools.add_task.properties.after.default).toEqual([]);
     expect(secretaryTools.archive_requirement.required).toEqual(['req', 'keep']);

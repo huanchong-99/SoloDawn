@@ -132,6 +132,7 @@ func homeWebPushSteps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^"([^"]*)" posts a text message "([^"]*)" mentioning the owner in "([^"]*)"$`, w.postMention)
 	sc.Step(`^the owner's node reports "([^"]*)" in "([^"]*)" with "login_invalid" and detail "([^"]*)"$`, w.reportLogin)
+	sc.Step(`^the home receives a login request "([^"]*)" for the owner$`, w.remindLogin)
 	sc.Step(`^the first browser reconnects, turns Web Push off, and disconnects$`, w.turnOffFirst)
 }
 
@@ -330,7 +331,10 @@ func (w *homeWebPushWorld) createGroup(groupName, aiName string) error {
 
 func (w *homeWebPushWorld) subscribe(who, rawEvents string) error {
 	b := w.browsers[who]
-	events := strings.Split(rawEvents, ", ")
+	events := []string{}
+	if rawEvents != "" {
+		events = strings.Split(rawEvents, ", ")
+	}
 	var firstGroup string
 	for _, g := range w.groups {
 		firstGroup = g
@@ -409,6 +413,12 @@ func (w *homeWebPushWorld) reportLogin(_, groupName, detail string) error {
 	})
 }
 
+func (w *homeWebPushWorld) remindLogin(reqID string) error {
+	w.lastMsgID = ""
+	w.loop.RemindLogin(reqID, w.browsers["the first browser"].key.ID())
+	return nil
+}
+
 func (w *homeWebPushWorld) restart(cleanup func(func())) error {
 	w.loop.Close()
 	return w.startLoop(cleanup, false)
@@ -481,7 +491,7 @@ func (w *homeWebPushWorld) checkDecrypted(groupName, kind, who, title, code, lea
 	}
 	want := proto.Reminder{
 		Group:     proto.ID(w.groups[groupName]),
-		Msg:       proto.ID(w.lastMsgID),
+		Msg:       w.lastMsgID,
 		GroupName: groupName,
 		Kind:      kind,
 		Who:       who,

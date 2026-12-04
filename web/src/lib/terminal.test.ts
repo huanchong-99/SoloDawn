@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group, Home } from './groups.svelte';
 import { goldens } from './mock';
 import { prefs } from './prefs.svelte';
+import type { Heard } from './peer';
 import * as p from './proto';
 import {
   activeSummary,
@@ -14,6 +15,7 @@ import {
   linkBadgeOf,
   phoneKeys,
   ptyLabel,
+  heardPty,
   relayTerminal,
   sendResize,
   sessionTaskOf,
@@ -597,5 +599,28 @@ describe('a takeover', () => {
     pc.home.ctl = undefined;
     await pc.answer();
     expect([dropped.phase, dropped.errorCode]).toEqual(['error', 'lost']);
+  });
+});
+
+describe('the relay of the page rendezvous', () => {
+  const said = (t: string, pty?: true) => ({ t, ice: [], pty }) as unknown as Heard;
+
+  it('carries no terminal on a fresh page', async () => {
+    vi.resetModules();
+    const fresh = await import('./terminal.svelte');
+    expect(fresh.relayTerminal).toStrictEqual({ allowed: false });
+  });
+
+  it('follows pty in ready and every ice answer', () => {
+    heardPty(said('ready', true));
+    expect(relayTerminal.allowed).toBe(true);
+    heardPty(said('presence'));
+    expect(relayTerminal.allowed).toBe(true);
+    heardPty(said('ice'));
+    expect(relayTerminal.allowed).toBe(false);
+    heardPty(said('ice', true));
+    expect(relayTerminal.allowed).toBe(true);
+    heardPty(said('ready'));
+    expect(relayTerminal.allowed).toBe(false);
   });
 });

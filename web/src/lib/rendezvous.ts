@@ -1,15 +1,19 @@
 import * as v from 'valibot';
 import { openSignal, utf8, type Device, type Known } from './identity';
 import {
+  Devlog,
   Id,
   RVChallenge,
   RVFrom,
   RVICEAnswer,
   RVJoined,
+  RVLogin,
+  RVLoginDone,
   RVOffline,
   RVPresence,
   RVReady,
   RVRoom,
+  type RVAcct,
   type RVAuth,
   type RVICERequest,
   type RVJoin,
@@ -17,8 +21,18 @@ import {
   type RVWatch,
 } from './proto';
 
-type Outgoing = RVTo | RVWatch | RVJoin | RVRoom | RVICERequest;
-const incoming = v.variant('t', [RVFrom, RVOffline, RVPresence, RVJoined, RVRoom, RVICEAnswer]);
+type Outgoing = RVTo | RVWatch | RVJoin | RVRoom | RVICERequest | RVAcct | Devlog;
+const incoming = v.variant('t', [
+  RVFrom,
+  RVOffline,
+  RVPresence,
+  RVJoined,
+  RVRoom,
+  RVICEAnswer,
+  Devlog,
+  RVLogin,
+  RVLoginDone,
+]);
 type Incoming = v.InferOutput<typeof incoming> | RVReady | { t: 'closed'; replaced?: true };
 type Receive = (url: string, frame: Incoming) => void;
 type ICEServer = RVReady['ice'][number];

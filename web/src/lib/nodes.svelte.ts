@@ -310,6 +310,11 @@ export class Nodes {
     return ctl ? ctl.request({ t: 'host.permit', ...body }).catch(lost) : Promise.resolve(lost());
   }
 
+  /** The system of one of the owner's computers, as its latest `host.info` says. */
+  osOf(device: string) {
+    return [...this.infos.values()].find((info) => info.device === device)?.os;
+  }
+
   /** Applies a pushed `host.info` frame from `home` when its owner connection is online. */
   receive(home: Home, info: p.HostInfoPush) {
     if (home.owner && home.ctl) this.#apply(home, home.ctl, info);

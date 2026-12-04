@@ -241,8 +241,9 @@ func TestOtherHomeCommandGoldens(t *testing.T) {
 		[]string{"mention", "approval", "decision", "brief", "confirm", "done"}}
 	golden(t, "push-on", on)
 	golden(t, "push-off", PushOff{command("push", "push off"), true})
-	golden(t, "push-reminder", Reminder{ID(group), ID(id("approval")), "Website", "approval", "Codex", "Time the path change in a browser.", ""})
-	golden(t, "push-reminder-confirm", Reminder{Group: ID(group), Msg: ID(id("confirm")), GroupName: "Website", Kind: "confirm", Who: "Codex"})
+	golden(t, "push-reminder", Reminder{ID(group), id("approval"), "Website", "approval", "Codex", "Time the path change in a browser.", ""})
+	golden(t, "push-reminder-confirm", Reminder{Group: ID(group), Msg: id("confirm"), GroupName: "Website", Kind: "confirm", Who: "Codex"})
+	golden(t, "push-reminder-login", Reminder{Group: ID(group), GroupName: "Website", Kind: "login"})
 }
 
 // A push whose off is true ends the reminders, whatever else it holds; any

@@ -1,25 +1,30 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	stdjson "encoding/json"
 	"fmt"
 	"slices"
 	str "strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
 
 var (
-	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"agreements":{"type":"array","items":{"type":"object","properties":{"entry":{"type":"string"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}},"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"preset":{"type":"string"},"replaces":{"type":"string"},"req":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","items":{"type":"string"}},"assignee":{"type":"string"},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"foundation":{"type":"boolean","default":false},"reviewer":{"type":"string"},"title":{"type":"string"}},"required":["title","assignee","reviewer"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
+	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"agreements":{"type":"array","items":{"type":"object","properties":{"entry":{"type":"string"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}},"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"lookup":{"type":"object","properties":{"date":{"type":"string"},"online":{"type":"boolean"}},"required":["online"],"additionalProperties":false},"preset":{"type":"string"},"replaces":{"type":"string"},"req":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","items":{"type":"string"}},"assignee":{"type":"string"},"check":{"type":"string","enum":["read","test","browser"]},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"effort":{"type":"string"},"foundation":{"type":"boolean","default":false},"model":{"type":"string"},"reviewer":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["title","assignee","reviewer"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
 
 	setTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["pause","resume","cancel"]},"assignee":{"type":"string"},"reviewer":{"type":"string"},"task":{"type":"string"}},"required":["task"],"additionalProperties":false}`)
 
 	requestDecisionSchema = stdjson.RawMessage(`{"type":"object","properties":{"context":{"type":"string"},"options":{"type":"array","items":{"type":"object","properties":{"effect":{"type":"string"},"label":{"type":"string"}},"required":["label","effect"],"additionalProperties":false}},"question":{"type":"string"},"recommended":{"type":"integer","minimum":0},"to":{"type":"array","items":{"type":"string"}}},"required":["question","options","to"],"additionalProperties":false}`)
 
-	offerMeetingSchema = stdjson.RawMessage(`{"type":"object","properties":{"attendees":{"type":"array","items":{"type":"string"}},"req":{"type":"string"},"requester":{"type":"string"},"title":{"type":"string"},"topic":{"type":"string"}},"required":["topic","attendees"],"additionalProperties":false}`)
+	offerMeetingSchema = stdjson.RawMessage(`{"type":"object","properties":{"attendees":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"},"recommend":{"type":"string","enum":["start","skip"]},"req":{"type":"string"},"requester":{"type":"string"},"title":{"type":"string"},"topic":{"type":"string"}},"required":["topic","attendees","recommend","reason"],"additionalProperties":false}`)
 
-	addTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","default":[],"items":{"type":"string"}},"assignee":{"type":"string"},"fixes":{"type":"string"},"foundation":{"type":"boolean","default":false},"plan":{"type":"string"},"req":{"type":"string"},"reviewer":{"type":"string"},"title":{"type":"string"}},"required":["req","title","plan","assignee","reviewer"],"additionalProperties":false}`)
+	addTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","default":[],"items":{"type":"string"}},"assignee":{"type":"string"},"check":{"type":"string","enum":["read","test","browser"]},"effort":{"type":"string"},"fixes":{"type":"string"},"foundation":{"type":"boolean","default":false},"model":{"type":"string"},"plan":{"type":"string"},"req":{"type":"string"},"reviewer":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["req","title","plan","assignee","reviewer","why"],"additionalProperties":false}`)
+
+	answerDecisionSchema = stdjson.RawMessage(`{"type":"object","properties":{"choice":{"type":"string"},"decision":{"type":"string"},"opinion":{"type":"string"}},"required":["decision","opinion"],"additionalProperties":false}`)
 
 	archiveReqSchema = stdjson.RawMessage(`{"type":"object","properties":{"keep":{"type":"array","items":{"type":"string"}},"req":{"type":"string"}},"required":["req","keep"],"additionalProperties":false}`)
 )
@@ -37,19 +42,25 @@ func init() {
 		For:         onlySecretary,
 		Call:        callSetTask,
 	})
+	Register(Tools, "answer_decision", Tool{
+		Description: "Answer a decision another AI asked, which you have before any person: with choice you settle it yourself; without choice it goes to the people with your opinion, which says the option you would take.",
+		Schema:      answerDecisionSchema,
+		For:         onlySecretary,
+		Call:        callAnswerDecision,
+	})
 	Register(Tools, "request_decision", Tool{
 		Description: "Raise a decision card for people in the group: a choice, an agreement, an approval, or a step only a person can take. Use it instead of asking in a message. The card shows each option with its own letter, so a label starts with its content, not a letter.",
 		Schema:      requestDecisionSchema,
 		Call:        callRequestDecision,
 	})
 	Register(Tools, "offer_meeting", Tool{
-		Description: "Open a requirement or propose a design meeting for an open requirement, asking the requester whether to hold the meeting.",
+		Description: "Open a requirement or propose a design meeting for an open requirement, asking the requester whether to hold the meeting, with your recommendation (start or skip) and its reason in one line.",
 		Schema:      offerMeetingSchema,
 		For:         onlySecretary,
 		Call:        callOfferMeeting,
 	})
 	Register(Tools, "add_task", Tool{
-		Description: "Add a task, acceptance task or rework task to a confirmed requirement.",
+		Description: "Add a task, acceptance task or rework task to a confirmed requirement, with the model, thinking level and review method you chose and why in one line.",
 		Schema:      addTaskSchema,
 		For:         onlySecretary,
 		Call:        callAddTask,
@@ -95,6 +106,21 @@ type briefTaskInput struct {
 	Depends    *[]int    `json:"depends,omitempty"`
 	After      *[]string `json:"after,omitempty"`
 	Accept     *bool     `json:"accept,omitempty"`
+	taskChoiceInput
+}
+
+// taskChoiceInput is the secretary's choice for a task: "" is left out of
+// the command (contracts/board.md 8.2).
+type taskChoiceInput struct {
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Check  string `json:"check,omitempty"`
+	Why    string `json:"why,omitempty"`
+}
+
+type briefLookupInput struct {
+	Online bool    `json:"online"`
+	Date   *string `json:"date,omitempty"`
 }
 
 type proposeBriefInput struct {
@@ -109,6 +135,7 @@ type proposeBriefInput struct {
 	Preset     string                 `json:"preset,omitempty"`
 	Req        *string                `json:"req,omitempty"`
 	Agreements *[]briefAgreementInput `json:"agreements,omitempty"`
+	Lookup     *briefLookupInput      `json:"lookup,omitempty"`
 }
 
 type offerMeetingInput struct {
@@ -117,6 +144,8 @@ type offerMeetingInput struct {
 	Attendees []string `json:"attendees"`
 	Requester *string  `json:"requester,omitempty"`
 	Req       *string  `json:"req,omitempty"`
+	Recommend string   `json:"recommend"`
+	Reason    string   `json:"reason"`
 }
 
 type addTaskInput struct {
@@ -129,6 +158,17 @@ type addTaskInput struct {
 	Accept     *bool     `json:"accept,omitempty"`
 	Fixes      *string   `json:"fixes,omitempty"`
 	Foundation *bool     `json:"foundation,omitempty"`
+	taskChoiceInput
+}
+
+type answerDecisionInput struct {
+	Decision string  `json:"decision"`
+	Opinion  string  `json:"opinion"`
+	Choice   *string `json:"choice,omitempty"`
+}
+
+type answerDecisionReply struct {
+	Status string `json:"status"`
 }
 
 type archiveReqInput struct {
@@ -256,11 +296,11 @@ func callProposeBrief(ctx context.Context, h *Host, c Caller, raw stdjson.RawMes
 	if err := checkBriefSecrets(in); err != nil {
 		return nil, err
 	}
-	body, requester, err := prepareBriefBody(h, c.Group, in)
+	hdr := secHomeHeader(h, c, "post")
+	body, requester, err := prepareBriefBody(h, c.Group, in, hdr.Timestamp)
 	if err != nil {
 		return nil, err
 	}
-	hdr := secHomeHeader(h, c, "post")
 	post := proto.Post[proto.BriefBody]{
 		HomeCommand: hdr,
 		Kind:        "brief",
@@ -276,7 +316,7 @@ func callProposeBrief(ctx context.Context, h *Host, c Caller, raw stdjson.RawMes
 func checkBriefSecrets(in proposeBriefInput) error {
 	texts := slices.Concat([]string{in.Title, in.Goal, in.Preset}, in.Criteria, in.ScopeIn, in.ScopeOut)
 	for _, t := range in.Tasks {
-		texts = append(texts, t.Title)
+		texts = append(texts, t.Title, t.Why)
 	}
 	if in.Agreements != nil {
 		for _, ag := range *in.Agreements {
@@ -286,7 +326,7 @@ func checkBriefSecrets(in proposeBriefInput) error {
 	return checkSecSecrets(texts...)
 }
 
-func prepareBriefBody(h *Host, group string, in proposeBriefInput) (proto.BriefBody, proto.ID, error) {
+func prepareBriefBody(h *Host, group string, in proposeBriefInput, ts int64) (proto.BriefBody, proto.ID, error) {
 	grp, err := readSecGroup(h.Rows, group)
 	if err != nil {
 		return proto.BriefBody{}, "", err
@@ -298,7 +338,38 @@ func prepareBriefBody(h *Host, group string, in proposeBriefInput) (proto.BriefB
 			Message: "cannot propose brief: a group needs at least 2 working AIs besides the secretary so assignee and reviewer are different AIs; do not invent AI names — tell the person in the main line to add working AIs via Add AI",
 		}
 	}
-	return assembleBriefBody(h, group, grp, dir, in)
+	lookup, err := briefLookup(in.Lookup, ts)
+	if err != nil {
+		return proto.BriefBody{}, "", err
+	}
+	body, requester, err := assembleBriefBody(h, group, grp, dir, in)
+	body.Lookup = lookup
+	return body, requester, err
+}
+
+// briefLookup is the brief's lookup: at is the day given, at 00:00 UTC, or
+// the command's ts (contracts/board.md 8.3).
+func briefLookup(in *briefLookupInput, ts int64) (*proto.BriefLookup, error) {
+	switch {
+	case in == nil:
+		return nil, nil
+	case !in.Online && in.Date != nil:
+		return nil, &Error{Code: "bad_request", Message: "lookup.date is given only with online true"}
+	case !in.Online:
+		return &proto.BriefLookup{}, nil
+	}
+	return lookupAt(in.Date, ts)
+}
+
+func lookupAt(date *string, ts int64) (*proto.BriefLookup, error) {
+	if date == nil {
+		return &proto.BriefLookup{Online: true, At: ts}, nil
+	}
+	day, err := time.Parse(time.DateOnly, *date)
+	if err != nil {
+		return nil, &Error{Code: "bad_request", Message: fmt.Sprintf("lookup.date %q is not YYYY-MM-DD", *date)}
+	}
+	return &proto.BriefLookup{Online: true, At: day.UnixMilli()}, nil
 }
 
 func assembleBriefBody(h *Host, group string, grp proto.GroupRow, dir secDirectory, in proposeBriefInput) (proto.BriefBody, proto.ID, error) {
@@ -403,6 +474,7 @@ func buildOneBriefTask(h *Host, group string, dir secDirectory, item briefTaskIn
 		Title: item.Title, Assignee: string(assignee), Reviewer: string(reviewer),
 		Foundation: derefBool(item.Foundation), Depends: cleanBriefDepends(item.Depends),
 		After: after, Accept: proto.True(derefBool(item.Accept)),
+		Model: item.Model, Effort: item.Effort, Check: item.Check, Why: item.Why,
 	}, nil
 }
 
@@ -729,7 +801,19 @@ func checkMeetingSecrets(in offerMeetingInput) error {
 			return err
 		}
 	}
-	return CheckOutboundSecret(in.Topic)
+	if err := checkSecSecrets(in.Topic, in.Reason); err != nil {
+		return err
+	}
+	return checkOneLine("reason", in.Reason)
+}
+
+// checkOneLine refuses a reason or a why of more than one line or of more
+// than 200 code points (contracts/board.md 8.2).
+func checkOneLine(arg, text string) error {
+	if n := utf8.RuneCountInString(text); n > 200 || str.ContainsAny(text, "\r\n") {
+		return &Error{Code: "bad_request", Message: fmt.Sprintf("%s must be one line of at most 200 characters (it has %d)", arg, n)}
+	}
+	return nil
 }
 
 func prepareMeetingBody(h *Host, c Caller, in offerMeetingInput) (proto.MeetingSigned, proto.ID, error) {
@@ -748,6 +832,7 @@ func prepareMeetingBody(h *Host, c Caller, in offerMeetingInput) (proto.MeetingS
 	}
 	return proto.MeetingSigned{
 		Title: title, Topic: in.Topic, Attendees: attendees, Requester: requester, Req: reqID,
+		Recommend: in.Recommend, Reason: in.Reason,
 	}, requester, nil
 }
 
@@ -799,7 +884,10 @@ func callAddTask(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkSecSecrets(in.Title, in.Plan); err != nil {
+	if err := checkSecSecrets(in.Title, in.Plan, in.Why); err != nil {
+		return nil, err
+	}
+	if err := checkOneLine("why", in.Why); err != nil {
 		return nil, err
 	}
 	cmd, err := prepareAddTask(h, c, in)
@@ -840,7 +928,72 @@ func prepareAddTask(h *Host, c Caller, in addTaskInput) (proto.TaskAdd, error) {
 		Foundation:  derefBool(in.Foundation),
 		Accept:      proto.True(derefBool(in.Accept)),
 		Fixes:       fixes,
+		Model:       in.Model,
+		Effort:      in.Effort,
+		Check:       in.Check,
+		Why:         in.Why,
 	}, nil
+}
+
+const maxOpinionJSONBytes = 512
+
+var answerStatus = map[string]string{"settle": "decided", "refer": "pending"}
+
+// callAnswerDecision settles an asked decision card with choice, or refers it
+// to the people with the opinion (contracts/mcp-tools.md section 2).
+func callAnswerDecision(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage) (any, error) {
+	in, err := decodeSecInput[answerDecisionInput](raw)
+	if err != nil {
+		return nil, err
+	}
+	act, err := prepareAnswer(h, c, in)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := h.Command(ctx, c.Home, marshalWire(act)); err != nil {
+		return nil, err
+	}
+	return answerDecisionReply{Status: answerStatus[act.Action]}, nil
+}
+
+func prepareAnswer(h *Host, c Caller, in answerDecisionInput) (proto.Act, error) {
+	if err := checkOpinion(in.Opinion); err != nil {
+		return proto.Act{}, err
+	}
+	card, ok := lookupRow[proto.MessageRow[proto.DecisionBody, *proto.CardState]](h, c.Group, "msg", in.Decision)
+	if !ok || card.Kind != "decision" {
+		return proto.Act{}, &Error{Code: "not_found", Message: fmt.Sprintf("unknown decision card %q", in.Decision)}
+	}
+	act := proto.Act{HomeCommand: secHomeHeader(h, c, "act"), Msg: proto.ID(card.ID), Action: "refer", Text: in.Opinion}
+	if in.Choice == nil {
+		return act, nil
+	}
+	if err := checkChoice(card.Body.Options, *in.Choice); err != nil {
+		return proto.Act{}, err
+	}
+	act.Action, act.Arg = "settle", *in.Choice
+	return act, nil
+}
+
+func checkOpinion(opinion string) error {
+	if opinion == "" {
+		return &Error{Code: "bad_request", Message: "answer_decision requires an opinion"}
+	}
+	if n := len(marshalWire(opinion)); n > maxOpinionJSONBytes {
+		return &Error{Code: "bad_request", Message: fmt.Sprintf("opinion is %d bytes as JSON text; the limit is %d", n, maxOpinionJSONBytes)}
+	}
+	return CheckOutboundSecret(opinion)
+}
+
+func checkChoice(options []proto.DecisionOption, choice string) error {
+	ids := make([]string, len(options))
+	for i, opt := range options {
+		ids[i] = opt.ID
+	}
+	if slices.Contains(ids, choice) {
+		return nil
+	}
+	return &Error{Code: "bad_request", Message: fmt.Sprintf("choice %q is no option of the card (options: %s)", choice, cmp.Or(str.Join(ids, ", "), "none"))}
 }
 
 func resolveAddTaskRoles(dir secDirectory, secretary, assigneeName, reviewerName string) (proto.ID, proto.ID, error) {

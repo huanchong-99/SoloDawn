@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserLabel } from './browserlabel';
+import { browserLabel, browserOf, systemOf } from './browserlabel';
 
 describe('browserLabel', () => {
   it.each([
@@ -40,6 +40,14 @@ describe('browserLabel', () => {
     ['', 'Browser'],
   ])('names %s as %s', (ua, label) => {
     expect(browserLabel(ua)).toBe(label);
+  });
+});
+
+describe('the two parts of a label', () => {
+  it('reads the browser and the system apart', () => {
+    const ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Gecko/20100101 Firefox/146.0';
+    expect([browserOf(ua), systemOf(ua)]).toStrictEqual(['Firefox', 'macOS']);
+    expect([browserOf(''), systemOf('')]).toStrictEqual(['Browser', '']);
   });
 });
 

@@ -176,6 +176,7 @@ var shapes = map[string]reflect.Type{
 	"push-on":                        of[PushOn](),
 	"push-reminder":                  of[Reminder](),
 	"push-reminder-confirm":          of[Reminder](),
+	"push-reminder-login":            of[Reminder](),
 	"req-archive":                    of[ReqArchive](),
 	"req-pass":                       of[ReqPass](),
 	"req-set":                        of[ReqSet](),

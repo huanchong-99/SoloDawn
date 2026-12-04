@@ -9,6 +9,8 @@ beforeEach(() => {
 });
 
 it('starts the client in the page body', async () => {
+  // No rendezvous runs here; a self-hosted one answers that it has no accounts.
+  vi.stubGlobal('fetch', async () => new Response('404 page not found', { status: 404 }));
   await import('./main');
   await vi.waitFor(() => expect(document.body.querySelector('nav')).not.toBeNull());
 });
