@@ -203,6 +203,7 @@ it('does not contact rendezvous after cancellation', async () => {
 
 it.each([
   [3, { re: 2, ok: true }, { step: 'hello', code: 'version' }],
+  [4, { re: 2, ok: true }, { step: 'hello', code: 'version' }],
   [
     wireVersion,
     { re: 2, err: { code: 'forbidden', msg: 'invalid log' } },

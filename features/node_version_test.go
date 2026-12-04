@@ -27,11 +27,12 @@ func init() {
 	stepSets["node_version"] = nodeVersionSteps
 }
 
-// oldHomeAnswers are the answers a home of v3.0.0-rc.1 may give to a hello of
-// protocol version 4, by the scenario's words; %d is the hello's id.
+// oldHomeAnswers are the answers a home of an older release may give to a hello
+// of protocol version 5, by the scenario's words; %d is the hello's id.
 var oldHomeAnswers = map[string]string{
 	"the error version":   `{"re":%d,"err":{"code":"version","msg":"unsupported protocol version"}}`,
 	"a version-2 welcome": `{"t":"welcome","re":%d,"ok":true,"v":2,"device":"d","name":"rc.1","version":"v3.0.0-rc.1","time":1,"addrs":[],"groups":[],"owner":false}`,
+	"a version-4 welcome": `{"t":"welcome","re":%d,"ok":true,"v":4,"device":"d","name":"rc.15","version":"v3.0.0-rc.15","time":1,"addrs":[],"groups":[],"owner":false}`,
 }
 
 // nodeVersionWorld is a node of this version, run as the solodawn binary,
@@ -51,9 +52,9 @@ type nodeVersionWorld struct {
 
 func nodeVersionSteps(sc *godog.ScenarioContext, f fixtures) {
 	w := &nodeVersionWorld{f: f, cleanup: afterScenario(sc)}
-	sc.Step(`^a node of this version that remembers a home which answers its hello with (the error version|a version-2 welcome)$`, w.start)
+	sc.Step(`^a node of this version that remembers a home which answers its hello with (the error version|a version-2 welcome|a version-4 welcome)$`, w.start)
 	sc.Step(`^the node has connected to that home twice$`, w.waitTwoConnections)
-	sc.Step(`^each connection carried one hello, of protocol version 4, and nothing after it$`, w.checkHellos)
+	sc.Step(`^each connection carried one hello, of protocol version 5, and nothing after it$`, w.checkHellos)
 	sc.Step(`^the node's log says that the home speaks another protocol version$`, w.checkReported)
 }
 
