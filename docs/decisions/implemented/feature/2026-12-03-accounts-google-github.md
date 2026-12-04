@@ -115,26 +115,7 @@ for the relay over TLS and for certificate renewal, which leaves no place for a 
 do not allow it, and a computer belongs to one person. An account bound to one log can be moved to
 another, never joined with it.
 
-## Acceptance criteria
-
-- With a provider configured: a person signs in, binds the account to the devices a browser already
-  has, and a second browser of the same person signs in without any confirmation.
-- A browser that belongs to nobody signs in, shows a two-digit number, and is added when the person
-  picks that number on a signed-in device; it then reads the person's computers and groups,
-  including a computer the confirming device was not connected to. A wrong number or "not me"
-  refuses it.
-- Removing a device in "My devices" disconnects it from the person's computers; the last valid
-  device cannot be removed. "Sign out and remove this device" removes the browser itself.
-- A browser brought back with `solodawn pair-browser` is signed in without a number.
-- An admin finds a person by Google address or GitHub login, the person sees the invitation on
-  their own device and joins; both show an image and an account mark in the group.
-- Without a provider configured, every existing test passes unchanged and the web client shows no
-  account screen.
-- The database holds the tables of
-  [account](../../../../planning/contracts/account.md), section 9, and nothing about groups or
-  content.
-
-## Risks
+## Consequences
 
 - **A compromised account service** can read every account's name, handle and image and each bound
   person's device names; show a signing-in browser a log of its choosing; replace the key in a
@@ -165,3 +146,10 @@ another, never joined with it.
 ## Verification
 
 - Implemented across PR #561 (`planning/contracts/account.md` and wire shapes), PR #562 (`internal/store` account database), PR #563 (node account frames), PR #566 and PR #568 (`internal/rendezvous` account service), PR #571 (web `AccountService` and `/rv` wire), PR #574 (invitation by person and member account profile), PR #575 (self-hosting cookbook, README, architecture, and risks), PR #576 (`web/public/privacy.html`), PR #580 (login Web Push reminders), PR #581 (web invitations by person, avatars, account lookup, and live device list updates), and PR #582 (self-reported time zone block and sign-in failure states).
+- With a provider configured, a person signs in, binds the account to their browser's existing devices, and signs in on a second browser of the same person without confirmation (PR #566, PR #568, PR #571).
+- A browser belonging to nobody signs in, displays a two-digit number, and is added when a signed-in device picks that number; a wrong number or "not me" refuses it (PR #566, PR #571).
+- Removing a device in "My devices" revokes it and updates the list live; the last valid device cannot be removed, and "Sign out and remove this device" revokes the browser itself (PR #563, PR #571, PR #581).
+- A browser brought back with `solodawn pair-browser` signs in without a number once the node signs its `add` entry (PR #566, PR #571).
+- An admin looks up a person by exact Google address or GitHub login, the person receives the invitation on their own device and joins, and member rows show the account image and mark (PR #566, PR #574, PR #581).
+- Without a provider configured, `/auth/*` and `/api/*` answer 404, `ready` carries no `acct`, and the web client shows no account screen (PR #566, PR #571).
+- The account database holds only the tables of [account](../../../../planning/contracts/account.md) section 9 and nothing about groups or content (PR #562).

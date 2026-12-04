@@ -46,7 +46,7 @@ A 100% mutation score over lines that do not include the changed logic proves no
 
 ## Evidence
 
-- **Source:** Coordinator review lesson from rc.16 (2026-12-04).
-- **Check:** Verified against Stryker `--mutate file:start-end` range scoping behaviour.
-- **Observed outcome:** Comparing `--mutate` ranges against the PR diff catches stale or off-target ranges before merge.
+- **Source:** Coordinator review of PR #580 (2026-12-04): a reported Stryker range (`proto.ts:325-333`) was not the changed code; the actual changed line was around line 1263.
+- **Check:** Compared the reported `--mutate` range against the PR #580 diff on `web/src/lib/proto.ts`.
+- **Observed outcome:** Checking `--mutate` ranges against the diff before trusting a 100% score catches off-target ranges before merge.
 - **Limits:** Process and review check; automated diff-based range generation is not built into the Stryker CLI.

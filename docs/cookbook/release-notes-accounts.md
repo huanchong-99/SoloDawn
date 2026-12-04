@@ -1,10 +1,10 @@
 ---
-description: "Release notes of v3.0.0-rc.16 (2026-12-04): Google and GitHub accounts, how the secretary decides, self-hosting flags, security fixes, and protocol v5 upgrade order."
+description: "Release notes prepared for v3.0.0-rc.16 (2026-12-04): Google and GitHub accounts, how the secretary decides, self-hosting flags, security fixes, and protocol v5 upgrade order."
 kind: tutorial
 ---
 # Release notes: `v3.0.0-rc.16`, accounts and the secretary
 
-Released 2026-12-04. This page covers accounts, the secretary's new decision and task-choice flow, self-hosting options, security fixes, and the protocol advance from `v` 4 to `v` 5.
+Prepared for v3.0.0-rc.16 (2026-12-04). This page covers accounts, the secretary's new decision and task-choice flow, self-hosting options, security fixes, and the protocol advance from `v` 4 to `v` 5.
 
 ## Overview
 
@@ -25,7 +25,7 @@ This release advances the data-channel protocol from `v` 4 to `v` 5. Every node 
   - **Two kinds of sign-out.** You can sign out of the account only (leaving the browser in your device log so it keeps reaching your computers), or sign out and remove this device (revoking it, signing out, and clearing its local key and device list).
   - **Recovery when no device is at hand.** If no signed-in browser is available to confirm a sign-in, you can bring a browser back from a computer with `solodawn pair-browser`, or start over if no valid device remains.
   - **Invitation by account and avatars.** Admins can look up a colleague by their exact Google address or GitHub login (no partial search) to invite them to a group; member rows show each person's account avatar and handle. Accepting an invitation by person waits up to 30 seconds and can be cancelled while waiting; ignoring an invitation persists until the invitation expires; a second browser of the same person that is already in the group joins without sending a second `join`.
-  - **Sign-in reminders.** When a new browser requests sign-in, your computers send a Web Push reminder (`login`) to your subscribed browsers that are not open.
+  - **Sign-in reminders.** When a new browser requests sign-in, a computer that hosts one of your groups sends a Web Push reminder (`login`) to your subscribed browsers that are not open.
 - **The secretary decides.**
   - **Meeting recommendation.** A design-meeting card shows the secretary's recommendation (`start` or `skip`) and a one-line reason, with no preset choice; a person still decides.
   - **Per-task model, thinking level, review method, and reason.** Each task in a brief carries a model, thinking level, review method, and reason (chosen from available models). The person can adjust them and confirms once to start the tasks.
@@ -41,12 +41,15 @@ This release advances the data-channel protocol from `v` 4 to `v` 5. Every node 
 
 ## Security fixes
 
-Review during this release closed four security issues:
+Review during this release closed several security issues, among them:
 
 - **Invitations end when the person enters or is removed.** Pending invitations for a person are cleared as soon as they join the group or are removed.
 - **A replayed join no longer triggers admission.** Replaying a previous join message cannot admit a device again.
 - **A secretary-settled card is never a person's approval.** A decision card settled by the secretary cannot be accepted as a human approval on the group board.
 - **Remote text can no longer imitate headers in AI turns.** Single-line remote fields are cut to one line and carried multi-line text is escaped so remote content cannot forge SoloDawn turn headers.
+- **Revoking a device no longer signs out another account's sessions.** Revoking a device ends only that device's sessions on its own account.
+- **The number of pending sign-ins is capped.** Pending sign-in requests are bounded so unconfirmed requests cannot grow without limit.
+- **The sign-in state cookie uses the `__Host-` prefix.** The sign-in state cookie is bound to the exact HTTPS host and root path.
 
 ---
 

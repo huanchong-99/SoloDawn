@@ -51,15 +51,7 @@ relay's traffic would be spent on terminal streams (decision 1).
 was discussed in the same session and dropped: the owner found the progress shown on a task's card
 enough. It is not part of this record.
 
-## Acceptance criteria
-
-- With a rendezvous started without `--relay-terminal`: `ready` has no `pty`; on a relayed path
-  "Open terminal" is grey with the mark and its hint, and `takeover.start` is answered `relay`.
-- With `--relay-terminal` on the one rendezvous a node and a browser use: `ready` says `pty`, the
-  button is offered on a relayed path, and a takeover works through the relay.
-- On a direct path nothing changes in either case.
-
-## Risks
+## Consequences
 
 - A terminal stream is far more traffic than chat. The relay quota is per device and per day
   (`--relay-quota-mb`, 50 MB by default): an operator who sets the flag raises it, or the terminal
@@ -70,3 +62,6 @@ enough. It is not part of this record.
 ## Verification
 
 - Implemented across PR #561 (`planning/contracts/rendezvous.md` sections 2.1, 3, and 6), PR #563 (node `RelayTerminal` check and acceptance scenarios A7.5), PR #565 (`planning/flows/takeover.md` section H), PR #566 (`solodawn rendezvous --relay-terminal` flag and `pty: true` signalling field), PR #571 (web `relayTerminal.allowed` from `pty`), and PR #575 (`docs/cookbook/self-hosting.md` and `planning/risks.md` K-58).
+- Without `--relay-terminal`, `ready` has no `pty`, on a relayed path "Open terminal" is disabled with the hint, and a relayed `takeover.start` is answered `relay` (A7.5, PR #563, PR #566, PR #571).
+- With `--relay-terminal` on every rendezvous a node and browser use, `ready` and `ice` say `pty: true`, the button is offered on a relayed path, and takeover runs through the relay (A7.5, PR #563, PR #566, PR #571).
+- On a direct path, terminal takeover behaves unchanged in both cases (A7.5, PR #563).

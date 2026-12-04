@@ -114,22 +114,7 @@ setting is what an AI answers with when it is mentioned (point 3).
 **The merge as the fixed last step of a requirement.** Proposed by a finding of the rc.15 test and
 replaced by the owner's decision that no last step is fixed (point 6).
 
-## Acceptance criteria
-
-- A meeting card shows no preselected action; the action the secretary recommends is marked and
-  its reason is shown; a card without a recommendation shows none.
-- A brief shows, for each task, the model, the thinking level, the review method and the reason.
-  Changing one and confirming once starts every task with what was confirmed: the assignee's task
-  session runs with the task's model and level, and the reviewer's turn names the review method.
-- An AI that is mentioned in the main line answers with its own setting, whatever a task names.
-- With a secretary thinking level set, the secretary's coordination turns use it, and a turn that
-  holds only main-line mentions uses the secretary's own.
-- A task the secretary adds starts without a card, and a report of it appears in the main line.
-- A decision a working AI asks for is with the secretary first. It then appears either as settled
-  by the secretary, or as a question to the people with the secretary's opinion, at the latest 5
-  minutes after it was asked. With the secretary offline or limited it goes to the people at once.
-
-## Risks
+## Consequences
 
 - **A question reaches a person later.** With a secretary that is running and does not answer, a
   decision waits up to 5 minutes before a person is asked. The coordinator accepted this; a person
@@ -149,6 +134,12 @@ replaced by the owner's decision that no last step is fixed (point 6).
 ## Verification
 
 - Implemented across PR #565 (secretary contracts and golden files), PR #569 (web `asked` decision card state and brief fallback label), PR #570 (secretary closing-step instructions), PR #573 (host tools, per-task model/effort/check, offers, and turn texts), PR #579 (home `asked` cards, `settle`/`refer`, 5-minute hand-on timer, and board approval guard), PR #583 (wire protocol version 5), and PR #584 (host turn-text header-forging protection).
+- A meeting card has no preselected action, marks the secretary's recommended option with its reason, and shows none when no recommendation is set (PR #565, PR #573, PR #579).
+- A brief carries per-task model, thinking level, review method, and reason; confirming once starts each task session with its confirmed model and level, and the reviewer's turn names the review method (PR #565, PR #573, PR #579).
+- An AI mentioned in the main line answers with its own member setting (PR #573).
+- With a group secretary thinking level set, the secretary's coordination turns use it, while a turn holding only main-line mentions uses the secretary's own setting (PR #573).
+- A task the secretary adds starts without a confirmation card and posts a report in the main line (PR #565, PR #573, PR #579).
+- A decision asked by a working AI starts in `asked` for an online secretary and either settles or reaches people with the secretary's opinion within 5 minutes, or goes directly to people when the secretary is offline or limited (PR #569, PR #573, PR #579).
 
 ## Related
 

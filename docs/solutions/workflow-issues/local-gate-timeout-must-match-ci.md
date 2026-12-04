@@ -47,5 +47,5 @@ go test -tags acceptance -count=1 -timeout 30m ./features/...
 
 - **Source:** Coordinator observation during rc.16 (2026-12-04): the full acceptance suite took ~14 minutes on a developer Mac and hit Go's 10-minute default in the local gate while CI ran with 30 minutes.
 - **Check:** Compared the local gate command against the CI acceptance job timeout.
-- **Observed outcome:** A rule change adding `-timeout 30m` was prepared for the owner.
+- **Observed outcome:** Recorded in `issues.md` so the `[acceptance]` command in `gates.toml` can be aligned with CI's `30m` timeout.
 - **Limits:** Applies to Go test suites run through `go test`.

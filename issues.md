@@ -6,6 +6,66 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-04 · limitation · An escaped avatar can push the `invite list` answer past 60 KiB
+
+- Symptom: a group with up to 12 open invitations by person whose accounts carry 4 KiB avatars can exceed the 60 KiB wire frame limit after JSON escaping in the `invite list` response (PR #574).
+- Cause: `internal/home/cmd_people.go` returns all open invitations with their stored `acct` avatars in one frame without a total-size cap.
+- Status: open.
+
+### 2026-12-04 · limitation · A joining connection's pending device log has no size cap
+
+- Symptom: a joining connection admitted for an invitation by person buffers incoming device-log entries without a dedicated size cap before `join` (PR #574).
+- Cause: `internal/node/invited.go` does not enforce an extra cap on pending `devlog` entries on a joining connection beyond the frame limit.
+- Status: open.
+
+### 2026-12-04 · limitation · A refused `join` writes a receipt
+
+- Symptom: when a `join` on an invitation-by-person connection is refused, the home still writes a command receipt (PR #574).
+- Cause: `internal/home` records command outcomes uniformly, including refused `join` commands.
+- Status: open.
+
+### 2026-12-04 · limitation · While waiting for sign-in confirmation, a second tab sends a new `acct.login` and replaces the first
+
+- Symptom: if a second tab opens while the first tab is waiting for sign-in confirmation, the second tab sends a new `acct.login` request that replaces the first (PR #571).
+- Cause: `web/src/lib/account-server.ts` stores the waiting request in `sessionStorage`, which is per-tab and not shared across tabs.
+- Status: open.
+
+### 2026-12-04 · limitation · Sign-in confirmation `deadline` comes from the server and is not capped locally
+
+- Symptom: the client trusts the `deadline` returned by the account service for a pending sign-in request without capping it locally (PR #571).
+- Cause: `web/src/lib/account-server.ts` stores and counts down to the server-provided `deadline` directly.
+- Status: open.
+
+### 2026-12-04 · limitation · `account-server.ts` and `net.svelte.ts` can race to sign the same device-log version
+
+- Symptom: in a narrow window, `web/src/lib/account-server.ts` (reading IndexedDB) and `web/src/lib/net.svelte.ts` (holding an in-memory copy of the device log) could both sign the same next version number (PR #571).
+- Cause: the two modules do not share a single in-memory serialised writer for local device-log extensions.
+- Status: open.
+
+### 2026-12-04 · limitation · Each page load makes one extra short `/rv` connection
+
+- Symptom: during startup, each page load briefly opens one extra `/rv` connection before handing off to the shared session (PR #571).
+- Cause: `web/src/lib/acct-wire.ts` (`wire.own()`) opens an account-only `/rv` connection until `net.svelte.ts` or `PairingSession` attaches.
+- Status: open.
+
+### 2026-12-04 · bug · `TestExternalWait` hung once in a full `go test ./...` run
+
+- Symptom: `TestExternalWait` hung once during a full `go test ./...` run and passed on rerun (PR #571).
+- Cause: under investigation.
+- Status: open.
+
+### 2026-12-04 · bug · A narrow race in `internal/host/models.go` can send an older offers list after a newer one
+
+- Symptom: concurrent model-probe updates in `internal/host/models.go` (`offersPart` / `memberOffers`) can send an older offers list after a newer one (PR #573).
+- Cause: offer snapshot publication and status sending are not ordered by probe sequence.
+- Status: open.
+
+### 2026-12-04 · limitation · A resumed turn with no entries runs at the member's own effort
+
+- Symptom: when a host resumes a turn that carries no entries, it starts at the member's own thinking level rather than the group's secretary effort (PR #573).
+- Cause: `coordinationTurn` (`internal/host/deliver.go`) inspects the turn's items to decide whether `Turn.Coordinate` is true, and an empty item slice yields false.
+- Status: open.
+
 ### 2026-12-04 · limitation · Invitation-by-person `conflict` and `forbidden` errors show the generic failure message
 
 - Symptom: when sending an invitation by person fails with `conflict` (duplicate name) or `forbidden`, the dialog shows the generic failure text rather than a specific reason (PR #581).
@@ -44,8 +104,8 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-12-04 · limitation · Local gate runs the acceptance suite with Go's default 10-minute timeout
 
-- Symptom: the local gate runs the full acceptance suite with Go's default 10-minute timeout, which times out because the suite takes about 14 minutes on a developer Mac, while CI uses 30 minutes.
-- Cause: the local gate command omits `-timeout 30m`; a rule change to add `-timeout 30m` is prepared and waits for the owner.
+- Symptom: the `[acceptance]` command in `gates.toml` has no `-timeout`; the suite takes about 14 minutes locally, while CI uses `30m`.
+- Cause: `go test` defaults to 10 minutes when `-timeout` is omitted.
 - Status: open.
 
 ### 2026-12-04 · limitation · `lizard` cannot measure TypeScript class methods with `#private` or `async` members
@@ -185,12 +245,6 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: when a rework task needs a different model than the original task, there is no confirmation card to change it (PR #565).
 - Cause: not built in rc.16.
 - Status: open, accepted.
-
-### 2026-12-04 · limitation · `tools.json` does not yet hold the new secretary tool arguments and `answer_decision`
-
-- Symptom: `internal/proto/testdata/tools.json` does not include `answer_decision` or the new arguments of `propose_brief`, `offer_meeting`, and `add_task` (PR #565).
-- Cause: host unit tests and acceptance features hold the live tool list to `tools.json`, so it updates in the host unit that registers the tools (`planning/contracts/mcp-tools.md` section 7).
-- Status: open.
 
 ### 2026-12-04 · limitation · A task waiting on the secretary shows the in-progress badge
 
@@ -1177,6 +1231,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Status: open until verified on a real iPhone or iPad for #525 alongside "Web Push VAPID `sub` URL is not yet checked against Apple's push service" (2026-11-22): two per-home registrations, closed-app delivery, tap opening the card, migration from the legacy root registration, leaving a home, and turning reminders off.
 
 ## Resolved
+
+### 2026-12-04 · limitation · `tools.json` does not yet hold the new secretary tool arguments and `answer_decision`
+
+- Symptom: `internal/proto/testdata/tools.json` did not include `answer_decision` or the new arguments of `propose_brief`, `offer_meeting`, and `add_task` (PR #565).
+- Cause: host unit tests and acceptance features hold the live tool list to `tools.json`, so it updated in the host unit that registers the tools (`planning/contracts/mcp-tools.md` section 7).
+- Status: resolved by PR #573 (`internal/proto/testdata/tools.json` now holds `answer_decision`, `recommend`, `why`, and the other rc.16 secretary tool arguments).
 
 ### 2026-12-04 · limitation · A closed private window stays in the "Browsers and phones" list and cannot be removed
 
