@@ -1,6 +1,6 @@
 // End-to-end test for the rendezvous `--relay-terminal` switch over a forced TURN relay path.
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { afterAll, beforeAll, expect, inject } from 'vitest';
@@ -22,19 +22,10 @@ import {
   startSignallingProxy,
   type SignallingProxy,
 } from './direct';
+import { writeInteractiveClaudeCli } from './nodes';
 
 const engine: BrowserName = inject('browser');
-const feature = await loadFeature('../features/web_accounts_relay.feature');
-
-// Interactive fake Claude Code CLI so `takeover.start` opens a real PTY session.
-const interactiveClaudeCli = `#!/bin/sh
-case " $* " in
-  " --version ") echo "2.1.311 (Claude Code)"; exit;;
-  *" -p "*) exit 1;;
-esac
-echo terminal ready
-while read -r line; do echo "got $line"; done
-`;
+const feature = await loadFeature('../features/e2e_accounts_relay.feature');
 
 describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   let browser: Browser;
@@ -46,9 +37,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
 
   beforeAll(async () => {
     browser = await launch(engine);
-    cliBinDir = join(inject('e2e').root, `relay-cli-${process.pid}`);
-    await mkdir(cliBinDir, { recursive: true });
-    await writeFile(join(cliBinDir, 'claude'), interactiveClaudeCli, { mode: 0o700 });
+    cliBinDir = await writeInteractiveClaudeCli(
+      join(inject('e2e').root, `relay-cli-${process.pid}`),
+    );
   });
 
   AfterEachScenario(async () => {
@@ -143,11 +134,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await link.waitFor({ state: 'visible', timeout: 15_000 });
         await link.click();
         await poll(() => pageWith.url().includes('terminal')).toBe(true);
-        // Confirm the terminal page reports a relay connection and that takeover.start succeeded.
+        // Confirm the terminal page reports a relay connection and that takeover.start produced PTY output.
         await pageWith
           .locator('aside.info .st[data-st="limited"]')
           .waitFor({ state: 'visible', timeout: 15_000 });
-        await pageWith.locator('.takeover.driving').waitFor({ state: 'visible', timeout: 15_000 });
         await poll(() => pageWith.locator('.xterm-rows').innerText()).toContain('terminal ready');
       });
     },

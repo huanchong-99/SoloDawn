@@ -3,7 +3,7 @@
 // stops them in an after-hook, which runs when the test fails or times out too.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createConnection, createServer, type AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -176,6 +176,23 @@ async function nodeLog(node: Node) {
 /** Starts a rendezvous and nodes, each with its own HOME and the fake CLIs first on its PATH. */
 export function startNet(options: StartOptions) {
   return new Net().start(options);
+}
+
+// Interactive fake Claude Code CLI for PTY takeover tests: prints "terminal ready" and echoes input.
+const interactiveClaudeCli = `#!/bin/sh
+case " $* " in
+  " --version ") echo "2.1.311 (Claude Code)"; exit;;
+  *" -p "*) exit 1;;
+esac
+echo terminal ready
+while read -r line; do echo "got $line"; done
+`;
+
+/** Writes the shared interactive fake `claude` CLI into `dir` so takeover tests share one copy. */
+export async function writeInteractiveClaudeCli(dir: string) {
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'claude'), interactiveClaudeCli, { mode: 0o700 });
+  return dir;
 }
 
 /** Nothing else of the test process: PATH starts with the binaries, everything else is the net's. */

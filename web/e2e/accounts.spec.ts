@@ -21,7 +21,7 @@ import {
 } from './direct';
 
 const engine: BrowserName = inject('browser');
-const feature = await loadFeature('../features/web_accounts.feature');
+const feature = await loadFeature('../features/e2e_accounts.feature');
 
 describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   let browser: Browser;
@@ -382,12 +382,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
           .getByRole('heading', { name: 'Log in to SoloDawn' })
           .waitFor({ timeout: 15_000 });
         await signInWith(pageA, surface.url, 'google');
-        await poll(() => pageA.locator('.account-menu').count()).toBe(1);
-        // Real OAuth callback lands on #/onboarding; use the page's own link into groups.
-        const goGroups = pageA.locator('header.top a[href="#/groups"].btn');
-        await goGroups.waitFor({ state: 'visible', timeout: 15_000 });
-        await goGroups.click();
         await pageA.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
+        expect(new URL(pageA.url()).hash).toBe('#/groups');
+        expect(await pageA.locator('.onboarding').count()).toBe(0);
         await poll(() => pageA.getByText('Keep Team', { exact: true }).first().isVisible()).toBe(
           true,
         );
@@ -571,12 +568,9 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         await pageB.locator('a.done-btn').click();
         await pageB.locator('.account-login').waitFor({ state: 'visible', timeout: 15_000 });
         await pageB.getByRole('button', { name: 'Log in with Google' }).click();
-        await pageB.locator('.account-menu').waitFor({ state: 'attached', timeout: 15_000 });
-        // Real OAuth callback lands on #/onboarding; use the page's own link into groups.
-        const goGroups = pageB.locator('header.top a[href="#/groups"].btn');
-        await goGroups.waitFor({ state: 'visible', timeout: 15_000 });
-        await goGroups.click();
         await pageB.locator('.account-menu').waitFor({ state: 'visible', timeout: 15_000 });
+        expect(new URL(pageB.url()).hash).toBe('#/groups');
+        expect(await pageB.locator('.onboarding').count()).toBe(0);
         await poll(() => pageB.getByText('Rejoin Team', { exact: true }).first().isVisible()).toBe(
           true,
         );

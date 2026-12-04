@@ -31,5 +31,6 @@ tags:
 
 ## Solution
 
-- Always prefix browser-only `.feature` files under `features/` with `@web` and name them `features/web_*.feature`, then verify locally with `go vet -tags acceptance ./...` and `go test -tags acceptance -run TestFeatures ./features/...`.
+- Browser-only feature files under `features/` are named `features/e2e_*.feature` and carry `@web`. Do not name them `features/web_*.feature`: `web/features/shell.spec.ts:485-492` requires every `features/web_<slice>.feature` (except `web_e2e.feature`) to be loaded by a matching Vitest slice spec `web/features/<slice>.spec.ts`.
+- Naming browser e2e files `features/e2e_*.feature` also ensures the CI path filter counts the file as a Go change and runs `acceptance-race`, which proves that `@web` excludes the scenarios cleanly. Verify locally with `go vet -tags acceptance ./...`, a pinpoint acceptance run `go test -tags acceptance -run '^TestFeatures/<scenario name>$' ./features/`, and `cd web && pnpm exec vitest run features/shell.spec.ts`.
 - Before asserting that something is absent, wait for a **positive sync point**—an event on the same channel that is guaranteed to arrive once the state is live (for example, sending a second invitation to another group after reload and waiting for that card to appear before asserting the ignored invitation did not return; or waiting for `.relay-hint` before asserting a relay-blocked button is disabled).

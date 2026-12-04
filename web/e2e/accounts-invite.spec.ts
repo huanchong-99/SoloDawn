@@ -14,7 +14,7 @@ import { launch, type BrowserName } from './config';
 import { openDirectContext, poll, startDirectSurface, type DirectSurface } from './direct';
 
 const engine: BrowserName = inject('browser');
-const feature = await loadFeature('../features/web_accounts_invite.feature');
+const feature = await loadFeature('../features/e2e_accounts_invite.feature');
 
 describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   let browser: Browser;
