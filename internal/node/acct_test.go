@@ -256,7 +256,7 @@ type acctPushPeer struct {
 }
 
 func (p *acctPushPeer) Send(frame any) error { p.replies <- frame; return nil }
-func (p *acctPushPeer) Close()              { close(p.done) }
+func (p *acctPushPeer) Close()               { close(p.done) }
 func (p *acctPushPeer) Done() <-chan struct{} {
 	return p.done
 }

@@ -16,7 +16,7 @@ func wpushLoginRecv(t *testing.T, ch <-chan wpushCaptured) wpushCaptured {
 	case c := <-ch:
 		return c
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for login push")
+		t.Fatal("timed out waiting for login push; saw no HTTP push")
 		return wpushCaptured{}
 	}
 }
