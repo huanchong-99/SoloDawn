@@ -130,7 +130,7 @@ alone reads four things differently from a browser. An error from `Decode` is
   `task` and `report` of `ReviewSigned`, `ai` of `ConfirmSigned`.
   The host and rendezvous surfaces use it too: `n` of `HostCommand` and `Beacon`, `g` of `Home`,
   `PTYResize`, `WatchStart`, `WatchEnd`, `HostJoin`, `HostLeave`, `HomeAdd`, `PermSet`,
-  `Takeover` and `Reminder`, `msg` of `Reminder`, `ai` of `PTYResize`, `member` of `WatchStart`,
+  `Takeover` and `Reminder`, `ai` of `PTYResize`, `member` of `WatchStart`,
   `WatchEnd`, `HostLeave` and `Takeover`, `task` of `TakeoverStart`, and `g`, `member` and
   `task` of `AgentGroup`.
   Rows, the other message bodies and the frames that read
