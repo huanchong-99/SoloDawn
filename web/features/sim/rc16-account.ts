@@ -214,7 +214,7 @@ export class AccountSim implements AccountServer {
       id: 'req-ipad',
       device: 'iPad',
       browser: 'Safari',
-      place: '泰国 曼谷',
+      place: 'Asia/Bangkok',
       at: Date.now(),
       fingerprint: 'B81F 2E6C 94D3',
       choices: shuffled([47, 12, 85]),

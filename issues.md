@@ -6,6 +6,18 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-04 · limitation · The login card cannot tell a `409` conflict from other sign-in failures
+
+- Symptom: after a failed sign-in the login card shows one note for every cause: a person who declined at the provider, a refused callback, and `acct.me` answered `409` because this browser's devices belong to another account. The note names the `409` case as one thing to try (`web/src/components/account/Login.svelte:17-20,42-46`).
+- Cause: the client keeps only whether the last sign-in failed (`failed`, `web/src/lib/account.ts:173-174`), set from any failure of `start` but a `401` (`web/src/lib/account-server.ts:129-134`), and the callback sends every failure to `/?auth=failed#/onboarding` (`planning/contracts/account.md` section 3).
+- Status: open, accepted.
+
+### 2026-12-04 · limitation · A browser whose device log forked from the account's copy has no way on from the conflict card
+
+- Symptom: the conflict card of a forked log offers only "Cancel": the rebind is hidden because it cannot help, and the card says so (`web/src/components/account/Bind.svelte:51,64-77`).
+- Cause: recovery from a forked device log is manual (`planning/risks.md` K-4); the client has no repair flow.
+- Status: open, accepted.
+
 ### 2026-12-04 · deviation · The test double home does not return `asked` cards on a cold read
 
 - Symptom: a cold read from the web test double home omits decision cards whose state is `asked`.
@@ -64,7 +76,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: the rc.16 front-end preview showed a single `place` string on the sign-in request card; the contract carries self-reported `zone`, `device`, and `browser` separately (`planning/contracts/account.md` section 6, PR #561).
 - Cause: the service stores no locations and does not geolocate IP addresses.
-- Status: open, accepted deviation from the preview.
+- Status: open, accepted deviation from the preview. The card shows the field as the time zone, inside the block of what the device says of itself, marked as not checked (rc.16 W-CARD part B).
 
 ### 2026-12-04 · limitation · A session is pinned to one device, so a browser with a new key signs in again
 

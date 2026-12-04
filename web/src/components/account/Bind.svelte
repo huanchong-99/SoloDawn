@@ -1,7 +1,9 @@
 <script lang="ts">
   // An account meets the devices this browser already has. `bind`: the account has none yet.
   // `conflict`: it holds another set, which cannot be merged with this one; rebinding drops that
-  // set from the account, after a second confirmation (`rebind`).
+  // set from the account, after a second confirmation (`rebind`). When this browser's log forked
+  // from the account's copy, a rebind cannot help: the card says so and offers only "Cancel",
+  // which is then a plain button, the one way on.
   import { accounts } from '../../lib/account';
   import { t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
@@ -46,7 +48,7 @@
   <section class="card account-conflict" aria-labelledby={`${uid}-title`}>
     <span class="mark" aria-hidden="true"><Icon name="alert" /></span>
     <h1 id={`${uid}-title`}>{t('account.conflict.title')}</h1>
-    <p>{t('account.conflict.body')}</p>
+    <p>{t(acct.forked ? 'account.conflict.forked' : 'account.conflict.body')}</p>
     <!-- The two sets side by side, apart: they cannot be merged. -->
     <div class="sets">
       <div class="set">
@@ -60,7 +62,12 @@
       </div>
     </div>
     <footer class="row">
-      <button type="button" class="btn btn-ghost" onclick={() => accounts.go('login')}>
+      <button
+        type="button"
+        class="btn"
+        class:btn-ghost={!acct.forked}
+        onclick={() => accounts.go('login')}
+      >
         {t('account.cancel')}
       </button>
       {#if !acct.forked}

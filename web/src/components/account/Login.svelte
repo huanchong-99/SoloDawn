@@ -11,8 +11,12 @@
   const uid = $props.id();
   let selfHost: HTMLDialogElement;
   const busy = new Busy();
+  /** Whether the sign-in service answered which providers it has. While it cannot be reached
+   *  there is nothing to press: the note stands where the buttons will, and boot tries again. */
+  const reached = $derived(accounts.providers.length > 0);
   $effect(() => {
-    busy.failed = accounts.state.failed ? 'account.failed' : undefined;
+    const failed = reached ? 'account.login.failed' : 'account.login.unreachable';
+    busy.failed = accounts.state.failed ? failed : undefined;
   });
 </script>
 
@@ -24,16 +28,22 @@
     <li><Icon name="compass" sm /><span>{t('account.login.find')}</span></li>
     <li><Icon name="key" sm /><span>{t('account.login.key')}</span></li>
   </ul>
-  <div class="providers">
-    {#each accounts.providers as provider (provider)}
-      <button type="button" class="btn provider" onclick={() => accounts.choose(provider)}>
-        <ProviderMark {provider} />
-        <span class="grow">{t(`account.login.${provider}`)}</span>
-        <Icon name="arrow" sm />
-      </button>
-    {/each}
-  </div>
-  <Failed {busy} />
+  {#if reached}
+    <div class="providers">
+      {#each accounts.providers as provider (provider)}
+        <button type="button" class="btn provider" onclick={() => accounts.choose(provider)}>
+          <ProviderMark {provider} />
+          <span class="grow">{t(`account.login.${provider}`)}</span>
+          <Icon name="arrow" sm />
+        </button>
+      {/each}
+    </div>
+  {/if}
+  <Failed
+    {busy}
+    hint={reached ? 'account.login.failed_hint' : 'account.login.unreachable_hint'}
+    retrying={!reached}
+  />
   <p class="hint"><Icon name="lock" sm /><span>{t('account.login.stores')}</span></p>
   <footer>
     <button type="button" class="btn btn-ghost btn-sm" onclick={() => selfHost.showModal()}>
