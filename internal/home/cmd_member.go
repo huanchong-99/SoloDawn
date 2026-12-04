@@ -139,7 +139,7 @@ func memSet(s *State, c Command) (Result, *Refusal) {
 		return Result{}, refusal
 	}
 	if person, ok := s.People[string(p.ID)]; ok {
-		return peopleSetRole(s, c, person)
+		return peopleSetHuman(s, c, person)
 	}
 	return memSetAI(s, c)
 }

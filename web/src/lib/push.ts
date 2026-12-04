@@ -279,6 +279,16 @@ export class Reminders {
   readonly #enabled: Preference<'off' | 'on'>;
   readonly #kinds: Record<ReminderKind, Preference<'on' | 'off'>>;
   #sent = new WeakMap<Home, { ctl: p.Ctl; spec: string }>();
+  // Enabling, syncing and disabling run one at a time. A sync still subscribing when reminders
+  // are turned off would register its scope again and send `on` after `off`, and two syncs at
+  // once would both send the same `on`.
+  #turn: Promise<unknown> = Promise.resolve();
+
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.#turn.then(work);
+    this.#turn = done.catch(() => {});
+    return done;
+  }
 
   constructor() {
     this.#enabled = preference('reminder', ['off', 'on'] as const, 'off');
@@ -313,7 +323,8 @@ export class Reminders {
     return inspectPushState(env, this.enabled);
   }
 
-  /** Requests permission if needed, subscribes per home, enables reminders, and syncs homes. */
+  /** Requests permission if needed, subscribes per home, enables reminders, and syncs homes. The
+   *  permission is asked at once, while the click that asks still counts as the person's. */
   async enable(
     homes: readonly Home[],
     env: PushEnv = defaultPushEnv(),
@@ -321,6 +332,10 @@ export class Reminders {
     if (inspectPushState(env, false) !== 'off') return { code: 'unsupported' };
     const perm = await requestPushPermission(env);
     if (perm !== 'granted') return { code: perm };
+    return this.#inTurn(() => this.#enable(homes, env));
+  }
+
+  async #enable(homes: readonly Home[], env: PushEnv): Promise<{ ok: true } | { code: string }> {
     const active = connectedGroupHomes(homes);
     let subs: Map<Home, { sub: p.PushOn['sub']; vapid: VapidKeys }>;
     try {
@@ -335,10 +350,14 @@ export class Reminders {
   }
 
   /** Disables reminders, unsubscribes all scopes in this browser, and sends `{ off: true }`. */
-  async disable(
+  disable(
     homes: readonly Home[],
     env: PushEnv = defaultPushEnv(),
   ): Promise<{ ok: true } | { code: string }> {
+    return this.#inTurn(() => this.#disable(homes, env));
+  }
+
+  async #disable(homes: readonly Home[], env: PushEnv): Promise<{ ok: true } | { code: string }> {
     this.#enabled.value = 'off';
     this.#sent = new WeakMap();
     await dropPushSubscription(env).catch(() => {});
@@ -363,10 +382,18 @@ export class Reminders {
 
   /** Ensures every connected home with a group holds its own subscription, VAPID key, and `on`,
    *  prunes homes with no remaining groups, and migrates any legacy root subscription. */
-  async sync(
+  sync(
     homes: readonly Home[],
     env: PushEnv = defaultPushEnv(),
     lang: Lang = prefs.lang,
+  ): Promise<{ ok: true } | { code: string }> {
+    return this.#inTurn(() => this.#sync(homes, env, lang));
+  }
+
+  async #sync(
+    homes: readonly Home[],
+    env: PushEnv,
+    lang: Lang,
   ): Promise<{ ok: true } | { code: string }> {
     if (inspectPushState(env, this.enabled) !== 'allowed') return { ok: true };
     const active = connectedGroupHomes(homes);
@@ -387,10 +414,8 @@ export class Reminders {
     env: PushEnv,
   ): Promise<{ ok: true } | { code: string }> {
     const result = await this.#pushOnAll(active, subs, this.activeKinds);
-    if (this.enabled) {
-      const dropRoot = 'ok' in result && homes.some((home) => Boolean(home.ctl));
-      await prunePushState(env, (device) => !keepsDevice(homes, device), dropRoot, false);
-    }
+    const dropRoot = 'ok' in result && homes.some((home) => Boolean(home.ctl));
+    await prunePushState(env, (device) => !keepsDevice(homes, device), dropRoot, false);
     return result;
   }
 
@@ -420,7 +445,7 @@ export class Reminders {
     if (last?.ctl === ctl && last.spec === spec) return undefined;
     const answer = await home.command({ t: 'push', g: home.groups[0].g, sub, vapid, on });
     if (answer.err) return answer.err.code;
-    if (this.enabled && home.ctl === ctl) this.#sent.set(home, { ctl, spec });
+    if (home.ctl === ctl) this.#sent.set(home, { ctl, spec });
     return undefined;
   }
 }

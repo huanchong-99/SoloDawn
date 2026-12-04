@@ -182,6 +182,7 @@ func s2PeopleSteps(sc *godog.ScenarioContext, f fixtures) {
 	registerS2PeopleA95A96Steps(sc, w)
 	registerS2PeopleGroupSteps(sc, w)
 	registerS2PeopleCodeSteps(sc, w)
+	registerS2PeoplePersonSteps(sc, w)
 }
 
 func registerS2PeopleA91A92Steps(sc *godog.ScenarioContext, w *s2PeopleWorld) {
