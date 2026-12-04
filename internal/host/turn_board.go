@@ -194,10 +194,12 @@ func verb(party, you, other string) string {
 	return other
 }
 
+var boardTextNewlines = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+
 // boardText is the written text of an entry on one line, cut at a character
 // after boardTextLimit bytes.
 func boardText(text string) string {
-	text = strings.ReplaceAll(text, "\n", " ")
+	text = boardTextNewlines.Replace(text)
 	if len(text) <= boardTextLimit {
 		return text
 	}
@@ -257,10 +259,11 @@ func (c *turnCtx) blockedHead(v boardView, e boardEntry) string {
 }
 
 func (c *turnCtx) claimHead(v boardView, e boardEntry) string {
+	what := oneLine(e.What)
 	if e.Status == "waiting" {
-		return fmt.Sprintf("%s waits for %s on %s", v.authorTask(e), e.Wait, e.What)
+		return fmt.Sprintf("%s waits for %s on %s", v.authorTask(e), e.Wait, what)
 	}
-	return v.authorTask(e) + " " + verb(v.party(e), "have", "has") + " " + e.What
+	return v.authorTask(e) + " " + verb(v.party(e), "have", "has") + " " + what
 }
 
 // entryLine is the line of an entry in a section.
@@ -802,7 +805,7 @@ func (c *turnCtx) buildBoard(p parsedItem, _ bool) (itemBlock, int, error) {
 }
 
 func boardAsked(_ *turnCtx, _ boardView, e boardEntry) string {
-	return fmt.Sprintf("You are asked (%s): %s\nAnswer on the board: board_put with kind decision or agreement and refs [%q].", e.ID, e.Text, e.ID)
+	return fmt.Sprintf("You are asked (%s): %s\nAnswer on the board: board_put with kind decision or agreement and refs [%q].", e.ID, escapeCarried(e.Text), e.ID)
 }
 
 func boardAnswered(_ *turnCtx, v boardView, e boardEntry) string {
@@ -816,7 +819,7 @@ func boardAnswered(_ *turnCtx, v boardView, e boardEntry) string {
 		return fmt.Sprintf("Your question %s is answered.", e.ID)
 	}
 	answer := slices.MaxFunc(answers, func(a, b boardEntry) int { return cmp.Compare(a.Seq, b.Seq) })
-	return fmt.Sprintf("Your question %s is answered by %s (%s): %s", e.ID, answer.ID, answer.Kind, answer.Text)
+	return fmt.Sprintf("Your question %s is answered by %s (%s): %s", e.ID, answer.ID, answer.Kind, escapeCarried(answer.Text))
 }
 
 func boardChanged(c *turnCtx, v boardView, e boardEntry) string {
@@ -827,7 +830,7 @@ func boardChanged(c *turnCtx, v boardView, e boardEntry) string {
 	case "vetoed":
 		return fmt.Sprintf("%s (%s) was vetoed by %q", e.ID, e.Kind, c.memberName(row.Veto.By))
 	}
-	return fmt.Sprintf("%s (%s) changed, version %d: %s", e.ID, e.Kind, row.Rev, e.Text)
+	return fmt.Sprintf("%s (%s) changed, version %d: %s", e.ID, e.Kind, row.Rev, escapeCarried(e.Text))
 }
 
 func boardUnblocked(_ *turnCtx, v boardView, e boardEntry) string {
@@ -852,7 +855,7 @@ func (v boardView) refEnd(id, label string) string {
 }
 
 func boardClaimFree(_ *turnCtx, _ boardView, e boardEntry) string {
-	return fmt.Sprintf("The part you waited for is yours now (%s): %s", e.ID, e.What)
+	return fmt.Sprintf("The part you waited for is yours now (%s): %s", e.ID, oneLine(e.What))
 }
 
 func boardVetoed(c *turnCtx, v boardView, e boardEntry) string {
@@ -863,7 +866,7 @@ func boardVetoed(c *turnCtx, v boardView, e boardEntry) string {
 	if veto.Text == "" {
 		return fmt.Sprintf("%q vetoed your entry %s.", c.memberName(veto.By), e.ID)
 	}
-	return fmt.Sprintf("%q vetoed your entry %s: %s", c.memberName(veto.By), e.ID, veto.Text)
+	return fmt.Sprintf("%q vetoed your entry %s: %s", c.memberName(veto.By), e.ID, escapeCarried(veto.Text))
 }
 
 // buildMeet is the turn of an attendee in a design meeting: the meeting, the
@@ -883,7 +886,7 @@ func (c *turnCtx) buildMeet(p parsedItem, _ bool) (itemBlock, int, error) {
 	lines := []string{
 		fmt.Sprintf("Design meeting of %s %q, round %d of at most %d.", v.label(), req.Title, round, meetingRounds),
 		c.attendLine(card.Attendees),
-		"Topic: " + card.Topic,
+		"Topic: " + oneLine(card.Topic),
 		meetRules,
 	}
 	lines = append(lines, c.meetBoard(v)...)
@@ -973,7 +976,7 @@ func criteriaLines(msg proto.MsgRow) ([]string, error) {
 	}
 	lines := []string{fmt.Sprintf("Acceptance criteria of %q:", brief.Title)}
 	for i, criterion := range brief.Criteria {
-		lines = append(lines, fmt.Sprintf("%d. %s", i+1, criterion))
+		lines = append(lines, fmt.Sprintf("%d. %s", i+1, escapeCarried(criterion)))
 	}
 	return lines, nil
 }
@@ -1012,7 +1015,7 @@ func (c *turnCtx) workWhere(e boardEntry) string {
 		return strings.Join(where, ", ")
 	}
 	ai, _ := lookupRow[proto.AIMemberRow](c.h, c.s.Group, "member", e.ByID)
-	return "in its folder on " + ai.HostName + "; no branch named"
+	return "in its folder on " + oneLine(ai.HostName) + "; no branch named"
 }
 
 // reworkLine is the line of a rework task's turns.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -211,4 +212,122 @@ func TestModelDiscoveryCacheAndRefresh(t *testing.T) {
 	agtCheck(t, err)
 	agtEqual(t, again, fresh)
 	h.Settle()
+}
+
+// The host cuts what a CLI lists to the bounds of a member row's offers before
+// it sends them: an id or a level too long to name anything is left out before
+// the counting, a name is cut (contracts/commands.md 1.9).
+func TestCutOffersToTheBounds(t *testing.T) {
+	efforts := []string{strings.Repeat("e", 33), strings.Repeat("e", 32), "1", "2", "3", "4", "5", "6", "7", "8"}
+	models := []proto.Model{
+		{Model: strings.Repeat("m", 101), Name: "too long", Efforts: []string{}},
+		{Model: strings.Repeat("é", 100), Name: strings.Repeat("ñ", 101), Efforts: efforts},
+	}
+	for i := range 30 {
+		models = append(models, proto.Model{Model: fmt.Sprintf("model-%d", i), Name: "Model", Efforts: nil})
+	}
+	offers := cutOffers(models)
+	agtEqual(t, len(offers), maxOffers)
+	agtEqual(t, offers[0], proto.ModelOffer{Model: strings.Repeat("é", 100), Name: strings.Repeat("ñ", 100), Efforts: append([]string{strings.Repeat("e", 32)}, efforts[2:9]...)})
+	agtEqual(t, offers[1], proto.ModelOffer{Model: "model-0", Name: "Model", Efforts: []string{}})
+	agtEqual(t, offers[23].Model, "model-22")
+	agtEqual(t, cutOffers(nil), []proto.ModelOffer{})
+}
+
+// offers go with the first member status of each AI after each hello to its
+// home, once the CLI has been probed, and again when the list changed.
+func TestOffersGoWithTheFirstStatusOfEachConnection(t *testing.T) {
+	h, rh, _, _ := setupRunEnv(t)
+	for _, member := range []string{runAI1, runAI2} {
+		agtCheck(t, h.Sessions.Create(makeRunSession(SessionKey{Group: runGroup1, Member: member}, GroupSession, runFolder("repo"))))
+	}
+	status := func(member string) *[]proto.ModelOffer {
+		t.Helper()
+		agtCheck(t, sendMemberStatus(t.Context(), h, nil, "home-dev", runGroup1, member, nil))
+		var got proto.MemberStatus[any]
+		agtCheck(t, proto.Decode([]byte(rh.waitCmd(t).raw), &got))
+		return got.Offers
+	}
+	agtEqual(t, status(runAI1), (*[]proto.ModelOffer)(nil))
+	Part[agtPart](h).storeCache(h.Now().Add(time.Minute), []agtFound{{agent: "claude", models: []proto.Model{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}}})
+	want := &[]proto.ModelOffer{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}
+	agtEqual(t, status(runAI1), want)
+	agtEqual(t, status(runAI1), (*[]proto.ModelOffer)(nil))
+	agtEqual(t, status(runAI2), want)
+	Part[agtPart](h).storeCache(h.Now().Add(time.Minute), []agtFound{{agent: "claude", models: []proto.Model{}}})
+	agtEqual(t, status(runAI1), &[]proto.ModelOffer{})
+	agtEqual(t, status(runAI1), (*[]proto.ModelOffer)(nil))
+	again := newRunHome("local")
+	agtEqual(t, memberOffers(h, again, "home-dev", runGroup1, runAI1), &[]proto.ModelOffer{})
+	agtEqual(t, memberOffers(h, again, "home-dev", runGroup1, runAI1), (*[]proto.ModelOffer)(nil))
+	agtEqual(t, memberOffers(h, again, "home-other", runGroup1, runAI1), &[]proto.ModelOffer{})
+}
+
+// A CLI whose model list changes on a manual refresh or a background reprobe
+// sends a member status with the new offers for each of its local AIs, and
+// none for an AI whose CLI did not change (contracts/commands.md 1.9).
+func TestOffersPushOnRefreshAndReprobe(t *testing.T) {
+	h, rh, _, _ := setupRunEnv(t)
+	Drivers = map[string]Driver{"claude": claudeDriver{}, "codex": codexDriver{}}
+	dir := modelBinaries(t)
+	t.Setenv("PATH", agtIsolatedPath(dir))
+	claudeWith := `{"session":"models","steps":[{"dir":"stdin","msg":{"type":"control_request"}},{"dir":"stdout","msg":` + claudeModelReply + `},{"dir":"eof"}]}`
+	modelScript(t, "claude", claudeWith)
+	modelScript(t, "codex", `{"session":"models","exit":1}`)
+	s1 := makeRunSession(SessionKey{Group: runGroup1, Member: runAI1}, GroupSession, runFolder("repo"))
+	s2 := makeRunSession(SessionKey{Group: runGroup1, Member: runAI2}, GroupSession, runFolder("repo"))
+	s2.Agent = "codex"
+	agtCheck(t, h.Sessions.Create(s1))
+	agtCheck(t, h.Sessions.Create(s2))
+	now := time.UnixMilli(1763600000000)
+	h.Now = func() time.Time { return now }
+	readStatus := func() proto.MemberStatus[any] {
+		t.Helper()
+		var got proto.MemberStatus[any]
+		agtCheck(t, proto.Decode([]byte(rh.waitCmd(t).raw), &got))
+		return got
+	}
+	wantClaude := cutOffers(modelWantClaude())
+	// The first probe (prev == nil) pushes no member status: the first status
+	// after hello already carries offers.
+	_, err := h.Agents(t.Context(), false)
+	agtCheck(t, err)
+	Part[agtPart](h).wg.Wait()
+	agtEqual(t, len(rh.cmds), 0)
+	// Unchanged refresh sends no member status.
+	_, err = h.Agents(t.Context(), true)
+	agtCheck(t, err)
+	Part[agtPart](h).wg.Wait()
+	agtEqual(t, len(rh.cmds), 0)
+	// Changed list on refresh pushes only the changed CLI's AI.
+	modelScript(t, "claude", `{"session":"models","exit":1}`)
+	_, err = h.Agents(t.Context(), true)
+	agtCheck(t, err)
+	Part[agtPart](h).wg.Wait()
+	st := readStatus()
+	agtEqual(t, st.ID, proto.ID(runAI1))
+	agtEqual(t, st.Offers, &[]proto.ModelOffer{})
+	agtEqual(t, len(rh.cmds), 1)
+	// Changed list on background reprobe after 60 s pushes only the changed CLI's AI.
+	modelScript(t, "claude", claudeWith)
+	now = now.Add(time.Minute)
+	_, err = h.Agents(t.Context(), false)
+	agtCheck(t, err)
+	Part[agtPart](h).wg.Wait()
+	st = readStatus()
+	agtEqual(t, st.ID, proto.ID(runAI1))
+	agtEqual(t, st.Offers, &wantClaude)
+	agtEqual(t, len(rh.cmds), 2)
+	// An agent absent from prev is treated as changed.
+	agtEqual(t, modelsEqual([]agtFound{{agent: "codex"}}, agtFound{agent: "claude"}), false)
+	// After Settle, neither reprobe nor a changed refresh starts background work.
+	h.Settle()
+	Part[agtPart](h).start(h, "after_settle", func() { t.Error("started after settle") })
+	modelScript(t, "claude", `{"session":"models","exit":1}`)
+	_, err = h.Agents(t.Context(), true)
+	agtCheck(t, err)
+	now = now.Add(time.Minute)
+	_, err = h.Agents(t.Context(), false)
+	agtCheck(t, err)
+	agtEqual(t, len(rh.cmds), 2)
 }

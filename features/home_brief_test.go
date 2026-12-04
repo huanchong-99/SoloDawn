@@ -55,6 +55,7 @@ func (d homeBriefDisk) Note(string) (proto.NoteRow, bool)         { return proto
 func (d homeBriefDisk) TypedNotes(string) []proto.NoteRow         { return nil }
 func (d homeBriefDisk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (d homeBriefDisk) Pending() []proto.MsgRow                   { return nil }
+func (d homeBriefDisk) Asked(int64) []proto.MsgRow                { return nil }
 func (d homeBriefDisk) Queued() []store.Item                      { return nil }
 func (d homeBriefDisk) OtherMember(string) bool                   { return false }
 func (d homeBriefDisk) DeviceLog(string) []proto.Envelope         { return nil }

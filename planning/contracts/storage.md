@@ -347,7 +347,8 @@ DELETE FROM receipt WHERE ts < :now - 86400000;
   list of the owner's nodes and group homes with their signalling URLs, one
   VAPID key pair per subscribed home (`vapid:<device>`), and the map of each
   home's group ids (`push-groups`).
-- `localStorage`: interface preferences.
+- `localStorage`: interface preferences, and ignored person invitations
+  (`sd-ignored-invites`, each `id` with its `expires`, dropped once expired).
 - Memory only: group rows.
 
 ## 6. Sizes to expect

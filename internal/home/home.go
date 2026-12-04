@@ -109,8 +109,12 @@ type Disk interface {
 	// nil: the messages below pos before, newest first, and the newest ones
 	// for before 0 (planning/contracts/datachannel.md section 4).
 	Thread(task *string, before int64, limit int) []proto.MsgRow
-	// Pending returns the cards whose status is pending, oldest first.
+	// Pending returns the open cards, whose status is pending or asked,
+	// oldest first.
 	Pending() []proto.MsgRow
+	// Asked returns the decision cards that are asked and whose row the home
+	// wrote at or before cut by its own clock, oldest first.
+	Asked(cut int64) []proto.MsgRow
 	// Queued returns the inbox items that no host has acknowledged, oldest first.
 	Queued() []store.Item
 	OtherMember(user string) bool
@@ -368,14 +372,15 @@ var (
 
 // Finishers holds the finishers of the group board, each under one name of
 // finishOrder, which its file gives it from its init. They run on every
-// result, in that order and not in the order of their names: the wake-ups of
-// the board, the meeting, the stage of a requirement, and last the cost,
+// result, in that order and not in the order of their names: the notice of
+// a decision card that leaves asked (planning/contracts/task-machine.md
+// section 2), the wake-ups of the board, the meeting, the stage of a requirement, and last the cost,
 // which counts the items the others queued (planning/contracts/board.md
 // 2.5, 5.4, 6.3 and section 12). A name without a function is passed over,
 // and so is a function under any other name.
 var Finishers = Rules[Finisher]{}
 
-var finishOrder = [...]string{"board", "meeting", "stage", "cost"}
+var finishOrder = [...]string{"asked", "board", "meeting", "stage", "cost"}
 
 // finish runs the finishers on a result that is not sealed yet: for a
 // command after cftFinish, for a timer and an event as it comes.

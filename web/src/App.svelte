@@ -5,6 +5,7 @@
   import Mount from './components/Mount.svelte';
   import TabNotice from './components/status/TabNotice.svelte';
   import { provideNet } from './components/net';
+  import { accounts } from './lib/account';
   import { find } from './lib/groups.svelte';
   import { sourceOf, start, type Net } from './lib/net.svelte';
   import { nodes } from './lib/nodes.svelte';
@@ -39,6 +40,7 @@
 
   $effect(() => nodes.sync(net.homes));
   $effect(() => nodes.tell(net.homes));
+  $effect(() => accounts.sync(net.homes));
 
   const icons: Record<Tab, IconName> = { groups: 'chat', nodes: 'pc', settings: 'sliders' };
   const wide = new MediaQuery('min-width: 768px');

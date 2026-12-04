@@ -52,6 +52,7 @@ func (d revDisk) TypedNotes(noteType string) []proto.NoteRow {
 }
 func (d revDisk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (d revDisk) Pending() []proto.MsgRow                   { return d.pending }
+func (d revDisk) Asked(int64) []proto.MsgRow                { return nil }
 func (d revDisk) Queued() []store.Item                      { return d.queued }
 func (d revDisk) OtherMember(string) bool                   { return false }
 func (revDisk) DeviceLog(string) []proto.Envelope           { return nil }

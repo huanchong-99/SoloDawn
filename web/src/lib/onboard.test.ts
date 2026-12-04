@@ -582,7 +582,7 @@ describe('PairingSession mock, countdown and storage checks', () => {
   });
 
   it('lends its signalling path to the account frames until it ends', async () => {
-    const listener = { ready: vi.fn(), hear: vi.fn() };
+    const listener = { ready: vi.fn(), hear: vi.fn(), invited: vi.fn() };
     wire.listener = listener;
     const session = new PairingSession('live');
     await until(() => expect(hubs).toHaveLength(1));

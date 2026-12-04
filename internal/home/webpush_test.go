@@ -355,7 +355,7 @@ func TestWebPushReminderKindsTitlesAndNoLeak(t *testing.T) {
 	equal(t, len(want), 0)
 }
 
-func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string) ([]home.Row, map[proto.ID]proto.Reminder) {
+func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string) ([]home.Row, map[string]proto.Reminder) {
 	t.Helper()
 	longWhy := strings.Repeat("界", 81) + "\r\nsecond line"
 	emptyWhy := "\nsecond line"
@@ -441,6 +441,21 @@ func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string)
 			Body: briefRaw(t, proto.LoginInvalidBody{SystemCode: proto.SystemCode{Code: "login_invalid"}, AI: wpushSecMem, Detail: &secretText}),
 		}),
 	}
+	decision := func(n byte, pos int64, status string) home.Row {
+		return home.RowOf(proto.MsgRow{
+			RowHeader: proto.RowHeader{Type: "msg", ID: id(n)}, Pos: pos, Group: groupID, By: wpushAIMem,
+			Kind: "decision", Text: secretText,
+			Body:  briefRaw(t, proto.DecisionBody{Question: "Handed on", Options: []proto.DecisionOption{}, To: []string{wpushBrowserOne.ID()}}),
+			State: &proto.CardState{Status: status},
+		})
+	}
+	// A decision created asked sends nothing; it is reminded once it is pending. The report of an
+	// added task sends nothing either.
+	rows = append(rows, decision(32, 0, "asked"), decision(33, 1, "pending"), decision(35, 1, "decided"),
+		home.RowOf(proto.MsgRow{
+			RowHeader: proto.RowHeader{Type: "msg", ID: id(34)}, Group: groupID, Main: true, By: "system", Kind: "summary",
+			Body: briefRaw(t, proto.AddedSummaryBody{Added: wpushTaskID, Why: ""}),
+		}))
 	thread := wpushTaskID
 	rows = append(rows,
 		home.RowOf(proto.MsgRow{
@@ -455,24 +470,25 @@ func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string)
 			State: &proto.CardState{Status: "pending"},
 		}),
 	)
-	want := map[proto.ID]proto.Reminder{
-		proto.ID(thread): {Group: proto.ID(groupID), Msg: proto.ID(thread), GroupName: grpName, Kind: "mention", Who: "Codex", Code: "login_invalid"},
-		proto.ID(id(31)): {Group: proto.ID(groupID), Msg: proto.ID(id(31)), GroupName: grpName, Kind: "confirm", Who: "Dawn"},
-		proto.ID(id(28)): {Group: proto.ID(groupID), Msg: proto.ID(id(28)), GroupName: grpName, Kind: "mention", Who: "Codex", Title: "Ship encrypted Web Push reminders", Code: "task_failed"},
-		proto.ID(id(29)): {Group: proto.ID(groupID), Msg: proto.ID(id(29)), GroupName: grpName, Kind: "mention", Who: "Dawn", Code: "login_invalid"},
-		proto.ID(id(27)): {Group: proto.ID(groupID), Msg: proto.ID(id(27)), GroupName: grpName, Kind: "confirm", Who: "Codex"},
-		proto.ID(id(20)): {Group: proto.ID(groupID), Msg: proto.ID(id(20)), GroupName: grpName, Kind: "approval", Who: "Codex", Title: strings.Repeat("界", 80)},
-		proto.ID(id(21)): {Group: proto.ID(groupID), Msg: proto.ID(id(21)), GroupName: grpName, Kind: "approval", Who: "Codex"},
-		proto.ID(id(22)): {Group: proto.ID(groupID), Msg: proto.ID(id(22)), GroupName: grpName, Kind: "decision", Who: "Codex", Title: strings.Repeat("é", 80)},
-		proto.ID(id(23)): {Group: proto.ID(groupID), Msg: proto.ID(id(23)), GroupName: grpName, Kind: "brief", Who: "Dawn", Title: "Plan <v1> & rollout"},
-		proto.ID(id(24)): {Group: proto.ID(groupID), Msg: proto.ID(id(24)), GroupName: grpName, Kind: "done", Who: "Dawn", Title: "Ship encrypted Web Push reminders"},
-		proto.ID(id(25)): {Group: proto.ID(groupID), Msg: proto.ID(id(25)), GroupName: grpName, Kind: "mention", Who: "Owner"},
-		proto.ID(id(26)): {Group: proto.ID(groupID), Msg: proto.ID(id(26)), GroupName: grpName, Kind: "approval", Who: "Codex"},
+	want := map[string]proto.Reminder{
+		thread: {Group: proto.ID(groupID), Msg: thread, GroupName: grpName, Kind: "mention", Who: "Codex", Code: "login_invalid"},
+		id(31): {Group: proto.ID(groupID), Msg: id(31), GroupName: grpName, Kind: "confirm", Who: "Dawn"},
+		id(28): {Group: proto.ID(groupID), Msg: id(28), GroupName: grpName, Kind: "mention", Who: "Codex", Title: "Ship encrypted Web Push reminders", Code: "task_failed"},
+		id(29): {Group: proto.ID(groupID), Msg: id(29), GroupName: grpName, Kind: "mention", Who: "Dawn", Code: "login_invalid"},
+		id(27): {Group: proto.ID(groupID), Msg: id(27), GroupName: grpName, Kind: "confirm", Who: "Codex"},
+		id(20): {Group: proto.ID(groupID), Msg: id(20), GroupName: grpName, Kind: "approval", Who: "Codex", Title: strings.Repeat("界", 80)},
+		id(21): {Group: proto.ID(groupID), Msg: id(21), GroupName: grpName, Kind: "approval", Who: "Codex"},
+		id(22): {Group: proto.ID(groupID), Msg: id(22), GroupName: grpName, Kind: "decision", Who: "Codex", Title: strings.Repeat("é", 80)},
+		id(33): {Group: proto.ID(groupID), Msg: id(33), GroupName: grpName, Kind: "decision", Who: "Codex", Title: "Handed on"},
+		id(23): {Group: proto.ID(groupID), Msg: id(23), GroupName: grpName, Kind: "brief", Who: "Dawn", Title: "Plan <v1> & rollout"},
+		id(24): {Group: proto.ID(groupID), Msg: id(24), GroupName: grpName, Kind: "done", Who: "Dawn", Title: "Ship encrypted Web Push reminders"},
+		id(25): {Group: proto.ID(groupID), Msg: id(25), GroupName: grpName, Kind: "mention", Who: "Owner"},
+		id(26): {Group: proto.ID(groupID), Msg: id(26), GroupName: grpName, Kind: "approval", Who: "Codex"},
 	}
 	return rows, want
 }
 
-func wpushCheckReminder(t *testing.T, k wpushBrowserKeys, call wpushCaptured, secretCmd, secretText string, want map[proto.ID]proto.Reminder) {
+func wpushCheckReminder(t *testing.T, k wpushBrowserKeys, call wpushCaptured, secretCmd, secretText string, want map[string]proto.Reminder) {
 	t.Helper()
 	equal(t, call.encoding, "aes128gcm")
 	equal(t, call.ttl, "86400")
@@ -506,7 +522,7 @@ func wpushNoSubstrings(t *testing.T, data []byte, forbidden ...string) {
 	}
 }
 
-func wpushCheckPlain(t *testing.T, plain []byte, secretCmd, secretText string, want map[proto.ID]proto.Reminder) {
+func wpushCheckPlain(t *testing.T, plain []byte, secretCmd, secretText string, want map[string]proto.Reminder) {
 	t.Helper()
 	wpushNoSubstrings(t, plain, `\u003c`, secretCmd, secretText)
 	equal(t, proto.UnexpectedNulls(plain), []string{})
@@ -574,11 +590,12 @@ func TestWebPushEligibilityPerBrowserMemberAndRevocation(t *testing.T) {
 	postApproval(30)
 	equal(t, wpushRecv(t, got, 1)[0].path, "/b2")
 
-	// BrowserOne goes offline; decision arrives -> browserOne subscribed only to approval, so only browserTwo gets it.
+	// BrowserOne goes offline; the secretary's decision, created pending, arrives -> browserOne subscribed
+	// only to approval, so only browserTwo gets it.
 	w.loop.Detach(b1Online.conn)
 	<-b1Online.conn.Gone()
 	dec := proto.Post[proto.DecisionBody]{
-		HomeCommand: proto.HomeCommand{Type: "post", Nonce: proto.ID(id(31)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(wpushAIMem)},
+		HomeCommand: proto.HomeCommand{Type: "post", Nonce: proto.ID(id(31)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(wpushSecMem)},
 		Kind:        "decision", Text: "secret", Mentions: []proto.ID{},
 		Body: proto.DecisionBody{Question: "Port?", Options: []proto.DecisionOption{{ID: "a", Label: "A"}}, To: []string{wpushBrowserOne.ID()}},
 	}
@@ -665,7 +682,7 @@ func TestWebPushLoopStartupEvictionRollbackAndShutdown(t *testing.T) {
 	if err := proto.Decode(wpushDecrypt(t, kFresh, calls[0].wire), &rem); err != nil {
 		t.Fatal(err)
 	}
-	equal(t, rem, proto.Reminder{Group: proto.ID(wpushGroupTwo), Msg: proto.ID(id(88)), GroupName: "Two", Kind: "mention", Who: "Codex"})
+	equal(t, rem, proto.Reminder{Group: proto.ID(wpushGroupTwo), Msg: id(88), GroupName: "Two", Kind: "mention", Who: "Codex"})
 
 	wpushVerifyOffErrorsAndCloseDrain(t, w, db, srv.URL, got)
 }

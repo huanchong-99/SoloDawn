@@ -8,6 +8,8 @@ import { all, closePage, fill, one, read, show, text, texts } from '../../../fea
 import {
   accounts,
   Accounts,
+  InviteCancelled,
+  InviteUnavailable,
   type AccountDevice,
   type AccountServer,
   type State,
@@ -77,7 +79,7 @@ function server() {
       expires: Date.now() + 7 * 86_400_000,
     })),
     withdraw: vi.fn(async () => {}),
-    accept: vi.fn(async () => 'g1'),
+    accept: vi.fn(async (_id: string, _name: string, _signal?: AbortSignal) => 'g1'),
     ignore: vi.fn(async () => {}),
     admitted: vi.fn(async () => ({ account, devices })),
   } satisfies AccountServer;
@@ -174,6 +176,31 @@ describe('onboarding with an account', () => {
     expect(text('.account-rebind p')).toContain('Old laptop will no longer belong to this account');
     button('Rebind').click();
     await vi.waitFor(() => expect(api.bind).toHaveBeenCalledWith(true));
+  });
+
+  it('offers no rebind when this browser forked from the account, and says why', () => {
+    provide({ phase: 'conflict', forked: true, account, devices, bound: [dev('Old', 'node')] });
+    show(AccountFlow, {});
+    expect(text('.account-conflict > p')).toContain('rebinding would not mend it');
+    expect(texts('.account-conflict footer button')).toEqual(['Cancel']);
+    expect(one('.account-conflict footer button').classList.contains('btn-ghost')).toBe(false);
+  });
+
+  it('says a sign-in did not go through under the providers, and what to try', () => {
+    provide({ phase: 'login', failed: true });
+    show(AccountFlow, {});
+    expect(texts('.account-login .provider')).toEqual(['Log in with Google', 'Log in with GitHub']);
+    expect(text('.account-login [role=alert] b')).toBe('Sign-in did not go through.');
+    expect(text('.account-login [role=alert]')).toContain('bound to another account');
+  });
+
+  it('says the sign-in service cannot be reached, with no provider to press, while it retries', () => {
+    accounts.provide({ ...server(), providers: [] }, { phase: 'login', failed: true });
+    show(AccountFlow, {});
+    expect(document.querySelector('.account-login .provider')).toBeNull();
+    expect(document.querySelector('.account-login [role=alert]')).toBeNull();
+    expect(text('.account-login [role=status] b')).toBe('The sign-in service cannot be reached.');
+    expect(text('.account-login [role=status]')).toContain('Trying again on its own');
   });
 });
 
@@ -295,7 +322,7 @@ describe('a device already in the account', () => {
     id: 'r1',
     device: 'iPad',
     browser: 'Safari',
-    place: 'Bangkok',
+    place: 'Asia/Bangkok',
     at: Date.UTC(2026, 0, 1, 8, 30),
     fingerprint: 'B81F 2E6C 94D3',
     choices: [47, 12, 85],
@@ -307,11 +334,11 @@ describe('a device already in the account', () => {
     heard.request(request);
     await settle();
     expect(text('dialog h2')).toBe('Is this you logging in?');
-    expect(texts('dialog dd').slice(0, 3)).toEqual([
-      'iPad as the device reports',
-      'Safari as the device reports',
-      'Bangkok',
-    ]);
+    // The three things the new device says of itself stand together, marked as not checked.
+    expect(text('dialog .said-head')).toBe('Self-reported by the new device, not checked');
+    expect(texts('dialog .said dt')).toEqual(['Device', 'Browser', 'Time zone']);
+    expect(texts('dialog .said dd')).toEqual(['iPad', 'Safari', 'Asia/Bangkok']);
+    expect(texts('dialog .seen dt')).toEqual(['Time', "New device's fingerprint"]);
     expect(text('dialog dd code')).toBe('B81F 2E6C 94D3');
     expect(texts('.account-choices button')).toEqual(['47', '12', '85']);
     expect(text('dialog header p')).toBe('iPad · Safari is logging in to your account.');
@@ -527,7 +554,9 @@ describe('invitations by account', () => {
     await settle();
     expect(one<HTMLInputElement>('.account-received input').value).toBe('Lin');
     button('Join').click();
-    await vi.waitFor(() => expect(api.accept).toHaveBeenCalledWith('w', 'Lin'));
+    await vi.waitFor(() =>
+      expect(api.accept).toHaveBeenCalledWith('w', 'Lin', expect.any(AbortSignal)),
+    );
     await vi.waitFor(() => expect(location.hash).toBe('#/groups/g1'));
   });
 
@@ -652,5 +681,57 @@ describe('a browser a computer of the account took back by its own key', () => {
     show(Admit, { session: link });
     await vi.waitFor(() => expect(text('[role=alert]')).toBe('That did not work. Try again.'));
     expect(accounts.state.phase).toBe('recovery');
+  });
+});
+
+describe('received invitation timeout, cancel, and withdraw refusal', () => {
+  const invite = { id: 'w', from: 'Wang', group: 'Website', expires: Date.now() + 86_400_000 };
+
+  it('shows unavailable wording when accept times out', async () => {
+    provide({ phase: 'in', account, received: [invite] });
+    api.accept.mockRejectedValueOnce(new InviteUnavailable());
+    show(ReceivedCard, { invite });
+    button('Accept').click();
+    await settle();
+    button('Join').click();
+    await vi.waitFor(() =>
+      expect(text('[role=alert]')).toBe(
+        'No answer from the home. The invitation may have been withdrawn or the home is offline.',
+      ),
+    );
+  });
+
+  it('cancels an in-flight accept without showing an alert', async () => {
+    provide({ phase: 'in', account, received: [invite] });
+    let captured: AbortSignal | undefined;
+    api.accept.mockImplementationOnce(
+      (_id: string, _name: string, signal?: AbortSignal) =>
+        new Promise((_res, rej) => {
+          captured = signal;
+          signal?.addEventListener('abort', () => rej(new InviteCancelled()), { once: true });
+        }),
+    );
+    show(ReceivedCard, { invite });
+    button('Accept').click();
+    await settle();
+    button('Join').click();
+    await vi.waitFor(() => expect(captured).toBeDefined());
+    button('Cancel').click();
+    await settle();
+    expect(captured?.aborted).toBe(true);
+    expect(document.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('shows failure via Busy when withdraw is refused', async () => {
+    const kai = { name: 'Kai', login: { provider: 'github' as const, handle: '@kai' } };
+    provide({
+      phase: 'in',
+      account,
+      sent: [{ id: 's1', g: 'g1', person: kai, expires: Date.now() + 86_400_000 }],
+    });
+    api.withdraw.mockRejectedValueOnce(new Error('lost'));
+    show(InviteByAccount, { g: 'g1' });
+    button('Withdraw').click();
+    await vi.waitFor(() => expect(text('[role=alert]')).toBe('That did not work. Try again.'));
   });
 });

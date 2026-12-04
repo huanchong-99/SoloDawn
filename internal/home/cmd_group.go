@@ -105,17 +105,27 @@ func grpSet(s *State, c Command) (Result, *Refusal) {
 }
 
 func grpSetValid(p proto.GroupSet) *Refusal {
-	present := [6]bool{p.Name != nil, p.Pass != nil, p.PassFoundation != nil, p.Limits != nil, p.Secretary != "", p.Repo != nil}
-	if present == [6]bool{} {
+	present := [7]bool{p.Name != nil, p.Pass != nil, p.PassFoundation != nil, p.Limits != nil, p.Secretary != "", p.Repo != nil, p.SecretaryEffort != nil}
+	if present == [7]bool{} {
 		return &Refusal{"bad_request", "group set carries no field to change"}
 	}
-	if p.Name != nil && *p.Name == "" {
-		return &Refusal{"bad_request", "group name must not be empty"}
-	}
-	if p.Repo != nil && !grpRepoFits(*p.Repo) {
-		return &Refusal{"bad_request", "repo must be one line of at most 300 characters"}
+	if fault := grpSetFault(p); fault != "" {
+		return &Refusal{"bad_request", fault}
 	}
 	return nil
+}
+
+// grpSetFault returns what is wrong with a field of a group set, or "".
+func grpSetFault(p proto.GroupSet) string {
+	switch {
+	case p.Name != nil && *p.Name == "":
+		return "group name must not be empty"
+	case p.Repo != nil && !grpRepoFits(*p.Repo):
+		return "repo must be one line of at most 300 characters"
+	case !boundedMemberText(p.SecretaryEffort, 32):
+		return "secretary_effort allows up to 32 code points without control characters"
+	}
+	return ""
 }
 
 func grpRepoFits(repo string) bool {
@@ -143,6 +153,7 @@ func grpUpdated(group proto.GroupRow, p proto.GroupSet) proto.GroupRow {
 	grpSetOpt(&group.PassFoundation, p.PassFoundation)
 	grpSetOpt(&group.Limits, p.Limits)
 	grpSetOpt(&group.Repo, p.Repo)
+	grpSetOpt(&group.SecretaryEffort, p.SecretaryEffort)
 	return group
 }
 

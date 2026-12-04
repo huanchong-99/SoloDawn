@@ -182,7 +182,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
   inactive) and connects to each paired node from `owner.ts` through `peer.ts` (W-2), one
   `session.peer(node, ...)` per node, pausing while `#/onboarding` runs a pairing session and
   forwarding updates to this person's device log on both paired and joined connections.
-  The browser sends `hello` with `v: 3` without falling back to older protocol versions
+  The browser sends `hello` with `v: 5` without falling back to older protocol versions
   (`src/lib/version.ts`). `net.homes` is `homes` of `groups.svelte.ts`; `net.path(home)`
   is how this browser reaches a home now (`direct` or `relay`, the round trip, since when), and
   undefined while it does not; the mock's path is direct. `net.source` says which it is.
@@ -204,6 +204,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
   group `welcome.join` names. On success, it remembers the home and that path in IndexedDB (store
   `device`, key `joined`), notifies its connected own nodes with `home.add`, and starts reading
   the new group on the same connection.
+- **Invitations by person and avatars.** When the rendezvous has accounts enabled (`AccountService`
+  in `src/lib/account-server.ts`), an admin searches for a person via `POST /api/lookup` and sends
+  `invite` (`person`, `off`, `list`; `contracts/step-2/people.md` 2.7) to the group's home, capping
+  `devs` at 16 and `name` at 64 characters. Signed `invited` payloads arriving on any signalling
+  path (`contracts/rendezvous.md` 2.3) are accepted from unknown signers without a `conn`, filtered
+  to this device when signed in and not expired or already in the group, and accepted by joining
+  directly over the page's shared `/rv` session (`contracts/step-2/people.md` 4.2), waiting up to
+  30 seconds while allowing cancellation; ignoring an invitation persists its id and expiry in
+  `localStorage` (`sd-ignored-invites`). After sign-in, `AccountService.sync` writes `member set` with `acct`
+  (`contracts/step-2/people.md` 2.8, encoding avatars as 64×64 JPEG data URIs of at most 4,096
+  characters) to this person's own member rows when missing or changed, and `accounts.known`
+  exposes stored row avatars and account marks.
 - **Homes heard of.** Each `host.info` of an own node names the groups whose home it knows
   (`contracts/step-2/people.md` section 7, point 2): `net.svelte.ts` dials and remembers those
   homes (`Home.onhomes`), so another browser of the person shows the groups they joined. Until its
@@ -970,7 +982,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
 | `src/lib/pairing.ts`           | pairing secret, invitation code, room id, mac, pair message check                   |
 | `src/lib/owner.ts`             | owner device log and node signalling URLs in IndexedDB                              |
 | `src/lib/join.ts`              | invitation reader, room pairing, log presentation, `join` and `home.add`            |
-| `src/lib/version.ts`           | hello protocol version 4, the shared `wireVersion`                                  |
+| `src/lib/version.ts`           | hello protocol version 5, the shared `wireVersion`                                  |
 | `src/lib/onboard.svelte.ts`    | onboarding pairing session, `#pair=` capture, `agent.set`, CLI and account labels   |
 | `src/lib/payload.ts`           | the payload fields the envelope and log checks read                                 |
 | `src/lib/prefs.svelte.ts`      | theme, language and `preference`, their persistence, `t`                            |

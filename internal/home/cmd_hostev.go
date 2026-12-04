@@ -3,6 +3,7 @@ package home
 import (
 	"maps"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
@@ -54,6 +55,9 @@ func hevStatus(s *State, c Command) (Result, *Refusal) {
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
+	if !hevOffersFit(p.Offers) {
+		return Result{}, &Refusal{"bad_request", "offers holds at most 24 models, each with a name of at most 100 code points and at most 8 efforts"}
+	}
 	ev, refusal := hevReadEvent(c, p.Event, string(p.ID))
 	if refusal != nil {
 		return Result{}, refusal
@@ -63,6 +67,17 @@ func hevStatus(s *State, c Command) (Result, *Refusal) {
 		return Result{}, refusal
 	}
 	return s.hevWriteStatus(c, ai, p, ev)
+}
+
+// hevOffersFit says whether the offers of a status, when it has them, are
+// within the bounds of the member row's table (planning/contracts/rows.md
+// section 2), which is all the home checks of them.
+func hevOffersFit(offers *[]proto.ModelOffer) bool {
+	return offers == nil || len(*offers) <= 24 && !slices.ContainsFunc(*offers, hevOfferOver)
+}
+
+func hevOfferOver(o proto.ModelOffer) bool {
+	return utf8.RuneCountInString(o.Name) > 100 || len(o.Efforts) > 8
 }
 
 func hevReadEvent(c Command, raw *proto.SystemCode, ai string) (hevEvent, *Refusal) {
@@ -176,6 +191,7 @@ func hevUpdatedAI(ai proto.AIMemberRow, p proto.MemberStatus[proto.SystemCode], 
 	ai.Path = p.Path
 	ai.Usage = p.Usage
 	ai.LastSeen = now
+	grpSetOpt(&ai.Offers, p.Offers)
 	return ai
 }
 

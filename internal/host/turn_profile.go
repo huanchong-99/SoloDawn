@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
@@ -37,7 +38,7 @@ func (c *turnCtx) profileMemberLine(ai proto.AIMemberRow) string {
 	if ai.Tool != "" {
 		cli += " (" + ai.Tool + ")"
 	}
-	line := fmt.Sprintf("- %q · %s on %s · %s · %s · %s", ai.Name, cli, ai.HostName, ai.Workspace, profileTier(ai), ai.State)
+	line := fmt.Sprintf("- %q · %s on %s · %s · %s · %s", ai.Name, cli, oneLine(ai.HostName), oneLine(ai.Workspace), profileTier(ai), oneLine(ai.State))
 	if ai.Task != "" {
 		line += " on " + c.taskRef(ai.Task)
 	}
@@ -45,7 +46,71 @@ func (c *turnCtx) profileMemberLine(ai proto.AIMemberRow) string {
 	if ai.Skills != "" {
 		line += " · " + ai.Skills
 	}
-	return line
+	if ai.ID == c.s.Member || len(ai.Offers) == 0 {
+		return line
+	}
+	return line + "\n  models: " + profileOffers(ai.Offers)
+}
+
+// profileOffers is what a working AI's CLI lists, for the secretary to choose
+// a task's model and effort from (contracts/step-3/profiles.md section 3).
+// Each model id and effort is cut to one line so a remote host's offers cannot
+// forge lines in the secretary's turn.
+func profileOffers(offers []proto.ModelOffer) string {
+	models := make([]string, len(offers))
+	for i, o := range offers {
+		models[i] = oneLine(o.Model)
+		if len(o.Efforts) > 0 {
+			models[i] += " (" + joinOneLine(o.Efforts) + ")"
+		}
+	}
+	return strings.Join(models, " · ")
+}
+
+func joinOneLine(items []string) string {
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = oneLine(item)
+	}
+	return strings.Join(out, ", ")
+}
+
+func oneLine(s string) string {
+	s, _, _ = strings.Cut(s, "\n")
+	s, _, _ = strings.Cut(s, "\r")
+	return s
+}
+
+var carriedNewlines = strings.NewReplacer(
+	"\r\n", "\n",
+	"\r", "\n",
+	"\v", "\n",
+	"\f", "\n",
+	"\u0085", "\n",
+	"\u2028", "\n",
+	"\u2029", "\n",
+)
+
+// escapeCarried prefixes any line of carried multi-line text that begins with
+// ==, -- or [SoloDawn] after optional Unicode whitespace or format characters
+// with "> ", so member text cannot imitate SoloDawn's own turn headers.
+func escapeCarried(s string) string {
+	lines := strings.Split(carriedNewlines.Replace(s), "\n")
+	for i, line := range lines {
+		if looksLikeHeader(line) {
+			lines[i] = "> " + line
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func looksLikeHeader(line string) bool {
+	trimmed := strings.TrimLeftFunc(line, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)
+	})
+	return strings.HasPrefix(trimmed, "==") ||
+		strings.HasPrefix(trimmed, "--") ||
+		strings.HasPrefix(trimmed, "[SoloDawn]")
 }
 
 func profileUsage(u proto.Usage, now time.Time) string {

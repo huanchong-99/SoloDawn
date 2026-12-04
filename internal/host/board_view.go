@@ -130,7 +130,7 @@ func reqLabel(num int) string {
 }
 
 func quoteBoard(s string) string {
-	return `"` + s + `"`
+	return `"` + oneLine(s) + `"`
 }
 
 // boardEntries returns open written entries and active, queued, paused, failed,
@@ -392,7 +392,7 @@ func mapTaskEntry(snap boardSnapshot, task proto.TaskRow) boardEntry {
 		entry.Review = &boardReview{Score: task.Review.Score, Pass: task.Pass, Round: task.Review.Round}
 	}
 	if plain {
-		entry.Text = fmt.Sprintf("%s %s · %s", entry.ID, entry.Title, task.State)
+		entry.Text = fmt.Sprintf("%s %s · %s", entry.ID, oneLine(entry.Title), oneLine(task.State))
 	} else {
 		entry.Text = boardTaskLine(entry, "")
 	}

@@ -683,12 +683,12 @@ func TestDecidedConfirmedAndNoticeItems(t *testing.T) {
 	gotDenyMain, _, err := Compose(r.h, r.session(GroupSession, false, "c1"), ItemsTurn, []json.RawMessage{
 		r.makeInboxItem(proto.Item{Item: 3, Why: "decided", Msg: proto.ID(tMsg1ID)}, appCard(nil, &proto.CardState{Status: "denied", By: strPtr("")}), nil),
 	})
-	assertContains(t, gotDenyMain, err, "== 1 of 1 · decided · instruction\n-- from unknown in main · information\nDenied.")
+	assertContains(t, gotDenyMain, err, "== 1 of 1 · decided · information\n-- from unknown in main · information\nDenied.")
 
 	gotNilState, _, err := Compose(r.h, r.session(GroupSession, false, "c1"), ItemsTurn, []json.RawMessage{
 		r.makeInboxItem(proto.Item{Item: 4, Why: "decided", Msg: proto.ID(tMsg1ID)}, appCard(nil, nil), nil),
 	})
-	assertContains(t, gotNilState, err, "== 1 of 1 · decided · instruction\n-- from unknown in main · information\n(approval)")
+	assertContains(t, gotNilState, err, "== 1 of 1 · decided · information\n-- from unknown in main · information\n(approval)")
 
 	checkDecisionVariants(t, r)
 	checkConfirmedBriefVariants(t, r)

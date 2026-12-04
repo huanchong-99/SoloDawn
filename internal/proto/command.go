@@ -385,7 +385,7 @@ type PushOff struct {
 // (contracts/commands.md 1.7).
 type Reminder struct {
 	Group     ID     `json:"g"`
-	Msg       ID     `json:"msg"`
+	Msg       string `json:"msg"`
 	GroupName string `json:"group"`
 	Kind      string `json:"kind"`
 	Who       string `json:"who"`

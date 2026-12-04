@@ -181,6 +181,7 @@ export const schemaOf: Record<string, GenericSchema> = {
   'push-on': p.PushOn,
   'push-reminder': p.Reminder,
   'push-reminder-confirm': p.Reminder,
+  'push-reminder-login': p.Reminder,
   'req-archive': p.ReqArchive,
   'req-pass': p.ReqPass,
   'req-set': p.ReqSet,

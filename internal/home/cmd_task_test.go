@@ -61,7 +61,8 @@ func (d tskDisk) Thread(task *string, before int64, limit int) []proto.MsgRow {
 
 func tskBefore(pos, before int64) bool { return before == 0 || pos < before }
 
-func (d tskDisk) Pending() []proto.MsgRow { return d.pending }
+func (d tskDisk) Pending() []proto.MsgRow    { return d.pending }
+func (d tskDisk) Asked(int64) []proto.MsgRow { return nil }
 
 func (d tskDisk) Queued() []store.Item            { return d.queued }
 func (d tskDisk) OtherMember(string) bool         { return false }

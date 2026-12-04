@@ -118,3 +118,10 @@ Feature: People in a group
     Given I am the group owner with an AI in takeover
     When I hand back from its member row
     Then its computer receives the hand-back command
+
+  Scenario: An owner invites a person by account, lists open invitations and withdraws one
+    Given I am the group owner with accounts enabled and an open invitation by account
+    When I open "Invite"
+    Then the dialog loads the open invitation by account
+    When I search for a person by handle, invite them, and withdraw the earlier invitation
+    Then the sent invitations show the new person and no longer show the withdrawn one

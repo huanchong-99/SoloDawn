@@ -345,6 +345,8 @@ func (n *nodeRuntime) rvEvents(ctx context.Context, path *peer.Path) func(string
 		switch kind {
 		case "devlog":
 			n.acctDevlog(path, data)
+		case "login":
+			n.acctLogin(data)
 		case "presence":
 			n.pairer.Presence(ctx, path, data)
 		default:
@@ -397,6 +399,16 @@ func (n *nodeRuntime) acctDevlog(path *peer.Path, data []byte) {
 	if err := n.logs.dvlReceive(dl, path); err != nil {
 		log.Printf("node: device log from the account service: %v", err)
 	}
+}
+
+// acctLogin reminds the owner's offline subscribed browsers when a new device
+// signs in to the owner's account (contracts/account.md section 6).
+func (n *nodeRuntime) acctLogin(data []byte) {
+	var ask proto.LoginAsk
+	if proto.Decode(data, &ask) != nil {
+		return
+	}
+	n.loop.RemindLogin(string(ask.ID), ask.User)
 }
 
 // RelayTerminal reports whether a node may carry a terminal over a relayed

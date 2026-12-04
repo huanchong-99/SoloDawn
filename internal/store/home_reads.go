@@ -83,9 +83,17 @@ func (tx *Tx) Thread(group string, thread *string, before int64, limit int) ([]j
 		ORDER BY pos DESC LIMIT ?`, group, *thread, below(before), limit)
 }
 
-// Pending returns the cards of a group that are still pending, oldest first.
+// Pending returns the cards of a group that are still open, pending or
+// asked, oldest first.
 func (tx *Tx) Pending(group string) ([]json.RawMessage, error) {
 	return tx.data("SELECT data FROM row WHERE g=? AND pending=1 ORDER BY pos", group)
+}
+
+// Asked returns the decision cards of a group that are asked and were
+// written at or before cut, by the home's clock, oldest first
+// (planning/contracts/messages.md 3.3, rule 4).
+func (tx *Tx) Asked(group string, cut int64) ([]json.RawMessage, error) {
+	return tx.data("SELECT data FROM row WHERE g=? AND pending=1 AND data->>'$.state.status'='asked' AND mt<=? ORDER BY pos", group, cut)
 }
 
 // Queued returns the inbox items of a group that no host has acknowledged,

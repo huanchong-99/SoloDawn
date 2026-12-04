@@ -329,7 +329,9 @@ more, it unsubscribes and unregisters that home's scope.
 
 A reminder is sent to a subscribed browser when an event in its `on`
 concerns its person and **that browser** is not connected to this home at
-that moment. Other devices of the person, a node included, do not count.
+that moment. Other devices of the person, a node included, do not count. A
+`login` reminder needs no `on` choice: it is a security notice and is always
+on for a subscribed browser.
 
 A reminder goes through the browser vendor's push service, encrypted end to
 end for that browser (RFC 8291); the vendor sees ciphertext only (R-163).
@@ -342,10 +344,10 @@ Its content is a short summary:
 
 | Field | Content |
 | --- | --- |
-| `msg` | the id of the card or message; for a message that is in a task's thread alone, the task's id: that of the task's message in the main line, which opens the thread |
-| `kind` | `approval`, `decision`, `brief`, `mention`, `done`, `confirm`, `meeting` |
-| `who` | display name of the member it is about: the AI asking, the secretary, the author of the mention; for a `system` row that mentions people, the AI its body names, or the assignee of the task its body names |
-| `title` | one line, at most 80 characters. `approval`: the first line of the justification the CLI attached (`body.why`), absent if there is none. `decision`: the question. `brief`, `done`: the brief or task title. `meeting`: the requirement's title. `mention`: the task title for a `system` row about a task, else absent |
+| `msg` | the id of the card or message; for a message that is in a task's thread alone, the task's id: that of the task's message in the main line, which opens the thread; `""` for `login`, so a click opens the app's start page |
+| `kind` | `approval`, `decision`, `brief`, `mention`, `done`, `confirm`, `meeting`, `login` |
+| `who` | display name of the member it is about: the AI asking, the secretary, the author of the mention; for a `system` row that mentions people, the AI its body names, or the assignee of the task its body names; `""` for `login` |
+| `title` | one line, at most 80 characters. `approval`: the first line of the justification the CLI attached (`body.why`), absent if there is none. `decision`: the question. `brief`, `done`: the brief or task title. `meeting`: the requirement's title. `mention`: the task title for a `system` row about a task, else absent. `login`: absent |
 | `code` | for a `system` row its `code`, such as `task_failed` or `login_invalid`, else absent |
 
 `title` and `code` are optional; every other field is always present.
@@ -366,6 +368,19 @@ person answers it first; and the report of an added task, a `summary` whose
 body has `added`. `title` is cut at the first `\r` or `\n` and
 then at 80 Unicode code points, and left out when empty. A `404` or `410` from
 the push service drops that subscription.
+
+**`login` reminders.** A node that receives a `login` frame
+(`contracts/account.md` section 6) whose `user` is its owner P sends one
+reminder of kind `login` to each push subscription it holds for a browser of
+P that is not connected to this home at that moment. It does this at most
+once per login request id; it remembers seen ids while the request can be
+open, about 10 minutes, then forgets them. The payload is
+`{"g":"<a group of this home whose members include P, the lowest group id>","msg":"","group":"<that group's name>","kind":"login","who":""}`,
+with no `title` and no `code`. Never included: the asking device's
+self-reported `device`, `browser`, `zone`, key or request id. A node that is
+home to no group with P as a member, or that holds no subscription of P,
+sends nothing. Because `msg` is empty, a click opens the app's start page,
+where a signed-in browser shows the card.
 
 ### 1.8 Review outcome
 

@@ -1,6 +1,7 @@
 package home
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -292,10 +293,18 @@ func (s *State) bputApproval(c Command, e proto.BoardRow, card string) (*proto.B
 // sent by an AI on an agreement or a decision.
 func bputCard(c Command, e proto.BoardRow, id string) (*proto.BoardApproval, *Refusal) {
 	card, _ := c.Disk.Msg(id)
-	if c.Who.AI == "" || !bputApproved(e.Kind) || card.Kind != cardKindDecision || briefStatus(card) != cardStatusDecided {
+	if c.Who.AI == "" || !bputApproved(e.Kind) || card.Kind != cardKindDecision || briefStatus(card) != cardStatusDecided || bputSettled(card) {
 		return nil, &Refusal{"conflict", "card names no decision card that a person decided, for an agreement or a decision of an AI"}
 	}
 	return &proto.BoardApproval{By: *card.State.By, At: *card.State.At, Card: id}, nil
+}
+
+// bputSettled reports whether the secretary settled a decision card, so its
+// state.by is an AI rather than a person (planning/contracts/board.md 5.1).
+func bputSettled(card proto.MsgRow) bool {
+	var body proto.DecisionBody
+	json.Unmarshal(card.Body, &body)
+	return bool(body.Settled)
 }
 
 // bputNotClosed is check 1 of a change, and of an ok and a veto.

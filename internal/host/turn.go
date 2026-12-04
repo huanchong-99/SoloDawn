@@ -403,7 +403,7 @@ func msgText(msg *proto.MsgRow) string {
 	if msg == nil {
 		return ""
 	}
-	return msg.Text
+	return escapeCarried(msg.Text)
 }
 
 func cardStatus(state *proto.CardState) string {
@@ -495,14 +495,14 @@ func (c *turnCtx) firstAssignBody(task proto.TaskRow, msg *proto.MsgRow) (string
 func (c *turnCtx) taskStartLines(task proto.TaskRow) ([]string, error) {
 	lines := []string{
 		fmt.Sprintf("Task T-%d %q", task.Num, task.Title),
-		fmt.Sprintf("Folder: %s (your workspace in this group)", c.s.Folder),
+		fmt.Sprintf("Folder: %s (your workspace in this group)", oneLine(c.s.Folder)),
 	}
 	spec, preset, err := c.taskSpecLines(task)
 	if err != nil {
 		return nil, err
 	}
 	lines = append(lines, spec...)
-	lines = append(lines, fmt.Sprintf("Reviewer: %s   Pass score: %d", c.reviewerName(task.Reviewer), task.Pass))
+	lines = append(lines, fmt.Sprintf("Reviewer: %s   Pass score: %d", oneLine(c.reviewerName(task.Reviewer)), task.Pass))
 	lines, err = c.appendTaskPreset(lines, preset)
 	if err != nil {
 		return nil, err
@@ -521,7 +521,7 @@ func appendNotes(lines, notes []string) []string {
 	}
 	lines = append(lines, "Notes of this group:")
 	for _, note := range notes {
-		lines = append(lines, "- "+note)
+		lines = append(lines, "- "+escapeCarried(note))
 	}
 	return lines
 }
@@ -550,7 +550,7 @@ func (c *turnCtx) taskSpecLines(task proto.TaskRow) ([]string, string, error) {
 		lines, preset = brief.lines, brief.preset
 	}
 	if task.Plan != "" {
-		lines = append(lines, "Plan: "+task.Plan)
+		lines = append(lines, "Plan: "+escapeCarried(task.Plan))
 	}
 	return append(lines, c.reworkLine(task)...), preset, nil
 }
@@ -592,9 +592,9 @@ func briefPartLines(task proto.TaskRow, tasks []proto.BriefTask) []string {
 }
 
 func briefLines(brief proto.BriefBody) []string {
-	lines := []string{"Goal: " + brief.Goal, "Acceptance criteria:"}
+	lines := []string{"Goal: " + escapeCarried(brief.Goal), "Acceptance criteria:"}
 	for i, criterion := range brief.Criteria {
-		lines = append(lines, fmt.Sprintf("%d. %s", i+1, criterion))
+		lines = append(lines, fmt.Sprintf("%d. %s", i+1, escapeCarried(criterion)))
 	}
 	lines = appendScope(lines, "In scope: ", brief.Scope.In)
 	return appendScope(lines, "Out of scope: ", brief.Scope.Out)
@@ -604,7 +604,7 @@ func appendScope(lines []string, label string, scope []string) []string {
 	if len(scope) == 0 {
 		return lines
 	}
-	return append(lines, label+strings.Join(scope, "; "))
+	return append(lines, label+escapeCarried(strings.Join(scope, "; ")))
 }
 
 func formatBriefMsg(msg proto.MsgRow) (string, error) {
@@ -615,7 +615,7 @@ func formatBriefMsg(msg proto.MsgRow) (string, error) {
 	lines := []string{fmt.Sprintf("Brief %q (id %s): %s", brief.Title, msg.ID, cardStatus(msg.State))}
 	lines = append(append(lines, briefLines(brief)...), "Tasks:")
 	for i, task := range brief.Tasks {
-		lines = append(lines, fmt.Sprintf("%d. %s", i+1, task.Title))
+		lines = append(lines, fmt.Sprintf("%d. %s", i+1, oneLine(task.Title)))
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -643,8 +643,19 @@ func (c *turnCtx) reviewLines(task proto.TaskRow, author string) ([]string, erro
 	}
 	lines = append(lines, spec...)
 	lines = append(lines, "Pass score: "+strconv.Itoa(task.Pass))
+	if method, ok := reviewMethods[task.Check]; ok {
+		lines = append(lines, "Review method: "+method)
+	}
 	lines = append(lines, c.reviewSection(task)...)
 	return append(appendReviewPreset(lines, preset), c.workLines(author)...), nil
+}
+
+// reviewMethods is the line a review turn has for the task's check
+// (contracts/step-3/profiles.md section 3).
+var reviewMethods = map[string]string{
+	"read":    "read the code. Do not run it, and ask no person.",
+	"test":    "run the project's tests, and read what they do not cover.",
+	"browser": "try it in a browser, as the requester agreed when confirming the brief.",
 }
 
 // workLines says where the work under review is: the name, the computer and
@@ -657,7 +668,7 @@ func (c *turnCtx) workLines(author string) []string {
 	if !ok {
 		return nil
 	}
-	return []string{fmt.Sprintf("Work: by %q on %s, in %s", ai.Name, ai.HostName, ai.Workspace), c.workPlace(ai)}
+	return []string{fmt.Sprintf("Work: by %q on %s, in %s", ai.Name, oneLine(ai.HostName), oneLine(ai.Workspace)), c.workPlace(ai)}
 }
 
 func (c *turnCtx) workPlace(ai proto.AIMemberRow) string {
@@ -685,7 +696,7 @@ func (c *turnCtx) buildResume(p parsedItem, _ bool) (itemBlock, int, error) {
 
 func (c *turnCtx) buildDecided(p parsedItem, _ bool) (itemBlock, int, error) {
 	thread := itemThread(string(p.item.Task), p.msg)
-	auth := authorityLabel(c.takesPart(thread) || (p.msg != nil && p.msg.By == c.s.Member))
+	auth := authorityLabel(c.decidedInstruct(thread, p.msg))
 	if p.msg == nil {
 		return itemBlock{why: "decided", authority: auth}, 0, nil
 	}
@@ -694,6 +705,16 @@ func (c *turnCtx) buildDecided(p parsedItem, _ bool) (itemBlock, int, error) {
 		return itemBlock{}, 0, err
 	}
 	return itemBlock{why: "decided", authority: auth, body: c.formatCarriedDecision(*p.msg, content)}, 0, nil
+}
+
+// decidedInstruct is true for a task's workflow decision, and for a main-line
+// card the caller raised itself when a person decided it; a card settled by
+// the secretary in main is information (contracts/step-3/profiles.md section 3).
+func (c *turnCtx) decidedInstruct(thread string, msg *proto.MsgRow) bool {
+	if c.takesPart(thread) {
+		return true
+	}
+	return msg != nil && msg.By == c.s.Member && c.humanUser(stateBy(msg.State)) != ""
 }
 
 func formatApprovalMsg(msg proto.MsgRow) (string, error) {
@@ -712,7 +733,7 @@ func formatDecisionMsg(msg proto.MsgRow) (string, error) {
 	if proto.Decode(msg.Body, &body) != nil {
 		return "", &Error{"bad_request", "invalid decision card"}
 	}
-	lines := []string{fmt.Sprintf("Decision (id %s): %s", msg.ID, body.Question)}
+	lines := []string{fmt.Sprintf("Decision (id %s): %s", msg.ID, oneLine(body.Question))}
 	if cardStatus(msg.State) != "decided" {
 		return strings.Join(appendOptions(lines, body.Options), "\n"), nil
 	}
@@ -720,14 +741,17 @@ func formatDecisionMsg(msg proto.MsgRow) (string, error) {
 		lines = append(lines, "Choice: "+decisionOptionLabel(body.Options, choice))
 	}
 	if text := strVal(msg.State.Text); text != "" {
-		lines = append(lines, text)
+		lines = append(lines, escapeCarried(text))
+	}
+	if body.Opinion != "" {
+		lines = append(lines, "Opinion: "+escapeCarried(body.Opinion))
 	}
 	return strings.Join(lines, "\n"), nil
 }
 
 func appendOptions(lines []string, options []proto.DecisionOption) []string {
 	for _, opt := range options {
-		lines = append(lines, fmt.Sprintf("- %s (%s): %s", opt.ID, opt.Label, opt.Effect))
+		lines = append(lines, fmt.Sprintf("- %s (%s): %s", oneLine(opt.ID), oneLine(opt.Label), oneLine(opt.Effect)))
 	}
 	return lines
 }
@@ -735,10 +759,10 @@ func appendOptions(lines []string, options []proto.DecisionOption) []string {
 func decisionOptionLabel(options []proto.DecisionOption, id string) string {
 	for _, opt := range options {
 		if opt.ID == id {
-			return fmt.Sprintf("%s (%s)", id, opt.Label)
+			return fmt.Sprintf("%s (%s)", oneLine(id), oneLine(opt.Label))
 		}
 	}
-	return id
+	return oneLine(id)
 }
 
 func (c *turnCtx) buildConfirmed(p parsedItem, _ bool) (itemBlock, int, error) {
@@ -768,7 +792,7 @@ func formatConfirmedBrief(msg proto.MsgRow) (string, error) {
 	if cardStatus(msg.State) == "revise" {
 		body := fmt.Sprintf("Brief %q (id %s) sent back for revision.", brief.Title, msg.ID)
 		if note := strVal(msg.State.Note); note != "" {
-			body += "\n" + note
+			body += "\n" + escapeCarried(note)
 		}
 		return body, nil
 	}
@@ -787,9 +811,25 @@ func (c *turnCtx) buildNotice(p parsedItem, _ bool) (itemBlock, int, error) {
 func (c *turnCtx) noticeBody(it proto.Item, thread string, msg *proto.MsgRow) (string, error) {
 	lines := c.noticeHeadline(it, thread)
 	if it.Detail != "" {
-		lines = append(lines, it.Detail)
+		lines = append(lines, oneLine(it.Detail))
 	}
-	return c.appendCarriedMsg(lines, msg)
+	body, err := c.appendCarriedMsg(lines, msg)
+	if err != nil || msg == nil || it.Code != "decision_asked" {
+		return body, err
+	}
+	return body + "\n" + askedLines(*msg), nil
+}
+
+// askedLines end the decision_asked notice: what the asking AI recommends,
+// and how the secretary answers (contracts/step-3/profiles.md section 3).
+func askedLines(msg proto.MsgRow) string {
+	var card proto.DecisionBody
+	proto.Decode(msg.Body, &card)
+	var lines []string
+	if card.Recommended != nil {
+		lines = append(lines, fmt.Sprintf("Its author recommends %s.", oneLine(*card.Recommended)))
+	}
+	return strings.Join(append(lines, fmt.Sprintf("You have this question first: no person is asked yet. Answer with answer_decision, decision %q: with choice to settle it yourself, without choice to hand it to the people with your opinion, which then says the option you would take. After 5 minutes it goes to them as it is.", msg.ID)), "\n")
 }
 
 // noticeHeadline is the headline of a notice: about a requirement, with the
@@ -816,7 +856,7 @@ func formatMsgContent(msg proto.MsgRow) (string, error) {
 		return fn(msg)
 	}
 	if msg.Text != "" {
-		return msg.Text, nil
+		return escapeCarried(msg.Text), nil
 	}
 	return "(" + msg.Kind + ")", nil
 }
@@ -831,7 +871,7 @@ func formatReviewMsg(msg proto.MsgRow) (string, error) {
 		lines = append(lines, formatReviewItem(it))
 	}
 	if msg.Text != "" {
-		lines = append(lines, msg.Text)
+		lines = append(lines, escapeCarried(msg.Text))
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -844,17 +884,18 @@ func formatReviewItem(it proto.ReviewItem) string {
 	if loc := formatReviewLoc(it.File, it.Line); loc != "" {
 		prefix += loc + ": "
 	}
-	return prefix + it.Text
+	return prefix + escapeCarried(it.Text)
 }
 
 func formatReviewLoc(file *string, line *int) string {
 	if file == nil {
 		return ""
 	}
+	loc := oneLine(*file)
 	if line == nil {
-		return *file
+		return loc
 	}
-	return fmt.Sprintf("%s:%d", *file, *line)
+	return fmt.Sprintf("%s:%d", loc, *line)
 }
 
 func formatSystemMsg(msg proto.MsgRow) (string, error) {
