@@ -194,10 +194,12 @@ func verb(party, you, other string) string {
 	return other
 }
 
+var boardTextNewlines = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+
 // boardText is the written text of an entry on one line, cut at a character
 // after boardTextLimit bytes.
 func boardText(text string) string {
-	text = strings.ReplaceAll(text, "\n", " ")
+	text = boardTextNewlines.Replace(text)
 	if len(text) <= boardTextLimit {
 		return text
 	}
@@ -257,10 +259,11 @@ func (c *turnCtx) blockedHead(v boardView, e boardEntry) string {
 }
 
 func (c *turnCtx) claimHead(v boardView, e boardEntry) string {
+	what := oneLine(e.What)
 	if e.Status == "waiting" {
-		return fmt.Sprintf("%s waits for %s on %s", v.authorTask(e), e.Wait, e.What)
+		return fmt.Sprintf("%s waits for %s on %s", v.authorTask(e), e.Wait, what)
 	}
-	return v.authorTask(e) + " " + verb(v.party(e), "have", "has") + " " + e.What
+	return v.authorTask(e) + " " + verb(v.party(e), "have", "has") + " " + what
 }
 
 // entryLine is the line of an entry in a section.
@@ -852,7 +855,7 @@ func (v boardView) refEnd(id, label string) string {
 }
 
 func boardClaimFree(_ *turnCtx, _ boardView, e boardEntry) string {
-	return fmt.Sprintf("The part you waited for is yours now (%s): %s", e.ID, e.What)
+	return fmt.Sprintf("The part you waited for is yours now (%s): %s", e.ID, oneLine(e.What))
 }
 
 func boardVetoed(c *turnCtx, v boardView, e boardEntry) string {
@@ -1012,7 +1015,7 @@ func (c *turnCtx) workWhere(e boardEntry) string {
 		return strings.Join(where, ", ")
 	}
 	ai, _ := lookupRow[proto.AIMemberRow](c.h, c.s.Group, "member", e.ByID)
-	return "in its folder on " + ai.HostName + "; no branch named"
+	return "in its folder on " + oneLine(ai.HostName) + "; no branch named"
 }
 
 // reworkLine is the line of a rework task's turns.

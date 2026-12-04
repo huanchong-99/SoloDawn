@@ -495,14 +495,14 @@ func (c *turnCtx) firstAssignBody(task proto.TaskRow, msg *proto.MsgRow) (string
 func (c *turnCtx) taskStartLines(task proto.TaskRow) ([]string, error) {
 	lines := []string{
 		fmt.Sprintf("Task T-%d %q", task.Num, task.Title),
-		fmt.Sprintf("Folder: %s (your workspace in this group)", c.s.Folder),
+		fmt.Sprintf("Folder: %s (your workspace in this group)", oneLine(c.s.Folder)),
 	}
 	spec, preset, err := c.taskSpecLines(task)
 	if err != nil {
 		return nil, err
 	}
 	lines = append(lines, spec...)
-	lines = append(lines, fmt.Sprintf("Reviewer: %s   Pass score: %d", c.reviewerName(task.Reviewer), task.Pass))
+	lines = append(lines, fmt.Sprintf("Reviewer: %s   Pass score: %d", oneLine(c.reviewerName(task.Reviewer)), task.Pass))
 	lines, err = c.appendTaskPreset(lines, preset)
 	if err != nil {
 		return nil, err
@@ -615,7 +615,7 @@ func formatBriefMsg(msg proto.MsgRow) (string, error) {
 	lines := []string{fmt.Sprintf("Brief %q (id %s): %s", brief.Title, msg.ID, cardStatus(msg.State))}
 	lines = append(append(lines, briefLines(brief)...), "Tasks:")
 	for i, task := range brief.Tasks {
-		lines = append(lines, fmt.Sprintf("%d. %s", i+1, task.Title))
+		lines = append(lines, fmt.Sprintf("%d. %s", i+1, oneLine(task.Title)))
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -668,7 +668,7 @@ func (c *turnCtx) workLines(author string) []string {
 	if !ok {
 		return nil
 	}
-	return []string{fmt.Sprintf("Work: by %q on %s, in %s", ai.Name, ai.HostName, ai.Workspace), c.workPlace(ai)}
+	return []string{fmt.Sprintf("Work: by %q on %s, in %s", ai.Name, oneLine(ai.HostName), oneLine(ai.Workspace)), c.workPlace(ai)}
 }
 
 func (c *turnCtx) workPlace(ai proto.AIMemberRow) string {
@@ -811,7 +811,7 @@ func (c *turnCtx) buildNotice(p parsedItem, _ bool) (itemBlock, int, error) {
 func (c *turnCtx) noticeBody(it proto.Item, thread string, msg *proto.MsgRow) (string, error) {
 	lines := c.noticeHeadline(it, thread)
 	if it.Detail != "" {
-		lines = append(lines, it.Detail)
+		lines = append(lines, oneLine(it.Detail))
 	}
 	body, err := c.appendCarriedMsg(lines, msg)
 	if err != nil || msg == nil || it.Code != "decision_asked" {
@@ -827,7 +827,7 @@ func askedLines(msg proto.MsgRow) string {
 	proto.Decode(msg.Body, &card)
 	var lines []string
 	if card.Recommended != nil {
-		lines = append(lines, fmt.Sprintf("Its author recommends %s.", *card.Recommended))
+		lines = append(lines, fmt.Sprintf("Its author recommends %s.", oneLine(*card.Recommended)))
 	}
 	return strings.Join(append(lines, fmt.Sprintf("You have this question first: no person is asked yet. Answer with answer_decision, decision %q: with choice to settle it yourself, without choice to hand it to the people with your opinion, which then says the option you would take. After 5 minutes it goes to them as it is.", msg.ID)), "\n")
 }
@@ -891,10 +891,11 @@ func formatReviewLoc(file *string, line *int) string {
 	if file == nil {
 		return ""
 	}
+	loc := oneLine(*file)
 	if line == nil {
-		return *file
+		return loc
 	}
-	return fmt.Sprintf("%s:%d", *file, *line)
+	return fmt.Sprintf("%s:%d", loc, *line)
 }
 
 func formatSystemMsg(msg proto.MsgRow) (string, error) {

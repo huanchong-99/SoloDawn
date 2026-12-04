@@ -37,7 +37,7 @@ func (c *turnCtx) profileMemberLine(ai proto.AIMemberRow) string {
 	if ai.Tool != "" {
 		cli += " (" + ai.Tool + ")"
 	}
-	line := fmt.Sprintf("- %q · %s on %s · %s · %s · %s", ai.Name, cli, ai.HostName, ai.Workspace, profileTier(ai), ai.State)
+	line := fmt.Sprintf("- %q · %s on %s · %s · %s · %s", ai.Name, cli, oneLine(ai.HostName), oneLine(ai.Workspace), profileTier(ai), oneLine(ai.State))
 	if ai.Task != "" {
 		line += " on " + c.taskRef(ai.Task)
 	}
