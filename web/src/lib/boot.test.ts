@@ -4,6 +4,10 @@ import App from '../App.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accounts, type AccountServer } from './account';
 import { boot, canKeepEd25519Key, hasLightDark, type Browser } from './boot';
+import { DeviceLog } from './devlog';
+import { encode, loadDevice } from './identity';
+import { saveOwner } from './owner';
+import { route } from './route.svelte';
 
 type Call = (...args: unknown[]) => Promise<unknown>;
 
@@ -229,5 +233,127 @@ describe('boot', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('sends a paired, signed-in browser from #/onboarding straight to #/groups without starting pairing', async () => {
+    const idb = new IDBFactory();
+    const device = await loadDevice({ crypto, idb: () => idb });
+    const node = await loadDevice({ crypto, idb: () => new IDBFactory() });
+    const log = new DeviceLog(crypto, device.id);
+    const makeEntry = (ver: number, dev: string, kind: 'browser' | 'node', name: string) =>
+      device.sign(
+        JSON.stringify({
+          t: 'device',
+          n: encode(crypto.getRandomValues(new Uint8Array(16))),
+          ts: Date.now(),
+          user: device.id,
+          ver,
+          op: 'add',
+          dev,
+          kind,
+          name,
+        }),
+      );
+    await log.apply(await makeEntry(1, device.id, 'browser', 'laptop · Chrome'));
+    await log.apply(await makeEntry(2, node.id, 'node', 'workstation'));
+    await saveOwner(() => idb, log, {});
+
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/auth/providers') {
+        return new Response(JSON.stringify({ providers: ['google'] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (String(input) === '/api/me') {
+        return new Response(
+          JSON.stringify({
+            kind: 'in',
+            user: device.id,
+            entries: log.entries,
+            account: {
+              id: 'mvIRMpsvyC5e_pBgYscwCA',
+              name: 'Alex',
+              logins: [{ provider: 'google', handle: 'alex@example.com' }],
+            },
+            devices: [
+              { dev: device.id, online: true, seen: Date.now() },
+              { dev: node.id, online: true, seen: Date.now() },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch }));
+    expect(accounts.state.phase).toBe('in');
+    expect(location.hash).toBe('#/groups');
+    expect(route.page).toBe('groups');
+    expect(document.querySelector('nav')).not.toBeNull();
+    expect(document.querySelector('.onboarding')).toBeNull();
+  });
+
+  it('keeps an unpaired signed-in browser on #/onboarding so it can pair its first computer', async () => {
+    const idb = new IDBFactory();
+    const device = await loadDevice({ crypto, idb: () => idb });
+    const log = new DeviceLog(crypto, device.id);
+    await log.apply(
+      await device.sign(
+        JSON.stringify({
+          t: 'device',
+          n: encode(crypto.getRandomValues(new Uint8Array(16))),
+          ts: Date.now(),
+          user: device.id,
+          ver: 1,
+          op: 'add',
+          dev: device.id,
+          kind: 'browser',
+          name: 'laptop · Chrome',
+        }),
+      ),
+    );
+    await saveOwner(() => idb, log, {});
+
+    location.hash = '#/onboarding';
+    route.page = 'onboarding';
+    route.params = {};
+
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/auth/providers') {
+        return new Response(JSON.stringify({ providers: ['google'] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (String(input) === '/api/me') {
+        return new Response(
+          JSON.stringify({
+            kind: 'in',
+            user: device.id,
+            entries: log.entries,
+            account: {
+              id: 'mvIRMpsvyC5e_pBgYscwCA',
+              name: 'Alex',
+              logins: [{ provider: 'google', handle: 'alex@example.com' }],
+            },
+            devices: [{ dev: device.id, online: true, seen: Date.now() }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch }));
+    expect(accounts.state.phase).toBe('in');
+    expect(location.hash).toBe('#/onboarding');
+    expect(route.page).toBe('onboarding');
+    expect(document.querySelector('.onboarding')).not.toBeNull();
   });
 });

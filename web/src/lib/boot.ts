@@ -11,6 +11,7 @@ import { joinLive } from './net.svelte';
 import { nodes } from './nodes.svelte';
 import { browserName, signalUrlOf } from './onboard.svelte';
 import { connect, Retry, type Session } from './peer';
+import { href, route } from './route.svelte';
 
 type Css = Pick<typeof CSS, 'supports'>;
 
@@ -82,6 +83,15 @@ async function attachAccounts(browser: Browser, providers: Provider[]) {
   });
   const failed = new URLSearchParams(location.search).get('auth') === 'failed';
   service.heard = accounts.provide(service, await service.start(failed));
+  if (
+    accounts.state.phase === 'in' &&
+    accounts.state.devices.some((d) => d.kind === 'node') &&
+    location.hash === href('onboarding')
+  ) {
+    location.hash = href('groups');
+    route.page = 'groups';
+    route.params = {};
+  }
   wire.own((lend) => {
     const url = signalUrlOf();
     const loan = lend(url, () => session);
