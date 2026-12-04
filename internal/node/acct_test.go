@@ -282,13 +282,13 @@ func acctPushKeys(t *testing.T, seed byte, srvURL string) (proto.PushSubscriptio
 	u, err := url.Parse(srvURL)
 	mustNoErr(t, err)
 	return proto.PushSubscription{
-			Endpoint: "https://push.test:" + u.Port() + "/login",
-			P256DH:   base64.RawURLEncoding.EncodeToString(ua.PublicKey().Bytes()),
-			Auth:     base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{seed + 2}, 16)),
-		}, proto.VAPIDKeys{
-			Public:  base64.RawURLEncoding.EncodeToString(vp.PublicKey().Bytes()),
-			Private: base64.RawURLEncoding.EncodeToString(vp.Bytes()),
-		}
+		Endpoint: "https://push.test:" + u.Port() + "/login",
+		P256DH:   base64.RawURLEncoding.EncodeToString(ua.PublicKey().Bytes()),
+		Auth:     base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{seed + 2}, 16)),
+	}, proto.VAPIDKeys{
+		Public:  base64.RawURLEncoding.EncodeToString(vp.PublicKey().Bytes()),
+		Private: base64.RawURLEncoding.EncodeToString(vp.Bytes()),
+	}
 }
 
 func TestNodeLoginFrameRemindsOfflineBrowser(t *testing.T) {
