@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -206,19 +208,29 @@ func TestFinishEndsWithoutThePeersClose(t *testing.T) {
 }
 
 // A finished connection stays open while the peer acknowledges more of what
-// was sent within every finishWait, however long the whole takes, and ends
-// finishWait after the last acknowledgement: a fixed time after Finish cut
-// what was still on its way on a slow machine (CI run 46116816286).
+// was sent within every finishWait, and ends finishWait after the last
+// acknowledgement, but never later than 900 ms (strictly within A9.4's 1 s)
+// even if the peer keeps slow-acking.
 func TestFinishWaitsWhileThePeerAcknowledges(t *testing.T) {
-	// Of 4 bytes sent the peer acknowledges one every 450 ms, acks times.
-	for _, acks := range []int{0, 3} {
+	// Of 10 bytes sent the peer acknowledges one every 250 ms, acks times.
+	const every = 250 * time.Millisecond
+	cases := []struct {
+		acks int
+		want time.Duration
+	}{
+		{0, finishWait},
+		{1, every + finishWait},
+		{3, 900 * time.Millisecond},
+		{10, 900 * time.Millisecond},
+	}
+	for _, tc := range cases {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			c := &Connection{ctx: ctx, close: func(string) error { cancel(); return nil }}
-			start, every := time.Now(), finishWait-finishTick
-			go c.endIdle(func() uint64 { return uint64(4 - min(acks, int(time.Since(start)/every))) })
+			start := time.Now()
+			go c.endIdle(func() uint64 { return uint64(10 - min(tc.acks, int(time.Since(start)/every))) })
 			recv(t, c.Done())
-			eq(t, time.Since(start), time.Duration(acks)*every+finishWait)
+			eq(t, time.Since(start), tc.want)
 		})
 	}
 }
@@ -527,4 +539,212 @@ func TestOfferEndsWithItsContext(t *testing.T) {
 	go func() { <-sending; cancel() }()
 	_, err := f.a.Offer(ctx, f.b.key.ID())
 	eq(t, err, context.Canceled)
+}
+
+func forwardICE(ctx context.Context, ch <-chan proto.Envelope, dst *Peer, route Route) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case env := <-ch:
+			_ = dst.Receive(ctx, route, frame(env))
+		}
+	}
+}
+
+func openTCPPair(t *testing.T) (*Connection, *Connection) {
+	t.Helper()
+	f := newPair(t)
+	offerEng := loopbackEngine()
+	offerEng.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeTCP4})
+	f.a.sockets.offer = webrtc.NewAPI(webrtc.WithSettingEngine(offerEng))
+	ansEng := loopbackEngine()
+	ansEng.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeTCP4})
+	ansEng.SetICETCPMux(f.b.sockets.tcp)
+	f.b.sockets.answer = webrtc.NewAPI(webrtc.WithSettingEngine(ansEng))
+	c, err := f.a.Offer(t.Context(), f.b.key.ID())
+	check(t, err)
+	t.Cleanup(func() { c.Close() })
+	deliver(t, f.b, f.bMail.route(), recv(t, f.aMail["offer"]))
+	deliver(t, f.a, f.aMail.route(), recv(t, f.bMail["answer"]))
+	go forwardICE(t.Context(), f.aMail["ice"], f.b, f.bMail.route())
+	go forwardICE(t.Context(), f.bMail["ice"], f.a, f.aMail.route())
+	recv(t, c.Ready())
+	s := recv(t, f.opened)
+	t.Cleanup(func() { s.Close() })
+	return c, s
+}
+
+type dropOnCloseListener struct {
+	net.Listener
+	arm *atomic.Bool
+}
+
+func (l *dropOnCloseListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	dc := &dropOnCloseConn{Conn: conn, arm: l.arm, closed: make(chan struct{})}
+	go dc.flushLoop()
+	return dc, nil
+}
+
+// dropOnCloseConn models an async ICE-TCP writer whose queue is discarded on
+// Close before the writer goroutine flushes it.
+type dropOnCloseConn struct {
+	net.Conn
+	arm    *atomic.Bool
+	mu     sync.Mutex
+	queued [][]byte
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *dropOnCloseConn) Write(b []byte) (int, error) {
+	if !c.arm.Load() {
+		return c.Conn.Write(b)
+	}
+	cp := append([]byte(nil), b...)
+	c.mu.Lock()
+	c.queued = append(c.queued, cp)
+	c.mu.Unlock()
+	return len(b), nil
+}
+
+func (c *dropOnCloseConn) flushLoop() {
+	tick := time.NewTicker(15 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-c.closed:
+			return
+		case <-tick.C:
+			c.mu.Lock()
+			pending := c.queued
+			c.queued = nil
+			c.mu.Unlock()
+			for _, b := range pending {
+				if _, err := c.Conn.Write(b); err != nil {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (c *dropOnCloseConn) Close() error {
+	c.once.Do(func() {
+		c.mu.Lock()
+		c.queued = nil
+		c.mu.Unlock()
+		close(c.closed)
+	})
+	return c.Conn.Close()
+}
+
+// Finish ends the peer's connection over ICE-TCP even when the underlying
+// async writer discards queued teardown frames on Close: Finish sends an
+// acknowledged ctl stream reset while the TCP socket is still open, whereas
+// Close drops queued SCTP ABORT and DTLS close_notify before they flush.
+func TestFinishEndsPeerWhenCloseDropsQueuedWrites(t *testing.T) {
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	var arm atomic.Bool
+	tcpListen = func(network, at string) (net.Listener, error) {
+		ln, err := saved(network, at)
+		if err != nil {
+			return nil, err
+		}
+		return &dropOnCloseListener{Listener: ln, arm: &arm}, nil
+	}
+	c, s := openTCPPair(t)
+	check(t, s.Send(proto.RVFrame{Type: "ping"}))
+	_, err := c.Read(t.Context())
+	check(t, err)
+	arm.Store(true)
+	s.Finish()
+	select {
+	case <-c.Done():
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("peer connection stayed open 500 ms after Finish when Close drops queued writes")
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(time.Second):
+		t.Fatal("local connection stayed open 1 s after Finish when Close drops queued writes")
+	}
+}
+
+type stallingListener struct {
+	net.Listener
+	stall   *atomic.Bool
+	unblock chan struct{}
+}
+
+func (l *stallingListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &stallingConn{Conn: conn, stall: l.stall, unblock: l.unblock, closed: make(chan struct{})}, nil
+}
+
+type stallingConn struct {
+	net.Conn
+	stall   *atomic.Bool
+	unblock chan struct{}
+	closed  chan struct{}
+	once    sync.Once
+}
+
+func (c *stallingConn) Write(b []byte) (int, error) {
+	if c.stall.Load() {
+		select {
+		case <-c.closed:
+			return 0, net.ErrClosed
+		case <-c.unblock:
+		}
+	}
+	return c.Conn.Write(b)
+}
+
+func (c *stallingConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+
+// Finish returns without blocking and closes the connection within the bound
+// when the peer stops reading and the underlying TCP socket stalls writes.
+func TestFinishReturnsWhenPeerStopsReading(t *testing.T) {
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	var stall atomic.Bool
+	unblock := make(chan struct{})
+	t.Cleanup(func() { close(unblock) })
+	tcpListen = func(network, at string) (net.Listener, error) {
+		ln, err := saved(network, at)
+		if err != nil {
+			return nil, err
+		}
+		return &stallingListener{Listener: ln, stall: &stall, unblock: unblock}, nil
+	}
+	_, s := openTCPPair(t)
+	stall.Store(true)
+	_ = s.Send(proto.RVFrame{Type: "pending"})
+	returned := make(chan struct{})
+	go func() {
+		s.Finish()
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("Finish blocked when the peer stopped reading")
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("finished connection stayed open 2 s after the peer stopped reading")
+	}
 }

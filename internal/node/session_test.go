@@ -25,6 +25,7 @@ type fakeCtl struct {
 	done      chan struct{}
 	pathCh    chan struct{}
 	once      sync.Once
+	finished  atomic.Bool
 	mu        sync.Mutex
 	failAfter int
 	sends     int
@@ -75,7 +76,7 @@ func (f *fakeCtl) Path() string                 { return "direct" }
 func (f *fakeCtl) PathChanged() <-chan struct{} { return f.pathCh }
 func (f *fakeCtl) Done() <-chan struct{}        { return f.done }
 func (f *fakeCtl) Close() error                 { f.once.Do(func() { close(f.done) }); return nil }
-func (f *fakeCtl) Finish()                      { f.Close() }
+func (f *fakeCtl) Finish()                      { f.finished.Store(true); f.Close() }
 
 func (f *fakeCtl) pushRaw(s string) { f.in <- json.RawMessage(s) }
 
@@ -997,4 +998,66 @@ func TestSessionFetchMainLineAndThread(t *testing.T) {
 
 	c.pushRaw(fmt.Sprintf(`{"t":"fetch","id":4,"g":%q,"before":800,"limit":50,"thread":%q}`, groupID, threadID))
 	mustEqual(t, fetchedRowIDs(t, c.next(t)), []string{"m-thread"})
+}
+
+func TestDeliberateClosesUseFinish(t *testing.T) {
+	// closeJoining
+	j := newFakeCtl()
+	closeJoining(map[Ctl]bool{j: true})
+	mustEqual(t, j.finished.Load(), true)
+
+	// dropPeer
+	p := &Pairer{codePeers: map[string]*codePeer{}}
+	dp := newFakeCtl()
+	joining := map[Ctl]bool{dp: true}
+	rec := &codePeer{joining: &joining}
+	p.codePeers["dev-a"] = rec
+	p.dropPeer("dev-a", rec)
+	mustEqual(t, dp.finished.Load(), true)
+
+	// takeInvited
+	p2 := &Pairer{
+		invitedKey:   "non-empty",
+		invitedEnded: make(chan struct{}),
+		invitedConns: map[string]*map[Ctl]bool{},
+	}
+	inv := newFakeCtl()
+	invSet := map[Ctl]bool{inv: true}
+	p2.invitedConns["dev-b"] = &invSet
+	p2.takeInvited(nil, nil)
+	mustEqual(t, inv.finished.Load(), true)
+
+	// sesLogChanged (revoked / no-longer-allowed device): immediate Close, not Finish
+	db := sesOpenStore(t)
+	nodeKey, ownerKey, guestKey := sesKey("node"), sesKey("owner"), sesKey("guest")
+	logs := seedOwnedLogs(t, db, nodeKey, ownerKey)
+	now := time.UnixMilli(1763600000000)
+	loop, h := newTestHomeAndHost(t, db, nodeKey, logs, now, nil)
+	s := NewSessions(SessionConfig{ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop, Host: h, Known: logs.Known, Now: func() time.Time { return now }})
+	rev := newFakeCtl()
+	revConn := &sesConn{device: guestKey.ID(), raw: rev, hub: s, welcomed: true}
+	s.conns[revConn] = true
+	s.sesLogChanged(guestKey.ID(), nil, false, nil)
+	select {
+	case <-rev.Done():
+	default:
+		t.Fatal("revoked device connection was not closed immediately")
+	}
+	mustEqual(t, rev.finished.Load(), false)
+	delete(s.conns, revConn)
+
+	// cliLeave (outgoing host client leaving a home)
+	cli := newFakeCtl()
+	cliConn := &sesConn{device: guestKey.ID(), raw: cli, hub: s}
+	s.conns[cliConn] = true
+	s.cliLeave(cliConn)
+	mustEqual(t, cli.finished.Load(), true)
+
+	// closeUnknownDevice
+	unk := newFakeCtl()
+	unkConn := &sesConn{device: guestKey.ID(), raw: unk, hub: s}
+	s.conns[unkConn] = true
+	n := &nodeRuntime{logs: logs, pairer: NewPairer(PairConfig{Sessions: s, Now: func() time.Time { return now }}), host: h, sessions: s, db: db}
+	n.closeUnknownDevice(guestKey.ID())
+	mustEqual(t, unk.finished.Load(), true)
 }

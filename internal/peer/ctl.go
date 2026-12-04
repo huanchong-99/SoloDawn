@@ -58,10 +58,10 @@ func (c *Connection) Ready() <-chan struct{} { return c.ready }
 func (c *Connection) Done() <-chan struct{}  { return c.ctx.Done() }
 func (c *Connection) Close() error           { return c.close("closed") }
 
-// finishWait is how long a finished connection waits for the peer to
-// acknowledge more of what was sent before it closes; finishTick is how often
-// it looks. The peer's close may never arrive, and a removed member's
-// connections must close within 1 second (A9.4).
+// finishWait is how long a finished connection waits without peer
+// acknowledgement progress before closing; finishTick is how often endIdle
+// checks. endIdle also caps total time at 900 ms so the 50 ms tick loop
+// closes strictly within A9.4's 1 second regardless of acknowledgements.
 const (
 	finishWait = 500 * time.Millisecond
 	finishTick = finishWait / 10
@@ -69,19 +69,21 @@ const (
 
 // Finish closes ctl after everything sent on it has arrived; the connection
 // ends when the peer closes its side, or this side once the peer has
-// acknowledged nothing more for finishWait. Close drops what is still on its
-// way.
+// acknowledged nothing more for finishWait and at most 900 ms after Finish.
+// Close drops what is still on its way.
 func (c *Connection) Finish() {
 	c.dc.Close()
 	go c.endIdle(c.dc.BufferedAmount)
 }
 
 // endIdle closes the connection once unacked, the bytes sent that the peer
-// has not acknowledged, has not fallen for finishWait: the peer has what was
-// sent, or it is gone.
+// has not acknowledged, has not fallen for finishWait, or once 900 ms has
+// elapsed since Finish: idle resets never extend past 900 ms (A9.4).
 func (c *Connection) endIdle(unacked func() uint64) {
+	finishMax := 900 * time.Millisecond
+	start := time.Now()
 	left, idle := unacked(), time.Duration(0)
-	for idle < finishWait {
+	for idle < finishWait && time.Since(start) < finishMax {
 		time.Sleep(finishTick)
 		idle += finishTick
 		if now := unacked(); now < left {

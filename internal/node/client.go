@@ -48,7 +48,7 @@ func (s *Sessions) cliLeave(c *sesConn) {
 	s.mu.Lock()
 	delete(s.conns, c)
 	s.mu.Unlock()
-	c.raw.Close()
+	c.raw.Finish()
 }
 
 func (s *Sessions) cliHandshake(ctx context.Context, c *sesConn, raw clientCtl) bool {

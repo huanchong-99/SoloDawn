@@ -1,7 +1,6 @@
 package home
 
 import (
-	"io"
 	"sync"
 	"sync/atomic"
 )
@@ -18,7 +17,7 @@ const runBacklog = 1024
 // A client's rows must have no gap, so no frame is ever left out. A
 // connection whose client refuses a frame, or for which more than runBacklog
 // frames wait, is given up instead: nothing more is sent to it, every group
-// forgets it, and its client is closed when it has a Close method, as a
+// forgets it, and its client is finished when it has a Finish method, as a
 // peer.Connection has. The client connects again and reads again with sync
 // (planning/contracts/datachannel.md section 3).
 type Conn struct {
@@ -83,7 +82,7 @@ func (c *Conn) pump() {
 	}
 }
 
-// watch detaches the connection when its client is done, and closes the
+// watch detaches the connection when its client is done, and finishes the
 // client of a connection that the loop gave up.
 func (c *Conn) watch() {
 	defer c.loop.wg.Done()
@@ -93,8 +92,8 @@ func (c *Conn) watch() {
 		c.loop.Detach(c)
 	case <-c.gone:
 	}
-	if closer, ok := c.client.(io.Closer); ok && c.broken.Load() {
-		closer.Close()
+	if finisher, ok := c.client.(interface{ Finish() }); ok && c.broken.Load() {
+		finisher.Finish()
 	}
 }
 

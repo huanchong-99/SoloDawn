@@ -367,7 +367,7 @@ func (p *Pairer) watchPeer(device string, rec *codePeer) {
 // rec, nothing is done; otherwise the set was left with rec, which closes it.
 func (p *Pairer) dropPeer(device string, rec *codePeer) {
 	for _, ctl := range p.takeDropped(device, rec) {
-		ctl.Close()
+		ctl.Finish()
 	}
 }
 

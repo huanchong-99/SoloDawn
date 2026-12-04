@@ -165,16 +165,15 @@ func (c *runClient) Send(frame any) error {
 
 func (c *runClient) Done() <-chan struct{} { return c.done }
 
-// runClosing is a client that can be closed, as a peer.Connection can.
+// runClosing is a client that can be finished, as a peer.Connection can.
 type runClosing struct {
 	*runClient
 	closed chan struct{}
 	once   sync.Once
 }
 
-func (c *runClosing) Close() error {
+func (c *runClosing) Finish() {
 	c.once.Do(func() { close(c.closed) })
-	return nil
 }
 
 // runPeer is a device with a connection to the loop.
