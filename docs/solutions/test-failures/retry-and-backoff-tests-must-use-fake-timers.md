@@ -1,8 +1,24 @@
 ---
-title: Retry and backoff tests in the web client must use fake timers and synchronize on scheduled timers
-category: test-failures
-tags: [vitest, fake-timers, backoff, retry, flake, web]
-module: web
+title: "Retry and backoff tests in the web client must use fake timers and synchronize on scheduled timers"
+date: "2026-12-04"
+category: "test-failures"
+module: "web"
+problem_type: "test_failure"
+component: "testing_framework"
+symptoms:
+  - "Retry, backoff, and countdown tests in `web/` fail intermittently under CI load"
+root_cause: "async_timing"
+resolution_type: "test_fix"
+severity: "medium"
+applies_when:
+  - "Testing retry/backoff schedules, bounded timeouts, or intervals in `web/`"
+tags:
+  - "vitest"
+  - "fake-timers"
+  - "backoff"
+  - "retry"
+  - "flake"
+  - "web"
 ---
 
 # Retry and backoff tests in the web client must use fake timers and synchronize on scheduled timers

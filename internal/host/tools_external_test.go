@@ -203,8 +203,19 @@ func TestExternalWait(t *testing.T) {
 		ho, ok, err := h.ExternalWait(t.Context(), testAI1, nil)
 		waited <- result{ho, ok, err}
 	}
+	key := aiGroupKey{group: testGroup1, member: testAI1}
+	waitSleeping := func() {
+		r.waitUntil("waiting", func() bool {
+			ep := extOf(h)
+			ep.mu.Lock()
+			defer ep.mu.Unlock()
+			return ep.open[key] > 0 && ep.wake[key] != nil
+		})
+	}
+	extWake(h, key)
 	go wait()
-	r.pushExternalItem(proto.Item{Item: 5, Why: "mention", Msg: testMsg1})
+	waitSleeping()
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 5, AI: testAI1, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "hi"))
 	if got := <-waited; !got.ok || got.ho.Run != 5 {
 		t.Fatalf("woken wait = %+v", got)
 	}
@@ -219,13 +230,9 @@ func TestExternalWait(t *testing.T) {
 	if lines, err := h.ExternalWaitLines(t.Context(), testAI1, nil); len(lines) != 1 || !strings.Contains(lines[0], `"run":6`) || err != nil {
 		t.Fatalf("lines = %q %v", lines, err)
 	}
+	extWake(h, key)
 	go wait()
-	r.waitUntil("waiting", func() bool {
-		ep := extOf(h)
-		ep.mu.Lock()
-		defer ep.mu.Unlock()
-		return ep.wake[aiGroupKey{group: testGroup1, member: testAI1}] != nil
-	})
+	waitSleeping()
 	leaveGoneMember(h, testGroup1, testAI1)
 	if got := <-waited; got.ok || got.err != errNotExternal {
 		t.Fatalf("removed wait = %+v", got)

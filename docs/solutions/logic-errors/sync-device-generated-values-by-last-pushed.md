@@ -1,8 +1,25 @@
 ---
-title: Sync device-generated values by remembering what this device last pushed
-category: logic-errors
-tags: [sync, avatars, multi-device, web]
+title: "Sync device-generated values by remembering what this device last pushed"
+date: "2026-12-04"
+category: "logic-errors"
+module: "web"
+problem_type: "logic_error"
+component: "frontend"
+symptoms:
+  - "Two browsers of the same person with different canvas JPEG avatar encodings overwrote each other's avatar in an endless loop"
+root_cause: "logic_error"
+resolution_type: "code_fix"
+severity: "medium"
+applies_when:
+  - "Syncing locally encoded or device-generated values (such as canvas JPEG avatars) across multiple browsers of the same person"
+tags:
+  - "sync"
+  - "avatars"
+  - "multi-device"
+  - "web"
 ---
+
+# Sync device-generated values by remembering what this device last pushed
 
 ## Problem
 
