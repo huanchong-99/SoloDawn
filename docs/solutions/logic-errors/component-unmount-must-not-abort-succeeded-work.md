@@ -1,8 +1,25 @@
 ---
-title: Component unmount cleanup must not abort work that has already succeeded
-category: logic-errors
-tags: [abort, lifecycle, svelte, join, unmount, web]
-module: web
+title: "Component unmount cleanup must not abort work that has already succeeded"
+date: "2026-12-04"
+category: "logic-errors"
+module: "web"
+problem_type: "logic_error"
+component: "frontend"
+symptoms:
+  - "The freshly opened WebRTC connection was closed milliseconds after `join ok` when the invitation card unmounted"
+root_cause: "logic_error"
+resolution_type: "code_fix"
+severity: "high"
+applies_when:
+  - "A component starts an abortable async operation whose success updates state that unmounts the component"
+  - "An unmount cleanup aborts a pending operation"
+tags:
+  - "abort"
+  - "lifecycle"
+  - "svelte"
+  - "join"
+  - "unmount"
+  - "web"
 ---
 
 # Component unmount cleanup must not abort work that has already succeeded
