@@ -551,7 +551,7 @@ func (p *Pairer) finish(a *pairAttempt, err error) {
 
 func closeJoining(joining map[Ctl]bool) {
 	for ctl := range joining {
-		ctl.Close()
+		ctl.Finish()
 	}
 }
 

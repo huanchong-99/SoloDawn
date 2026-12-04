@@ -436,7 +436,7 @@ func (s *Sessions) sesLogChanged(user string, rows []proto.DeviceRow, adopted bo
 	frames := dvlBatchFrames(ctlLimit, user, envs)
 	for _, c := range s.sesConns() {
 		if !s.sesMayStay(c) {
-			c.Close()
+			c.Finish()
 			continue
 		}
 		s.sesSyncOne(c, user, frames, skip)

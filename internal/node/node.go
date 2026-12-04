@@ -613,7 +613,7 @@ func (n *nodeRuntime) closeUnknownDevice(device string) {
 	}
 	for _, c := range n.sessions.sesConns() {
 		if c.device == device {
-			c.Close()
+			c.Finish()
 		}
 	}
 }

@@ -43,7 +43,7 @@ func (p *Pairer) takeInvited(open map[string][]store.Invited, paths []*peer.Path
 	}
 	p.invitedKey = key
 	for _, ctl := range p.setInvited(all) {
-		ctl.Close()
+		ctl.Finish()
 	}
 	close(p.invitedEnded)
 	p.invitedEnded = make(chan struct{})

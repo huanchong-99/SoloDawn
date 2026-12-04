@@ -602,7 +602,7 @@ func (s *Sessions) sesHostCmdFn(t string) CmdFunc {
 }
 
 func (c *sesConn) Done() <-chan struct{} { return c.raw.Done() }
-func (c *sesConn) Close() error          { return c.raw.Close() }
+func (c *sesConn) Finish()               { c.raw.Finish() }
 
 func (c *sesConn) send(frame any) error {
 	c.sendMu.Lock()

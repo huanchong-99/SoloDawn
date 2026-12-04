@@ -59,9 +59,7 @@ func listen(udpPort int, tcpAddr, id string, engine webrtc.SettingEngine, opts .
 	ctx, stop := context.WithCancel(context.Background())
 	diag := slog.With("node", diagDevice(id))
 	steady := steadyListen(ctx, &closingListener{Listener: tcp, conns: map[*closingConn]bool{}}, diag, "ice_tcp")
-	// WriteBufferSize is 0: pion's bufferedConn writes on a goroutine that Close
-	// cancels before flushing, dropping SCTP ABORT and DTLS close_notify.
-	s := &Sockets{udp: udp, tcp: ice.NewTCPMuxDefault(ice.TCPMuxParams{Listener: steady, ReadBufferSize: 8192}), stop: stop}
+	s := &Sockets{udp: udp, tcp: webrtc.NewICETCPMux(nil, steady, 8192), stop: stop}
 	engine.SetNet(&turnNet{diag: diag})
 	engine.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6, webrtc.NetworkTypeTCP4, webrtc.NetworkTypeTCP6})
 	engine.SetICEMulticastDNSMode(ice.MulticastDNSModeQueryOnly)

@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -527,4 +530,135 @@ func TestOfferEndsWithItsContext(t *testing.T) {
 	go func() { <-sending; cancel() }()
 	_, err := f.a.Offer(ctx, f.b.key.ID())
 	eq(t, err, context.Canceled)
+}
+
+func forwardICE(ctx context.Context, ch <-chan proto.Envelope, dst *Peer, route Route) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case env := <-ch:
+			_ = dst.Receive(ctx, route, frame(env))
+		}
+	}
+}
+
+func openTCPPair(t *testing.T) (*Connection, *Connection) {
+	t.Helper()
+	f := newPair(t)
+	offerEng := loopbackEngine()
+	offerEng.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeTCP4})
+	offerEng.SetICETCPMux(f.a.sockets.tcp)
+	f.a.sockets.offer = webrtc.NewAPI(webrtc.WithSettingEngine(offerEng))
+	ansEng := loopbackEngine()
+	ansEng.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeTCP4})
+	ansEng.SetICETCPMux(f.b.sockets.tcp)
+	f.b.sockets.answer = webrtc.NewAPI(webrtc.WithSettingEngine(ansEng))
+	c, err := f.a.Offer(t.Context(), f.b.key.ID())
+	check(t, err)
+	t.Cleanup(func() { c.Close() })
+	deliver(t, f.b, f.bMail.route(), recv(t, f.aMail["offer"]))
+	deliver(t, f.a, f.aMail.route(), recv(t, f.bMail["answer"]))
+	go forwardICE(t.Context(), f.aMail["ice"], f.b, f.bMail.route())
+	go forwardICE(t.Context(), f.bMail["ice"], f.a, f.aMail.route())
+	recv(t, c.Ready())
+	s := recv(t, f.opened)
+	t.Cleanup(func() { s.Close() })
+	return c, s
+}
+
+// Finish ends the peer's connection over the default buffered ICE-TCP mux even
+// under GOMAXPROCS=1, where Close drops queued SCTP ABORT and DTLS close_notify
+// frames before bufferedConn flushes them.
+func TestFinishEndsPeerOverBufferedICETCP(t *testing.T) {
+	prev := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(prev) })
+	c, s := openTCPPair(t)
+	check(t, s.Send(proto.RVFrame{Type: "ping"}))
+	_, err := c.Read(t.Context())
+	check(t, err)
+	s.Finish()
+	select {
+	case <-c.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("peer connection stayed open 2 s after Finish over buffered ICE-TCP")
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("local connection stayed open 2 s after Finish over buffered ICE-TCP")
+	}
+}
+
+type stallingListener struct {
+	net.Listener
+	stall   *atomic.Bool
+	unblock chan struct{}
+}
+
+func (l *stallingListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &stallingConn{Conn: conn, stall: l.stall, unblock: l.unblock, closed: make(chan struct{})}, nil
+}
+
+type stallingConn struct {
+	net.Conn
+	stall   *atomic.Bool
+	unblock chan struct{}
+	closed  chan struct{}
+	once    sync.Once
+}
+
+func (c *stallingConn) Write(b []byte) (int, error) {
+	if c.stall.Load() {
+		select {
+		case <-c.closed:
+			return 0, net.ErrClosed
+		case <-c.unblock:
+		}
+	}
+	return c.Conn.Write(b)
+}
+
+func (c *stallingConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+
+// Finish returns without blocking and closes the connection within the bound
+// when the peer stops reading and the underlying TCP socket stalls writes.
+func TestFinishReturnsWhenPeerStopsReading(t *testing.T) {
+	saved := tcpListen
+	t.Cleanup(func() { tcpListen = saved })
+	var stall atomic.Bool
+	unblock := make(chan struct{})
+	t.Cleanup(func() { close(unblock) })
+	tcpListen = func(network, at string) (net.Listener, error) {
+		ln, err := saved(network, at)
+		if err != nil {
+			return nil, err
+		}
+		return &stallingListener{Listener: ln, stall: &stall, unblock: unblock}, nil
+	}
+	_, s := openTCPPair(t)
+	stall.Store(true)
+	_ = s.Send(proto.RVFrame{Type: "pending"})
+	returned := make(chan struct{})
+	go func() {
+		s.Finish()
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("Finish blocked when the peer stopped reading")
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("finished connection stayed open 2 s after the peer stopped reading")
+	}
 }
