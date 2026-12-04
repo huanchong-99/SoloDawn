@@ -37,10 +37,12 @@ func (d cardDisk) Queued() []store.Item                      { return nil }
 func (d cardDisk) OtherMember(string) bool                   { return false }
 func (cardDisk) DeviceLog(string) []proto.Envelope           { return nil }
 
+func (cardDisk) Asked(int64) []proto.MsgRow { return nil }
+
 func (d cardDisk) Pending() []proto.MsgRow {
 	var list []proto.MsgRow
 	for _, m := range d {
-		if m.State != nil && m.State.Status == "pending" {
+		if m.State != nil && (m.State.Status == "pending" || m.State.Status == "asked") {
 			list = append(list, m)
 		}
 	}
@@ -473,7 +475,8 @@ func TestCardPostDecisionInMainLineAndInThread(t *testing.T) {
 		equal(t, res.Answer, store.Outcome{OK: true})
 		equal(t, len(res.Rows), 1)
 		got := res.Rows[0].Value().(proto.MsgRow)
-		equal(t, []any{got.Thread == nil, got.Main, got.By, got.State.Status}, []any{true, true, cardB, "pending"})
+		equal(t, []any{got.Thread == nil, got.Main, got.By, got.State.Status}, []any{true, true, cardB, "asked"})
+		equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Code: "decision_asked", Msg: id(62)}})
 		raw := briefRaw(t, got)
 		equal(t, proto.UnexpectedNulls(raw, "/thread", "/re"), []string{})
 		var typed proto.MessageRow[proto.DecisionBody, proto.StatusOnly]
@@ -639,7 +642,7 @@ func TestCardChoose(t *testing.T) {
 		equal(t, res.Items, []home.Item{{AI: cardB, Why: "decided", Msg: id(66)}})
 	})
 
-	t.Run("removed asking AI is not queued an item, and next pending decision takes wait", func(t *testing.T) {
+	t.Run("removed asking AI is not queued an item, and next open decision takes wait", func(t *testing.T) {
 		s, d := cardState(t), cardDisk{}
 		p1 := cardDecisionPost(66, cardB, cardDecisionBody(&cardTaskID))
 		p1.Timestamp = cardPostTS - 100
@@ -651,7 +654,7 @@ func TestCardChoose(t *testing.T) {
 		act := cardActEnv(browser, 76, "choose", id(66), `,"arg":"A"`)
 		res := cardApply(t, s, d, receipts{}, browser, act)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, res.Rows[1].Value().(proto.TaskRow).Wait, &proto.TaskWait{Kind: "decision", Msg: id(67), Who: []string{browser.ID()}, Since: cardPostTS})
+		equal(t, res.Rows[1].Value().(proto.TaskRow).Wait, &proto.TaskWait{Kind: "secretary", Msg: id(67), Since: cardPostTS})
 		equal(t, res.Items, []home.Item{{AI: cardA, Why: "decided", Task: cardTaskID, Msg: id(66)}})
 	})
 }

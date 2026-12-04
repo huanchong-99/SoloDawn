@@ -24,6 +24,7 @@ func (d cardTestDisk) Note(string) (proto.NoteRow, bool)         { return proto.
 func (d cardTestDisk) TypedNotes(string) []proto.NoteRow         { return nil }
 func (d cardTestDisk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (d cardTestDisk) Pending() []proto.MsgRow                   { return d }
+func (d cardTestDisk) Asked(int64) []proto.MsgRow                { return nil }
 func (d cardTestDisk) Queued() []store.Item                      { return nil }
 func (d cardTestDisk) OtherMember(string) bool                   { return false }
 func (cardTestDisk) DeviceLog(string) []proto.Envelope           { return nil }

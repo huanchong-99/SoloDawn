@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/huanchong-99/SoloDawn/internal/home"
@@ -104,6 +105,12 @@ func taddReviewMsg(msgID, taskID string) proto.MsgRow {
 	return proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: msgID}, Pos: 5, Thread: &taskID, Kind: "review"}
 }
 
+// taddReportID is the id of the report of the task that a task add with nonce n adds.
+func taddReportID(n byte) string {
+	h := sha256.Sum256([]byte("SoloDawn added " + id(n)))
+	return base64.RawURLEncoding.EncodeToString(h[:16])
+}
+
 // taddTaskRows are the task rows of a result, by id.
 func taddTaskRows(res home.Result) map[string]proto.TaskRow {
 	rows := map[string]proto.TaskRow{}
@@ -150,13 +157,17 @@ func TestTaddCreatesATaskOfTheRequirement(t *testing.T) {
 		RowHeader: proto.RowHeader{Type: "msg", ID: taddNew, Seq: 12}, Pos: 12, Group: groupID, By: "system", Kind: "task",
 		Timestamp: clock, Mentions: []string{}, Body: briefRaw(t, proto.TaskBody{Task: taddNew}),
 	}
+	wantReport := proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: taddReportID(130), Seq: 13}, Pos: 13, Group: groupID, Main: true, By: "system", Kind: "summary",
+		Timestamp: clock, Mentions: []string{}, Body: json.RawMessage(`{"added":"` + taddNew + `","why":""}`),
+	}
 	rows := briefRows(res)
-	equal(t, len(rows), 3)
-	gotReq := rows[2].(proto.ReqRow)
+	equal(t, len(rows), 4)
+	gotReq := rows[3].(proto.ReqRow)
 	wantReq := s.Reqs[taddReq]
-	wantReq.Seq, wantReq.Pos, wantReq.Stage, wantReq.Cost = 13, gotReq.Pos, "working", []proto.ReqCost{{AI: tskC, Work: 1}}
+	wantReq.Seq, wantReq.Pos, wantReq.Stage, wantReq.Cost = 14, gotReq.Pos, "working", []proto.ReqCost{{AI: tskC, Work: 1}}
 	wantReq.Cards = gotReq.Cards
-	equal(t, rows, []any{wantTask, wantMsg, wantReq})
+	equal(t, rows, []any{wantTask, wantMsg, wantReport, wantReq})
 	equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taddNew, Msg: taddNew}})
 }
 
@@ -267,14 +278,33 @@ func TestTaddGivesAReworkTaskTheFailedAcceptanceReview(t *testing.T) {
 	equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taddNew, Msg: taddNew}})
 }
 
+// board.md 7.2: the task row gets the secretary's model, effort and check,
+// and the report of the added task, in the same result, its model, effort
+// and why; it queues no item of its own.
+func TestTaddWritesTheChoiceAndTheReport(t *testing.T) {
+	s, d := taddState(t)
+	why := strings.Repeat("é", 200)
+	res := taddSend(t, s, d, laptop, taddCmd(130, func(p *proto.TaskAdd) {
+		p.Model, p.Effort, p.Check, p.Why = strings.Repeat("é", 100), strings.Repeat("é", 32), "browser", why
+	}))
+	equal(t, res.Answer, store.Outcome{OK: true, Num: 5})
+	task := res.Rows[0].Value().(proto.TaskRow)
+	equal(t, []string{task.Model, task.Effort, task.Check}, []string{strings.Repeat("é", 100), strings.Repeat("é", 32), "browser"})
+	report := res.Rows[2].Value().(proto.MsgRow)
+	equal(t, []any{report.ID, report.Kind, report.Main, report.By, report.Thread, report.Env, report.State},
+		[]any{taddReportID(130), "summary", true, "system", (*string)(nil), (*proto.Envelope)(nil), (*proto.CardState)(nil)})
+	equal(t, report.Body, briefRaw(t, proto.AddedSummaryBody{Added: taddNew, Model: strings.Repeat("é", 100), Effort: strings.Repeat("é", 32), Why: why}))
+	equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taddNew, Msg: taddNew}})
+}
+
 // A role of another person's AI asks its owner by a card whose request is
 // the brief of the task, and the work waits for it.
 func TestTaddAsksTheOwnerOfAnotherPersonsAI(t *testing.T) {
 	s, d := taddState(t)
 	res := taddSend(t, s, d, laptop, taddCmd(130, func(p *proto.TaskAdd) { p.Assignee = proto.ID(taddGuestAI) }))
 	equal(t, res.Answer, store.Outcome{OK: true, Num: 5})
-	equal(t, len(res.Rows), 3)
-	card := res.Rows[2].Value().(proto.MsgRow)
+	equal(t, len(res.Rows), 4)
+	card := res.Rows[3].Value().(proto.MsgRow)
 	equal(t, []any{card.Kind, *card.Re, card.State.Status}, []any{"confirm", taddPlan, "pending"})
 	equal(t, card.Body, briefRaw(t, proto.ConfirmBody{What: "direct", AI: taddGuestAI, To: []string{guest.ID()}}))
 	got := taddTaskRows(res)[taddNew]
@@ -293,7 +323,7 @@ func TestTaddGivesAReworkTaskTheFailedReviewAfterItsOwnersWord(t *testing.T) {
 	res := taddSend(t, s, d, laptop, taddCmd(130, func(p *proto.TaskAdd) { p.Assignee, p.Fixes = proto.ID(taddGuestAI), proto.ID(fixed) }))
 	equal(t, res.Answer, store.Outcome{OK: true, Num: 5})
 	equal(t, len(res.Items), 0)
-	card := res.Rows[2].Value().(proto.MsgRow)
+	card := res.Rows[3].Value().(proto.MsgRow)
 	d.msgs[card.ID] = card
 	s.Commit(res)
 
@@ -362,6 +392,22 @@ func TestTaddRefusals(t *testing.T) {
 		},
 		"an acceptance task that names a task in after": {
 			by:   func(p *proto.TaskAdd) { p.Accept, p.After = true, []proto.ID{proto.ID(done)} },
+			code: "bad_request",
+		},
+		"a model over 100 code points": {
+			by:   func(p *proto.TaskAdd) { p.Model = strings.Repeat("é", 101) },
+			code: "bad_request",
+		},
+		"an effort over 32 code points": {
+			by:   func(p *proto.TaskAdd) { p.Effort = strings.Repeat("é", 33) },
+			code: "bad_request",
+		},
+		"a check of another kind": {
+			by:   func(p *proto.TaskAdd) { p.Check = "look" },
+			code: "bad_request",
+		},
+		"a why of two lines": {
+			by:   func(p *proto.TaskAdd) { p.Why = "One.\nTwo." },
 			code: "bad_request",
 		},
 		"a requirement the group does not have": {

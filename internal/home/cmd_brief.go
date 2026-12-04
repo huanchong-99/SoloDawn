@@ -35,6 +35,9 @@ const (
 	briefNoteLimit = 1 << 10
 )
 
+// briefChecks are the ways a reviewer checks the work of a task.
+var briefChecks = []string{"read", "test", "browser"}
+
 // briefPost is post of kind brief: the secretary's card in the main line,
 // which waits for its requester. A brief that replaces another supersedes it.
 func briefPost(s *State, c Command) (Result, *Refusal) {
@@ -97,12 +100,38 @@ func briefShape(b proto.BriefBody) string {
 	if len(b.Criteria) == 0 || len(b.Tasks) == 0 {
 		return "a brief has at least one criterion and one task"
 	}
-	for i, entry := range b.Tasks {
+	if fault := briefEntries(b.Tasks); fault != "" {
+		return fault
+	}
+	if b.Lookup != nil && b.Lookup.Online != (b.Lookup.At != 0) {
+		return "the lookup of a brief has at exactly when online is true"
+	}
+	return breqShape(b)
+}
+
+// briefEntries returns what is wrong with the entries of a brief, or "":
+// dependencies on earlier entries only, and the secretary's choice within
+// the bounds of planning/contracts/messages.md 2.1.
+func briefEntries(tasks []proto.BriefTask) string {
+	for i, entry := range tasks {
 		if !briefEarlier(entry.Depends, i) {
 			return fmt.Sprintf("task %d of the brief depends on an entry that is not an earlier one, or on one twice", i)
 		}
+		if !briefChoiceValid(proto.TaskChoice{Model: entry.Model, Effort: entry.Effort, Check: entry.Check}) || !profileSkills(entry.Why) {
+			return fmt.Sprintf("task %d of the brief has a model, effort, check or why out of bounds", i)
+		}
 	}
-	return breqShape(b)
+	return ""
+}
+
+func briefChoiceInvalid(ch proto.TaskChoice) bool { return !briefChoiceValid(ch) }
+
+// briefChoiceValid says whether a model, an effort and a check are each
+// absent or within the bounds of a member's model and effort, and one of the
+// checks.
+func briefChoiceValid(ch proto.TaskChoice) bool {
+	return boundedMemberText(&ch.Model, 100) && boundedMemberText(&ch.Effort, 32) &&
+		(ch.Check == "" || slices.Contains(briefChecks, ch.Check))
 }
 
 // briefEarlier says whether every dependency of the entry at own is an
@@ -209,9 +238,10 @@ func briefStatus(m proto.MsgRow) string {
 
 // briefDecision is an act on a brief that passed the checks both actions make.
 type briefDecision struct {
-	act  proto.Act
-	card proto.MsgRow
-	body proto.BriefBody
+	act     proto.Act
+	card    proto.MsgRow
+	body    proto.BriefBody
+	choices []proto.TaskChoice // what each task row gets, by entry
 }
 
 // briefOpen reads an act on a brief: its payload, whose arg and text args
@@ -253,8 +283,15 @@ func (s *State) briefMay(w Who, requester string) bool {
 	return w.AI == "" && (w.Human == requester || s.Admin(w))
 }
 
-// briefBare says whether an act has neither arg nor text, as confirm has.
+// briefBare says whether an act has neither arg nor text, as approve has.
 func briefBare(c Command) bool { return briefAbsent(c, "arg") && briefAbsent(c, "text") }
+
+// briefChosen says whether an act has no text, as the confirm of a brief
+// has, and an arg or none.
+func briefChosen(c Command) bool {
+	_, ok := c.field("arg")
+	return ok && briefAbsent(c, "text")
+}
 
 // briefNoted says whether an act has no arg and at most a short text, as revise has.
 func briefNoted(c Command) bool {
@@ -270,16 +307,38 @@ func briefAbsent(c Command, name string) bool {
 
 // briefConfirm is act confirm: the checks of the post are made again, the
 // brief becomes confirmed, and each entry becomes a task by row 1 of the task
-// machine, with a task message.
+// machine, with a task message and the choice of the person or of the
+// secretary.
 func briefConfirm(s *State, c Command) (Result, *Refusal) {
-	d, refusal := briefOpen(s, c, briefBare)
+	d, refusal := briefOpen(s, c, briefChosen)
 	if refusal != nil {
+		return Result{}, refusal
+	}
+	if d.choices, refusal = briefChoices(d); refusal != nil {
 		return Result{}, refusal
 	}
 	if refusal := s.briefStill(d.body); refusal != nil {
 		return Result{}, refusal
 	}
 	return s.briefTasks(c, d)
+}
+
+// briefChoices is what the task rows get: the arg of the confirm whole, one
+// object per entry, or without it the entries of the brief
+// (planning/contracts/commands.md 1.4).
+func briefChoices(d briefDecision) ([]proto.TaskChoice, *Refusal) {
+	if d.act.Arg == "" {
+		choices := make([]proto.TaskChoice, len(d.body.Tasks))
+		for i, entry := range d.body.Tasks {
+			choices[i] = proto.TaskChoice{Model: entry.Model, Effort: entry.Effort, Check: entry.Check}
+		}
+		return choices, nil
+	}
+	var choices []proto.TaskChoice
+	if proto.Decode([]byte(d.act.Arg), &choices) != nil || len(choices) != len(d.body.Tasks) || slices.ContainsFunc(choices, briefChoiceInvalid) {
+		return nil, &Refusal{"bad_request", "the arg of a confirm is a list of one model, effort and check per task of the brief"}
+	}
+	return choices, nil
 }
 
 // briefStill makes the checks of the post again, which a brief that fails
@@ -357,6 +416,7 @@ func (s *State) briefCreate(c Command, d briefDecision, ids []string, i int, tas
 		Origin: briefKind, Brief: d.card.ID, Assignee: entry.Assignee, Reviewer: entry.Reviewer,
 		Foundation: entry.Foundation, Pass: pass, Depends: append(depends, entry.After...), Created: c.Now,
 		Stats: proto.TaskStats{Started: c.Now}, Req: d.body.Req, Accept: entry.Accept,
+		Model: d.choices[i].Model, Effort: d.choices[i].Effort, Check: d.choices[i].Check,
 	}
 	// Row 1 takes a person and an admin alike; briefMay let only a person confirm.
 	ev := Event{Kind: OnConfirm, By: ByPerson, Now: c.Now, Blocked: tskHeld(tasks, task), Busy: s.tskBusy(tasks, ids[i], entry.Assignee)}

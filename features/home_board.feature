@@ -152,6 +152,7 @@ Feature: The written entries of the group board in the home
     Given a board home with requirement REQ-1 in work
     And the decision card D1 is pending
     And the decision card D2 is decided by "Bob"
+    And the decision card D3 is settled by "secretary"
     When "ai-one" writes the agreement E1 for task 1
     And "Alex" approves E1
     Then E1 is approved by "Alex"
@@ -161,6 +162,8 @@ Feature: The written entries of the group board in the home
     When "ai-one" closes E1
     Then the board home answers "forbidden"
     When "ai-one" changes the text of E1 to "Changed with a card nobody decided" with the card D1
+    Then the board home answers "conflict"
+    When "ai-one" changes the text of E1 to "Changed with a card the secretary settled" with the card D3
     Then the board home answers "conflict"
     When "ai-one" changes the text of E1 to "Changed as Bob decided" with the card D2
     Then the board home answers ok

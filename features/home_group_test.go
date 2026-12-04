@@ -36,6 +36,7 @@ func (s *homeGroupStore) Note(string) (proto.NoteRow, bool)         { return pro
 func (s *homeGroupStore) TypedNotes(string) []proto.NoteRow         { return nil }
 func (s *homeGroupStore) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (s *homeGroupStore) Pending() []proto.MsgRow                   { return nil }
+func (s *homeGroupStore) Asked(int64) []proto.MsgRow                { return nil }
 func (s *homeGroupStore) Queued() []store.Item                      { return s.queued }
 func (s *homeGroupStore) OtherMember(string) bool                   { return false }
 func (s *homeGroupStore) DeviceLog(string) []proto.Envelope         { return nil }

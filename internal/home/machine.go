@@ -42,6 +42,9 @@ const (
 	OnApproval    EventKind = "approval"     // row 17: post of kind approval
 	OnApprove     EventKind = "approve"      // row 18: act approve or deny
 	OnDecision    EventKind = "decision"     // row 19: post of kind decision naming the task
+	OnSettle      EventKind = "settle"       // row 19a: act settle
+	OnRefer       EventKind = "refer"        // row 19b: act refer
+	OnHandOn      EventKind = "hand_on"      // row 19c, and row 24 for each card it hands on: the timer of asked cards
 	OnChoose      EventKind = "choose"       // row 20: act choose
 	OnMention     EventKind = "mention"      // row 21: a post by an AI in the thread that mentions an AI, or its board command that wakes an AI for the task
 	OnText        EventKind = "text"         // row 22: a post of kind text by a person in the thread, or a person's board command in the task's requirement
@@ -85,16 +88,17 @@ type Event struct {
 	Blocked  bool   // rows 1, 2b and OnReleased: a dependency of the task is not done; for an acceptance task, another task of its requirement is not final
 	Busy     bool   // rows 1, 2, 2b and OnReleased: another started task has the folder of the assignee; row 11: of the assignee to set
 
-	Card    PendingCard   // rows 17 and 19: the card posted; rows 18 and 20: the card decided
-	Asker   string        // rows 18 and 20: the AI that posted the card
-	Pending []PendingCard // the task's pending cards, oldest first; the card of rows 17, 18 and 20 may be among them
+	Card    PendingCard   // rows 17 and 19: the card posted; rows 18, 19a and 20: the card decided; rows 19b and 19c: the card as it becomes pending
+	Asker   string        // rows 18, 19a and 20: the AI that posted the card
+	Pending []PendingCard // the task's open cards, oldest first; the card of rows 17 to 20 may be among them
 }
 
-// PendingCard is an approval or decision card of the task that nobody has decided.
+// PendingCard is an approval or decision card of the task that nobody has
+// decided: one of a person, or a decision card the secretary has first.
 type PendingCard struct {
-	Kind  string   // approval or decision
+	Kind  string   // approval, decision, or secretary for a decision card that is asked
 	Msg   string   // the card's message id
-	Who   []string // the people asked: body.approvers, or body.to
+	Who   []string // the people asked: body.approvers, or body.to; none for secretary
 	Since int64    // the card's ts
 }
 
@@ -151,6 +155,7 @@ const (
 	waitBusy      = "busy"
 	waitApproval  = "approval"
 	waitDecision  = "decision"
+	waitSecretary = "secretary"
 	waitReviewer  = "reviewer"
 	waitManual    = "manual"
 	waitRounds    = "rounds"
@@ -176,7 +181,7 @@ var (
 	statesOpen    = []string{taskQueued, taskActive, taskPaused, taskFailed} // not final
 	statesActive  = []string{taskActive}
 
-	waitsOfCards = []string{"", waitConfirm, waitApproval, waitDecision} // no wait, or a card wait
+	waitsOfCards = []string{"", waitConfirm, waitApproval, waitDecision, waitSecretary} // no wait, or a card wait
 	workItems    = []string{itemAssign, itemReviewed, itemReview, itemResume}
 )
 
@@ -215,6 +220,9 @@ var taskRules = map[EventKind][]taskRule{
 	OnApproval:    {{by: byAssignee | byReviewer, states: statesActive, do: (*taskMove).approval, orPaused: true}},
 	OnApprove:     {{by: ByAdmin | ByPerson, do: (*taskMove).decided}},
 	OnDecision:    {{by: BySecretary | ByAI, states: statesOpen, do: (*taskMove).decision}},
+	OnSettle:      {{by: BySecretary, do: (*taskMove).chosen}},
+	OnRefer:       {{by: BySecretary, do: (*taskMove).handed}},
+	OnHandOn:      {{by: ByHome, do: (*taskMove).handed}},
 	OnChoose:      {{by: ByAdmin | ByPerson, do: (*taskMove).chosen}},
 	OnMention:     {{by: BySecretary | ByAI, do: (*taskMove).mention}},
 	OnText:        {{by: ByAdmin | ByPerson, do: (*taskMove).text}},
@@ -347,9 +355,10 @@ func (m *taskMove) waitFor(kind string) *proto.TaskWait {
 }
 
 // cardWait is the wait of a task that waits for nothing else: its oldest
-// pending approval card, else its oldest pending decision card, else none.
+// pending approval card, else its oldest pending decision card, else its
+// oldest asked one, else none.
 func (m *taskMove) cardWait() *proto.TaskWait {
-	for _, kind := range []string{waitApproval, waitDecision} {
+	for _, kind := range []string{waitApproval, waitDecision, waitSecretary} {
 		for _, c := range m.pending {
 			if c.Kind == kind {
 				return taskCardWait(c)
@@ -676,14 +685,34 @@ func (m *taskMove) decided() {
 	m.queue(TaskItem{Why: itemDecided, AI: m.e.Asker})
 }
 
-// decision is row 19.
+// decision is row 19: the card's kind is secretary when it is asked.
 func (m *taskMove) decision() {
 	if m.t.State == taskActive && m.t.Wait == nil {
-		m.t.Wait = taskCardWait(m.posted(waitDecision))
+		m.t.Wait = taskCardWait(m.e.Card)
 	}
 }
 
-// chosen is row 20.
+// handed is rows 19b and 19c: the asked card is pending in its place among
+// the open cards, and the wait is recomputed.
+func (m *taskMove) handed() {
+	m.pending = taskSwapCard(m.pending, m.e.Card)
+	if m.cardsDecide() {
+		m.t.Wait = m.cardWait()
+	}
+}
+
+// taskSwapCard puts card in the place of the open card with its id.
+func taskSwapCard(pending []PendingCard, card PendingCard) []PendingCard {
+	out := slices.Clone(pending)
+	for i, c := range out {
+		if c.Msg == card.Msg {
+			out[i] = card
+		}
+	}
+	return out
+}
+
+// chosen is rows 19a and 20.
 func (m *taskMove) chosen() {
 	m.decided()
 	if m.t.Assignee != m.e.Asker {

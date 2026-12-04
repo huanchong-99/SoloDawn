@@ -63,7 +63,16 @@ func meetPost(s *State, c Command) (Result, *Refusal) {
 }
 
 func (s *State) meetPostShape(p proto.Post[proto.MeetingSigned], attendees []string) bool {
-	return p.Thread == nil && meetTitleOK(p.Body.Title) && s.meetAttendeesOK(attendees)
+	return p.Thread == nil && meetTitleOK(p.Body.Title) && s.meetAttendeesOK(attendees) && meetAdviceOK(p.Body)
+}
+
+// meetAdviceOK is the form of the secretary's recommendation: none, or start
+// or skip with a reason of one line or none (planning/contracts/board.md 4.2).
+func meetAdviceOK(b proto.MeetingSigned) bool {
+	if b.Recommend == "" {
+		return b.Reason == ""
+	}
+	return (b.Recommend == "start" || b.Recommend == "skip") && profileSkills(b.Reason)
 }
 
 func meetTitleOK(title string) bool {
@@ -132,7 +141,7 @@ func meetHasPending(d Disk, req proto.ReqRow) bool {
 func meetCardRow(s *State, c Command, p proto.Post[proto.MeetingSigned], reqID string, attendees, mentions []string) proto.MsgRow {
 	body := proto.MeetingBody{
 		Req: reqID, Title: p.Body.Title, Topic: p.Body.Topic,
-		Attendees: attendees, Requester: string(p.Body.Requester),
+		Attendees: attendees, Requester: string(p.Body.Requester), Recommend: p.Body.Recommend, Reason: p.Body.Reason,
 	}
 	return proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: string(c.Nonce)}, Group: s.ID, By: c.Who.Member(), Kind: cfmMeeting,

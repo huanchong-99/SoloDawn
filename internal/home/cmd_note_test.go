@@ -40,6 +40,7 @@ func (d noteDisk) TypedNotes(kind string) []proto.NoteRow {
 }
 func (d noteDisk) Thread(*string, int64, int) []proto.MsgRow { return nil }
 func (d noteDisk) Pending() []proto.MsgRow                   { return nil }
+func (d noteDisk) Asked(int64) []proto.MsgRow                { return nil }
 func (d noteDisk) Queued() []store.Item                      { return nil }
 func (d noteDisk) OtherMember(string) bool                   { return false }
 func (noteDisk) DeviceLog(string) []proto.Envelope           { return nil }

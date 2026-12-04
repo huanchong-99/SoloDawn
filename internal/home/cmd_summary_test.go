@@ -36,6 +36,7 @@ func (d *sumDisk) Pending() []proto.MsgRow {
 	return d.pending
 }
 
+func (*sumDisk) Asked(int64) []proto.MsgRow        { return nil }
 func (*sumDisk) Queued() []store.Item              { return nil }
 func (*sumDisk) OtherMember(string) bool           { return false }
 func (*sumDisk) DeviceLog(string) []proto.Envelope { return nil }
