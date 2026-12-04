@@ -8,7 +8,7 @@ does with the frames of `contracts/rendezvous.md` 2.4, what a device signs
 for it, what it stores, and the seam between the service and its database.
 
 Decision:
-[`2026-12-03-accounts-google-github.md`](../../docs/decisions/proposed/feature/2026-12-03-accounts-google-github.md).
+[`2026-12-03-accounts-google-github.md`](../../docs/decisions/implemented/feature/2026-12-03-accounts-google-github.md).
 
 ## 1. What an account is
 

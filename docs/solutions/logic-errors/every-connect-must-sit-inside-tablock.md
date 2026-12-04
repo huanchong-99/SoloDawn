@@ -1,6 +1,23 @@
 ---
-category: logic-errors
-module: web/net
+title: "Every new connect() must sit inside the tablock single-tab lock"
+date: "2026-12-04"
+category: "logic-errors"
+module: "web/net"
+problem_type: "logic_error"
+component: "frontend"
+symptoms:
+  - "Opening a second tab with the same device key opened a second `/rv` connection and knocked the first tab off with close code `4000`"
+  - "During a 'use here' takeover, the displaced tab's `detach()` reopened an own connection and knocked off the new active tab"
+root_cause: "concurrency"
+resolution_type: "code_fix"
+severity: "high"
+applies_when:
+  - "Opening or reopening a `/rv` WebSocket connection in the web client"
+tags:
+  - "tablock"
+  - "websocket"
+  - "rendezvous"
+  - "web"
 ---
 
 # Every new `connect()` must sit inside the `tablock` single-tab lock

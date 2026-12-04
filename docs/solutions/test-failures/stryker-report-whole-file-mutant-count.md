@@ -1,8 +1,24 @@
 ---
-title: Report Stryker results with the whole-file gate mutant count
-category: test-failures
-tags: [stryker, mutation-testing, web]
+title: "Report Stryker results with the whole-file gate mutant count"
+date: "2026-12-04"
+category: "test-failures"
+module: "web"
+problem_type: "test_failure"
+component: "testing_framework"
+symptoms:
+  - "Line-range Stryker `--mutate` runs reported 0 survivors while the whole-file CI mutation gate still found surviving mutants in the same files"
+root_cause: "config_error"
+resolution_type: "workflow_improvement"
+severity: "medium"
+applies_when:
+  - "Running Stryker locally to match the whole-file mutation gate on changed `web/src/lib` files"
+tags:
+  - "stryker"
+  - "mutation-testing"
+  - "web"
 ---
+
+# Report Stryker results with the whole-file gate mutant count
 
 ## Problem
 

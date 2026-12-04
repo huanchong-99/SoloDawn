@@ -1,6 +1,24 @@
 ---
-category: test-failures
-module: web/account
+title: "Account-client tests must follow real startup order, contract rules, and final-head mutation checks"
+date: "2026-12-04"
+category: "test-failures"
+module: "web/account"
+problem_type: "test_failure"
+component: "testing_framework"
+symptoms:
+  - "Account-client unit tests passed with an inverted `/rv` startup order and a fake server that echoed uploaded `devlog` entries back to the sender"
+  - "Production hit the echo wait timeout and reported a false forked-log conflict before `/rv` was ready"
+root_cause: "logic_error"
+resolution_type: "test_fix"
+severity: "high"
+applies_when:
+  - "Writing unit tests or fake servers for the web account client startup and `/rv` synchronisation"
+tags:
+  - "account"
+  - "startup-order"
+  - "fake-server"
+  - "stryker"
+  - "web"
 ---
 
 # Account-client tests must follow real startup order, contract rules, and final-head mutation checks
