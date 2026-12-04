@@ -103,7 +103,8 @@ left; it refuses, writing nothing, when the linked account already has the provi
 identity's account is bound. In both cases a handle that another identity of the provider held
 becomes empty there (`handle` is `COLLATE NOCASE`), and `Find` never matches the empty handle.
 `OpenSession` deletes the sessions whose `expires` is not after the wall clock. `PinSession` pins
-only an unpinned session, in one `UPDATE … RETURNING`.
+only an unpinned session, in one `UPDATE … RETURNING`. `CloseSessionsOf` deletes the sessions of
+one account that are pinned to a device; a session of another account pinned to that device stays.
 
 `Bind` and `Extend` store each of `entries` at the `ver` of its payload and replace the person's
 `copy_device` rows by `valid` as a whole, then delete the `device_seen` rows of devices that are in

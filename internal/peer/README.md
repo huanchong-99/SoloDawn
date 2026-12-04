@@ -25,7 +25,7 @@ the channel handlers are the caller's.
 | `candidates.go` | the candidates of one connection: held until the description is set, each applied once |
 | `ctl.go` | `Connection`: the `ctl` channel, `Read`, `Send` and `Request` with its response matching |
 | `stream.go` | `Stream`: any other data channel as a stream of bytes |
-| `path.go` | `Path`: the signalling WebSocket, `Dial`, `Serve`, frame pacing, renewal of the ICE servers, and `Hosts` |
+| `path.go` | `Path`: the signalling WebSocket, `Dial`, `Serve`, frame pacing, renewal of the ICE servers, `Hosts`, `Acct`, `PTY`, and the account frames (`Hello`, `Upload`) |
 | `sockets.go` | `Sockets`, `Listen`, the two WebRTC APIs, the TURN client's socket that takes its server's datagrams only, the ICE-TCP listener that closes its connections as it closes and then has no address, and `Connection.Path` with `PathChanged` |
 | `accept.go` | `Steady`, a listener whose accept loop ends only when it is closed |
 | `reconnect.go` | `Connect` and its back-off |
@@ -59,6 +59,16 @@ the channel handlers are the caller's.
   half their time to live. `Path.Hosts` is the `hosts` of `ready` and then of each answer to `ice`,
   which replaces what the path kept: whether the server has hosted rooms, and so whether it may be
   sent a `join` with `data` or a `leave` ([rendezvous](../../planning/contracts/rendezvous.md) 2.1).
+  `Path.Acct` and `Path.PTY` are its `acct` and `pty` the same way.
+- **Account frames** ([rendezvous](../../planning/contracts/rendezvous.md) 2.4,
+  [account](../../planning/contracts/account.md) section 5). On a server that says `acct`,
+  `Path.Hello(ctx, user, log)` sends `{"t":"acct","user":…}` and then the `devlog` frames `log`
+  returns; on any other it sends nothing. `Path.Upload(ctx, frames)` sends `devlog` frames after
+  those of the latest `Hello`, and nothing before one named a person. `Serve` hands a `devlog` or
+  `login` frame to the caller's event function only when its `user` is the person the latest
+  `Hello` named, and drops any other; every other frame it does not handle itself (`login.done`
+  and later notices included) goes to the event function as before, so a new frame needs no
+  change here.
 - **Reconnecting.** `Connect` offers again after 1, 2, 4 ... 60 seconds, and starts from 1 second
   after a connection that stayed open for 60 seconds. A signal on `present` ends the wait at once.
   An offer is retired after 10 seconds without an answer, or at once when every path it was sent

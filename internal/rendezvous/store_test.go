@@ -16,6 +16,7 @@ import (
 type memStore struct {
 	mu         sync.Mutex
 	fail       map[string]error
+	calls      map[string]int // how often each method was called
 	accounts   map[string]*memAccount
 	identities []*memIdentity
 	sessions   map[string]*memSession // by hash
@@ -40,14 +41,40 @@ type memSession struct {
 }
 
 func newMemStore() *memStore {
-	return &memStore{fail: map[string]error{}, accounts: map[string]*memAccount{}, sessions: map[string]*memSession{}, bound: map[string]string{}, claims: map[string]proto.Envelope{}, copies: map[string][]proto.Envelope{}, valid: map[string][]string{}, seen: map[string]int64{}}
+	return &memStore{fail: map[string]error{}, calls: map[string]int{}, accounts: map[string]*memAccount{}, sessions: map[string]*memSession{}, bound: map[string]string{}, claims: map[string]proto.Envelope{}, copies: map[string][]proto.Envelope{}, valid: map[string][]string{}, seen: map[string]int64{}}
+}
+
+// fails makes a method fail with an error, or with nil succeed again.
+func (m *memStore) fails(method string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fail[method] = err
+}
+
+// saw sets when devices were last connected.
+func (m *memStore) saw(at map[string]int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for device, when := range at {
+		m.seen[device] = when
+	}
 }
 
 // begin locks the store for one method and returns its unlock and the failure
 // that was asked of it.
 func (m *memStore) begin(method string) (func(), error) {
 	m.mu.Lock()
+	m.calls[method]++
 	return m.mu.Unlock, m.fail[method]
+}
+
+// called is how often a method was called since the last time this asked.
+func (m *memStore) called(method string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := m.calls[method]
+	m.calls[method] = 0
+	return n
 }
 
 func (m *memStore) identity(provider, subject string) *memIdentity {
@@ -204,11 +231,11 @@ func (m *memStore) CloseSession(hash []byte) error {
 	return err
 }
 
-func (m *memStore) CloseSessionsOf(device string) error {
+func (m *memStore) CloseSessionsOf(device, account string) error {
 	done, err := m.begin("CloseSessionsOf")
 	defer done()
 	for hash, s := range m.sessions {
-		if err == nil && s.device == device {
+		if err == nil && s.device == device && s.account == account {
 			delete(m.sessions, hash)
 		}
 	}

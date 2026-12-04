@@ -129,13 +129,18 @@ export type TrackKind =
   | 'queued'
   | 'done';
 
+// The kinds a task takes before it counts as active, in priority order: the first that holds wins.
+const precedingKinds: [(group: Group, task: TaskRow) => unknown, TrackKind][] = [
+  [(_, task) => task.state === 'failed', 'fail'],
+  [(_, task) => task.state === 'done', 'done'],
+  [(_, task) => task.state === 'cancelled', 'cancelled'],
+  [takenOver, 'takeover'],
+  [(_, task) => task.state === 'queued', 'queued'],
+  [(group, task) => group.info?.paused || task.state === 'paused', 'paused'],
+];
+
 function trackKind(group: Group, task: TaskRow): TrackKind {
-  if (task.state === 'failed') return 'fail';
-  if (task.state === 'done' || task.state === 'cancelled') return task.state;
-  if (takenOver(group, task)) return 'takeover';
-  if (task.state === 'queued') return 'queued';
-  if (group.info?.paused || task.state === 'paused') return 'paused';
-  return activeKind(group, task);
+  return precedingKinds.find(([holds]) => holds(group, task))?.[1] ?? activeKind(group, task);
 }
 
 // An active task moves unless its AI's turn failed, it waits on a person or for a reviewer, it

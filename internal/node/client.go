@@ -80,7 +80,7 @@ func (s *Sessions) cliSendLogs(c *sesConn) bool {
 	s.mu.Lock()
 	c.welcomed = true
 	s.mu.Unlock()
-	for _, dl := range s.cfg.Logs.frames(s.cfg.Logs.Owner()) {
+	for _, dl := range s.cfg.Logs.frames(ctlLimit, s.cfg.Logs.Owner()) {
 		if c.raw.Send(dl) != nil {
 			return false
 		}

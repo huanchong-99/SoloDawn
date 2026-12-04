@@ -20,8 +20,12 @@
 
   const readonly = $derived(!group.home.ctl);
   const pending = $derived(msg.state.status === 'pending');
+  /** The secretary has the card first (messages.md 3.3): nobody is reminded yet, and the people
+   *  in `to` may still answer it at once. */
+  const asked = $derived(msg.state.status === 'asked');
+  const open = $derived(pending || asked);
   const inTo = $derived(msg.body.to.includes(group.home.me.user));
-  const canAct = $derived(pending && inTo);
+  const canAct = $derived(open && inTo);
   const trimmed = $derived(freeText.trim());
   const overLimit = $derived(trimmed !== '' && jsonBytes(trimmed) > actTextLimit);
   const ready = $derived(canAct && !readonly && !busy && !overLimit);
@@ -94,8 +98,8 @@
 <section
   bind:this={cardEl}
   class="card"
-  class:need={canAct}
-  class:settled={!pending}
+  class:need={pending && inTo}
+  class:settled={!open}
   use:changed={msg.state.status}
   aria-label={t('decision.kind')}
 >
@@ -103,7 +107,9 @@
     <Icon name="fork" />
     <span class="kind">{t(settled ? 'decision.report.kind' : 'decision.kind')}</span>
     {#if taskRow}<span class="mono">T-{taskRow.num}</span>{/if}
-    {#if msg.state.status === 'pending'}
+    {#if asked}
+      <span class="badge looking">{t('decision.asked')}</span>
+    {:else if pending}
       {#if inTo}
         <span class="badge solid" data-tone="dawn">{t('decision.needs_you')}</span>
       {:else}
@@ -153,12 +159,24 @@
     {/if}
     {#if msg.body.context}<p class="context">{msg.body.context}</p>{/if}
     {#if msg.body.opinion}{@render opinion()}{/if}
+    {#if asked}
+      <!-- Not yet the person's to answer, and no reminder: one quiet line in the secretary's
+           voice says who looks first, and that the person may still decide now. -->
+      <p class="first">
+        <Avatar {...voice} size="sm" />
+        <span class="says">
+          {inTo
+            ? t('decision.asked.note')
+            : t('decision.asked.other').replace('{name}', () => waitingOn)}
+        </span>
+      </p>
+    {/if}
   {/if}
 
   {#if msg.body.options.length && !settled}
     <div class="opts">
       {#each msg.body.options as opt (opt.id)}
-        {#if pending}
+        {#if open}
           {@const rec = opt.id === msg.body.recommended}
           <button
             type="button"
@@ -193,7 +211,7 @@
 
   {#if !settled && msg.state.status === 'decided' && msg.state.text !== undefined}
     <p class="answer">{msg.state.text}</p>
-  {:else if pending}
+  {:else if open}
     {#if failed}<Failure code={failed} />{/if}
     {#if inTo}
       <form
@@ -231,7 +249,7 @@
           {msg.body.options.length ? t('decision.hint') : t('decision.hint.free')}
         </p>
       {/if}
-    {:else}
+    {:else if pending}
       <p class="hint">{t('decision.waiting_hint').replace('{name}', () => waitingOn)}</p>
     {/if}
   {/if}
@@ -260,6 +278,33 @@
   }
   h3 + .asked {
     margin-top: calc(-1 * var(--sp-2));
+  }
+  /* The secretary has the card first: a neutral pill whose dot breathes in the accent, as an AI
+     at work does. No dawn: nobody is asked yet, so nothing calls for the person. */
+  .looking::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--sky);
+    animation: -global-pulse 1.6s ease-in-out infinite;
+  }
+  .first {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+
+    :global(.av) {
+      flex: none;
+    }
+    .says {
+      min-width: 0;
+      padding-top: 1px;
+      overflow-wrap: anywhere;
+    }
   }
   /* The secretary's opinion, in its own voice: an inset with its picture, before the options it
      weighs. */

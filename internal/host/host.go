@@ -99,6 +99,11 @@ type Host struct {
 	// Access reports whether macOS allows the node to use folder
 	// (contracts/local.md section 11). Nil outside a macOS app bundle.
 	Access func(folder string) error
+	// RelayTerminal reports whether a terminal may run over a relayed
+	// connection: whether every rendezvous the node uses lets terminal bytes
+	// pass its relay (contracts/rendezvous.md section 3). node sets it; New
+	// sets one that says no.
+	RelayTerminal func() bool
 
 	mu      sync.Mutex
 	homes   map[string]Home
@@ -117,7 +122,8 @@ func New(db *store.Store, key identity.Key, now func() time.Time) (h *Host, save
 		return nil, nil, err
 	}
 	h = &Host{Store: db, Key: key, Sessions: sessions, Rows: &Rows{rows: map[rowKey]json.RawMessage{}}, Now: now,
-		homes: map[string]Home{}, waits: map[waitKey]*wait{}, diag: slog.With("node", diagDevice(key.ID()))}
+		RelayTerminal: func() bool { return false },
+		homes:         map[string]Home{}, waits: map[waitKey]*wait{}, diag: slog.With("node", diagDevice(key.ID()))}
 	for _, built := range inOrder(Built) {
 		built(h)
 	}

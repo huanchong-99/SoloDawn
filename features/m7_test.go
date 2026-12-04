@@ -811,6 +811,8 @@ type m7World struct {
 	nodeDir     string
 	cliLogPath  string
 	rvURL       string
+	rvPTY       bool       // the node's rendezvous says pty
+	secondRV    *peer.Path // the path to a second rendezvous of the node, which does not say pty
 	turnAddr    string
 	relayIP     net.IP
 	iceServers  []proto.ICEServer
@@ -860,6 +862,16 @@ func registerM7GivenSteps(sc *godog.ScenarioContext, w *m7World) {
 	sc.Step(`^an M7 group on a direct path with configured AI "([^"]+)" on an active task$`, w.givenDirectSingleAITask)
 	sc.Step(`^an M7 group on a direct path with configured AIs "([^"]+)" and "([^"]+)" on active tasks$`, w.givenDirectTwoAITasks)
 	sc.Step(`^an M7 group with configured AI "([^"]+)" accessed over a relayed WebRTC path$`, w.givenRelayedSingleAI)
+	sc.Step(`^an M7 group with configured AI "([^"]+)" accessed over a relayed WebRTC path whose rendezvous says pty$`, func(aiName string) error {
+		w.rvPTY = true
+		return w.givenRelayedSingleAI(aiName)
+	})
+	sc.Step(`^the M7 node also uses a second rendezvous that does not say pty$`, w.givenSecondRendezvous)
+	sc.Step(`^the M7 node's connection to that second rendezvous drops$`, func() { w.pn.Cut(w.secondRV) })
+	sc.Step(`^the M7 node stops using that second rendezvous$`, func() error {
+		w.pn.Cut(w.secondRV)
+		return w.pn.Configure(w.rvURL)
+	})
 	sc.Step(`^an M7 group on a direct path with configured AI "([^"]+)" and no tasks$`, w.givenDirectSingleAINoTask)
 	sc.Step(`^an M7 group with configured AI "([^"]+)" on an active task over a direct path with TURN reachable$`, w.givenDirectWithTURNTask)
 }
@@ -990,6 +1002,9 @@ func (w *m7World) startNode(mode m7CandMode) error {
 	srv := httptest.NewServer(rendezvous.Handler(fstest.MapFS{}))
 	w.cleanup(srv.Close)
 	w.rvURL = "ws" + strings.TrimPrefix(srv.URL, "http") + "/rv"
+	if w.rvPTY {
+		w.rvURL = startPTYRV(w.cleanup, w.rvURL)
+	}
 	w.browserKey = exampleKey("m7-owner-browser")
 	w.accepted = make(chan *peer.Connection, 8)
 	pn, err := startPeerNode(w.f.t, w.cleanup, peerNodeConfig{
@@ -1328,6 +1343,18 @@ func (w *m7World) givenRelayedSingleAI(aiName string) error {
 		return err
 	}
 	return w.joinAI(aiName)
+}
+
+func (w *m7World) givenSecondRendezvous() error {
+	srv := httptest.NewServer(rendezvous.Handler(fstest.MapFS{}))
+	w.cleanup(srv.Close)
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/rv"
+	if err := w.pn.Configure(w.rvURL, url); err != nil {
+		return err
+	}
+	path, err := w.pn.Connect(url)
+	w.secondRV = path
+	return err
 }
 
 func (w *m7World) givenDirectSingleAINoTask(aiName string) error {

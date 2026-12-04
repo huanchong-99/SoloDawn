@@ -31,13 +31,19 @@ Feature: A host composes session instructions and turn text
       | review    | Say which you did.                                                                                             |
       | secretary | Never end a turn with a promise. Anything you say you will do, do it in this turn before you end it            |
       | secretary | `set_task` or `propose_brief`, `ask` or a `post` that mentions the AI or person who is to act                  |
-      | secretary | Then, in the same turn, request the closing step the project needs                                             |
+      | secretary | Arrange it with `add_task` inside the requirement, never as a task outside it                                  |
       | secretary | You coordinate; you do not do the work.                                                                        |
       | secretary | Say what you decide, in the turn you decide it.                                                                |
       | secretary | What holds only for now                                                                                        |
       | secretary | look at the tasks you paused (`list_tasks`)                                                                    |
       | secretary | never invent AI names and do not call `propose_brief`                                                          |
       | secretary | until a person deletes them                                                                                    |
+      | secretary | recommend: `recommend` `start` or `skip`, with a one-line `reason`                                             |
+      | secretary | only from the `models:` line of its assignee                                                                   |
+      | secretary | answer it with `answer_decision`                                                                               |
+      | review    | `ask` the secretary before scoring: how to review is not a question for a person                               |
+      | task      | Choices inside your brief you make yourself and write as a `decision`                                          |
+      | group     | do not call `start_task`; reply that the secretary adds it with `add_task`                                     |
 
   Scenario: The first turn of a brief task session carries goal, criteria, scope and newest notes
     Given a host turn fixture

@@ -27,10 +27,12 @@ const Choices = v.pipe(
 export const hasChoice = (task: BriefTask) =>
   task.model !== undefined || task.effort !== undefined || task.check !== undefined;
 
+const orEmpty = (text: string | undefined) => text ?? '';
+
 export const choiceOf = (task: BriefTask): Choice => ({
-  model: task.model ?? '',
-  effort: task.effort ?? '',
-  check: task.check ?? '',
+  model: orEmpty(task.model),
+  effort: orEmpty(task.effort),
+  check: orEmpty(task.check),
 });
 
 /** Whether two choices are the same model, level and review method. */

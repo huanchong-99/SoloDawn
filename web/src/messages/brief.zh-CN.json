@@ -44,5 +44,11 @@
   "brief.lookup.offline": "没能联网查，以下按秘书自己的知识判断",
   "brief.choice.changed": "已调整",
   "brief.hint.changed": "你调整了 {n} 个任务，确认后连同其余一起开工",
-  "brief.choice.was": "秘书原定：{choice}"
+  "brief.choice.was": "秘书原定：{choice}",
+  "brief.choice.unset": "不指定",
+  "brief.choice.own": "用 AI 的设置",
+  "brief.choice.cli": "用 CLI 默认",
+  "brief.choice.own.option": "不指定（用这个 AI 自己的设置）",
+  "brief.choice.cli.option": "不指定（用这个模型的 CLI 默认）",
+  "brief.choice.blank": "留空就是不指定：模型用这个 AI 自己的设置；只填了模型时，思考等级用这个模型的 CLI 默认。"
 }
