@@ -127,7 +127,7 @@ The terminal runs on a direct connection: a relay carries small data only,
 and the relay of the official service is paid for by the project (R-132).
 A rendezvous service that someone runs themselves may allow it (the
 owner's decision of 2026-12-03;
-[record](../../docs/decisions/proposed/feature/2026-12-03-terminal-over-relay-switch.md)).
+[record](../../docs/decisions/implemented/feature/2026-12-03-terminal-over-relay-switch.md)).
 
 - **The switch** is `solodawn rendezvous --relay-terminal`. A service
   started with it says `"pty": true` in `ready` and in every answer to

@@ -91,7 +91,7 @@ By the owner's decision of 2026-11-26
   minutes, or is not there, is passed by. A group may set the thinking
   level the secretary coordinates with; mentioned in the chat, every AI
   answers with its own setting
-  ([record](../docs/decisions/proposed/feature/2026-12-03-how-the-secretary-decides.md)).
+  ([record](../docs/decisions/implemented/feature/2026-12-03-how-the-secretary-decides.md)).
 - **R-23** `[S1]` Nothing starts before the brief is confirmed. `[B]` This
   holds for the first work of a requirement and for every brief. Inside a
   requirement whose brief was confirmed, the secretary may add up to 3 tasks

@@ -1,8 +1,25 @@
 ---
-title: lizard misses TypeScript class methods with #private or async members
-category: test-failures
-tags: [lizard, complexity, crap, typescript]
+title: "lizard misses TypeScript class methods with #private or async members"
+date: "2026-12-04"
+category: "test-failures"
+module: "web"
+problem_type: "test_failure"
+component: "testing_framework"
+symptoms:
+  - "Running `lizard -C 6` on a TypeScript class containing `#private` or `async` members reports zero warnings even when methods exceed cyclomatic complexity 6"
+root_cause: "missing_tooling"
+resolution_type: "workflow_improvement"
+severity: "medium"
+applies_when:
+  - "Checking cyclomatic complexity of TypeScript classes with `#private` fields/methods or `async` methods using `lizard`"
+tags:
+  - "lizard"
+  - "complexity"
+  - "crap"
+  - "typescript"
 ---
+
+# lizard misses TypeScript class methods with #private or async members
 
 ## Problem
 

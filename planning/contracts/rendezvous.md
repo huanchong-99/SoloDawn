@@ -201,7 +201,7 @@ and the devices do with them is `contracts/account.md` sections 5 and 6.
   the same mark to offer the terminal on a relayed path. Watching a
   terminal (`watch:*`) stays on direct paths whatever the mark says.
   Record:
-  [`2026-12-03-terminal-over-relay-switch.md`](../../docs/decisions/proposed/feature/2026-12-03-terminal-over-relay-switch.md).
+  [`2026-12-03-terminal-over-relay-switch.md`](../../docs/decisions/implemented/feature/2026-12-03-terminal-over-relay-switch.md).
 - **Limits**: 32 allocations per device and 128 per IPv4 address or IPv6 /64,
   486 beyond; permissions for 64 peer IPs per client address, refreshes always
   allowed. Relay sockets take UDP ports 20000-29999 (`--relay-ports`), outside

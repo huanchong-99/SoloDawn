@@ -1,8 +1,23 @@
 ---
-title: Check sender limits before dropping foreign payloads
-category: logic-errors
-tags: [validation, contracts, invited, truncation, web]
-module: web
+title: "Check sender limits before dropping foreign payloads"
+date: "2026-12-04"
+category: "logic-errors"
+module: "web"
+problem_type: "logic_error"
+component: "frontend"
+symptoms:
+  - "Adding `name` (1-64) and `by` (1-40) length checks to `isInvited` silently dropped valid invitations"
+root_cause: "logic_error"
+resolution_type: "code_fix"
+severity: "high"
+applies_when:
+  - "Validating incoming wire payloads whose fields are produced by another component or user input"
+tags:
+  - "validation"
+  - "contracts"
+  - "invited"
+  - "truncation"
+  - "web"
 ---
 
 # Check sender limits before dropping foreign payloads
