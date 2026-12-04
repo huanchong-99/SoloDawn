@@ -348,4 +348,25 @@ describe('the handover of the path', () => {
     const loan = wire.attach(url, () => session().session);
     expect(() => loan.detach()).not.toThrow();
   });
+
+  it('does not throw when no listener is attached, and replays ready when one attaches later', () => {
+    const wire = new Wire();
+    const { send, session: lent } = session();
+    const loan = wire.attach(url, () => lent);
+    expect(wire.listener).toBeUndefined();
+    expect(() => loan.heard(url, ready(true))).not.toThrow();
+    expect(() => loan.heard(url, { t: 'devlog', user: 'u', entries: [] })).not.toThrow();
+    const late = { ready: vi.fn(), hear: vi.fn() };
+    wire.listener = late;
+    expect(wire.listener).toBe(late);
+    expect(late.ready).toHaveBeenCalledOnce();
+    wire.acct('u');
+    expect(send).toHaveBeenCalledWith(url, { t: 'acct', user: 'u' });
+    // Detaching listener when ready does not throw, and attaching when closed does not fire ready.
+    wire.listener = undefined;
+    loan.heard(url, { t: 'closed' });
+    const afterClose = { ready: vi.fn(), hear: vi.fn() };
+    wire.listener = afterClose;
+    expect(afterClose.ready).not.toHaveBeenCalled();
+  });
 });

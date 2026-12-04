@@ -110,13 +110,22 @@ const accountFrame = (frame: Heard): frame is Devlog | RVLogin | RVLoginDone =>
  *  While no session lends it, the account opens one of its own only in the tab that holds the
  *  single-tab lock: a second connection of the device to the same server would replace the first. */
 export class Wire {
-  listener?: Listener;
+  #listener?: Listener;
   #send?: (frame: RVAcct | Devlog) => void;
   #apply?: (frame: Devlog) => unknown;
   #token?: object;
   #own?: () => () => void;
   #closeOwn?: () => void;
   #claim?: object;
+
+  get listener() {
+    return this.#listener;
+  }
+
+  set listener(next: Listener | undefined) {
+    this.#listener = next;
+    if (next && this.#send) next.ready();
+  }
 
   /** Whether a signalling path with accounts is ready to send frames now. */
   get ready() {
@@ -179,12 +188,12 @@ export class Wire {
   #hear(url: string, session: () => Session, frame: Heard) {
     if (frame.t === 'ready') this.#ready(url, session, Boolean(frame.acct));
     else if (frame.t === 'closed') this.#send = undefined;
-    else if (accountFrame(frame)) this.listener!.hear(frame);
+    else if (accountFrame(frame)) this.#listener?.hear(frame);
   }
 
   #ready(url: string, session: () => Session, acct: boolean) {
     this.#send = acct ? (f) => session().send(url, f) : undefined;
-    if (acct) this.listener!.ready();
+    if (acct) this.#listener?.ready();
   }
 
   /** Names the owner to the service (section 5). */
