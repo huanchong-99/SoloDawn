@@ -43,10 +43,10 @@ func hostTurnInfoSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^the host composes a reviewed turn for "Q-team" on task 12 from a review written by "P-AI"$`, w.composeReviewed)
 	sc.Step(`^"Q-team" posted a decision card to "Q" on task 12 and "(P|Q)" chose option "([^"]+)"(?: as admin)?$`, w.composeTaskDecision)
 	sc.Step(`^"Q" confirms a brief posted by "Secretary" while "P" has not listed "Q"$`, func() error {
-		return w.composeSecretaryConfirmed(nil, tiQMemID)
+		return w.composeSecretaryConfirmed("api_key", nil, tiQMemID)
 	})
-	sc.Step(`^"P" lists "Q" on "Secretary" and "Q" confirms a brief posted by "Secretary"$`, func() error {
-		return w.composeSecretaryConfirmed([]string{w.qUser}, tiQMemID)
+	sc.Step(`^"P" lists "Q" on "(team|api_key)" "Secretary" and "Q" confirms a brief posted by "Secretary"$`, func(account string) error {
+		return w.composeSecretaryConfirmed(account, []string{w.qUser}, tiQMemID)
 	})
 	sc.Step(`^the turninfo item header is:$`, w.checkItemHeader)
 	sc.Step(`^the turninfo composed text is:$`, w.checkTurnText)
@@ -187,11 +187,11 @@ func (w *turnInfoWorld) decisionInbox(aiID string, thread *string, to []string, 
 	return turnMustJSON(proto.InboxItem{Item: proto.Item{Item: 4, AI: proto.ID(aiID), Why: "decided", Task: taskID, Msg: proto.ID(turnCallID)}, Msg: card})
 }
 
-func (w *turnInfoWorld) composeSecretaryConfirmed(allow []string, confirmer string) (err error) {
+func (w *turnInfoWorld) composeSecretaryConfirmed(account string, allow []string, confirmer string) (err error) {
 	if allow == nil {
 		allow = []string{}
 	}
-	w.putAI(turnSecID, w.pUser, "Secretary", "team", allow, true)
+	w.putAI(turnSecID, w.pUser, "Secretary", account, allow, true)
 	body := proto.BriefBody{
 		Title: "Connection path", Goal: "Show path.", Criteria: []string{"1 s"},
 		Scope: proto.BriefScope{In: []string{"node"}, Out: []string{}},

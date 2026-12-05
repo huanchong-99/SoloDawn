@@ -121,7 +121,7 @@
         {/each}
       </fieldset>
     {/each}
-    {#if ai.account === 'personal'}<p class="hint">{t('allow.personal')}</p>{/if}
+    {#if ai.account !== 'api_key'}<p class="hint">{t('allow.personal')}</p>{/if}
     {#if offline}<p class="hint">{t('allow.offline')}</p>{/if}
     {#if failed}<Failure code={failed} />{/if}
     <div class="card-foot">

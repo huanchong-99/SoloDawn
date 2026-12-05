@@ -180,15 +180,16 @@ By the owner's decision of 2026-11-26
 - **R-50** `[S1]` Account type is declared by the owner when registering an
   AI: personal subscription, team plan, or API key. The platform does not
   verify it and never reads credentials.
-- **R-51** `[S2]` Personal subscription: the AI obeys its owner only. When
-  someone else mentions it, the platform mentions the owner; if the owner
-  confirms, it is as if the owner had sent that message. There is no switch to
-  auto-accept a given person.
+- **R-51** `[S2]` Personal subscription or team plan: the AI obeys its owner
+  only (a team-plan seat belongs to one named person). When someone else
+  mentions it, the platform mentions the owner; if the owner confirms, it is
+  as if the owner had sent that message. There is no switch to auto-accept a
+  given person.
 - **R-52** `[S2]` After a task has started, remarks added by others are
   information, not orders. Changing direction or adding work needs the owner
   again.
-- **R-53** `[S2]` Team plan or API key: the owner may list members who can
-  direct the AI without per-request confirmation.
+- **R-53** `[S2]` API key: the owner may list members who can direct the AI
+  without per-request confirmation.
 - **R-54** `[S3]` Google models are supported through API keys only.
 - **R-55** `[S1]` The platform does no region blocking.
 - **R-56** `[S1]` If a CLI's sign-in stops working in background mode, the
@@ -282,8 +283,8 @@ By the owner's decision of 2026-11-26
   Outside a thread, the nesting depth and the hourly wake-up cap bound
   them. Nesting depth is at most 4.
 - **R-115** `[S2]` Authority carries over: my own AIs freely; a colleague's
-  personal-subscription AI needs that colleague; team and API-key AIs follow
-  their lists.
+  personal-subscription or team-plan AI needs that colleague; API-key AIs
+  follow their lists.
 - **R-165** `[S3]` The node lists the models and thinking levels each
   installed CLI offers, by the CLI's own listing, again whenever the
   owner asks. The owner chooses model and level for each AI member, may

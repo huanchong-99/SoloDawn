@@ -75,7 +75,7 @@ AI:
 | `cli` | `claude`, `codex`; more in step 3, among them `external`: an agent the node does not start, whose row may also have `tool` (`contracts/step-3/external.md` section 1) |
 | `workspace` | the folder on `host` that every session of this AI in this group runs in (R-11): an absolute path, as the host resolved it when the AI was added, symbolic links resolved. Set by `member add_ai` and never changed afterwards: to move an AI to another folder its owner removes it and adds it again. Every member of the group reads it. One AI member has one workspace; two members may have the same one (`contracts/local.md` section 7) |
 | `account` | `personal`, `team`, `api_key` (R-50) |
-| `allow` | user ids that may direct this AI without confirmation (step 2, R-53) |
+| `allow` | user ids that may direct an `api_key` AI without confirmation (step 2, R-53); kept with no effect on `personal` and `team` |
 | `approvers` | user ids that may decide its approvals: the owner, plus delegates |
 | `state` | `working`, `waiting`, `dormant`, `takeover`, `paused`, `limited`, `offline` |
 | `path` | path between the AI's host and the home: `local` (same node), `direct`, `relay`, or `""` before a pair is selected (`flows/connect.md` step 8) |

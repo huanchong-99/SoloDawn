@@ -44,7 +44,7 @@ Feature: Two labels in a host turn across owners
       -- from "Q" in T-12 · instruction
       """
 
-  Scenario: Secretary brief confirmations follow the secretary's allow list
+  Scenario: Secretary brief confirmations follow the allow list only on API-key accounts
     Given a two-owner host turn fixture on "P1"
     When "Q" confirms a brief posted by "Secretary" while "P" has not listed "Q"
     Then the turninfo header and second line are:
@@ -52,7 +52,13 @@ Feature: Two labels in a host turn across owners
       == 1 of 1 · confirmed · instruction
       -- from "Q" in main · information
       """
-    When "P" lists "Q" on "Secretary" and "Q" confirms a brief posted by "Secretary"
+    When "P" lists "Q" on "team" "Secretary" and "Q" confirms a brief posted by "Secretary"
+    Then the turninfo header and second line are:
+      """
+      == 1 of 1 · confirmed · instruction
+      -- from "Q" in main · information
+      """
+    When "P" lists "Q" on "api_key" "Secretary" and "Q" confirms a brief posted by "Secretary"
     Then the turninfo header and second line are:
       """
       == 1 of 1 · confirmed · instruction

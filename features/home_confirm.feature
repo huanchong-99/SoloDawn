@@ -17,26 +17,26 @@ Feature: Confirmation cards in the home
     When the second owner mentions their own AI
     Then the latest delivery is "mention"
 
-  Scenario: Personal accounts ignore the allow list, and denial delivers nothing
-    When the second owner configures the other AI as "personal" allowing the first owner
+  Scenario Outline: Personal and team accounts ignore the allow list, and denial delivers nothing
+    When the second owner configures the other AI as "<account>" allowing the first owner
     And the first owner mentions the other AI
     Then a pending "direct" card exists with no delivery
     When the second owner denies it
     Then the confirmation card is "denied"
     And the latest delivery is ""
 
-  Scenario Outline: Listed people direct shared-account AIs until removed
-    When the second owner configures the other AI as "<account>" allowing the first owner
+    Examples:
+      | account  |
+      | personal |
+      | team     |
+
+  Scenario: Listed people direct API-key AIs until removed
+    When the second owner configures the other AI as "api_key" allowing the first owner
     And the first owner mentions the other AI
     Then the latest delivery is "mention"
     When the second owner removes the first owner from the allow list
     And the first owner mentions the other AI
     Then a pending "direct" card exists with no delivery
-
-    Examples:
-      | account |
-      | team    |
-      | api_key |
 
   Scenario: A cross-owner call is delivered on confirmation and answers its caller on denial
     When the first owner's AI calls the other AI

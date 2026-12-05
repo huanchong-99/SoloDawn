@@ -709,7 +709,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     go to the group home, and its row pushes update the panel. The access editor
     (`src/components/allow/`) places each AI's allow list and approval delegates alongside its
     computer and account. Only its owner sees "Edit access" next to the terminal action. The home
-    applies the allow list only on a team or API-key account and always retains the owner as an
+    applies the allow list only on an API-key account and always retains the owner as an
     approver. The panel's "Add AI" button requires a reachable group home, a group member, and at
     least one connected owned computer, and shows its reason when disabled. The add-AI dialog reads
     `host.info` from the owner's connected computers, suggests an unused member name in the group,
@@ -974,6 +974,45 @@ file in `src/routes/`. It edits neither the shell nor another area:
   input, which the tests replace. Shared styles are global classes in
   `src/styles/base.css`, taken from the design; a component's own layout goes in its `<style>`.
 
+### Installed app
+
+The client installs as a standalone web app (`public/manifest.webmanifest` sets `start_url` and
+`scope` to `./`, omits `id` so same-origin subpath deployments derive distinct app IDs from
+`start_url`, sets `display` to `standalone`, and lists the SVG icon plus PNG icons of 192×192,
+512×512 and a maskable 512×512 in `public/icons/`, built from `design/app-icons/`; `index.html`
+links the 180×180 `apple-touch-icon` and sets `apple-mobile-web-app-title`).
+
+`src/main.ts` calls
+`appInstall.listen(window, matchMedia('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)'))`
+(`src/lib/appinstall.svelte.ts`) at start so Chromium's `beforeinstallprompt`, `appinstalled` and
+display-mode changes are captured before Settings mounts. `src/components/install/InstallCard.svelte`
+renders the Settings "App" card according to `installWay` (`prompt`, `installed`, `ios`, `safari`,
+`menu`, `none`) and `apartNote`, and hides itself in installed display modes (`standalone`,
+`minimal-ui` such as Firefox taskbar web apps on Windows, and `fullscreen`, plus iOS
+`navigator.standalone` via `isStandaloneMode`).
+
+Platform limits:
+
+- On Chrome and Edge desktop, the installed app shares storage with the browser, so it is the same
+  paired browser.
+- On Safari for macOS Sonoma 14 or later (Add to Dock) and on iOS (Add to Home Screen), the app's
+  storage and device key are separate from Safari's. It may carry the login cookie on macOS, so sign
+  in when asked and confirm it as a new device from one you already use (or pair from the app).
+- Link capture differs by OS version and where a `#pair=` "add a browser" link is opened from:
+  - On macOS Sequoia (Safari 18) and later, links matching the app's `scope` opened from
+    non-browser apps (such as Mail or Messages) can open directly in the installed web app, while
+    links clicked inside a browser stay in that browser (Safari shows an "Open in Web App"
+    banner).
+  - On macOS Sonoma and on iOS, Apple documents no such link capture for web apps; links opened in
+    Safari stay in Safari.
+  - Neither `#pair=` link opening in a macOS Sequoia web app nor whether account sign-in returns
+    into the installed app on iOS has been verified on a real Apple device.
+- Single-tab lock (`tablock.ts`): the Web Lock name includes the device id
+  (`solodawn-device-<device>`), and Web Locks are partitioned by storage. In the same Chrome or Edge
+  profile, an installed app window and a browser tab share storage and the device key, so they share
+  the lock and use the existing "Use here" handover; a Safari installed app has its own storage and
+  therefore another device id, so it does not contend for the same lock.
+
 ## Understand the implementation
 
 | Path                           | Role                                                                                |
@@ -1149,11 +1188,11 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   shows the watchers, and over the terminal each pending request as the `ConfirmCard` of the chat:
   it takes no focus when it comes and gives it to the terminal when it goes.
 - Neither group settings nor the add-AI dialog offers an external AI as secretary.
-- The add-AI dialog warns when a personal-subscription secretary would serve another person. The
-  invitation dialog warns before inviting the first other person.
-- A shared secretary should use a team plan or an API key, with an explicit allow-list. On a
-  personal subscription every request from someone other than its owner waits for that owner's
-  confirmation, every time; this cannot be switched off.
+- The add-AI dialog warns when a personal-subscription or team-plan secretary would serve another
+  person. The invitation dialog warns before inviting the first other person.
+- A shared secretary should use an API key, with an explicit allow-list. On a personal subscription
+  or team plan every request from someone other than its owner waits for that owner's confirmation,
+  every time; this cannot be switched off.
 - A foreign home stores the group, names its members and decides which requests reach your AIs.
   Join only groups of people you trust. Group details attribute its computer using a matching
   device row; if none is available, the owner is shown as not provided, never inferred from a
@@ -1174,7 +1213,8 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   the other pages reach their nodes through `peer.ts`, by way of `net.svelte.ts`.
 - `peer.ts` runs against real nodes in the end-to-end tests (`e2e/connect.spec.ts`), in the three
   browsers.
-- The manifest has an SVG icon only.
+- On Safari for macOS (Add to Dock) and on iOS (Add to Home Screen), the installed app keeps storage
+  separate from Safari and starts as a new, unpaired browser (see "Installed app" above).
 - A development server (`pnpm dev`) shows the one computer and the one group of
   the wire examples, unless the address has `?nomock` or `?demo`; the mock answers every command with a bare
   `ok` and pushes no row, so a message sent there does not appear, an account choice does not

@@ -31,7 +31,7 @@ describeFeature(feature, ({ AfterEachScenario, Scenario }) => {
       );
       Then('the secretary warning is visible without blocking group settings', () => {
         expect(text('section.field > .note')).toBe(
-          "Every request to this personal-subscription secretary from someone other than its owner waits for the owner's confirmation, each time. With a team plan or an API key, the owner can list who may direct it.",
+          "Every request to this secretary from someone other than its owner waits for the owner's confirmation, each time. With an API key, the owner can list who may direct it.",
         );
         expect(one<HTMLButtonElement>('section.field > button').disabled).toBe(false);
       });

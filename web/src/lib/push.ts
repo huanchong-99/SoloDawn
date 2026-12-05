@@ -85,14 +85,19 @@ export function defaultPushEnv(): PushEnv {
 }
 
 /** True on iPhone, iPod, iPad, and iPadOS reporting a desktop Macintosh user agent with touch. */
-function isIosDevice(nav: { userAgent: string; maxTouchPoints?: number }): boolean {
+export function isIosDevice(nav: { userAgent: string; maxTouchPoints?: number }): boolean {
   if (/iPad|iPhone|iPod/.test(nav.userAgent)) return true;
   return /Macintosh/.test(nav.userAgent) && (nav.maxTouchPoints ?? 0) > 1;
 }
 
 /** True when opened as an installed Home Screen / standalone web application. */
-function isStandaloneMode(env: Pick<PushEnv, 'navigator' | 'matchMedia'>): boolean {
-  return env.navigator.standalone === true || env.matchMedia('(display-mode: standalone)').matches;
+export function isStandaloneMode(env: Pick<PushEnv, 'navigator' | 'matchMedia'>): boolean {
+  return (
+    env.navigator.standalone === true ||
+    ['(display-mode: standalone)', '(display-mode: minimal-ui)', '(display-mode: fullscreen)'].some(
+      (query) => env.matchMedia(query).matches,
+    )
+  );
 }
 
 function hasPushApi(env: PushEnv): boolean {

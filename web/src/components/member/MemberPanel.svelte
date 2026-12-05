@@ -270,7 +270,7 @@
                   </dd>
                   <dt>{t('member.account')}</dt>
                   <dd>
-                    {accountLabel(ai.account)}{#if ai.account === 'personal'}{' '}<span
+                    {accountLabel(ai.account)}{#if ai.account !== 'api_key'}{' '}<span
                         class="muted"
                       >
                         · {t('member.account.personal.note')}

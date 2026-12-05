@@ -68,9 +68,8 @@ home. NA and NB may be the same node; nothing below changes.
   is asking.
 - Step 1: every AI in the group belongs to the same person, so nothing more
   is needed.
-- Step 2: a call to someone else's personal-subscription AI waits for that
-  owner's confirmation; team and API-key AIs follow their allow lists
-  (R-115).
+- Step 2: a call to someone else's personal-subscription or team-plan AI waits
+  for that owner's confirmation; API-key AIs follow their allow lists (R-115).
 
 ## F. What is not built
 

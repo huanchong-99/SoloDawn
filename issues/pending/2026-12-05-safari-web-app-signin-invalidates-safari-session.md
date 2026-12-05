@@ -1,0 +1,7 @@
+### 2026-12-05 · limitation · Signing in from a Safari installed web app invalidates Safari's own session
+
+- Symptom: after installing SoloDawn as a Safari web app on macOS (Add to Dock) or iOS (Add to Home Screen) and signing in again inside the installed app, Safari itself is signed out and must sign in again on its next load.
+- Cause: at install time, Safari on Apple platforms can copy the existing login session cookie into the installed web app while isolating IndexedDB and device keys. When the installed app presents that copied session cookie on a signed request, `accounts.open` rejects it because the session is already pinned to Safari's device key (`internal/rendezvous/account.go:204`), so the user signs in again in the installed app; during that sign-in, `accounts.signIn` calls `a.store.CloseSession(sessionHash(r))` (`internal/rendezvous/session.go:63`, lines 66–69), deleting the session carried by the request cookie — which is Safari's live session.
+- Repro: sign in to SoloDawn in Safari on macOS or iOS, install SoloDawn via Add to Dock / Add to Home Screen, open the installed web app and sign in again when prompted, then reload SoloDawn in Safari (Safari is signed out).
+- Expected: signing in from an installed Safari web app should not invalidate Safari's existing session. The fix belongs to the account service (`internal/rendezvous/`), not to the PWA install unit.
+- Status: open

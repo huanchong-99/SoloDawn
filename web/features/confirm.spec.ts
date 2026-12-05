@@ -250,6 +250,9 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
         'Edit access',
       ]);
       await edit();
+      expect(text('form .hint')).toBe(
+        'The allow list is saved but has no effect on a personal or team-plan account.',
+      );
       expect(save().disabled).toBe(true);
       change(0);
       change(1);
@@ -272,7 +275,7 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     When('the owner clears the allow list on the personal AI', async () => {
       await edit(1);
       expect(text('form .hint')).toBe(
-        'The allow list is saved but has no effect on a personal account.',
+        'The allow list is saved but has no effect on a personal or team-plan account.',
       );
       const personal = ownerView.group.member('personal') as AIMemberRow;
       ownerView.group.apply([{ ...personal, seq: personal.seq + 1, approvers: [user, requester] }]);
@@ -330,7 +333,7 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     Given('the owner opens the editor with no other members', async () => {
       group.apply([
         { r: 'member', id: 'p-member', seq: 1000, gone: true },
-        { ...ai, seq: ai.seq + 1, cli: 'gemini', allow: [] },
+        { ...ai, seq: ai.seq + 1, cli: 'gemini', account: 'api_key', allow: [] },
       ]);
       connect();
       showPanel(group);
@@ -339,6 +342,7 @@ describeFeature(feature, ({ BeforeEachScenario, AfterEachScenario, Scenario }) =
     Then('both lists have no choices and Save is disabled', () => {
       expect(text('.member .av')).toBe('C');
       expect(texts('form fieldset .hint')).toEqual(['None', 'None']);
+      expect(all('form > .hint')).toHaveLength(0);
       expect(all('form input')).toHaveLength(0);
       expect(save().disabled).toBe(true);
     });

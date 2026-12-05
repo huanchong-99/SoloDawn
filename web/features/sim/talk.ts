@@ -46,7 +46,7 @@ export class Talk extends Scene {
   }
 
   #deliver(g: string, ai: AI, said: Msg) {
-    if (ai.user !== this.world.me && ai.account === 'personal') return this.#askOwner(g, ai, said);
+    if (ai.user !== this.world.me && ai.account !== 'api_key') return this.#askOwner(g, ai, said);
     if (this.#busy(g, ai)) {
       (this.world.memory.queue[ai.id] ??= []).push({ g, msg: said.id });
       return;

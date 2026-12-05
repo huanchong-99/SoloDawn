@@ -16,9 +16,9 @@ Several people in one group, each with their own computers and AIs.
 | --- | --- | --- |
 | People | Invitation link carrying the group id, the home's device id and a one-time secret. The joiner's browser presents its device log and becomes a member. Roles `owner`, `admin`, `member`; removing a member. Since 2026-11-26 an admin also adds, without a link, a person who is already in another group on the same home (`member add_person`). | R-140 |
 | Other people's hosts | A member's node joins its AI to a group homed on someone else's node. Nothing new on the wire: it is the `host.join` and `member add_ai` of step 1. | R-134 |
-| Whose instructions | A new card kind `confirm`: when someone mentions another person's personal-subscription AI, the home asks that owner, and queues the item once the owner confirms. No auto-accept switch. | R-51 |
+| Whose instructions | A new card kind `confirm`: when someone mentions another person's personal-subscription or team-plan AI, the home asks that owner, and queues the item once the owner confirms. No auto-accept switch. | R-51 |
 | After a task started | Messages from others in the thread are delivered labelled `information`. A change of direction needs a new confirmation. | R-52 |
-| Allow lists | For team-plan and API-key AIs the owner lists who may direct them (`member.allow`); the home reads the row. | R-53 |
+| Allow lists | For API-key AIs the owner lists who may direct them (`member.allow`); the home reads the row. | R-53 |
 | Level cap | A task caused by someone other than the owner gets a task session at level 2 at most. Not in 1.0 (2026-11-22): every session runs at the highest level. | R-44 |
 | Calls across owners | `ask` to someone else's AI follows the same confirmation or allow list. | R-115 |
 | Approver delegates | The owner names people who may decide approvals for their AIs. | R-42 |
@@ -48,9 +48,9 @@ Several people in one group, each with their own computers and AIs.
 4. **Stolen device race.** Cut on 2026-11-22: the step 1 rule stays
    (`risks.md` K-4). The cuts are listed in `steps/parallel-plan-step-2-3.md`,
    "Cuts of 2026-11-22".
-5. **Secretary on a personal subscription** in a busy team makes its owner
-   a bottleneck for confirmations; the documentation recommends a team plan
-   or API key for the secretary.
+5. **Secretary on a personal subscription or team plan** in a busy team makes
+   its owner a bottleneck for confirmations; the documentation recommends an
+   API key for the secretary.
 
 ### Contracts that grow
 

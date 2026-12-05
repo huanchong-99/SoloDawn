@@ -26,9 +26,9 @@ sessions, never in group sessions.
 | D-3 | Check commands on other people's machines | Cut: no acceptance and no gate. The client showed a group's commands before an AI joined it, until the decision of 2026-11-26 left a group without commands |
 | D-4 | Stolen-device race in the device log | Cut: the step 1 rule stays, `risks.md` K-4 a stated limit |
 | D-5 | What a browser trusts | Cut: a browser shows what the home pushes, as in step 1 |
-| D-6 | A secretary on a personal subscription | No mechanism. The interface warns; the documentation recommends a team plan or key (`contracts/step-2/browser-trust.md` section 1) |
+| D-6 | A secretary on a personal subscription or team plan | No mechanism. The interface warns; the documentation recommends an API key (`contracts/step-2/browser-trust.md` section 1) |
 | D-7 | Invitation | The link carries group id, home device id and a one-time secret; joining reuses the pairing room and `mac` unchanged, and the home treats the peer as joining. Roles: `owner` (one, the home's owner), `admin`, `member` (`contracts/step-2/people.md`) |
-| D-8 | The `confirm` card | One card kind for three requests: directing someone's personal-subscription AI, calling it with `ask`, and watching its terminal. `act confirm` names the card; the home queues the item (`contracts/step-2/confirm.md`) |
+| D-8 | The `confirm` card | One card kind for three requests: directing someone's personal-subscription or team-plan AI (or an API-key AI whose allow list omits the requester), calling it with `ask`, and watching its terminal. `act confirm` names the card; the home queues the item (`contracts/step-2/confirm.md`) |
 | D-9 | Messages from others after a task started (R-52) | Delivered with the label `information`, read from the rows the home sent (`contracts/step-2/labels.md`) |
 | D-10 | Other forges | Per group: four templates (push, open request, read checks, merge) as argument lists with named places, never a shell string; the home checks them. Ended by the decision of 2026-11-26 (last section): no forge is configured, and the contract `checks-forge.md` is removed |
 | D-11 | Moving a group; a copy for safekeeping | One export on the old node and one import on the new; a copy is an export, scheduled by the owner; clients follow the error `moved` (decided 2026-11-22; `contracts/step-2/export.md`) |

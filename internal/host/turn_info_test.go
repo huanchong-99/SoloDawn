@@ -20,7 +20,7 @@ func directCard(r *teamLabelRig, ai, request, status string) proto.MsgRow {
 
 func TestSourceTaskParticipation(t *testing.T) {
 	r := newTeamLabelRig(t, "Q")
-	r.putTeamAI(r.qTeam, r.qUser, "Q-team", "team", []string{r.pUser}, false)
+	r.putTeamAI(r.qTeam, r.qUser, "Q-team", "api_key", []string{r.pUser}, false)
 	c := &turnCtx{h: r.h, s: r.sess(r.qTeam, "Q-team", GroupSession, false), owner: r.qUser}
 	other := r.baseTask()
 	other.ID, other.Num, other.Assignee, other.Reviewer = turnID("other-task"), 13, r.pAI, r.qTeam
@@ -394,13 +394,17 @@ func checkDecidedAddresseeAndAllowListCases(t *testing.T, r *teamLabelRig, qTeam
 	})
 	assertContains(t, gotOtherAsker, err, "== 1 of 1 · decided · instruction\n-- from \"P\" in T-12 · information\nDecision")
 
-	for _, acc := range []string{"team", "api_key"} {
-		r.putTeamAI(r.qTeam, r.qUser, "Q-team", acc, []string{r.pUser}, false)
-		gotListed, _, err := Compose(r.h, qTeamTask, ItemsTurn, []json.RawMessage{
-			r.makeInboxItem(proto.Item{Item: 6, AI: proto.ID(r.qTeam), Why: "decided", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg2ID)}, makeDec(r.pSec, &tTaskID, []string{r.qUser}, r.pMem), nil),
-		})
-		assertContains(t, gotListed, err, "== 1 of 1 · decided · instruction\n-- from \"P\" in T-12 · instruction\nDecision")
-	}
+	r.putTeamAI(r.qTeam, r.qUser, "Q-team", "team", []string{r.pUser}, false)
+	gotTeamAllow, _, err := Compose(r.h, qTeamTask, ItemsTurn, []json.RawMessage{
+		r.makeInboxItem(proto.Item{Item: 6, AI: proto.ID(r.qTeam), Why: "decided", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg2ID)}, makeDec(r.pSec, &tTaskID, []string{r.qUser}, r.pMem), nil),
+	})
+	assertContains(t, gotTeamAllow, err, "== 1 of 1 · decided · instruction\n-- from \"P\" in T-12 · information\nDecision")
+
+	r.putTeamAI(r.qTeam, r.qUser, "Q-team", "api_key", []string{r.pUser}, false)
+	gotListed, _, err := Compose(r.h, qTeamTask, ItemsTurn, []json.RawMessage{
+		r.makeInboxItem(proto.Item{Item: 6, AI: proto.ID(r.qTeam), Why: "decided", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg2ID)}, makeDec(r.pSec, &tTaskID, []string{r.qUser}, r.pMem), nil),
+	})
+	assertContains(t, gotListed, err, "== 1 of 1 · decided · instruction\n-- from \"P\" in T-12 · instruction\nDecision")
 
 	qPersTask := r.sess(r.qPersonal, "Q-personal", TaskSession, false)
 	task := r.baseTask()
@@ -429,13 +433,15 @@ func TestSecretaryConfirmedBriefAndHistoryAllowLists(t *testing.T) {
 	})
 	assertContains(t, gotUnlisted, err, "== 1 of 1 · confirmed · instruction\n-- from \"Q\" in main · information\nBrief")
 
-	r.putTeamAI(r.pSec, r.pUser, "P-secretary", "personal", []string{r.qUser}, true)
-	gotPersonal, _, err := Compose(r.h, secSess, ItemsTurn, []json.RawMessage{
-		r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(r.pSec), Why: "confirmed", Msg: proto.ID(tBriefID)}, makeBrief(r.pSec, r.qMem), nil),
-	})
-	assertContains(t, gotPersonal, err, "== 1 of 1 · confirmed · instruction\n-- from \"Q\" in main · information\nBrief")
+	for _, acc := range []string{"personal", "team"} {
+		r.putTeamAI(r.pSec, r.pUser, "P-secretary", acc, []string{r.qUser}, true)
+		gotNoAllow, _, err := Compose(r.h, secSess, ItemsTurn, []json.RawMessage{
+			r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(r.pSec), Why: "confirmed", Msg: proto.ID(tBriefID)}, makeBrief(r.pSec, r.qMem), nil),
+		})
+		assertContains(t, gotNoAllow, err, "== 1 of 1 · confirmed · instruction\n-- from \"Q\" in main · information\nBrief")
+	}
 
-	r.putTeamAI(r.pSec, r.pUser, "P-secretary", "team", []string{r.qUser}, true)
+	r.putTeamAI(r.pSec, r.pUser, "P-secretary", "api_key", []string{r.qUser}, true)
 	gotListed, _, err := Compose(r.h, secSess, ItemsTurn, []json.RawMessage{
 		r.makeInboxItem(proto.Item{Item: 3, AI: proto.ID(r.pSec), Why: "confirmed", Msg: proto.ID(tBriefID)}, makeBrief(r.pSec, r.qMem), nil),
 	})

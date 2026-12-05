@@ -16,20 +16,20 @@ interface warns, without blocking any action and with nothing to switch
 on or off, and the documentation advises (section 3).
 
 **Condition**, read from rows: the group row names a secretary, that
-member row has `account: "personal"`, and the group has a person who is
-not the secretary's owner (a `human` member whose `user` differs from the
-secretary's `user`). The account type is what the owner declared (R-50);
-the warning follows the declaration.
+member row has `account: "personal"` or `account: "team"`, and the group has
+a person who is not the secretary's owner (a `human` member whose `user`
+differs from the secretary's `user`). The account type is what the owner
+declared (R-50); the warning follows the declaration.
 
 | Where | Shown to | When |
 | --- | --- | --- |
 | group info, beside the secretary | every person of the group | while the condition holds |
 | choosing the secretary (`group set`, or adding an AI as secretary) | the person choosing | the choice would make the condition true |
-| the invitation dialog | the person inviting | the secretary is on a personal subscription and the group has no other person yet |
+| the invitation dialog | the person inviting | the secretary is on a personal subscription or team plan and the group has no other person yet |
 
 **What it says**: every request to this secretary from someone other than
-its owner waits until the owner confirms it, each time (R-51); with a team
-plan or an API key the owner can list who may direct it (R-53).
+its owner waits until the owner confirms it, each time (R-51); with an API
+key the owner can list who may direct it (R-53).
 
 ## 2. Whose computer keeps the group
 
@@ -42,5 +42,5 @@ must stay on (R-134).
 
 | Topic | What it says |
 | --- | --- |
-| accounts in a team | A secretary that several people talk to should run on a team plan or an API key, where the owner lists who may direct it. On a personal subscription every request from someone else waits for the owner (R-51), and that cannot be switched off. The same holds for any AI that colleagues direct often |
+| accounts in a team | A secretary that several people talk to should run on an API key, where the owner lists who may direct it. On a personal subscription or team plan every request from someone else waits for the owner (R-51), and that cannot be switched off. The same holds for any AI that colleagues direct often |
 | a group on someone else's computer | that computer stores the group, says who is a member and under which name, and decides which requests reach your AIs; join only groups of people you trust ([deployment guide](../../../docs/cookbook/self-hosting.md)) |

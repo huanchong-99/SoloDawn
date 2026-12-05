@@ -9,7 +9,7 @@
   "external.setup.title": "External AI setup",
   "external.setup.close": "Close setup",
   "external.setup.host": "Paste this prompt into the AI on {host}. It adds SoloDawn to its own settings and writes itself a small script that starts it whenever there is work.",
-  "external.setup.own": "Sign this AI in yourself, with your own account. A personal subscription serves only its owner.",
+  "external.setup.own": "Sign this AI in yourself, with your own account. A personal subscription or team-plan seat serves only its owner.",
   "external.setup.prompt": "Prompt for the AI",
   "external.setup.copy": "Copy prompt",
   "external.setup.copied": "Prompt copied.",

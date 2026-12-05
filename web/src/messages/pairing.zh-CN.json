@@ -78,7 +78,7 @@
   "pairing.acct.personal": "个人订阅",
   "pairing.acct.personal_body": "只听你的。同事找它帮忙，每次都要你点确认。",
   "pairing.acct.team": "团队方案",
-  "pairing.acct.team_body": "可以授权指定的同事直接指挥。",
+  "pairing.acct.team_body": "只听你的，团队席位只归一人使用。同事找它帮忙，每次都要你点确认。",
   "pairing.acct.api_key": "API key",
   "pairing.acct.api_key_body": "可以授权指定的同事直接指挥。费用由 key 的主人承担。",
   "pairing.acct.hint": "拿不准？让你的 AI 自查登录方式再告诉你。SoloDawn 不读取任何账号凭证。",
