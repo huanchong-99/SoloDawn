@@ -283,6 +283,37 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     },
   );
 
+  ScenarioOutline(
+    "The default theme colour becomes the person's choice on its checked swatch",
+    ({ Given, When, Then, And }, variables) => {
+      Given('the browser supports Ed25519 in WebCrypto', supported);
+      And('the person opens the client at "#/settings"', () => open('#/settings'));
+      When('the person picks the checked swatch "晨曦" by <way>', () => {
+        const swatch = swatches()[8];
+        expect(swatch.checked).toBe(true);
+        // A key other than Space or Enter picks nothing.
+        swatch.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+        expect(localStorage.getItem('sd-accent')).toBeNull();
+        const way: string = variables.way;
+        if (way === 'a click') swatch.click();
+        else {
+          const key = way.includes('Space') ? ' ' : 'Enter';
+          swatch.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        }
+        svelte.flushSync();
+      });
+      Then('the settings name "晨曦" as chosen and this browser remembers "firstlight"', () => {
+        expect(accentNote()).toBe('晨曦');
+        expect(localStorage.getItem('sd-accent')).toBe('firstlight');
+      });
+      When('the person chooses the theme "深色"', () => choose('深色'));
+      Then('the page still uses the "firstlight" theme colour, and "晨曦" is checked', () => {
+        expect(document.documentElement.dataset.accent).toBe('firstlight');
+        expect(swatches()[8].checked).toBe(true);
+      });
+    },
+  );
+
   Scenario(
     'A theme colour repaints the page at once when the system asks for reduced motion',
     ({ Given, When, Then, And }) => {

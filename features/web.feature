@@ -73,6 +73,20 @@ Feature: Web client
     When the person chooses the theme "浅色"
     Then the page still uses the "firstlight" theme colour, and "晨曦" is checked
 
+  Scenario Outline: The default theme colour becomes the person's choice on its checked swatch
+    Given the browser supports Ed25519 in WebCrypto
+    And the person opens the client at "#/settings"
+    When the person picks the checked swatch "晨曦" by <way>
+    Then the settings name "晨曦" as chosen and this browser remembers "firstlight"
+    When the person chooses the theme "深色"
+    Then the page still uses the "firstlight" theme colour, and "晨曦" is checked
+
+    Examples:
+      | way           |
+      | a click       |
+      | the Space key |
+      | the Enter key |
+
   Scenario: A theme colour repaints the page at once when the system asks for reduced motion
     Given the browser supports Ed25519 in WebCrypto
     And the browser has view transitions

@@ -167,6 +167,18 @@ describe('theme colour', () => {
     },
   );
 
+  it('keeps a daybreak chosen in an earlier version in both themes', async () => {
+    localStorage.setItem('sd-accent', 'daybreak');
+    const { flushSync, isDark, prefs, toggleTheme } = await load();
+    expect(prefs.accent).toBe('daybreak');
+    for (const dark of [false, true, false]) {
+      expect(isDark()).toBe(dark);
+      expect(document.documentElement.dataset.accent).toBe('daybreak');
+      toggleTheme();
+      flushSync();
+    }
+  });
+
   it('follows the theme while unchosen, and keeps a chosen colour in both themes', async () => {
     const { choose, flushSync, shownAccent, toggleTheme } = await load();
     toggleTheme();
