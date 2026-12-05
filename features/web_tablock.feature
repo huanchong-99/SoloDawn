@@ -3,6 +3,10 @@ Feature: One active tab per browser
   The tabs of one browser share its device key, and a node keeps one inbound connection per device,
   so only the tab that holds the device's Web Lock connects. Another tab shows only a page saying
   that SoloDawn is open in another tab, and connects only when the person chooses "Use here" in it.
+  The lock name includes the device id and Web Locks are partitioned by storage: in the same Chrome
+  or Edge profile, an installed app window and a browser tab share the device key and use this
+  handover, whereas a Safari installed app has separate storage (a different device id) and does
+  not contend for the same lock.
 
   Background:
     Given a browser whose device id begins with "-"

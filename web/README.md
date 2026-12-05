@@ -973,6 +973,45 @@ file in `src/routes/`. It edits neither the shell nor another area:
   input, which the tests replace. Shared styles are global classes in
   `src/styles/base.css`, taken from the design; a component's own layout goes in its `<style>`.
 
+### Installed app
+
+The client installs as a standalone web app (`public/manifest.webmanifest` sets `start_url` and
+`scope` to `./`, omits `id` so same-origin subpath deployments derive distinct app IDs from
+`start_url`, sets `display` to `standalone`, and lists the SVG icon plus PNG icons of 192×192,
+512×512 and a maskable 512×512 in `public/icons/`, built from `design/app-icons/`; `index.html`
+links the 180×180 `apple-touch-icon` and sets `apple-mobile-web-app-title`).
+
+`src/main.ts` calls
+`appInstall.listen(window, matchMedia('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)'))`
+(`src/lib/appinstall.svelte.ts`) at start so Chromium's `beforeinstallprompt`, `appinstalled` and
+display-mode changes are captured before Settings mounts. `src/components/install/InstallCard.svelte`
+renders the Settings "App" card according to `installWay` (`prompt`, `installed`, `ios`, `safari`,
+`menu`, `none`) and `apartNote`, and hides itself in installed display modes (`standalone`,
+`minimal-ui` such as Firefox taskbar web apps on Windows, and `fullscreen`, plus iOS
+`navigator.standalone` via `isStandaloneMode`).
+
+Platform limits:
+
+- On Chrome and Edge desktop, the installed app shares storage with the browser, so it is the same
+  paired browser.
+- On Safari for macOS Sonoma 14 or later (Add to Dock) and on iOS (Add to Home Screen), the app's
+  storage and device key are separate from Safari's. It may carry the login cookie on macOS, so sign
+  in when asked and confirm it as a new device from one you already use (or pair from the app).
+- Link capture differs by OS version and where a `#pair=` "add a browser" link is opened from:
+  - On macOS Sequoia (Safari 18) and later, links matching the app's `scope` opened from
+    non-browser apps (such as Mail or Messages) can open directly in the installed web app, while
+    links clicked inside a browser stay in that browser (Safari shows an "Open in Web App"
+    banner).
+  - On macOS Sonoma and on iOS, Apple documents no such link capture for web apps; links opened in
+    Safari stay in Safari.
+  - Neither `#pair=` link opening in a macOS Sequoia web app nor whether account sign-in returns
+    into the installed app on iOS has been verified on a real Apple device.
+- Single-tab lock (`tablock.ts`): the Web Lock name includes the device id
+  (`solodawn-device-<device>`), and Web Locks are partitioned by storage. In the same Chrome or Edge
+  profile, an installed app window and a browser tab share storage and the device key, so they share
+  the lock and use the existing "Use here" handover; a Safari installed app has its own storage and
+  therefore another device id, so it does not contend for the same lock.
+
 ## Understand the implementation
 
 | Path                           | Role                                                                                |
@@ -1173,7 +1212,8 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   the other pages reach their nodes through `peer.ts`, by way of `net.svelte.ts`.
 - `peer.ts` runs against real nodes in the end-to-end tests (`e2e/connect.spec.ts`), in the three
   browsers.
-- The manifest has an SVG icon only.
+- On Safari for macOS (Add to Dock) and on iOS (Add to Home Screen), the installed app keeps storage
+  separate from Safari and starts as a new, unpaired browser (see "Installed app" above).
 - A development server (`pnpm dev`) shows the one computer and the one group of
   the wire examples, unless the address has `?nomock` or `?demo`; the mock answers every command with a bare
   `ok` and pushes no row, so a message sent there does not appear, an account choice does not

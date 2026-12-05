@@ -1,0 +1,6 @@
+### 2026-12-05 · limitation · Installed app uses separate storage from Safari on macOS and iOS
+
+- Symptom: installing SoloDawn via Safari for macOS (Add to Dock) or on iOS (Add to Home Screen) starts the installed app as a new, unpaired browser instead of reusing Safari's paired identity. Clicking a `#pair=` "add a browser" link inside Safari stays in Safari.
+- Cause: Safari on macOS and iOS isolates site storage (IndexedDB and `localStorage`) for installed web apps from Safari's browser storage. On macOS Sequoia (Safari 18) and later, Apple documents that links matching a web app's `scope` opened from non-browser apps (such as Mail or Messages) can open directly in the installed web app, while links clicked inside a browser stay in that browser; on macOS Sonoma and on iOS, Apple documents no such link capture. Signing in (with number confirmation) or pairing is needed when the app starts unpaired. Neither `#pair=` link opening in a macOS Sequoia web app nor whether account sign-in returns into the installed app on iOS has been verified on a real device.
+- Expected: recorded as a platform limitation; the Settings App card warns before installing on Safari and iOS (`web/src/lib/appinstall.svelte.ts`, `apartNote`).
+- Status: open
