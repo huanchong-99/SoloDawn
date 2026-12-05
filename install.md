@@ -56,6 +56,24 @@ On success the matching line appears. This unpacks `SoloDawn.app` into
 ad-hoc-signed app from running), and links `$HOME/.local/bin/solodawn` to the
 app's executable. Add `$HOME/.local/bin` to your `PATH` if needed.
 
+**Opening a manually downloaded app on macOS.** If you download and unpack `SoloDawn.app`
+yourself in a browser instead of running the commands above, macOS shows a warning dialog
+on the first open because the app is not registered with Apple by a known developer (it is
+ad-hoc signed, not notarized). To allow it:
+
+1. Choose Apple menu > **System Settings**, then click **Privacy & Security** in the sidebar.
+2. Scroll down to **Security** and click **Open Anyway** (available for about an hour after
+   you try to open the app).
+3. Enter your login password, then click **OK** to confirm.
+
+macOS saves the app as an exception so you can open it by double-clicking afterwards. As an
+alternative, clear the quarantine mark in Terminal (the same command the scripted install
+runs above; adjust the path if you unpacked the app elsewhere):
+
+```sh
+xattr -dr com.apple.quarantine "$HOME/Applications/SoloDawn.app"
+```
+
 **What macOS asks.** When the login agent is registered and started,
 macOS shows a "Background Items Added" notice for SoloDawn (nothing to do), and
 then may ask up to two questions: if the Application Firewall is on,
