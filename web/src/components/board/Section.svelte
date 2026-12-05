@@ -279,7 +279,7 @@
     min-width: 0;
     min-height: 48px;
     padding-block: 6px;
-    background: var(--surface);
+    background: var(--bg);
   }
   .open .sec-head {
     border-bottom: 1px solid var(--line);

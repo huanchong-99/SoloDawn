@@ -10,7 +10,7 @@ export const themes = ['auto', 'light', 'dark'] as const;
 export type Theme = (typeof themes)[number];
 
 /** The theme colours, in the order of the settings page: by hue from blue round to gold, then the
- *  neutral one. Each has a block in accents.css. The first is the default. */
+ *  neutral one. Each has a block in accents.css. */
 export const accents = [
   'daybreak',
   'rain',
@@ -24,6 +24,13 @@ export const accents = [
   'nightfall',
 ] as const;
 export type Accent = (typeof accents)[number];
+
+/** The theme colour shown to a person who has not chosen one (`auto`): first light in the light
+ *  theme, daybreak in the dark. accents.css holds the same for <html> before this module runs. */
+export const defaultAccent = { light: 'firstlight', dark: 'daybreak' } as const satisfies Record<
+  'light' | 'dark',
+  Accent
+>;
 
 // This browser's storage is a boundary: a browser that blocks site data throws on any access to
 // it, and a value may come from another version of the client. Either way the default applies.
@@ -48,7 +55,7 @@ function store(key: string, value: string) {
 // language and scheme: a default is not a choice.
 export const prefs = $state({
   theme: stored('sd-theme', themes, themes[0]),
-  accent: stored('sd-accent', accents, accents[0]),
+  accent: stored<Accent | 'auto'>('sd-accent', accents, 'auto'),
   lang: stored('sd-lang', langs, navigator.language.startsWith('zh') ? 'zh-CN' : 'en'),
 });
 
@@ -100,6 +107,10 @@ const systemDark = new MediaQuery('prefers-color-scheme: dark');
 
 export const isDark = () => (prefs.theme === 'auto' ? systemDark.current : prefs.theme === 'dark');
 
+/** The theme colour on the page: the one the person chose, or the default of the theme shown. */
+export const shownAccent = (): Accent =>
+  prefs.accent === 'auto' ? defaultAccent[isDark() ? 'dark' : 'light'] : prefs.accent;
+
 // The browser's own bar: index.html gives a colour for each system scheme, which applies before
 // the script runs. From then on both tags take the colour of the theme shown, chosen or not.
 const bars = () => document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]');
@@ -111,7 +122,7 @@ const barColour = new Map(
 $effect.root(() => {
   $effect(() => {
     document.documentElement.dataset.theme = prefs.theme;
-    document.documentElement.dataset.accent = prefs.accent;
+    document.documentElement.dataset.accent = shownAccent();
     document.documentElement.lang = prefs.lang;
   });
   $effect(() => {

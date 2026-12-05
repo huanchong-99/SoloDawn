@@ -16,11 +16,11 @@ as naturally as the messengers people already use.
 
 - **Calm, tinted paper.** The page is light paper in the light theme and deep ink in the dark one,
   and both take the hue of the theme colour: a change of theme colour changes the whole page, as
-  plainly as a change between light and dark. Navigation (the rail, the top bar, the group list)
-  stands on the page colour and recedes; the content (the chat, the side panel, cards, dialogs)
-  stands on the card colour, the lightest in the light theme, and leads.
-- **One accent.** An indigo blue by default (the person may choose another theme colour, see
-  "Theme colours" below), kept under the token name `--sky`, marks what can be acted on
+  plainly as a change between light and dark. The navigation (the rail, the top bar, the group
+  list) and the content area (the chat, the side panel) are one page colour; what stands on it
+  (cards, bubbles, dialogs, menus) is a lighter step of the same hue, never white, and leads.
+- **One accent.** By default a gold in the light theme and an indigo blue in the dark (the person
+  may choose another theme colour, see "Theme colours" below), kept under the token name `--sky`, marks what can be acted on
   and what an AI is doing: primary buttons, links and mentions, the focus ring, the icon of the
   current navigation entry, an AI's working glyph, the current step of a task, the person's own
   bubbles (as the tint `--mine`) and the send button when it can send. Nowhere else.
@@ -61,43 +61,53 @@ Each fixed colour is one line written as `light-dark(light value, dark value)` w
 values. The surfaces, the hairlines and the texts are
 `light-dark(oklch(L calc(C * var(--tint)) var(--hue)), oklch(…))`: a lightness and a chroma of
 their own in each theme, the hue and the strength of the tint from the theme colour. Soft fills are
-`color-mix(in srgb, var(--x) N%, var(--surface))`. The contrast scenario of
+`color-mix(in srgb, var(--x) N%, var(--surface))`, or `light-dark()` of two such mixes where the
+part differs by theme. The contrast scenario of
 `features/web_a11y.feature` reads these formats. Switching themes changes only `color-scheme`.
 
 ### 3.1 Colours
 
 The tinted tokens are given by their OKLCH lightness and chroma, and shown with the default theme
-colour (hue 268).
+colour of each theme: first light (hue 88) in the light, daybreak (hue 268) in the dark.
 
-| Token           | Light L / C   | Dark L / C    | Light     | Dark      | Use                                                                   |
-| --------------- | ------------- | ------------- | --------- | --------- | --------------------------------------------------------------------- |
-| `--bg`          | 0.958 / 0.017 | 0.165 / 0.030 | `#ECF1FD` | `#090E1B` | rail, top bar, group list, page                                       |
-| `--surface`     | 0.991 / 0.004 | 0.205 / 0.030 | `#FBFCFF` | `#111725` | chat canvas, side panel, cards, dialogs                               |
-| `--surface-2`   | 0.948 / 0.020 | 0.245 / 0.032 | `#E8EEFC` | `#1A2030` | others' bubbles, inset blocks                                         |
-| `--surface-3`   | 0.928 / 0.026 | 0.290 / 0.034 | `#E0E7F9` | `#242B3D` | hover, pressed, tracks, disabled fill                                 |
-| `--raised`      | 0.993 / 0.003 | 0.245 / 0.032 | `#FCFDFF` | `#1A2030` | what is lifted off its ground: a selected row, a plain button, a menu |
-| `--line`        | 0.905 / 0.030 | 0.300 / 0.040 | `#D7DFF4` | `#252D42` | hairlines, card borders                                               |
-| `--line-strong` | 0.600 / 0.035 | 0.560 / 0.040 | `#778096` | `#6A748D` | input borders (3:1 or more)                                           |
-| `--text`        | 0.210 / 0.020 | 0.950 / 0.008 | `#141822` | `#ECEEF4` | body text                                                             |
-| `--text-2`      | 0.430 / 0.035 | 0.800 / 0.025 | `#474F64` | `#B7BECE` | secondary text                                                        |
-| `--text-3`      | 0.500 / 0.040 | 0.680 / 0.035 | `#59637B` | `#8F98AF` | auxiliary text (still 4.5:1 or more)                                  |
-| `--sky`         |               |               | `#3A57E8` | `#8FA3FF` | the accent (the default theme colour)                                 |
-| `--dawn`        |               |               | `#F2A23A` | `#F4B256` | needs a person (fill)                                                 |
-| `--dawn-text`   |               |               | `#9A5300` | `#F4B256` | dawn-coloured text on an ordinary surface                             |
-| `--on-dawn`     |               |               | `#2A1A00` | `#2A1A00` | text on a dawn fill                                                   |
-| `--ok`          |               |               | `#117246` | `#5ED193` | passed, finished, online                                              |
-| `--danger`      |               |               | `#BB2C25` | `#FF8A80` | failed, the emergency stop                                            |
+| Token           | Light L / C    | Dark L / C    | Light     | Dark      | Use                                                                                    |
+| --------------- | -------------- | ------------- | --------- | --------- | -------------------------------------------------------------------------------------- |
+| `--bg`          | 0.958 / 0.017  | 0.165 / 0.030 | `#F6F1E5` | `#090E1B` | the page: rail, top bar, group list, chat, side panel                                  |
+| `--surface`     | 0.976 / 0.0105 | 0.205 / 0.030 | `#FAF7EF` | `#111725` | cards, dialogs, fields                                                                 |
+| `--surface-2`   | 0.944 / 0.021  | 0.245 / 0.032 | `#F2ECDD` | `#1A2030` | inset blocks, the track of a segmented control                                         |
+| `--surface-3`   | 0.928 / 0.026  | 0.290 / 0.034 | `#EEE7D4` | `#242B3D` | hover, pressed, tracks, disabled fill                                                  |
+| `--raised`      | 0.979 / 0.009  | 0.245 / 0.032 | `#FBF8F1` | `#1A2030` | what is lifted off its ground: others' bubbles, a selected row, a plain button, a menu |
+| `--raised-2`    | 0.979 / 0.009  | 0.290 / 0.034 | `#FBF8F1` | `#242B3D` | lifted off `--surface-2`                                                               |
+| `--line`        | 0.900 / 0.030  | 0.300 / 0.040 | `#E6DDC8` | `#252D42` | hairlines, card borders                                                                |
+| `--line-strong` | 0.600 / 0.035  | 0.560 / 0.040 | `#897F69` | `#6A748D` | input borders (3:1 or more)                                                            |
+| `--text`        | 0.210 / 0.020  | 0.950 / 0.008 | `#1C180E` | `#ECEEF4` | body text                                                                              |
+| `--text-2`      | 0.430 / 0.035  | 0.800 / 0.025 | `#584F3A` | `#B7BECE` | secondary text                                                                         |
+| `--text-3`      | 0.500 / 0.040  | 0.680 / 0.035 | `#6D6249` | `#8F98AF` | auxiliary text (still 4.5:1 or more)                                                   |
+| `--sky`         |                |               | `#985800` | `#8FA3FF` | the accent (the default theme colour)                                                  |
+| `--dawn`        |                |               | `#D94AA3` | `#F4B256` | needs a person (fill; magenta under first light and afterglow, amber under the others) |
+| `--dawn-text`   |                |               | `#A8226F` | `#F4B256` | dawn-coloured text on an ordinary surface                                              |
+| `--on-dawn`     |                |               | `#2B0619` | `#2A1A00` | text on a dawn fill                                                                    |
+| `--ok`          |                |               | `#117246` | `#5ED193` | passed, finished, online                                                               |
+| `--danger`      |                |               | `#BB2C25` | `#FF8A80` | failed, the emergency stop                                                             |
+
+The content area is the frame (the owner's decision of 2026-12-05): the chat, the side panel and
+every page stand on `--bg`, the colour of the rail, the top bar and the group list, in both
+themes. Nothing on it is white: a card, a dialog or a field (`--surface`) and what is lifted
+(`--raised`) are a lighter step of the same hue, an inset block or a hover a darker one. In the
+light the card and the lifted colour are a hair apart; in the dark, where a shadow barely shows,
+the lifted one is a full step lighter than the card, so that a bubble and a plain button inside a
+card still stand out.
 
 Lightness alone sets the steps between the surfaces and the contrast of every text, so both are
 the same in every theme colour; the hue changes, and the chroma with `--tint`. A light surface can
-carry little chroma before it leaves sRGB (near white, about 0.004 for blue), a dark one much
-more, so the dark theme carries the stronger tint. Every tinted token stays inside sRGB for every
-theme colour (`features/web_a11y.feature`), so all browsers draw the same colour.
+carry little chroma before it leaves sRGB (about 0.0105 for blue at the lightness of a card), a
+dark one much more, so the dark theme carries the stronger tint. Every tinted token stays inside
+sRGB for every theme colour (`features/web_a11y.feature`), so all browsers draw the same colour.
 
 `--sky-soft`, `--dawn-soft`, `--ok-soft` and `--danger-soft` are mixed from the semantic colour and
-the card colour; `--mine` (14% of the accent) is the person's own bubble; `--need-line` is the
-border of a card that waits. In the dark theme a shadow barely shows, so a raised layer is one
-step lighter (`--raised`) with its hairline.
+the card colour; `--mine` is the person's own bubble; `--need-line` is the border of a card that
+waits. On the tinted card of the light, the accent's own fills take a little less of it (`--mine`
+11%, `--sky-soft` 10%; 14% and 12% in the dark), so that the accent still reads 4.5:1 on them.
 
 ### Theme colours
 
@@ -110,18 +120,18 @@ accent. Pure red and orange are left out: red is the failure and the emergency s
 at text contrast is the same brown as amber. The names are SoloDawn's own: scenes of a day from
 dawn to night, which echo the product's name, not the colour words other products use.
 
-| Theme colour            | Id           | Light     | Dark      | Page hue | Tint |
-| ----------------------- | ------------ | --------- | --------- | -------- | ---- |
-| 黎明 Daybreak (default) | `daybreak`   | `#3A57E8` | `#8FA3FF` | 268      | 1    |
-| 雨后 After rain         | `rain`       | `#46668C` | `#8FADD6` | 250      | 1    |
-| 深潭 Deep pool          | `pool`       | `#155F72` | `#5AAEC4` | 220      | 1    |
-| 浅湾 Shallows           | `shallows`   | `#00735F` | `#4FC4A2` | 178      | 1    |
-| 林荫 Tree shade         | `shade`      | `#387026` | `#8ABD70` | 140      | 1    |
-| 远山 Far hills          | `hills`      | `#7A4E93` | `#BB98CF` | 312      | 1    |
-| 朝霞 Morning glow       | `glow`       | `#B52C62` | `#F58BAD` | 355      | 1    |
-| 余晖 Afterglow          | `afterglow`  | `#A3492A` | `#E8956F` | 82       | 0.6  |
-| 晨曦 First light        | `firstlight` | `#985800` | `#E0A24C` | 88       | 1    |
-| 夜幕 Nightfall          | `nightfall`  | `#434A57` | `#ADB3BD` | 262      | 0.25 |
+| Theme colour                     | Id           | Light     | Dark      | Page hue | Tint |
+| -------------------------------- | ------------ | --------- | --------- | -------- | ---- |
+| 黎明 Daybreak (dark default)     | `daybreak`   | `#3A57E8` | `#8FA3FF` | 268      | 1    |
+| 雨后 After rain                  | `rain`       | `#46668C` | `#8FADD6` | 250      | 1    |
+| 深潭 Deep pool                   | `pool`       | `#155F72` | `#5AAEC4` | 220      | 1    |
+| 浅湾 Shallows                    | `shallows`   | `#00735F` | `#4FC4A2` | 178      | 1    |
+| 林荫 Tree shade                  | `shade`      | `#387026` | `#8ABD70` | 140      | 1    |
+| 远山 Far hills                   | `hills`      | `#7A4E93` | `#BB98CF` | 312      | 1    |
+| 朝霞 Morning glow                | `glow`       | `#B52C62` | `#F58BAD` | 355      | 1    |
+| 余晖 Afterglow                   | `afterglow`  | `#A3492A` | `#E8956F` | 82       | 0.6  |
+| 晨曦 First light (light default) | `firstlight` | `#985800` | `#E0A24C` | 88       | 1    |
+| 夜幕 Nightfall                   | `nightfall`  | `#434A57` | `#ADB3BD` | 262      | 0.25 |
 
 - The page hue is the accent's own OKLCH hue, except for the two warm themes: afterglow's paper is
   warm ivory (82, at 0.6 tint for low chroma) under a clay accent (40 to 45), and first light's a
@@ -130,9 +140,15 @@ dawn to night, which echo the product's name, not the colour words other product
 - Afterglow is the evening counterpart of morning glow, the last warm light of the day; it sits
   between morning glow and first light, by hue.
 
-- Daybreak stays the default: it is the accent the redesign was approved with, and the first stop
-  of the horizon line of the logo. `src/lib/prefs.test.ts` holds its values, so a person who never
-  chose keeps its blue.
+- Until the person chooses a theme colour, the default depends on the theme shown: first light in
+  the light theme, daybreak in the dark (the owner's decisions of 2026-12-05; daybreak was the
+  default of both before). A colour the person chooses holds in both themes. `defaultAccent` in
+  `src/lib/prefs.svelte.ts` names the two, so the order of the swatches stays by hue; `<html>`
+  carries the colour shown (`shownAccent`), and before the preference is applied `accents.css`
+  gives `<html>` first light, or daybreak's values under a dark system. `src/lib/prefs.test.ts`
+  holds them. In the settings, the swatch shown is checked and the line under "Theme colour"
+  says "Default: First light in the light theme, Daybreak in the dark" until the person picks
+  one, the checked one included, which makes it their choice.
 - Each theme colour tints the whole page, not only what can be acted on: the surfaces, the
   hairlines and the texts take its hue (section 3.1). The person sees the new colour at
   once when they choose one; the page cross-fades to it where the browser has view transitions,
@@ -225,13 +241,13 @@ The main line is a conversation, so it has bubbles; a card is a document with ac
 stands on its own surface; a thread is a work log, so it is compact flat rows.
 
 - **Others** stand on the left: a 36 px picture (32 on a phone) at the top of a run, the name in
-  13/500, badges, the time, then the bubble on `--surface-2`. A run is what the code calls
+  13/500, badges, the time, then the bubble on `--raised`. A run is what the code calls
   `joined`: its later messages have no head and are 4 px apart, and the corners toward a
   neighbour on the author's side tighten to 6 px.
 - **The person's own** messages stand on the right without a picture, on `--mine`; the head is
   one quiet line ("You · 19:42").
 - **Cards** stand in the author's column, at most `--card-w` wide; on a phone they span it.
-- **The day** is a small pill on a band of the canvas colour that stays at the top of the line.
+- **The day** is a small pill on a band of the page colour that stays at the top of the line.
 - **Notes of the home** are centred lines of 12 px.
 - **A task** is one framed line of 40 px on `--surface-2` (state glyph, `T-12` in mono, title,
   assignee, the task's words, "Open board" in the accent), and under a hairline, a line of its own
@@ -260,7 +276,7 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
 - **Threads**: rows of 13/1.5 with a 20 px picture, 8 px apart, no boxes. While a turn on the
   task runs, the thread ends with the AI's picture, three small dots and "… is working".
 - **An AI that is replying** stands where its answer will: under the newest message, on the left,
-  its 36 px picture, a 36 px bubble on `--surface-2` with three 6 px dots in the accent that
+  its 36 px picture, a 36 px bubble on `--raised` with three 6 px dots in the accent that
   breathe in turn, and one quiet line in 12 px ("Secretary is replying · 2 min"). A second AI is a
   20 px picture before the line. The answer takes its place.
 - **The guide pill** (the folded guide, bottom right) is one raised capsule with two buttons. The
@@ -706,7 +722,7 @@ An AI avatar (`.av.ai`) is a square that holds the vendor's mark; a person's ava
 
 **Usage rules:** follow each vendor's brand guidelines. Do not distort a mark (no stretching, cropping, outline or shadow); do not recolor it, use only the versions the vendor provides: color versions keep their original colors, OpenAI uses only the official single-color version, turned white (inverted) in the dark theme. A mark takes up 62% of its square, with nothing else placed in the margin around it.
 
-**Avatar square:** the background is always the card color `--surface` (white in the light theme, ink blue in the dark theme) and the border is `--line-strong`. With this, the orange has a contrast of 3.1:1 and the Gemini blue 3.5:1 in the light theme, and 5.7:1 and 5.1:1 in the dark theme; the OpenAI single-color version is above 15:1 in both themes, and the border above 3.4:1; none is below 3:1.
+**Avatar square:** the background is always the lifted colour `--raised` (a light tint of the theme colour in the light theme, a lighter ink in the dark theme) and the border is `--line-strong`. With this, the Claude orange has a contrast of 2.9:1 and the Gemini blue 3.3:1 in the light theme, and 5.1:1 and 4.6:1 in the dark theme, in every theme colour; the OpenAI single-color version is above 15:1 in both themes, and the border above 3.6:1. The Claude orange is the one under 3:1: a vendor's mark keeps its colours, and the bordered square and the name beside it carry the meaning (`issues.md`).
 
 **The secretary:** the secretary is an AI, its avatar is also a square showing the mark of the model it uses, with a round ink badge reading "secretary" (the Chinese character 秘) at the top right (black text on white in the dark theme). The mockups do not state which model the secretary runs on; here it is taken from the existing data: the secretary is on Alex's MacBook with a personal-subscription account, and the account registered on that computer is a Claude Code personal subscription, so the secretary uses the Claude mark. If that is not the case, change the referenced name. In group chat messages, the member bar, threads, the computers and AIs page and the queued messages on the terminal page, the text "Secretary" also sits next to the secretary's avatar; the badge is a second layer of hint.
 

@@ -12,35 +12,38 @@
      paper, dark is ink; a light surface can carry little chroma before it leaves sRGB, a dark
      one much more. */
   --tint: 1;
-  /* The navigation, on --bg, carries the most tint; the content, on --surface, leads. */
+  /* The content area is the frame: the navigation and the chat beside it are one tinted page
+     (--bg), and what stands on it (a card, a bubble, a dialog, a menu) is a lighter step of the
+     same hue, never white. */
   --bg: light-dark(
     oklch(0.958 calc(0.017 * var(--tint)) var(--hue)),
     oklch(0.165 calc(0.03 * var(--tint)) var(--hue))
-  ); /* rail, top bar, group list, page */
+  ); /* rail, top bar, group list, chat, side panel: the page */
   --surface: light-dark(
-    oklch(0.991 calc(0.004 * var(--tint)) var(--hue)),
+    oklch(0.976 calc(0.0105 * var(--tint)) var(--hue)),
     oklch(0.205 calc(0.03 * var(--tint)) var(--hue))
-  ); /* chat, side panel, cards, dialogs */
+  ); /* cards, dialogs, fields */
   --surface-2: light-dark(
-    oklch(0.948 calc(0.02 * var(--tint)) var(--hue)),
+    oklch(0.944 calc(0.021 * var(--tint)) var(--hue)),
     oklch(0.245 calc(0.032 * var(--tint)) var(--hue))
-  ); /* others' bubbles, inset blocks */
+  ); /* inset blocks, the track of a segmented control */
   --surface-3: light-dark(
     oklch(0.928 calc(0.026 * var(--tint)) var(--hue)),
     oklch(0.29 calc(0.034 * var(--tint)) var(--hue))
   ); /* hover, pressed, tracks */
-  /* What is raised off its ground (a selected row, a plain button, a menu): the card colour in
-     the light, one step lighter in the dark, where a shadow barely shows. */
+  /* What is raised off its ground (others' bubbles, a selected row, a plain button, a menu): a
+     hair lighter than a card in the light, one step lighter than a card in the dark, where a
+     shadow barely shows. */
   --raised: light-dark(
-    oklch(0.993 calc(0.003 * var(--tint)) var(--hue)),
+    oklch(0.979 calc(0.009 * var(--tint)) var(--hue)),
     oklch(0.245 calc(0.032 * var(--tint)) var(--hue))
   );
   --raised-2: light-dark(
-    oklch(0.993 calc(0.003 * var(--tint)) var(--hue)),
+    oklch(0.979 calc(0.009 * var(--tint)) var(--hue)),
     oklch(0.29 calc(0.034 * var(--tint)) var(--hue))
   ); /* raised off --surface-2 */
   --line: light-dark(
-    oklch(0.905 calc(0.03 * var(--tint)) var(--hue)),
+    oklch(0.9 calc(0.03 * var(--tint)) var(--hue)),
     oklch(0.3 calc(0.04 * var(--tint)) var(--hue))
   ); /* hairlines, card borders */
   --line-strong: light-dark(
@@ -71,12 +74,20 @@
   --danger: light-dark(#bb2c25, #ff8a80);
   --on-danger: light-dark(#ffffff, #2a0806);
 
-  /* Soft fills are mixed from the semantic colour and the card colour, never set by hand. */
-  --sky-soft: color-mix(in srgb, var(--sky) 12%, var(--surface));
+  /* Soft fills are mixed from the semantic colour and the card colour, never set by hand. On the
+     tinted card of the light the accent's own fills take a little less of it, so that the accent
+     still reads 4.5:1 on them. */
+  --sky-soft: light-dark(
+    color-mix(in srgb, var(--sky) 10%, var(--surface)),
+    color-mix(in srgb, var(--sky) 12%, var(--surface))
+  );
   --dawn-soft: color-mix(in srgb, var(--dawn) 14%, var(--surface));
   --ok-soft: color-mix(in srgb, var(--ok) 12%, var(--surface));
   --danger-soft: color-mix(in srgb, var(--danger) 12%, var(--surface));
-  --mine: color-mix(in srgb, var(--sky) 14%, var(--surface)); /* the person's own bubble */
+  --mine: light-dark(
+    color-mix(in srgb, var(--sky) 11%, var(--surface)),
+    color-mix(in srgb, var(--sky) 14%, var(--surface))
+  ); /* the person's own bubble */
   /* The border of a card that waits for the person. */
   --need-line: color-mix(in srgb, var(--dawn) 55%, var(--line));
 
