@@ -217,7 +217,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     Given('the browser supports Ed25519 in WebCrypto', supported);
     And('the person opens the client at "#/settings"', () => open('#/settings'));
     Then(
-      'the theme colours are radios named "黎明", "雨后", "深潭", "浅湾", "林荫", "远山", "朝霞", "余晖", "晨曦", "夜幕", and "黎明" is chosen',
+      'the theme colours are radios named "黎明", "雨后", "深潭", "浅湾", "林荫", "远山", "朝霞", "余晖", "晨曦", "夜幕", and "晨曦" is chosen',
       () => {
         expect(swatches().map((radio) => radio.labels![0].textContent!.trim())).toEqual([
           '黎明',
@@ -231,27 +231,21 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
           '晨曦',
           '夜幕',
         ]);
-        expect(swatches().filter((radio) => radio.checked)).toEqual([swatches()[0]]);
-        expect(document.documentElement.dataset.accent).toBe('daybreak');
-      },
-    );
-    When('the person chooses the theme colour "晨曦"', () => choose('晨曦'));
-    Then(
-      'the page uses the "firstlight" theme colour and the settings name "晨曦" as chosen',
-      () => {
-        expect(document.documentElement.dataset.accent).toBe('firstlight');
-        expect(swatches()[8].checked).toBe(true);
-        expect(swatches()[8].closest('.set-row')!.querySelector('p')!.textContent).toBe('晨曦');
-      },
-    );
-    And(
-      'the page uses the "firstlight" theme colour after the client is opened again',
-      async () => {
-        delete document.documentElement.dataset.accent;
-        await open();
+        expect(swatches().filter((radio) => radio.checked)).toEqual([swatches()[8]]);
         expect(document.documentElement.dataset.accent).toBe('firstlight');
       },
     );
+    When('the person chooses the theme colour "黎明"', () => choose('黎明'));
+    Then('the page uses the "daybreak" theme colour and the settings name "黎明" as chosen', () => {
+      expect(document.documentElement.dataset.accent).toBe('daybreak');
+      expect(swatches()[0].checked).toBe(true);
+      expect(swatches()[0].closest('.set-row')!.querySelector('p')!.textContent).toBe('黎明');
+    });
+    And('the page uses the "daybreak" theme colour after the client is opened again', async () => {
+      delete document.documentElement.dataset.accent;
+      await open();
+      expect(document.documentElement.dataset.accent).toBe('daybreak');
+    });
   });
 
   Scenario(

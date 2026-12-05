@@ -6,7 +6,6 @@
    loads after it (src/main.ts), so a block's --tint and dawn replace its own. Each colour stays
    one line, light-dark(light, dark), as features/a11y.spec.ts reads it for every block. */
 
-:root,
 [data-accent='daybreak'] {
   --hue: 268;
   --sky: light-dark(#3a57e8, #8fa3ff);
@@ -54,7 +53,10 @@
   --dawn-text: light-dark(#a8226f, #f08ac8);
 }
 /* With a gold accent, the amber of dawn can no longer mean "a person is needed": the waiting
-   signal turns magenta, still warm and loud, and 70 degrees of hue from the accent. */
+   signal turns magenta, still warm and loud, and 70 degrees of hue from the accent. First light
+   is the default (`defaultAccent` in src/lib/prefs.svelte.ts): <html> carries it until the
+   preference is applied, whatever the order of the blocks. */
+:root:not([data-accent]),
 [data-accent='firstlight'] {
   --hue: 88;
   --sky: light-dark(#985800, #e0a24c);

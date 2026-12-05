@@ -6,6 +6,12 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-05 · limitation · The Claude mark stands 2.9:1 on its tinted avatar square
+
+- Symptom: since the light surfaces carry the theme's tint (the owner's decision of 2026-12-05, `docs/decisions/implemented/feature/2026-12-05-firstlight-default-and-frame-coloured-content.md`), the orange Claude mark (`#D97757`) has 2.93:1 to 2.95:1 against its avatar square in the light theme, in every theme colour; on the near-white square of before it had 3.06:1.
+- Cause: the square is `--raised` (`web/src/components/Avatar.svelte:88`, `web/src/styles/tokens.css`), now oklch(0.979 0.009 hue) in the light; a vendor's mark keeps its own colours (`web/design/README.md` section 9).
+- Status: accepted: the square has a `--line-strong` border of 3.6:1 or more and the AI's name stands beside it, so the mark carries no meaning alone.
+
 ### 2026-12-04 · limitation · An escaped avatar can push the `invite list` answer past 60 KiB
 
 - Symptom: a group with up to 12 open invitations by person whose accounts carry 4 KiB avatars can exceed the 60 KiB wire frame limit after JSON escaping in the `invite list` response (PR #574).
@@ -475,7 +481,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-11-27 · limitation · The browser's bar keeps the untinted page colour
 
-- Symptom: where the browser colours its bar from `<meta name="theme-color">` (Android Chrome, Safari), the bar is the grey page colour of before the theme colours tinted the page (`#f5f6f8` light, `#0d0e11` dark), not the tinted `--bg` below it (for the default, `#ecf1fd` and `#090e1b`); the installed app's colours are fixed the same way.
+- Symptom: where the browser colours its bar from `<meta name="theme-color">` (Android Chrome, Safari), the bar has the page colour `--bg` of the default theme colour, first light (`#f6f1e5` light, `#140d01` dark, since 2026-12-05), whatever theme colour the person chose; the installed app's colours (`web/public/manifest.webmanifest`) are still the untinted dark grey `#0d0e11` of before.
 - Cause: `web/index.html:6-7` and `web/public/manifest.webmanifest:6-7` hold fixed colours, and `web/src/lib/prefs.svelte.ts` (the bar effect) copies the one `index.html` gives the theme shown; neither follows `data-accent`.
 - Status: accepted for now: the bar is a frame outside the page. Following the theme colour would mean writing the computed `--bg` into the tag, whose OKLCH value not every browser's bar may read; not tried.
 

@@ -442,7 +442,7 @@
     margin-inline: calc(-1 * var(--sp-4));
     padding: 10px var(--sp-4) 9px;
     border-bottom: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bg);
   }
   .head .row,
   .people-head {
@@ -641,9 +641,9 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    box-shadow: 0 0 0 2px var(--surface);
+    box-shadow: 0 0 0 2px var(--bg);
     background: var(--text);
-    color: var(--surface);
+    color: var(--bg);
     font-size: 10px;
     font-weight: 600;
     line-height: 1;

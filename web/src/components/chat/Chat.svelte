@@ -308,14 +308,14 @@
 </section>
 
 <style>
-  /* The chat is the content: it stands on the card colour, while the navigation and the group
-     list beside it stay on the page colour. */
+  /* The chat stands on the page colour, as the navigation and the group list beside it do: the
+     cards and bubbles in it are what is lighter. */
   .chat {
     display: grid;
     grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
     min-height: 0;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--bg);
   }
   .top {
     min-width: 0;
@@ -609,7 +609,7 @@
     min-height: 0;
     overflow: auto;
     border-left: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bg);
   }
   @media (min-width: 1024px) {
     .chat.sided {
@@ -751,7 +751,7 @@
     }
   }
   /* The day stays at the top of the line while its messages pass under it. It stands on a band
-     of the canvas colour, so that nothing shows above the day and nothing is covered by it: the
+     of the page colour, so that nothing shows above the day and nothing is covered by it: the
      top edge of the line reads clean. */
   .sep {
     position: sticky;
@@ -761,7 +761,7 @@
     justify-content: center;
     margin: var(--sp-3) calc(-1 * var(--sp-2)) 0;
     padding: 6px 0;
-    background: var(--surface);
+    background: var(--bg);
     pointer-events: none;
   }
   .sep time {

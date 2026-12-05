@@ -28,7 +28,7 @@ beforeEach(() => {
 describe('first visit', () => {
   it('follows the system theme and the browser language', async () => {
     const { prefs } = await load();
-    expect(prefs).toEqual({ theme: 'auto', accent: 'daybreak', lang: 'en' });
+    expect(prefs).toEqual({ theme: 'auto', accent: 'firstlight', lang: 'en' });
   });
 
   it('opens in Chinese for any Chinese locale', async () => {
@@ -65,7 +65,7 @@ describe('remembered choices', () => {
     localStorage.setItem('sd-accent', 'cyan');
     localStorage.setItem('sd-lang', 'fr');
     const { prefs } = await load();
-    expect(prefs).toEqual({ theme: 'auto', accent: 'daybreak', lang: 'en' });
+    expect(prefs).toEqual({ theme: 'auto', accent: 'firstlight', lang: 'en' });
   });
 
   it('writes nothing to this browser until the person changes a setting', async () => {
@@ -77,19 +77,19 @@ describe('remembered choices', () => {
   it('writes a change to <html> and to this browser', async () => {
     const { choose, flushSync, toggleLang, toggleTheme } = await load();
     expect(document.documentElement.dataset.theme).toBe('auto');
-    expect(document.documentElement.dataset.accent).toBe('daybreak');
+    expect(document.documentElement.dataset.accent).toBe('firstlight');
     expect(document.documentElement.lang).toBe('en');
 
     choose('theme', 'light');
-    choose('accent', 'firstlight');
+    choose('accent', 'daybreak');
     choose('lang', 'zh-CN');
     flushSync();
 
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(document.documentElement.dataset.accent).toBe('firstlight');
+    expect(document.documentElement.dataset.accent).toBe('daybreak');
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(localStorage.getItem('sd-theme')).toBe('light');
-    expect(localStorage.getItem('sd-accent')).toBe('firstlight');
+    expect(localStorage.getItem('sd-accent')).toBe('daybreak');
     expect(localStorage.getItem('sd-lang')).toBe('zh-CN');
 
     toggleTheme();
@@ -167,14 +167,14 @@ describe('theme colour', () => {
     expect(prefs.accent).toBe(accent);
   });
 
-  it('keeps the accent of earlier versions, so a person who never chose sees its blue', () => {
+  it('paints first light on <html> before the preference is applied', () => {
     const css = readFileSync('src/styles/accents.css', 'utf8');
     expect(css).toContain(
-      ":root,\n[data-accent='daybreak'] {\n" +
-        '  --hue: 268;\n' +
-        '  --sky: light-dark(#3a57e8, #8fa3ff);\n' +
-        '  --on-sky: light-dark(#ffffff, #0b1030);\n}',
+      ":root:not([data-accent]),\n[data-accent='firstlight'] {\n" +
+        '  --hue: 88;\n' +
+        '  --sky: light-dark(#985800, #e0a24c);\n',
     );
+    expect(css.match(/:root/g)).toHaveLength(1);
   });
 
   it('has a block in accents.css for each colour, and none for another', async () => {
@@ -212,7 +212,7 @@ it('applies successive toggles in the order their transition callbacks run', asy
     toggleLang();
     toggleLang();
     expect(changes).toHaveLength(4);
-    expect(prefs).toEqual({ theme: 'auto', accent: 'daybreak', lang: 'en' });
+    expect(prefs).toEqual({ theme: 'auto', accent: 'firstlight', lang: 'en' });
     for (const [i, [theme, lang]] of [
       ['dark', 'en'],
       ['light', 'en'],
@@ -220,7 +220,7 @@ it('applies successive toggles in the order their transition callbacks run', asy
       ['light', 'en'],
     ].entries()) {
       changes[i]();
-      expect(prefs).toEqual({ theme, accent: 'daybreak', lang });
+      expect(prefs).toEqual({ theme, accent: 'firstlight', lang });
     }
   } finally {
     Reflect.deleteProperty(document, 'startViewTransition');
@@ -239,7 +239,7 @@ it('announces top bar actions in the chosen language and clears the status on a 
   toggleLang();
   expect(announcement.text).toBe('Language: English');
   choose('theme', 'auto');
-  expect(prefs).toEqual({ theme: 'auto', accent: 'daybreak', lang: 'en' });
+  expect(prefs).toEqual({ theme: 'auto', accent: 'firstlight', lang: 'en' });
   expect(announcement.text).toBe('');
 });
 
@@ -253,7 +253,7 @@ describe('a browser that blocks site storage', () => {
 
   it('opens with the defaults', async () => {
     const { prefs } = await load();
-    expect(prefs).toEqual({ theme: 'auto', accent: 'daybreak', lang: 'en' });
+    expect(prefs).toEqual({ theme: 'auto', accent: 'firstlight', lang: 'en' });
     expect(document.documentElement.dataset.theme).toBe('auto');
   });
 

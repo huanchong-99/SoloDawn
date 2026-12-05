@@ -10,7 +10,7 @@ export const themes = ['auto', 'light', 'dark'] as const;
 export type Theme = (typeof themes)[number];
 
 /** The theme colours, in the order of the settings page: by hue from blue round to gold, then the
- *  neutral one. Each has a block in accents.css. The first is the default. */
+ *  neutral one. Each has a block in accents.css. */
 export const accents = [
   'daybreak',
   'rain',
@@ -24,6 +24,10 @@ export const accents = [
   'nightfall',
 ] as const;
 export type Accent = (typeof accents)[number];
+
+/** The theme colour of a person who has not chosen one: first light, whose block in accents.css
+ *  also holds <html> before this module runs. */
+export const defaultAccent: Accent = 'firstlight';
 
 // This browser's storage is a boundary: a browser that blocks site data throws on any access to
 // it, and a value may come from another version of the client. Either way the default applies.
@@ -48,7 +52,7 @@ function store(key: string, value: string) {
 // language and scheme: a default is not a choice.
 export const prefs = $state({
   theme: stored('sd-theme', themes, themes[0]),
-  accent: stored('sd-accent', accents, accents[0]),
+  accent: stored('sd-accent', accents, defaultAccent),
   lang: stored('sd-lang', langs, navigator.language.startsWith('zh') ? 'zh-CN' : 'en'),
 });
 

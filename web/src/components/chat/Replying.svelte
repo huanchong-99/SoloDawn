@@ -50,7 +50,7 @@
     margin-left: 2px;
     padding: 0 14px;
     border-radius: var(--r-xl);
-    background: var(--surface-2);
+    background: var(--raised);
   }
   /* The dots breathe in turn: the one motion that loops, in the accent, as an AI at work is. */
   .bubble i {
