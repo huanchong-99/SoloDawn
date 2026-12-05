@@ -15,6 +15,8 @@ import {
   type State,
 } from '../../lib/account';
 import { prefs } from '../../lib/prefs.svelte';
+import nodesMounts from '../nodes/mounts';
+import stopMounts from '../stop/mounts';
 import Avatar from '../Avatar.svelte';
 import AccountFlow from './AccountFlow.svelte';
 import Admit from './Admit.svelte';
@@ -608,13 +610,16 @@ describe('people with an account', () => {
 describe('the account in the shell', () => {
   it('mounts the menu in the top bar, the hold and the question over every page, the invitations in the banner', () => {
     expect(mounts).toEqual({
-      bar: [{ order: 5, component: AccountMenu }],
+      bar: [{ order: 30, component: AccountMenu }],
       banner: [{ order: 5, component: Received }],
       layer: [
         { order: 0, component: Gate },
         { order: 5, component: LoginRequest },
       ],
     });
+    const menuOrder = mounts.bar[0].order;
+    const dynamicOrders = [...nodesMounts.bar, ...stopMounts.bar].map((m) => m.order);
+    expect(menuOrder).toBeGreaterThan(Math.max(...dynamicOrders));
   });
 
   it('sends every page but onboarding and an invitation link to the login', async () => {
