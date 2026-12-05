@@ -240,7 +240,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-6) calc(var(--sp-3) + env(safe-area-inset-bottom));
-    background: var(--surface);
+    background: var(--bg);
   }
   .composer > * {
     width: 100%;

@@ -58,10 +58,34 @@ Feature: Web client
   Scenario: The theme colour choice is applied and remembered
     Given the browser supports Ed25519 in WebCrypto
     And the person opens the client at "#/settings"
-    Then the theme colours are radios named "黎明", "雨后", "深潭", "浅湾", "林荫", "远山", "朝霞", "余晖", "晨曦", "夜幕", and "黎明" is chosen
+    Then the theme colours are radios named "黎明", "雨后", "深潭", "浅湾", "林荫", "远山", "朝霞", "余晖", "晨曦", "夜幕", "晨曦" is checked, and the settings say "默认：浅色用晨曦，深色用黎明"
+    When the person chooses the theme colour "黎明"
+    Then the page uses the "daybreak" theme colour and the settings name "黎明" as chosen
+    And the page uses the "daybreak" theme colour after the client is opened again
+
+  Scenario: With no theme colour chosen the dark theme shows daybreak, and a chosen colour holds in both themes
+    Given the browser supports Ed25519 in WebCrypto
+    And the person opens the client at "#/settings"
+    When the person chooses the theme "深色"
+    Then the page uses the "daybreak" theme colour, "黎明" is checked, and the settings still say "默认：浅色用晨曦，深色用黎明"
     When the person chooses the theme colour "晨曦"
     Then the page uses the "firstlight" theme colour and the settings name "晨曦" as chosen
-    And the page uses the "firstlight" theme colour after the client is opened again
+    When the person chooses the theme "浅色"
+    Then the page still uses the "firstlight" theme colour, and "晨曦" is checked
+
+  Scenario Outline: The default theme colour becomes the person's choice on its checked swatch
+    Given the browser supports Ed25519 in WebCrypto
+    And the person opens the client at "#/settings"
+    When the person picks the checked swatch "晨曦" by <way>
+    Then the settings name "晨曦" as chosen and this browser remembers "firstlight"
+    When the person chooses the theme "深色"
+    Then the page still uses the "firstlight" theme colour, and "晨曦" is checked
+
+    Examples:
+      | way           |
+      | a click       |
+      | the Space key |
+      | the Enter key |
 
   Scenario: A theme colour repaints the page at once when the system asks for reduced motion
     Given the browser supports Ed25519 in WebCrypto

@@ -184,7 +184,7 @@
     min-width: 0;
     padding: 9px 14px;
     border-radius: var(--r-xl);
-    background: var(--surface-2);
+    background: var(--raised);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }

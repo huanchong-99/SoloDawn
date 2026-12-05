@@ -136,6 +136,9 @@ function addTintedTokens(css: string, mode: 'light' | 'dark', palette: Record<st
   }
 }
 
+// A fill mixed from two colours: color-mix(in srgb, var(--fg) N%, var(--bg)).
+const mixed = String.raw`color-mix\(in srgb,\s*var\(--([\w-]+)\)\s*(\d+)%,\s*var\(--([\w-]+)\)\)`;
+
 function parsePalette(css: string, mode: 'light' | 'dark'): Record<string, Rgb> {
   const palette: Record<string, Rgb> = {};
   for (const match of css.matchAll(
@@ -147,10 +150,15 @@ function parsePalette(css: string, mode: 'light' | 'dark'): Record<string, Rgb> 
   for (const match of css.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\s*;/gi)) {
     palette[match[1]] = parseHex(match[2]);
   }
-  for (const match of css.matchAll(
-    /--([\w-]+):\s*color-mix\(in srgb,\s*var\(--([\w-]+)\)\s*(\d+)%,\s*var\(--([\w-]+)\)\)/gi,
-  )) {
+  for (const match of css.matchAll(new RegExp(String.raw`--([\w-]+):\s*${mixed}`, 'gi'))) {
     palette[match[1]] = mixRgb(palette[match[2]], Number(match[3]) / 100, palette[match[4]]);
+  }
+  // A fill mixed in other parts in each theme: light-dark() of two color-mix().
+  for (const match of css.matchAll(
+    new RegExp(String.raw`--([\w-]+):\s*light-dark\(\s*${mixed},\s*${mixed}\s*\)`, 'gi'),
+  )) {
+    const [fg, part, bg] = mode === 'light' ? match.slice(2, 5) : match.slice(5, 8);
+    palette[match[1]] = mixRgb(palette[fg], Number(part) / 100, palette[bg]);
   }
   return palette;
 }

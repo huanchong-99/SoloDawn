@@ -6,6 +6,18 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-05 · limitation · Before the main script runs, a forced theme is not applied yet
+
+- Symptom: with a theme forced against the system (light system, "Dark" chosen, or the reverse), the frame before the main script runs is the empty page in the system's scheme and its default theme colour (first light's `#f6f1e5` or daybreak's `#090e1b`), then the forced theme.
+- Cause: `<html data-theme>` and `data-accent` are set only by `web/src/lib/prefs.svelte.ts` (the `$effect` that writes them), from the module script of `web/index.html:13`; there is no earlier inline script, so `tokens.css` (`color-scheme`) and the `prefers-color-scheme: dark` block of `web/src/styles/accents.css` can only follow the system until then. The same was true of the forced theme before the per-theme default.
+- Status: accepted: the page is empty in that frame; an inline script would be a second place that reads the preferences.
+
+### 2026-12-05 · limitation · The Claude mark stands 2.9:1 on its tinted avatar square
+
+- Symptom: since the light surfaces carry the theme's tint (the owner's decision of 2026-12-05, `docs/decisions/implemented/feature/2026-12-05-firstlight-default-and-frame-coloured-content.md`), the orange Claude mark (`#D97757`) has 2.93:1 to 2.95:1 against its avatar square in the light theme, in every theme colour; on the near-white square of before it had 3.06:1.
+- Cause: the square is `--raised` (`web/src/components/Avatar.svelte:88`, `web/src/styles/tokens.css`), now oklch(0.979 0.009 hue) in the light; a vendor's mark keeps its own colours (`web/design/README.md` section 9). Its border is the hairline `--line` (`Avatar.svelte:86`), 1.26:1 to 1.28:1 against the square and 1.19:1 to 1.20:1 against the page in the light, so the border does not make up for it.
+- Status: accepted: the AI's name stands beside every mark, so the mark carries no meaning alone. Measured 2026-12-05 for all ten theme colours: Gemini blue 3.29:1 to 3.31:1 in the light; Claude 5.14:1 to 5.26:1 and Gemini 4.57:1 to 4.68:1 in the dark.
+
 ### 2026-12-04 · limitation · An escaped avatar can push the `invite list` answer past 60 KiB
 
 - Symptom: a group with up to 12 open invitations by person whose accounts carry 4 KiB avatars can exceed the 60 KiB wire frame limit after JSON escaping in the `invite list` response (PR #574).
@@ -475,7 +487,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-11-27 · limitation · The browser's bar keeps the untinted page colour
 
-- Symptom: where the browser colours its bar from `<meta name="theme-color">` (Android Chrome, Safari), the bar is the grey page colour of before the theme colours tinted the page (`#f5f6f8` light, `#0d0e11` dark), not the tinted `--bg` below it (for the default, `#ecf1fd` and `#090e1b`); the installed app's colours are fixed the same way.
+- Symptom: where the browser colours its bar from `<meta name="theme-color">` (Android Chrome, Safari), the bar has the page colour `--bg` of the default theme colour of each theme (first light's `#f6f1e5` in the light, daybreak's `#090e1b` in the dark, since 2026-12-05), whatever theme colour the person chose; the installed app has daybreak's dark `#090e1b` (`web/public/manifest.webmanifest`).
 - Cause: `web/index.html:6-7` and `web/public/manifest.webmanifest:6-7` hold fixed colours, and `web/src/lib/prefs.svelte.ts` (the bar effect) copies the one `index.html` gives the theme shown; neither follows `data-accent`.
 - Status: accepted for now: the bar is a frame outside the page. Following the theme colour would mean writing the computed `--bg` into the tag, whose OKLCH value not every browser's bar may read; not tried.
 

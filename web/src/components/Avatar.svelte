@@ -81,7 +81,8 @@
     font-weight: 600;
     line-height: 1;
   }
-  /* The card colour behind a mark keeps the brand colours at 3:1 or more in both themes. */
+  /* The lifted colour behind a mark: the brand colours stand 3:1 or more on it, but for the
+     Claude orange in the light theme, 2.9:1 (issues.md); the AI's name beside it says who it is. */
   .ai {
     border: 1px solid var(--line);
     border-radius: 30%;

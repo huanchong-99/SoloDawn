@@ -84,7 +84,7 @@
     justify-items: start;
     gap: var(--sp-4);
     padding: var(--sp-2) var(--sp-4);
-    background: var(--surface);
+    background: var(--bg);
   }
   .missing p {
     max-width: 420px;

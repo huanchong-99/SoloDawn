@@ -103,7 +103,7 @@
     overflow: auto;
     padding: var(--sp-2) var(--sp-4) var(--sp-4);
     border-left: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bg);
     display: flex;
     flex-direction: column;
   }

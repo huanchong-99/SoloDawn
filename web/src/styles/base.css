@@ -427,7 +427,7 @@ kbd,
     padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
     border-right: 0;
     border-top: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bg);
 
     .logo {
       display: none;
@@ -877,7 +877,7 @@ kbd,
   min-height: 40px;
   padding: 6px var(--sp-4);
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--bg);
   font-size: var(--fs-sm);
   white-space: nowrap;
   overflow-x: auto;
