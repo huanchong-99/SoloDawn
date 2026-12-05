@@ -27,6 +27,7 @@
   "pref.theme.light": "Light",
   "pref.theme.dark": "Dark",
   "pref.accent": "Theme colour",
+  "pref.accent.auto": "Default: First light in the light theme, Daybreak in the dark",
   "pref.accent.daybreak": "Daybreak",
   "pref.accent.rain": "After rain",
   "pref.accent.pool": "Deep pool",

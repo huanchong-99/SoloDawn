@@ -310,8 +310,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
   random ids. Signing is left to WebCrypto, so in Safari two signatures of one payload differ.
 - **Preferences.** `prefs.theme` is `auto`, `light` or `dark`; `prefs.accent`, the theme colour,
   is one of `accents` (`daybreak`, `rain`, `pool`, `shallows`, `shade`, `hills`, `glow`,
-  `afterglow`, `firstlight`, `nightfall`), `defaultAccent` (`firstlight`) until the person
-  chooses; `prefs.lang` is `zh-CN` or `en`.
+  `afterglow`, `firstlight`, `nightfall`), or `auto` until the person chooses one: then
+  `shownAccent()` gives the default of the theme shown (`defaultAccent`: `firstlight` in the
+  light, `daybreak` in the dark), which `<html data-accent>` carries; `prefs.lang` is `zh-CN` or
+  `en`.
   Until the person changes a setting, the client follows the system theme and the browser
   language (any `zh` locale opens Chinese) on every visit: nothing is stored on load.
   `localStorage` (`sd-theme`, `sd-accent`, `sd-lang`) gets a value only when the person changes
@@ -332,7 +334,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   section 3.1), and mixes the soft fills, `--mine` and the focus ring from `--sky`; a swatch carries its own `data-accent`. The browser's own bar
   (`<meta name="theme-color">`) takes the colour `index.html` gives the theme shown, so a chosen
   theme wins over the system scheme; that colour is the page colour `--bg` of the default theme
-  colour, and the manifest colours stay fixed (`issues.md`).
+  colour of each theme (first light's `#f6f1e5`, daybreak's `#090e1b`), and the manifest has
+  daybreak's dark one (`issues.md`).
 - **Wire types.** `src/lib/proto.ts` mirrors `internal/proto`: one `valibot` schema per message,
   with its TypeScript type inferred under the same name. An unknown field is dropped, as Go's
   `encoding/json` does, so a node that adds a field does not break an older client; a missing

@@ -14,8 +14,8 @@ with semantic status colours (`--dawn` for attention, red for failures, green fo
 The coordinator established ten SoloDawn theme colours in `Settings > Appearance` (`sd-accent` ->
 `<html data-accent>`), with owner approval of the warm ivory paper tuning for `afterglow`:
 
-1. **Ten SoloDawn theme names:** `daybreak` (the default until 2026-12-05, when
-   [first light took its place](2026-12-05-firstlight-default-and-frame-coloured-content.md)),
+1. **Ten SoloDawn theme names:** `daybreak` (the default until 2026-12-05; since then
+   [the default of the dark theme only](2026-12-05-firstlight-default-and-frame-coloured-content.md)),
    `rain`, `pool`, `shallows`, `shade`, `hills`, `glow`, `afterglow`, `firstlight`, and `nightfall` — SoloDawn's own day-cycle palette,
    omitting pure red and collision-prone orange while keeping swatches visually distinct
    ([web design README](../../../../web/design/README.md) section 3.1,

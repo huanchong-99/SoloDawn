@@ -212,12 +212,14 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     });
   });
 
+  const swatches = () => [...document.querySelectorAll<HTMLInputElement>('input[name=accent]')];
+  const accentNote = () => swatches()[0].closest('.set-row')!.querySelector('p')!.textContent;
+
   Scenario('The theme colour choice is applied and remembered', ({ Given, When, Then, And }) => {
-    const swatches = () => [...document.querySelectorAll<HTMLInputElement>('input[name=accent]')];
     Given('the browser supports Ed25519 in WebCrypto', supported);
     And('the person opens the client at "#/settings"', () => open('#/settings'));
     Then(
-      'the theme colours are radios named "黎明", "雨后", "深潭", "浅湾", "林荫", "远山", "朝霞", "余晖", "晨曦", "夜幕", and "晨曦" is chosen',
+      'the theme colours are radios named "黎明", "雨后", "深潭", "浅湾", "林荫", "远山", "朝霞", "余晖", "晨曦", "夜幕", "晨曦" is checked, and the settings say "默认：浅色用晨曦，深色用黎明"',
       () => {
         expect(swatches().map((radio) => radio.labels![0].textContent!.trim())).toEqual([
           '黎明',
@@ -233,6 +235,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         ]);
         expect(swatches().filter((radio) => radio.checked)).toEqual([swatches()[8]]);
         expect(document.documentElement.dataset.accent).toBe('firstlight');
+        expect(accentNote()).toBe('默认：浅色用晨曦，深色用黎明');
       },
     );
     When('the person chooses the theme colour "黎明"', () => choose('黎明'));
@@ -247,6 +250,38 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       expect(document.documentElement.dataset.accent).toBe('daybreak');
     });
   });
+
+  Scenario(
+    'With no theme colour chosen the dark theme shows daybreak, and a chosen colour holds in both themes',
+    ({ Given, When, Then, And }) => {
+      Given('the browser supports Ed25519 in WebCrypto', supported);
+      And('the person opens the client at "#/settings"', () => open('#/settings'));
+      When('the person chooses the theme "深色"', () => choose('深色'));
+      Then(
+        'the page uses the "daybreak" theme colour, "黎明" is checked, and the settings still say "默认：浅色用晨曦，深色用黎明"',
+        () => {
+          expect(document.documentElement.dataset.accent).toBe('daybreak');
+          expect(swatches().filter((radio) => radio.checked)).toEqual([swatches()[0]]);
+          expect(accentNote()).toBe('默认：浅色用晨曦，深色用黎明');
+        },
+      );
+      When('the person chooses the theme colour "晨曦"', () => choose('晨曦'));
+      Then(
+        'the page uses the "firstlight" theme colour and the settings name "晨曦" as chosen',
+        () => {
+          expect(document.documentElement.dataset.accent).toBe('firstlight');
+          expect(swatches()[8].checked).toBe(true);
+          expect(accentNote()).toBe('晨曦');
+        },
+      );
+      When('the person chooses the theme "浅色"', () => choose('浅色'));
+      Then('the page still uses the "firstlight" theme colour, and "晨曦" is checked', () => {
+        expect(document.documentElement.dataset.accent).toBe('firstlight');
+        expect(swatches()[8].checked).toBe(true);
+        expect(localStorage.getItem('sd-accent')).toBe('firstlight');
+      });
+    },
+  );
 
   Scenario(
     'A theme colour repaints the page at once when the system asks for reduced motion',

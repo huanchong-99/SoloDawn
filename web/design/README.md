@@ -19,8 +19,8 @@ as naturally as the messengers people already use.
   plainly as a change between light and dark. The navigation (the rail, the top bar, the group
   list) and the content area (the chat, the side panel) are one page colour; what stands on it
   (cards, bubbles, dialogs, menus) is a lighter step of the same hue, never white, and leads.
-- **One accent.** An indigo blue by default (the person may choose another theme colour, see
-  "Theme colours" below), kept under the token name `--sky`, marks what can be acted on
+- **One accent.** By default a gold in the light theme and an indigo blue in the dark (the person
+  may choose another theme colour, see "Theme colours" below), kept under the token name `--sky`, marks what can be acted on
   and what an AI is doing: primary buttons, links and mentions, the focus ring, the icon of the
   current navigation entry, an AI's working glyph, the current step of a task, the person's own
   bubbles (as the tint `--mine`) and the send button when it can send. Nowhere else.
@@ -68,25 +68,25 @@ part differs by theme. The contrast scenario of
 ### 3.1 Colours
 
 The tinted tokens are given by their OKLCH lightness and chroma, and shown with the default theme
-colour, first light (hue 88).
+colour of each theme: first light (hue 88) in the light, daybreak (hue 268) in the dark.
 
 | Token           | Light L / C    | Dark L / C    | Light     | Dark      | Use                                                                                    |
 | --------------- | -------------- | ------------- | --------- | --------- | -------------------------------------------------------------------------------------- |
-| `--bg`          | 0.958 / 0.017  | 0.165 / 0.030 | `#F6F1E5` | `#140D01` | the page: rail, top bar, group list, chat, side panel                                  |
-| `--surface`     | 0.976 / 0.0105 | 0.205 / 0.030 | `#FAF7EF` | `#1D1606` | cards, dialogs, fields                                                                 |
-| `--surface-2`   | 0.944 / 0.021  | 0.245 / 0.032 | `#F2ECDD` | `#27200E` | inset blocks, the track of a segmented control                                         |
-| `--surface-3`   | 0.928 / 0.026  | 0.290 / 0.034 | `#EEE7D4` | `#322A17` | hover, pressed, tracks, disabled fill                                                  |
-| `--raised`      | 0.979 / 0.009  | 0.245 / 0.032 | `#FBF8F1` | `#27200E` | what is lifted off its ground: others' bubbles, a selected row, a plain button, a menu |
-| `--raised-2`    | 0.979 / 0.009  | 0.290 / 0.034 | `#FBF8F1` | `#322A17` | lifted off `--surface-2`                                                               |
-| `--line`        | 0.900 / 0.030  | 0.300 / 0.040 | `#E6DDC8` | `#362D15` | hairlines, card borders                                                                |
-| `--line-strong` | 0.600 / 0.035  | 0.560 / 0.040 | `#897F69` | `#7E735A` | input borders (3:1 or more)                                                            |
-| `--text`        | 0.210 / 0.020  | 0.950 / 0.008 | `#1C180E` | `#F1EEE9` | body text                                                                              |
-| `--text-2`      | 0.430 / 0.035  | 0.800 / 0.025 | `#584F3A` | `#C4BDAC` | secondary text                                                                         |
-| `--text-3`      | 0.500 / 0.040  | 0.680 / 0.035 | `#6D6249` | `#A19780` | auxiliary text (still 4.5:1 or more)                                                   |
-| `--sky`         |                |               | `#985800` | `#E0A24C` | the accent (the default theme colour)                                                  |
-| `--dawn`        |                |               | `#F2A23A` | `#F4B256` | needs a person (fill; magenta under first light and afterglow, below)                  |
-| `--dawn-text`   |                |               | `#9A5300` | `#F4B256` | dawn-coloured text on an ordinary surface                                              |
-| `--on-dawn`     |                |               | `#2A1A00` | `#2A1A00` | text on a dawn fill                                                                    |
+| `--bg`          | 0.958 / 0.017  | 0.165 / 0.030 | `#F6F1E5` | `#090E1B` | the page: rail, top bar, group list, chat, side panel                                  |
+| `--surface`     | 0.976 / 0.0105 | 0.205 / 0.030 | `#FAF7EF` | `#111725` | cards, dialogs, fields                                                                 |
+| `--surface-2`   | 0.944 / 0.021  | 0.245 / 0.032 | `#F2ECDD` | `#1A2030` | inset blocks, the track of a segmented control                                         |
+| `--surface-3`   | 0.928 / 0.026  | 0.290 / 0.034 | `#EEE7D4` | `#242B3D` | hover, pressed, tracks, disabled fill                                                  |
+| `--raised`      | 0.979 / 0.009  | 0.245 / 0.032 | `#FBF8F1` | `#1A2030` | what is lifted off its ground: others' bubbles, a selected row, a plain button, a menu |
+| `--raised-2`    | 0.979 / 0.009  | 0.290 / 0.034 | `#FBF8F1` | `#242B3D` | lifted off `--surface-2`                                                               |
+| `--line`        | 0.900 / 0.030  | 0.300 / 0.040 | `#E6DDC8` | `#252D42` | hairlines, card borders                                                                |
+| `--line-strong` | 0.600 / 0.035  | 0.560 / 0.040 | `#897F69` | `#6A748D` | input borders (3:1 or more)                                                            |
+| `--text`        | 0.210 / 0.020  | 0.950 / 0.008 | `#1C180E` | `#ECEEF4` | body text                                                                              |
+| `--text-2`      | 0.430 / 0.035  | 0.800 / 0.025 | `#584F3A` | `#B7BECE` | secondary text                                                                         |
+| `--text-3`      | 0.500 / 0.040  | 0.680 / 0.035 | `#6D6249` | `#8F98AF` | auxiliary text (still 4.5:1 or more)                                                   |
+| `--sky`         |                |               | `#985800` | `#8FA3FF` | the accent (the default theme colour)                                                  |
+| `--dawn`        |                |               | `#D94AA3` | `#F4B256` | needs a person (fill; magenta under first light and afterglow, amber under the others) |
+| `--dawn-text`   |                |               | `#A8226F` | `#F4B256` | dawn-coloured text on an ordinary surface                                              |
+| `--on-dawn`     |                |               | `#2B0619` | `#2A1A00` | text on a dawn fill                                                                    |
 | `--ok`          |                |               | `#117246` | `#5ED193` | passed, finished, online                                                               |
 | `--danger`      |                |               | `#BB2C25` | `#FF8A80` | failed, the emergency stop                                                             |
 
@@ -120,18 +120,18 @@ accent. Pure red and orange are left out: red is the failure and the emergency s
 at text contrast is the same brown as amber. The names are SoloDawn's own: scenes of a day from
 dawn to night, which echo the product's name, not the colour words other products use.
 
-| Theme colour               | Id           | Light     | Dark      | Page hue | Tint |
-| -------------------------- | ------------ | --------- | --------- | -------- | ---- |
-| 黎明 Daybreak              | `daybreak`   | `#3A57E8` | `#8FA3FF` | 268      | 1    |
-| 雨后 After rain            | `rain`       | `#46668C` | `#8FADD6` | 250      | 1    |
-| 深潭 Deep pool             | `pool`       | `#155F72` | `#5AAEC4` | 220      | 1    |
-| 浅湾 Shallows              | `shallows`   | `#00735F` | `#4FC4A2` | 178      | 1    |
-| 林荫 Tree shade            | `shade`      | `#387026` | `#8ABD70` | 140      | 1    |
-| 远山 Far hills             | `hills`      | `#7A4E93` | `#BB98CF` | 312      | 1    |
-| 朝霞 Morning glow          | `glow`       | `#B52C62` | `#F58BAD` | 355      | 1    |
-| 余晖 Afterglow             | `afterglow`  | `#A3492A` | `#E8956F` | 82       | 0.6  |
-| 晨曦 First light (default) | `firstlight` | `#985800` | `#E0A24C` | 88       | 1    |
-| 夜幕 Nightfall             | `nightfall`  | `#434A57` | `#ADB3BD` | 262      | 0.25 |
+| Theme colour                     | Id           | Light     | Dark      | Page hue | Tint |
+| -------------------------------- | ------------ | --------- | --------- | -------- | ---- |
+| 黎明 Daybreak (dark default)     | `daybreak`   | `#3A57E8` | `#8FA3FF` | 268      | 1    |
+| 雨后 After rain                  | `rain`       | `#46668C` | `#8FADD6` | 250      | 1    |
+| 深潭 Deep pool                   | `pool`       | `#155F72` | `#5AAEC4` | 220      | 1    |
+| 浅湾 Shallows                    | `shallows`   | `#00735F` | `#4FC4A2` | 178      | 1    |
+| 林荫 Tree shade                  | `shade`      | `#387026` | `#8ABD70` | 140      | 1    |
+| 远山 Far hills                   | `hills`      | `#7A4E93` | `#BB98CF` | 312      | 1    |
+| 朝霞 Morning glow                | `glow`       | `#B52C62` | `#F58BAD` | 355      | 1    |
+| 余晖 Afterglow                   | `afterglow`  | `#A3492A` | `#E8956F` | 82       | 0.6  |
+| 晨曦 First light (light default) | `firstlight` | `#985800` | `#E0A24C` | 88       | 1    |
+| 夜幕 Nightfall                   | `nightfall`  | `#434A57` | `#ADB3BD` | 262      | 0.25 |
 
 - The page hue is the accent's own OKLCH hue, except for the two warm themes: afterglow's paper is
   warm ivory (82, at 0.6 tint for low chroma) under a clay accent (40 to 45), and first light's a
@@ -140,10 +140,15 @@ dawn to night, which echo the product's name, not the colour words other product
 - Afterglow is the evening counterpart of morning glow, the last warm light of the day; it sits
   between morning glow and first light, by hue.
 
-- First light is the default (the owner's decision of 2026-12-05; daybreak was the default
-  before). `defaultAccent` in `src/lib/prefs.svelte.ts` names it, so the order of the swatches
-  stays by hue, and its block in `accents.css` also holds `<html>` before the preference is
-  applied. `src/lib/prefs.test.ts` holds both.
+- Until the person chooses a theme colour, the default depends on the theme shown: first light in
+  the light theme, daybreak in the dark (the owner's decisions of 2026-12-05; daybreak was the
+  default of both before). A colour the person chooses holds in both themes. `defaultAccent` in
+  `src/lib/prefs.svelte.ts` names the two, so the order of the swatches stays by hue; `<html>`
+  carries the colour shown (`shownAccent`), and before the preference is applied `accents.css`
+  gives `<html>` first light, or daybreak's values under a dark system. `src/lib/prefs.test.ts`
+  holds them. In the settings, the swatch shown is checked and the line under "Theme colour"
+  says "Default: First light in the light theme, Daybreak in the dark" until the person picks
+  one, the checked one included, which makes it their choice.
 - Each theme colour tints the whole page, not only what can be acted on: the surfaces, the
   hairlines and the texts take its hue (section 3.1). The person sees the new colour at
   once when they choose one; the page cross-fades to it where the browser has view transitions,

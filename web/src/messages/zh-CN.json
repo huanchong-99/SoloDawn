@@ -27,6 +27,7 @@
   "pref.theme.light": "浅色",
   "pref.theme.dark": "深色",
   "pref.accent": "主题颜色",
+  "pref.accent.auto": "默认：浅色用晨曦，深色用黎明",
   "pref.accent.daybreak": "黎明",
   "pref.accent.rain": "雨后",
   "pref.accent.pool": "深潭",

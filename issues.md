@@ -481,7 +481,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ### 2026-11-27 · limitation · The browser's bar keeps the untinted page colour
 
-- Symptom: where the browser colours its bar from `<meta name="theme-color">` (Android Chrome, Safari), the bar has the page colour `--bg` of the default theme colour, first light (`#f6f1e5` light, `#140d01` dark, since 2026-12-05), whatever theme colour the person chose; the installed app's colours (`web/public/manifest.webmanifest`) are still the untinted dark grey `#0d0e11` of before.
+- Symptom: where the browser colours its bar from `<meta name="theme-color">` (Android Chrome, Safari), the bar has the page colour `--bg` of the default theme colour of each theme (first light's `#f6f1e5` in the light, daybreak's `#090e1b` in the dark, since 2026-12-05), whatever theme colour the person chose; the installed app has daybreak's dark `#090e1b` (`web/public/manifest.webmanifest`).
 - Cause: `web/index.html:6-7` and `web/public/manifest.webmanifest:6-7` hold fixed colours, and `web/src/lib/prefs.svelte.ts` (the bar effect) copies the one `index.html` gives the theme shown; neither follows `data-accent`.
 - Status: accepted for now: the bar is a frame outside the page. Following the theme colour would mean writing the computed `--bg` into the tag, whose OKLCH value not every browser's bar may read; not tried.
 

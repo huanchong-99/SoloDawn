@@ -4,7 +4,7 @@
   import GuideCard from '../components/guide/GuideCard.svelte';
   import InstallCard from '../components/install/InstallCard.svelte';
   import ReminderCard from '../components/reminder/ReminderCard.svelte';
-  import { accents, choose, langs, prefs, t, themes } from '../lib/prefs.svelte';
+  import { accents, choose, langs, prefs, shownAccent, t, themes } from '../lib/prefs.svelte';
   import type { PageProps } from '../lib/route.svelte';
   import { accounts } from '../lib/account';
 
@@ -50,6 +50,8 @@
     <div class="set-row accent">
       <div>
         <b>{t('pref.accent')}</b>
+        <!-- Until the person chooses, the swatch of the default shown is checked and this line says
+             that it is the default, which changes with the theme. -->
         <p>{t(`pref.accent.${prefs.accent}`)}</p>
       </div>
       <fieldset class="swatches">
@@ -60,8 +62,8 @@
             <input
               type="radio"
               name="accent"
-              checked={accent === prefs.accent}
-              onchange={() => choose('accent', accent)}
+              checked={accent === shownAccent()}
+              onclick={() => prefs.accent !== accent && choose('accent', accent)}
             />
             <i class="tick" aria-hidden="true"></i>
             <span class="sr">{t(`pref.accent.${accent}`)}</span>
