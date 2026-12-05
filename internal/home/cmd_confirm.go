@@ -108,7 +108,7 @@ func cfmEnough(user string, ai proto.AIMemberRow) bool {
 	if user == ai.User {
 		return true
 	}
-	return (ai.Account == "team" || ai.Account == "api_key") && slices.Contains(ai.Allow, user)
+	return ai.Account == "api_key" && slices.Contains(ai.Allow, user)
 }
 
 func cfmTakesPart(task proto.TaskRow, ai string) bool {

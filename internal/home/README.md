@@ -632,7 +632,7 @@ function that moves a task calls it and adds nothing to its rules.
 
 `cmd_confirm.go` gates mention and call delivery by the AI owner's word
 ([step-2 confirmations](../../planning/contracts/step-2/confirm.md) sections 2–5).
-Personal accounts require the owner; team and API-key accounts also accept their allow list.
+Personal and team accounts require the owner; API-key accounts also accept their allow list.
 Task participants receive thread messages without a new card. Otherwise each AI gets a pending
 `direct` or `ask` card, on the main line and also in the request's thread. Only its owner may
 confirm or deny it; a confirmation delivers once. A denied call becomes `denied` and gives its

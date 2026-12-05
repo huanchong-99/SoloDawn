@@ -221,9 +221,9 @@ work. No AI session stays open while it waits.
 Before you start:
 
 - The external AI runs on one of your computers that has a node, and works in a folder there.
-- Sign it in yourself, with your own account. A personal subscription serves only its owner:
-  choose the account type that matches how it is signed in. A personal subscription takes orders
-  only from you; a team plan or an API key can be directed by others you allow.
+- Sign it in yourself, with your own account. A personal subscription or team-plan seat serves
+  only its owner: choose the account type that matches how it is signed in. Personal subscriptions
+  and team plans take orders only from you; an API key can be directed by others you allow.
 - SoloDawn does not sandbox it and cannot stop it. Its own permission settings apply.
 
 ### In the browser

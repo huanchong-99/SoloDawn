@@ -595,16 +595,16 @@ func (c *s2Cast) connectBrowsersAndRegisterCLIs() error {
 	if err := c.connectOwnerBrowser(c.Q, c.Q1); err != nil {
 		return err
 	}
-	if err := c.configureNodeAgent(c.P, c.P1, s2SecretaryCLI, "team"); err != nil {
+	if err := c.configureNodeAgent(c.P, c.P1, s2SecretaryCLI, "api_key"); err != nil {
 		return err
 	}
-	if err := c.configureNodeAgent(c.P, c.P2, s2PWorkCLI, "team"); err != nil {
+	if err := c.configureNodeAgent(c.P, c.P2, s2PWorkCLI, "api_key"); err != nil {
 		return err
 	}
 	if err := c.configureNodeAgent(c.Q, c.Q1, s2QPersonalCLI, "personal"); err != nil {
 		return err
 	}
-	return c.configureNodeAgent(c.Q, c.Q1, s2QTeamCLI, "team")
+	return c.configureNodeAgent(c.Q, c.Q1, s2QTeamCLI, "api_key")
 }
 
 func (c *s2Cast) connectOwnerBrowser(p *s2Person, nodes ...*s2Node) error {
@@ -904,10 +904,10 @@ func buildS2TestFixtures(t *testing.T) fixtures {
 
 func verifyS2NodesAndAccounts(t *testing.T, cast *s2Cast) {
 	t.Helper()
-	assertS2NodeAgentAccount(t, cast, cast.P, cast.P1, s2SecretaryCLI, "team")
-	assertS2NodeAgentAccount(t, cast, cast.P, cast.P2, s2PWorkCLI, "team")
+	assertS2NodeAgentAccount(t, cast, cast.P, cast.P1, s2SecretaryCLI, "api_key")
+	assertS2NodeAgentAccount(t, cast, cast.P, cast.P2, s2PWorkCLI, "api_key")
 	assertS2NodeAgentAccount(t, cast, cast.Q, cast.Q1, s2QPersonalCLI, "personal")
-	assertS2NodeAgentAccount(t, cast, cast.Q, cast.Q1, s2QTeamCLI, "team")
+	assertS2NodeAgentAccount(t, cast, cast.Q, cast.Q1, s2QTeamCLI, "api_key")
 }
 
 func assertS2NodeAgentAccount(t *testing.T, cast *s2Cast, p *s2Person, n *s2Node, agent, wantAccount string) {

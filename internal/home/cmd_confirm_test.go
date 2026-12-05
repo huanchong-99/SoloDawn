@@ -339,3 +339,26 @@ func TestConfirmDuplicateMsgIDRefused(t *testing.T) {
 	_, res := postSend(t, s, d, browser, cfmWatch(146, calB))
 	briefRefused(t, res, "conflict")
 }
+
+func TestConfirmTeamListedNeedsCardAndAPIKeyListedSkipsCard(t *testing.T) {
+	s, d := cfmState(t), cardDisk{}
+	teamAI := s.AIs[calB]
+	teamAI.Account, teamAI.Allow = "team", []string{browser.ID()}
+	s.AIs[calB] = teamAI
+	apiAI := s.AIs[calC]
+	apiAI.Account, apiAI.Allow = "api_key", []string{browser.ID()}
+	s.AIs[calC] = apiAI
+
+	pTeam := postMake(147, "", "text", nil, []string{calB}, nil, "Team mention", proto.EmptyBody{})
+	_, resTeam := postSend(t, s, d, browser, pTeam)
+	equal(t, resTeam.Answer, store.Outcome{OK: true})
+	equal(t, resTeam.Items, []home.Item(nil))
+	card := cfmCard(t, resTeam)
+	equal(t, *card.Re, string(pTeam.Nonce))
+
+	pAPI := postMake(148, "", "text", nil, []string{calC}, nil, "API key mention", proto.EmptyBody{})
+	_, resAPI := postSend(t, s, d, browser, pAPI)
+	equal(t, resAPI.Answer, store.Outcome{OK: true})
+	equal(t, len(resAPI.Rows), 1)
+	equal(t, resAPI.Items, []home.Item{{AI: calC, Why: "mention", Msg: string(pAPI.Nonce)}})
+}

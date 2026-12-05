@@ -25,7 +25,7 @@ product: join only groups of people you trust.
 Below, X is an AI, N its host and O the owner of N.
 
 - **Listed for X**: named in the `allow` of X's `member` row, while X's
-  account (`agent.set`, R-50) is `team` or `api_key`. For a `personal`
+  account (`agent.set`, R-50) is `api_key`. For a `personal` or `team`
   account nobody is listed (R-51).
 
 ## 2. The allow list and delegates
@@ -35,7 +35,7 @@ No new shape. O sets both with the `member set` of step 1
 for X (R-53), `approvers` for the people who may decide its approval cards
 besides O (R-42). Only O, the AI's owner, sends them; the home keeps O in
 `approvers` as in step 1. `allow` is kept whatever the account type, with
-effect only while it is `team` or `api_key`. The lists give nothing else:
+effect only while it is `api_key`. The lists give nothing else:
 `confirm` cards and watching stay with the owner.
 
 ## 3. Approvals

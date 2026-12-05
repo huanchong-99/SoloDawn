@@ -177,9 +177,23 @@ Feature: A request for another person's AI needs its owner's word
       """
       {"kind":"confirm","body":{"ai":"${Q-team}"}}
       """
+    When confirmation browser Q sends as "team-seat":
+      """
+      {"t":"member","op":"set","id":"${Q-team}","account":"team"}
+      """
+    Then the confirmation command answers "ok"
+    When P asks "Q-team" in "main" with "Check team seat" as "team-req" for confirmation
+    Then a confirmation "msg" row is seen as "team-card":
+      """
+      {"kind":"confirm","re":"${team-req}","body":{"ai":"${Q-team}","to":["${Q}"]},"state":{"status":"pending"}}
+      """
+    And "Q-team" has 1 confirmation items of kind "mention"
+    When Q sends confirmation action "confirm" on "team-card"
+    Then the confirmation command answers "ok"
+    And "Q-team" receives a confirmation turn matching "^Check team seat$"
     When confirmation browser Q sends as "remove":
       """
-      {"t":"member","op":"set","id":"${Q-team}","allow":[]}
+      {"t":"member","op":"set","id":"${Q-team}","account":"api_key","allow":[]}
       """
     Then the confirmation command answers "ok"
     When P asks "Q-team" in "main" with "Check another path" as "unlisted" for confirmation
@@ -187,7 +201,7 @@ Feature: A request for another person's AI needs its owner's word
       """
       {"kind":"confirm","re":"${unlisted}","body":{"ai":"${Q-team}","to":["${Q}"]},"state":{"status":"pending"}}
       """
-    And "Q-team" has 1 confirmation items of kind "mention"
+    And "Q-team" has 2 confirmation items of kind "mention"
     When Q sends confirmation action "confirm" on "card"
     Then the confirmation command answers "ok"
     And "Q-team" receives a confirmation turn matching "^Check another path$"

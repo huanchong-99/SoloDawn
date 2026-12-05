@@ -708,7 +708,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     go to the group home, and its row pushes update the panel. The access editor
     (`src/components/allow/`) places each AI's allow list and approval delegates alongside its
     computer and account. Only its owner sees "Edit access" next to the terminal action. The home
-    applies the allow list only on a team or API-key account and always retains the owner as an
+    applies the allow list only on an API-key account and always retains the owner as an
     approver. The panel's "Add AI" button requires a reachable group home, a group member, and at
     least one connected owned computer, and shows its reason when disabled. The add-AI dialog reads
     `host.info` from the owner's connected computers, suggests an unused member name in the group,
@@ -1187,11 +1187,11 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   shows the watchers, and over the terminal each pending request as the `ConfirmCard` of the chat:
   it takes no focus when it comes and gives it to the terminal when it goes.
 - Neither group settings nor the add-AI dialog offers an external AI as secretary.
-- The add-AI dialog warns when a personal-subscription secretary would serve another person. The
-  invitation dialog warns before inviting the first other person.
-- A shared secretary should use a team plan or an API key, with an explicit allow-list. On a
-  personal subscription every request from someone other than its owner waits for that owner's
-  confirmation, every time; this cannot be switched off.
+- The add-AI dialog warns when a personal-subscription or team-plan secretary would serve another
+  person. The invitation dialog warns before inviting the first other person.
+- A shared secretary should use an API key, with an explicit allow-list. On a personal subscription
+  or team plan every request from someone other than its owner waits for that owner's confirmation,
+  every time; this cannot be switched off.
 - A foreign home stores the group, names its members and decides which requests reach your AIs.
   Join only groups of people you trust. Group details attribute its computer using a matching
   device row; if none is available, the owner is shown as not provided, never inferred from a

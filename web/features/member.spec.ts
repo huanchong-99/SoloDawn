@@ -549,16 +549,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And(
-        'the accounts read "Personal subscription · takes orders from owner", "Team plan" and "API key"',
+        'the accounts read "Personal subscription · takes orders from owner", "Team plan · takes orders from owner" and "API key"',
         () => {
           const accounts = all('.member .kv').map((dl) =>
             dl.querySelectorAll('dd')[2].textContent!.replace(/\s+/g, ' ').trim(),
           );
           expect(accounts).toEqual([
             'Personal subscription · takes orders from owner',
-            'Team plan',
+            'Team plan · takes orders from owner',
             'Personal subscription · takes orders from owner',
-            'Team plan',
+            'Team plan · takes orders from owner',
             'API key',
           ]);
         },

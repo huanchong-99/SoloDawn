@@ -9,7 +9,7 @@
   "external.setup.title": "设置外部 AI",
   "external.setup.close": "关闭设置",
   "external.setup.host": "把这段提示词发给 {host} 上的这个 AI。它会把 SoloDawn 加进自己的设置，并给自己写一个小脚本：有活时由脚本启动它。",
-  "external.setup.own": "这个 AI 要由你本人用自己的账号登录。个人订阅只为订阅者本人服务。",
+  "external.setup.own": "这个 AI 要由你本人用自己的账号登录。个人订阅和团队方案席位只为本人服务。",
   "external.setup.prompt": "发给 AI 的提示词",
   "external.setup.copy": "复制提示词",
   "external.setup.copied": "已复制提示词。",

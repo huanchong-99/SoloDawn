@@ -176,6 +176,9 @@ func TestNewRoleAuthorityAndDuplicates(t *testing.T) {
 	ai := s.AIs["a"]
 	ai.Account, ai.Allow = "team", []string{"p"}
 	s.AIs["a"] = ai
+	cardTestSame(t, s.cftAsks("p", task, "a", "old", true), true)
+	ai.Account = "api_key"
+	s.AIs["a"] = ai
 	cardTestSame(t, s.cftAsks("q", task, "a", "old", false), false)
 	cardTestSame(t, s.cftAsks("p", task, "a", "old", true), false)
 	cardTestSame(t, s.cftAsks("p", task, "a", "old", false), true)

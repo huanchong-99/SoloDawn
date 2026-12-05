@@ -262,19 +262,19 @@ Every computer must run `<rc>`. Because joining a group requires the joiner to h
 
 ### 14. Confirmation cards when another person asks your AI, allow lists, delegates, and roles (`A9.3` to `A9.5`, `A9.8` to `A9.19`, `A9.39`, `A9.43`, `A9.44`, `A12.25`, `A12.30`, `A12.61`)
 
-Use real CLIs in `Alpha`. `Q` owns `Q1` and configures two AIs on it: `Q-personal` (**Personal subscription**) and `Q-team` (**Team plan**, on a second CLI).
+Use real CLIs in `Alpha`. `Q` owns `Q1` and configures two AIs on it: `Q-personal` (**Personal subscription** or **Team plan**) and `Q-api` (**API key**, on a second CLI).
 
 - **Do:**
   1. `P` presses **Make admin** on `Q`; `Q` edits a group setting in **Group info**. `P` presses **Make member** on `Q`; `Q` tries editing again (`A9.3`).
-  2. `Q` opens **Members** in `Alpha` and presses **Add AI** for `Q-personal` and `Q-team`, each with a folder on `Q1` (`A9.5`).
-  3. **Direct mention (`A9.8`, `A9.9`):** `P` mentions `Q-personal`, then `Q` mentions `Q-personal`. `Q` presses **Deny** on one confirmation card from `P`, ignores another, and presses **Confirm** on a third (also try confirming from a second paired browser of `Q`). Then `P` mentions `Q-team`.
-  4. **Design meeting (`A12.25`):** `P` sends a request to the secretary, ticks `Q-personal` (or unallowed `Q-team`) in the **Design meeting** card, and presses **Start the meeting**. Watch the **Confirmation** card appear for `Q` before the meeting starts; confirm or deny it.
+  2. `Q` opens **Members** in `Alpha` and presses **Add AI** for `Q-personal` and `Q-api`, each with a folder on `Q1` (`A9.5`).
+  3. **Direct mention (`A9.8`, `A9.9`):** `P` mentions `Q-personal`, then `Q` mentions `Q-personal`. `Q` presses **Deny** on one confirmation card from `P`, ignores another, and presses **Confirm** on a third (also try confirming from a second paired browser of `Q`). Then `P` mentions `Q-api`.
+  4. **Design meeting (`A12.25`):** `P` sends a request to the secretary, ticks `Q-personal` (or unallowed `Q-api`) in the **Design meeting** card, and presses **Start the meeting**. Watch the **Confirmation** card appear for `Q` before the meeting starts; confirm or deny it.
   5. **Task brief (`A9.11`, `A9.13`, `A12.30`):** `P` confirms a brief that assigns `Q-personal` one task and the review of another. Then `P` cancels the task and confirms a fresh brief naming `Q-personal`.
-  6. **Cross-owner `ask` call (`A9.18`):** Have `P`'s AI on `P2` call `Q-personal` via its `ask` tool; `Q` presses **Deny** once and **Confirm** on a second call; repeat against `Q-team`.
-  7. **Allow list (`A9.14`):** `Q` presses **Edit access** on `Q-team`, adds `P` under **Allow list**, and presses **Save access**. `P` mentions `Q-team`, includes it in a meeting, and confirms a brief for it. Then `Q` removes `P` from **Allow list** and `P` mentions `Q-team` again. Repeat **Edit access** on `Q-personal` to check its note.
-  8. **Approval delegates (`A9.19`):** `Q` adds `P` under **Approval delegates** of `Q-team` and saves; trigger an **Approval** card on `Q-team` and have `P` press **Approve**. Then `Q` removes `P` and `P` tries answering an older card.
+  6. **Cross-owner `ask` call (`A9.18`):** Have `P`'s AI on `P2` call `Q-personal` via its `ask` tool; `Q` presses **Deny** once and **Confirm** on a second call; repeat against `Q-api`.
+  7. **Allow list (`A9.14`):** `Q` presses **Edit access** on `Q-api`, adds `P` under **Allow list**, and presses **Save access**. `P` mentions `Q-api`, includes it in a meeting, and confirms a brief for it. Then `Q` removes `P` from **Allow list** and `P` mentions `Q-api` again. Repeat **Edit access** on `Q-personal` to check its note.
+  8. **Approval delegates (`A9.19`):** `Q` adds `P` under **Approval delegates** of `Q-api` and saves; trigger an **Approval** card on `Q-api` and have `P` press **Approve**. Then `Q` removes `P` and `P` tries answering an older card.
   9. **Admin reassign (`A9.43`):** `P` makes `Q` admin and confirms a brief naming `Q`'s AIs; `Q` presses **Reassign** on a task to move it to `P`'s AI on `P2`.
-  10. **Secretary & warning (`A9.39`, `A9.44`):** In **Group info**, press **Change secretary** and switch to `Q-personal` (read the warning with 2 people vs a 1-person group), then switch to `Q-team` and ask it for a brief.
+  10. **Secretary & warning (`A9.39`, `A9.44`):** In **Group info**, press **Change secretary** and switch to `Q-personal` (read the warning with 2 people vs a 1-person group), then switch to `Q-api` and ask it for a brief.
   11. **Board authority (`A12.61`):** On **Board**, write a **Question** or **Agreement** as `P` directed to `Q-personal` and confirm `Q-personal` treats it as information rather than an unconfirmed instruction.
   12. **Removal while busy (`A9.4`):** `P` presses **Remove** on `Q` while one of `Q`'s AIs holds an unfinished task, then again once the task is done.
 - **See:**
@@ -284,9 +284,9 @@ Use real CLIs in `Alpha`. `Q` owns `Q1` and configures two AIs on it: `Q-persona
     - **Task brief** role or admin **Reassign**: **Let `<AI>` take part in `T-n` “`<title>`”.** (and the reassign dialog notes **`<P>` is asked first: `<AI>` is theirs.**)
     - Cross-owner `ask` call: **Let `<AI>` answer the call from `<AI>`.**
   - Nothing runs before the AI's owner confirms; **Deny** or silence runs nothing and updates the card for `P`.
-  - Adding `P` to `Q-team`'s **Allow list** skips confirmation cards; removing `P` brings them back. On `Q-personal`, **Edit access** states **The allow list is saved but has no effect on a personal account.**
+  - Adding `P` to `Q-api`'s **Allow list** skips confirmation cards; removing `P` brings them back. On `Q-personal` (or a **Team plan** AI), **Edit access** states **The allow list is saved but has no effect on a personal or team-plan account.**
   - As **Approval delegate**, `P`'s **Approve** runs the command; after removal, `P` is refused.
-  - Under **Secretary**, the personal-subscription warning appears only with two or more people and a personal-subscription secretary.
+  - Under **Secretary**, the warning appears only with two or more people and a personal-subscription or team-plan secretary.
   - **Remove** is refused while `Q`'s AI holds an unfinished task (**A person cannot leave or be removed while one of their AIs is assigned to or reviewing an unfinished task.**) and succeeds once the task finishes, removing `Alpha` from `Q`'s **Chats**.
 - **Write:** `A9.3` to `A9.5`, `A9.8`, `A9.9`, `A9.11`, `A9.13`, `A9.14`, `A9.18`, `A9.19`, `A9.39`, `A9.43`, `A9.44`, `A12.25`, `A12.30`, `A12.61`.
 
