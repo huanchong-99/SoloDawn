@@ -90,7 +90,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
 
   Scenario('The manifest names the app, its scope and its icons', ({ When, Then, And }) => {
     let manifest: {
-      id: string;
+      id?: string;
       start_url: string;
       scope: string;
       display: string;
@@ -104,9 +104,15 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       head = new DOMParser().parseFromString(read('index.html').toString(), 'text/html');
     });
     Then(
-      'the manifest has the id, start URL and scope "./", the display "standalone" and the name "SoloDawn"',
+      'the manifest has start URL and scope "./", omits id so subpaths get distinct app ids, and has display "standalone" and name "SoloDawn"',
       () => {
-        expect([manifest.id, manifest.start_url, manifest.scope]).toEqual(['./', './', './']);
+        expect(manifest.id).toBeUndefined();
+        expect([manifest.start_url, manifest.scope]).toEqual(['./', './']);
+        const appA = new URL(manifest.start_url, 'https://example.com/team-a/manifest.webmanifest');
+        const appB = new URL(manifest.start_url, 'https://example.com/team-b/manifest.webmanifest');
+        expect(appA.href).toBe('https://example.com/team-a/');
+        expect(appB.href).toBe('https://example.com/team-b/');
+        expect(appA.href).not.toBe(appB.href);
         expect(manifest.display).toBe('standalone');
         expect([manifest.name, manifest.short_name]).toEqual(['SoloDawn', 'SoloDawn']);
       },
@@ -169,6 +175,38 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     });
   });
 
+  Scenario(
+    'A failed install prompt falls back to the browser menu',
+    ({ Given, When, And, Then }) => {
+      Given('a Chromium browser whose install prompt rejects', () => {
+        browserIs(agents['a Chromium browser']);
+        const win = new EventTarget();
+        page.listen(win, new EventTarget());
+        const ev = new Event('beforeinstallprompt', { cancelable: true });
+        win.dispatchEvent(
+          Object.assign(ev, {
+            prompt: async () => {
+              throw new Error('prompt failed');
+            },
+            userChoice: Promise.resolve({ outcome: 'dismissed' as const }),
+          }) as InstallPrompt,
+        );
+      });
+      When('the person opens the client at "#/settings"', () => openPage('#/settings'));
+      And('the person presses "Install"', () => {
+        one<HTMLButtonElement>('[data-way] button').click();
+      });
+      Then('the App card reads "Install from the browser" with no button', async () => {
+        await vi.waitFor(() => {
+          flushSync();
+          expect(one('[data-way]').dataset.way).toBe('menu');
+        });
+        expect(texts('[data-way] b')).toEqual(['Install from the browser']);
+        expect(all('[data-way] button')).toEqual([]);
+      });
+    },
+  );
+
   ScenarioOutline(
     'Without a prompt, the App card says how this browser installs it',
     ({ Given, When, Then, And }, variables) => {
@@ -201,10 +239,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       });
       When('the person opens the client at "#/settings"', () => openPage('#/settings'));
       Then(
-        'the App card\'s note is "If it is not paired yet, sign in there and confirm it from a device you already use."',
+        'the App card\'s note is "sign in when asked and confirm it as a new device from one you already use."',
         () => {
           expect(texts('[data-way] .note')).toEqual([
-            'The app keeps its own storage, apart from Safari, so it starts as a new browser. If it is not paired yet, sign in there and confirm it from a device you already use.',
+            'The app keeps its own storage and device key, apart from Safari. It may carry your login cookie, so sign in when asked and confirm it as a new device from one you already use.',
           ]);
         },
       );

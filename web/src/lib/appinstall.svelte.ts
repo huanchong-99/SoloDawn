@@ -72,6 +72,7 @@ export class AppInstall {
   listen(win: Target, mode: Target) {
     const onPrompt = (ev: Event) => {
       ev.preventDefault();
+      this.#installed = false;
       this.#prompt = ev as InstallPrompt;
     };
     const onInstalled = () => {

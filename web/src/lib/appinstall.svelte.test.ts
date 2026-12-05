@@ -276,6 +276,18 @@ describe('AppInstall', () => {
     r.stop();
   });
 
+  it('shows the install prompt again if a new beforeinstallprompt arrives after appinstalled', async () => {
+    const r = rig();
+    r.win.dispatchEvent(new Event('appinstalled'));
+    expect(r.way).toBe('installed');
+    const ev = prompt('accepted');
+    r.win.dispatchEvent(ev);
+    expect(r.way).toBe('prompt');
+    expect(await r.app.install()).toBe(true);
+    expect(ev.shown).toBe(1);
+    r.stop();
+  });
+
   it('removes all listeners when the cleanup returned by listen() is called', () => {
     const r = rig();
     r.unlisten();

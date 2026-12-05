@@ -12,7 +12,7 @@ Feature: Installing the client as an app
 
   Scenario: The manifest names the app, its scope and its icons
     When the manifest and the page head are read
-    Then the manifest has the id, start URL and scope "./", the display "standalone" and the name "SoloDawn"
+    Then the manifest has start URL and scope "./", omits id so subpaths get distinct app ids, and has display "standalone" and name "SoloDawn"
     And its icons are the SVG, PNGs of 192 and 512 pixels, and a maskable PNG of 512 pixels, each file of its size
     And the page head links an Apple touch icon of 180 pixels and names the app "SoloDawn"
 
@@ -24,6 +24,12 @@ Feature: Installing the client as an app
     Then the browser's dialog was shown once
     And the App card reads "Installed"
 
+  Scenario: A failed install prompt falls back to the browser menu
+    Given a Chromium browser whose install prompt rejects
+    When the person opens the client at "#/settings"
+    And the person presses "Install"
+    Then the App card reads "Install from the browser" with no button
+
   Scenario Outline: Without a prompt, the App card says how this browser installs it
     Given <browser> that has not offered to install the app
     When the person opens the client at "#/settings"
@@ -31,17 +37,17 @@ Feature: Installing the client as an app
     And the App card's note is "<note>"
 
     Examples:
-      | browser           | title                     | steps                                                                                                     | note                                                  |
-      | a Chrome browser  | Install from the browser  | choose Install in the address bar                                                                         | none                                                  |
-      | Safari on a Mac   | Add to Dock               | In Safari, choose File › Add to Dock.                                                                     | opened inside Safari stays in Safari                  |
-      | an iPhone browser | Add to Home Screen        | Tap Share, then Add to Home Screen.                                                                       | opened inside Safari stays in Safari                  |
-      | a Firefox browser | Not offered automatically | Chrome, Edge, Safari, and Firefox on Windows (Add tab to taskbar in the address bar) can install SoloDawn | none                                                  |
+      | browser           | title                     | steps                                                                            | note                       |
+      | a Chrome browser  | Install from the browser  | choose Install in the address bar                                                | none                       |
+      | Safari on a Mac   | Add to Dock               | In Safari on macOS Sonoma 14 or later, choose File › Add to Dock.                | Safari's "Open in Web App" |
+      | an iPhone browser | Add to Home Screen        | Tap Share, then Add to Home Screen.                                              | Safari's "Open in Web App" |
+      | a Firefox browser | Not offered automatically | Firefox on Windows (143+, or 150+ from Microsoft Store, via Add tab to taskbar)  | none                       |
 
   Scenario: With accounts, the note says to sign in from the installed app
     Given an iPhone browser that has not offered to install the app
     And the service has accounts
     When the person opens the client at "#/settings"
-    Then the App card's note is "If it is not paired yet, sign in there and confirm it from a device you already use."
+    Then the App card's note is "sign in when asked and confirm it as a new device from one you already use."
 
   Scenario: The installed app shows no App card
     Given an iPhone Home Screen app
