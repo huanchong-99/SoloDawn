@@ -84,18 +84,19 @@ func freePorts(n int) ([]string, error) {
 }
 
 // start runs a test server until the scenario ends, its output in a log file.
-func (w *acmeWorld) start(name string, env []string, args ...string) error {
+func (w *acmeWorld) start(name string, env []string, args ...string) (*managedProc, error) {
 	log, err := os.Create(filepath.Join(w.dir, name+".log"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd := exec.Command(filepath.Join(w.dir, "bin", name), args...)
 	cmd.Env, cmd.Stdout, cmd.Stderr = append(os.Environ(), env...), log, log
-	if err := killManagedCmd(w.t, w.addCleanup, cmd, func() { _ = log.Close() }); err != nil {
+	proc, err := killManagedProc(w.t, w.addCleanup, cmd, func() { _ = log.Close() })
+	if err != nil {
 		_ = log.Close()
-		return err
+		return nil, err
 	}
-	return nil
+	return proc, nil
 }
 
 // startPebble installs Pebble and its DNS server into the scenario's directory
@@ -143,20 +144,21 @@ func (w *acmeWorld) startPebble(seconds int) error {
 	if err := os.WriteFile(filepath.Join(dir, "pebble.json"), config, 0600); err != nil {
 		return err
 	}
-	if err := w.start("pebble-challtestsrv", nil, "-management", "127.0.0.1:"+ports[5], "-dnsserver", dns, "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", "", "-defaultIPv4", "127.0.0.1", "-defaultIPv6", ""); err != nil {
+	if _, err := w.start("pebble-challtestsrv", nil, "-management", "127.0.0.1:"+ports[5], "-dnsserver", dns, "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", "", "-defaultIPv4", "127.0.0.1", "-defaultIPv6", ""); err != nil {
 		return err
 	}
-	if err := w.start("pebble", []string{"PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0", "PEBBLE_AUTHZREUSE=0"}, "-config", filepath.Join(dir, "pebble.json"), "-dnsserver", dns); err != nil {
+	pebble, err := w.start("pebble", []string{"PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0", "PEBBLE_AUTHZREUSE=0"}, "-config", filepath.Join(dir, "pebble.json"), "-dnsserver", dns)
+	if err != nil {
 		return err
 	}
-	return w.loadIssuer(roots)
+	return w.loadIssuer(roots, pebble)
 }
 
 // loadIssuer waits for Pebble and reads the root it issues under.
-func (w *acmeWorld) loadIssuer(roots *x509.CertPool) error {
+func (w *acmeWorld) loadIssuer(roots *x509.CertPool, pebble *managedProc) error {
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
 	var body []byte
-	err := waitUntilEvery(100*time.Millisecond, 10*time.Second, "Pebble to serve its root", func() error {
+	err := pebble.waitReady(100*time.Millisecond, childListenTimeout, "Pebble to serve its root", func() error {
 		resp, err := client.Get("https://localhost:" + w.manage + "/roots/0")
 		if err != nil {
 			return err
@@ -195,13 +197,14 @@ func (w *acmeWorld) startRendezvous(domain string) error {
 		return err
 	}
 	cmd.Stderr = stderr
-	if err := killManagedCmd(w.t, w.addCleanup, cmd, func() { _ = stderr.Close() }); err != nil {
+	proc, err := killManagedProc(w.t, w.addCleanup, cmd, func() { _ = stderr.Close() })
+	if err != nil {
 		_ = stderr.Close()
 		return err
 	}
 	w.httpClient = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: w.issuer, ServerName: domain}}}
 	w.ws = "wss://" + w.tcp + "/rv"
-	if err := rvListening(w.tcp); err != nil {
+	if err := proc.waitTCP(w.tcp, "solodawn rendezvous"); err != nil {
 		ips, lookup := net.LookupIP(domain)
 		return fmt.Errorf("%v; the binary wrote %q; %s resolves to %v, %v", err, w.log("rendezvous"), domain, ips, lookup)
 	}
