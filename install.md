@@ -65,18 +65,19 @@ with `asset` set to the `.zip` filename):
 shasum -a 256 "$asset" | grep -Fxf SHA256SUMS
 ```
 
-Because `SoloDawn.app` is ad-hoc signed and not notarized by Apple, macOS blocks the first
-open with a warning dialog. After the checksum matches, allow it:
+Because `SoloDawn.app` is ad-hoc signed and not notarized by Apple, macOS may block the first
+open with a warning dialog. After the checksum matches:
 
-1. Double-click `SoloDawn.app` in Finder so macOS blocks it and shows the warning dialog.
-2. Choose Apple menu > **System Settings**, click **Privacy & Security** in the sidebar,
-   scroll down to **Security**, and click **Open Anyway** (available for about an hour
-   after you try to open the app).
-3. Confirm in the dialog that reappears, and enter your login password if macOS asks.
+1. Move `SoloDawn.app` into `~/Applications` with Finder before opening it (so macOS does not
+   run it from a translocated temporary path and the commands below find it).
+2. Double-click `SoloDawn.app` in `~/Applications`. If macOS blocks it, choose Apple menu >
+   **System Settings**, click **Privacy & Security** in the sidebar, scroll down to **Security**,
+   and click **Open Anyway** (available for about an hour after you try to open the app).
+3. Confirm in the dialog that reappears, and authenticate as the system asks.
 
 macOS saves the app as an exception so you can open it by double-clicking afterwards. As an
-alternative after verifying the checksum, clear the quarantine mark in Terminal (the same
-command the scripted install runs above; adjust the path if you unpacked the app elsewhere):
+alternative after verifying the checksum and moving the app to `~/Applications`, clear the
+quarantine mark in Terminal (the same command the scripted install runs above):
 
 ```sh
 xattr -dr com.apple.quarantine "$HOME/Applications/SoloDawn.app"
@@ -84,7 +85,7 @@ xattr -dr com.apple.quarantine "$HOME/Applications/SoloDawn.app"
 
 Commands later in this guide (`solodawn version`, `solodawn pair`) use the command-line link
 created by the scripted install; if you installed manually, create it too (with
-`$HOME/.local/bin` on your `PATH`, adjusting the app path if needed):
+`$HOME/.local/bin` on your `PATH`):
 
 ```sh
 mkdir -p "$HOME/.local/bin" && ln -sf "$HOME/Applications/SoloDawn.app/Contents/MacOS/solodawn" "$HOME/.local/bin/solodawn"
