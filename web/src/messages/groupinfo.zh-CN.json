@@ -6,7 +6,7 @@
   "groupinfo.home.foreign": "这台电脑保存群的消息并决定它们的顺序，得一直开着。",
   "groupinfo.secretary": "秘书",
   "groupinfo.secretary.choose": "选择 AI",
-  "groupinfo.secretary.warning": "使用个人订阅的秘书收到所有者以外的任何人的请求时，每次都须等待所有者确认。使用团队套餐或 API 密钥时，所有者可以指定谁能指挥它。",
+  "groupinfo.secretary.warning": "使用个人订阅或团队方案的秘书收到所有者以外的任何人的请求时，每次都须等待所有者确认。使用 API 密钥时，所有者可以指定谁能指挥它。",
   "groupinfo.edit": "编辑群组设置",
   "groupinfo.save": "保存",
   "groupinfo.cancel": "取消",

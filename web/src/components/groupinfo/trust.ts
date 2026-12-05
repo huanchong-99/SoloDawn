@@ -20,5 +20,5 @@ export function secretaryWarning(
   people: readonly string[],
   inviting = false,
 ): boolean {
-  return account === 'personal' && people.some((user) => user !== owner) !== inviting;
+  return account !== 'api_key' && people.some((user) => user !== owner) !== inviting;
 }

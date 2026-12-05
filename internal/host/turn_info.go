@@ -38,7 +38,7 @@ func (c *turnCtx) wordEnough(u string) bool {
 	raw, _ := c.h.Rows.Get(c.s.Group, "member", c.s.Member)
 	var ai proto.AIMemberRow
 	proto.Decode(raw, &ai)
-	return (ai.Account == "team" || ai.Account == "api_key") && slices.Contains(ai.Allow, u)
+	return ai.Account == "api_key" && slices.Contains(ai.Allow, u)
 }
 
 func (c *turnCtx) mentionInstruct(msg *proto.MsgRow, thread string) bool {

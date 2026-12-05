@@ -175,7 +175,7 @@ it('waits for the added member row, opens once and posts the check for its exact
   });
   expect(one<HTMLDialogElement>('dialog').open).toBe(true);
   expect(texts('dialog .hint')).toEqual([
-    'Sign this AI in yourself, with your own account. A personal subscription serves only its owner.',
+    'Sign this AI in yourself, with your own account. A personal subscription or team-plan seat serves only its owner.',
     "The prompt shows once this browser can reach the AI's computer.",
   ]);
   one('dialog header button').click();
@@ -208,7 +208,7 @@ it('renders live progress, reports duplicate responses and copies the complete p
     flushSync();
   };
   expect(texts('dialog .own')).toEqual([
-    'Sign this AI in yourself, with your own account. A personal subscription serves only its owner.',
+    'Sign this AI in yourself, with your own account. A personal subscription or team-plan seat serves only its owner.',
   ]);
   expect(texts('dialog .st')).toEqual(['Offline']);
   expect(done()).toEqual([]);
@@ -292,7 +292,7 @@ it('hides the setup prompt and MCP config with an invalid-id notice when ai.id i
   expect(all('dialog textarea')).toEqual([]);
   expect(all('dialog pre')).toEqual([]);
   expect(texts('dialog .hint')).toEqual([
-    'Sign this AI in yourself, with your own account. A personal subscription serves only its owner.',
+    'Sign this AI in yourself, with your own account. A personal subscription or team-plan seat serves only its owner.',
     'The member ID is invalid; the setup prompt cannot be built.',
   ]);
 });

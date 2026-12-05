@@ -11,7 +11,7 @@ func TestConfirmAuthorityAndParticipation(t *testing.T) {
 		ai := proto.AIMemberRow{MemberRow: proto.MemberRow{User: "owner"}, Account: account, Allow: []string{"listed"}}
 		cardTestSame(t, cfmEnough("owner", ai), true)
 		cardTestSame(t, cfmEnough("other", ai), false)
-		cardTestSame(t, cfmEnough("listed", ai), account != "personal")
+		cardTestSame(t, cfmEnough("listed", ai), account == "api_key")
 	}
 	for _, tc := range []struct {
 		step, who, reviewed string
@@ -66,14 +66,15 @@ func TestConfirmMeetingCardsAndTurns(t *testing.T) {
 	member("sec", "u-alex", "personal")
 	member("mine", "u-alex", "personal")
 	member("bobs", "u-bob", "personal", "u-alex")
-	member("listed", "u-bob", "team", "u-alex")
-	member("closed", "u-bob", "team")
+	member("teamListed", "u-bob", "team", "u-alex")
+	member("listed", "u-bob", "api_key", "u-alex")
+	member("closed", "u-bob", "api_key")
 	meeting := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: "meet-1"}, Group: "g", Main: true, By: "sec", Kind: "meeting",
 		State: &proto.CardState{Status: cardStatusPending}}
 	c := Command{Who: Who{User: "u-alex", Human: "alex"}, Now: 99}
 
 	// One direct card for each attendee whose owner's word the starter does not have, in their order.
-	cards := s.cfmMeetCards(c, meeting, []string{"mine", "closed", "listed", "bobs"})
+	cards := s.cfmMeetCards(c, meeting, []string{"mine", "closed", "listed", "bobs", "teamListed"})
 	re := "meet-1"
 	card := func(ai string) proto.MsgRow {
 		return proto.MsgRow{
@@ -82,8 +83,8 @@ func TestConfirmMeetingCardsAndTurns(t *testing.T) {
 			State: &proto.CardState{Status: cardStatusPending},
 		}
 	}
-	cardTestSame(t, len(cards), 2)
-	cardTestSame(t, []any{cards[0].Value(), cards[1].Value()}, []any{card("closed"), card("bobs")})
+	cardTestSame(t, len(cards), 3)
+	cardTestSame(t, []any{cards[0].Value(), cards[1].Value(), cards[2].Value()}, []any{card("closed"), card("bobs"), card("teamListed")})
 	cardTestSame(t, s.cfmMeetCards(c, meeting, []string{"mine", "listed"}), []Row(nil))
 	cardTestSame(t, s.cfmMeetCards(c, meeting, nil), []Row(nil))
 

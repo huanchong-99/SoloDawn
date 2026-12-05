@@ -16,7 +16,8 @@ The four kinds of test of `steps/step-1-acceptance.md` apply unchanged, and
   of the group, and `P2`; Q owns `Q1`. Each has one browser, or two where a
   test says so. P is the group's `owner`, Q a `member`. The secretary runs on
   `P1`, a working AI of P on `P2`, and two working AIs of Q on `Q1`:
-  **Q-personal** (`account: personal`) and **Q-team** (`account: team`). All
+  **Q-personal** (`account: personal`) and **Q-team** (`account: api_key`,
+  switched to `team` where noted). All
   are fake CLIs that log each start and each turn's text.
 - A sentence that starts "In the browser" is checked end to end in the web
   client; everything else by integration.
@@ -155,9 +156,10 @@ The four kinds of test of `steps/step-1-acceptance.md` apply unchanged, and
 
 ### Allow lists (`contracts/step-2/authority.md`)
 
-- **A9.14** Q puts P on the `allow` list of Q-team. A mention by P is
-  answered, and a brief confirmed by P starts its task on `Q1`, both with no
-  card. After Q removes P, a mention by P starts no turn unless Q confirms it.
+- **A9.14** Q puts P on the `allow` list of Q-team (`api_key`). A mention by
+  P is answered, and a brief confirmed by P starts its task on `Q1`, both
+  with no card. Switching Q-team to `team` (with P still listed) or removing
+  P from `allow` makes a mention by P wait for Q's confirmation card.
   In the browser: Q edits the list and delegates of each AI; P only sees them.
 - **A9.15** Removed on 2026-11-22 under the owner's rule of 2026-11-21 (no
   defence in code; members of a group trust each other): the list is the
@@ -276,6 +278,6 @@ The answers are silent on these; the contract of each group decides.
 | Test | Assumed | From |
 | --- | --- | --- |
 | A9.4 | a person whose AI holds an unfinished task cannot be removed | `contracts/commands.md` 1.2, `member remove` |
-| A9.14 | decided on 2026-11-20: for an AI on a team plan and a person not on its list, the owner is asked with the same card | D-8 names personal subscriptions only |
+| A9.14 | decided on 2026-11-20 and updated on 2026-12-05: for an AI on an API key and a person not on its list, or for a team-plan AI even when listed, the owner is asked with the same card | D-8 |
 | A9.20 | there is a terminal to watch only during a takeover | D-14, "the bridge of step 1" |
 | A9.27, A9.28 | decided: the new home is another node of the group's owner | D-7: the owner is the home's owner |

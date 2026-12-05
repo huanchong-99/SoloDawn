@@ -23,13 +23,15 @@ beforeEach(() => {
 afterEach(closePage);
 
 const warning =
-  "Every request to this personal-subscription secretary from someone other than its owner waits for the owner's confirmation, each time. With a team plan or an API key, the owner can list who may direct it.";
+  "Every request to this secretary from someone other than its owner waits for the owner's confirmation, each time. With an API key, the owner can list who may direct it.";
 
 it.each([
   ['personal', [], true],
   ['personal', ['owner'], true],
   ['personal', ['owner', 'reader'], false],
-  ['team', ['owner'], false],
+  ['team', [], true],
+  ['team', ['owner'], true],
+  ['team', ['owner', 'reader'], false],
   ['api_key', [], false],
 ])('warns before inviting another person for %s and %j', (account, people, expected) => {
   expect(secretaryWarning(account, 'owner', people, true)).toBe(expected);
@@ -215,7 +217,10 @@ it.each([
   ['personal', [], false],
   ['personal', ['owner'], false],
   ['personal', ['owner', 'reader'], true],
-  ['api', ['reader'], false],
+  ['team', [], false],
+  ['team', ['owner'], false],
+  ['team', ['owner', 'reader'], true],
+  ['api_key', ['reader'], false],
 ])('warns for account %s and people %j only when needed', (account, people, expected) => {
   expect(secretaryWarning(account, 'owner', people)).toBe(expected);
   show(SecretaryWarning, { account, owner: 'owner', people });
@@ -250,7 +255,7 @@ it('shows the foreign home and secretary warning without blocking settings', asy
     'That computer stores and orders the group and must stay on.',
   );
   expect(one('section > .note').textContent).toBe(
-    "Every request to this personal-subscription secretary from someone other than its owner waits for the owner's confirmation, each time. With a team plan or an API key, the owner can list who may direct it.",
+    "Every request to this secretary from someone other than its owner waits for the owner's confirmation, each time. With an API key, the owner can list who may direct it.",
   );
   one<HTMLButtonElement>('section > button').click();
   flushSync();

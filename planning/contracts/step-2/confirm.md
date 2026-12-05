@@ -31,8 +31,8 @@ it.
   person who confirmed the task's brief; for a task without a brief, the
   owner of the AI that started it.
 - That word **is enough** for an AI when the person is the AI's owner, or
-  when the AI's `account` is `team` or `api_key` and the person is on its
-  allow list (`contracts/step-2/authority.md` section 2). For a `personal`
+  when the AI's `account` is `api_key` and the person is on its allow list
+  (`contracts/step-2/authority.md` section 2). For a `personal` or `team`
   account only the owner's word is enough, whatever the list says (R-51).
 - An AI **takes part in** a task when it is the task's assignee or reviewer
   and an `assign` or `review` item of that task has been queued for it. It
@@ -56,8 +56,8 @@ enough for that AI, the home does this instead:
 - The card is written in the transaction of the command that made the
   request. One card per AI and request: two such AIs, two cards.
 - No switch confirms for the owner (R-51). A secretary on a personal
-  subscription thus needs a card for every main-line request of another
-  person; the client warns about it (D-6).
+  subscription or team plan thus needs a card for every main-line request of
+  another person; the client warns about it (D-6).
 
 ## 3. Kind and body
 
@@ -225,8 +225,8 @@ and the `act` on the card.
 
 ## 9. Settled by the coordinator (2026-11-20)
 
-1. A person not on the allow list of a team or API-key AI gets the same
-   card as for a personal AI (section 2), not a refusal.
+1. A person not on the allow list of an API-key AI gets the same card as for
+   a personal or team-plan AI (section 2), not a refusal.
 2. A change of direction after a task started: no card for a message in
    the thread; a mention outside it is a new card
    (`contracts/step-2/labels.md` section 4).
