@@ -150,9 +150,9 @@ The four kinds of test of `steps/step-1-acceptance.md` apply unchanged, and
   which P's AI wrote. On a decision that Q-team posted to Q, a choice by P as
   admin reads `information` on its line and a choice by Q `instruction`; the
   header reads `instruction` both times. The secretary's `confirmed` for a
-  brief that Q confirmed reads `information` on its line unless P listed Q for
-  it. In a one-person group the owner's own choices and confirmations read
-  `instruction` on their lines.
+  brief that Q confirmed reads `information` on its line unless the secretary
+  runs on `api_key` and P listed Q for it. In a one-person group the owner's own
+  choices and confirmations read `instruction` on their lines.
 
 ### Allow lists (`contracts/step-2/authority.md`)
 

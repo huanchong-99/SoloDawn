@@ -705,7 +705,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     go to the group home, and its row pushes update the panel. The access editor
     (`src/components/allow/`) places each AI's allow list and approval delegates alongside its
     computer and account. Only its owner sees "Edit access" next to the terminal action. The home
-    applies the allow list only on a team or API-key account and always retains the owner as an
+    applies the allow list only on an API-key account and always retains the owner as an
     approver. The panel's "Add AI" button requires a reachable group home, a group member, and at
     least one connected owned computer, and shows its reason when disabled. The add-AI dialog reads
     `host.info` from the owner's connected computers, suggests an unused member name in the group,

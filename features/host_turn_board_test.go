@@ -237,7 +237,7 @@ func (w *hcbWorld) seedMembers() {
 		name, cli, host, hostName, folder, account string
 		allow                                      []string
 	}{
-		{"Atlas", "claude", w.hostKey.ID(), "workstation", "/home/dev/website", "team", []string{hcbBobU}},
+		{"Atlas", "claude", w.hostKey.ID(), "workstation", "/home/dev/website", "api_key", []string{hcbBobU}},
 		{"Birch", "codex", w.hostKey.ID(), "workstation", "/home/dev/review", "personal", []string{}},
 		{"Cedar", "claude", hcbCedarH, "laptop", "/home/cedar/website", "personal", []string{}},
 		{"Secretary", "claude", w.hostKey.ID(), "workstation", "/home/dev/website", "personal", []string{}},
