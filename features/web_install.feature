@@ -38,9 +38,9 @@ Feature: Installing the client as an app
 
     Examples:
       | browser           | title                     | steps                                                                            | note                       |
-      | a Chrome browser  | Install from the browser  | choose Install in the address bar                                                | none                       |
+      | a Chrome browser  | Install from the browser  | open SoloDawn from your apps instead                                             | none                       |
       | Safari on a Mac   | Add to Dock               | In Safari on macOS Sonoma 14 or later, choose File › Add to Dock.                | Safari's "Open in Web App" |
-      | an iPhone browser | Add to Home Screen        | Tap Share, then Add to Home Screen.                                              | Safari's "Open in Web App" |
+      | an iPhone browser | Add to Home Screen        | keep Open as Web App switched on                                                 | Safari's "Open in Web App" |
       | a Firefox browser | Not offered automatically | Firefox on Windows (143+, or 150+ from Microsoft Store, via Add tab to taskbar)  | none                       |
 
   Scenario: With accounts, the note says to sign in from the installed app

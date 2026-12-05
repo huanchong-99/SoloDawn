@@ -40,12 +40,13 @@ const ua = {
 
 function env(
   userAgent: string,
-  options: { touch?: number; standalone?: boolean; media?: boolean } = {},
+  options: { touch?: number; standalone?: boolean; media?: boolean | string } = {},
 ): InstallEnv {
+  const mode = options.media === true ? 'standalone' : options.media;
   return {
     navigator: { userAgent, maxTouchPoints: options.touch ?? 0, standalone: options.standalone },
     matchMedia: (query) => ({
-      matches: query === '(display-mode: standalone)' && options.media === true,
+      matches: typeof mode === 'string' && query === `(display-mode: ${mode})`,
     }),
   };
 }
@@ -55,6 +56,8 @@ const none = { prompt: false, installed: false };
 describe('installWay', () => {
   it('is undefined in the installed app, by the display mode or by iOS standalone', () => {
     expect(installWay(env(ua.chromeMac, { media: true }), none)).toBeUndefined();
+    expect(installWay(env(ua.firefoxMac, { media: 'minimal-ui' }), none)).toBeUndefined();
+    expect(installWay(env(ua.chromeMac, { media: 'fullscreen' }), none)).toBeUndefined();
     expect(installWay(env(ua.safariIphone, { standalone: true }), none)).toBeUndefined();
     expect(installWay(env(ua.chromeMac, { media: true }), { prompt: true, installed: true })).toBe(
       undefined,

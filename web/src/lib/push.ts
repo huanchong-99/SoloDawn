@@ -92,7 +92,12 @@ export function isIosDevice(nav: { userAgent: string; maxTouchPoints?: number })
 
 /** True when opened as an installed Home Screen / standalone web application. */
 export function isStandaloneMode(env: Pick<PushEnv, 'navigator' | 'matchMedia'>): boolean {
-  return env.navigator.standalone === true || env.matchMedia('(display-mode: standalone)').matches;
+  return (
+    env.navigator.standalone === true ||
+    ['(display-mode: standalone)', '(display-mode: minimal-ui)', '(display-mode: fullscreen)'].some(
+      (query) => env.matchMedia(query).matches,
+    )
+  );
 }
 
 function hasPushApi(env: PushEnv): boolean {

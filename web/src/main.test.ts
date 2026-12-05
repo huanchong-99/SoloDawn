@@ -66,7 +66,14 @@ it('hands the install entry the window and the standalone display mode before bo
   await import('./main');
   await vi.waitFor(() => expect(order).toContain('boot BODY'));
   expect(order).toEqual(['listen', 'boot BODY']);
-  expect(heard).toEqual([[window, { query: '(display-mode: standalone)' }]]);
+  expect(heard).toEqual([
+    [
+      window,
+      {
+        query: '(display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)',
+      },
+    ],
+  ]);
   vi.doUnmock('./lib/appinstall.svelte');
   media.mockRestore();
 });

@@ -318,11 +318,19 @@ describe('inspectPushState', () => {
     expect(state('Mozilla/5.0 (Linux; Android 15)', 5)).toBe('allowed');
   });
 
-  it('reads standalone mode from navigator.standalone or the display-mode media query', () => {
+  it('reads standalone mode from navigator.standalone or installed display-mode media queries', () => {
     const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5)';
     const mediaOnly = makeEnv({ userAgent: iphone, standalone: false, standaloneMedia: true });
     expect(inspectPushState(mediaOnly.env, true)).toBe('allowed');
     expect(mediaOnly.env.matchMedia).toHaveBeenCalledWith('(display-mode: standalone)');
+    for (const mode of ['minimal-ui', 'fullscreen']) {
+      const rig = makeEnv({ userAgent: iphone, standalone: false });
+      rig.env.matchMedia = vi.fn((query: string) => ({
+        matches: query === `(display-mode: ${mode})`,
+      }));
+      expect(inspectPushState(rig.env, true)).toBe('allowed');
+      expect(rig.env.matchMedia).toHaveBeenCalledWith(`(display-mode: ${mode})`);
+    }
     expect(inspectPushState(makeEnv({ userAgent: iphone, standalone: true }).env, true)).toBe(
       'allowed',
     );

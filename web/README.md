@@ -981,11 +981,14 @@ The client installs as a standalone web app (`public/manifest.webmanifest` sets 
 512×512 and a maskable 512×512 in `public/icons/`, built from `design/app-icons/`; `index.html`
 links the 180×180 `apple-touch-icon` and sets `apple-mobile-web-app-title`).
 
-`src/main.ts` calls `appInstall.listen(window, matchMedia('(display-mode: standalone)'))`
+`src/main.ts` calls
+`appInstall.listen(window, matchMedia('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)'))`
 (`src/lib/appinstall.svelte.ts`) at start so Chromium's `beforeinstallprompt`, `appinstalled` and
 display-mode changes are captured before Settings mounts. `src/components/install/InstallCard.svelte`
 renders the Settings "App" card according to `installWay` (`prompt`, `installed`, `ios`, `safari`,
-`menu`, `none`) and `apartNote`, and hides itself in standalone mode (`isStandaloneMode`).
+`menu`, `none`) and `apartNote`, and hides itself in installed display modes (`standalone`,
+`minimal-ui` such as Firefox taskbar web apps on Windows, and `fullscreen`, plus iOS
+`navigator.standalone` via `isStandaloneMode`).
 
 Platform limits:
 

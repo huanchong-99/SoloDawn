@@ -5,7 +5,10 @@ import { appInstall } from './lib/appinstall.svelte';
 import { boot } from './lib/boot';
 
 // Chromium offers the install once, at any page, before the shell may have mounted.
-appInstall.listen(window, matchMedia('(display-mode: standalone)'));
+appInstall.listen(
+  window,
+  matchMedia('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)'),
+);
 
 const start = () =>
   boot(document.body, {
