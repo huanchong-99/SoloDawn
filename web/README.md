@@ -373,6 +373,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   fixed place); it refuses to remove an account's last device, as the client does; it lets in a
   browser that a computer of the account added by its own key (`admitted`, the recovery link);
   and it proxies account pictures or sends them as data URIs, since they go into `<img src>`.
+  `AccountMenu` mounts at `bar` (`order: 30`), after the dynamic connection indicator (`order: 10`)
+  and emergency stop button (`order: 20`), so connecting or disconnecting a computer never shifts
+  the avatar button under the pointer.
 - **Fix guide (demo only).** Under `?demo`, a "修复指引" (fix guide) panel walks through the
   changes of the rc.16 front-end preview: grouped and numbered, each with what changed in one line
   and the number of the finding it answers. Picking one opens its page, dialog or demo state (the
