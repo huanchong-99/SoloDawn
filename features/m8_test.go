@@ -297,11 +297,12 @@ func (w *m8InstallWorld) startForegroundNode() error {
 	cmd := exec.Command(w.binPath, "node")
 	cmd.Env = w.env
 	cmd.Stdout, cmd.Stderr = &logBuf, &logBuf
-	if _, err := startNodeCmd(w.f.t, w.cleanup, cmd, "node", filepath.Dir(w.sockPath), &logBuf); err != nil {
+	proc, err := startNodeCmd(w.f.t, w.cleanup, cmd, "node", filepath.Dir(w.sockPath), &logBuf)
+	if err != nil {
 		return err
 	}
-	if err := waitAcceptanceSocket(w.sockPath, 10*time.Second); err != nil {
-		return fmt.Errorf("restarted node socket: %w (%s)", err, logBuf.String())
+	if err := proc.waitUnix(w.sockPath); err != nil {
+		return fmt.Errorf("restarted node socket: %w", err)
 	}
 	return nil
 }
@@ -385,10 +386,11 @@ func launchOneCommandRV(f fixtures, cleanup func(func()), rvDir string) (string,
 		"--udp-port", "0",
 	)
 	cmd.Env = m8CleanEnv(map[string]string{"HOME": rvHome, "XDG_CACHE_HOME": rvHome, "APPDATA": rvHome, "LOCALAPPDATA": rvHome})
-	if err := killManagedCmd(f.t, cleanup, cmd, nil); err != nil {
+	proc, err := killManagedProc(f.t, cleanup, cmd, nil)
+	if err != nil {
 		return "", err
 	}
-	return "wss://" + addr + "/rv", rvListening(addr)
+	return "wss://" + addr + "/rv", proc.waitTCP(addr, "solodawn rendezvous")
 }
 
 func verifyOneCommandRVICE(wsURL string) error {

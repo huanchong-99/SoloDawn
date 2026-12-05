@@ -13,6 +13,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -173,45 +174,144 @@ func registerBothCleanups(t testing.TB, cleanup func(func()), fn func()) {
 	}
 }
 
-func startManagedCmd(t testing.TB, cleanup func(func()), cmd *exec.Cmd) (func(), error) {
+const (
+	childListenTimeout = 30 * time.Second
+	childOutputTail    = 1024
+)
+
+var errChildExited = errors.New("child exited before listening")
+
+// managedProc is a running child process whose exit and output can be observed
+// while waiting for it to listen.
+type managedProc struct {
+	stop    func()
+	done    <-chan struct{}
+	exitErr *error
+	out     *syncBuffer
+}
+
+func teeOutput(w io.Writer, buf *syncBuffer) io.Writer {
+	if w == nil {
+		return buf
+	}
+	return io.MultiWriter(w, buf)
+}
+
+func launchManagedCmd(cmd *exec.Cmd) (*managedProc, func(os.Signal) error, func(), error) {
+	var out syncBuffer
+	cmd.Stdout = teeOutput(cmd.Stdout, &out)
+	cmd.Stderr = teeOutput(cmd.Stderr, &out)
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	sigProc, killProc := attachManagedProc(cmd)
-	done := make(chan struct{}) // single reader: stop closure below
+	done := make(chan struct{})
+	var exitErr error
 	go func() {
-		_ = cmd.Wait()
+		exitErr = cmd.Wait()
 		close(done)
 	}()
-	stop := sync.OnceFunc(func() {
+	return &managedProc{done: done, exitErr: &exitErr, out: &out}, sigProc, killProc, nil
+}
+
+func startManagedProc(t testing.TB, cleanup func(func()), cmd *exec.Cmd) (*managedProc, error) {
+	p, sigProc, killProc, err := launchManagedCmd(cmd)
+	if err != nil {
+		return nil, err
+	}
+	p.stop = sync.OnceFunc(func() {
 		if sigProc(os.Interrupt) != nil {
 			killProc()
 		}
-		waitOrKillProc(done, killProc)
+		waitOrKillProc(p.done, killProc)
 	})
-	registerBothCleanups(t, cleanup, stop)
-	return stop, nil
+	registerBothCleanups(t, cleanup, p.stop)
+	return p, nil
 }
 
-func killManagedCmd(t testing.TB, cleanup func(func()), cmd *exec.Cmd, extra func()) error {
-	if err := cmd.Start(); err != nil {
-		return err
+func killManagedProc(t testing.TB, cleanup func(func()), cmd *exec.Cmd, extra func()) (*managedProc, error) {
+	p, _, killProc, err := launchManagedCmd(cmd)
+	if err != nil {
+		return nil, err
 	}
-	_, killProc := attachManagedProc(cmd)
-	done := make(chan struct{}) // single reader: stop closure below
-	go func() {
-		_ = cmd.Wait()
-		close(done)
-	}()
-	stop := sync.OnceFunc(func() {
+	p.stop = sync.OnceFunc(func() {
 		killProc()
-		<-done
+		<-p.done
 		if extra != nil {
 			extra()
 		}
 	})
-	registerBothCleanups(t, cleanup, stop)
-	return nil
+	registerBothCleanups(t, cleanup, p.stop)
+	return p, nil
+}
+
+func (p *managedProc) outputTail() string {
+	s := strings.TrimSpace(p.out.String())
+	if len(s) <= childOutputTail {
+		return s
+	}
+	return "..." + s[len(s)-childOutputTail:]
+}
+
+func (p *managedProc) withOutput(err error) error {
+	if out := p.outputTail(); out != "" {
+		return fmt.Errorf("%w; child output: %s", err, out)
+	}
+	return err
+}
+
+func (p *managedProc) exited() error {
+	select {
+	case <-p.done:
+		return p.exitError()
+	default:
+		return nil
+	}
+}
+
+func (p *managedProc) exitError() error {
+	status := "exit status 0"
+	if *p.exitErr != nil {
+		status = (*p.exitErr).Error()
+	}
+	return p.withOutput(fmt.Errorf("%w (%s)", errChildExited, status))
+}
+
+func (p *managedProc) probeReady(check func() error) error {
+	if err := p.exited(); err != nil {
+		return abort(err)
+	}
+	return check()
+}
+
+func (p *managedProc) waitReady(every, timeout time.Duration, what string, check func() error) error {
+	err := waitUntilEvery(every, timeout, what, func() error {
+		return p.probeReady(check)
+	})
+	if err == nil || errors.Is(err, errChildExited) {
+		return err
+	}
+	return p.withOutput(err)
+}
+
+func (p *managedProc) waitTCP(addr, what string) error {
+	return p.waitReady(50*time.Millisecond, childListenTimeout, what+" to listen on "+addr, func() error {
+		return dialClose("tcp", addr)
+	})
+}
+
+func (p *managedProc) waitUnix(sock string) error {
+	return p.waitReady(25*time.Millisecond, childListenTimeout, "the node socket to accept", func() error {
+		return dialClose("unix", sock)
+	})
+}
+
+func dialClose(network, addr string) error {
+	c, err := net.Dial(network, addr)
+	if err == nil {
+		_ = c.Close()
+	}
+	return err
 }
 
 func waitOrKillProc(done <-chan struct{}, killProc func()) {
