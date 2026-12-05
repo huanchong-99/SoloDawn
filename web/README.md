@@ -988,12 +988,22 @@ Platform limits:
 - On Chrome and Edge desktop, the installed app shares storage with the browser, so it is the same
   paired browser.
 - On Safari for macOS (Add to Dock) and on iOS (Add to Home Screen), the app's storage is separate
-  from Safari's. The app starts as a new, unpaired browser.
-- A `#pair=` "add a browser" link opens in Safari, not in the app. Only account sign-in (with number
-  confirmation), or pairing a computer that has no owner, brings the app in.
-- Whether sign-in returns into the installed app on iOS is not verified on a real device.
-- An installed app window and a browser tab of the same origin share the single-tab Web Lock
-  (`tablock.ts`).
+  from Safari's, so it starts as a new, unpaired browser. Signing in (with number confirmation) or
+  pairing is needed when it starts without a paired identity.
+- Link capture differs by OS version and where a `#pair=` "add a browser" link is opened from:
+  - On macOS Sequoia (Safari 18) and later, links matching the app's `scope` opened from
+    non-browser apps (such as Mail or Messages) can open directly in the installed web app, while
+    links clicked inside a browser stay in that browser (Safari shows an "Open in web app"
+    banner).
+  - On macOS Sonoma and on iOS, Apple documents no such link capture for web apps; links opened in
+    Safari stay in Safari.
+  - Neither `#pair=` link opening in a macOS Sequoia web app nor whether account sign-in returns
+    into the installed app on iOS has been verified on a real Apple device.
+- Single-tab lock (`tablock.ts`): the Web Lock name includes the device id
+  (`solodawn-device-<device>`), and Web Locks are partitioned by storage. In the same Chrome or Edge
+  profile, an installed app window and a browser tab share storage and the device key, so they share
+  the lock and use the existing "Use here" handover; a Safari installed app has its own storage and
+  therefore another device id, so it does not contend for the same lock.
 
 ## Understand the implementation
 

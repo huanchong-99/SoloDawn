@@ -201,10 +201,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       });
       When('the person opens the client at "#/settings"', () => openPage('#/settings'));
       Then(
-        'the App card\'s note is "Sign in there and confirm it from a device you already use."',
+        'the App card\'s note is "If it is not paired yet, sign in there and confirm it from a device you already use."',
         () => {
           expect(texts('[data-way] .note')).toEqual([
-            'The app keeps its own storage, apart from Safari, so it starts as a new browser. Sign in there and confirm it from a device you already use.',
+            'The app keeps its own storage, apart from Safari, so it starts as a new browser. If it is not paired yet, sign in there and confirm it from a device you already use.',
           ]);
         },
       );

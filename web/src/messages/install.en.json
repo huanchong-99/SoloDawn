@@ -12,8 +12,8 @@
   "install.safari.body": "In Safari, choose File › Add to Dock.",
   "install.ios.title": "Add to Home Screen",
   "install.ios.body": "Tap Share, then Add to Home Screen.",
-  "install.none.title": "Not offered by this browser",
-  "install.none.body": "Chrome, Edge and Safari can install SoloDawn as an app.",
-  "install.apart.account": "The app keeps its own storage, apart from Safari, so it starts as a new browser. Sign in there and confirm it from a device you already use.",
-  "install.apart.key": "The app keeps its own storage, apart from Safari, so it starts as a new browser. A link that adds a browser opens in Safari, not in the app, so the app can pair only a computer that has no owner yet."
+  "install.none.title": "Not offered automatically",
+  "install.none.body": "Chrome, Edge, Safari, and Firefox on Windows (Add tab to taskbar in the address bar) can install SoloDawn as an app.",
+  "install.apart.account": "The app keeps its own storage, apart from Safari, so it starts as a new browser. If it is not paired yet, sign in there and confirm it from a device you already use.",
+  "install.apart.key": "The app keeps its own storage, apart from Safari, so it starts as a new browser. A link that adds a browser opened inside Safari stays in Safari (on macOS Sequoia and later, links from other apps can open in the app); otherwise pair a computer that has no owner yet."
 }

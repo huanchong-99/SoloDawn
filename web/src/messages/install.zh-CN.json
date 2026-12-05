@@ -12,8 +12,8 @@
   "install.safari.body": "在 Safari 中，选择「文件」›「添加到程序坞」。",
   "install.ios.title": "添加到主屏幕",
   "install.ios.body": "点「共享」，再点「添加到主屏幕」。",
-  "install.none.title": "这个浏览器不支持安装",
-  "install.none.body": "Chrome、Edge 和 Safari 可以把 SoloDawn 安装成应用。",
-  "install.apart.account": "应用有自己的存储，和 Safari 分开，所以它会作为一个新浏览器启动。在应用里登录，再从你已经在用的设备上确认。",
-  "install.apart.key": "应用有自己的存储，和 Safari 分开，所以它会作为一个新浏览器启动。「添加浏览器」的链接会在 Safari 里打开，而不是在应用里，所以应用只能配对还没有主人的电脑。"
+  "install.none.title": "未自动提供安装",
+  "install.none.body": "Chrome、Edge、Safari 以及 Windows 版 Firefox（地址栏中的「将标签页添加到任务栏」）可以把 SoloDawn 安装成应用。",
+  "install.apart.account": "应用有自己的存储，和 Safari 分开，所以它会作为一个新浏览器启动。如果尚未配对，在应用里登录，再从你已经在用的设备上确认。",
+  "install.apart.key": "应用有自己的存储，和 Safari 分开，所以它会作为一个新浏览器启动。在 Safari 内打开的「添加浏览器」链接会留在 Safari（macOS Sequoia 及更新版本中从其他应用点开的链接可能直接进应用）；否则只能配对还没有主人的电脑。"
 }

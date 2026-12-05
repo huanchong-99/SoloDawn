@@ -31,17 +31,17 @@ Feature: Installing the client as an app
     And the App card's note is "<note>"
 
     Examples:
-      | browser           | title                       | steps                                                   | note                                       |
-      | a Chrome browser  | Install from the browser    | choose Install in the address bar                       | none                                       |
-      | Safari on a Mac   | Add to Dock                 | In Safari, choose File › Add to Dock.                   | can pair only a computer that has no owner |
-      | an iPhone browser | Add to Home Screen          | Tap Share, then Add to Home Screen.                     | can pair only a computer that has no owner |
-      | a Firefox browser | Not offered by this browser | Chrome, Edge and Safari can install SoloDawn as an app. | none                                       |
+      | browser           | title                     | steps                                                                                                     | note                                                  |
+      | a Chrome browser  | Install from the browser  | choose Install in the address bar                                                                         | none                                                  |
+      | Safari on a Mac   | Add to Dock               | In Safari, choose File › Add to Dock.                                                                     | opened inside Safari stays in Safari                  |
+      | an iPhone browser | Add to Home Screen        | Tap Share, then Add to Home Screen.                                                                       | opened inside Safari stays in Safari                  |
+      | a Firefox browser | Not offered automatically | Chrome, Edge, Safari, and Firefox on Windows (Add tab to taskbar in the address bar) can install SoloDawn | none                                                  |
 
   Scenario: With accounts, the note says to sign in from the installed app
     Given an iPhone browser that has not offered to install the app
     And the service has accounts
     When the person opens the client at "#/settings"
-    Then the App card's note is "Sign in there and confirm it from a device you already use."
+    Then the App card's note is "If it is not paired yet, sign in there and confirm it from a device you already use."
 
   Scenario: The installed app shows no App card
     Given an iPhone Home Screen app

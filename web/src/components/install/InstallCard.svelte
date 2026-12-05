@@ -15,6 +15,8 @@
     busy = true;
     try {
       await appInstall.install();
+    } catch {
+      // `appInstall.install()` cleared the spent prompt; the card falls back to menu instructions.
     } finally {
       busy = false;
     }

@@ -54,6 +54,7 @@ export const browserEnv = (): InstallEnv => ({
 
 interface Target {
   addEventListener(type: string, listener: (ev: Event) => void): void;
+  removeEventListener(type: string, listener: (ev: Event) => void): void;
 }
 
 /** The install state of this page: the held prompt, and whether the app was installed from it. */
@@ -66,19 +67,28 @@ export class AppInstall {
 
   /** Listens from the start of the page: Chromium fires `beforeinstallprompt` once, when the
    *  page qualifies, whichever page is open. Holding it keeps Chromium's own small banner away;
-   *  the entry of Settings and the browser's address bar and menu still offer the install. */
+   *  the entry of Settings and the browser's address bar and menu still offer the install.
+   *  Returns a cleanup function that removes the listeners. */
   listen(win: Target, mode: Target) {
-    win.addEventListener('beforeinstallprompt', (ev) => {
+    const onPrompt = (ev: Event) => {
       ev.preventDefault();
       this.#prompt = ev as InstallPrompt;
-    });
-    win.addEventListener('appinstalled', () => {
+    };
+    const onInstalled = () => {
       this.#prompt = undefined;
       this.#installed = true;
-    });
-    mode.addEventListener('change', () => {
+    };
+    const onMode = () => {
       this.#mode = {};
-    });
+    };
+    win.addEventListener('beforeinstallprompt', onPrompt);
+    win.addEventListener('appinstalled', onInstalled);
+    mode.addEventListener('change', onMode);
+    return () => {
+      win.removeEventListener('beforeinstallprompt', onPrompt);
+      win.removeEventListener('appinstalled', onInstalled);
+      mode.removeEventListener('change', onMode);
+    };
   }
 
   way(env: InstallEnv) {
@@ -88,14 +98,17 @@ export class AppInstall {
 
   /** Shows the browser's install dialog; true when the person accepted. The prompt stays held
    *  while the dialog is open, so the card does not change under it; it shows only once, so any
-   *  answer lets it go, and after a refusal the address bar and the menu remain. */
+   *  answer or failure lets it go, and the address bar and the menu remain. */
   async install() {
     const held = this.#prompt;
     if (!held) return false;
-    await held.prompt();
-    const { outcome } = await held.userChoice;
-    this.#prompt = undefined;
-    return outcome === 'accepted';
+    try {
+      await held.prompt();
+      const { outcome } = await held.userChoice;
+      return outcome === 'accepted';
+    } finally {
+      this.#prompt = undefined;
+    }
   }
 }
 

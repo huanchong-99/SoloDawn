@@ -147,7 +147,7 @@ function rig(agent = ua.chromeMac) {
     matchMedia: () => ({ matches: standalone }),
   };
   const app = new AppInstall();
-  app.listen(win, mode);
+  const unlisten = app.listen(win, mode);
   // Read the way the way a component does, so that a change of state is seen.
   let way: ReturnType<AppInstall['way']>;
   const stop = $effect.root(() => {
@@ -159,6 +159,7 @@ function rig(agent = ua.chromeMac) {
   return {
     app,
     win,
+    unlisten,
     get way() {
       flushSync();
       return way;
@@ -240,6 +241,52 @@ describe('AppInstall', () => {
     const r = rig(ua.safariMac);
     expect(r.way).toBe('safari');
     expect(await r.app.install()).toBe(false);
+    r.stop();
+  });
+
+  it('clears the spent prompt and falls back to menu when prompt() rejects', async () => {
+    const r = rig();
+    const ev = prompt('accepted');
+    ev.prompt = async () => {
+      ev.shown += 1;
+      throw new Error('prompt failed');
+    };
+    r.win.dispatchEvent(ev);
+    expect(r.way).toBe('prompt');
+    await expect(r.app.install()).rejects.toThrow('prompt failed');
+    expect(ev.shown).toBe(1);
+    expect(r.way).toBe('menu');
+    expect(await r.app.install()).toBe(false);
+    expect(ev.shown).toBe(1);
+    r.stop();
+  });
+
+  it('clears the spent prompt and falls back to menu when userChoice rejects', async () => {
+    const r = rig();
+    const ev = prompt('accepted');
+    const rejected = Promise.reject(new Error('choice failed'));
+    rejected.catch(() => {});
+    Object.assign(ev, { userChoice: rejected });
+    r.win.dispatchEvent(ev);
+    await expect(r.app.install()).rejects.toThrow('choice failed');
+    expect(ev.shown).toBe(1);
+    expect(r.way).toBe('menu');
+    expect(await r.app.install()).toBe(false);
+    expect(ev.shown).toBe(1);
+    r.stop();
+  });
+
+  it('removes all listeners when the cleanup returned by listen() is called', () => {
+    const r = rig();
+    r.unlisten();
+    const ev = prompt('accepted');
+    r.win.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(r.way).toBe('menu');
+    r.win.dispatchEvent(new Event('appinstalled'));
+    expect(r.way).toBe('menu');
+    r.enterApp();
+    expect(r.way).toBe('menu');
     r.stop();
   });
 });
