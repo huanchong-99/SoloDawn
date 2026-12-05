@@ -56,22 +56,38 @@ On success the matching line appears. This unpacks `SoloDawn.app` into
 ad-hoc-signed app from running), and links `$HOME/.local/bin/solodawn` to the
 app's executable. Add `$HOME/.local/bin` to your `PATH` if needed.
 
-**Opening a manually downloaded app on macOS.** If you download and unpack `SoloDawn.app`
-yourself in a browser instead of running the commands above, macOS shows a warning dialog
-on the first open because the app is not registered with Apple by a known developer (it is
-ad-hoc signed, not notarized). To allow it:
+**Opening a manually downloaded app on macOS.** If you download the macOS `.zip` in a
+browser and unzip `SoloDawn.app` yourself instead of running the commands above, verify the
+downloaded `.zip` against `SHA256SUMS` from the same release first (in the download folder,
+with `asset` set to the `.zip` filename):
 
-1. Choose Apple menu > **System Settings**, then click **Privacy & Security** in the sidebar.
-2. Scroll down to **Security** and click **Open Anyway** (available for about an hour after
-   you try to open the app).
-3. Enter your login password, then click **OK** to confirm.
+```sh
+shasum -a 256 "$asset" | grep -Fxf SHA256SUMS
+```
+
+Because `SoloDawn.app` is ad-hoc signed and not notarized by Apple, macOS blocks the first
+open with a warning dialog. After the checksum matches, allow it:
+
+1. Double-click `SoloDawn.app` in Finder so macOS blocks it and shows the warning dialog.
+2. Choose Apple menu > **System Settings**, click **Privacy & Security** in the sidebar,
+   scroll down to **Security**, and click **Open Anyway** (available for about an hour
+   after you try to open the app).
+3. Confirm in the dialog that reappears, and enter your login password if macOS asks.
 
 macOS saves the app as an exception so you can open it by double-clicking afterwards. As an
-alternative, clear the quarantine mark in Terminal (the same command the scripted install
-runs above; adjust the path if you unpacked the app elsewhere):
+alternative after verifying the checksum, clear the quarantine mark in Terminal (the same
+command the scripted install runs above; adjust the path if you unpacked the app elsewhere):
 
 ```sh
 xattr -dr com.apple.quarantine "$HOME/Applications/SoloDawn.app"
+```
+
+Commands later in this guide (`solodawn version`, `solodawn pair`) use the command-line link
+created by the scripted install; if you installed manually, create it too (with
+`$HOME/.local/bin` on your `PATH`, adjusting the app path if needed):
+
+```sh
+mkdir -p "$HOME/.local/bin" && ln -sf "$HOME/Applications/SoloDawn.app/Contents/MacOS/solodawn" "$HOME/.local/bin/solodawn"
 ```
 
 **What macOS asks.** When the login agent is registered and started,
