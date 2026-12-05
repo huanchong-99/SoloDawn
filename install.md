@@ -56,6 +56,41 @@ On success the matching line appears. This unpacks `SoloDawn.app` into
 ad-hoc-signed app from running), and links `$HOME/.local/bin/solodawn` to the
 app's executable. Add `$HOME/.local/bin` to your `PATH` if needed.
 
+**Opening a manually downloaded app on macOS.** If you download the macOS `.zip` in a
+browser and unzip `SoloDawn.app` yourself instead of running the commands above, verify the
+downloaded `.zip` against `SHA256SUMS` from the same release first (in the download folder,
+with `asset` set to the `.zip` filename):
+
+```sh
+shasum -a 256 "$asset" | grep -Fxf SHA256SUMS
+```
+
+Because `SoloDawn.app` is ad-hoc signed and not notarized by Apple, macOS may block the first
+open with a warning dialog. After the checksum matches:
+
+1. Move `SoloDawn.app` into `~/Applications` with Finder before opening it (so macOS does not
+   run it from a translocated temporary path and the commands below find it).
+2. Double-click `SoloDawn.app` in `~/Applications`. If macOS blocks it, choose Apple menu >
+   **System Settings**, click **Privacy & Security** in the sidebar, scroll down to **Security**,
+   and click **Open Anyway** (available for about an hour after you try to open the app).
+3. Confirm in the dialog that reappears, and authenticate as the system asks.
+
+macOS saves the app as an exception so you can open it by double-clicking afterwards. As an
+alternative after verifying the checksum and moving the app to `~/Applications`, clear the
+quarantine mark in Terminal (the same command the scripted install runs above):
+
+```sh
+xattr -dr com.apple.quarantine "$HOME/Applications/SoloDawn.app"
+```
+
+Commands later in this guide (`solodawn version`, `solodawn pair`) use the command-line link
+created by the scripted install; if you installed manually, create it too (with
+`$HOME/.local/bin` on your `PATH`):
+
+```sh
+mkdir -p "$HOME/.local/bin" && ln -sf "$HOME/Applications/SoloDawn.app/Contents/MacOS/solodawn" "$HOME/.local/bin/solodawn"
+```
+
 **What macOS asks.** When the login agent is registered and started,
 macOS shows a "Background Items Added" notice for SoloDawn (nothing to do), and
 then may ask up to two questions: if the Application Firewall is on,
