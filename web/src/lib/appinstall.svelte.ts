@@ -60,9 +60,9 @@ interface Target {
 export class AppInstall {
   #prompt = $state<InstallPrompt>();
   #installed = $state(false);
-  // Counts changes of the display mode, which the browser reports as an event, so that `way`
-  // is read again when this page moves into the app's window.
-  #mode = $state(0);
+  // Replaced on each display-mode change event so that `way` is read again when this page moves
+  // into the app's window.
+  #mode = $state({});
 
   /** Listens from the start of the page: Chromium fires `beforeinstallprompt` once, when the
    *  page qualifies, whichever page is open. Holding it keeps Chromium's own small banner away;
@@ -77,7 +77,7 @@ export class AppInstall {
       this.#installed = true;
     });
     mode.addEventListener('change', () => {
-      this.#mode += 1;
+      this.#mode = {};
     });
   }
 

@@ -970,6 +970,31 @@ file in `src/routes/`. It edits neither the shell nor another area:
   input, which the tests replace. Shared styles are global classes in
   `src/styles/base.css`, taken from the design; a component's own layout goes in its `<style>`.
 
+### Installed app
+
+The client installs as a standalone web app (`public/manifest.webmanifest` sets `id`, `start_url` and
+`scope` to `./`, `display` to `standalone`, and lists the SVG icon plus PNG icons of 192×192,
+512×512 and a maskable 512×512 in `public/icons/`, built from `design/app-icons/`; `index.html`
+links the 180×180 `apple-touch-icon` and sets `apple-mobile-web-app-title`).
+
+`src/main.ts` calls `appInstall.listen(window, matchMedia('(display-mode: standalone)'))`
+(`src/lib/appinstall.svelte.ts`) at start so Chromium's `beforeinstallprompt`, `appinstalled` and
+display-mode changes are captured before Settings mounts. `src/components/install/InstallCard.svelte`
+renders the Settings "App" card according to `installWay` (`prompt`, `installed`, `ios`, `safari`,
+`menu`, `none`) and `apartNote`, and hides itself in standalone mode (`isStandaloneMode`).
+
+Platform limits:
+
+- On Chrome and Edge desktop, the installed app shares storage with the browser, so it is the same
+  paired browser.
+- On Safari for macOS (Add to Dock) and on iOS (Add to Home Screen), the app's storage is separate
+  from Safari's. The app starts as a new, unpaired browser.
+- A `#pair=` "add a browser" link opens in Safari, not in the app. Only account sign-in (with number
+  confirmation), or pairing a computer that has no owner, brings the app in.
+- Whether sign-in returns into the installed app on iOS is not verified on a real device.
+- An installed app window and a browser tab of the same origin share the single-tab Web Lock
+  (`tablock.ts`).
+
 ## Understand the implementation
 
 | Path                           | Role                                                                                |
@@ -1170,7 +1195,8 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   the other pages reach their nodes through `peer.ts`, by way of `net.svelte.ts`.
 - `peer.ts` runs against real nodes in the end-to-end tests (`e2e/connect.spec.ts`), in the three
   browsers.
-- The manifest has an SVG icon only.
+- On Safari for macOS (Add to Dock) and on iOS (Add to Home Screen), the installed app keeps storage
+  separate from Safari and starts as a new, unpaired browser (see "Installed app" above).
 - A development server (`pnpm dev`) shows the one computer and the one group of
   the wire examples, unless the address has `?nomock` or `?demo`; the mock answers every command with a bare
   `ok` and pushes no row, so a message sent there does not appear, an account choice does not
