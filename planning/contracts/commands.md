@@ -103,40 +103,49 @@ that led to the task, or `null`; in `note`, `task` is a task id or `null`.
    AI, else `forbidden`). Nothing has to be cancelled first. Because the
    command goes to the home, a group whose home is offline cannot be deleted
    until it is back. The client asks for one confirmation before sending.
-2. **One write transaction on the home.** Read the `user` ids of all human
-   members of `g` (including the owner). Delete all data of `g`: every `row`
-   row of `g` (`gone` markers included), every `kb` index row of `g`, its
-   `grp` row, all `inbox` rows of `g`, all `receipt` rows of `g`, all
-   `invites` (code and per-person invitations) of `g`, and the `push_sub`
-   rows of former members who are neither the node's owner nor members of
-   another group homed here. Keep their `device_log` so their offline devices
-   can still connect to learn of the deletion. Write the deletion record into
-   `setting` key `deleted` (`contracts/storage.md` section 2):
-   `g -> {"users":[...],"at":<ts>}`. Commit.
+2. **One write transaction on the home.** It deletes what a move deletes
+   (`contracts/step-2/export.md` section 3): the rows of `g` in `row`
+   (`gone` markers included), `grp`, `inbox` and `kb`, and its entries in the
+   settings `invites` and `invited`; and the `push_sub` rows of its people
+   who are neither the node's owner nor members of another group homed here.
+   It writes the user ids of all its people, the owner among them, under `g`
+   into the setting `deleted` (`contracts/storage.md` section 2). Their
+   device logs stay, so that a device that is away now can still connect to
+   learn of the deletion. Receipts stay: they name no group, and a repeated
+   `group delete` is answered `ok` from its own.
 3. **Immediate cleanup and pushes (after commit, in this order).**
    - End hosted rendezvous rooms for `g`'s code and invitations and close
      open joining connections for `g`; stop in-memory timers for `g`.
    - Answer the `group delete` command `{"re":…,"ok":true}`.
    - If this node also hosts AIs in `g`, run its local `leaveGroup` cleanup.
-   - To every connected device (node or browser) of every user in `users`:
+   - To every connected device (node or browser) of everyone who was in `g`:
      push `groups` listing their remaining groups on this home and `"deleted"`
      containing `g` (`contracts/datachannel.md` section 3). Push no `rows` or
-     `inbox` frames for `g`. Close any connection left with no remaining
-     groups and no other reason of `contracts/datachannel.md` section 8 after
-     the `groups` push is sent.
+     `inbox` frames for `g`. Then close each connection that no other row of
+     `contracts/datachannel.md` section 8 serves.
 4. **Effect on nodes and browsers.** Receiving `groups` or `welcome` with `g`
-   in `deleted` (or error `deleted` on a request for `g`): a node runs its
-   existing `leaveGroup` path (interrupts running turns, ends sessions, frees
-   folders for other groups, drops watch grants, closes external AI MCP
-   connections and wakes any waiting `solodawn wait` with exit 1 saying the
-   group was deleted, deletes local session/row/home state for `g`, and never
-   touches files in AI folders); a browser removes `g` from its list, deletes
-   its cached rows/messages/board/notes/knowledge for `g`, and closes any
-   open view or terminal of `g`.
-5. **Later commands.** Any subsequent `cmd`, `sync` or `fetch` for a group in
-   `deleted` is answered with error `deleted` (`contracts/datachannel.md`
-   section 9). Offline nodes and browsers clean up on their next connect when
-   `welcome` names `g` in `deleted`.
+   in `deleted` (or error `deleted` on a request for `g`): a node that still
+   has something of `g` runs its existing `leaveGroup` path, as when its
+   owner was removed (`contracts/step-2/people.md` 2.4): it interrupts
+   running turns, ends the sessions, which frees their folders for other
+   groups, drops watch grants, ends a waiting `solodawn wait`
+   (`contracts/step-3/external.md` section 3), and forgets the rows and the
+   home of `g`. It never touches a file in an AI's folder. A browser takes
+   `g` off its list, drops what it holds of `g` and closes an open view or
+   terminal of it. Neither connects again to another person's home on which
+   it knows no other group. A group it does not know changes nothing: the id
+   is named at every later `welcome` too.
+5. **Later requests.** A `cmd`, `sync` or `fetch` for `g` is answered
+   `deleted` to the people named under it and `not_found` to everyone else,
+   as for a group that never was (`contracts/datachannel.md` sections 4 and
+   9). A person named there who is in no other group of this home may say
+   `hello` and nothing more (section 8 there): they are no member, and the
+   home sends them no row, no device log and no item. Being named there is no
+   membership for `member add_person` and `invite` either
+   (`contracts/step-2/people.md` 2.5, 2.7).
+   A `member remove` from another group later still deletes the person's
+   device log; their devices that were away then do not learn of the
+   deletion, the limit stated in `contracts/step-2/people.md` 2.4.
 
 A group has at most one secretary (R-20), and needs none to exist: a group
 may hold people only. While it has none, main-line messages that mention
@@ -186,8 +195,8 @@ The message id is `n`.
 | `progress`, `question` | an AI | `progress` only in a thread | item `mention` for each mentioned AI |
 | `report` | an AI | `thread` is a task whose assignee is `as`; task-machine row 5; `body.commit`, when there, is 7 to 40 hexadecimal characters; in a group with `repo`, a body without `branch` or `commit` is `bad_request` | the submission of the task: task-machine row 5, which writes `branch` and `commit` into the task row |
 | `confirm` | a person, for `body.what` `watch`; otherwise the home alone | `contracts/step-2/confirm.md` section 3 | `state.status = pending`; `main = true` |
-| `brief` | the secretary | `body.requester` is a member; `body.reason` is 1 to 200 Unicode code points without `\r` or `\n`, else `bad_request`; the group holds at least one working AI besides the secretary, else `conflict` (also checked on `act` `confirm`); every assignee is a working AI of the group, and `depends` names only earlier entries of the same brief; `body.replaces`, when not `null`, is a brief whose `state.status` is `pending` or `revise`, else `conflict`, and if that brief has `req`, `body.req` must match it, else `conflict`; for `req`, `agreements` and `after`, the checks of `contracts/board.md` 7.1 and section 10; the form of `model`, `effort` and `why` of each entry and of `lookup` (`contracts/messages.md` 2.1), else `bad_request` | `state.status = pending`; without `body.req`, a new requirement is created at stage `planning` and its id is written into `body.req` (`contracts/board.md` 6.5); any existing `pending` brief of the requirement, and the brief named in `body.replaces`, become `superseded`; the brief joins `req.cards` |
-| `meeting` | the secretary | `contracts/board.md` 6.1; when `body.start` is absent, `recommend` and `reason` have the form of `contracts/board.md` 4.2, else `bad_request`; when `body.start` is `true`, `recommend` and `reason` are absent, else `bad_request` | without `body.start`: `state.status = pending`, and without `body.req`, a new requirement at stage `offered`. With `body.start: true`: `state.status = started` (`by` = secretary), without `body.req` a new requirement at stage `meeting`, first `meet` item queued and colleague-AI `confirm` cards written (`contracts/board.md` 6.2) |
+| `brief` | the secretary | `body.requester` is a member; `body.reason` is 1 to 200 Unicode code points without `\r` or `\n`, else `bad_request`; the group holds at least one working AI besides the secretary, else `conflict` (also checked on `act` `confirm`); every assignee is a working AI of the group, and `depends` names only earlier entries of the same brief; `body.replaces`, when not `null`, is a brief whose `state.status` is `pending` or `revise`, else `conflict`; for `req`, `agreements` and `after`, the checks of `contracts/board.md` 7.1 and section 10; the form of `model`, `effort` and `why` of each entry and of `lookup` (`contracts/messages.md` 2.1), else `bad_request` | `state.status = pending`; without `body.req`, the brief takes the requirement of the brief it replaces or opens a new one at stage `planning`, and the home writes its id into `body.req`; every other brief of the requirement that is `pending` or `revise`, and the one in `body.replaces`, becomes `superseded`; the brief joins `req.cards` (`contracts/board.md` 7.1) |
+| `meeting` | the secretary | `contracts/board.md` 6.1; `recommend`, `reason` and `start` have the form of `contracts/board.md` 4.2, else `bad_request` | without `body.start`: `state.status = pending`, and without `body.req`, a new requirement at stage `offered`. With `body.start: true`: `state.status = started` (`by` = secretary), without `body.req` a new requirement at stage `meeting`, first `meet` item queued and colleague-AI `confirm` cards written (`contracts/board.md` 6.2) |
 | `summary` | the secretary | `thread` is a `done` task; or `thread` is `null` and `body.req` names a requirement of the group, else `not_found` (`contracts/board.md` 4.2) | the home adds the whole `body` from the task row, or the rest of it from the requirement; `main = true`. The report of an added task is no `post`: the home writes it with `task add` (1.5) |
 | `approval` | an AI | `thread` = `body.task`, or `null` when `body.task` is `""`; `as` = `body.ai`; for a task, `as` is its assignee | `state.status = pending`; `main = true`; with a task, task-machine row 17 |
 | `decision` | an AI | `thread` = `body.task`, or `null` when the body names no task | `state.status = asked` when the secretary has the card first, else `pending` (`contracts/messages.md` 3.3, which says when); `main = true`; task-machine row 19; for an `asked` card, item `notice` (`code: decision_asked`) for the secretary and no reminder |

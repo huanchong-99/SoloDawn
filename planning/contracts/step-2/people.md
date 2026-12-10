@@ -148,13 +148,12 @@ new signalling from those devices fails `unknown_device`.
   is not a member, ends the sessions of its AIs in the group as after
   `host.leave`, and forgets the group's rows and home. So does a node that
   was away, when its next `sync` of the group is answered `forbidden`, or
-  when the group is named in `welcome.deleted` or `groups.deleted`
-  (`contracts/commands.md` 1.1, `contracts/datachannel.md` section 2). The
+  when the group is named in `deleted` of `welcome` or `groups`
+  (`contracts/commands.md` 1.1, `contracts/datachannel.md` section 3). The
   rows of a group that moved still have its owner (`contracts/step-2/export.md`
   section 3). A node that shares no other group with that home is refused its
-  connection and does not learn of a removal it missed (for a deleted group,
-  `contracts/datachannel.md` section 8 keeps former members' devices able to
-  connect long enough to receive `welcome.deleted`).
+  connection and does not learn of a removal it missed; of a deleted group
+  it does (`contracts/datachannel.md` section 8).
 
 A removed person may be invited again and gets a new member id. Stated
 limit: removal ends access and takes nothing back. The person keeps
@@ -171,10 +170,11 @@ group; the admin's client proposes the one the person has in another group.
 
 The home accepts it when both hold:
 
-1. It holds the device log of `user`, which it does exactly while that
-   person is a member of another group homed on this node (2.4, point 3):
-   else `not_found`. A person who is in no group here is invited by code or
-   by link.
+1. The person is a member of another group homed on this node, whose
+   device log the home therefore holds (2.4, point 3): else `not_found`. A
+   log alone is not enough: the home also keeps those of people whose group
+   was deleted (`contracts/commands.md` 1.1). A person who is in no group
+   here is invited by code or by link.
 2. The person is not a member of `g`, and `name` is unused in it: else
    `conflict`.
 
@@ -220,9 +220,10 @@ secret in form (`contracts/envelope.md` section 6).
   (28 characters total, e.g. `7K2M-9QXD-4F8T-WB3N-3F9A-0C21-77BE`).
 - A code is **open** from `new` until it **ends**: `off`; a later `new`;
   the home's clock reaches `expires`; a person is removed by another
-  (2.4); the group moves (`contracts/step-2/export.md` section 3). Ending
-  deletes the stored entry, leaves the room, and closes the joining
-  connections of the code whose person is not a member. It removes nobody.
+  (2.4); the group moves (`contracts/step-2/export.md` section 3) or is
+  deleted. Ending deletes the stored entry, leaves the room, and closes the
+  joining connections of the code whose person is not a member. It removes
+  nobody.
 - `new` is `ok` once the code is stored, whether or not a rendezvous is
   connected. The home hosts the room on each path when that path
   connects, also after a restart. Answered `full` on a path, it does not
@@ -264,18 +265,16 @@ By an admin. `op` is `person`, `off` or `list`.
   service (`risks.md`).
 - `conflict` when the person is a member of `g`, or when `g` already has
   12 open invitations by person and none of them is this person's: the
-  answer to `list` must fit a `ctl` message. `conflict` too when the home
-  holds the person's device log, as it does while they are a member of
-  another group homed here (2.4, point 3): such a person is added with
+  answer to `list` must fit a `ctl` message. `conflict` too when the person
+  is a member of another group homed here: such a person is added with
   `member add_person` (2.5), and an invitation would admit nobody.
 - An invitation is **open** from `person` until it **ends**: the person
   becomes a member of `g` by any path, a `join` on it, a code, a link or
   `member add_person`; the person is removed from `g` (2.4); `off`; a
   later `person` for the same person; the home's clock reaches `expires`;
-  the group moves
-  (`contracts/step-2/export.md` section 3). Ending deletes the stored
-  entry and closes the joining connections it admitted whose person is
-  not a member.
+  the group moves (`contracts/step-2/export.md` section 3) or is deleted.
+  Ending deletes the stored entry and closes the joining connections it
+  admitted whose person is not a member.
 - The receipt of `person` holds `expires`, so a repeat is answered as the
   first time. The receipt of `list` records that it succeeded, never the
   list: a repeat is answered `ok` with no field and the client sends a new

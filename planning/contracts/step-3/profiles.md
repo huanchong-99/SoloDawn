@@ -322,7 +322,6 @@ that the sections after it keep theirs.
 - No new inbox item, message kind, card, command, error code, limit or
   storage table. (Rc.16 adds the card state `asked`, two actions of `act`
   and one notice code: `contracts/messages.md` 3.3.)
-- No check that the answer helped, or that the stronger AI is reachable.
 - No list of models or levels kept by the host.
 - No `follow` in any turn text, in `list_members` or in any MCP tool: the roster shows the values
   in force.
@@ -340,8 +339,6 @@ Changed golden examples, with the schema in `web/src/lib/proto.ts` and
 - `host.join` with the four fields, `host.leave` with `member`, and
   `host.info` with `refresh` and `models`
   (`contracts/step-3/drivers.md` section 10).
-- `row-task.json` stays, without `stuck`; new `row-task-stuck.json` with
-  `stuck` and `ask` `true`.
 
 Added on 2026-11-27 (section 1a): `row-member-ai-follow.json`, `member-add_ai-follow.json`,
 `member-set-follow.json` (the owner restores: `id` and `follow`), `member-set-follow-host.json`
@@ -355,14 +352,11 @@ on the `claude` entry of `host-info-answer.json`.
 | File | Addition |
 | --- | --- |
 | `contracts/rows.md` section 2 | `model`, `effort`, `tier`, `skills` on an AI's row |
-| `contracts/rows.md` section 4 | the optional `stuck`; one badge |
 | `contracts/commands.md` 1.2 | the four fields in `member add_ai` and `member set` |
 | `contracts/commands.md` section 2 | the four fields in `host.join`; `member` in `host.leave` |
 | `contracts/datachannel.md` section 7 | `refresh`, `models` in `host.info`; more than one entry of `groups` may name one `g` |
 | `contracts/drivers.md` section 1 | a model and a level are passed at each start (it said: no model) |
-| `contracts/task-machine.md` section 3 | the effects of section 4 on rows 5, 7, 11, 13 and on a `reply` |
-| `contracts/drivers.md` sections 3, 4 | the member list, the escalation line, the instruction sentences |
-| `contracts/mcp-tools.md` section 1 | one more reason for `submit_task` to fail with `conflict` |
+| `contracts/drivers.md` sections 3, 4 | the member list, the instruction sentences |
 | `contracts/rows.md` section 2 | the optional `follow` on an AI's row |
 | `contracts/commands.md` 1.2 | `follow` in `member add_ai` and `member set`, and who may send it |
 | `contracts/commands.md` section 2 | `follow` in `host.join`; the command `agent.defaults` |

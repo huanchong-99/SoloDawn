@@ -152,8 +152,8 @@ CREATE TABLE setting (
 ```
 
 - `device_log` holds the log of the node's owner, of every person in a
-  group homed here, and of former members named in `deleted` (so their
-  offline devices can still connect to receive `welcome.deleted`). The valid
+  group homed here, and of the people named in `deleted`, whose devices may
+  still connect to learn that the group is gone. The valid
   device set of each person is rebuilt from it at start and kept in memory.
   A `device` row in `row` is the same entry, written once per group so that
   it gets a group sequence number.
@@ -179,8 +179,8 @@ CREATE TABLE setting (
   `moved` (an object from the id of a
   group moved away to the device id of its new home;
   `contracts/step-2/export.md` section 3), `deleted` (an object from the id
-  of a deleted group to `{"users":["<user id>",…],"at":<time>}`, naming the
-  former human members who must clean up their copies on next connect;
+  of a deleted group to the list of user ids of the people who were in it;
+  an entry stays, until that group is imported here again;
   `contracts/commands.md` 1.1).
 
 ## 3. Host tables
@@ -389,7 +389,8 @@ Older groups open and their history stays readable with the least code:
 - **Removed row fields.** Stored `group`, `task`, `brief` and `summary` rows
   from before this change may hold removed fields (`pass`, `pass_foundation`,
   `limits.review_rounds`, `step`, `reviewer`, `foundation`, `review`,
-  `accept`, `fixes`, `check`, `stuck`, `wait.kept`, `score`, `rounds`).
+  `accept`, `fixes`, `check`, `stuck`, `wait.kept`; in a summary's body,
+  `score` and `rounds`).
   Receivers ignore unknown fields at run time (`contracts/conventions.md`
   section 2). `brief.reason` is optional when decoding stored rows and is
   rendered empty when absent.
@@ -399,7 +400,7 @@ Older groups open and their history stays readable with the least code:
   `review` row, the client decodes `kind: "review"` with an open `body`
   object and renders it as a read-only historical entry (showing its text
   and any `body.items[].text`).
-- **Pre-upgrade `accepted` requirements.** An unarchived `req` row whose
-  stored `stage` is `accepted` is treated by the home as `ready` (finished
-  and archivable, recomputed to `ready` on any task change) and decoded by
-  the client as a display alias of `ready`.
+- **Two old stages.** An unarchived `req` row may still hold the stage
+  `accepting` or `accepted`. The home and the client read `accepting` as
+  `working` and `accepted` as `ready`; the home writes the new stage the
+  next time it writes the row.

@@ -273,8 +273,8 @@ Stored in the row, written only by the home:
 
 From `planning` on, the stage is one pure function of the requirement's
 task rows: `working` when any task is not final, else `ready`, applied
-whenever a result changes one of those rows (stored pre-upgrade `accepted`
-rows are treated as `ready`, `contracts/storage.md` section 7). A meeting
+whenever a result changes one of those rows (the stages `accepting` and
+`accepted` of older rows: `contracts/storage.md` section 7). A meeting
 inside a requirement that already works (6.6) sets `meeting` and leaves the
 stage. General has no stages.
 
@@ -414,6 +414,17 @@ section 4, with `row-task-choice.json`).
 **The protocol version is 6** (`contracts/datachannel.md` section 3). No
 SQLite migration is run; how stored pre-upgrade rows and historical
 `review` messages remain readable is in `contracts/storage.md` section 7.
+A `hello` with another `v` is answered `version`, so a group works again
+when all its nodes and browsers are updated. Each step had its reason:
+
+- **4**, with the board: a browser of the release before refuses a `rows`
+  frame that holds a row type it does not know, and a host of the release
+  before cannot compose a turn from an item whose `why` it does not know;
+- **5**, with the secretary's choices (rc.16): a browser of the release
+  before refuses a frame with a decision card in the state `asked`, and a
+  host of the release before drops the model chosen for a task;
+- **6** (2026-12-10): a browser or a host of the release before requires the
+  review fields of group, task and brief rows that are no longer written.
 
 ## 3. Tasks on the board
 
@@ -496,12 +507,16 @@ host and browser of the group at once.
 
 ### 3.3 What people do there
 
-- A task entry opens the task card: state, the wait in words, reassign,
-  pause, resume and cancel, and the thread with its composer. The thread is
-  the task's conversation and its history: the task message, the completion
-  report, and the home's notices.
+- The section's head shows the stage in four steps: meeting (`offered`,
+  `meeting`), plan (`planning`), work (`working`) and archive (`ready`; it
+  is done once `archived`).
+- A task entry opens the task card: state in two positions (work, done), the
+  wait in words, reassign, pause, resume and cancel, and the thread with its
+  composer. The thread is the task's conversation and its history: the task
+  message, the completion report, and the home's notices.
 - The plan of a section mounts the brief card and the meeting card in place:
-  confirm, send back, start, skip and stop work on the board.
+  confirm, split or don't split, ask for a change, start, skip and stop
+  work on the board.
 - A decision, approval or confirm card of a task is mounted in its entry
   under Decisions, with its own buttons.
 
@@ -603,7 +618,7 @@ whose `what` an open claim of another member holds by then, it is
 
 ```json
 {"t":"req","n":"…","ts":1763700700000,"g":"Qm1…","op":"set","id":"Rq7…","cap":300}
-{"t":"req","n":"…","ts":1763701900000,"g":"Qm1…","as":"<member id>","op":"archive","id":"Rq7…","keep":["Bd6…"]}
+{"t":"req","n":"…","ts":1763701900000,"g":"Qm1…","op":"archive","id":"Rq7…","keep":["Bd6…"]}
 {"t":"req","n":"…","ts":1763700350000,"g":"Qm1…","as":"<member id>","op":"pass","id":"Rq8…","ready":true}
 ```
 
@@ -696,9 +711,9 @@ Section 7.2.
 | `topic` | what the meeting has to settle |
 | `attendees` | member ids of working AIs, 1 to 4, each once; the secretary always attends and is not listed |
 | `requester` | member id of the person who is asked |
-| `recommend` | optional: what the secretary recommends, `start` (hold the meeting) or `skip` (go without, straight to the brief). Required when `start` is absent; absent when `start` is `true` |
+| `recommend` | optional: what the secretary recommends, `start` (hold the meeting) or `skip` (go without, straight to the brief). The tool requires it on a card without `start` (8.2), the home does not |
 | `reason` | optional, with `recommend` only: why, in one line of at most 200 Unicode code points, without `\r` or `\n` |
-| `start` | optional, `true`: the secretary starts the meeting itself (only when not splitting, R-175). When `true`, `recommend` and `reason` are absent, and the home writes the card directly in state `started` (`by` = secretary, no `act`) |
+| `start` | optional, `true`: the secretary starts the meeting itself (only when it does not split, which is its own judgement and not checked; R-175). The home then writes the card in state `started`, with `by` the secretary, `at` the time, `attendees` those of the body and no `act`. `recommend` or `reason` beside it, and any value but `true`, is `bad_request` |
 
 Signed: `title`, `topic`, `attendees`, `requester`, `recommend`, `reason`
 and `start` (when present), and `req` when the meeting is for an existing
@@ -1062,8 +1077,10 @@ When the secretary decides to split a request (R-22), it asks the
 requester whether to hold a design meeting by calling `offer_meeting`
 (8.2). When it does not split, it decides alone and normally posts the
 brief at once; if it wants a meeting anyway, it calls `offer_meeting` with
-`start: true`, and the card is posted as already started (6.2). That is one
-command, `post` kind `meeting`:
+`start: true`, and the card is posted as already started (6.2). A requester
+who answered "split it" to a brief (R-23) has chosen: the secretary posts
+the split brief and offers no meeting. Either call is one command, `post`
+kind `meeting`:
 
 - without `req` it creates the requirement (stage `offered`, or `meeting`
   with `start: true`) and the card;
@@ -1094,12 +1111,15 @@ has one round (6.4).
 A card posted with `start: true` is written `started` at once with the
 card's own attendees, by the secretary: `req.meeting` is set with `round` 1,
 the stage is `meeting` for a new requirement, the confirm cards for a
-colleague's AI below are written, and the first turn is given (6.3). The
-requester can still `stop` it.
+colleague's AI below are written, and the first turn is given (6.3). It
+waits for nobody and sends no reminder; the requester or an admin can still
+`stop` it. `post-meeting-start.json` is the command and
+`row-msg-meeting-started-self.json` the card.
 
 `arg` of `start` names 1 to 4 working AIs of the group, each once: else
 `bad_request`. The defaults are the secretary's proposal in the card: two
-working AIs on different CLIs; the home does not judge the choice. That
+working AIs on different CLIs, or the only one of a group that has one; the
+home does not judge the choice. That
 is the one default the card has, and it is about who attends: between
 `start` and `skip` there is none (4.2). `start`
 and `skip` on a card that is not pending, and `stop` on one that is not
@@ -1107,7 +1127,8 @@ started, are `conflict`; by anyone else than the requester or an admin,
 `forbidden`.
 
 **A colleague's AI.** For each attendee whose owner's word the starter does
-not have (`contracts/step-2/confirm.md` section 2), `start` writes a
+not have (`contracts/step-2/confirm.md` section 2; the word of a secretary
+that starts a meeting itself is its owner's), the start writes a
 `direct` confirm card with the meeting card as its request. Such an
 attendee gets a turn only while that card is `confirmed`; otherwise it is
 passed over (6.3). Confirming the card queues nothing: the attendee joins at
@@ -1189,23 +1210,28 @@ before.
 
 ### 7.1 A brief in a requirement
 
-- **A brief without `req`** opens a new requirement in the transaction of
-  its `post`: its title is the brief's `title`, its `requester` the brief's
-  `requester`, its stage `planning`, its id derived from the `post`'s `n`
-  as in 2.2; the home writes the id into `body.req`. Its tasks belong to it.
-  General stays for tasks that belong to no requirement, such as those of
-  `start_task`.
+- **A brief without `req`** that replaces a brief of a requirement belongs
+  to that requirement. Any other opens a new one in the transaction of its
+  `post`: its title is the brief's `title`, its `requester` the brief's
+  `requester`, its stage `planning`, its id derived from the `post`'s `n` as
+  in 2.2. Either way the home writes the id into `body.req`. A title outside
+  the rule of 2.2 is then `bad_request`, and a `requester` that is no person
+  `conflict`, as for a meeting card. General stays for tasks that belong to
+  no requirement, such as those of `start_task`.
 - `body.req`, when sent, names a requirement that is not archived (else
   `not_found`, or `conflict`). While its stage is `offered` or `meeting`
   the brief is refused with `conflict`. A brief for General is `conflict`:
-  General is no requirement.
+  General is no requirement. So is a `replaces` that names a brief of
+  another requirement.
 - **One pending brief per requirement** (R-23). A new brief of a
   requirement makes any brief of it whose `state.status` is `pending` or
-  `revise` `superseded`, in the same transaction; so does `body.replaces`.
-  `act confirm` on a `superseded` brief is `conflict`. A new brief after a
+  `revise` `superseded`, in the same transaction, whether or not `replaces`
+  names it. `act confirm` and `act revise` on a `superseded` brief are
+  `conflict`, and its card has no buttons. A new brief after a
   confirmed one is allowed: it adds to the requirement. Every brief joins
   `req.cards` when it is posted.
-- Every task of the brief gets its `req`.
+- Every task of the brief gets its `req`. A brief stored before 2026-12-10
+  without one gives its tasks to General, as it did.
 - An agreement given as `{"entry":…}` names an open agreement or decision of
   that requirement, and the `to` of one given as text names AIs of the
   group: else `conflict`. A brief that opens a new requirement has no
@@ -1309,7 +1335,9 @@ that the sections after it keep theirs.
   context note or an earlier entry of `keep` already has that text. `keep`
   names entries of that requirement: else `not_found`. The secretary sends
   `keep` empty, else `forbidden`: only a person chooses what is kept
-  (R-179).
+  (R-179). A brief of the requirement that is still `pending` or `revise`
+  becomes `superseded`: archiving is how a person drops a request whose
+  brief they do not want.
 - Notes are what every new task is given (R-102). The secretary writes a
   note only when a person asks for one; a person adds a single entry to
   the notes at any time, with the `note` command.
@@ -1559,12 +1587,11 @@ example this file gives under its name, with ids and envelopes written out.
 | the items (4.3) and the reads (2.6) | `item-board.json`, `item-meet.json`, `fetch-board.json`, `fetch-rev.json` |
 | changed | `hello.json` and the `welcome` example with `v` 4; `tools.json` (8.4, and the arguments of 8.3); `wire.json` |
 
-Stored rows of the release before still decode: `row-group.json`,
-`row-task.json` and `group-set.json` do not change.
+Stored rows of the release before still decode.
 
-**Rc.16 (unit K-S)** freezes the secretary's shapes the same way. Every
-golden file of the table above stays as it is, but `hello.json` and the
-two `welcome` examples, which have `v` 5.
+**Rc.16 (unit K-S)** freezes the secretary's shapes the same way. It
+changes no golden file of the table above but `hello.json` and the two
+`welcome` examples, which have `v` 5.
 
 | Shapes | Golden files |
 | --- | --- |
@@ -1580,6 +1607,20 @@ two `welcome` examples, which have `v` 5.
 `tools.json` is not among them. The live tool lists of a host are held to
 that file by the tests of the host, so it changes in the pull request that
 registers the tools (unit S-HOST), from `contracts/mcp-tools.md` section 7.
+
+**2026-12-10** changes shapes of both tables and of steps 1 to 3. The code
+package that changes a shape changes its golden files in the same pull
+request.
+
+| Shapes | Golden files |
+| --- | --- |
+| removed: review, acceptance | `row-task-accept.json`, `row-task-stuck.json`, `post-review.json`, `post-review-task.json`, `cmd-reviewed.json`, `item-review.json`, `item-reviewed.json` |
+| kept, as a stored row that must still decode | `row-msg-review.json` |
+| without review fields | every `row-group*.json` and `group-set.json` (`limits`), every `row-task*.json`, `task-assign.json`, `task-add*.json`, `rows.json`, `inbox.json` |
+| with `reason` and without reviewers | `post-brief.json`, every `row-msg-brief-*.json` |
+| new: a brief that opens its requirement, a meeting the secretary starts | `post-brief.json` has no `req`; `post-meeting-start.json`, `row-msg-meeting-started-self.json` |
+| new: group deletion (`contracts/commands.md` 1.1, `contracts/datachannel.md` section 3) | `group-delete.json`, `groups-deleted.json`, `welcome-deleted.json` |
+| changed | `hello.json` and the `welcome` examples with `v` 6; `req-archive.json` (a person's); `row-msg-summary*.json`; `crypto.json`, `trace-local.json`, `tools.json`, `wire.json` |
 
 ## 15. Not verified, decided
 
@@ -1613,9 +1654,15 @@ not fixed. Decided by the coordinator under his delegation: `v` 5; the
 shape of each field; that the home checks the form of a choice and not
 whether a CLI lists it.
 
-Defined in this file, where the design left a detail open: `round <n> of
-<limit>` of a sent-back task line is `review.failed` of
-`limits.review_rounds`, the counter that the limit bounds; `tasks` and
+Decided by the owner on 2026-12-10 (the
+[record](../../docs/decisions/proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md)):
+no built-in review, so the two paragraphs above no longer hold where they
+name whole acceptance, a requirement without acceptance or a review method;
+a meeting is offered only when the secretary wants to split; one pending
+brief per requirement; the secretary keeps nothing as a note by itself.
+Decided by the coordinator: `v` 6 and no migration.
+
+Defined in this file, where the design left a detail open: `tasks` and
 `minutes` of a requirement's summary (4.2); what `ok` does to each kind of
 entry (4.1); the fields of the board's notices (4.3); a board item reaches
 only an AI that takes part when it would be queued (5.4); new optional

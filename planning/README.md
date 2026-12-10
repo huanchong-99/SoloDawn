@@ -130,7 +130,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `flows/sync.md` | how a client catches up with a group home |
 | `flows/agent-turn.md` | delivering a message to an AI and getting its reply |
 | `flows/approval.md` | an AI asks for permission, the owner decides |
-| `flows/task.md` | brief, confirm, work, submission, review, done |
+| `flows/task.md` | brief, confirm, work, submission, done |
 | `flows/trace-task.md` | one confirmed task on the wire: who signs what, which report |
 | `flows/ask.md` | one AI calls another, same machine or not |
 | `flows/takeover.md` | the owner takes the terminal and hands it back |
@@ -147,7 +147,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `contracts/mcp-tools.md` | tools the node offers to AI sessions |
 | `contracts/storage.md` | SQLite schema draft |
 | `contracts/task-machine.md` | the one table of task transitions |
-| `contracts/board.md` | the group board: requirements, entries and their versions, tasks shown as entries, the design meeting, whole acceptance, the board tools and what a turn carries (R-170 to R-179) |
+| `contracts/board.md` | the group board: requirements, entries and their versions, tasks shown as entries, the design meeting, the board tools and what a turn carries (R-170 to R-179) |
 | `contracts/drivers.md` | how each CLI is started, levels, turn format, instructions: what every session is told about its folder, testing and publishing |
 | `contracts/local.md` | local interfaces: command line, MCP shim socket, workspaces (the folder of a session, the folders a CLI was used in), outbound secret check, self-update |
 | `contracts/diagnostics.md` | what a node logs and what a failing test leaves behind, so that one occurrence of a failure names its cause |
@@ -160,7 +160,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `contracts/step-2/export.md` | step 2: exporting and importing a group, to move it or keep a copy (D-11) |
 | `contracts/step-3/drivers.md` | step 3: what a driver for a further CLI must have, its capability table (refines `steps/step-2-3.md` 3.1) |
 | `contracts/step-3/knowledge.md` | step 3: style presets and the knowledge base (D-17, D-18) |
-| `contracts/step-3/profiles.md` | step 3: AI profiles, what the secretary is shown, escalation to a stronger AI (R-165) |
+| `contracts/step-3/profiles.md` | step 3: AI profiles, what the secretary is shown, the model and level of a task (R-165) |
 | `contracts/step-3/external.md` | step 3: external AIs, agents that join through MCP and their own runner, without a driver (R-166) |
 | `steps/step-1.md` | step 1 scope, spikes, order of the milestones |
 | `steps/step-1-acceptance.md` | step 1 milestones M1 to M8 and their acceptance tests |

@@ -19,8 +19,8 @@ home. NA and NB may be the same node; nothing below changes.
    the task waits for `rounds` (`contracts/task-machine.md` section 4).
    Everyone watching the thread sees the call.
 4. NB delivers it to B as a turn, after B's current turn if B is working.
-   The turn goes to B's session for that task if B is its assignee or
-   reviewer, otherwise to B's group session, which is read only
+   The turn goes to B's session for that task if B is its assignee,
+   otherwise to B's group session, which is read only
    (`flows/agent-turn.md` A).
 5. B calls `reply` with the call's id and the answer. NB sends `post` with
    `kind: reply`.

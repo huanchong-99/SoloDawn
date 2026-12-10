@@ -201,3 +201,4 @@ The limits this decision accepts are K-26 to K-38 of [risks](../../../../plannin
 
 - The units that built it are listed in
   [the plan of steps 2 and 3](../../../../planning/steps/parallel-plan-step-2-3.md), last section.
+- [Simpler task flow and group deletion](../../proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md): proposes to end the scored review and its session

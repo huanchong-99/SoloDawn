@@ -47,23 +47,22 @@ The client's first message, `hello`, and the node's answer, `welcome`:
 
 | Field | Meaning |
 | --- | --- |
-| `v` | protocol version: 6, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, 3 predates the group board, 4 predates the secretary's choices, and 5 predates the simpler task flow and group deletion (whose rows drop review fields and whose `welcome`/`groups` frames carry `deleted`). A client, a browser or a node that connects to a home, sends 6 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 6 |
+| `v` | protocol version: 6, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, 3 is the version before the group board, 4 the one before the secretary's choices and 5 the one before built-in review was removed (why each had to change: `contracts/board.md` 2.8). A client, a browser or a node that connects to a home, sends 6 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 6 |
 | `kind` | `browser` or `host` |
 | `addrs` | where the sender can be signalled. In `hello`, URLs at which this node may be reachable, `[]` from a browser. In `welcome`, what reaches the node without the rendezvous: its own `ws://<address>:<port>/rv` URLs, then its rendezvous URLs (`contracts/rendezvous.md` section 4) |
 | `time` | the node's clock, in Unix milliseconds, when it sends `welcome` |
 | `groups` | groups homed on this node that the peer's person may read |
-| `deleted` | optional: list of group ids deleted on this home (`contracts/commands.md` 1.1) whose deletion record (`contracts/storage.md` section 2, `deleted`) names this peer's person. Omitted when empty |
+| `deleted` | optional, omitted when empty: the ids of the groups that were deleted on this home and had this peer's person as a member (`contracts/commands.md` 1.1; `contracts/storage.md` section 2, `deleted`) |
 | `owner` | true if the peer is a device of this node's owner; the host surface is then available |
 | `join` | optional; the id of the group of the peer's invitation or code. There only in the `welcome` to a joining peer (`contracts/step-2/people.md` section 5) |
 
 - When the list of groups for a connected peer changes, the node pushes
   the whole list again, entries as in `welcome`, `[]` when the peer may
   read no group here: `{"t":"groups","groups":[{"g":"Qm1…","name":"Website","seq":812}]}`.
-  When the peer's person appears in the home's `deleted` record, `groups`
-  also carries the optional `"deleted":["Qm2…"]` field with those group ids.
-  Absence from `groups` alone does not mean deletion (a moved group looks
-  the same); a node runs `leaveGroup` and a browser drops its cached copy
-  only for group ids named in `deleted` (or answered with error `deleted`).
+  It carries `deleted` as `welcome` does. Absence from `groups` alone does
+  not mean deletion: a group that moved looks the same. What a node and a
+  browser do for a group named in `deleted` is in `contracts/commands.md`
+  1.1.
 - A node keeps one inbound connection per client device. On first application
   of a valid ordinary offer it closes that signer's previous inbound
   connection before it starts the new checks; a copy or a replay closes
@@ -167,10 +166,13 @@ before `synced` and rows from `fetch` never move it.
 `{"t":"fetched","re":3,"ok":true,"rows":[ … ],"more":true}`: the home stops
 filling `rows` when the next row would exceed the message limit; `more`
 says whether older rows exist. `rows` is `[]` when there is nothing and
-never a `gone` marker, which has no `pos` (`contracts/rows.md`). A group
-in `deleted` is answered `deleted`, a group in `moved` is answered `moved`,
-any other group this node does not home is answered `not_found`, and a peer
-the group does not serve (section 8), `forbidden`.
+never a `gone` marker, which has no `pos` (`contracts/rows.md`).
+
+`sync` and `fetch` of a group that was deleted here are answered `deleted`
+to a person who was in it, and those of a group that moved away, `moved`;
+of any other group this node does not home, and of a deleted one to anyone
+else, `not_found`; and a peer the group does not serve (section 8) is
+answered `forbidden`.
 
 ## 5. Commands
 
@@ -187,16 +189,15 @@ the group does not serve (section 8), `forbidden`.
 - When a requester receives a home command's reply, it has already received any rows changed by that command that its connection is still allowed to receive under its subscription.
 - A home answers with the first of these that fails, in this order: the
   envelope checks (`contracts/envelope.md` section 3); `g` is there, else
-  `bad_request`.
-  These leave no receipt. Then the receipt answers a command that was
-  answered before. Then, with the outcome kept as the receipt: the type
-  and, for `group`, `member`, `task`, `post`, `act`, `code`, `board` and
-  `req`, the `op`, `kind` or `action` name a command, else `bad_request`, which is also the
-  answer when that field is missing or when `t` or that field holds a `/`;
-  the group is not in `deleted` (else `deleted`) and not in `moved` (else
-  `moved`), and the node is home to the group, else `not_found`, for every
-  command but `group create`; `as` and the signer (`contracts/commands.md`,
-  "Who"); and what the command's own table says.
+  `bad_request`. These leave no receipt. Then the receipt answers a command
+  that was answered before. Then, with the outcome kept as the receipt: the
+  type and, for `group`, `member`, `task`, `post`, `act`, `code`, `board`
+  and `req`, the `op`, `kind` or `action` name a command, else
+  `bad_request`, which is also the answer when that field is missing or when
+  `t` or that field holds a `/`; the node is home to the group, else
+  `deleted`, `moved` or `not_found` as for `sync` and `fetch` (section 4),
+  for every command but `group create`; `as` and the signer
+  (`contracts/commands.md`, "Who"); and what the command's own table says.
 
 ## 6. Inbox (home to host)
 
@@ -408,7 +409,7 @@ the table itself is in `contracts/storage.md` section 3.
 | the host of an AI member of a group homed here | home surface for that group, `ack` for its own items |
 | a joining peer: a device that passed the room exchange of an invitation or a code and is not yet a member (step 2) | `hello` (`groups: []`, `owner: false`, `join`), `devlog` for one person's log and `cmd` with a `join` for its group; every other request is `forbidden` (`contracts/step-2/people.md` section 5) |
 | a device of a person who holds a watch grant on this host (step 2) | `hello`, `devlog`, `watch.start` and the `watch` channel of that grant (`contracts/step-2/watch-team.md` sections 3 and 4) |
-| a device of a person named in the home's `deleted` record who is in no remaining group here | `hello` (answered with `welcome` carrying `groups: []` and `deleted`, after which the home closes the connection) |
+| a device of a person who was in a group deleted here and is served by no other row | `hello` alone: the home answers `welcome` with `groups` `[]` and `deleted`, sends no device log, and closes the connection. The person learns that the group is gone and nothing else |
 | anything else | the connection is not accepted (signalling was dropped) |
 
 ## 9. Error codes
@@ -420,7 +421,8 @@ the table itself is in `contracts/storage.md` section 3.
 | `bad_sig`, `unknown_device`, `not_for_me`, `stale` | envelope checks (`contracts/envelope.md`) |
 | `forbidden` | this principal may not do this |
 | `not_found` | the group, task, message, requirement or entry does not exist |
-| `deleted` | the group was permanently deleted (`contracts/commands.md` 1.1) |
+| `deleted` | the group was deleted; answered only to a person who was in it (`contracts/commands.md` 1.1) |
+| `moved` | the group has another home, which the field `home` names (`contracts/step-2/export.md` section 3) |
 | `conflict` | the target is not in a state that allows this |
 | `paused` | the task is paused (`contracts/task-machine.md` section 2) |
 | `limit` | a runaway limit refused it; `msg` names the limit |

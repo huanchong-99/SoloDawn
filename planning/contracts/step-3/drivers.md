@@ -18,16 +18,13 @@ Markers: `[verified]`, `[documented]`, `[unverified]` as in
 `contracts/drivers.md`.
 
 **Five CLIs have drivers** (owner, 2026-12-10; R-1, R-166): Claude Code,
-Codex, OpenCode, Qwen Code, and DSH (repository `deepseek-ai/deepseek-harness`,
-MIT), which the node finds, starts and talks to through DSH's own
-`dsh --profile acp` interface. This is DSH's own interface, not general
-ACP support: no other agent is connected that way. Every other further
-agent joins as an external AI, through MCP and its own runner
-(`contracts/step-3/external.md`). The five stay as drivers because a driver
+Codex, OpenCode, Qwen Code and DSH (section 8). Every further agent joins as
+an external AI, through MCP and its own runner
+(`contracts/step-3/external.md`). The five have drivers because a driver
 adds what only a node that starts the CLI can do: takeover, approval
-routing, levels, usage read from events. Sections 1 to 3 say how the
-earlier four were chosen and what each of them has; the DSH driver's own
-contract comes with package C, after checks on a real machine.
+routing, levels, usage read from events, each as far as its declaration
+(section 4) says. Sections 1 to 3 say how a CLI is chosen and what every
+driver has.
 
 ## 1. When a driver is built
 
@@ -248,14 +245,40 @@ The step 3 drivers:
 | `opencode` (T3-2) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 | `qwen` (T3-3) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 
-**Fifth driver: DSH** (owner, 2026-12-10; R-1, R-166). DSH (repository
-`deepseek-ai/deepseek-harness`, MIT) is the fifth managed CLI with a
-driver. The node finds it, starts it and talks to it through DSH's own
-`dsh --profile acp` interface. This is DSH's own interface, not general
-ACP support: no other agent is connected that way, and every other further
-agent stays an external AI (`contracts/step-3/external.md`). The DSH
-driver's own contract, capability table and flags come with package C
-after checks on a real machine.
+**The fifth driver: DSH** (owner, 2026-12-10; R-1, R-166), repository
+`deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. The node starts
+`dsh --profile acp` and talks to it over standard input and output. This is
+DSH's own interface, not general ACP support: no other agent is connected
+that way. `[documented]` in `packages/acp/acp/README.md` of that repository,
+not run: new and resumed sessions, MCP servers given per session, the
+choice of model and thinking level, cancelling, permission requests, and
+context usage.
+
+What the driver must offer, beside section 3:
+
+- the node finds DSH by itself and lists it with the other four; the owner
+  pastes no prompt, writes no script or scheduled task and edits no file of
+  DSH;
+- model and thinking level are chosen when the AI is added, and one DSH can
+  be added several times with different models;
+- it starts as soon as work arrives, continues the same conversation, and
+  can be paused and interrupted;
+- its permission requests become cards for its owner;
+- it can be the secretary;
+- `takeover` is `none` in the first version, as for OpenCode and Qwen Code.
+
+`[unverified]`, to be checked on a real machine before the driver is
+written; what is found is written here and into the tables of this section
+and of section 10, in the pull request that builds the driver:
+
+- whether the models set up in DSH's desktop app are visible through this
+  interface. If not, the page tells the owner where to set them up once;
+- whether DSH asks for permission at each call of the node's own tools,
+  which section 3 does not allow;
+- which version of Node.js `dsh --profile acp` needs;
+- whether DeepSeek's terms let another program start DSH under an account
+  sign-in. Until that is known, `accounts` is `["api_key"]` (section 2);
+- on Windows, that Chinese text arrives intact and no window flashes.
 
 ## 9. Open points and what is not verified
 
@@ -404,5 +427,4 @@ and `effort`; an empty value passes nothing, as in step 1.
 
 Only the choice from a list and the suggested tier. With the empty list
 (Qwen Code, always) the owner types model and level, sets tier and
-skills, and everything of `contracts/step-3/profiles.md` sections 3 and
-4 works.
+skills, and everything of `contracts/step-3/profiles.md` section 3 works.

@@ -3,8 +3,12 @@ title: "Do not remove a UI-state guard when another event path can change that s
 date: "2026-12-04"
 category: "logic-errors"
 module: "web"
-problem_type: "best_practice"
+problem_type: "logic_error"
 component: "frontend"
+symptoms:
+  - "trustComputer() called after a host.info push left the confirm stage moves the stage back to linking and adopts an unconfirmed log"
+root_cause: "logic_error"
+resolution_type: "code_fix"
 severity: "high"
 applies_when:
   - "Mutation testing (Stryker) reports a UI state guard as surviving"

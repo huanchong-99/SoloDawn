@@ -96,7 +96,7 @@ Listed by the server only when the calling session is the group's secretary.
 
 | Tool | Arguments | Returns | Maps to |
 | --- | --- | --- | --- |
-| `propose_brief` | `title`; `reason` (one line saying why the request is split or not); `goal`; `criteria` (list); `scope_in`, `scope_out` (lists); `tasks`: list of `{title, assignee, depends, after, model, effort, why}`, `after` being a list of `T-…` and `why` one line; `requester` (name, default the author of the request); `replaces` (id of an earlier brief); `req` (`REQ-…`); `agreements`: list of `{text, to}` or `{entry}`; `lookup`: `{online, date}` (`contracts/board.md` 8.3) | `{"id":"…"}`; confirmation arrives later as a turn (or local `conflict` if `< 1` working AI besides the secretary) | `post` kind `brief` |
+| `propose_brief` | `title`; `reason` (one line saying why the request is split or not); `goal`; `criteria` (list); `scope_in`, `scope_out` (lists); `tasks`: list of `{title, assignee, depends, after, model, effort, why}`, `after` being a list of `T-…` and `why` one line; `requester` (name, default the author of the request); `replaces` (id of an earlier brief); `req` (`REQ-…`); `agreements`: list of `{text, to}` or `{entry}`; `lookup`: `{online, date}` (`contracts/board.md` 8.3) | `{"id":"…","req":"REQ-3"}`, `req` being the requirement the home put the brief in or opened for it; confirmation arrives later as a turn | `post` kind `brief` |
 | `set_task` | `task`; `assignee` (optional); `action` = `pause`, `resume`, `cancel` (optional) | `{"ok":true}` | `task assign`, `task pause`, `task resume`, `task cancel` |
 | `answer_decision` | `decision` (the id of the card, as the turn shows it); `opinion` (its opinion, a line or two); `choice` (the `id` of one of the card's options: the secretary settles the question with it) | `{"status":"decided"}` with `choice`, `{"status":"pending"}` without: the card's status as the home answered | `act` `settle` with `choice`, else `act` `refer` (`contracts/commands.md` 1.4) |
 
@@ -140,10 +140,12 @@ The secretary has the tools of section 1 too, except `start_task` and
 `submit_task` (R-21).
 
 There is no merge tool, and nothing is merged by the platform. When a task
-completes, the home tells the secretary (R-24), who arranges the closing
-step the project needs in that same turn: it adds a task with `add_task`,
-or brings it to a person with `request_decision` (`contracts/drivers.md`
-section 4).
+completes, the home tells the secretary (R-24), who judges whether the work
+needs a closing step. Inside a requirement it adds that step with
+`add_task`, once, when the requirement's tasks are done; for a task of
+General it asks the assignee with `ask`; and it brings the step to a person
+with `request_decision` when the project wants a person to do it
+(`contracts/drivers.md` section 4).
 
 ## 3. The permission prompt tool (Claude Code only)
 

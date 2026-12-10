@@ -475,7 +475,7 @@ In `internal/proto`, with golden files, `wire.json` and the web schema
 | `contracts/datachannel.md` section 7 | `exe` and the `external` entry in `host.info` |
 | `contracts/local.md` sections 1, 3 | `solodawn wait`, `solodawn done`, `mcp --member`; a member id where a session token stands |
 | `contracts/mcp-tools.md` sections 1, 3, 5 | the list `external`; `next_item`, `done`, `report_usage`; `approve` for an external connection |
-| `contracts/drivers.md` section 4 | the fifth instruction text (section 9) |
+| `contracts/drivers.md` section 4 | the instruction text for an external AI (section 9) |
 | `sessions.md` section 3 | the states of section 6 |
 | `contracts/step-3/profiles.md` sections 1, 3 | `model` and `effort` as text; the member list line |
 | `contracts/step-3/drivers.md` sections 1, 8 | no further driver |

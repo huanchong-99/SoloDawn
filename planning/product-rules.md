@@ -54,13 +54,13 @@ By the owner's decision of 2026-11-26
   task, whose working folder is the member's workspace and which ends when
   the task ends. What carries over between tasks is not a session: it is
   the notes (R-102), which every new task session is given, and the board
-  section of its requirement (R-170) `[B]`. A working AI also has one group session per group
-  (non-editing by instruction; default level 3, `contracts/drivers.md`
-  sections 1 and 4), in the member's workspace, for what belongs to no task:
-  questions, main-line mentions, calls from other tasks. To change code it
-  starts a task, which gets its own session (Q-15). One folder takes one
-  task at a time: a task whose assignee's folder is in use by another task
-  waits its turn.
+  section of its requirement (R-170) `[B]`. A working AI also has one group
+  session per group (non-editing by instruction; default level 3,
+  `contracts/drivers.md` sections 1 and 4), in the member's workspace, for
+  what belongs to no task: questions, main-line mentions, calls from other
+  tasks. To change code it starts a task, which gets its own session (Q-15).
+  One folder takes one task at a time: a task whose assignee's folder is in
+  use by another task waits its turn.
 - **R-13** Removed on 2026-11-26: a task has no branch and no worktree of
   its own (R-11, R-90).
 - **R-14** Removed on 2026-11-26: there is no team-wide kind of group and
@@ -139,7 +139,8 @@ By the owner's decision of 2026-11-26
   turn; the platform shows it under the secretary's name. The platform merges
   nothing: no last step is fixed, and the secretary decides by the task and
   the project whether there is a closing step (such as a merge) and what it
-  is. Inside a requirement it adds that step as a task of the requirement.
+  is. Inside a requirement it adds that step as a task of the requirement;
+  for a requirement with several tasks, once, when all of them are done.
 
 ## Main line and threads
 
@@ -346,9 +347,9 @@ By the owner's decision of 2026-11-26
   with every AI's when it assigns work; there are no caps. Terminal
   takeover, permission levels, approval routing by the CLI's own channel,
   usage read from events and the owner's choice of model belong to the
-  five CLIs that have a driver (Claude Code, Codex, OpenCode, Qwen Code, and
-  DSH via `dsh --profile acp`); no other agent uses that path, and no driver
-  is built for a further CLI (2026-12-10).
+  five CLIs of R-1, which have a driver, each as far as its driver offers
+  them (`contracts/step-3/drivers.md` section 4); no driver is built for a
+  further CLI (2026-12-10).
   Contract: `contracts/step-3/external.md`.
 
 ## Sessions
@@ -525,8 +526,10 @@ delegation of that day. Contract: `contracts/board.md`.
 - **R-175** `[B]` (updated 2026-12-10) When the secretary wants to split a
   request, it asks the requester whether to hold a design meeting, with its
   recommendation. The requester starts it, with the attendees they choose or
-  the ones proposed (the secretary and working AIs, preferring different CLIs),
-  or skips it. When the secretary does not split, it decides alone and asks
+  the ones proposed (the secretary and two working AIs on different CLIs, or
+  the one working AI of a group that has one), or skips it. A requester who
+  answered "split it" to a brief is not asked: the split brief follows
+  (R-23). When the secretary does not split, it decides alone and asks
   nobody: normally it posts the brief at once; if it wants a meeting it starts
   one itself (the meeting card is posted as already started, and the requester
   can stop it as today; colleague-AI confirmation rules of

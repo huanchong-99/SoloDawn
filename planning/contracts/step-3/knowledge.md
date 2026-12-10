@@ -292,7 +292,7 @@ v1.46.2, not kept in the repository:
 - Scripts without spaces outside section 6 (Thai, for one): not tried.
 
 Decided by the coordinator on 2026-11-20: the read of one row by id
-(section 4.1, built by HM-3); `note_list` `type: preset` (built by HM-4).
+(section 4.1, built by HM-3);
 changes of preset through `revise` only, so U3-1 is "preset shown in the
 brief card; editor"; protocol step `v` 2 (section 8), which `v` 3 replaced
 on 2026-11-26.

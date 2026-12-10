@@ -74,7 +74,7 @@ ids of the people in `body.approvers` (R-42).
 | `tasks[].model`, `tasks[].effort` | optional: the model and the thinking level the secretary chose for this task, which the task's session of its assignee starts with in place of the member's own (`contracts/step-3/profiles.md` section 9). Text within the bounds of the member's `model` and `effort` (section 1 of that file), never `""` |
 | `tasks[].why` | optional: the secretary's reason for the model and level, one line of at most 200 Unicode code points, without `\r` or `\n` |
 | `lookup` | optional: `{"online":true,"at":<time>}` when the secretary read the models' notes online before it chose, `at` being when it read them; `{"online":false}` when it could not. `at` is there exactly when `online` is `true` |
-| `req` | optional on `post`: the requirement the brief belongs to. When absent on `post`, the home opens a new requirement (`contracts/board.md` 6.5) and writes its id into `body.req` |
+| `req` | optional on `post`: the requirement the brief belongs to. When absent on `post`, the home finds or opens it (`contracts/board.md` 7.1) and writes its id into `body.req` |
 | `agreements` | optional: the interface agreements of the requirement, each `{"text":…,"to":[…]}` or (when `req` was passed on `post`) `{"entry":"<id>"}` |
 | `replaces` | id of the brief this one replaces, or `null` |
 
@@ -88,15 +88,19 @@ the limits and the rules of `req`, `agreements` and `after` are in
 **The brief card** (R-23):
 
 - The first line is computed by the client from `tasks`, never written by an
-  AI: for one task, `not split, given to <AI>`; for several, `split into N
-  tasks, M AIs`, where M counts the distinct assignees.
-- The second line is `reason`.
+  AI: for one task, `Not split: goes straight to <AI>` (没拆，直接交给 <AI>);
+  for several, `Split into N tasks, M AIs work on it` (拆成 N 个任务，M 个 AI
+  一起干), where M counts the distinct assignees.
+- The second line is `reason`; a brief from before `reason` has none.
 - Goal, criteria, scope and the task list are collapsed at first.
-- Buttons: confirm (`act confirm`); `"don't split"` on a split brief or
-  `"split it"` on an unsplit brief, which sends the existing `act revise`
-  with fixed text (`"Don't split; make it one task."` or `"Split this into
-  separate tasks."`, no new command); and ask for a change (`act revise`
-  with the person's text).
+- Buttons of a pending card: confirm (`act confirm`); "Don't split" (不用拆)
+  on a brief with several tasks or "Split it" (拆开做) on one with a single
+  task; and ask for a change (`act revise` with the person's text). The
+  second is an `act revise` with a fixed text in the client's language,
+  "Don't split; make it one task." or "Split this into separate tasks.":
+  no new command.
+- A `superseded` card has no buttons and says that a newer brief replaced
+  it.
 
 **The secretary's choice.** `model`, `effort` and `why` of an entry, and
 `lookup`, are what the secretary chose and how it came to it. Inside the
@@ -120,8 +124,8 @@ and an entry the secretary chose nothing for, has none of them.
 and the body ends with `"lookup":{"online":true,"at":1763513600000}`. In an
 entry the three follow `after`; `lookup` follows `agreements`.
 
-Signed: every field except `req` when opening a new requirement. Added by
-the home: `req` when absent from `post`.
+Signed: every field; `req` when the `post` has it. Added by the home: `req`
+when the `post` has none.
 
 ### 2.2 `task`
 
@@ -364,7 +368,7 @@ bytes for `opinion`, and the 3,499 bytes of the decision.
 | `pending` | none |
 | `confirmed` | `by`, `at`, `act` |
 | `revise` | `by`, `at`, `act`; `note` when the person wrote one |
-| `superseded` | what the state held before it was replaced |
+| `superseded` | what the state held before: none when the brief was `pending`, those of `revise` when it was sent back (`contracts/board.md` 7.1) |
 
 ### 3.2 `approval`
 

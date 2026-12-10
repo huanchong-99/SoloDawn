@@ -14,7 +14,7 @@ B, a browser of the AI's owner.
 ## A. Where requests come from
 
 The node does not decide what is dangerous and does not inspect commands
-(C-10). Every CLI session — group, review or task — defaults to level 3
+(C-10). Every CLI session, group or task, defaults to level 3
 (the highest permission level, owner override 2 of 2026-11-21); `perm.set` and
 `settings.set` (`default_level`, `all_level3`) are postponed after 1.0
 (`contracts/commands.md` section 2). Even at level 3, the CLIs stop and ask for
@@ -62,7 +62,7 @@ section 3).
    sending `post` with `kind: approval` and that id to H, signed for the AI,
    with the tool, the request text, the justification, the kind of request,
    and the list of approvers (`thread` and `body.task` set to the session's
-   task for a task or review session, and `thread: null` with empty
+   task for a task session, and `thread: null` with empty
    `body.task` in a group session). A request too long for a card is not
    refused: the card carries its beginning and says how long the whole is
    (`contracts/messages.md` 2.3). If H refuses the `post`, N deletes the
@@ -89,7 +89,7 @@ For Claude Code `AskUserQuestion` and Codex `item/tool/requestUserInput`:
    only after question 1 is decided. For each question in order, N maps the
    CLI options to `decision` options `"A"` through `"Z"`, opens its wait,
    and sends `post` with `kind: decision` (`main: true`, `thread` and
-   `body.task` set for a task or review session and omitted in a group
+   `body.task` set for a task session and omitted in a group
    session, `context` from a non-empty header, `to` set to the approvers,
    `mentions` set to their member ids).
 3. N waits up to `limits.approval_wait_s` for the `decided` item of that

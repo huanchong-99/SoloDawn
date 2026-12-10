@@ -28,6 +28,7 @@ question goes to the secretary first (`contracts/messages.md` 3.3).
 | `branch`, `commit` | those of the completion report, when its report gave them (row 5) |
 | `failures` | consecutive failures (R-63) |
 
+- The card shows two positions: work, done.
 - A paused group, and an assignee that is `limited` or `offline`, are not
   written into tasks. The client shows them from the group and member rows.
 
@@ -77,8 +78,9 @@ question goes to the secretary first (`contracts/messages.md` 3.3).
   way. It completes the task as written, clears the wait and frees the
   folder.
 - **Superseded items are retired.** When a row makes a queued inbox item
-  pointless (another assignee, a completed or cancelled task), the home
-  deletes that item in the same transaction.
+  pointless (another assignee, a cancelled task), the home deletes that
+  item in the same transaction. Completion (row 5) retires nothing: a
+  mention that waits for the assignee is still answered.
 - **"Wait cleared" means recomputed.** The wait becomes the task's oldest
   pending approval card, else its oldest pending decision card, else its
   oldest `asked` decision card, with the kind `secretary` and no `who`,
@@ -106,7 +108,7 @@ is a person with role `owner` or `admin`. Items are inbox items
 | 1 | `act confirm` on a brief, by its requester or an admin | card pending; the checks of a `brief` post (`contracts/commands.md` 1.3, and `contracts/board.md` 7.1) still hold; an `arg` has the form of `contracts/commands.md` 1.4, else `bad_request` | per entry, in the order of the brief: `active`/`null`; or `queued` with wait `depends` if a dependency is not done, else with wait `busy` if its folder is busy. Each task gets the brief's `req`. Each task gets `model` and `effort`: those of its place in `arg` when the `confirm` has one, a value of `""` giving none; else those of its entry. In the same transaction the brief's agreements become entries of the board (`contracts/board.md` 6.5) | `assign` [assignee] per active task; `confirmed` [SEC] | — |
 | 2 | `task start`, by a working AI | the AI is a member | new task, assignee = that AI, `origin` `direct`, `plan` as given: `active`/`null`, or `queued`/`busy` if the AI's folder is busy; a `task` message | if `active`: `assign` [assignee] with message `re`. Always: `notice` [SEC] | — |
 | 2b | `task add`, by SEC | the checks of `contracts/board.md` 7.2, in the order it gives. An unknown `req` is `not_found` | new task of the requirement `req`, with assignee and `plan` as given, `origin` `added`, `brief` = the newest confirmed brief of the requirement, `depends` = `after`, and `model` or `effort` when sent: `active`/`null`, or `queued` with wait `depends` or `busy`, judged as in row 1; a `task` message; and the report of the added task in the main line (`contracts/messages.md` 2.5) | if `active`: `assign` [assignee] | — |
-| 5 | `post` kind `report`, by the assignee | `active` or `paused`; in a group with `repo`, the report's body has `branch` and `commit`, else `bad_request`. The form of `branch` and `commit` (`contracts/board.md` 4.2) is checked first, before the sender, as a body that does not decode is; the `repo` condition after the sender and the state, so a report without them from another sender is `forbidden`, and on a task this row does not allow `conflict` | `report` = that message; `branch` and `commit` = those of its body, removed when it has none; `done`, wait `null`, `stats.ended` set; pending cards of the task become `expired`; every queued item of the task is retired; a `system` message `task_done` shown under the secretary's name (R-24); queued tasks looked at | `assign` [assignee] per task started; `notice` [SEC] `task_done` with the `system` message `task_done` | `failures` = 0 |
+| 5 | `post` kind `report`, by the assignee | `active` or `paused`; in a group with `repo`, the report's body has `branch` and `commit`, else `bad_request`. The form of `branch` and `commit` (`contracts/board.md` 4.2) is checked first, before the sender, as a body that does not decode is; the `repo` condition after the sender and the state, so a report without them from another sender is `forbidden`, and on a task this row does not allow `conflict` | `report` = that message; `branch` and `commit` = those of its body, removed when it has none; `done`, wait `null`, `stats.ended` set; pending cards of the task become `expired`; a `system` message `task_done` shown under the secretary's name (R-24); queued tasks looked at | `assign` [assignee] per task started; `notice` [SEC] `task_done` with the `system` message `task_done` | `failures` = 0 |
 | 10 | `task fail` (reason `crash` or `timeout`), by host | `active` | unchanged, or row 14 if the limit is reached | below the limit: `notice` [SEC] with the detail | `failures` + 1 |
 | 11 | `task assign`, by SEC or an admin; from `failed`, by an admin only | not final. A new assignee for a started task whose folder is busy with another task is refused with `conflict`: a started task is never sent back to `queued`. For a task with `req`: when the new assignee would put the assignees of the requirement's tasks that are not final on more than one computer and the group has no `repo`, `conflict` (`contracts/board.md` section 10) | `assignee` set. Assignee changed: every pending approval card of the task becomes `reassigned`, with `by` = the member id of the sender, and an `approval` wait is cleared; the old assignee's queued items for the task are retired; queued tasks looked at, this one too if it is `queued`. From `failed`: `active`, wait cleared | if `active`: `assign` [assignee], when the assignee changed or the task was `failed`. `assign` [assignee] per task started | from `failed`: `failures` = 0 |
 | 12 | `task pause`, by SEC or an admin | `active` | `paused`, wait `manual`, with `by` (section 2) | — | — |
@@ -183,9 +185,15 @@ is a person with role `owner` or `admin`. Items are inbox items
   when the row arrives.
 - **Final means gone.** When a task is `done` or `cancelled`, the hosts end
   its sessions and forget its pending approvals. Nothing is removed from a
-  folder: what the task changed stays in its assignee's workspace. A task
-  that depends on a cancelled task stays queued until it is cancelled too;
-  the secretary is told (row 15).
+  folder: what the task changed stays in its assignee's workspace.
+- **A dependency that does not finish.** Only `done` lets a dependent task
+  start. Behind a `failed` task it stays `queued` with wait `depends`: a
+  failed task is not final, and a person resumes, reassigns or cancels it.
+  Behind a `cancelled` one it would wait for good: `depends` never changes,
+  and the home starts and cancels nothing by itself. The secretary is told
+  once, when the dependency is cancelled (row 15, `dependency_cancelled`);
+  it cancels the waiting task and, when the work is still wanted, adds it
+  again without that dependency, or asks the requester.
 - **The freed folder and the turn before.** The home frees a folder when
   the row changes, not when the old assignee's turn ends. The host closes
   the gap: the task instructions end the turn after `submit_task`

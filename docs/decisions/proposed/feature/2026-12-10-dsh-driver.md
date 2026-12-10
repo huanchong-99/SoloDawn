@@ -4,21 +4,30 @@ Status: proposed
 
 ## Problem
 
-Under the earlier rule of 2026-11-23 (R-166), only four CLIs (Claude Code, Codex, OpenCode, Qwen Code) had managed drivers and every other agent had to join as an external AI without node-managed start, takeover, approval routing, levels, or event-based usage reporting.
+Since 2026-11-23 no driver beyond Claude Code, Codex, OpenCode and Qwen Code was to be built, and every other agent joined as an external AI (R-166). In a real run on Windows, DSH worked in a group only through an adapter its user's AI had written: a script and a scheduled task for each member, and a hand-edited copy of DSH's configuration for each model. One mistake in such a copy left an AI that answered but whose messages never reached the group.
 
-## Decision
+## Proposal
 
-Decided by the project owner on 2026-12-10 (changes R-1 and R-166, and `planning/contracts/step-3/drivers.md`):
+The project owner decided on 2026-12-10 that DSH gets a driver of its own (R-1, R-166). The coordinating agent chose the interface and told the owner.
 
-1. **DSH becomes the fifth managed CLI with a driver.** DSH (repository `deepseek-ai/deepseek-harness`, MIT) is found, started and spoken to by the node through DSH's own interface, `dsh --profile acp`.
-2. **Not general ACP support.** This uses DSH's own interface only; no other agent is connected through ACP. Every other further agent stays an external AI (R-166, `planning/contracts/step-3/external.md`).
-3. **Contract staged with package C.** Only the product rules (R-1, R-166) and the driver-list statement in `planning/contracts/step-3/drivers.md` are recorded here. The DSH driver's own contract, capability table and flags are written with package C after checks on a real machine.
+- DSH (repository `deepseek-ai/deepseek-harness`, MIT) becomes the fifth CLI the node finds, starts and speaks to, through `dsh --profile acp`.
+- It is used as DSH's own interface. It is not general ACP support, and no other agent is connected that way; every further agent stays an external AI ([external AIs](../../../../planning/contracts/step-3/external.md)).
+- What the driver must offer, and what has to be checked on a real machine before it is written, is in [the driver contract](../../../../planning/contracts/step-3/drivers.md) section 8. The first version has no takeover.
 
-## Earlier records superseded
+This changes the decision of 2026-11-23 for DSH only. That decision is recorded in R-166 and the driver contract and has no record of its own.
 
-- Supersedes the 2026-11-23 owner decision recorded in R-166 and `planning/contracts/step-3/drivers.md` that no further managed driver beyond the first four would be built (no separate standalone decision file existed under `docs/decisions/` for that 2026-11-23 rule).
+## Alternatives considered
 
-## Consequences
+**`dsh --profile sdk`.** Not chosen: the group's tools would have to be written into DSH's configuration file, which is the hand-editing this record removes.
 
-- Package C implements the DSH driver and adds its verified driver contract after real-machine checks.
-- All other agents without one of the five drivers continue to join as external AIs.
+**DSH as an external AI.** That is how it ran until now; the owner wants it to work without an adapter the user has to have written.
+
+## Acceptance criteria
+
+- On a Windows computer with DSH and a new SoloDawn node, DSH appears in the list of AIs; two AIs on it with different models join one group and each finishes a task, with no script, scheduled task or flashing window.
+- The driver contract's section 8 states what was found for each open check.
+
+## Risks
+
+- What the interface offers was read in DSH's documentation and not run; a check may show that a part is missing or works differently.
+- Whether DeepSeek's terms allow another program to start DSH under an account sign-in is not known.

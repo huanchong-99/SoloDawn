@@ -51,7 +51,7 @@ enough for that AI, the home does this instead:
 | give the AI a role in a task (`contracts/task-machine.md` rows 1 and 11) | writes a `direct` card unless the AI already has one for that request; section 7 |
 | queue `reply`, `decided`, `resume`, `confirmed` or `notice` | nothing new: these follow from what the AI asked itself or already takes part in |
 | queue `board` for an entry of the board | no card. Who the home queues it for is `contracts/board.md` 5.4; the owners of those AIs gave their word with the AI's role, and the item is labelled as `contracts/step-2/labels.md` section 3 says |
-| give the AI a turn in a design meeting (`meet`) | `act start` on the meeting card writes a `direct` card for each attendee whose owner's word the starter does not have, with the meeting card as its request. The attendee gets a turn only while that card is `confirmed`; otherwise it is passed over |
+| give the AI a turn in a design meeting (`meet`) | the start of the meeting writes a `direct` card for each attendee whose owner's word the starter does not have, with the meeting card as its request. The starter is the person of `act start`; for a card the secretary posted as already started, the secretary, whose word is its owner's. The attendee gets a turn only while that card is `confirmed`; otherwise it is passed over |
 
 - The card is written in the transaction of the command that made the
   request. One card per AI and request: two such AIs, two cards.

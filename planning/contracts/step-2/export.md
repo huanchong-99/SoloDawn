@@ -59,6 +59,9 @@ host: it is in the member row and does not move with the home.
 
 If the import fails, the file can be imported on P1 again.
 
+An import of a group removes its entry from `moved` on that node, and from
+`deleted` (`contracts/commands.md` 1.1): the group is homed there again.
+
 ## 4. A copy for safekeeping
 
 - A copy is `group export` without `--to`. When it runs is the owner's
