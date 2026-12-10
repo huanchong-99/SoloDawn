@@ -23,6 +23,7 @@ type steerableProc struct {
 	steerMu  sync.Mutex
 	steered  []string
 	steerErr error
+	onSteer  func()
 }
 
 func (p *steerableProc) Steer(text string) error {
@@ -32,6 +33,9 @@ func (p *steerableProc) Steer(text string) error {
 		return p.steerErr
 	}
 	p.steered = append(p.steered, text)
+	if p.onSteer != nil {
+		p.onSteer()
+	}
 	return nil
 }
 
@@ -452,6 +456,29 @@ func TestDecidedItemMidTurnDeliveryBranches(t *testing.T) {
 			if len(proc.steeredTexts()) != 0 {
 				t.Fatalf("steered into jump-interrupted turn: %v", proc.steeredTexts())
 			}
+		})
+	})
+
+	t.Run("commit error after steer logs without acking", func(t *testing.T) {
+		jumpTest(t, func(t *testing.T, r *jumpRig) {
+			sd := &steerableDriver{}
+			Drivers["claude"] = sd
+			r.putTask(runTask1, "active", "work", "")
+			r.push(proto.Item{Item: 1, Why: "assign", Task: runTask1})
+			proc := sd.last()
+			proc.onSteer = func() {
+				_ = r.h.Store.Write(func(tx *store.Tx) error {
+					_, err := tx.Exec("DROP TABLE audit")
+					return err
+				})
+			}
+
+			r.push(proto.Item{Item: 2, Why: "decided", Msg: testMsg1, Task: runTask1})
+			if got := proc.steeredTexts(); !slices.Equal(got, []string{"items 2"}) {
+				t.Fatalf("steered = %q, want [items 2]", got)
+			}
+			r.wantAcked(1)
+			r.wantHeld()
 		})
 	})
 

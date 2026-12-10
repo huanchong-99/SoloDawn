@@ -978,14 +978,14 @@ func steerRunningDecided(h *Host, d *delivery, key aiGroupKey, ai aiInfo, s Sess
 	if !canSteerSession(h, s.SessionKey) {
 		return
 	}
-	batch := takeRunningDecided(h, d, key, ai, s.SessionKey)
-	if len(batch) == 0 {
-		return
-	}
-	unseen := filterUnseenItems(h, batch)
+	unseen := filterUnseenItems(h, takeRunningDecided(h, d, key, ai, s.SessionKey))
 	if len(unseen) == 0 {
 		return
 	}
+	sendSteeredBatch(h, d, key, ai, s, unseen)
+}
+
+func sendSteeredBatch(h *Host, d *delivery, key aiGroupKey, ai aiInfo, s Session, unseen []verifiedItem) {
 	rawItems, _ := collectRawItems(unseen)
 	text, _, err := Compose(h, s, ItemsTurn, rawItems)
 	if err != nil {
@@ -1012,20 +1012,24 @@ func takeRunningDecided(h *Host, d *delivery, key aiGroupKey, ai aiInfo, running
 	if preempted || len(queue) == 0 {
 		return nil
 	}
-	look := lookAt(h, key)
-	var taken []verifiedItem
-	takenIDs := map[int64]bool{}
-	for _, v := range queue {
-		if v.item.Why == "decided" && !look.heldBesidesTurn(v) && routeSessionItem(h, ai, v).key == running {
-			taken = append(taken, v)
-			takenIDs[v.item.Item] = true
-		}
-	}
+	taken, takenIDs := selectRunningDecided(lookAt(h, key), ai, running, queue)
 	if len(taken) == 0 {
 		return nil
 	}
 	d.removeHeldItems(key, takenIDs)
 	return taken
+}
+
+func selectRunningDecided(l look, ai aiInfo, running SessionKey, queue []verifiedItem) ([]verifiedItem, map[int64]bool) {
+	var taken []verifiedItem
+	takenIDs := map[int64]bool{}
+	for _, v := range queue {
+		if v.item.Why == "decided" && !l.heldBesidesTurn(v) && routeSessionItem(l.h, ai, v).key == running {
+			taken = append(taken, v)
+			takenIDs[v.item.Item] = true
+		}
+	}
+	return taken, takenIDs
 }
 
 func filterUnseenItems(h *Host, batch []verifiedItem) []verifiedItem {
