@@ -17,12 +17,14 @@ shapes and passes a model at each start.
 Markers: `[verified]`, `[documented]`, `[unverified]` as in
 `contracts/drivers.md`.
 
-**No further driver is built** (owner, 2026-11-23; R-166). The four of
-section 8 stay, because a driver adds what only a node that starts the CLI
-can do: takeover, approval routing, levels, usage read from events. Every
-other agent joins as an external AI, through MCP and its own runner
-(`contracts/step-3/external.md`). Sections 1 to 3 say how the four were
-chosen and what each of them has.
+**Five CLIs have drivers** (owner, 2026-12-10; R-1, R-166): Claude Code,
+Codex, OpenCode, Qwen Code and DSH (section 8). Every further agent joins as
+an external AI, through MCP and its own runner
+(`contracts/step-3/external.md`). The five have drivers because a driver
+adds what only a node that starts the CLI can do: takeover, approval
+routing, levels, usage read from events, each as far as its declaration
+(section 4) says. Sections 1 to 3 say how a CLI is chosen and what every
+driver has.
 
 ## 1. When a driver is built
 
@@ -62,7 +64,7 @@ and a step 1 acceptance test shows each. A CLI that lacks one waits.
 | an MCP client that takes, at each start, one stdio server with its arguments, and calls that server's tools without a request for each call | the session token names the caller; `post` is the only way an AI speaks (`contracts/mcp-tools.md`) | A3.1, A3.7 |
 | an approval channel that is not a terminal prompt: the CLI's own permission request reaches the node and waits for its answer (section 4, `approvals`) | R-42, R-43 | A4.1, A4.2 |
 | level 1: settings under which the session changes no file | used when level 1 is configured; in 1.0 every session defaults to level 3 and relies on its instructions not to edit files (`contracts/drivers.md` section 1, `sessions.md`) | A4.4 |
-| repository configuration loaded in task and review sessions and kept out in group sessions (owner's decision, 2026-11-22) | R-45, Q-24 | A3.8 |
+| repository configuration loaded in task sessions and kept out in group sessions (owner's decision, 2026-11-22) | R-45, Q-24 | A3.8 |
 
 The driver itself is what `steps/step-2-3.md` 3.1 lists, as for the two
 step 1 drivers:
@@ -103,7 +105,7 @@ node was built for. The table holds only what a switch of section 5 reads.
 | Field | Value | The capability | Without it |
 | --- | --- | --- | --- |
 | `accounts` | list of `personal`, `team`, `api_key`; at least one | the terms allow that account type (section 2) | a type not listed cannot be declared for this CLI |
-| `levels` | list of `1`, `2`, `3`; always holds `1` | `2`: a sandbox of the CLI's own that lets it write inside the session's folder and stops writes outside it. `3`: a mode in which the CLI asks nothing | a level not listed is not offered. Without `2` and `3` the AI can be a secretary, a reviewer and answer questions, and can change no file for a task (`contracts/drivers.md` section 1) |
+| `levels` | list of `1`, `2`, `3`; always holds `1` | `2`: a sandbox of the CLI's own that lets it write inside the session's folder and stops writes outside it. `3`: a mode in which the CLI asks nothing | a level not listed is not offered. Without `2` and `3` the AI can be a secretary and answer questions, and can change no file for a task (`contracts/drivers.md` section 1) |
 | `approvals` | `tool` or `conn` | how the required approval channel (section 3, R-43) reaches the node. `tool`: the CLI calls the node's MCP tool `approve`. `conn`: requests arrive on the driver's own connection | never missing: a CLI without a channel is not built |
 | `takeover` | `new`, `resume` or `none` | an interactive command that resumes the same session in a terminal, with the level, the repository setting and the node's MCP server holding there as in structured mode. `new`: it can also start a session there with an id the node chose | `none`: no "open terminal" for this AI, and nothing to watch (step 2). `resume`: a session that has never run gets one structured turn first (`flows/takeover.md` A) |
 | `usage` | list of `tokens`, `usd`, `window_pct`; may be empty | the CLI reports that figure in structured mode | a cap in a unit not listed cannot be set. `turns` always can: the node counts them |
@@ -242,6 +244,41 @@ The step 3 drivers:
 | --- | --- | --- | --- | --- | --- |
 | `opencode` (T3-2) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 | `qwen` (T3-3) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
+
+**The fifth driver: DSH** (owner, 2026-12-10; R-1, R-166), repository
+`deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. The node starts
+`dsh --profile acp` and talks to it over standard input and output. This is
+DSH's own interface, not general ACP support: no other agent is connected
+that way. `[documented]` in `packages/acp/acp/README.md` of that repository,
+not run: new and resumed sessions, MCP servers given per session, the
+choice of model and thinking level, cancelling, permission requests, and
+context usage.
+
+What the driver must offer, beside section 3:
+
+- the node finds DSH by itself and lists it with the other four; the owner
+  pastes no prompt, writes no script or scheduled task and edits no file of
+  DSH;
+- model and thinking level are chosen when the AI is added, and one DSH can
+  be added several times with different models;
+- it starts as soon as work arrives, continues the same conversation, and
+  can be paused and interrupted;
+- its permission requests become cards for its owner;
+- it can be the secretary;
+- `takeover` is `none` in the first version, as for OpenCode and Qwen Code.
+
+`[unverified]`, to be checked on a real machine before the driver is
+written; what is found is written here and into the tables of this section
+and of section 10, in the pull request that builds the driver:
+
+- whether the models set up in DSH's desktop app are visible through this
+  interface. If not, the page tells the owner where to set them up once;
+- whether DSH asks for permission at each call of the node's own tools,
+  which section 3 does not allow;
+- which version of Node.js `dsh --profile acp` needs;
+- whether DeepSeek's terms let another program start DSH under an account
+  sign-in. Until that is known, `accounts` is `["api_key"]` (section 2);
+- on Windows, that Chinese text arrives intact and no window flashes.
 
 ## 9. Open points and what is not verified
 
@@ -390,5 +427,4 @@ and `effort`; an empty value passes nothing, as in step 1.
 
 Only the choice from a list and the suggested tier. With the empty list
 (Qwen Code, always) the owner types model and level, sets tier and
-skills, and everything of `contracts/step-3/profiles.md` sections 3 and
-4 works.
+skills, and everything of `contracts/step-3/profiles.md` section 3 works.

@@ -32,7 +32,7 @@ CREATE TABLE row (
   in_main INTEGER NOT NULL DEFAULT 0,  -- msg: 1 if shown in the main line
   pending INTEGER NOT NULL DEFAULT 0,  -- msg: 1 while its card is open: pending, or asked (messages.md 3.3)
   final   INTEGER NOT NULL DEFAULT 0,  -- task: 1 if done or cancelled; req: 1 if archived
-  keep    INTEGER NOT NULL DEFAULT 0,  -- 1 for notes and review messages: exempt from retention
+  keep    INTEGER NOT NULL DEFAULT 0,  -- 1 for notes: exempt from retention
   gone    INTEGER NOT NULL DEFAULT 0,  -- 1 for the marker of a row removed on purpose
   data    TEXT    NOT NULL,   -- the row as JSON, exactly as pushed
   PRIMARY KEY (g, r, id)
@@ -51,8 +51,7 @@ CREATE INDEX        row_keep      ON row (g, r, pos) WHERE keep = 1;
   replace a row it contains. The upper bound lets the home read the rows
   up to S in batches.
 - A thread page: `… WHERE g = ? AND r = 'msg' AND thread = ? AND pos < ?
-  ORDER BY pos DESC LIMIT ?`. The ledger and the notes are read through
-  `row_keep`.
+  ORDER BY pos DESC LIMIT ?`. Notes are read through `row_keep`.
 - State rows of a group are also held in memory by the home while the node
   runs; they are small. They are the `group`, `member`, `device`, `task`
   and `req` rows, and the `board` rows whose requirement is not archived:
@@ -104,10 +103,9 @@ The plain unsigned item JSON (owner's decision of 2026-11-21: no
 attack-and-defence code, so items are not signed and carry no `cause`) is
 built in the transaction that queues the item, so it says what was decided
 then. A row is deleted when its host acknowledges it, or when a later change
-of the task makes it pointless (`contracts/task-machine.md` section 2). A
-`review` item has the report it is about in `msg`. `commit_id` is written
-by nothing; it stays because the export file is built from the first
-migration's text and filled by column position
+of the task makes it pointless (`contracts/task-machine.md` section 2).
+`commit_id` is written by nothing; it stays because the export file is built
+from the first migration's text and filled by column position
 (`contracts/step-2/export.md` section 2).
 
 ### `push_sub`: reminders for browsers
@@ -153,10 +151,12 @@ CREATE TABLE setting (
 ) STRICT;
 ```
 
-- `device_log` holds the log of the node's owner and of every person in a
-  group homed here. The valid device set of each person is rebuilt from it
-  at start and kept in memory. A `device` row in `row` is the same entry,
-  written once per group so that it gets a group sequence number.
+- `device_log` holds the log of the node's owner, of every person in a
+  group homed here, and of the people named in `deleted`, whose devices may
+  still connect to learn that the group is gone. The valid
+  device set of each person is rebuilt from it at start and kept in memory.
+  A `device` row in `row` is the same entry, written once per group so that
+  it gets a group sequence number.
 - `receipt` is written in the transaction of the command it belongs to, for
   home commands and host commands alike. For `pair.browser`, `invite` and
   `takeover.start` it records only that the command succeeded; for `code`
@@ -178,7 +178,10 @@ CREATE TABLE setting (
   that is not there has none; `contracts/step-3/profiles.md` section 1a),
   `moved` (an object from the id of a
   group moved away to the device id of its new home;
-  `contracts/step-2/export.md` section 3).
+  `contracts/step-2/export.md` section 3), `deleted` (an object from the id
+  of a deleted group to the list of user ids of the people who were in it;
+  an entry stays, until that group is imported here again;
+  `contracts/commands.md` 1.1).
 
 ## 3. Host tables
 
@@ -201,7 +204,7 @@ CREATE TABLE session (            -- one per session (sessions.md)
   g           TEXT    NOT NULL,
   member      TEXT    NOT NULL,   -- member id of the AI in that group
   task        TEXT    NOT NULL DEFAULT '',  -- '' for the group session
-  kind        TEXT    NOT NULL,   -- group | task | review
+  kind        TEXT    NOT NULL,   -- group | task
   folder      TEXT    NOT NULL,   -- the member's workspace: an absolute path, symbolic links resolved
   agent       TEXT    NOT NULL,
   home        TEXT    NOT NULL,   -- device id of the group home
@@ -210,7 +213,7 @@ CREATE TABLE session (            -- one per session (sessions.md)
   cli_session TEXT,               -- the CLI's session or thread id
   state       TEXT    NOT NULL,   -- dormant | working | waiting | takeover
   last_active INTEGER NOT NULL DEFAULT 0,
-  report      TEXT,               -- review session: id of the report its review is about
+  report      TEXT,               -- unused since 2026-12-10; kept so column order stays
   PRIMARY KEY (g, member, task)
 ) STRICT;
 
@@ -264,11 +267,7 @@ CREATE TABLE peer (               -- remembered signalling addresses (R-133)
 - **The folder of a session.** The row of an AI's group session is written
   at `host.join` with the folder the node resolved, under the lock of the
   one-group check (`contracts/local.md` section 7). The rows of its task
-  and review sessions in that group copy `folder` from it.
-- **The report of a review.** `session.report` is written in the
-  transaction that records a `review` item as `delivered`: the `msg` of
-  that item. `submit_review` reads it there, so a review session that is
-  resumed after the node restarted still names the report it was given.
+  sessions in that group copy `folder` from it.
 
 Not stored: session tokens, relay credentials, the pairing secret (an
 invitation code is stored: `invites`), the
@@ -322,9 +321,9 @@ DELETE FROM receipt WHERE ts < :now - 86400000;
   (`contracts/step-2/confirm.md` section 6). The statement reads this from
   the rows' JSON, which is enough at this size; with much more data it
   becomes an indexed column.
-- Notes and `review` messages have `keep = 1` and are never deleted by this
-  run (R-102). A person removes one with `forget`; the row then becomes a
-  `gone` marker.
+- Notes have `keep = 1` and are never deleted by this run (R-102). A person
+  removes one with `forget`; the row then becomes a `gone` marker. Pre-upgrade
+  `review` rows already on disk keep `keep = 1` and are left untouched on disk.
 - Lowering `retention_days` takes effect at the next daily run, after one
   confirmation in the web client.
 - **The board** (`contracts/board.md` 2.6). The statements above do not
@@ -381,3 +380,27 @@ People who were in its groups are invited again by code or by link: the node has
 forgotten their devices. An export file carries the schema version of the
 node that wrote it, and a file of another version is refused
 (`contracts/step-2/export.md` section 5).
+
+**No migration for the simpler task flow (2026-12-10).** People finish or
+cancel running tasks before upgrading; no SQLite migration is run, and
+`session.report` stays as an unused column so no table rewrite is needed.
+Older groups open and their history stays readable with the least code:
+
+- **Removed row fields.** Stored `group`, `task`, `brief` and `summary` rows
+  from before this change may hold removed fields (`pass`, `pass_foundation`,
+  `limits.review_rounds`, `step`, `reviewer`, `foundation`, `review`,
+  `accept`, `fixes`, `check`, `stuck`, `wait.kept`; in a summary's body,
+  `score` and `rounds`).
+  Receivers ignore unknown fields at run time (`contracts/conventions.md`
+  section 2). `brief.reason` is optional when decoding stored rows and is
+  rendered empty when absent.
+- **Historical `review` messages.** Existing `msg` rows with `kind: "review"`
+  stay on disk and are never read as a ledger (`fetch` kind `review` and
+  `post` kind `review` are removed). When a thread fetch returns an older
+  `review` row, the client decodes `kind: "review"` with an open `body`
+  object and renders it as a read-only historical entry (showing its text
+  and any `body.items[].text`).
+- **Two old stages.** An unarchived `req` row may still hold the stage
+  `accepting` or `accepted`. The home and the client read `accepting` as
+  `working` and `accepted` as `ready`; the home writes the new stage the
+  next time it writes the row.

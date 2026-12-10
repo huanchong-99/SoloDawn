@@ -146,3 +146,4 @@ replaced by the owner's decision that no last step is fixed (point 6).
 - [The secretary arranges each task's closing step](./2026-11-27-secretary-closing-step.md)
 - [Assignment by skills](./2026-11-27-r165-assignment-by-skills.md)
 - [The group board](../../proposed/feature/2026-11-29-group-board.md)
+- [Simpler task flow and group deletion](../../proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md): proposes to end the review method and the meeting offer for every request

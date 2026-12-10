@@ -25,7 +25,6 @@ these shapes.
 | `summary` | thread + main; main alone for the summary of a requirement and for the report of an added task | the secretary; nobody for the report of an added task, which the home writes | 2.5 | `null` |
 | `call` | thread, or main when the caller has no task | an AI | 2.6 | 3.4 |
 | `report` | thread | an AI, the assignee | 2.7 | `null` |
-| `review` | thread | an AI, the reviewer | 2.9 | `null` |
 | `handback` | thread, or main for a session without a task | an AI | 2.10 | `null` |
 | `system` | main, thread | nobody: the home writes it | 2.11 | `null` |
 
@@ -56,64 +55,77 @@ ids of the people in `body.approvers` (R-42).
 
 ```json
 {"title":"Show the connection path; warn when relayed",
+ "reason":"Two independent parts on different modules.",
  "goal":"…","criteria":["Indicator follows a path change within 1 s"],
  "scope":{"in":["node events","web indicator"],"out":["the relay itself"]},
- "tasks":[{"title":"Node: report path changes","assignee":"<member id>",
-           "reviewer":"<member id>","foundation":false,"depends":[]},
-          {"title":"Web: indicator and notice","assignee":"<member id>",
-           "reviewer":"<member id>","foundation":false,"depends":[0]}],
- "pass":90,"requester":"<member id>","replaces":null}
+ "tasks":[{"title":"Node: report path changes","assignee":"<member id>","depends":[]},
+          {"title":"Web: indicator and notice","assignee":"<member id>","depends":[0]}],
+ "requester":"<member id>","replaces":null,"req":"<req id>"}
 ```
 
 | Field | Value |
 | --- | --- |
+| `reason` | one line of 1 to 200 Unicode code points, without `\r` or `\n`, saying why the request is split or not. Required on `post`; optional when decoding stored pre-upgrade rows (`contracts/storage.md` section 7) |
 | `criteria` | list of strings, at least one |
 | `scope` | `in` and `out`, both lists |
-| `tasks` | at least one entry; every field of an entry is always present, except `after` and `accept` |
+| `tasks` | at least one entry; every field of an entry is always present, except `after`, `model`, `effort` and `why` |
 | `tasks[].depends` | list of **indexes** into `tasks`, each lower than the entry's own, so a cycle cannot be written |
 | `tasks[].after` | optional: ids of tasks that exist already and that this task comes after |
-| `tasks[].accept` | optional, `true`: the entry is the acceptance task of the requirement; the last entry only |
 | `tasks[].model`, `tasks[].effort` | optional: the model and the thinking level the secretary chose for this task, which the task's session of its assignee starts with in place of the member's own (`contracts/step-3/profiles.md` section 9). Text within the bounds of the member's `model` and `effort` (section 1 of that file), never `""` |
-| `tasks[].check` | optional: how the reviewer checks the work. `read` (reads the code), `test` (runs the tests) or `browser` (tries it in a browser, which may use the person's browser or screen) |
-| `tasks[].why` | optional: the secretary's reason for the three, one line of at most 200 Unicode code points, without `\r` or `\n` |
+| `tasks[].why` | optional: the secretary's reason for the model and level, one line of at most 200 Unicode code points, without `\r` or `\n` |
 | `lookup` | optional: `{"online":true,"at":<time>}` when the secretary read the models' notes online before it chose, `at` being when it read them; `{"online":false}` when it could not. `at` is there exactly when `online` is `true` |
-| `req` | optional: the requirement the brief belongs to. A brief without it is a brief of General |
-| `agreements` | optional, with `req` only: the interface agreements of the requirement, each `{"text":…,"to":[…]}` or `{"entry":"<id>"}` |
-| `pass` | pass score of ordinary tasks, which the secretary's host fills from `group.pass` (it is no tool argument); foundation tasks use the group's `pass_foundation` |
+| `req` | optional on `post`: the requirement the brief belongs to. When absent on `post`, the home finds or opens it (`contracts/board.md` 7.1) and writes its id into `body.req` |
+| `agreements` | optional: the interface agreements of the requirement, each `{"text":…,"to":[…]}` or (when `req` was passed on `post`) `{"entry":"<id>"}` |
 | `replaces` | id of the brief this one replaces, or `null` |
 
-Assignee and reviewer are working AIs, not the secretary, and differ.
-Confirming the brief creates exactly these tasks; the task rows then carry
-`depends` as task ids (`contracts/rows.md` section 4), those of `after`
-among them. The example, the limits and the rules of `req`, `agreements`,
-`after` and `accept` are in `contracts/board.md` 4.2, 7.1 and 7.4; the
-optional `preset` is in `contracts/step-3/knowledge.md` section 4.
+Each assignee is a working AI, not the secretary. Confirming the brief
+creates exactly these tasks; the task rows then carry `depends` as task ids
+(`contracts/rows.md` section 4), those of `after` among them. The example,
+the limits and the rules of `req`, `agreements` and `after` are in
+`contracts/board.md` 4.2, 6.5 and 7.1; the optional `preset` is in
+`contracts/step-3/knowledge.md` section 4.
 
-**The secretary's choice.** `model`, `effort`, `check` and `why` of an entry,
-and `lookup`, are what the secretary chose and how it came to it. The card
-shows them, and the person may change the first three of any task before
-confirming (`contracts/commands.md` 1.4). The home checks their form, and a
-value outside the table is `bad_request`; it does not compare a model or a
-level with what the assignee's CLI lists (`offers`, `contracts/rows.md`
-section 2). A brief from before these fields, and an entry the secretary
-chose nothing for, has none of them. `row-msg-brief-choice.json` is a
-confirmed brief with them; its entries read:
+**The brief card** (R-23):
+
+- The first line is computed by the client from `tasks`, never written by an
+  AI: for one task, `Not split: goes straight to <AI>` (没拆，直接交给 <AI>);
+  for several, `Split into N tasks, M AIs work on it` (拆成 N 个任务，M 个 AI
+  一起干), where M counts the distinct assignees.
+- The second line is `reason`; a brief from before `reason` has none.
+- Goal, criteria, scope and the task list are collapsed at first.
+- Buttons of a pending card: confirm (`act confirm`); "Don't split" (不用拆)
+  on a brief with several tasks or "Split it" (拆开做) on one with a single
+  task; and ask for a change (`act revise` with the person's text). The
+  second is an `act revise` with a fixed text in the client's language,
+  "Don't split; make it one task." or "Split this into separate tasks.":
+  no new command.
+- A `superseded` card has no buttons and says that a newer brief replaced
+  it.
+
+**The secretary's choice.** `model`, `effort` and `why` of an entry, and
+`lookup`, are what the secretary chose and how it came to it. Inside the
+expanded task list the card shows them, and the person may change `model`
+and `effort` of any task before confirming (`contracts/commands.md` 1.4).
+The home checks their form, and a value outside the table is `bad_request`;
+it does not compare a model or a level with what the assignee's CLI lists
+(`offers`, `contracts/rows.md` section 2). A brief from before these fields,
+and an entry the secretary chose nothing for, has none of them.
+`row-msg-brief-choice.json` is a confirmed brief with them; its entries read:
 
 ```json
-{"title":"Report path changes","assignee":"<member id>","reviewer":"<member id>",
- "foundation":true,"depends":[],
- "model":"gpt-5.4","effort":"high","check":"test",
- "why":"Protocol work: the strong model, and its tests decide."}
-{"title":"Show the path","assignee":"<member id>","reviewer":"<member id>",
- "foundation":false,"depends":[0],
- "model":"gpt-5.4-mini","check":"browser",
- "why":"A small view; what it looks like is checked in a browser."}
+{"title":"Report path changes","assignee":"<member id>","depends":[],
+ "model":"gpt-5.4","effort":"high",
+ "why":"Protocol work: the strong model fits."}
+{"title":"Show the path","assignee":"<member id>","depends":[0],
+ "model":"gpt-5.4-mini",
+ "why":"A small view."}
 ```
 
 and the body ends with `"lookup":{"online":true,"at":1763513600000}`. In an
-entry the four follow `accept`; `lookup` follows `agreements`.
+entry the three follow `after`; `lookup` follows `agreements`.
 
-Signed: every field. Added by the home: nothing.
+Signed: every field; `req` when the `post` has it. Added by the home: `req`
+when the `post` has none.
 
 ### 2.2 `task`
 
@@ -215,7 +227,7 @@ the bodies:
 
 ### 2.5 `summary`
 
-`{"task":"<task id>","score":94,"rounds":2,"minutes":72}`.
+`{"task":"<task id>","minutes":72}`.
 
 Signed: `{}`. Added by the home: every field, from the task row. The card
 holds no line counts and no pull request: the home knows neither.
@@ -232,7 +244,7 @@ no confirmation for it. `row-msg-summary-added.json`:
 
 ```json
 {"added":"<task id>","model":"gpt-5.4-mini",
- "why":"A page of text: the small model is enough, and reading it is the review."}
+ "why":"A page of text: the small model is enough."}
 ```
 
 | Field | Value |
@@ -265,10 +277,8 @@ shared repository (`contracts/board.md` section 10). `commit` is 7 to 40
 hexadecimal characters, checked for its form only. The host adds nothing:
 it reads no folder and runs no Git.
 
-A `report` is the submission of its task (`contracts/task-machine.md` row
-5), and the message's id is what the task row, the `review` item and the
-review name. A task is submitted again after every failed review; each
-report is a message of its own.
+A `report` is the completion submission of its task (`contracts/task-machine.md`
+row 5), and its id is written into the task row's `report`.
 
 Signed: `branch` and `commit`, when there. Added by the home: nothing.
 
@@ -277,26 +287,12 @@ Signed: `branch` and `commit`, when there. Added by the home: nothing.
 The kind `checks` ended with the decision of 2026-11-26: the node runs no
 check. The number is kept so that the sections after it keep theirs.
 
-### 2.9 `review`
+### 2.9 Not used
 
-```json
-{"task":"<task id>","num":12,"title":"Node: report connection path changes",
- "report":"<msg id>","round":1,"score":86,"pass":90,"ok":false,
- "items":[{"text":"No event after switching back to direct","veto":false,
-           "file":"conn/switch.go","line":88}]}
-```
-
-`items[].file` and `items[].line` are optional, and so is `items[].task`:
-the id of the task whose part the remark faults, which the review of an
-acceptance task uses (`contracts/board.md` 7.4).
-
-Signed: `task`, `report`, `score` and `items`, with `items[].task` where
-given. The reviewer gives `score` and `items`; its host adds `task` and `report`, the id of the report that
-the review session was given, before it signs (`contracts/storage.md`
-section 3, `session.report`). Added by the home: `num`, `title`, `round`, `pass` and
-`ok`, so that a ledger entry still reads well after its task row has been
-removed by retention. The home also writes `score` as 0 when an item has
-`veto` (R-101).
+The kind `review` ended with the decision of 2026-12-10: there is no built-in
+review and no ledger. Historical `review` rows already on disk remain readable
+without migration (`contracts/storage.md` section 7). The number is kept so
+that the sections after it keep theirs.
 
 ### 2.10 `handback`
 
@@ -325,7 +321,7 @@ row lists below, except `ai`, which the home adds.
 | `cap_reached` | host, postponed after 1.0 with `settings.set` | `ai`, `cap` (`day`, `task`) | `task` |
 | `rate_limited` | host | `ai`, `resets` | — |
 | `login_invalid` | host | `ai` (R-56) | `detail` |
-| `task_failed` | home | `task`, `reason` (`failures`, `review_rounds`, or `accept_rounds` for the third acceptance of a requirement that did not pass) | — |
+| `task_failed` | home | `task`, `reason` (`failures`) | — |
 | `req_over` | home, in the main line; the row mentions the requester | `req`, `n` (the wake-ups spent), `cap` (`contracts/board.md` section 12) | — |
 | `task_done` | home | `task`; shown under the secretary's name (R-24) | — |
 | `no_secretary` | home | — | — |
@@ -372,7 +368,7 @@ bytes for `opinion`, and the 3,499 bytes of the decision.
 | `pending` | none |
 | `confirmed` | `by`, `at`, `act` |
 | `revise` | `by`, `at`, `act`; `note` when the person wrote one |
-| `superseded` | what the state held before it was replaced |
+| `superseded` | what the state held before: none when the brief was `pending`, those of `revise` when it was sent back (`contracts/board.md` 7.1) |
 
 ### 3.2 `approval`
 
@@ -495,11 +491,14 @@ options, and one the secretary wants answered in other words, it refers.
 | `status` | Other keys |
 | --- | --- |
 | `pending` | none |
-| `started` | `by`, `at`, `act`; `attendees`, the working AIs that attend |
+| `started` | `by`, `at`, `attendees` (the working AIs that attend); optional `act` (present when started by a person with `act start`; absent when the secretary posted the card as already started) |
 | `skipped` | `by`, `at`, `act` |
 | `ended` | what `started` held, and `end`: `ready`, `rounds` or `stopped`; `rounds`, how many ran |
 
 The body, an example of each state and what moves the card are in
 `contracts/board.md` 4.2 and section 6. A pending card has no default: the
 secretary recommends `start` or `skip` in the body (`recommend`, `reason`)
-and the person chooses.
+and the person chooses. When the secretary does not split and wants a
+meeting itself, it posts the card with `body.start: true`: the home writes
+the card directly as `started` with `by` = the secretary's member id, and
+the requester can still stop it with `act stop`.

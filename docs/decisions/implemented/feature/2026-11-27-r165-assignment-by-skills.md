@@ -41,3 +41,4 @@ The UI hint (`profile.tier.hint` in `web/src/messages/profile.{en,zh-CN}.json`) 
 
 - [product-rules.md](../../../../planning/product-rules.md) (`R-165`)
 - [profiles.md](../../../../planning/contracts/step-3/profiles.md) (section 3)
+- [Simpler task flow and group deletion](../../proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md): proposes to end the choice of a reviewer and the escalation

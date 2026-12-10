@@ -51,3 +51,4 @@ closing step in the same turn it sees the review pass**:
 - [2026-11-26-groups-workspaces.md](./2026-11-26-groups-workspaces.md)
 - [drivers.md](../../../../planning/contracts/drivers.md) (section 4)
 - [no-turn-ends-with-promise](./2026-11-27-no-turn-ends-with-promise.md)
+- [Simpler task flow and group deletion](../../proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md): proposes that the step follows the report

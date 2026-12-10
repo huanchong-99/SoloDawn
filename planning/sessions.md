@@ -14,29 +14,26 @@ An AI in a group has several sessions over time:
 | --- | --- | --- | --- | --- |
 | group session | one per AI per group, long-lived. For the secretary this is its only session. | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | main-line mentions, direct questions (R-70), calls from threads where the AI has no role, its turns in a design meeting (`meet`) and board items that name no task of its own (`contracts/board.md` 4.3); for the secretary, everything addressed to it |
 | task session | one per task the AI is assigned, from first delivery until the task is done or cancelled, or another AI becomes its assignee (`flows/agent-turn.md` step 17) | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | everything about that task, the board items of that task among them |
-| review session | one per task the AI reviews, until that task is done or cancelled, or another AI becomes its reviewer (`flows/agent-turn.md` step 17) | the member's workspace | the level the owner set for this AI in this group (default 3; owner's decision of 2026-11-21; `perm.set` postponed after 1.0, `contracts/commands.md` section 2) | review requests for that task |
 
 - **One folder.** Every session of an AI in a group runs in the member's
   workspace, the folder its owner gave it when it was added (R-11;
-  `contracts/local.md` section 7). The three kinds stay because their
-  tools, their instructions and their context differ, and R-12 keeps one
-  CLI session per task; only the folder is the same. Nothing is cloned or
-  prepared for a session and nothing is removed when it ends. A review
-  session reads the assignee's work where its turn says it is
-  (`contracts/drivers.md` section 3).
+  `contracts/local.md` section 7). The two kinds stay because their tools,
+  their instructions and their context differ, and R-12 keeps one CLI
+  session per task; only the folder is the same. Nothing is cloned or
+  prepared for a session and nothing is removed when it ends.
 - **One task at a time per folder.** A task whose assignee's folder is in
   use by another started task waits as `queued` with wait `busy`; the home
   enforces it, where it holds a task for a dependency
-  (`contracts/task-machine.md` section 2). A review and a question are
-  reading, and are not held by it.
+  (`contracts/task-machine.md` section 2). A question is reading, and is
+  not held by it.
 - **One group per folder.** A folder is the workspace of AIs of one group
   only; the host refuses another at `host.join`
   (`contracts/local.md` section 7).
 - A working AI does not change code in its group session: its instructions
   tell it not to, and at level 1 the CLI enforces read-only access (by the
   owner's decision of 2026-11-21 every session defaults to level 3 so that
-  group and review sessions keep the CLI's ask-the-user tool). To change code
-  it calls `start_task`, which creates a task and moves the work to a new task
+  group sessions keep the CLI's ask-the-user tool). To change code it calls
+  `start_task`, which creates a task and moves the work to a new task
   session (R-71).
 - An AI runs **one turn at a time per group**, whichever session it is in.
   Items for its other sessions wait. That is what "busy" means in R-72.
@@ -48,8 +45,7 @@ An AI in a group has several sessions over time:
 - Nothing carries from one task session to the next except what is in the
   group: the brief, the thread, the notes and, while its requirement is
   open, the board section of that requirement, which every task session of
-  it is given (R-12). The ledger is the record of scored reviews for
-  people.
+  it is given (R-12).
 - For each session and requirement the host remembers, in memory only, what
   the session has seen of the board: a session that has seen nothing gets
   the whole section, every other turn what changed

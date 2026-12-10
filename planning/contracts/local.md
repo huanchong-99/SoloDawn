@@ -127,9 +127,8 @@ itself: everything in a folder is done by the AI, through its own CLI
 (owner's decision of 2026-11-26).
 
 **The folder of a session.** Every session of an AI in a group (its group
-session, each task session and each review session, `sessions.md`) runs in
-that member's **workspace**: the folder its owner gave it when the AI was
-added (R-11).
+session and each task session, `sessions.md`) runs in that member's
+**workspace**: the folder its owner gave it when the AI was added (R-11).
 
 - `host.join` carries the folder (`contracts/commands.md` section 2). The
   node takes an absolute path at which a folder exists now, resolves its
@@ -138,8 +137,8 @@ added (R-11).
   AI in that group copies it from there. The host does not read it from the
   member row, which the home keeps for people and other members to read.
 - The node creates no folder, prepares nothing in one, and removes nothing
-  from one when a session ends, a task is done or cancelled, or an AI
-  leaves.
+  from one when a session ends, a task is done or cancelled, an AI leaves,
+  or a group is deleted (R-15).
 - **Before a CLI starts** for a session, in structured mode or in a
   terminal, the host checks that the folder exists and, on a Mac, that
   macOS lets the node list it (section 11); a folder it refuses, or has not
@@ -237,7 +236,7 @@ Patterns:
 Applied on the AI's own node, before signing, to:
 
 - every text argument of the tools that send to the group: `post`, `ask`,
-  `reply`, `start_task`, `submit_task`, `submit_review`, `note_put`, `kb_put`
+  `reply`, `start_task`, `submit_task`, `note_put`, `kb_put`
   (both `name` and `text`), `request_decision`, `propose_brief`;
 - the request text and the justification of an approval
   (`flows/approval.md` step 4).

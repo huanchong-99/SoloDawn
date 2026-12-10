@@ -14,10 +14,9 @@ H addresses items to an AI. N chooses the session.
 
 | Item | Session |
 | --- | --- |
-| `assign`, `reviewed`, `resume` | the AI's task session for `task`; N creates it on the first `assign` |
-| `review` | the AI's review session for `task`; N creates it on the first `review` |
-| `decided` about a task | the AI's task session for `task` if it has one; else its review session for `task` if one is open; else its group session |
-| `mention` or `reply` whose message is in the thread of a task for which the AI has a task or review session | that session |
+| `assign`, `resume` | the AI's task session for `task`; N creates it on the first `assign` |
+| `decided` about a task | the AI's task session for `task` if it has one; else its group session |
+| `mention` or `reply` whose message is in the thread of a task for which the AI has a task session | that session |
 | any other `mention`, `reply` or `decided` | the AI's group session |
 | everything addressed to the secretary | the secretary's group session |
 
@@ -60,9 +59,8 @@ that is waiting for them.
    another assignee. It waits for their processes to exit (section G), so
    that the first turn of the new task never runs beside the last turn of
    an earlier one in the same folder (`contracts/task-machine.md` section
-   4). For a review session it writes the report of the `review` item into
-   the row when it records the delivery (step 7). The CLI's session id is
-   stored at its first start (`contracts/drivers.md` section 1).
+   4). The CLI's session id is stored at its first start
+   (`contracts/drivers.md` section 1).
 5. If S is `dormant`, N wakes it:
    1. if the number of open sessions on this node, those in `takeover`
       included, equals `max_open`, N closes the open session that has been
@@ -74,15 +72,14 @@ that is waiting for them.
       of section E, with the path in `detail`;
    3. state becomes `working`; N reports `member status`.
 6. N takes **all** held items for S, in order. Each item that asks for work
-   on a task is checked now against the task as N holds it after reading
-   the group's state: still active, the AI still in that role, and for
-   `review` the same step and the same report; one that no longer fits
-   is refused (`contracts/datachannel.md` section 6). A `notice` is always
-   delivered. From the rest N composes one turn
+   on a task is checked now against the task as N holds it after reading the
+   group's state: still active, the AI still its assignee; one that no
+   longer fits is refused (`contracts/datachannel.md` section 6). A `notice`
+   is always delivered. From the rest N composes one turn
    (`contracts/drivers.md` section 3). Each item is labelled with who wrote
    it and whether it is an instruction or information (R-52). The first turn
-   of a task session also carries the brief, the acceptance criteria and the
-   group's notes.
+   of a task session also carries the brief, its criteria and the group's
+   notes.
 7. For each item N writes the audit row `delivered`, with the home and the
    item id, then acknowledges the items to H, then writes the turn to S. An
    item whose audit row already exists is acknowledged and skipped: that is
@@ -127,12 +124,14 @@ that is waiting for them.
 16. N closes the CLI's stdin and waits for the process to exit. Only the
     session id remains. State `dormant`.
 17. A task session ends when its task is done or cancelled, or another AI
-    becomes its assignee; a review session when its task is done or
-    cancelled, or another AI becomes its reviewer. N closes the process if
-    open and removes the session row. There is no folder to remove: the
+    becomes its assignee. N closes the process if open and removes the
+    session row. There is no folder to remove: the
     workspace stays as the AI left it (`contracts/local.md` section 7). A
     group session ends when the AI leaves the group, and with it the
-    folder is free for another group.
+    folder is free for another group. When the group is deleted (R-15), or
+    the node's owner is no longer in it, N ends every session of the group
+    at once, a running turn included, and forgets the group
+    (`contracts/commands.md` 1.1).
 
 ## E. When things go wrong
 

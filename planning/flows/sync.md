@@ -64,7 +64,7 @@ cold start.
 
 Messages are ordered by `pos`, the sequence number they were created with.
 `seq` moves when a card is decided; `pos` does not, so a page boundary never
-shifts. Notes and the ledger are read the same way (`kind`).
+shifts. Notes are read the same way (`kind`).
 
 ## C. Delta or reset
 
@@ -117,10 +117,11 @@ verify them.
 - Once a day H deletes messages older than the retention period, and tasks
   that finished before it (R-135). These deletions are not announced; caches
   are short-lived.
-- Exempt (R-102): notes, and `review` messages, which are the ledger. They
-  stay until a person deletes them.
-- A row removed on purpose (a member leaves, a person deletes a note or a
-  ledger entry) is announced: H pushes the row with the same `r` and `id`, a
+- Exempt (R-102): notes. They stay until a person deletes them. `review`
+  messages from before 2026-12-10 stay on disk too
+  (`contracts/storage.md` section 7).
+- A row removed on purpose (a member leaves, a person deletes a note) is
+  announced: H pushes the row with the same `r` and `id`, a
   new `seq`, and `gone: true`. A client keeps the marker in place of the
   row and shows nothing for it; an older copy of the row that arrives
   afterwards, in a `fetch` page asked for earlier, has a lower `seq` and is
@@ -129,6 +130,9 @@ verify them.
   mark.
 - A card that is still pending is not deleted by the daily run.
 - A browser cache lives in memory and is rebuilt on reload.
+- A deleted group (R-15) leaves no markers: its rows are gone at once, and
+  clients learn it from `deleted` in `groups` or `welcome`, those that were
+  away when they next connect (`contracts/commands.md` 1.1).
 
 ## H. When the home is unreachable
 
