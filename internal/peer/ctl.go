@@ -30,6 +30,7 @@ type Connection struct {
 	dc          *webrtc.DataChannel
 	next        int64
 	waiting     map[int64]chan json.RawMessage // each channel's single reader: its Request
+	arrived     map[int64]bool                 // responses in incoming, by re: see replyDue
 	answer      *proto.Envelope
 	pending     map[string]bool // see waitForAnswer
 	deadline    *time.Timer
@@ -40,7 +41,7 @@ func newConnection(pc *webrtc.PeerConnection, diag linkDiag) *Connection {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Connection{
 		Device: diag.key.device, pc: pc, ctx: ctx, diag: diag, ready: make(chan struct{}), pathChanged: make(chan struct{}, 1),
-		incoming: make(chan json.RawMessage, 16), waiting: make(map[int64]chan json.RawMessage),
+		incoming: make(chan json.RawMessage, 16), waiting: make(map[int64]chan json.RawMessage), arrived: make(map[int64]bool),
 	}
 	var once sync.Once
 	var err error
@@ -137,29 +138,40 @@ type framing struct {
 // anything else while keeping the connection open
 // (contracts/datachannel.md section 2).
 func (c *Connection) deliver(data []byte) {
-	if !validFrame(data) {
+	f, ok := validFrame(data)
+	if !ok {
 		c.refuse(data)
 		return
 	}
-	c.queue(data)
+	c.queue(data, f.Re)
 }
 
-func validFrame(data []byte) bool {
+func validFrame(data []byte) (framing, bool) {
 	f, err := readFraming(data)
 	if err != nil {
-		return false
+		return f, false
 	}
 	if f.Re != nil {
-		return f.ID == nil && validResult(f.Type, data) == nil
+		return f, f.ID == nil && validResult(f.Type, data) == nil
 	}
-	return f.Type != nil
+	return f, f.Type != nil
 }
 
-// queue holds a valid ctl frame until Read takes it.
-func (c *Connection) queue(data []byte) {
+// queue holds a valid ctl frame until Read takes it. A response, re not nil,
+// is first marked arrived for its Request (replyDue), and goes to it at once
+// when the connection has ended before the frame could be queued.
+func (c *Connection) queue(data []byte, re *int64) {
+	if re != nil {
+		c.mu.Lock()
+		c.arrived[*re] = true
+		c.mu.Unlock()
+	}
 	select {
 	case c.incoming <- data:
 	case <-c.Done():
+		if re != nil {
+			c.response(*re, data)
+		}
 	}
 }
 
@@ -185,6 +197,7 @@ func readFraming(data []byte) (f framing, err error) {
 func (c *Connection) response(re int64, data json.RawMessage) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	delete(c.arrived, re)
 	if ch := c.waiting[re]; ch != nil {
 		delete(c.waiting, re)
 		ch <- data
@@ -273,18 +286,42 @@ func (c *Connection) reserve() (int64, chan json.RawMessage) {
 	c.waiting[c.next] = ch
 	return c.next, ch
 }
+
+// Request sends the frame build returns for a new request id and returns
+// the response, which Read hands over. When the connection ends it still
+// returns a response that arrived before the end, once Read has handed it
+// over, and io.EOF when none did.
 func (c *Connection) Request(ctx context.Context, build func(int64) any) (json.RawMessage, error) {
 	id, ch := c.reserve()
 	defer func() { c.mu.Lock(); delete(c.waiting, id); c.mu.Unlock() }()
 	if err := c.Send(build(id)); err != nil {
 		return nil, err
 	}
-	select {
-	case msg := <-ch:
-		return msg, nil
-	case <-c.Done():
-		return nil, io.EOF
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	return c.await(ctx, id, ch)
+}
+
+// await waits for the response to id on ch as Request describes.
+func (c *Connection) await(ctx context.Context, id int64, ch chan json.RawMessage) (json.RawMessage, error) {
+	done := c.Done()
+	for {
+		select {
+		case msg := <-ch:
+			return msg, nil
+		case <-done:
+			if !c.replyDue(id, ch) {
+				return nil, io.EOF
+			}
+			done = nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
+}
+
+// replyDue reports whether the response to id has arrived: queued for Read
+// to hand over, or handed over to ch already.
+func (c *Connection) replyDue(id int64, ch chan json.RawMessage) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.arrived[id] || len(ch) > 0
 }
