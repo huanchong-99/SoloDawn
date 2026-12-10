@@ -527,9 +527,8 @@ delegation of that day. Contract: `contracts/board.md`.
   request, it asks the requester whether to hold a design meeting, with its
   recommendation. The requester starts it, with the attendees they choose or
   the ones proposed (the secretary and two working AIs on different CLIs, or
-  the one working AI of a group that has one), or skips it. A requester who
-  answered "split it" to a brief is not asked: the split brief follows
-  (R-23). When the secretary does not split, it decides alone and asks
+  the one working AI of a group that has one), or skips it. The question is also
+  asked after "split it" on a brief (R-23). When the secretary does not split, it decides alone and asks
   nobody: normally it posts the brief at once; if it wants a meeting it starts
   one itself (the meeting card is posted as already started, and the requester
   can stop it as today; colleague-AI confirmation rules of

@@ -1077,9 +1077,11 @@ When the secretary decides to split a request (R-22), it asks the
 requester whether to hold a design meeting by calling `offer_meeting`
 (8.2). When it does not split, it decides alone and normally posts the
 brief at once; if it wants a meeting anyway, it calls `offer_meeting` with
-`start: true`, and the card is posted as already started (6.2). A requester
-who answered "split it" to a brief (R-23) has chosen: the secretary posts
-the split brief and offers no meeting. Either call is one command, `post`
+`start: true`, and the card is posted as already started (6.2). After a
+requester answered "split it" to a brief (R-23), the secretary calls
+`offer_meeting` with the `req` of that brief, and posts the split brief
+(with `replaces`) once the requester has skipped the meeting or it has
+ended; the requirement stays at the stage `planning` meanwhile (6.6). Either call is one command, `post`
 kind `meeting`:
 
 - without `req` it creates the requirement (stage `offered`, or `meeting`

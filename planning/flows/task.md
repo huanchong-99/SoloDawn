@@ -42,7 +42,8 @@ task; section J says what the requirement adds around it.
    Before confirming P may change the model or level of any task on the
    card; one confirmation applies all of them. "Don't split", "split it"
    and "ask for a change" (`act revise`, with a fixed text or P's own) send
-   it back to SEC, who posts a new brief with `replaces`. A requirement has
+   it back to SEC, who posts a new brief with `replaces`; after "split it"
+   SEC first offers the design meeting as in step 3. A requirement has
    one open brief: H marks the old one `superseded`, and it can no longer
    be confirmed.
 5. On confirm H first makes the checks of the brief's post again

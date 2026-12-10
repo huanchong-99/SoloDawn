@@ -771,9 +771,11 @@ Contents:
     has answered. When it does not split, it normally posts the brief at
     once, which opens the requirement; if it wants a meeting anyway, it
     calls `offer_meeting` with `start: true`. An addition to a requirement
-    that is still open names its `req`. A brief sent back with "split it" or
-    "don't split" is answered with a new brief that has `replaces`, without
-    offering a meeting.
+    that is still open names its `req`. A brief sent back with "split it" is
+    answered by calling `offer_meeting` with the `req` of that brief, and
+    then, once the requester has skipped the meeting or it has ended, with
+    a new brief that has `replaces`; one sent back with "don't split" is
+    answered by a new brief that has `replaces` at once.
   - A review happens only when a person asks for one. It is an ordinary
     task for the AI the person named, or one the secretary picks, behind
     the work it reviews: `depends` in a brief, `after` with `add_task`. When
