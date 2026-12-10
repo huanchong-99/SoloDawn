@@ -251,6 +251,15 @@ func (p *claudeProcess) Turn(text string) error {
 	})
 }
 
+func (p *claudeProcess) Steer(text string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.writeJSON(claudeUserMsg{
+		Type:    "user",
+		Message: claudeUserBody{Role: "user", Content: []claudeTextBlock{{Type: "text", Text: text}}},
+	})
+}
+
 func (p *claudeProcess) Interrupt() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

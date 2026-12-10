@@ -737,6 +737,34 @@ func interruptSessionTurn(h *Host, key SessionKey, reason, detail string) bool {
 	return true
 }
 
+var errNotSteerable = errors.New("session does not support mid-turn delivery")
+
+func activeSteerer(h *Host, key SessionKey) Steerer {
+	rt := stateOf(h)
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	lp := rt.procs[key]
+	if lp == nil || !lp.turnActive || rt.closing[key] || lp.interruptWhy != "" || lp.exitWhy != "" {
+		return nil
+	}
+	steerer, _ := lp.proc.(Steerer)
+	return steerer
+}
+
+func canSteerSession(h *Host, key SessionKey) bool {
+	return activeSteerer(h, key) != nil
+}
+
+// steerSessionTurn delivers text into the running turn of key when its open
+// CLI process implements Steerer.
+func steerSessionTurn(h *Host, key SessionKey, text string) error {
+	steerer := activeSteerer(h, key)
+	if steerer == nil {
+		return errNotSteerable
+	}
+	return steerer.Steer(text)
+}
+
 // reportedWhy is the reason the end of an interrupted turn is reported with.
 // A queue jump's interrupt is none (flows/agent-turn.md step 12): a turn it
 // ended is a turn that ended, and a CLI killed for not answering it crashed.

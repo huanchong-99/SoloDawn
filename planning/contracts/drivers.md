@@ -85,6 +85,8 @@ claude -p --verbose
   ignored.
 - A user turn is one line on stdin:
   `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"…"}]}}`.
+  Writing the same `user` line while a turn is running injects a mid-turn
+  `decided` answer into the active turn (`Steerer`) `[documented]`.
 - A turn ends with an event of `type` `result`; usage is read from it, and
   the rate-limit window from the `rate_limit_event` of each turn (mapping
   `rateLimitType` `"five_hour"` `[unverified]`, `"seven_day"`, and
@@ -178,7 +180,10 @@ JSON-RPC over stdio, one JSON object per line `[verified]`:
    id. Thread parameters, not launch flags: `cwd`, `sandbox`,
    `approvalPolicy`, `developerInstructions` (the instructions of section
    4) and `config`; no `model` (section 1). Codex creates the thread id.
-3. `turn/start` with the turn text. The turn ends with `turn/completed`;
+3. `turn/start` with the turn text. While a turn is active and its `turnId`
+   is known, `turn/steer` (`threadId`, `expectedTurnId`, `input`) appends a
+   mid-turn `decided` answer to the active turn without starting a new turn
+   (`Steerer`) `[documented]`. The turn ends with `turn/completed`;
    usage arrives in `thread/tokenUsage/updated` and the rate-limit windows
    in `account/rateLimits/updated` (mapping `windowDurationMins` `300` and
    `10080` to `window`). A `thread/resume` for a missing rollout

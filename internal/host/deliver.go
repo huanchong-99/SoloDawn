@@ -927,13 +927,16 @@ func stepAI(h *Host, d *delivery, key aiGroupKey) bool {
 	return stepSessions(h, d, key, ai)
 }
 
-// stepSessions gives the AI its next turn. While it runs one, only a jump
-// item does anything: it interrupts that turn and stays held until the turn
-// has ended (flows/agent-turn.md C). The holds are read after a report that
-// waited for the home.
+// stepSessions gives the AI its next turn. While it runs one, a jump item
+// interrupts that turn and stays held until the turn has ended
+// (flows/agent-turn.md C); otherwise, decided items for the running session
+// are steered into it when its CLI supports mid-turn input. The holds are read
+// after a report that waited for the home.
 func stepSessions(h *Host, d *delivery, key aiGroupKey, ai aiInfo) bool {
 	if s, busy := findSessionInState(memberSessions(h, key.group, key.member), Working); busy {
-		jumpRunningTurn(h, d, key, ai, s.SessionKey)
+		if !jumpRunningTurn(h, d, key, ai, s.SessionKey) {
+			steerRunningDecided(h, d, key, ai, s)
+		}
 		return false
 	}
 	d.dropUninterrupted(key)
@@ -949,19 +952,92 @@ func stepSessions(h *Host, d *delivery, key aiGroupKey, ai aiInfo) bool {
 // jumpRunningTurn interrupts the turn the AI is running, for the first jump
 // item that only this turn holds and whose session can be prepared
 // (flows/agent-turn.md step 12). The item stays held and unacknowledged until
-// the turn has ended, however it ends.
-func jumpRunningTurn(h *Host, d *delivery, key aiGroupKey, ai aiInfo, running SessionKey) {
+// the turn has ended, however it ends. It reports whether it interrupted the
+// running turn.
+func jumpRunningTurn(h *Host, d *delivery, key aiGroupKey, ai aiInfo, running SessionKey) bool {
 	jump, target, ok := firstJump(h, d, key, ai)
 	if !ok {
-		return
+		return false
 	}
 	p := &preemption{session: running, turn: ContinueTurn, msg: jump.item.Msg, told: target.key == running}
 	if !d.openPreemption(key, p) {
-		return
+		return false
 	}
 	if !canPrepare(h, ai, target, jump) || !interruptSessionTurn(h, running, "jump", "") {
 		d.closePreemption(key, p)
+		return false
 	}
+	return true
+}
+
+// steerRunningDecided delivers held decided items targeting the running
+// session s directly into its active turn when its CLI supports mid-turn
+// input. If steering fails (for example, the turn ended in the meantime), the
+// items stay held and unacknowledged for normal delivery after TurnEnded.
+func steerRunningDecided(h *Host, d *delivery, key aiGroupKey, ai aiInfo, s Session) {
+	if !canSteerSession(h, s.SessionKey) {
+		return
+	}
+	batch := takeRunningDecided(h, d, key, ai, s.SessionKey)
+	if len(batch) == 0 {
+		return
+	}
+	unseen := filterUnseenItems(h, batch)
+	if len(unseen) == 0 {
+		return
+	}
+	rawItems, _ := collectRawItems(unseen)
+	text, _, err := Compose(h, s, ItemsTurn, rawItems)
+	if err != nil {
+		log.Printf("host: compose steer %v: %v", s.SessionKey, err)
+		d.prependHeld(key, unseen)
+		return
+	}
+	if err := steerSessionTurn(h, s.SessionKey, text); err != nil {
+		d.prependHeld(key, unseen)
+		return
+	}
+	if err := commitTurnItems(h, ai.agent, s.SessionKey, unseen); err != nil {
+		log.Printf("host: commit steered %v: %v", s.SessionKey, err)
+		return
+	}
+	ackBatch(h, unseen)
+}
+
+func takeRunningDecided(h *Host, d *delivery, key aiGroupKey, ai aiInfo, running SessionKey) []verifiedItem {
+	d.mu.Lock()
+	queue := slices.Clone(d.held[key])
+	preempted := len(d.pre[key]) > 0
+	d.mu.Unlock()
+	if preempted || len(queue) == 0 {
+		return nil
+	}
+	look := lookAt(h, key)
+	var taken []verifiedItem
+	takenIDs := map[int64]bool{}
+	for _, v := range queue {
+		if v.item.Why == "decided" && !look.heldBesidesTurn(v) && routeSessionItem(h, ai, v).key == running {
+			taken = append(taken, v)
+			takenIDs[v.item.Item] = true
+		}
+	}
+	if len(taken) == 0 {
+		return nil
+	}
+	d.removeHeldItems(key, takenIDs)
+	return taken
+}
+
+func filterUnseenItems(h *Host, batch []verifiedItem) []verifiedItem {
+	var unseen []verifiedItem
+	for _, v := range batch {
+		if seen, _ := hasAuditItem(h.Store, v.home, v.item.Item); seen {
+			sendAck(h, v.home, v.group, v.item.Item)
+			continue
+		}
+		unseen = append(unseen, v)
+	}
+	return unseen
 }
 
 func canPrepare(h *Host, ai aiInfo, target routedTarget, v verifiedItem) bool {
