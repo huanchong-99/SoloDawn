@@ -355,7 +355,7 @@ func TestRoundsTenExchangesPauseAndResume(t *testing.T) {
 }
 
 func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
-	t.Run("main-line, human-only, self-only, review rows, report, done task, and no secretary", func(t *testing.T) {
+	t.Run("main-line, human-only, self-only, report, done task, and no secretary", func(t *testing.T) {
 		s, d := rndState(t), &rndDisk{msgs: map[string]proto.MsgRow{}}
 		taskID := id(70)
 		s.Tasks[taskID] = rndTaskRow(taskID, 1)
@@ -366,29 +366,9 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 		s.Commit(briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 52, briefA, "progress", taskID, "self note", []string{briefA}, "")))
 		equal(t, s.Tasks[taskID].Thread.Rounds, 0)
 
-		// Review without AI mentions (reviewed item, not mention) counts no round.
-		t1 := s.Tasks[taskID]
-		t1.Step = "review"
-		s.Tasks[taskID] = t1
-		revBody := fmt.Sprintf(`{"task":%q,"report":%q,"score":80,"items":[]}`, taskID, id(49))
-		s.Commit(briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 53, briefB, "review", taskID, "needs work", []string{}, revBody)))
-		equal(t, s.Tasks[taskID].Thread.Rounds, 0)
-
-		// Sixth failed review mentioning another AI writes [reviewMsg, taskFailedMsg, taskRow] and counts 1 round.
-		t1 = s.Tasks[taskID]
-		t1.Step, t1.Review = "review", &proto.Review{Round: 5, Failed: 5, Score: 80, By: briefB, Report: id(49), At: clock - 500}
-		s.Tasks[taskID] = t1
-		revSixth := briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 54, briefB, "review", taskID, "stop", []string{briefA}, revBody))
-		equal(t, len(revSixth.Rows), 3)
-		s.Commit(revSixth)
-		equal(t, s.Tasks[taskID].Thread.Rounds, 1)
-
-		// Report mentioning another AI counts 1 round even though report queues no mention item.
-		t1 = s.Tasks[taskID]
-		t1.State, t1.Step, t1.Failures, t1.Review = "active", "work", 0, nil
-		s.Tasks[taskID] = t1
+		// Report mentioning another AI counts 1 round and completes the task.
 		s.Commit(briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 55, briefA, "report", taskID, "", []string{briefB}, "")))
-		equal(t, []any{s.Tasks[taskID].Thread.Rounds, s.Tasks[taskID].Report}, []any{2, id(55)})
+		equal(t, []any{s.Tasks[taskID].State, s.Tasks[taskID].Thread.Rounds, s.Tasks[taskID].Report}, []any{"done", 1, id(55)})
 
 		// In the thread of a done task, reaching limits.rounds increments Thread.Rounds without pausing or writing rounds_limit.
 		doneTask := s.Tasks[taskID]
@@ -398,11 +378,11 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 		equal(t, len(afterDone.Rows), 2)
 		equal(t, afterDone.Items, []home.Item{{AI: briefB, Why: "mention", Task: taskID, Msg: id(56)}})
 		s.Commit(afterDone)
-		equal(t, []any{s.Tasks[taskID].State, s.Tasks[taskID].Step, s.Tasks[taskID].Thread.Rounds}, []any{"done", "review", 10})
+		equal(t, []any{s.Tasks[taskID].State, s.Tasks[taskID].Thread.Rounds}, []any{"done", 10})
 
 		// Without a secretary, reaching limits.rounds writes rounds_limit without queuing a secretary notice.
 		activeAgain := s.Tasks[taskID]
-		activeAgain.State, activeAgain.Step, activeAgain.Thread.Rounds = "active", "work", 9
+		activeAgain.State, activeAgain.Thread.Rounds = "active", 9
 		s.Tasks[taskID] = activeAgain
 		s.Group.Secretary = ""
 		noSec := briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 57, briefA, "question", taskID, "q", []string{briefB}, ""))
@@ -413,11 +393,11 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 		briefRefused(t, briefApply(t, s, d, receipts{}, browser, rndPostEnv(browser, 58, "", "progress", taskID, "no", []string{}, "")), "forbidden")
 	})
 
-	t.Run("person post at step review deduplicates IfNone review item and restores pending card wait", func(t *testing.T) {
+	t.Run("person post ends rounds pause and restores pending card wait", func(t *testing.T) {
 		s := rndState(t)
 		t1ID, t2ID := id(70), id(71)
 		t1 := rndTaskRow(t1ID, 1)
-		t1.State, t1.Step, t1.Thread.Rounds = "paused", "review", 10
+		t1.State, t1.Thread.Rounds = "paused", 10
 		t1.Wait = &proto.TaskWait{Kind: "rounds", Since: clock - 2000}
 		s.Tasks[t1ID] = t1
 
@@ -427,27 +407,14 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 				{RowHeader: proto.RowHeader{Type: "msg", ID: id(81)}, Thread: &t1ID, Kind: "decision", Timestamp: 200, Body: json.RawMessage(fmt.Sprintf(`{"task":%q,"to":["u-dec"]}`, t1ID))},
 				{RowHeader: proto.RowHeader{Type: "msg", ID: id(82)}, Thread: &t1ID, Kind: "approval", Timestamp: 300, Body: json.RawMessage(fmt.Sprintf(`{"task":%q,"approvers":["u-app"]}`, t1ID))},
 			},
-			queued: []store.Item{
-				{ID: 1, AI: briefB, Why: "review", Task: &t2ID, Msg: rndPtr(id(49))},
-				{ID: 2, AI: briefB, Why: "review", Task: &t1ID, Msg: rndPtr(id(48))},
-			},
 		}
 
 		res := briefApply(t, s, d, receipts{}, browser, rndPostEnv(browser, 85, "", "text", t1ID, "continue", []string{briefA}, ""))
 		equal(t, res.Items, []home.Item{
-			{AI: briefB, Why: "review", Task: t1ID, Msg: id(49)},
 			{AI: briefA, Why: "mention", Task: t1ID, Msg: id(85)},
 		})
 		s.Commit(res)
 		equal(t, s.Tasks[t1ID].Wait, &proto.TaskWait{Kind: "approval", Msg: id(82), Who: []string{"u-app"}, Since: 300})
-
-		// Matching queued review suppresses duplicate review item on row 22 activation.
-		t1 = s.Tasks[t1ID]
-		t1.State, t1.Wait, t1.Thread.Rounds = "paused", &proto.TaskWait{Kind: "rounds", Since: clock}, 10
-		s.Tasks[t1ID] = t1
-		d.queued = []store.Item{{ID: 3, AI: briefB, Why: "review", Task: &t1ID, Msg: rndPtr(id(49))}}
-		resDup := briefApply(t, s, d, receipts{}, browser, rndPostEnv(browser, 86, "", "text", t1ID, "again", []string{}, ""))
-		equal(t, len(resDup.Items), 0)
 	})
 }
 

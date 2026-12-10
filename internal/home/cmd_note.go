@@ -105,7 +105,7 @@ func noteForget(s *State, c Command) (Result, *Refusal) {
 
 func noteForgettable(d Disk, r, id string) *Refusal {
 	if r != noteRowType {
-		return &Refusal{"conflict", "only a note can be forgotten"}
+		return &Refusal{"bad_request", "only a note can be forgotten"}
 	}
 	if _, ok := d.Note(id); !ok {
 		return &Refusal{"not_found", "the note does not exist"}

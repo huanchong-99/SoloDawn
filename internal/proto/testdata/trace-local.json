@@ -247,9 +247,9 @@
         "t": "cmd",
         "id": 2,
         "env": {
-          "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"eidbAPCqbEQST1SNYbMP3w\",\"foundation\":false,\"depends\":[]}],\"pass\":90,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+          "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
           "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-          "s": "wjJM7oCkjZPFtZ5R2ZkslvZcU8oWWOjRg9zAr7OYFK16I2eAFY50jlseZeswTqY0yuKs4NqpzAaBBtiwPSnTCw"
+          "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
         }
       },
       "answer": {
@@ -292,12 +292,12 @@
                 {
                   "title": "Node: report path changes",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "reviewer": "eidbAPCqbEQST1SNYbMP3w",
+                  "reviewer": "",
                   "foundation": false,
                   "depends": []
                 }
               ],
-              "pass": 90,
+              "pass": 0,
               "requester": "DKw0rLCzCzFN9QWElDOhrQ",
               "replaces": null
             },
@@ -305,9 +305,9 @@
               "status": "pending"
             },
             "env": {
-              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"eidbAPCqbEQST1SNYbMP3w\",\"foundation\":false,\"depends\":[]}],\"pass\":90,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
               "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-              "s": "wjJM7oCkjZPFtZ5R2ZkslvZcU8oWWOjRg9zAr7OYFK16I2eAFY50jlseZeswTqY0yuKs4NqpzAaBBtiwPSnTCw"
+              "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
             }
           }
         ]
@@ -365,12 +365,12 @@
                 {
                   "title": "Node: report path changes",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "reviewer": "eidbAPCqbEQST1SNYbMP3w",
+                  "reviewer": "",
                   "foundation": false,
                   "depends": []
                 }
               ],
-              "pass": 90,
+              "pass": 0,
               "requester": "DKw0rLCzCzFN9QWElDOhrQ",
               "replaces": null
             },
@@ -385,9 +385,9 @@
               }
             },
             "env": {
-              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"eidbAPCqbEQST1SNYbMP3w\",\"foundation\":false,\"depends\":[]}],\"pass\":90,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
               "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-              "s": "wjJM7oCkjZPFtZ5R2ZkslvZcU8oWWOjRg9zAr7OYFK16I2eAFY50jlseZeswTqY0yuKs4NqpzAaBBtiwPSnTCw"
+              "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
             }
           },
           {
@@ -400,11 +400,10 @@
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
             "state": "active",
-            "step": "work",
+            "step": "",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "reviewer": "eidbAPCqbEQST1SNYbMP3w",
             "foundation": false,
-            "pass": 90,
+            "pass": 0,
             "depends": [],
             "wait": null,
             "failures": 0,
@@ -483,11 +482,10 @@
                   "origin": "brief",
                   "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
                   "state": "active",
-                  "step": "work",
+                  "step": "",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "reviewer": "eidbAPCqbEQST1SNYbMP3w",
                   "foundation": false,
-                  "pass": 90,
+                  "pass": 0,
                   "depends": [],
                   "wait": null,
                   "failures": 0,
@@ -541,12 +539,12 @@
                       {
                         "title": "Node: report path changes",
                         "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                        "reviewer": "eidbAPCqbEQST1SNYbMP3w",
+                        "reviewer": "",
                         "foundation": false,
                         "depends": []
                       }
                     ],
-                    "pass": 90,
+                    "pass": 0,
                     "requester": "DKw0rLCzCzFN9QWElDOhrQ",
                     "replaces": null
                   },
@@ -561,9 +559,9 @@
                     }
                   },
                   "env": {
-                    "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"eidbAPCqbEQST1SNYbMP3w\",\"foundation\":false,\"depends\":[]}],\"pass\":90,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+                    "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
                     "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-                    "s": "wjJM7oCkjZPFtZ5R2ZkslvZcU8oWWOjRg9zAr7OYFK16I2eAFY50jlseZeswTqY0yuKs4NqpzAaBBtiwPSnTCw"
+                    "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
                   }
                 }
               }
@@ -635,11 +633,10 @@
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
             "state": "active",
-            "step": "work",
+            "step": "",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "reviewer": "eidbAPCqbEQST1SNYbMP3w",
             "foundation": false,
-            "pass": 90,
+            "pass": 0,
             "depends": [],
             "wait": null,
             "failures": 0,
@@ -705,37 +702,56 @@
             }
           },
           {
+            "r": "msg",
+            "id": "h-5JO9k8kzpXr8WU2rWgMQ",
+            "seq": 809,
+            "pos": 809,
+            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
+            "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
+            "main": false,
+            "by": "system",
+            "kind": "system",
+            "ts": 1763600150000,
+            "text": "",
+            "mentions": [],
+            "re": null,
+            "body": {
+              "code": "task_done",
+              "task": "m9rr_hiiT8n2dHNSTlYVKQ"
+            },
+            "state": null
+          },
+          {
             "r": "task",
             "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 809,
+            "seq": 810,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "num": 12,
             "title": "Node: report path changes",
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
-            "state": "active",
-            "step": "review",
+            "state": "done",
+            "step": "",
             "report": "PDqIOgE7mSm24_PdskpvVg",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "reviewer": "eidbAPCqbEQST1SNYbMP3w",
             "foundation": false,
-            "pass": 90,
+            "pass": 0,
             "depends": [],
             "wait": null,
             "failures": 0,
             "thread": {
-              "count": 2,
+              "count": 3,
               "rounds": 0,
               "last": {
-                "by": "amN_vvO5mnzm6dn1FWj0-Q",
-                "kind": "report",
-                "text": "Path events are sent on every switch. Ran the tests: 42 passed. Commit 9f2c1ab on branch t12-path-events.",
+                "by": "system",
+                "kind": "system",
+                "text": "",
                 "ts": 1763600150000
               }
             },
             "stats": {
               "started": 1763600030000,
-              "ended": null
+              "ended": 1763600150000
             },
             "created": 1763600030000
           }
@@ -751,65 +767,63 @@
               {
                 "item": {
                   "item": 4,
-                  "ai": "eidbAPCqbEQST1SNYbMP3w",
-                  "why": "review",
+                  "ai": "DPCZ39OiwZepCQEMDC04ow",
+                  "why": "notice",
                   "task": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "msg": "PDqIOgE7mSm24_PdskpvVg"
+                  "msg": "h-5JO9k8kzpXr8WU2rWgMQ",
+                  "code": "task_done"
                 },
                 "msg": {
                   "r": "msg",
-                  "id": "PDqIOgE7mSm24_PdskpvVg",
-                  "seq": 808,
-                  "pos": 808,
+                  "id": "h-5JO9k8kzpXr8WU2rWgMQ",
+                  "seq": 809,
+                  "pos": 809,
                   "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
                   "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
                   "main": false,
-                  "by": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "kind": "report",
+                  "by": "system",
+                  "kind": "system",
                   "ts": 1763600150000,
-                  "text": "Path events are sent on every switch. Ran the tests: 42 passed. Commit 9f2c1ab on branch t12-path-events.",
+                  "text": "",
                   "mentions": [],
                   "re": null,
-                  "body": {},
-                  "state": null,
-                  "env": {
-                    "p": "{\"t\":\"post\",\"n\":\"PDqIOgE7mSm24_PdskpvVg\",\"ts\":1763600150000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"kind\":\"report\",\"thread\":\"m9rr_hiiT8n2dHNSTlYVKQ\",\"main\":false,\"text\":\"Path events are sent on every switch. Ran the tests: 42 passed. Commit 9f2c1ab on branch t12-path-events.\",\"mentions\":[],\"re\":null,\"body\":{}}",
-                    "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-                    "s": "gf9VUWszwvaLO0UsT2ZlgxKVk20_ersl_vxaZ6FK4otOa8FPptwWqUvxcxOvfxsr5HK1MiXeGhyM2kHU5tKEDw"
-                  }
+                  "body": {
+                    "code": "task_done",
+                    "task": "m9rr_hiiT8n2dHNSTlYVKQ"
+                  },
+                  "state": null
                 },
                 "task": {
                   "r": "task",
                   "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "seq": 809,
+                  "seq": 810,
                   "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
                   "num": 12,
                   "title": "Node: report path changes",
                   "origin": "brief",
                   "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
-                  "state": "active",
-                  "step": "review",
+                  "state": "done",
+                  "step": "",
                   "report": "PDqIOgE7mSm24_PdskpvVg",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "reviewer": "eidbAPCqbEQST1SNYbMP3w",
                   "foundation": false,
-                  "pass": 90,
+                  "pass": 0,
                   "depends": [],
                   "wait": null,
                   "failures": 0,
                   "thread": {
-                    "count": 2,
+                    "count": 3,
                     "rounds": 0,
                     "last": {
-                      "by": "amN_vvO5mnzm6dn1FWj0-Q",
-                      "kind": "report",
-                      "text": "Path events are sent on every switch. Ran the tests: 42 passed. Commit 9f2c1ab on branch t12-path-events.",
+                      "by": "system",
+                      "kind": "system",
+                      "text": "",
                       "ts": 1763600150000
                     }
                   },
                   "stats": {
                     "started": 1763600030000,
-                    "ended": null
+                    "ended": 1763600150000
                   },
                   "created": 1763600030000
                 }
@@ -832,232 +846,13 @@
         "t": "cmd",
         "id": 6,
         "env": {
-          "p": "{\"t\":\"post\",\"n\":\"ve2I2R3vdH44jz1g8O3nmw\",\"ts\":1763600230000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"eidbAPCqbEQST1SNYbMP3w\",\"kind\":\"review\",\"thread\":\"m9rr_hiiT8n2dHNSTlYVKQ\",\"main\":false,\"text\":\"Path transitions and round-trip fields are covered cleanly.\",\"mentions\":[],\"re\":null,\"body\":{\"task\":\"m9rr_hiiT8n2dHNSTlYVKQ\",\"report\":\"PDqIOgE7mSm24_PdskpvVg\",\"score\":93,\"items\":[{\"text\":\"Covers direct-to-relay and relay-to-direct transitions.\",\"veto\":false,\"file\":\"internal/peer/path.go\",\"line\":42}]}}",
-          "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-          "s": "sDkw3iUCpbL1rRWglQaKiN-PNCNCXJi8AiS_MPnzVqT0ufWYQirUHvpaAfsWC5pKy0sjJ86lT9BxOOmdx4tfCA"
-        }
-      },
-      "answer": {
-        "re": 6,
-        "ok": true,
-        "passed": true,
-        "round": 1
-      },
-      "rows": {
-        "t": "rows",
-        "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-        "rows": [
-          {
-            "r": "msg",
-            "id": "ve2I2R3vdH44jz1g8O3nmw",
-            "seq": 810,
-            "pos": 810,
-            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-            "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "main": false,
-            "by": "eidbAPCqbEQST1SNYbMP3w",
-            "kind": "review",
-            "ts": 1763600230000,
-            "text": "Path transitions and round-trip fields are covered cleanly.",
-            "mentions": [],
-            "re": null,
-            "body": {
-              "task": "m9rr_hiiT8n2dHNSTlYVKQ",
-              "num": 12,
-              "title": "Node: report path changes",
-              "report": "PDqIOgE7mSm24_PdskpvVg",
-              "round": 1,
-              "score": 93,
-              "pass": 90,
-              "ok": true,
-              "items": [
-                {
-                  "text": "Covers direct-to-relay and relay-to-direct transitions.",
-                  "veto": false,
-                  "file": "internal/peer/path.go",
-                  "line": 42
-                }
-              ]
-            },
-            "state": null,
-            "env": {
-              "p": "{\"t\":\"post\",\"n\":\"ve2I2R3vdH44jz1g8O3nmw\",\"ts\":1763600230000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"eidbAPCqbEQST1SNYbMP3w\",\"kind\":\"review\",\"thread\":\"m9rr_hiiT8n2dHNSTlYVKQ\",\"main\":false,\"text\":\"Path transitions and round-trip fields are covered cleanly.\",\"mentions\":[],\"re\":null,\"body\":{\"task\":\"m9rr_hiiT8n2dHNSTlYVKQ\",\"report\":\"PDqIOgE7mSm24_PdskpvVg\",\"score\":93,\"items\":[{\"text\":\"Covers direct-to-relay and relay-to-direct transitions.\",\"veto\":false,\"file\":\"internal/peer/path.go\",\"line\":42}]}}",
-              "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-              "s": "sDkw3iUCpbL1rRWglQaKiN-PNCNCXJi8AiS_MPnzVqT0ufWYQirUHvpaAfsWC5pKy0sjJ86lT9BxOOmdx4tfCA"
-            }
-          },
-          {
-            "r": "msg",
-            "id": "0yuJMQyezSnkuUnz9LDQsw",
-            "seq": 811,
-            "pos": 811,
-            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-            "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "main": false,
-            "by": "system",
-            "kind": "system",
-            "ts": 1763600230000,
-            "text": "",
-            "mentions": [],
-            "re": null,
-            "body": {
-              "code": "task_done",
-              "task": "m9rr_hiiT8n2dHNSTlYVKQ"
-            },
-            "state": null
-          },
-          {
-            "r": "task",
-            "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 812,
-            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-            "num": 12,
-            "title": "Node: report path changes",
-            "origin": "brief",
-            "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
-            "state": "done",
-            "step": "review",
-            "report": "PDqIOgE7mSm24_PdskpvVg",
-            "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "reviewer": "eidbAPCqbEQST1SNYbMP3w",
-            "foundation": false,
-            "pass": 90,
-            "depends": [],
-            "review": {
-              "round": 1,
-              "failed": 0,
-              "score": 93,
-              "ok": true,
-              "by": "eidbAPCqbEQST1SNYbMP3w",
-              "report": "PDqIOgE7mSm24_PdskpvVg",
-              "at": 1763600230000
-            },
-            "wait": null,
-            "failures": 0,
-            "thread": {
-              "count": 4,
-              "rounds": 0,
-              "last": {
-                "by": "system",
-                "kind": "system",
-                "text": "",
-                "ts": 1763600230000
-              }
-            },
-            "stats": {
-              "started": 1763600030000,
-              "ended": 1763600230000
-            },
-            "created": 1763600030000
-          }
-        ]
-      },
-      "inboxes": [
-        {
-          "to": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-          "inbox": {
-            "t": "inbox",
-            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-            "items": [
-              {
-                "item": {
-                  "item": 5,
-                  "ai": "DPCZ39OiwZepCQEMDC04ow",
-                  "why": "notice",
-                  "task": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "msg": "0yuJMQyezSnkuUnz9LDQsw",
-                  "code": "task_done"
-                },
-                "msg": {
-                  "r": "msg",
-                  "id": "0yuJMQyezSnkuUnz9LDQsw",
-                  "seq": 811,
-                  "pos": 811,
-                  "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-                  "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "main": false,
-                  "by": "system",
-                  "kind": "system",
-                  "ts": 1763600230000,
-                  "text": "",
-                  "mentions": [],
-                  "re": null,
-                  "body": {
-                    "code": "task_done",
-                    "task": "m9rr_hiiT8n2dHNSTlYVKQ"
-                  },
-                  "state": null
-                },
-                "task": {
-                  "r": "task",
-                  "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "seq": 812,
-                  "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-                  "num": 12,
-                  "title": "Node: report path changes",
-                  "origin": "brief",
-                  "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
-                  "state": "done",
-                  "step": "review",
-                  "report": "PDqIOgE7mSm24_PdskpvVg",
-                  "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "reviewer": "eidbAPCqbEQST1SNYbMP3w",
-                  "foundation": false,
-                  "pass": 90,
-                  "depends": [],
-                  "review": {
-                    "round": 1,
-                    "failed": 0,
-                    "score": 93,
-                    "ok": true,
-                    "by": "eidbAPCqbEQST1SNYbMP3w",
-                    "report": "PDqIOgE7mSm24_PdskpvVg",
-                    "at": 1763600230000
-                  },
-                  "wait": null,
-                  "failures": 0,
-                  "thread": {
-                    "count": 4,
-                    "rounds": 0,
-                    "last": {
-                      "by": "system",
-                      "kind": "system",
-                      "text": "",
-                      "ts": 1763600230000
-                    }
-                  },
-                  "stats": {
-                    "started": 1763600030000,
-                    "ended": 1763600230000
-                  },
-                  "created": 1763600030000
-                }
-              }
-            ]
-          },
-          "acks": [
-            {
-              "t": "ack",
-              "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
-              "item": 5
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "from": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-      "cmd": {
-        "t": "cmd",
-        "id": 7,
-        "env": {
           "p": "{\"t\":\"post\",\"n\":\"qn7T659sHreaXX_WDoIsPA\",\"ts\":1763600280000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"summary\",\"thread\":\"m9rr_hiiT8n2dHNSTlYVKQ\",\"main\":true,\"text\":\"Path changes are reported with the active transport kind and round-trip time.\",\"mentions\":[],\"re\":null,\"body\":{}}",
           "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
           "s": "G63Faq6DYFuYasjekEnxRzh4V6BOQBfxnNb2TxIlfAXJ5j1NGEannucUiB7vI8P89wI-AlCjXDT1WN7qGCmoDA"
         }
       },
       "answer": {
-        "re": 7,
+        "re": 6,
         "ok": true
       },
       "rows": {
@@ -1067,8 +862,8 @@
           {
             "r": "msg",
             "id": "qn7T659sHreaXX_WDoIsPA",
-            "seq": 813,
-            "pos": 813,
+            "seq": 811,
+            "pos": 811,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
             "main": true,
@@ -1080,9 +875,9 @@
             "re": null,
             "body": {
               "task": "m9rr_hiiT8n2dHNSTlYVKQ",
-              "score": 93,
-              "rounds": 1,
-              "minutes": 3
+              "score": 0,
+              "rounds": 0,
+              "minutes": 2
             },
             "state": null,
             "env": {
@@ -1094,33 +889,23 @@
           {
             "r": "task",
             "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 814,
+            "seq": 812,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "num": 12,
             "title": "Node: report path changes",
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
             "state": "done",
-            "step": "review",
+            "step": "",
             "report": "PDqIOgE7mSm24_PdskpvVg",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "reviewer": "eidbAPCqbEQST1SNYbMP3w",
             "foundation": false,
-            "pass": 90,
+            "pass": 0,
             "depends": [],
-            "review": {
-              "round": 1,
-              "failed": 0,
-              "score": 93,
-              "ok": true,
-              "by": "eidbAPCqbEQST1SNYbMP3w",
-              "report": "PDqIOgE7mSm24_PdskpvVg",
-              "at": 1763600230000
-            },
             "wait": null,
             "failures": 0,
             "thread": {
-              "count": 5,
+              "count": 4,
               "rounds": 0,
               "last": {
                 "by": "DPCZ39OiwZepCQEMDC04ow",
@@ -1131,7 +916,7 @@
             },
             "stats": {
               "started": 1763600030000,
-              "ended": 1763600230000
+              "ended": 1763600150000
             },
             "created": 1763600030000
           }

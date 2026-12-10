@@ -88,9 +88,8 @@ func tskActive(taskID string, num int) proto.TaskRow {
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: taskID, Seq: 8},
 		Group:     groupID, Num: num, Title: "Report path changes",
-		Origin: "brief", Brief: id(70), State: "active", Step: "work", Report: "m1",
-		Assignee: tskA, Reviewer: tskB, Pass: 90, Depends: []string{},
-		Review: &proto.Review{Round: 1, Failed: 1, Score: 80, OK: false, By: tskB, Report: "m0", At: clock - 2000},
+		Origin: "brief", Brief: id(70), State: "active", Report: "m1",
+		Assignee: tskA, Depends: []string{},
 		Thread: proto.ThreadSummary{Count: 2, Rounds: 1},
 		Stats:  proto.TaskStats{Started: clock - 5000}, Created: clock - 5000,
 	}
@@ -168,13 +167,13 @@ func tskShare(s *home.State, a, b string) {
 	s.AIs[b] = shared
 }
 
-func tskAssignCmd(n byte, as, taskID, assignee, reviewer string) proto.TaskAssign {
+func tskAssignCmd(n byte, as, taskID, assignee string) proto.TaskAssign {
 	return proto.TaskAssign{
 		TaskCommand: proto.TaskCommand{
 			HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(n)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(as)},
 			Op:          "assign", ID: proto.ID(taskID),
 		},
-		Assignee: proto.ID(assignee), Reviewer: proto.ID(reviewer),
+		Assignee: proto.ID(assignee),
 	}
 }
 
@@ -199,7 +198,7 @@ func TestTaskCmdStartCreatesDirectTasks(t *testing.T) {
 		wantTask := proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: taskID, Seq: 11}, Group: groupID, Num: 5,
 			Title: "Choose: a label", Origin: "direct", Plan: "Ask first.",
-			State: "active", Step: "work", Assignee: tskA, Pass: 90, Depends: []string{},
+			State: "active", Assignee: tskA, Depends: []string{},
 			Created: clock, Stats: proto.TaskStats{Started: clock},
 		}
 		wantMsg := proto.MsgRow{
@@ -244,7 +243,7 @@ func TestTaskCmdStartCreatesDirectTasks(t *testing.T) {
 				s := tskState(t)
 				tskShare(s, tskB, tskC)
 				running := tskActive(id(76), 4)
-				running.Assignee, running.State, running.Reviewer = holder[0], holder[1], tskA
+				running.Assignee, running.State = holder[0], holder[1]
 				s.Tasks[running.ID] = running
 				taskID := id(74)
 				cmd := proto.TaskStart{
@@ -257,7 +256,7 @@ func TestTaskCmdStartCreatesDirectTasks(t *testing.T) {
 				res := tskSend(t, s, tskDisk{}, receipts{}, node, cmd)
 				equal(t, res.Answer, store.Outcome{OK: true, Num: 5})
 				got := res.Rows[0].Value().(proto.TaskRow)
-				equal(t, []string{got.State, got.Step, got.Plan}, []string{"queued", "work", "After the first."})
+				equal(t, []string{got.State, got.Plan}, []string{"queued", "After the first."})
 				equal(t, got.Wait, &proto.TaskWait{Kind: "busy", Since: clock})
 				equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Task: taskID, Msg: taskID, Code: "task_started"}})
 			})
@@ -348,14 +347,14 @@ func TestTaskCmdStartRefusals(t *testing.T) {
 	}
 }
 
-// Row 11: task assign updates roles, retires superseded items, marks pending
-// approval cards reassigned, by its sender, while leaving decision cards and
-// other tasks' cards pending, attaches the latest review message, and drops
-// the assign item on a queued or paused task.
+// Row 11: task assign updates the assignee, retires superseded items, marks
+// pending approval cards reassigned by its sender while leaving decision cards
+// and other tasks' cards pending, and drops the assign item on a queued or
+// paused task.
 func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 	taskID, otherTask := id(77), id(78)
 
-	t.Run("reassign active task with approval, decision, queued items and thread feedback", func(t *testing.T) {
+	t.Run("reassign active task with approval, decision and queued items", func(t *testing.T) {
 		s := tskState(t)
 		task := tskActive(taskID, 7)
 		appCard := tskApprovalCard(id(80), taskID, clock-900, browser.ID())
@@ -364,15 +363,10 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		task.Wait = &proto.TaskWait{Kind: "approval", Msg: appCard.ID, Who: []string{browser.ID()}, Since: clock - 900}
 		s.Tasks[taskID] = task
 
-		checksMsg := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: id(83), Seq: 9}, Pos: 9, Kind: "review"}
-		progMsg := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: id(84), Seq: 10}, Pos: 10, Kind: "progress"}
 		d := tskDisk{
 			pending: []proto.MsgRow{appCard, decCard, otherCard},
-			threads: map[string][]proto.MsgRow{taskID: {progMsg, checksMsg}},
 			queued: []store.Item{
 				tskQueuedItem(1, taskID, tskA, "assign", ""),
-				tskQueuedItem(2, taskID, tskA, "reviewed", ""),
-				tskQueuedItem(3, taskID, tskB, "review", "m0"),
 				tskQueuedItem(4, otherTask, tskA, "assign", ""),
 				tskQueuedItem(5, "", tskA, "mention", ""),
 			},
@@ -386,8 +380,8 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		}
 		res := tskSend(t, s, d, receipts{}, laptop, cmd)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, res.Retire, []int64{1, 2})
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taskID, Msg: checksMsg.ID}})
+		equal(t, res.Retire, []int64{1})
+		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taskID, Msg: taskID}})
 
 		at, by := int64(clock), aiID
 		wantCard := appCard
@@ -398,21 +392,13 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		equal(t, briefRows(res), []any{wantTask, wantCard})
 	})
 
-	t.Run("foreign reviewer waits for consent without changing the approval card", func(t *testing.T) {
+	t.Run("foreign assignee waits for consent", func(t *testing.T) {
 		s := tskState(t)
 		task := tskActive(taskID, 7)
-		task.Step = "review"
-		appCard := tskApprovalCard(id(80), taskID, clock-900, browser.ID())
-		checksMsg := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: id(83), Seq: 9}, Pos: 9, Kind: "review"}
 		s.Tasks[taskID] = task
 		d := tskDisk{
-			pending: []proto.MsgRow{appCard},
-			threads: map[string][]proto.MsgRow{taskID: {checksMsg}},
 			queued: []store.Item{
-				tskQueuedItem(10, taskID, tskB, "review", "m1"),
-				tskQueuedItem(11, taskID, tskB, "mention", ""),
 				tskQueuedItem(12, taskID, tskA, "assign", ""),
-				tskQueuedItem(13, taskID, tskC, "review", "m1"),
 			},
 		}
 		cmd := proto.TaskAssign{
@@ -420,11 +406,11 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 				HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(8)), Timestamp: clock, Group: proto.ID(groupID)},
 				Op:          "assign", ID: proto.ID(taskID),
 			},
-			Reviewer: proto.ID(tskC),
+			Assignee: proto.ID(tskC),
 		}
 		res := tskSend(t, s, d, receipts{}, tskPeer, cmd)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, res.Retire, []int64{10})
+		equal(t, res.Retire, []int64{12})
 		equal(t, len(res.Rows), 2)
 		equal(t, res.Items, []home.Item{})
 		card := cfmCard(t, res)
@@ -432,33 +418,9 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		equal(t, card.Re, &task.Brief)
 		equal(t, card.Body, briefRaw(t, proto.ConfirmBody{What: "direct", AI: tskC, To: []string{browser.ID()}}))
 		want := task
-		want.Seq, want.Reviewer, want.Asked = 11, tskC, []string{tskC}
+		want.Seq, want.Assignee, want.Asked = 11, tskC, []string{tskC}
 		want.Wait = &proto.TaskWait{Kind: "confirm", Msg: card.ID, Who: []string{browser.ID()}, Since: clock}
 		equal(t, res.Rows[0].Value(), want)
-	})
-
-	t.Run("first reviewer at step review retires any stale review item", func(t *testing.T) {
-		s := tskState(t)
-		task := tskActive(taskID, 7)
-		task.Step, task.Reviewer = "review", ""
-		task.Wait = &proto.TaskWait{Kind: "reviewer", Since: clock - 500}
-		s.Tasks[taskID] = task
-		d := tskDisk{
-			queued: []store.Item{
-				tskQueuedItem(20, taskID, tskB, "review", "m0"),
-				tskQueuedItem(21, taskID, tskA, "assign", ""),
-			},
-		}
-		cmd := proto.TaskAssign{
-			TaskCommand: proto.TaskCommand{
-				HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(9)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(aiID)},
-				Op:          "assign", ID: proto.ID(taskID),
-			},
-			Reviewer: proto.ID(tskC),
-		}
-		res := tskSend(t, s, d, receipts{}, laptop, cmd)
-		equal(t, res.Retire, []int64{20})
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "review", Task: taskID, Msg: "m1"}})
 	})
 
 	t.Run("queued task that still waits for a dependency is reassigned without an assign item", func(t *testing.T) {
@@ -496,12 +458,12 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 				s := tskState(t)
 				tskShare(s, tskC, tskB)
 				task := tskActive(first, 7)
-				task.State, task.Reviewer = state, ""
+				task.State = state
 				s.Tasks[first] = task
 				holder := tskActive(second, 8)
-				holder.Assignee, holder.Reviewer = tskC, tskA
+				holder.Assignee = tskC
 				s.Tasks[second] = holder
-				res := tskSend(t, s, tskDisk{}, receipts{}, browser, tskAssignCmd(7, "", first, to, ""))
+				res := tskSend(t, s, tskDisk{}, receipts{}, browser, tskAssignCmd(7, "", first, to))
 				if res.Answer.Code != "conflict" || len(res.Rows) != 0 {
 					t.Errorf("%s folder, %s task: got %+v", name, state, res.Answer)
 				}
@@ -514,7 +476,7 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		task := tskActive(first, 7)
 		appCard := tskApprovalCard(id(80), first, clock-900, browser.ID())
 		s.Tasks[first], s.Tasks[second], s.Tasks[third] = task, tskBehind(second, 9, tskA), tskBehind(third, 8, tskA)
-		res := tskSend(t, s, tskDisk{pending: []proto.MsgRow{appCard}}, receipts{}, browser, tskAssignCmd(7, "", first, tskC, ""))
+		res := tskSend(t, s, tskDisk{pending: []proto.MsgRow{appCard}}, receipts{}, browser, tskAssignCmd(7, "", first, tskC))
 		equal(t, res.Answer, store.Outcome{OK: true})
 
 		at, by := int64(clock), ownerID
@@ -523,25 +485,25 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		card.Seq, card.State = 12, &proto.CardState{Status: "reassigned", At: &at, By: &by}
 		started.Seq, started.State, started.Wait, started.Stats.Started = 13, "active", nil, clock
 		equal(t, briefRows(res), []any{moved, card, started})
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: first}, {AI: tskA, Why: "assign", Task: third, Msg: third}})
+		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: first, Msg: first}, {AI: tskA, Why: "assign", Task: third, Msg: third}})
 	})
 
 	t.Run("an AI that shares the folder gets it, and the folder stays busy", func(t *testing.T) {
 		s := tskState(t)
 		tskShare(s, tskC, tskB)
 		task := tskActive(first, 7)
-		task.Assignee, task.Reviewer = tskC, tskA
+		task.Assignee = tskC
 		s.Tasks[first], s.Tasks[second] = task, tskBehind(second, 8, tskB)
-		res := tskSend(t, s, tskDisk{}, receipts{}, browser, tskAssignCmd(7, "", first, tskB, ""))
+		res := tskSend(t, s, tskDisk{}, receipts{}, browser, tskAssignCmd(7, "", first, tskB))
 		equal(t, res.Answer, store.Outcome{OK: true})
 		equal(t, len(res.Rows), 1)
-		equal(t, res.Items, []home.Item{{AI: tskB, Why: "assign", Task: first}})
+		equal(t, res.Items, []home.Item{{AI: tskB, Why: "assign", Task: first, Msg: first}})
 	})
 
 	t.Run("a queued task starts when it is given to an AI whose folder is free", func(t *testing.T) {
 		s := tskState(t)
 		s.Tasks[first], s.Tasks[second] = tskActive(first, 7), tskBehind(second, 8, tskA)
-		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, second, tskC, ""))
+		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, second, tskC))
 		equal(t, res.Answer, store.Outcome{OK: true})
 		want := tskBehind(second, 8, tskC)
 		want.Seq, want.State, want.Wait, want.Stats.Started = 11, "active", nil, clock
@@ -552,85 +514,14 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 	t.Run("a queued task waits on when it is given to an AI whose folder is busy too", func(t *testing.T) {
 		s := tskState(t)
 		holder := tskActive(third, 6)
-		holder.Assignee, holder.Reviewer = tskC, tskA
+		holder.Assignee = tskC
 		s.Tasks[first], s.Tasks[second], s.Tasks[third] = tskActive(first, 7), tskBehind(second, 8, tskA), holder
-		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, second, tskC, ""))
+		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, second, tskC))
 		equal(t, res.Answer, store.Outcome{OK: true})
 		want := tskBehind(second, 8, tskC)
 		want.Seq = 11
 		equal(t, briefRows(res), []any{want})
 		equal(t, len(res.Items), 0)
-	})
-}
-
-func TestTaskCmdAssignThreadFeedbackPagingAndFailedSwap(t *testing.T) {
-	taskID := id(79)
-
-	t.Run("feedback found on second page of 50-message pages", func(t *testing.T) {
-		s := tskState(t)
-		s.Tasks[taskID] = tskActive(taskID, 8)
-		var msgs []proto.MsgRow
-		for i := range 99 {
-			msgs = append(msgs, proto.MsgRow{
-				RowHeader: proto.RowHeader{Type: "msg", ID: fmt.Sprintf("p-%02d", i)}, Pos: int64(110 - i), Kind: "progress",
-			})
-		}
-		revMsg := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: id(85)}, Pos: 9, Kind: "review"}
-		msgs = append(msgs, revMsg)
-		calls := 0
-		cmd := proto.TaskAssign{
-			TaskCommand: proto.TaskCommand{
-				HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(11)), Timestamp: clock, Group: proto.ID(groupID)},
-				Op:          "assign", ID: proto.ID(taskID),
-			},
-			Assignee: proto.ID(tskC),
-		}
-		res := tskSend(t, s, tskDisk{threads: map[string][]proto.MsgRow{taskID: msgs}, threadCalls: &calls}, receipts{}, browser, cmd)
-		equal(t, calls, 2)
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taskID, Msg: revMsg.ID}})
-	})
-
-	t.Run("49 progress messages without feedback yields empty msg", func(t *testing.T) {
-		s := tskState(t)
-		s.Tasks[taskID] = tskActive(taskID, 8)
-		var msgs []proto.MsgRow
-		for i := range 49 {
-			msgs = append(msgs, proto.MsgRow{
-				RowHeader: proto.RowHeader{Type: "msg", ID: fmt.Sprintf("p-%02d", i)}, Pos: int64(60 - i), Kind: "progress",
-			})
-		}
-		cmd := proto.TaskAssign{
-			TaskCommand: proto.TaskCommand{
-				HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(12)), Timestamp: clock, Group: proto.ID(groupID)},
-				Op:          "assign", ID: proto.ID(taskID),
-			},
-			Assignee: proto.ID(tskC),
-		}
-		res := tskSend(t, s, tskDisk{threads: map[string][]proto.MsgRow{taskID: msgs}}, receipts{}, browser, cmd)
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taskID, Msg: ""}})
-	})
-
-	t.Run("swapping roles from failed at step review retires old item before checking IfNone", func(t *testing.T) {
-		s := tskState(t)
-		task := tskActive(taskID, 8)
-		task.State, task.Step = "failed", "review"
-		s.Tasks[taskID] = task
-		// tskA had an old review item queued; making tskB assignee and tskA reviewer
-		// retires tskA's old items first, so tskA still receives the review item.
-		d := tskDisk{queued: []store.Item{tskQueuedItem(30, taskID, tskA, "review", "m1")}}
-		cmd := proto.TaskAssign{
-			TaskCommand: proto.TaskCommand{
-				HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(13)), Timestamp: clock, Group: proto.ID(groupID)},
-				Op:          "assign", ID: proto.ID(taskID),
-			},
-			Assignee: proto.ID(tskB), Reviewer: proto.ID(tskA),
-		}
-		res := tskSend(t, s, d, receipts{}, browser, cmd)
-		equal(t, res.Retire, []int64{30})
-		equal(t, res.Items, []home.Item{
-			{AI: tskA, Why: "review", Task: taskID, Msg: "m1"},
-			{AI: tskB, Why: "assign", Task: taskID},
-		})
 	})
 }
 
@@ -642,33 +533,28 @@ func TestTaskCmdAssignRefusals(t *testing.T) {
 		raw      string
 		id       string
 		state    string
-		step     string
 		assignee string
-		reviewer string
 		code     string
 	}{
 		"bad payload": {
 			by: browser, raw: fmt.Sprintf(`{"t":"task","n":%q,"ts":%d,"g":%q,"op":"assign","id":"bad"}`, id(1), clock, groupID),
-			state: "active", step: "work", code: "bad_request",
+			state: "active", code: "bad_request",
 		},
-		"neither assignee nor reviewer": {by: browser, id: taskID, state: "active", step: "work", code: "bad_request"},
-		"missing task":                  {by: browser, id: id(99), state: "active", step: "work", assignee: tskC, code: "not_found"},
-		"by non-admin person":           {by: guest, id: taskID, state: "active", step: "work", assignee: tskC, code: "forbidden"},
-		"by host":                       {by: laptop, id: taskID, state: "active", step: "work", assignee: tskC, code: "forbidden"},
-		"by working AI":                 {by: laptop, as: tskA, id: taskID, state: "active", step: "work", assignee: tskC, code: "forbidden"},
-		"secretary on failed task":      {by: laptop, as: aiID, id: taskID, state: "failed", step: "work", assignee: tskC, code: "forbidden"},
-		"done task":                     {by: browser, id: taskID, state: "done", step: "review", assignee: tskC, code: "conflict"},
-		"same AI in both roles":         {by: browser, id: taskID, state: "active", step: "work", assignee: tskB, code: "conflict"},
-		"secretary as assignee":         {by: browser, id: taskID, state: "active", step: "work", assignee: aiID, code: "conflict"},
-		"person as assignee":            {by: browser, id: taskID, state: "active", step: "work", assignee: ownerID, code: "conflict"},
-		"unknown id as assignee":        {by: browser, id: taskID, state: "active", step: "work", assignee: id(98), code: "conflict"},
-		"secretary as reviewer":         {by: browser, id: taskID, state: "active", step: "work", reviewer: aiID, code: "conflict"},
-		"unknown id as reviewer":        {by: browser, id: taskID, state: "active", step: "work", reviewer: id(98), code: "conflict"},
+		"without assignee":         {by: browser, id: taskID, state: "active", code: "bad_request"},
+		"missing task":             {by: browser, id: id(99), state: "active", assignee: tskC, code: "not_found"},
+		"by non-admin person":      {by: guest, id: taskID, state: "active", assignee: tskC, code: "forbidden"},
+		"by host":                  {by: laptop, id: taskID, state: "active", assignee: tskC, code: "forbidden"},
+		"by working AI":            {by: laptop, as: tskA, id: taskID, state: "active", assignee: tskC, code: "forbidden"},
+		"secretary on failed task": {by: laptop, as: aiID, id: taskID, state: "failed", assignee: tskC, code: "forbidden"},
+		"done task":                {by: browser, id: taskID, state: "done", assignee: tskC, code: "conflict"},
+		"secretary as assignee":    {by: browser, id: taskID, state: "active", assignee: aiID, code: "conflict"},
+		"person as assignee":       {by: browser, id: taskID, state: "active", assignee: ownerID, code: "conflict"},
+		"unknown id as assignee":   {by: browser, id: taskID, state: "active", assignee: id(98), code: "conflict"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := tskState(t)
 			task := tskActive(taskID, 9)
-			task.State, task.Step = tc.state, tc.step
+			task.State = tc.state
 			s.Tasks[taskID] = task
 			if tc.raw != "" {
 				briefRefused(t, tskRawSend(t, s, tskDisk{}, tc.by, tc.raw), tc.code)
@@ -679,7 +565,7 @@ func TestTaskCmdAssignRefusals(t *testing.T) {
 					HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(14)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(tc.as)},
 					Op:          "assign", ID: proto.ID(tc.id),
 				},
-				Assignee: proto.ID(tc.assignee), Reviewer: proto.ID(tc.reviewer),
+				Assignee: proto.ID(tc.assignee),
 			}
 			briefRefused(t, tskSend(t, s, tskDisk{}, receipts{}, tc.by, cmd), tc.code)
 		})
@@ -687,16 +573,13 @@ func TestTaskCmdAssignRefusals(t *testing.T) {
 }
 
 // Rows 12, 13 and 13b: pause, resume by secretary/admin, resume by host after
-// pre-emption, card wait recomputation, and IfNone review deduplication.
+// pre-emption, and card wait recomputation.
 func TestTaskCmdPauseAndResume(t *testing.T) {
 	taskID, otherTask := id(87), id(88)
 
-	t.Run("pause names who paused and keeps a reviewer wait, admin resume restores it", func(t *testing.T) {
+	t.Run("pause names who paused, admin resume restores active", func(t *testing.T) {
 		s := tskState(t)
-		task := tskActive(taskID, 10)
-		task.Step, task.Reviewer = "review", ""
-		task.Wait = &proto.TaskWait{Kind: "reviewer", Since: clock - 400}
-		s.Tasks[taskID] = task
+		s.Tasks[taskID] = tskActive(taskID, 10)
 
 		pauseCmd := proto.TaskCommand{
 			HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(15)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(aiID)},
@@ -705,7 +588,7 @@ func TestTaskCmdPauseAndResume(t *testing.T) {
 		paused := tskSend(t, s, tskDisk{}, receipts{}, laptop, pauseCmd)
 		equal(t, paused.Answer, store.Outcome{OK: true})
 		s.Commit(paused)
-		equal(t, s.Tasks[taskID].Wait, &proto.TaskWait{Kind: "manual", Since: clock, Kept: "reviewer", By: aiID})
+		equal(t, s.Tasks[taskID].Wait, &proto.TaskWait{Kind: "manual", Since: clock, By: aiID})
 
 		// Pausing an already paused task answers paused.
 		pauseAgain := pauseCmd
@@ -724,7 +607,7 @@ func TestTaskCmdPauseAndResume(t *testing.T) {
 		adminResume.Nonce = proto.ID(id(18))
 		resumed := tskSend(t, s, tskDisk{}, receipts{}, browser, adminResume)
 		equal(t, resumed.Answer, store.Outcome{OK: true})
-		equal(t, resumed.Rows[0].Value().(proto.TaskRow).Wait, &proto.TaskWait{Kind: "reviewer", Since: clock})
+		equal(t, resumed.Rows[0].Value().(proto.TaskRow).Wait, (*proto.TaskWait)(nil))
 		equal(t, resumed.Items, []home.Item{{AI: tskA, Why: "resume", Task: taskID}})
 	})
 
@@ -767,55 +650,6 @@ func TestTaskCmdPauseAndResume(t *testing.T) {
 		equal(t, resApp.Rows[0].Value().(proto.TaskRow).Wait, &proto.TaskWait{
 			Kind: "approval", Msg: taskApp.ID, Who: []string{browser.ID()}, Since: clock - 600,
 		})
-	})
-
-	t.Run("IfNone review deduplication checks task, why, AI and report", func(t *testing.T) {
-		for name, queued := range map[string]struct {
-			items []store.Item
-			want  []home.Item
-		}{
-			"exact match suppresses duplicate review": {
-				items: []store.Item{tskQueuedItem(1, taskID, tskB, "review", "m1")},
-				want:  []home.Item{{AI: tskA, Why: "resume", Task: taskID}},
-			},
-			"different task does not suppress": {
-				items: []store.Item{tskQueuedItem(1, otherTask, tskB, "review", "m1")},
-				want:  []home.Item{{AI: tskB, Why: "review", Task: taskID, Msg: "m1"}, {AI: tskA, Why: "resume", Task: taskID}},
-			},
-			"nil task does not suppress": {
-				items: []store.Item{tskQueuedItem(1, "", tskB, "review", "m1")},
-				want:  []home.Item{{AI: tskB, Why: "review", Task: taskID, Msg: "m1"}, {AI: tskA, Why: "resume", Task: taskID}},
-			},
-			"different why does not suppress": {
-				items: []store.Item{tskQueuedItem(1, taskID, tskB, "mention", "m1")},
-				want:  []home.Item{{AI: tskB, Why: "review", Task: taskID, Msg: "m1"}, {AI: tskA, Why: "resume", Task: taskID}},
-			},
-			"different AI does not suppress": {
-				items: []store.Item{tskQueuedItem(1, taskID, tskC, "review", "m1")},
-				want:  []home.Item{{AI: tskB, Why: "review", Task: taskID, Msg: "m1"}, {AI: tskA, Why: "resume", Task: taskID}},
-			},
-			"an item without a message does not suppress": {
-				items: []store.Item{tskQueuedItem(1, taskID, tskB, "review", "")},
-				want:  []home.Item{{AI: tskB, Why: "review", Task: taskID, Msg: "m1"}, {AI: tskA, Why: "resume", Task: taskID}},
-			},
-			"another report does not suppress": {
-				items: []store.Item{tskQueuedItem(1, taskID, tskB, "review", "m0")},
-				want:  []home.Item{{AI: tskB, Why: "review", Task: taskID, Msg: "m1"}, {AI: tskA, Why: "resume", Task: taskID}},
-			},
-		} {
-			t.Run(name, func(t *testing.T) {
-				s := tskState(t)
-				task := tskActive(taskID, 10)
-				task.State, task.Step, task.Wait = "paused", "review", &proto.TaskWait{Kind: "manual", Since: clock - 200}
-				s.Tasks[taskID] = task
-				cmd := proto.TaskCommand{
-					HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(20)), Timestamp: clock, Group: proto.ID(groupID), As: proto.ID(aiID)},
-					Op:          "resume", ID: proto.ID(taskID),
-				}
-				res := tskSend(t, s, tskDisk{queued: queued.items}, receipts{}, laptop, cmd)
-				equal(t, res.Items, queued.want)
-			})
-		}
 	})
 
 	t.Run("pause and resume bad payloads and missing tasks", func(t *testing.T) {
@@ -1098,16 +932,13 @@ func TestTaskCmdFailMentionsAndRefusals(t *testing.T) {
 	}
 }
 
-// Row 16: task preempted pauses the task, keeps a reviewer wait, and writes the preempted system message naming the jump message's author.
+// Row 16: task preempted pauses the task and writes the preempted system message naming the jump message's author.
 func TestTaskCmdPreempted(t *testing.T) {
 	taskID, jumpID := id(93), id(94)
 
 	t.Run("preempts active task and records jump author in thread", func(t *testing.T) {
 		s := tskState(t)
-		task := tskActive(taskID, 6)
-		task.Step, task.Reviewer = "review", ""
-		task.Wait = &proto.TaskWait{Kind: "reviewer", Since: clock - 400}
-		s.Tasks[taskID] = task
+		s.Tasks[taskID] = tskActive(taskID, 6)
 		d := tskDisk{msgs: map[string]proto.MsgRow{
 			jumpID: {RowHeader: proto.RowHeader{Type: "msg", ID: jumpID}, By: ownerID, Kind: "text"},
 		}}
@@ -1125,7 +956,7 @@ func TestTaskCmdPreempted(t *testing.T) {
 		gotTask := res.Rows[0].Value().(proto.TaskRow)
 		gotMsg := res.Rows[1].Value().(proto.MsgRow)
 		equal(t, gotTask.State, "paused")
-		equal(t, gotTask.Wait, &proto.TaskWait{Kind: "preempted", Since: clock, Kept: "reviewer"})
+		equal(t, gotTask.Wait, &proto.TaskWait{Kind: "preempted", Since: clock})
 		equal(t, gotTask.Thread.Count, 3)
 		equal(t, gotTask.Thread.Last, &proto.ThreadMessage{By: "system", Kind: "system", Text: "", Timestamp: clock})
 		equal(t, gotMsg, proto.MsgRow{

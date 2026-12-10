@@ -792,8 +792,8 @@ func TestMemberRemoveRefusals(t *testing.T) {
 			state: func(s *home.State) { s.Tasks[id(117)] = proto.TaskRow{State: "active", Assignee: grpWorkerA} },
 			code:  "conflict",
 		},
-		"while reviewer of a queued task": {
-			state: func(s *home.State) { s.Tasks[id(118)] = proto.TaskRow{State: "queued", Reviewer: grpWorkerA} },
+		"while assignee of a queued task": {
+			state: func(s *home.State) { s.Tasks[id(118)] = proto.TaskRow{State: "queued", Assignee: grpWorkerA} },
 			code:  "conflict",
 		},
 	} {

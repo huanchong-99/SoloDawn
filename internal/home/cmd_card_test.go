@@ -227,25 +227,13 @@ func TestCardApprovalFromMainLineAndReviewSession(t *testing.T) {
 		equal(t, resAct.Items, []home.Item{{AI: aiID, Why: "decided", Msg: got.ID}})
 	})
 
-	t.Run("reviewer approval on task sets and clears wait and wakes reviewer", func(t *testing.T) {
+	t.Run("non-assignee AI cannot post approval on a task", func(t *testing.T) {
 		s, d := cardState(t), cardDisk{}
 		body := cardApprovalBody()
 		body.AI = cardB
 		post := cardApprovalPost(60, body)
 		resPost := cardApply(t, s, d, receipts{}, laptop, briefSign(laptop, post))
-		equal(t, resPost.Answer, store.Outcome{OK: true})
-		equal(t, len(resPost.Rows), 2)
-		cardCommit(s, d, resPost)
-		equal(t, s.Tasks[cardTaskID].Wait, &proto.TaskWait{Kind: "approval", Msg: id(60), Who: []string{browser.ID()}, Since: cardPostTS})
-		equal(t, s.Tasks[cardTaskID].Thread.Last.By, cardB)
-
-		act := cardActEnv(browser, 70, "deny", id(60), "")
-		resAct := cardApply(t, s, d, receipts{}, browser, act)
-		equal(t, resAct.Answer, store.Outcome{OK: true})
-		equal(t, len(resAct.Rows), 2)
-		cardCommit(s, d, resAct)
-		equal(t, s.Tasks[cardTaskID].Wait, (*proto.TaskWait)(nil))
-		equal(t, resAct.Items, []home.Item{{AI: cardB, Why: "decided", Task: cardTaskID, Msg: id(60)}})
+		cardRefused(t, resPost, "forbidden")
 	})
 
 	t.Run("older pending approval keeps wait and beats pending decision", func(t *testing.T) {

@@ -346,7 +346,7 @@ func TestPeopleRemovalBusyAndLeaving(t *testing.T) {
 	a.User = device(6).ID()
 	s.AIs[grpWorkerA] = a
 	for _, state := range []string{"active", "done"} {
-		s.Tasks[id(190)] = proto.TaskRow{State: state, Reviewer: a.ID}
+		s.Tasks[id(190)] = proto.TaskRow{State: state, Assignee: a.ID}
 		res := peopleApply(t, s, disk{}, device(6), nil, "member", fmt.Sprintf(`,"op":"remove","id":%q`, grpMember))
 		if state == "active" {
 			equal(t, res.Answer, store.Outcome{Code: "conflict"})

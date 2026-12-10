@@ -192,8 +192,6 @@ func TestSummaryBuildsBodyAndUpdatesThread(t *testing.T) {
 
 			wantBody := proto.SummaryBody{
 				Task:    tid,
-				Score:   94,
-				Rounds:  2,
 				Minutes: tc.wantMinutes,
 			}
 			wantMsg := proto.MsgRow{
@@ -366,7 +364,7 @@ func TestSummaryOfARequirement(t *testing.T) {
 		equal(t, res.Answer, store.Outcome{OK: true})
 		equal(t, len(res.Rows), 2)
 		msg := res.Rows[0].Value().(proto.MsgRow)
-		equal(t, []any{*msg.Thread, msg.Body}, []any{tid, briefRaw(t, proto.SummaryBody{Task: tid, Score: 94, Rounds: 2})})
+		equal(t, []any{*msg.Thread, msg.Body}, []any{tid, briefRaw(t, proto.SummaryBody{Task: tid})})
 	})
 }
 
