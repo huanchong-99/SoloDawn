@@ -119,7 +119,7 @@ The body of a `brief` gains one optional field:
 
 ```json
 {"title":"Show the connection path; warn when relayed", …,
- "pass":90,"requester":"<member id>","replaces":null,
+ "requester":"<member id>","replaces":null,
  "preset":"Calm dashboard"}
 ```
 
@@ -142,10 +142,9 @@ The body of a `brief` gains one optional field:
 
 The first turn of a task session carries the brief's goal and criteria
 (`flows/task.md` step 7). When that brief has `preset`, the same turn
-carries the preset, after the reviewer line and before the notes:
+carries the preset, before the notes:
 
 ```
-Reviewer: Codex   Pass score: 90
 Style preset "Calm dashboard":
 Principles: one accent colour; no motion longer than 200 ms. …
 Notes of this group:
@@ -161,9 +160,7 @@ Notes of this group:
 - If the preset was forgotten since, the turn has one line in its place
   and the task goes on:
   `Style preset "Calm dashboard": deleted since the brief was proposed.`
-- A review turn of that task carries the name only, one line after the
-  pass score: `Style preset: "Calm dashboard"`. The reviewer reads the text
-  with `note_list` `type: preset`. No other turn carries the preset.
+- No other turn carries the preset.
 - The preset is content, like the notes: the node checks nothing against
   it. Its authority is that of the `assign` item it is part of.
 
@@ -187,7 +184,7 @@ file), and one new argument on each of two existing tools.
 - An unknown preset in `propose_brief` is the home's `not_found`, whose
   text lists the valid names (the convention of that file for names).
 - `tools.json` (section 5 of that file) gains `kb_put` and `kb_search` in
-  all five lists, `type` on `note_list`, and `preset` on `propose_brief`.
+  all four lists, `type` on `note_list`, and `preset` on `propose_brief`.
 
 Instructions (adds to `contracts/drivers.md` section 4, in its 60 lines):
 
@@ -295,7 +292,7 @@ v1.46.2, not kept in the repository:
 - Scripts without spaces outside section 6 (Thai, for one): not tried.
 
 Decided by the coordinator on 2026-11-20: the read of one row by id
-(section 4.1, built by HM-3); the preset's name in the review turn;
+(section 4.1, built by HM-3); `note_list` `type: preset` (built by HM-4).
 changes of preset through `revise` only, so U3-1 is "preset shown in the
 brief card; editor"; protocol step `v` 2 (section 8), which `v` 3 replaced
 on 2026-11-26.

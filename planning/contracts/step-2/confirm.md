@@ -34,8 +34,8 @@ it.
   when the AI's `account` is `api_key` and the person is on its allow list
   (`contracts/step-2/authority.md` section 2). For a `personal` or `team`
   account only the owner's word is enough, whatever the list says (R-51).
-- An AI **takes part in** a task when it is the task's assignee or reviewer
-  and an `assign` or `review` item of that task has been queued for it. It
+- An AI **takes part in** a task when it is the task's assignee and an
+  `assign` item of that task has been queued for it. It
   takes part in a requirement of the board when it is the secretary or
   takes part in a task of that requirement that is not final
   (`contracts/board.md` 5.4).
@@ -49,7 +49,7 @@ enough for that AI, the home does this instead:
 | queue `mention` for a `call` | writes an `ask` card; no item. The call stays `waiting` until the card is decided (section 5), and the caller's `ask` returns its receipt as in `flows/ask.md` B |
 | do either in the thread of a task the AI takes part in | no card. The item is queued as in step 1 and is labelled `information` (`contracts/step-2/labels.md`, R-52) |
 | give the AI a role in a task (`contracts/task-machine.md` rows 1 and 11) | writes a `direct` card unless the AI already has one for that request; section 7 |
-| queue `reply`, `decided`, `reviewed`, `resume`, `confirmed` or `notice` | nothing new: these follow from what the AI asked itself or already takes part in |
+| queue `reply`, `decided`, `resume`, `confirmed` or `notice` | nothing new: these follow from what the AI asked itself or already takes part in |
 | queue `board` for an entry of the board | no card. Who the home queues it for is `contracts/board.md` 5.4; the owners of those AIs gave their word with the AI's role, and the item is labelled as `contracts/step-2/labels.md` section 3 says |
 | give the AI a turn in a design meeting (`meet`) | `act start` on the meeting card writes a `direct` card for each attendee whose owner's word the starter does not have, with the meeting card as its request. The attendee gets a turn only while that card is `confirmed`; otherwise it is passed over |
 
@@ -161,14 +161,14 @@ Two rows for the table of `contracts/commands.md` 1.4. No new action name:
 One rule beside those of `contracts/task-machine.md` section 2, **a role
 needs its owner's word**:
 
-- An `assign` or `review` item for an AI is queued when the word behind the
-  role is enough for the AI and the brief gives the AI that role, or the
-  exception below holds, or the AI's `direct` card for that request is
-  confirmed. Otherwise the item is not queued.
-- A brief gives a role to the AIs it names, each in the role it names. A
-  `task assign` that gives a role to another AI asks that AI's owner by a
-  card, whoever confirmed the brief. One exception: the owner of that AI
-  sent the `task assign`, as a person or through one of their AIs.
+- An `assign` item for an AI is queued when the word behind the role is
+  enough for the AI and the brief gives the AI that role, or the exception
+  below holds, or the AI's `direct` card for that request is confirmed.
+  Otherwise the item is not queued.
+- A brief gives a role to the AIs it names. A `task assign` that gives a
+  role to another AI asks that AI's owner by a card, whoever confirmed the
+  brief. One exception: the owner of that AI sent the `task assign`, as a
+  person or through one of their AIs.
 - `asked` of the task row (`contracts/rows.md` section 4) names the AIs whose
   role in that task needs the card. A role that asks nobody is neither held
   back nor started by a card of the request, whatever was decided on it.
@@ -176,21 +176,19 @@ needs its owner's word**:
   `assign` is queued as in step 1.
 - The home writes the missing card when the role is given: at row 1 for
   every AI the brief names, tasks that start `queued` included; at row 11
-  for the AI newly named; at row 2b (`task add`) for each AI the added task
+  for the AI newly named; at row 2b (`task add`) for the AI the added task
   names, unless the word of the secretary's owner, who stands behind that
   command, is enough for it. The request of that card is the brief the
   added task carries.
 - While the item of an `active` task is held back and the card is
   `pending`, the task's wait is `confirm`, with the card in `wait.msg` and
-  `body.to` in `wait.who`: for the assignee at every step, for the reviewer
-  at step `review`. `wait.kind` gains this value for `active` tasks.
+  `body.to` in `wait.who`. `wait.kind` gains this value for `active` tasks.
 - "Wait cleared" (`contracts/task-machine.md` section 2) recomputes in this
   order: such a pending `confirm` card, else the oldest pending approval
   card, else the pending decision card, else the oldest `asked` decision
   card (`wait.kind = secretary`, no `who`), else `null`.
-- Confirmed: each `active` task from the request gets the item for its
-  current step and the AI's role, as on activation. Tasks that become
-  active later, and later reviews, get theirs too.
+- Confirmed: each `active` task from the request gets its `assign` item, as
+  on activation. Tasks that become active later get theirs too.
 - Denied: no item, now or later; the wait is recomputed; the secretary gets
   a `notice` (`code: confirm_denied`) and reassigns or cancels. Naming
   another AI is row 11.

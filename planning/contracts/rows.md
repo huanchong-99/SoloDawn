@@ -20,9 +20,8 @@ Ids of members, tasks and messages are random ids unless stated.
 ```json
 {"r":"group","id":"Qm1…","seq":812,"name":"Website",
  "home":"<device id>","secretary":"<member id>",
- "pass":90,"pass_foundation":70,
  "limits":{"rounds":10,"wakes_per_hour":20,"turn_minutes":60,"failures":3,
-           "review_rounds":5,"ask_depth":4,"ask_wait_s":45,"approval_wait_s":600,
+           "ask_depth":4,"ask_wait_s":45,"approval_wait_s":600,
            "idle_notice_minutes":30},
  "paused":null,"created":1763500000000}
 ```
@@ -168,10 +167,8 @@ does not.
 {"r":"task","id":"t12…","seq":805,"g":"Qm1…","num":12,
  "title":"Node: report connection path changes",
  "origin":"brief","brief":"<msg id>",
- "state":"active","step":"review","report":"<msg id>",
- "assignee":"<member id>","reviewer":"<member id>",
- "foundation":false,"pass":90,"depends":[],
- "review":{"round":1,"failed":1,"score":86,"ok":false,"by":"<member id>","report":"<msg id>","at":1763598900000},
+ "state":"active",
+ "assignee":"<member id>","depends":[],
  "wait":null,"failures":0,
  "thread":{"count":7,"rounds":3,
            "last":{"by":"<member id>","kind":"progress","text":"Adding the event after switch-back","ts":1763599000000}},
@@ -184,12 +181,10 @@ does not.
 | `num` | per-group counter, shown as `T-12` |
 | `origin` | `brief` (from a confirmed brief), `direct` (R-71), `added` (by the secretary, to a requirement: `contracts/task-machine.md` row 2b) |
 | `state` | `queued`, `active`, `paused`, `failed`, `done`, `cancelled`. The last two are final |
-| `step` | `work`, `review`. The card draws three positions: work, review, done (`contracts/task-machine.md` section 1) |
-| `depends` | list of **task ids**: the tasks that must be done before this one starts. (In a brief the same relation is written as indexes, `depends`, and as ids of tasks that exist already, `after`; the home puts both here as ids when it creates the tasks.) An acceptance task stores none (`contracts/board.md` 7.4) |
+| `depends` | list of **task ids**: the tasks that must be done before this one starts. (In a brief the same relation is written as indexes, `depends`, and as ids of tasks that exist already, `after`; the home puts both here as ids when it creates the tasks.) |
 | `wait` | `{"kind":…,"msg":"<msg id>","who":["<user id>"],"since":<time>}`, the latest reason the task is not moving, or `null` |
-| `wait.kind` | while `queued`: `depends`, `busy` (the assignee's folder is in use by another task); while `active`: `approval`, `decision`, `secretary` (a decision card of the task is `asked`: the secretary has it first, `contracts/messages.md` 3.3), `reviewer`, and `confirm` (the role of an AI waits for its owner's card: `contracts/step-2/confirm.md` section 6); while `paused`: `manual`, `rounds`, `preempted` |
+| `wait.kind` | while `queued`: `depends`, `busy` (the assignee's folder is in use by another task); while `active`: `approval`, `decision`, `secretary` (a decision card of the task is `asked`: the secretary has it first, `contracts/messages.md` 3.3), and `confirm` (the role of an AI waits for its owner's card: `contracts/step-2/confirm.md` section 6); while `paused`: `manual`, `rounds`, `preempted` |
 | `failures` | consecutive failures (R-63) |
-| `review.failed` | failed reviews since the task was created or a person last resumed or reassigned it from `failed`; the stop of R-63 counts it (`contracts/task-machine.md` row 7) |
 | `thread.rounds` | AI-to-AI exchanges since the last human message in the thread (R-60) |
 | `thread.last.text` | a preview: at most the first 200 characters of that message's text. A long message is cut here, never refused because of it |
 | `stats.started` | the time the task became active: when it was created, or, for a task created `queued`, when it was started (`contracts/task-machine.md` section 2, "Starting a queued task") |
@@ -201,28 +196,22 @@ Optional:
 | --- | --- |
 | `brief` | when `origin` is `brief`; when it is `added`: the newest confirmed brief of the task's requirement |
 | `plan` | when `origin` is `direct` and the `plan` of `task start` is not empty: that plan; when it is `added`: the `plan` of `task add` |
-| `report` | from the first submission: the id of the `report` message that is under review (`contracts/task-machine.md` row 5) |
-| `reviewer` | once one is named |
-| `asked` | while it names any: those of the assignee and the reviewer whose role in this task needs their owner's `confirm` card (`contracts/step-2/confirm.md` section 6) |
-| `review` | after the first review; `review.failed` counts from 0 before it. `review.report` is the report that review was about |
+| `report` | when the task completed: the id of the `report` message that completed it (`contracts/task-machine.md` row 5) |
+| `asked` | while it names the assignee: when the assignee's role in this task needs its owner's `confirm` card (`contracts/step-2/confirm.md` section 6) |
 | `thread.last` | when the thread has a message |
 | `wait.msg`, `wait.who` | when the wait is about a card, and about people. A `secretary` wait has `msg` and no `who`: no person is asked yet (`row-task-asked.json`) |
-| `wait.kept` | on a wait of a paused task (`manual`, `rounds`, `preempted`) that replaced a `reviewer` wait: that `kind`, restored when the pause ends (`contracts/task-machine.md` section 2) |
 | `wait.by` | exactly on a wait of kind `manual`: the member id of whoever paused the task, the secretary or a person, written by the home from the sender of `task pause` (`contracts/task-machine.md` row 12). A wait that replaces it takes it away. The waits `rounds` and `preempted` have none: nobody chose them |
 | `req` | when the task belongs to a requirement: its id. Absent for a task of General |
-| `accept` | `true` on an acceptance task |
-| `fixes` | on a rework task: the id of the task it reworks |
-| `branch`, `commit` | once a report gave them: those of the task's latest report (`contracts/task-machine.md` row 5) |
+| `branch`, `commit` | once a report gave them: those of the task's completion report (`contracts/task-machine.md` row 5) |
 | `model`, `effort` | when the task was given one: what the task's session of its assignee starts with in place of the member's own `model` and `effort` (`contracts/step-3/profiles.md` section 9). Never `""` |
-| `check` | when the task was given one: how its reviewer checks the work, `read`, `test` or `browser` (`contracts/messages.md` 2.1) |
 
-The last eight follow `created` on the wire, in this order; the examples
-and rules of the first five are in `contracts/board.md` 2.7 and section 7.
-The last three are written when the task is created and never change: from
+The last five follow `created` on the wire, in this order; the examples
+and rules of the first three are in `contracts/board.md` 2.7 and section 7.
+The last two are written when the task is created and never change: from
 its entry of the brief or, when the person changed them, from the `arg` of
 the `confirm` (`contracts/commands.md` 1.4); for an added task, from its
 `task add`. A direct task has none. `row-task-choice.json` is an added task
-with `model` and `check`.
+with `model` and `effort`.
 
 What the mock-up badges map to. A task shows one badge: the first row,
 from the top, whose condition holds. This is the badge of the task card; on
@@ -237,12 +226,10 @@ with the words of `contracts/board.md` 3.1.
 | owner is operating directly | the assignee's member row has `state = takeover` and `task` = this task |
 | paused | `state = paused`; for `wait.kind = manual` the card says who paused it: `<name> paused the task` (in Chinese `<name> 暂停了任务`), the name being that of the member `wait.by`, kept after that member has left |
 | queued | `state = queued`; `wait.kind` says for what: another task (`depends`), or the folder (`busy`) |
-| stuck after an AI's failed turn, naming the AI | `state = active`; the assignee or the reviewer is idle (member `state` `waiting` or `dormant`), and the last message of the task's thread that is by that AI, about it (a notice with that `ai`) or mentions it is `turn_interrupted` with `reason` `crash` or `timeout` (2026-11-29) |
+| stuck after an AI's failed turn, naming the AI | `state = active`; the assignee is idle (member `state` `waiting` or `dormant`), and the last message of the task's thread that is by that AI, about it (a notice with that `ai`) or mentions it is `turn_interrupted` with `reason` `crash` or `timeout` (2026-11-29) |
 | waiting for your approval / for someone's approval | `wait.kind = approval`, viewer in `wait.who` or not |
 | waiting for your decision / for someone's decision | `wait.kind = decision`, viewer in `wait.who` or not |
 | the secretary is looking at a question | `wait.kind = secretary` |
-| waiting for a reviewer | `wait.kind = reviewer` |
-| sent back by review | `state = active`, `review.ok = false` |
 | in progress | `state = active` |
 
 The "stuck" badge exists because no failed turn is tried again
@@ -318,9 +305,9 @@ presets and knowledge-base documents add optional `type` and `name`
 
 Notes are the group's long-term memory (R-102). They are not part of
 `sync`; a client reads them with `fetch`, and changes are pushed like any
-row. The ledger of scored points is the set of `review` messages; it needs
-no separate row. Notes and `review` messages are exempt from retention and
-stay until a person deletes them (`forget` in `contracts/commands.md`).
+row. Notes are exempt from retention and stay until a person deletes them
+(`forget` in `contracts/commands.md`). Older rows and historical `review`
+messages stay readable without migration (`contracts/storage.md` section 7).
 
 ## 7. `req`, `board`, `rev`
 

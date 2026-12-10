@@ -17,7 +17,7 @@ A person's `member` row has `role` (`contracts/rows.md` section 2).
 | --- | --- | --- |
 | `member` | every person who joined | read the group; `post`, `note`, `note_edit`, `jump`; `act` on a card that names them; add and remove their own AIs (`host.join`, `host.leave`); remove themself |
 | `admin` | named by the owner | everything `contracts/commands.md` gives "an admin"; `invite`; `code`; `member add_person`; remove a person whose role is `member` |
-| `owner` | the owner of the home node; the person of `group create` | set roles; remove an admin |
+| `owner` | the owner of the home node; the person of `group create` | set roles; remove an admin; `group delete` (R-15) |
 
 - A group has exactly one owner, the owner of the home, and the role never
   changes: it is never given, taken or left, and a move takes the group to
@@ -115,8 +115,8 @@ the shape of step 1, with a person's row as `id`.
 | `admin` | that person; the owner |
 | `owner` | nobody: `forbidden` |
 
-Refused with `conflict` while an AI of that person is assignee or reviewer
-of a task that is not final: reassign or cancel first, as for one AI.
+Refused with `conflict` while an AI of that person is assignee of a task
+that is not final: reassign or cancel first, as for one AI.
 Otherwise, in one transaction:
 
 1. Each AI of that person in the group is removed as `member remove` of
@@ -147,10 +147,14 @@ new signalling from those devices fails `unknown_device`.
 - A node whose home no longer lists a group, after rows that show its owner
   is not a member, ends the sessions of its AIs in the group as after
   `host.leave`, and forgets the group's rows and home. So does a node that
-  was away, when its next `sync` of the group is answered `forbidden`. The
+  was away, when its next `sync` of the group is answered `forbidden`, or
+  when the group is named in `welcome.deleted` or `groups.deleted`
+  (`contracts/commands.md` 1.1, `contracts/datachannel.md` section 2). The
   rows of a group that moved still have its owner (`contracts/step-2/export.md`
   section 3). A node that shares no other group with that home is refused its
-  connection and does not learn of a removal it missed.
+  connection and does not learn of a removal it missed (for a deleted group,
+  `contracts/datachannel.md` section 8 keeps former members' devices able to
+  connect long enough to receive `welcome.deleted`).
 
 A removed person may be invited again and gets a new member id. Stated
 limit: removal ends access and takes nothing back. The person keeps

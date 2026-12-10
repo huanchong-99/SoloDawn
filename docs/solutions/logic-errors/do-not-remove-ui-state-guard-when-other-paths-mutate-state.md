@@ -1,8 +1,20 @@
 ---
-title: Do not remove a UI-state guard when another event path can change that state
-category: logic-errors
-tags: [guards, state-machine, onboarding, stryker, web]
-module: web
+title: "Do not remove a UI-state guard when another event path can change that state"
+date: "2026-12-04"
+category: "logic-errors"
+module: "web"
+problem_type: "best_practice"
+component: "frontend"
+severity: "high"
+applies_when:
+  - "Mutation testing (Stryker) reports a UI state guard as surviving"
+  - "Multiple event or push handlers mutate the same UI state machine independently"
+tags:
+  - "guards"
+  - "state-machine"
+  - "onboarding"
+  - "stryker"
+  - "web"
 ---
 
 # Do not remove a UI-state guard when another event path can change that state

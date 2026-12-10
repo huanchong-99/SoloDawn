@@ -38,8 +38,8 @@ messages it accepts from a peer depends on who the peer is (section 8).
 The client's first message, `hello`, and the node's answer, `welcome`:
 
 ```json
-{"t":"hello","id":1,"v":5,"kind":"browser","name":"phone browser","addrs":[]}
-{"t":"welcome","re":1,"ok":true,"v":5,"device":"<node device id>",
+{"t":"hello","id":1,"v":6,"kind":"browser","name":"phone browser","addrs":[]}
+{"t":"welcome","re":1,"ok":true,"v":6,"device":"<node device id>",
  "name":"workstation","version":"v0.3.1","time":1763600000000,
  "addrs":["ws://192.0.2.10:47800/rv","wss://rv.example/rv"],
  "groups":[{"g":"Qm1…","name":"Website","seq":812}],"owner":true}
@@ -47,17 +47,23 @@ The client's first message, `hello`, and the node's answer, `welcome`:
 
 | Field | Meaning |
 | --- | --- |
-| `v` | protocol version: 5, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, whose rows this version would misread, 3 is the version before the group board, whose browsers refuse the board's row types and whose hosts cannot compose a turn from its items, and 4 is the version before the secretary's choices, whose browsers refuse a decision card that is `asked` and whose hosts start a task without the model its row names (`contracts/board.md` 2.8). A client, a browser or a node that connects to a home, sends 5 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 5 |
+| `v` | protocol version: 6, the one version there is. A node answers `version` to a `hello` with any other `v`; 1 and 2 are what `v3.0.0-rc.1` spoke, 3 predates the group board, 4 predates the secretary's choices, and 5 predates the simpler task flow and group deletion (whose rows drop review fields and whose `welcome`/`groups` frames carry `deleted`). A client, a browser or a node that connects to a home, sends 6 and nothing else: answered `version`, it stops and says that the node and the client must be updated together. It never sends `hello` again with a lower `v`, and it takes no `welcome` whose `v` is not 6 |
 | `kind` | `browser` or `host` |
 | `addrs` | where the sender can be signalled. In `hello`, URLs at which this node may be reachable, `[]` from a browser. In `welcome`, what reaches the node without the rendezvous: its own `ws://<address>:<port>/rv` URLs, then its rendezvous URLs (`contracts/rendezvous.md` section 4) |
 | `time` | the node's clock, in Unix milliseconds, when it sends `welcome` |
 | `groups` | groups homed on this node that the peer's person may read |
+| `deleted` | optional: list of group ids deleted on this home (`contracts/commands.md` 1.1) whose deletion record (`contracts/storage.md` section 2, `deleted`) names this peer's person. Omitted when empty |
 | `owner` | true if the peer is a device of this node's owner; the host surface is then available |
 | `join` | optional; the id of the group of the peer's invitation or code. There only in the `welcome` to a joining peer (`contracts/step-2/people.md` section 5) |
 
 - When the list of groups for a connected peer changes, the node pushes
   the whole list again, entries as in `welcome`, `[]` when the peer may
   read no group here: `{"t":"groups","groups":[{"g":"Qm1…","name":"Website","seq":812}]}`.
+  When the peer's person appears in the home's `deleted` record, `groups`
+  also carries the optional `"deleted":["Qm2…"]` field with those group ids.
+  Absence from `groups` alone does not mean deletion (a moved group looks
+  the same); a node runs `leaveGroup` and a browser drops its cached copy
+  only for group ids named in `deleted` (or answered with error `deleted`).
 - A node keeps one inbound connection per client device. On first application
   of a valid ordinary offer it closes that signer's previous inbound
   connection before it starts the new checks; a copy or a replay closes
@@ -147,8 +153,7 @@ before `synced` and rows from `fetch` never move it.
 ```
 
 - `thread` is a task id, or `null` for the main line. In its place,
-  `"kind":"review"` asks for the review messages of all threads (the
-  ledger), `"kind":"note"` for the notes (R-102), and `"r":"<row type>",
+  `"kind":"note"` asks for the notes (R-102), and `"r":"<row type>",
   "row":"<id>"` for that one row of the group, with `before` 0 and `limit`
   1 (unit HM-3). `"kind":"board","req":"<requirement id>"` asks for the
   entries of one requirement, archived or not, and
@@ -163,8 +168,9 @@ before `synced` and rows from `fetch` never move it.
 filling `rows` when the next row would exceed the message limit; `more`
 says whether older rows exist. `rows` is `[]` when there is nothing and
 never a `gone` marker, which has no `pos` (`contracts/rows.md`). A group
-this node does not home is answered `not_found`; a peer the group does not
-serve (section 8), `forbidden`.
+in `deleted` is answered `deleted`, a group in `moved` is answered `moved`,
+any other group this node does not home is answered `not_found`, and a peer
+the group does not serve (section 8), `forbidden`.
 
 ## 5. Commands
 
@@ -186,10 +192,11 @@ serve (section 8), `forbidden`.
   answered before. Then, with the outcome kept as the receipt: the type
   and, for `group`, `member`, `task`, `post`, `act`, `code`, `board` and
   `req`, the `op`, `kind` or `action` name a command, else `bad_request`, which is also the
-  answer when that field is missing or when `t` or that field holds a `/`; the
-  node is home to the group, else `not_found`, for every command but
-  `group create`; `as` and the signer (`contracts/commands.md`, "Who");
-  and what the command's own table says.
+  answer when that field is missing or when `t` or that field holds a `/`;
+  the group is not in `deleted` (else `deleted`) and not in `moved` (else
+  `moved`), and the node is home to the group, else `not_found`, for every
+  command but `group create`; `as` and the signer (`contracts/commands.md`,
+  "Who"); and what the command's own table says.
 
 ## 6. Inbox (home to host)
 
@@ -200,8 +207,8 @@ no `g` and no `to`.
 
 ```json
 {"t":"inbox","g":"Qm1…","items":[
-  {"item":{"item":4411,"ai":"<member id>","why":"review","task":"t12…","msg":"Zk3…"},
-   "task":{"r":"task", …},"msg":{"r":"msg","kind":"report", …}}
+  {"item":{"item":4411,"ai":"<member id>","why":"assign","task":"t12…","msg":"Zk3…"},
+   "task":{"r":"task", …},"msg":{"r":"msg","kind":"task", …}}
 ]}
 ```
 
@@ -221,14 +228,12 @@ frame has none.
 | --- | --- | --- | --- |
 | `mention` | when the message is in a thread | the message | `jump`: `true` after the author's `jump` (R-72), else absent |
 | `reply` | when the reply is in a thread | the reply | — |
-| `assign` | always | the `task` message, for a task that starts (task-machine rows 1 and 2b, and a queued task that starts later); for a rework task, the newest failed acceptance review of its requirement instead (`contracts/board.md` 7.5); `re` of `task start` (row 2, a task that starts at once); the latest `review` message (row 11); absent when there is none | — |
-| `review` | always | the `report` message under review | — |
-| `reviewed` | always | the `review` message | — |
+| `assign` | always | the `task` message, for a task that starts (task-machine rows 1 and 2b, and a queued task that starts later); `re` of `task start` (row 2, a task that starts at once); absent when there is none | — |
 | `resume` | always | — | — |
 | `decided` | when the card names a task | the card | — |
 | `confirmed` | — | the brief; or the meeting card that was skipped | — |
 | `notice` | when the case is about a task | the message that records the case, when there is one; for `decision_asked`, the `decision` card the secretary is asked about | `code`; `detail` where the case has one (`contracts/task-machine.md` section 5); `req`, and `entry` where the case has one, for a case about a requirement (`contracts/board.md` 4.3) |
-| `board` | the entry's task when the recipient is its assignee or reviewer; else the recipient's oldest `active` or `paused` task of that requirement; else absent | — | `entry`, `req`, and `code`: `asked`, `answered`, `changed`, `unblocked`, `claim_free`, `vetoed` (`contracts/board.md` 5.4) |
+| `board` | the entry's task when the recipient is its assignee; else the recipient's oldest `active` or `paused` task of that requirement; else absent | — | `entry`, `req`, and `code`: `asked`, `answered`, `changed`, `unblocked`, `claim_free`, `vetoed` (`contracts/board.md` 5.4) |
 | `meet` | — | the meeting card | `req` (`contracts/board.md` 6.3) |
 
 - **What a host accepts (step 1).** The frame comes from the home of that
@@ -237,15 +242,14 @@ frame has none.
   `to` check).
 - **Still current.** Whether it is still true is checked when the host
   **uses** it, after it has read the group's state on this connection. For
-  a work item (`assign`, `reviewed`, `review`, `resume`):
-  the task is active, the AI still has that role, and for `review` the
-  task is at step `review` and its `report` is the item's `msg`. If not, the host
-  refuses it (audit `refused`, then `ack`). A `notice` is delivered
-  whatever the task has become. That holds for `decision_asked` too: the
-  home deletes the item when its card leaves `asked` before it was
-  acknowledged, and a secretary that still answers a card that was handed
-  on meanwhile gets `conflict` from `answer_decision`. The home pushes a row change before the
-  items it produces, and deletes items that a later change made pointless.
+  a work item (`assign`, `resume`): the task is active and the AI is still
+  its assignee. If not, the host refuses it (audit `refused`, then `ack`).
+  A `notice` is delivered whatever the task has become. That holds for
+  `decision_asked` too: the home deletes the item when its card leaves
+  `asked` before it was acknowledged, and a secretary that still answers a
+  card that was handed on meanwhile gets `conflict` from `answer_decision`.
+  The home pushes a row change before the items it produces, and deletes
+  items that a later change made pointless.
 - The host answers `{"t":"ack","g":"…","item":4411}` when it delivers the
   item to the session or refuses it. The home deletes an acknowledged item
   only if the acknowledging connection is the item's host. On every `hello`
@@ -258,9 +262,7 @@ frame has none.
   group session. The entry and the requirement an item names are state
   rows, which the host holds before the item arrives; the frame carries no
   copy of them.
-- What the host does with an item is in `flows/agent-turn.md`. When it
-  delivers a `review` item it keeps the id of that report with the review
-  session, and `submit_review` names it (`contracts/storage.md` section 3).
+- What the host does with an item is in `flows/agent-turn.md`.
 
 ## 7. Host surface
 
@@ -406,6 +408,7 @@ the table itself is in `contracts/storage.md` section 3.
 | the host of an AI member of a group homed here | home surface for that group, `ack` for its own items |
 | a joining peer: a device that passed the room exchange of an invitation or a code and is not yet a member (step 2) | `hello` (`groups: []`, `owner: false`, `join`), `devlog` for one person's log and `cmd` with a `join` for its group; every other request is `forbidden` (`contracts/step-2/people.md` section 5) |
 | a device of a person who holds a watch grant on this host (step 2) | `hello`, `devlog`, `watch.start` and the `watch` channel of that grant (`contracts/step-2/watch-team.md` sections 3 and 4) |
+| a device of a person named in the home's `deleted` record who is in no remaining group here | `hello` (answered with `welcome` carrying `groups: []` and `deleted`, after which the home closes the connection) |
 | anything else | the connection is not accepted (signalling was dropped) |
 
 ## 9. Error codes
@@ -417,6 +420,7 @@ the table itself is in `contracts/storage.md` section 3.
 | `bad_sig`, `unknown_device`, `not_for_me`, `stale` | envelope checks (`contracts/envelope.md`) |
 | `forbidden` | this principal may not do this |
 | `not_found` | the group, task, message, requirement or entry does not exist |
+| `deleted` | the group was permanently deleted (`contracts/commands.md` 1.1) |
 | `conflict` | the target is not in a state that allows this |
 | `paused` | the task is paused (`contracts/task-machine.md` section 2) |
 | `limit` | a runaway limit refused it; `msg` names the limit |
