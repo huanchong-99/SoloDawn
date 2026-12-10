@@ -830,7 +830,11 @@ Contents:
   or reassign a task that has started, ask its assignee to say what state it
   leaves in its folder. When told a task is quiet or has failed, decide: ask
   in its thread, reassign, or bring it to a person
-  (`request_decision`). After every review and every finished task,
+  (`request_decision`). When told a task's dependency was cancelled
+  (`dependency_cancelled`), both the notice and the instructions tell the
+  secretary that the task will stay queued and never start and `set_task`
+  cannot clear its dependency: cancel it with `set_task` and, if the work is
+  still needed, replace it with `add_task` or a new brief. After every review and every finished task,
   write only what future tasks should know and what will stay true
   as notes (`note_put`), and put temporary conditions in the brief
   or the task's thread rather than notes. Choose assignee and

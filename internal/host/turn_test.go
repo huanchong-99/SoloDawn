@@ -1210,3 +1210,30 @@ func TestTaskOfASeveralTaskBriefIsScopedToItsPart(t *testing.T) {
 	got, _, err = Compose(r.h, reviewer, ItemsTurn, []json.RawMessage{review})
 	assertContains(t, got, err, part+"Pass score: 90\n")
 }
+
+func TestDependencyCancelledNoticeAndInstructions(t *testing.T) {
+	r := newTurnRig(t)
+	sec := r.session(GroupSession, true, "c1")
+	const wantGuide = "A task it depended on was cancelled, so it will stay queued and never start. set_task cannot clear its dependency or start it: cancel it with set_task, and if the work is still needed, replace it with add_task or a new brief."
+
+	raw := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tSecID), Why: "notice", Task: proto.ID(tTaskID), Code: "dependency_cancelled"}, nil, nil)
+	got, _, err := Compose(r.h, sec, ItemsTurn, []json.RawMessage{raw})
+	assertContains(t, got, err, "== 1 of 1 · notice · information\nNotice (dependency_cancelled) on task T-12 \"Node: report connection path changes\"\n"+wantGuide)
+
+	unknownTask := turnID("unknown-dep-task")
+	rawUncached := r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(tSecID), Why: "notice", Task: proto.ID(unknownTask), Code: "dependency_cancelled"}, nil, nil)
+	gotUncached, _, err := Compose(r.h, sec, ItemsTurn, []json.RawMessage{rawUncached})
+	assertContains(t, gotUncached, err, "Notice (dependency_cancelled) on task "+unknownTask+"\n"+wantGuide)
+
+	rawOther := r.makeInboxItem(proto.Item{Item: 3, AI: proto.ID(tSecID), Why: "notice", Task: proto.ID(tTaskID), Code: "quiet"}, nil, nil)
+	gotOther, _, err := Compose(r.h, sec, ItemsTurn, []json.RawMessage{rawOther})
+	if err != nil || strings.Contains(gotOther, wantGuide) {
+		t.Fatalf("unexpected dependency_cancelled guide on quiet notice: err=%v\n%s", err, gotOther)
+	}
+
+	checkInstructionCase(t, Session{Kind: GroupSession, Secretary: true}, []string{
+		"dependency_cancelled",
+		"cancel it with `set_task`",
+		"replace it with `add_task` or a new brief",
+	})
+}
