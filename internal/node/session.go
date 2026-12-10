@@ -44,17 +44,18 @@ type (
 
 // SessionConfig configures the ctl session hub of a node.
 type SessionConfig struct {
-	ID, Version string
-	Store       *store.Store
-	Logs        *Logs
-	Home        *home.Loop
-	Host        *host.Host
-	Name        func() string
-	Addrs       func() []string
-	Now         func() time.Time
-	Report      func(error)
-	Known       func(device string) bool // whether device may be connected; nil: any device
-	OnAdopt     func(owner string)
+	ID, Version   string
+	Store         *store.Store
+	Logs          *Logs
+	Home          *home.Loop
+	Host          *host.Host
+	Name          func() string
+	Addrs         func() []string
+	Now           func() time.Time
+	Report        func(error)
+	Known         func(device string) bool // whether device may be connected; nil: any device
+	RemembersHome func(device string) bool // whether this node remembers device as a home
+	OnAdopt       func(owner string)
 	// OnLog is told of the entries a device log gained, after the sessions
 	// were; adopted is true for the log of a new owner, and from is where
 	// the entries came from (see dvlReceive).
@@ -91,9 +92,10 @@ type sesConn struct {
 }
 
 type sesWelcome struct {
-	welcome proto.Welcome
-	onSent  func() []proto.Devlog
-	sent    chan struct{} // single reader: sesHello
+	welcome    proto.Welcome
+	onSent     func() []proto.Devlog
+	sent       chan struct{} // single reader: sesHello
+	closeAfter bool
 }
 
 // NewSessions constructs a ctl session hub and wires device-log notifications.
@@ -306,6 +308,26 @@ func (s *Sessions) sesWelcomed(c *sesConn) bool {
 	return c.welcomed
 }
 
+func (s *Sessions) sesServedOtherwise(c *sesConn) bool {
+	if c.joining.pending() || c.paired || s.cfg.Logs.IsOwner(c.device) {
+		return true
+	}
+	return s.sesServedByPeer(c.device)
+}
+
+func (s *Sessions) sesServedByPeer(device string) bool {
+	watching := s.cfg.Host != nil && s.cfg.Host.Watching(device)
+	remembers := s.cfg.RemembersHome != nil && s.cfg.RemembersHome(device)
+	return watching || remembers
+}
+
+func (s *Sessions) sesMayStayAfterGroups(c *sesConn, frame proto.Groups) bool {
+	if !s.sesMayStay(c) {
+		return false
+	}
+	return len(frame.Groups) > 0 || len(frame.Deleted) == 0 || s.sesServedOtherwise(c)
+}
+
 func (s *Sessions) sesHello(ctx context.Context, c *sesConn, id int64, data json.RawMessage) {
 	h, refusal := sesDecodeHello(data)
 	if refusal != nil {
@@ -319,25 +341,35 @@ func (s *Sessions) sesHello(ctx context.Context, c *sesConn, id int64, data json
 		base.Owner, base.Join = false, c.joining.group
 	}
 	s.sesBeforeWelcome(c)
+	servedOtherwise := s.sesServedOtherwise(c)
 	onSent := func() []proto.Devlog {
 		s.mu.Lock()
 		c.welcomed = true
 		s.mu.Unlock()
 		return s.sesWelcomeLogs(c)
 	}
-	wrap := func(gs []proto.GroupSummary) any {
-		w := base
-		w.Groups = gs
-		if joining {
-			w.Groups = []proto.GroupSummary{}
+	var deletedOnly bool
+	wrap := func(gs []proto.GroupSummary, deleted []string) any {
+		w := sesFillWelcome(base, gs, deleted, joining)
+		deletedOnly = len(w.Groups) == 0 && len(w.Deleted) > 0 && !servedOtherwise
+		if deletedOnly {
+			return sesWelcome{welcome: w, sent: sent, closeAfter: true}
 		}
 		return sesWelcome{welcome: w, onSent: onSent, sent: sent}
 	}
 	s.cfg.Home.Welcome(c.home, wrap)
 	sesWaitWelcome(ctx, sent, c.home.Gone())
-	if h.Kind == "host" && !joining {
+	if h.Kind == "host" && !joining && !deletedOnly {
 		s.cfg.Home.Inbox(c.home)
 	}
+}
+
+func sesFillWelcome(base proto.Welcome, gs []proto.GroupSummary, deleted []string, joining bool) proto.Welcome {
+	base.Groups, base.Deleted = gs, deleted
+	if joining {
+		base.Groups, base.Deleted = []proto.GroupSummary{}, nil
+	}
+	return base
 }
 
 func (s *Sessions) sesBeforeWelcome(c *sesConn) {
@@ -626,10 +658,10 @@ func (c *sesConn) Send(frame any) error {
 }
 
 // sendGroups pushes the groups, the last frame of a device that has no reason
-// left to be connected: after a removal the home always pushes them. A revoked
-// device does not need them (sesLogChanged).
+// left to be connected: after a removal or deletion the home always pushes
+// them. A revoked device does not need them (sesLogChanged).
 func (c *sesConn) sendGroups(frame proto.Groups) error {
-	if c.hub.sesMayStay(c) {
+	if c.hub.sesMayStayAfterGroups(c, frame) {
 		return c.send(frame)
 	}
 	c.send(frame)
@@ -640,11 +672,19 @@ func (c *sesConn) sendGroups(frame proto.Groups) error {
 func (c *sesConn) sendWelcome(w sesWelcome) error {
 	defer close(w.sent)
 	c.sendMu.Lock()
-	defer c.sendMu.Unlock()
-	if err := c.raw.Send(w.welcome); err != nil {
-		return err
+	err := c.raw.Send(w.welcome)
+	if err == nil && w.onSent != nil {
+		err = c.sendDevlogs(w.onSent())
 	}
-	for _, dl := range w.onSent() {
+	c.sendMu.Unlock()
+	if w.closeAfter {
+		c.raw.Finish()
+	}
+	return err
+}
+
+func (c *sesConn) sendDevlogs(dls []proto.Devlog) error {
+	for _, dl := range dls {
 		if err := c.raw.Send(dl); err != nil {
 			return err
 		}

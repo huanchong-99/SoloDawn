@@ -142,7 +142,7 @@ func TestPeopleJoinRefusals(t *testing.T) {
 // command, a device row per entry of the log, and member_joined by the admin.
 func TestPeopleAdd(t *testing.T) {
 	log := logOf(t, nobody, device(7))
-	d := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): log.Entries}}
+	d := peopleDisk{other: true, logs: map[string][]proto.Envelope{nobody.ID(): log.Entries}}
 	fields := fmt.Sprintf(`,"op":"add_person","user":%q,"name":"Mina"`, nobody.ID())
 	for _, admin := range []struct {
 		by     identity.Key
@@ -172,7 +172,7 @@ func TestPeopleAdd(t *testing.T) {
 }
 
 func TestPeopleAddRefusals(t *testing.T) {
-	known := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries, device(6).ID(): logOf(t, device(6)).Entries}}
+	known := peopleDisk{other: true, logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries, device(6).ID(): logOf(t, device(6)).Entries}}
 	add := func(user, name string) string {
 		return fmt.Sprintf(`,"op":"add_person","user":%q,"name":%q`, user, name)
 	}
@@ -204,6 +204,10 @@ func TestPeopleAddRefusals(t *testing.T) {
 			equal(t, []any{len(res.Rows), res.GroupsChanged}, []any{0, false})
 		})
 	}
+	// A person whose device log was kept only for a deleted group is not a member of another live group.
+	deletedOnly := peopleDisk{other: false, logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries}}
+	res := peopleApply(t, grpState(t), deletedOnly, browser, nil, "member", add(nobody.ID(), "Mina"))
+	equal(t, res.Answer, store.Outcome{Code: "not_found"})
 }
 
 // A9.46, home half: a person who came into one group of this home by a link
@@ -456,8 +460,9 @@ func TestPeopleJoinByCode(t *testing.T) {
 func TestPeopleDuplicateMsgIDRefused(t *testing.T) {
 	taken := id(180)
 	d := peopleDisk{
-		disk: disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}},
-		logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries},
+		disk:  disk{taken: proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: taken}, Kind: "text"}},
+		other: true,
+		logs:  map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries},
 	}
 
 	s := grpState(t)
@@ -475,7 +480,7 @@ func TestPeopleDuplicateMsgIDRefused(t *testing.T) {
 func TestPeopleRefusesCrossPersonDevice(t *testing.T) {
 	// Attacker's log adds laptop, which is already valid in owner's log.
 	spoofed := logOf(t, nobody, laptop)
-	d := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): spoofed.Entries}}
+	d := peopleDisk{other: true, logs: map[string][]proto.Envelope{nobody.ID(): spoofed.Entries}}
 	s := grpState(t)
 
 	join := &home.Joining{Group: groupID, By: grpOwnerID(groupID), Open: true, Log: spoofed}

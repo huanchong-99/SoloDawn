@@ -267,7 +267,7 @@ func TestLoopForgetsRemovedPersonBeforeGroups(t *testing.T) {
 		Logs: func(string) *identity.Log { return logOf(t, browser, node) },
 		// Sent through the connection's queue, the frame stands where Forget ran.
 		Forget: func(user string) {
-			loop.Welcome(conn, func([]proto.GroupSummary) any { return "forgot " + user })
+			loop.Welcome(conn, func([]proto.GroupSummary, []string) any { return "forgot " + user })
 		},
 	})
 	if err != nil {
@@ -275,7 +275,7 @@ func TestLoopForgetsRemovedPersonBeforeGroups(t *testing.T) {
 	}
 	defer loop.Close()
 	conn = loop.Attach(browser.ID(), client)
-	loop.Welcome(conn, func([]proto.GroupSummary) any { return "welcome" })
+	loop.Welcome(conn, func([]proto.GroupSummary, []string) any { return "welcome" })
 	loop.Cmd(conn, 1, signed(browser, "group", 9, `,"op":"create"`))
 	equal(t, <-client, any("welcome"))
 	equal(t, <-client, any("forgot visitor"))

@@ -58,8 +58,8 @@ func AttachLocalAs(h *host.Host, homeID string, loop *home.Loop, as func(*LocalL
 }
 
 func (l *LocalLink) watchGroups() {
-	l.loop.Welcome(l.conn, func(groups []proto.GroupSummary) any {
-		return proto.Groups{Type: "groups", Groups: groups}
+	l.loop.Welcome(l.conn, func(groups []proto.GroupSummary, deleted []string) any {
+		return proto.Groups{Type: "groups", Groups: groups, Deleted: deleted}
 	})
 }
 

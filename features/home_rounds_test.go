@@ -206,8 +206,8 @@ func (w *homeRoundsWorld) attachPeers() error {
 	for _, who := range []string{"owner", "host", "guest"} {
 		p := &homeRoundsPeer{frames: make(chan any, 128)}
 		p.conn = w.loop.Attach(w.keys[who].ID(), p)
-		w.loop.Welcome(p.conn, func(groups []proto.GroupSummary) any {
-			return proto.Groups{Type: "welcome", Groups: groups}
+		w.loop.Welcome(p.conn, func(groups []proto.GroupSummary, deleted []string) any {
+			return proto.Groups{Type: "welcome", Groups: groups, Deleted: deleted}
 		})
 		if _, err := p.nextFrame(); err != nil {
 			return err

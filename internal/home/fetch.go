@@ -43,7 +43,7 @@ const (
 func (l *Loop) Fetch(c *Conn, req Fetch) {
 	read, ok := fetSelectRead(req)
 	if !ok {
-		if !l.replyMoved(c, req.ID, req.Group) {
+		if !l.replyMoved(c, req.ID, req.Group) && !l.replyDeleted(c, req.ID, req.Group) {
 			c.send(runErr(req.ID, "bad_request", "a fetch has a limit of 1 to 100 and a before of at least 0, req exactly with kind board and entry exactly with kind rev"))
 		}
 		return

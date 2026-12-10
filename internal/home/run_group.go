@@ -169,6 +169,10 @@ func (g *runGroup) settle(res Result, now time.Time, answer func()) {
 		answer()
 		return
 	}
+	if len(res.DeletedPeople) > 0 {
+		g.finishDelete(res, answer)
+		return
+	}
 	g.state.Commit(res)
 	if !res.byPerson {
 		g.count(res.Items, now.UnixMilli())
@@ -183,9 +187,22 @@ func (g *runGroup) settle(res Result, now time.Time, answer func()) {
 	g.tell(res, now)
 }
 
+func (g *runGroup) finishDelete(res Result, answer func()) {
+	l, group := g.loop, g.state.ID
+	g.resetGroup(l.fresh(group))
+	l.mu.Lock()
+	l.deleted[group] = res.DeletedPeople
+	delete(l.views, group)
+	l.mu.Unlock()
+	l.wpushReloadSubs()
+	l.cfg.GroupDeleted(group)
+	answer()
+	l.announce()
+}
+
 // runIdle reports whether a result changes nothing.
 func runIdle(res Result) bool {
-	return len(res.Rows) == 0 && len(res.Items) == 0 && len(res.Retire) == 0 && len(res.Jump) == 0 && len(res.Writes) == 0 && !res.GroupsChanged
+	return len(res.Rows)+len(res.Items)+len(res.Retire)+len(res.Jump)+len(res.Writes)+len(res.DeletedPeople) == 0 && !res.GroupsChanged
 }
 
 // runHour is how far back the count of the wake-up cap goes, in milliseconds.
