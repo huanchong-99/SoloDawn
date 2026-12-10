@@ -757,8 +757,8 @@ func checkWelcomeErrorResponseCase(t *testing.T, hostNode *clientNodeRig, homeID
 	hostNode.sessions.cfg.Report = func(err error) { reported = append(reported, err.Error()) }
 	t.Cleanup(func() { hostNode.sessions.cfg.Report = func(error) {} })
 	hostNode.sessions.serveClient(t.Context(), homeID, p.client)
-	if !slices.Equal(versions, []int{5}) {
-		t.Fatalf("attempted hello versions = %v, want [5]", versions)
+	if !slices.Equal(versions, []int{6}) {
+		t.Fatalf("attempted hello versions = %v, want [6]", versions)
 	}
 	if want := "the home " + homeID + " speaks another protocol version: update this node and that computer together"; !slices.Equal(reported, []string{want}) {
 		t.Fatalf("reported %q, want %q", reported, want)
@@ -783,6 +783,7 @@ func checkWelcomeVersionCases(t *testing.T, hostNode *clientNodeRig, homeID stri
 		{"welcome of version 2", `{"t":"welcome","re":%d,"ok":true,"v":2,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, true},
 		{"welcome of version 3", `{"t":"welcome","re":%d,"ok":true,"v":3,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, true},
 		{"welcome of version 4", `{"t":"welcome","re":%d,"ok":true,"v":4,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, true},
+		{"welcome of version 5", `{"t":"welcome","re":%d,"ok":true,"v":5,"device":"d","name":"n","version":"v1","time":1,"addrs":[],"groups":[],"owner":true}`, true},
 		{"another error", `{"re":%d,"err":{"code":"forbidden","msg":"no"}}`, false},
 	}
 	for _, tc := range cases {
