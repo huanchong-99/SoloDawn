@@ -196,7 +196,8 @@ the type does not name, not with `Decode`.
   JSON text, which its reader decodes with `Decode` into `[]TaskChoice`. A decision card that waits
   for the secretary has the state `{"status":"asked"}`, a `StatusOnly`; its task waits with the kind
   `secretary`. The secretary's `settle` and `refer` are an `Act` with `as`; `refer` has no `arg`. `hello` and `welcome`
-  carry `v` 5. `testdata/tools.json` does not hold the new tool arguments yet: the host's tests hold
+  carry `v` 6 (`group delete` adds `op: "delete"` on `GroupCommand`, `deleted` on `Welcome` and
+  `Groups`, and error code `deleted`). `testdata/tools.json` does not hold the new tool arguments yet: the host's tests hold
   its live lists to that file, so it changes with the host
   ([mcp-tools.md](../../planning/contracts/mcp-tools.md), section 7).
 - Presets and knowledge-base documents (`step-3/knowledge.md`) add optional `type`

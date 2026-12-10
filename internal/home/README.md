@@ -565,8 +565,8 @@ function that moves a task calls it and adds nothing to its rules.
 
 ## Groups and members
 
-`cmd_group.go` holds `group` `create` and `set` ([commands](../../planning/contracts/commands.md)
-1.1; [rows](../../planning/contracts/rows.md) 1 and 2), under `group/create` and `group/set`;
+`cmd_group.go` holds `group` `create`, `set` and `delete` ([commands](../../planning/contracts/commands.md)
+1.1; [rows](../../planning/contracts/rows.md) 1 and 2), under `group/create`, `group/set` and `group/delete`;
 `group` `pause` and `resume` belong to `cmd_pause.go` (unit HM-14). `cmd_member.go` holds `member`
 `add_ai`, `set` and `remove` ([commands](../../planning/contracts/commands.md) 1.2), under
 `member/add_ai`, `member/set` and `member/remove`; `member` `status` belongs to `cmd_hostev.go`
