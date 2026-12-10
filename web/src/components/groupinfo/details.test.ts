@@ -8,6 +8,7 @@ import { nodes } from '../../lib/nodes.svelte';
 import { goldens } from '../../lib/mock';
 import { prefs } from '../../lib/prefs.svelte';
 import * as p from '../../lib/proto';
+import DeleteGroup from './DeleteGroup.svelte';
 import EditGroup from './EditGroup.svelte';
 import GroupDetails from './GroupDetails.svelte';
 import GroupInfoPanel from './GroupInfoPanel.svelte';
@@ -192,9 +193,10 @@ function setup() {
   return { group, home, info, ai, person, request };
 }
 
-it('mounts group details immediately before project memory', () => {
+it('mounts group details immediately before project memory, and delete group at the bottom', () => {
   expect(mounts['chat.side'][0]).toEqual({ order: 19, component: GroupDetails });
   expect(mounts['chat.side'][1].order).toBe(20);
+  expect(mounts['chat.side'][2]).toEqual({ order: 40, component: DeleteGroup });
 });
 
 it('attributes an owned home to the viewer and a foreign home only to a matching live device row', () => {
@@ -767,4 +769,64 @@ it('shows the secretary thinking level without a way to change it to a member', 
   prefs.lang = 'zh-CN';
   flushSync();
   expect(texts('section.field > dl dt')[2]).toBe('秘书的思考等级');
+});
+
+it('shows delete group only to the owner, explains offline state, and confirms before sending group delete', async () => {
+  const { group, home, person, request } = setup();
+  group.name = 'Website';
+  show(DeleteGroup, { group });
+  const trigger = () => one<HTMLButtonElement>('section.delete-group button');
+  expect(trigger().textContent?.trim()).toBe('Delete group');
+  expect(trigger().disabled).toBe(false);
+  expect(document.querySelector('section.delete-group p.hint')).toBeNull();
+
+  // Offline disables the button and explains why.
+  const ctl = home.ctl;
+  home.ctl = undefined;
+  flushSync();
+  expect(trigger().disabled).toBe(true);
+  expect(one('section.delete-group p.hint').textContent).toBe(
+    "Cannot delete while the group's home computer is offline.",
+  );
+  home.ctl = ctl;
+  flushSync();
+
+  // Non-owners (admin and member) see nothing.
+  group.apply([{ ...person, seq: 101, role: 'admin' }]);
+  flushSync();
+  expect(document.querySelector('section.delete-group')).toBeNull();
+  group.apply([{ ...person, seq: 102, role: 'member' }]);
+  flushSync();
+  expect(document.querySelector('section.delete-group')).toBeNull();
+  group.apply([{ ...person, seq: 103, role: 'owner' }]);
+  flushSync();
+
+  // Opening the dialog shows the warning in English and Chinese.
+  trigger().click();
+  flushSync();
+  expect(one<HTMLDialogElement>('dialog').open).toBe(true);
+  expect(one('dialog h2').textContent).toBe('Delete Website?');
+  expect(one('dialog p.hint').textContent).toContain('Files in AI folders stay untouched.');
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(one('dialog h2').textContent).toBe('删除「Website」？');
+  expect(one('dialog p.hint').textContent).toContain('AI 文件夹里的文件不动');
+  prefs.lang = 'en';
+  flushSync();
+
+  // Refusal is displayed without closing.
+  request.mockResolvedValueOnce({ re: 1, err: { code: 'forbidden', msg: 'owner only' } });
+  submit();
+  await vi.waitFor(() =>
+    expect(one('dialog [role=alert]').textContent?.trim()).toBe(
+      'Not sent: this device may not do that.',
+    ),
+  );
+  expect(sent(request)).toEqual({ t: 'group', g: group.g, op: 'delete' });
+  expect(one<HTMLDialogElement>('dialog').open).toBe(true);
+
+  // Success closes the dialog.
+  submit();
+  await vi.waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+  expect(sent(request, 1)).toEqual({ t: 'group', g: group.g, op: 'delete' });
 });

@@ -2139,4 +2139,41 @@ describe('start (live)', () => {
       accounts.clear();
     }
   });
+
+  it('forgets and stops reconnecting to a foreign home once its last group is deleted', async () => {
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const own = await newDevice();
+    const foreign = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+    );
+    await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own'));
+    await saveOwner(() => idb, log, {});
+    await saveJoined(() => idb, {
+      [foreign.id]: { name: 'Foreign', url: 'wss://foreign-rv.example/rv' },
+    });
+
+    const { net } = startTracked('live');
+    await vi.waitFor(() =>
+      expect(clients.some((way) => way.url === 'wss://foreign-rv.example/rv')).toBe(true),
+    );
+    const rv = clients.find((way) => way.url === 'wss://foreign-rv.example/rv')!;
+    rv.ready();
+    const pc = await answerNode(rv, foreign, browser.id, undefined);
+    pc.ctl.deliver({
+      ...welcomeFrame(1, foreign.id, 'Foreign', [{ g: websiteId, name: 'Shared', seq: 1 }]),
+      owner: false,
+    });
+    const foreignHome = net.homes.find((h) => h.device === foreign.id)!;
+    await vi.waitFor(() => expect(foreignHome.groups.map((g) => g.g)).toEqual([websiteId]));
+
+    pc.ctl.deliver({ t: 'groups', groups: [], deleted: [websiteId] });
+    await vi.waitFor(() => {
+      expect(net.homes.some((h) => h.device === foreign.id)).toBe(false);
+      expect(pc.closes).toBe(1);
+      expect(rv.known(foreign.id)).toBe(false);
+    });
+    expect(await loadJoined(() => idb)).toEqual({});
+  });
 });

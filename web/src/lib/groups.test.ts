@@ -17,6 +17,7 @@ import {
 } from './groups.svelte';
 import { goldens } from './mock';
 import * as p from './proto';
+import { lastChat, route } from './route.svelte';
 
 const user = 'akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs';
 const website = 'rZNvy-1jH6Z-BcPqA5U5BQ';
@@ -1901,5 +1902,57 @@ describe('blackboard rows, archiving and fetches', () => {
     expect(takeAddAI('g-1')).toBe(true);
     expect(addingAI.g).toBeUndefined();
     expect(takeAddAI('g-1')).toBe(false);
+  });
+});
+
+describe('deleted groups', () => {
+  it('drops groups listed in groups.deleted without syncing and leaves open routes', async () => {
+    const { home, group, asked, link } = await read(815);
+    group.apply([text('a', 816)]);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    route.page = 'chat';
+    route.params = { g: website };
+    lastChat.g = website;
+    location.hash = `#/groups/${website}`;
+
+    link.push({ t: 'groups', groups: [], deleted: [website] });
+    expect(home.groups).toEqual([]);
+    expect(group.rows.size).toBe(0);
+    expect(asked).toHaveLength(1);
+    expect(ondeleted).toHaveBeenCalledExactlyOnceWith([website]);
+    expect(lastChat.g).toBeUndefined();
+    expect(location.hash).toBe('#/groups');
+  });
+
+  it('drops groups listed in welcome.deleted on reconnect without syncing', async () => {
+    const { home, group, link } = await read(815);
+    group.apply([text('a', 816)]);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    link.offline();
+
+    const again = connect(home, [], { deleted: [website] });
+    expect(home.groups).toEqual([]);
+    expect(group.rows.size).toBe(0);
+    expect(again.asked).toEqual([]);
+    expect(ondeleted).toHaveBeenCalledExactlyOnceWith([website]);
+  });
+
+  it('drops a group immediately on a deleted error from a command', async () => {
+    const { home, group, asked } = await read(815);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    route.page = 'terminal';
+    route.params = { g: website, member: codex };
+    location.hash = `#/terminal/${website}/${codex}`;
+
+    const posting = group.post('late', []);
+    await settle();
+    asked[1].answer({ re: 2, err: { code: 'deleted', msg: 'group deleted' } });
+    await posting;
+    expect(home.groups).toEqual([]);
+    expect(ondeleted).toHaveBeenCalledExactlyOnceWith([website]);
+    expect(location.hash).toBe('#/groups');
   });
 });

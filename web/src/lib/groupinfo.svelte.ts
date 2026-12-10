@@ -69,6 +69,9 @@ export const setGroup = (
   fields: { name?: string; secretary?: string; secretary_effort?: string },
 ) => refusal(group, { t: 'group', op: 'set', ...fields });
 
+/** Permanently deletes `group` on its home (`commands.md` section 1.1). */
+export const deleteGroup = (group: Group) => refusal(group, { t: 'group', op: 'delete' });
+
 /** `note_edit`: the note keeps its id and place, and a typed note its name unless one is given
  *  (`commands.md` section 1.6). */
 export const editNote = (group: Group, note: p.NoteRow, text: string, name = note.name) =>

@@ -76,5 +76,9 @@
   "groupinfo.secretary_effort": "Secretary thinking level",
   "groupinfo.secretary_effort.edit": "Change the secretary thinking level",
   "groupinfo.secretary_effort.unset": "The secretary's own default",
-  "groupinfo.secretary_effort.hint": "The secretary coordinates this group at this level; when @-mentioned in chat it keeps its own default."
+  "groupinfo.secretary_effort.hint": "The secretary coordinates this group at this level; when @-mentioned in chat it keeps its own default.",
+  "groupinfo.delete": "Delete group",
+  "groupinfo.delete.title": "Delete {name}?",
+  "groupinfo.delete.body": "Chat, board, tasks, notes, and the knowledge base will be permanently deleted and cannot be recovered. Files in AI folders stay untouched.",
+  "groupinfo.delete.offline": "Cannot delete while the group's home computer is offline."
 }

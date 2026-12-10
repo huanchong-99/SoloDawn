@@ -76,5 +76,9 @@
   "groupinfo.secretary_effort": "秘书的思考等级",
   "groupinfo.secretary_effort.edit": "修改秘书的思考等级",
   "groupinfo.secretary_effort.unset": "跟随秘书自己的默认",
-  "groupinfo.secretary_effort.hint": "秘书协调本群时用这个等级；在聊天里 @ 它时仍用它自己的默认设置。"
+  "groupinfo.secretary_effort.hint": "秘书协调本群时用这个等级；在聊天里 @ 它时仍用它自己的默认设置。",
+  "groupinfo.delete": "删除群",
+  "groupinfo.delete.title": "删除「{name}」？",
+  "groupinfo.delete.body": "聊天、黑板、任务、笔记和知识库都会永久删除，不能恢复。AI 文件夹里的文件不动。",
+  "groupinfo.delete.offline": "群所在的电脑不在线，暂时不能删除。"
 }

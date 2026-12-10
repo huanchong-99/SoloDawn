@@ -155,6 +155,13 @@ export const groupOnPage = () =>
 /** The group last opened during this session, in its chat or on its board, if any. */
 export const lastChat = $state({ g: groupOnPage() });
 
+/** Leaves a deleted group's page (chat, board, or terminal) for the group list and forgets it as
+ *  the last opened chat. */
+export function leaveGroup(g: string) {
+  if (lastChat.g === g) lastChat.g = undefined;
+  if (route.params.g === g) location.hash = href('groups');
+}
+
 /** Where a navigation tab leads: on wide screens, Chats reopens the last group if still known. */
 export function tabHref(
   entry: Tab,
