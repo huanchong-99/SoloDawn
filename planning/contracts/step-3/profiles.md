@@ -1,8 +1,7 @@
-# Contract, step 3: AI profiles, assignment and escalation
+# Contract, step 3: AI profiles and assignment
 
-Which model an AI member runs, what its owner says about it, how the
-secretary is given that, and when a stuck assignee must ask a stronger
-AI. Rule: R-165. Decided by
+Which model an AI member runs, what its owner says about it, and how the
+secretary is given that. Rule: R-165. Decided by
 the coordinator on 2026-11-22; lane PROFILES of
 `steps/parallel-plan-step-2-3.md` section 4.1 builds it.
 
@@ -17,8 +16,8 @@ it is spoken to, and where a task or the group names nothing.
 
 A **working AI** is an AI member whose row has `secretary` `false`, as in
 step 1. The product decides nothing here that needs judgement (R-2):
-it lists what a CLI offers, suggests, stores four fields, prints two of
-them, counts failures and refuses one command.
+it lists what a CLI offers, suggests, stores four fields and prints two of
+them.
 
 Not in it: cost or usage caps (postponed with `settings.set`), switching
 models inside a running CLI process (a changed model restarts the idle
@@ -49,15 +48,11 @@ AI, always present. A person's row has none of them.
   `light` fewer (2026-11-27, the owner: it is the share of work, not a
   thinking level). Who gets the hard and special tasks comes from
   `skills`, and by the higher tier when skills say nothing (2026-11-27,
-  R-165 updated). For escalation (section 4), the order is
-  `light` < `standard` < `strong`; an AI is **stronger** than another when
-  its tier is higher (`issues.md`, open limitation). Nothing in the product
-  reads a tier but section 4, and nothing reads `skills` but the turn text
-  of section 3.
+  R-165 updated). Nothing in the product reads `tier` or `skills` except
+  the turn text of section 3.
 - **A task's own model and level come first**, for that task's session of
   its assignee alone (section 9). Every other session of the member, its
-  group session and its review sessions among them, starts with the
-  member's.
+  group session among them, starts with the member's.
 - The home stores `model` and `effort` and checks only the bounds of the
   table: it knows no CLI and no model. The host passes them to the CLI at
   each start and checks nothing either: a value the CLI refuses is handled
@@ -72,9 +67,7 @@ AI, always present. A person's row has none of them.
   `skills` count like any other.
 - A member with all four defaults behaves as in step 1, with one
   difference: the secretary's turns carry the member list of section 3
-  whatever the values. A group whose AIs
-  all keep the default tier has no stronger AI, so section 4 never asks
-  for anything.
+  whatever the values.
 - The web client shows the four on the AI member panel and card, and lets
   the AI's owner edit them there (section 2a), except the model and level
   of an external AI, which are text set when it joins
@@ -131,9 +124,7 @@ may change them for its own member.
 - `follow` is `true` or absent; any other value is `bad_request`.
 - A `tier` that is not one of the three values, and a text that breaks a
   bound of section 1, are `bad_request`.
-- A new `tier` or `skills` takes effect for what happens next: the next
-  turn of the secretary, the next failure of a task. A task that is
-  already waiting for an answer (section 4) keeps waiting.
+- A new `tier` or `skills` takes effect at the next turn of the secretary.
 - A new `model` or `effort` takes effect at the member's next turn
   (2026-11-29). A session whose CLI process is open and idle gets that
   process closed and started again with the new choice before the turn, a
@@ -172,9 +163,8 @@ The node lists and suggests; the owner chooses; rows change only by
   it is the owner's click.
 - **The secretary.** No view shows or offers the secretary's tier (its
   card, its editor, the add-AI and create-group dialogs once it is chosen
-  as secretary), because it takes no tasks; its stored tier stays as set,
-  and only orders it among the candidates of section 4. Its card shows the
-  usage line alone, headed "Quota".
+  as secretary), because it takes no tasks; its stored tier stays as set.
+  Its card shows the usage line alone, headed "Quota".
 - **Refresh.** A button on the panel sends `host.info` with `refresh`.
   A discovery changes `host.info` only. It never changes a member row,
   so what the owner set stays, whatever is found later.
@@ -217,8 +207,7 @@ AI members (CLI on computer · folder · tier · state · skills):
   compares nothing (section 9).
 - The folder is the member row's `workspace`, in full
   (`contracts/rows.md` section 2). The secretary reads from it and the
-  computer which AIs share a folder, which takes one task at a time, and
-  which reviewer can read an assignee's work without a push
+  computer which AIs share a folder, which takes one task at a time
   (`contracts/drivers.md` section 4).
 - `state` is the member row's `state`, with `on T-<num>` when the row has
   `task`. `limited` covers a vendor rate limit and a sign-in
@@ -241,7 +230,7 @@ AI members (CLI on computer · folder · tier · state · skills):
 
 **The secretary's instructions** gain the five rules of assignment,
 applied task by task (not by the request the task came from). When
-choosing assignee and reviewer, in order:
+choosing an assignee, in order:
 
 1. never choose an AI that is `limited` or `offline`;
 2. the window first: give an AI with little of its window left for the
@@ -264,15 +253,15 @@ AI, as before.
 S-TXT's, in `internal/host/instructions/secretary.md`), each a decision of
 the owner of 2026-12-03:
 
-1. For a new request, judge its size and recommend with `offer_meeting`
-   to hold the design meeting or to go without, with a reason in one line.
-   Never choose for the requester and never leave the card out. In a
+1. For a new request, decide whether to split it or give it to one AI as
+   one task (R-22). When splitting, call `offer_meeting` with a
+   recommendation (`start` or `skip`) and a one-line reason; never choose
+   for the requester. When not splitting, post the brief at once, or start
+   a meeting with `offer_meeting` (`start: true`) if one is needed. In a
    meeting, settle a simple matter in one round.
 2. For each task choose a model and a thinking level from the `models:`
-   line of its assignee, and how its reviewer is to check it (`read`,
-   `test` or `browser`), in proportion to the task: a small task is read,
-   not run in a browser. What the person named in the request, a model, a
-   level or a way to check, comes first. Say why in one line.
+   line of its assignee, in proportion to the task. What the person named
+   in the request, a model or a level, comes first. Say why in one line.
 3. Before choosing, read what the vendors say about those models now,
    with the web search of its own CLI, from official pages only; keep
    what it read as a note with the date and use the note again. When it
@@ -286,35 +275,6 @@ the owner of 2026-12-03:
 6. The last step of a requirement is not fixed: decide by the project
    whether there is one and what it is, and arrange it with `add_task`
    inside the requirement.
-7. A reviewer that cannot check the way its turn names asks the
-   secretary, not a person; the secretary names another way.
-
-**A `reviewed` item** of a task whose row has `stuck.ask`
-`true` (section 4) ends with one more line, the candidates being the AI
-members of the group that are stronger than the assignee, the secretary
-among them, by name:
-
-```
-This is failure 2 in a row of the same kind (review). Before you submit again, call ask to one of: "Claude Code" (strong). Then continue with the answer.
-```
-
-**The task session's instructions** gain one sentence: when a turn says to
-ask a stronger AI, do it with `ask` before `submit_task`.
-
-**A review turn names the review method** (rc.16). When the task row has
-`check`, one line follows `Pass score:` in the review turn of
-`contracts/drivers.md` section 3, on a line of its own:
-
-| `check` | The line |
-| --- | --- |
-| `read` | `Review method: read the code. Do not run it, and ask no person.` |
-| `test` | `Review method: run the project's tests, and read what they do not cover.` |
-| `browser` | `Review method: try it in a browser, as the requester agreed when confirming the brief.` |
-
-A task row without `check` has no such line, and the reviewer checks as
-its instructions say. The review instructions gain one sentence: check
-the way the turn names; if that way cannot be taken here, `ask` the
-secretary before scoring, and ask no person.
 
 **The `decision_asked` notice** (rc.16) reaches the secretary as a notice
 like the others: its headline, then the card under a line of its own, as
@@ -341,56 +301,12 @@ opinion, `Opinion: <opinion>`. Its authority is that of a `decided` item
 (`contracts/drivers.md` section 3): the workflow item of its task, and
 `information` in the main line, since the secretary is no person.
 
-## 4. Escalation (adds to `contracts/task-machine.md`)
+## 4. Not used
 
-A new optional field of the task row, `stuck` (adds to `contracts/rows.md`
-section 4), present from a task's first counted failure until it is reset:
-
-```json
-"stuck":{"kind":"review","n":2,"ask":true}
-```
-
-| Field | Values |
-| --- | --- |
-| `kind` | the kind of the last counted failure. One value since the decision of 2026-11-26: `review` (a review did not pass, row 7) |
-| `n` | how many failures of that kind came in a row |
-| `ask` | `true` while the home refuses a submission of this task |
-
-What the rows of `contracts/task-machine.md` section 3 do beside what they
-do today. Nothing else touches `stuck`: not a crash or a timeout (row 10).
-
-| Row | When | `stuck` becomes |
-| --- | --- | --- |
-| 7, not passed | — | `kind` `review`; `n` + 1 if the row had `stuck`, else 1; `ask` as below |
-| 7, passed | — | removed |
-| 11 | the assignee changed, or the task was `failed` | removed |
-| 13 | the task was `failed` | removed |
-| `post` kind `reply` | `ask` is `true`; the call is in the task's thread and by its assignee; the replier is an AI stronger than the assignee | `ask` `false` |
-| 5 | `ask` is `true` | unchanged: the command is refused with `conflict`, and `msg` says to ask a stronger AI first |
-
-- **`ask` after a failure** is `true` when `n` is 2 or more and the group
-  has an AI stronger than the assignee, whatever its state; else `false`. The
-  threshold 2 is fixed: it is no field of `limits`. Each further failure
-  of the same kind asks again.
-- **The secretary is a candidate** when its tier is higher: R-21 keeps
-  it from writing code, not from answering.
-- **Without a stronger AI nothing changes**: `ask` stays `false`, no line
-  is added to the turn and no submission is refused.
-- **Row 14 comes first.** A failure that stops the task (R-63) still
-  counts in `stuck`, and the task is `failed` as today.
-- **The answer may be to a call made before the failure**: what counts is
-  that it arrives while `ask` is `true`. A reply to another member's
-  call, or to the assignee's call in another thread, changes nothing. A call that is never answered, or
-  is denied (step 2), leaves the task waiting; the quiet-task notice
-  (row 23) brings the secretary, who reassigns (row 11).
-- **`submit_task`** (adds to `contracts/mcp-tools.md` section 1) reads
-  `stuck.ask` from the task row before it sends anything and fails with
-  `conflict`, its text naming the candidates. So a refused submission
-  leaves no `report`. The home's refusal of row 5 is the rule; this is its
-  order on the host.
-- The web client adds one badge to the table of `contracts/rows.md`
-  section 4, above "sent back by review": "must ask a stronger AI", when
-  `state` is `active` and `stuck.ask` is `true`.
+Automatic escalation to a stronger AI after two failed reviews ended with
+the decision of 2026-12-10 when built-in review was removed (R-165):
+`stuck` is no longer written or read on task rows. The number is kept so
+that the sections after it keep theirs.
 
 ## 5. What is not built
 
@@ -404,10 +320,8 @@ do today. Nothing else touches `stuck`: not a crash or a timeout (row 10).
   reported of the list (`offers`), for people and the secretary to choose
   from; nothing is checked against it.
 - No new inbox item, message kind, card, command, error code, limit or
-  storage table. `stuck` is part of the task row. (Rc.16 adds the card
-  state `asked`, two actions of `act` and one notice code:
-  `contracts/messages.md` 3.3.)
-- No check that the answer helped, or that the stronger AI is reachable.
+  storage table. (Rc.16 adds the card state `asked`, two actions of `act`
+  and one notice code: `contracts/messages.md` 3.3.)
 - No list of models or levels kept by the host.
 - No `follow` in any turn text, in `list_members` or in any MCP tool: the roster shows the values
   in force.
@@ -425,8 +339,6 @@ Changed golden examples, with the schema in `web/src/lib/proto.ts` and
 - `host.join` with the four fields, `host.leave` with `member`, and
   `host.info` with `refresh` and `models`
   (`contracts/step-3/drivers.md` section 10).
-- `row-task.json` stays, without `stuck`; new `row-task-stuck.json` with
-  `stuck` and `ask` `true`.
 
 Added on 2026-11-27 (section 1a): `row-member-ai-follow.json`, `member-add_ai-follow.json`,
 `member-set-follow.json` (the owner restores: `id` and `follow`), `member-set-follow-host.json`
@@ -440,22 +352,19 @@ on the `claude` entry of `host-info-answer.json`.
 | File | Addition |
 | --- | --- |
 | `contracts/rows.md` section 2 | `model`, `effort`, `tier`, `skills` on an AI's row |
-| `contracts/rows.md` section 4 | the optional `stuck`; one badge |
 | `contracts/commands.md` 1.2 | the four fields in `member add_ai` and `member set` |
 | `contracts/commands.md` section 2 | the four fields in `host.join`; `member` in `host.leave` |
 | `contracts/datachannel.md` section 7 | `refresh`, `models` in `host.info`; more than one entry of `groups` may name one `g` |
 | `contracts/drivers.md` section 1 | a model and a level are passed at each start (it said: no model) |
-| `contracts/task-machine.md` section 3 | the effects of section 4 on rows 5, 7, 11, 13 and on a `reply` |
-| `contracts/drivers.md` sections 3, 4 | the member list, the escalation line, the instruction sentences |
-| `contracts/mcp-tools.md` section 1 | one more reason for `submit_task` to fail with `conflict` |
+| `contracts/drivers.md` sections 3, 4 | the member list, the instruction sentences |
 | `contracts/rows.md` section 2 | the optional `follow` on an AI's row |
 | `contracts/commands.md` 1.2 | `follow` in `member add_ai` and `member set`, and who may send it |
 | `contracts/commands.md` section 2 | `follow` in `host.join`; the command `agent.defaults` |
 | `contracts/datachannel.md` section 7 | `defaults` in an `agents` entry of `host.info` |
 | `contracts/storage.md` section 2 | the setting `defaults` |
-| `contracts/rows.md` sections 1, 2, 4 | rc.16: `secretary_effort` on the group row; `offers` on an AI's row; `model`, `effort`, `check` on the task row |
-| `contracts/commands.md` 1.1, 1.4, 1.5, 1.9 | rc.16: `secretary_effort` in `group set`; `arg` of a brief's `confirm`; the four fields of `task add`; `offers` in `member status` |
-| `contracts/drivers.md` sections 3, 4 | rc.16: the `models:` line, the review-method line, the `decision_asked` notice, the instruction rules of section 3 |
+| `contracts/rows.md` sections 1, 2, 4 | rc.16: `secretary_effort` on the group row; `offers` on an AI's row; `model`, `effort` on the task row |
+| `contracts/commands.md` 1.1, 1.4, 1.5, 1.9 | rc.16: `secretary_effort` in `group set`; `arg` of a brief's `confirm`; `model`, `effort`, `why` of `task add`; `offers` in `member status` |
+| `contracts/drivers.md` sections 3, 4 | rc.16: the `models:` line, the `decision_asked` notice, the instruction rules of section 3 |
 
 ## 8. Decided, and not verified
 
@@ -481,7 +390,7 @@ for when it is spoken to.
   (`contracts/commands.md` 1.4), of `task add` (1.5 there), and of the
   task row (`contracts/rows.md` section 4), which is what a host reads.
   They are text within the bounds of section 1, absent when nothing was
-  chosen. `check` and `why` travel beside them.
+  chosen. `why` travels beside them.
 - **What a host does.** The task session of the task's **assignee** starts
   its CLI with:
 
@@ -500,12 +409,9 @@ for when it is spoken to.
   task counts a failure (row 10), the notice names the model, and the
   secretary or a person reassigns or adds the task again with another.
 - **What it does not touch.** The member's group session, where it is
-  mentioned and asked, runs with the member row's setting. So does every
-  review session: the brief names one model per task, for its assignee,
-  and the reviewer checks with its own (`issues.md`, known deviation of
-  rc.16: no model for the reviewer). A takeover of a task session starts
-  the interactive CLI with the same model and level as its structured
-  session, the task's.
+  mentioned and asked, runs with the member row's setting. A takeover of a
+  task session starts the interactive CLI with the same model and level as
+  its structured session, the task's.
 - **Only from what is available.** The secretary reads the `models:` line
   of each working AI in its turn (section 3), the brief card offers a
   person the models of the assignee's CLI (from `host.info` for the
@@ -519,10 +425,6 @@ for when it is spoken to.
   (`contracts/messages.md` 2.1). `[unverified]` that each CLI's
   structured session can search the web; where it cannot, the brief says
   that it was not looked up, and nothing else changes.
-- **The review method** is `check` on the task row. The reviewer's turn
-  names it (section 3). `browser` may use the person's own browser or
-  screen: the brief card marks such a task, and confirming the brief is
-  the consent (`contracts/commands.md` 1.4).
 
 ## 10. The secretary's thinking level (rc.16)
 

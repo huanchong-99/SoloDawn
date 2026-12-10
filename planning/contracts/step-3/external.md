@@ -12,7 +12,7 @@ This file adds to the step 1 contracts and changes the meaning of none of
 their shapes; section 13 lists what grows where.
 
 - An **external AI** is an AI member whose row has `cli` `external`. The
-  node never starts it. A **managed AI** is one of the four with a driver
+  node never starts it. A **managed AI** is one of the five with a driver
   (`contracts/step-3/drivers.md` section 8).
 - Its **runner** is a script or scheduled task that the agent wrote for
   itself. It waits for items with a command of the node and starts the
@@ -73,11 +73,13 @@ two groups is two members, each with its own id and its own runner.
 
 - A group may hold several external AIs of one node. `host.leave` then
   needs `member`, as for several members of one CLI.
-- **Removing is revoking.** Once the member row is gone, the node closes
-  that member's MCP connections and waits, and a command or connection
-  that names the id fails (section 3). Nothing else revokes.
+- **Removing or deleting is revoking.** Once the member row is gone, or
+  the group is deleted (`contracts/commands.md` 1.1, R-15), the node closes
+  that member's MCP connections and wakes every blocked `solodawn wait`
+  with an error naming the reason (section 3.1). A command or connection
+  that names the id fails. Nothing else revokes.
 - The home treats an external AI as any working AI: it is mentioned,
-  called, assigned and made reviewer, and its items wait in the inbox.
+  called and assigned, and its items wait in the inbox.
 - It is never the secretary: a secretary must be woken. The client does
   not offer it; the home has no check of its own.
 
@@ -102,7 +104,7 @@ One implementation in the node, behind two surfaces:
 | --- | --- |
 | 0 | one item was handed out: one line of JSON on standard output (3.2) |
 | 3 | nothing to hand out now. Nothing is printed |
-| 1 | an error, in one line on standard error: no node is running, the id names no external AI of this node, or the member was removed while the command waited |
+| 1 | an error, in one line on standard error: no node is running, the id names no external AI of this node, the member was removed while the command waited, or the group was deleted while the command waited (R-15) |
 | 2 | wrong arguments |
 
 `next_item` takes no argument and never waits: it is `--timeout 0`. Its
@@ -128,8 +130,8 @@ answer without one is exit 3.
 | Field | Presence | Meaning |
 | --- | --- | --- |
 | `run` | always | the number that ends this run: the id of its first inbox item |
-| `kind` | always | `group`, `task` or `review`: the kind of session a managed AI would get these items in (`flows/agent-turn.md` A) |
-| `task` | optional | `T-<num>`, for `task` and `review` |
+| `kind` | always | `group` or `task`: the kind of session a managed AI would get these items in (`flows/agent-turn.md` A) |
+| `task` | optional | `T-<num>`, for `task` |
 | `folder` | always | the absolute path to work in: the member's workspace, whatever the `kind` (section 4) |
 | `context` | always | what a session that knows nothing needs: the instructions of that kind of session, the lines of section 9, then what a replaced session is told (`contracts/drivers.md` sections 4 and 3) |
 | `text` | always | the turn text for these items, as a managed AI gets it (`contracts/drivers.md` section 3) |
@@ -172,8 +174,7 @@ the first of these:
 Decided: **the node tells the agent the folder, on the same computer.** It
 is the member's workspace, the folder the owner gave when adding it, for a
 run of every `kind`: a group run reads and answers and changes nothing
-there, a task run works there, a review run reads the work where its turn
-says it is (`contracts/drivers.md` section 3).
+there, a task run works there (`contracts/drivers.md` section 3).
 
 - The node makes and removes no folder, as for a managed AI
   (`contracts/local.md` section 7). The runner starts the agent in
@@ -182,8 +183,8 @@ says it is (`contracts/drivers.md` section 3).
   `agent` `external`, no `cli_session`): a hand-out sets the row of its
   session `working`, the end of the run sets it `waiting`; so the folder,
   `flows/agent-turn.md` step 17 and the restart row apply unchanged.
-- So `submit_task` and `submit_review` are the code of the managed AIs,
-  unchanged, and the busy rule holds for an external AI's folder as for any
+- So `submit_task` is the code of the managed AIs, unchanged, and the busy
+  rule holds for an external AI's folder as for any
   (`contracts/task-machine.md` section 2).
 - The node sets no level and no sandbox, and cannot keep the repository's
   own AI configuration out of a group run (R-45): the agent's own settings
@@ -209,7 +210,6 @@ group session. A tool that kind of session is not listed fails with
 | Tool | Needs |
 | --- | --- |
 | `submit_task` | a task run |
-| `submit_review` | a review run |
 | `start_task` | a group run, or no run |
 | `post` with kind `handback` or `summary`, `propose_brief`, `set_task` | not listed: takeover and the secretary |
 | every other tool of `contracts/mcp-tools.md` section 1, `kb_put`, `kb_search` | nothing |
@@ -427,7 +427,8 @@ never call it in a loop.
 
 ## 11. Not built
 
-- A driver, or any start of the agent by the node. No further driver is
+- A driver, or any start of the agent by the node. Beyond the five
+  drivers of `contracts/step-3/drivers.md` section 8, no further driver is
   built for any CLI (`contracts/step-3/drivers.md` section 1).
 - A long-lived AI session that polls: `next_item` never waits.
 - Terminal takeover, and watching.
@@ -474,7 +475,7 @@ In `internal/proto`, with golden files, `wire.json` and the web schema
 | `contracts/datachannel.md` section 7 | `exe` and the `external` entry in `host.info` |
 | `contracts/local.md` sections 1, 3 | `solodawn wait`, `solodawn done`, `mcp --member`; a member id where a session token stands |
 | `contracts/mcp-tools.md` sections 1, 3, 5 | the list `external`; `next_item`, `done`, `report_usage`; `approve` for an external connection |
-| `contracts/drivers.md` section 4 | the fifth instruction text (section 9) |
+| `contracts/drivers.md` section 4 | the instruction text for an external AI (section 9) |
 | `sessions.md` section 3 | the states of section 6 |
 | `contracts/step-3/profiles.md` sections 1, 3 | `model` and `effort` as text; the member list line |
 | `contracts/step-3/drivers.md` sections 1, 8 | no further driver |

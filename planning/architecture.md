@@ -17,11 +17,13 @@ does what and why. Step-by-step sequences are in `flows/`.
   Code with `-p` and stream-json in both directions, approvals through
   `--permission-prompt-tool` pointing at an MCP tool of the node; Codex with
   `codex app-server`; OpenCode with `opencode serve`; Qwen Code with
-  `qwen serve` (`contracts/step-3/drivers.md`). An agent without a driver
+  `qwen serve`; DSH with `dsh --profile acp` (2026-12-10, not built yet;
+  `contracts/step-3/drivers.md` section 8). An agent without a driver
   joins as an external AI through MCP (`contracts/step-3/external.md`).
   During takeover (on CLIs whose capability table supports it,
   `contracts/step-3/drivers.md` section 4) the same session id is resumed in
-  the interactive CLI inside a pseudo-terminal. No ACP, no vendor agent SDK.
+  the interactive CLI inside a pseudo-terminal. No general ACP support, no
+  vendor agent SDK (R-1).
 - **C-6** One session has one owner process at any time. The node enforces
   this; the CLIs do not lock.
 - **C-7** The server stores only accounts and a copy of each bound person's
@@ -81,10 +83,10 @@ for the groups it is home to.
 - Decides which AI must be woken by which message and queues an item in
   that AI's inbox.
 - Runs the task state machine and the group-level limits (rounds, wake-ups,
-  failure counts, review rounds, pause).
-- When a review passes, marks the task done and starts the tasks that
-  waited for it or for its folder. No AI decides that, and nothing is
-  merged (R-24).
+  failure counts, pause).
+- When the assignee submits its completion report, marks the task done and
+  starts the tasks that waited for it or for its folder. Nothing is merged
+  (R-24).
 - Single writer. There is no merge logic and no conflict resolution: clients
   propose, the home orders.
 
@@ -142,9 +144,9 @@ that knows a node's address can signal to it without any server (R-133).
 
 ### 2.4 AI session
 
-- An unmodified vendor CLI process, one per open session. Three kinds of
-  session exist (`sessions.md`): the group session of an AI, a task session, a
-  review session.
+- An unmodified vendor CLI process, one per open session. Two kinds of
+  session exist (`sessions.md`): the group session of an AI and a task
+  session.
 - Sees the node only as an MCP server (the tools in
   `contracts/mcp-tools.md`) and, for Claude Code, as its permission prompt
   tool.
@@ -241,7 +243,7 @@ group.
 | One CLI process per open session, for every driven CLI | one shared server across unrelated sessions | the MCP shim then knows its caller; hibernate closes the process; costs memory, bounded by the concurrency cap (`contracts/step-3/drivers.md`) |
 | A working AI has one session per task | one session per AI per group | context is clean; decided by the coordinator (Q-8). Until 2026-11-26 each task also had a worktree of its own; now every session runs in the member's workspace, and a folder takes one task at a time |
 | The AI works in a folder of its owner, and the platform runs no Git | a clone and a worktree per task, checks, push, pull request and merge run by the node | the owner's decision of 2026-11-26: a group is people and AIs, not a repository ([record](../docs/decisions/implemented/feature/2026-11-26-groups-workspaces.md)) |
-| A task is done when its review passes | a merge step after the review | nothing can be merged by a platform that runs no Git; the secretary arranges the closing step (R-24) |
+| A task is done when its assignee submits its report | a scored review by a second AI before it is done (until 2026-12-10); a merge step (until 2026-11-26) | in real use the review loop took longer than the work ([record](../docs/decisions/proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md)); nothing can be merged by a platform that runs no Git, and the secretary arranges the closing step (R-24) |
 | stdio MCP shim per session | HTTP MCP server in the node | stdio has the longest idle timeout in Claude Code `[documented]`; caller identity comes from the shim's arguments |
 | Signed signalling, ephemeral DTLS certificates | long-lived certificates as identity | one key per device; browsers cannot sign with a certificate key |
 | Non-relay probe connection, then move (cut 2026-11-21) | ICE restart on the live connection | make-before-break; a failed probe costs nothing |

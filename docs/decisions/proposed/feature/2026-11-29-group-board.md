@@ -231,3 +231,4 @@ and the groups-workspaces record are then cross-linked to it, since it supersede
 - [Risks](../../../../planning/risks.md), K-41 to K-48
 - [One kind of group, connected AIs and workspaces](../../implemented/feature/2026-11-26-groups-workspaces.md)
 - [The secretary arranges each task's closing step](../../implemented/feature/2026-11-27-secretary-closing-step.md)
+- [Simpler task flow and group deletion](2026-12-10-simpler-task-flow-and-group-deletion.md): proposes to end whole acceptance and the meeting offer for every request

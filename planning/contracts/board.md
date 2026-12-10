@@ -21,9 +21,8 @@ order of the fields is their order on the wire. Member names in examples
    standing section, General, for tasks that belong to no requirement.
 2. **Tasks are entries of the board.** Each section shows, in six groups,
    the tasks of the requirement and what members wrote: who has what, who
-   waits for whom, what is submitted, what a review scored, what was sent
-   back, what is done. A task is shown from its task row by one mapping
-   (section 3); nothing is stored twice, and the task machine
+   waits for whom, what is done. A task is shown from its task row by one
+   mapping (section 3); nothing is stored twice, and the task machine
    (`contracts/task-machine.md`) is not replaced. There is no other task
    view.
 3. **Three row types**: `req` (a requirement and its state), `board` (a
@@ -31,19 +30,19 @@ order of the fields is their order on the wire. Member names in examples
    `req` and `board` are state rows, as `task` is.
 4. **Five kinds are written** by members: claim, agreement, blocked,
    question, decision. The sixth group, Done, is the platform's: a task
-   that passed its review. The home checks the form of an entry and wakes
-   an AI in six cases, each judged without reading text (R-2).
-5. **The design meeting** is a card the secretary posts for every new
-   requirement. The card has no default: the secretary recommends holding
-   the meeting or going without, with its reason, and the requester starts
-   it or skips it. Its outcome is one brief that also carries the
-   interface agreements.
-6. **The task machine keeps one assignee and one reviewer per task.** New:
-   a task belongs to a requirement; it may come after any existing task;
-   the secretary may add a task to a confirmed requirement; a requirement
-   with several tasks ends with an acceptance task.
-7. **A turn shows the board**: every task, review and meeting turn, and
-   every turn of the secretary (section 9).
+   whose assignee submitted its completion report. The home checks the form
+   of an entry and wakes an AI in six cases, each judged without reading
+   text (R-2).
+5. **The design meeting.** When the secretary wants to split a request, it
+   asks the requester whether to hold a design meeting, with its
+   recommendation and reason. When it does not split, it normally posts the
+   brief at once, or starts a meeting itself as already started.
+6. **The task machine keeps one assignee per task.** A task of a brief
+   belongs to a requirement (a brief without `req` opens a new one); a task
+   may come after any existing task; the secretary may add a task to a
+   confirmed requirement.
+7. **A turn shows the board**: every task and meeting turn, and every turn
+   of the secretary (section 9).
 
 ## 2. Rows (adds to `contracts/rows.md`)
 
@@ -92,7 +91,7 @@ outbound secret check.
 | `pos` | the group sequence number when the requirement was created; it never changes |
 | `num` | per-group counter, shown as `REQ-3`; `0` for General. The counter is the optional field `reqs` of the group row (2.7) |
 | `title` | 1 to 120 characters, one line |
-| `stage` | `offered`, `meeting`, `planning`, `working`, `ready`, `accepting`, `accepted`, `archived`; General is always `open` (2.5) |
+| `stage` | `offered`, `meeting`, `planning`, `working`, `ready`, `archived`; General is always `open` (2.5) |
 | `requester` | member id of the person the requirement is for; `""` for General |
 | `cards` | ids of the messages the section pins, oldest first: its meeting cards and its briefs. The newest confirmed brief is "the plan" on top of the section |
 | `meeting` | `null`, or the running meeting (6.3). `card` is the meeting card. `attendees` are the working AIs in the order they speak; the secretary speaks after them and is not listed. `round` counts from 1. `at` is whose turn it is, `since` when that turn began. `ready` lists who passed ready in this round |
@@ -107,10 +106,10 @@ No optional field.
   `requester` `""`, `cards` `[]`, `cap` 0 and the stage `open`. The home
   writes it with the first written entry that needs it. Tasks without `req`
   belong to it without a row.
-- A requirement is created by the card of `offer_meeting` (6.1), and only by
-  it. Its id follows from the nonce `n` of that command: the canonical
-  spelling of the first 16 bytes of the SHA-256 of `SoloDawn req <n>`, as a
-  task's id follows from its brief.
+- A requirement is created by the card of `offer_meeting` (6.1) or by a
+  `brief` posted without `req` (7.1). Its id follows from the nonce `n` of
+  that command: the canonical spelling of the first 16 bytes of the SHA-256
+  of `SoloDawn req <n>`, as a task's id follows from its brief.
 
 ### 2.3 `board`: a written entry as it stands
 
@@ -210,7 +209,7 @@ Optional:
 
 | Field | Present |
 | --- | --- |
-| `task` | when the entry belongs to a task: written in a task or review session |
+| `task` | when the entry belongs to a task: written in a task session |
 | `what` | on a claim: what is claimed, 1 to 200 bytes, one line: a module name of the plan, or a path from the repository root |
 | `wait` | on a claim with status `waiting`: the id of the claim that holds the part. When the part gets a new holder, the home writes each claim that still waits for it as a new version whose `wait` is that holder (`ed` `"system"`, no `why`), with no item and no notice |
 | `veto` | while the status is `vetoed`: `{"by":"<member id>","at":<time>}`, with `text`, optional, when the person gave a reason (at most 300 bytes) |
@@ -226,8 +225,8 @@ The five written kinds:
 | `question` | something open | — (`to` names who should answer) | `closed` by an agreement or a decision that names it |
 | `decision` | a choice and its reason, and who made it | — | stays; binding for everyone only with `ok` (5.3) |
 
-"Done" is not written. A task that passed its review is the done entry of
-its part (3.1).
+"Done" is not written. A task whose assignee submitted its completion report
+is the done entry of its part (3.1).
 
 ### 2.4 `rev`: one stored version
 
@@ -267,16 +266,15 @@ Stored in the row, written only by the home:
 | --- | --- |
 | `offered` | the card of `offer_meeting` waits for the requester |
 | `meeting` | the first meeting runs |
-| `planning` | the meeting ended or was skipped, and no task exists yet |
-| `working` | a task of the requirement that is no acceptance task is not final |
-| `accepting` | every other task is final and an acceptance task is not final |
-| `accepted` | an acceptance task is `done` |
-| `ready` | every task is final and none of the two lines above holds |
+| `planning` | the meeting ended or was skipped, or a brief without `req` opened the requirement, and no task exists yet |
+| `working` | a task of the requirement is not final |
+| `ready` | every task is final |
 | `archived` | archived (7.6) |
 
 From `planning` on, the stage is one pure function of the requirement's
-task rows: the first that holds of `working`, `accepting`, `accepted`,
-`ready`, applied whenever a result changes one of those rows. A meeting
+task rows: `working` when any task is not final, else `ready`, applied
+whenever a result changes one of those rows (the stages `accepting` and
+`accepted` of older rows: `contracts/storage.md` section 7). A meeting
 inside a requirement that already works (6.6) sets `meeting` and leaves the
 stage. General has no stages.
 
@@ -350,9 +348,8 @@ The group row gains two optional fields, after `created`; a third,
 ```json
 {"r":"group","id":"Qm1…","seq":940,"name":"Website",
  "home":"<device id>","secretary":"<member id>",
- "pass":90,"pass_foundation":70,
  "limits":{"rounds":10,"wakes_per_hour":20,"turn_minutes":60,"failures":3,
-           "review_rounds":5,"ask_depth":4,"ask_wait_s":45,"approval_wait_s":600,
+           "ask_depth":4,"ask_wait_s":45,"approval_wait_s":600,
            "idle_notice_minutes":30},
  "paused":null,"created":1763500000000,
  "reqs":3,"repo":"git@example.com:team/website.git"}
@@ -365,7 +362,7 @@ The group row gains two optional fields, after `created`; a third,
 
 `limits` does not change.
 
-The task row gains five optional fields, after `created` and in this order,
+The task row gains three optional fields, after `created` and in this order,
 and one value of `origin`.
 
 `row-task-req.json`, a done task of a requirement:
@@ -374,10 +371,8 @@ and one value of `origin`.
 {"r":"task","id":"t11…","seq":921,"g":"Qm1…","num":11,
  "title":"Proto: the path event",
  "origin":"brief","brief":"<msg id>",
- "state":"done","step":"review","report":"<msg id>",
- "assignee":"<member id>","reviewer":"<member id>",
- "foundation":false,"pass":90,"depends":[],
- "review":{"round":1,"failed":0,"score":94,"ok":true,"by":"<member id>","report":"<msg id>","at":1763700600000},
+ "state":"done","report":"<msg id>",
+ "assignee":"<member id>","depends":[],
  "wait":null,"failures":0,
  "thread":{"count":5,"rounds":0,
            "last":{"by":"system","kind":"system","text":"","ts":1763700600000}},
@@ -386,109 +381,77 @@ and one value of `origin`.
  "req":"Rq7…","branch":"t11-proto","commit":"9f2c1ab"}
 ```
 
-`row-task-accept.json`, an acceptance task that waits for the other tasks:
-
-```json
-{"r":"task","id":"t15…","seq":915,"g":"Qm1…","num":15,
- "title":"Accept: the connection path, whole",
- "origin":"brief","brief":"<msg id>",
- "state":"queued","step":"work",
- "assignee":"<member id>","reviewer":"<member id>",
- "foundation":false,"pass":90,"depends":[],
- "wait":{"kind":"depends","since":1763700050000},"failures":0,
- "thread":{"count":0,"rounds":0},
- "stats":{"started":1763700050000,"ended":null},
- "created":1763700050000,
- "req":"Rq7…","accept":true}
-```
-
-`row-task-added.json`, a rework task the secretary added:
+`row-task-added.json`, a task the secretary added:
 
 ```json
 {"r":"task","id":"t19…","seq":980,"g":"Qm1…","num":19,
  "title":"Fix the event order",
  "origin":"added","brief":"<msg id>","plan":"Order the path events by since.",
- "state":"active","step":"work",
- "assignee":"<member id>","reviewer":"<member id>",
- "foundation":false,"pass":90,"depends":[],
+ "state":"active",
+ "assignee":"<member id>","depends":[],
  "wait":null,"failures":0,
  "thread":{"count":0,"rounds":0},
  "stats":{"started":1763700900000,"ended":null},
  "created":1763700900000,
- "req":"Rq7…","fixes":"t12…"}
+ "req":"Rq7…"}
 ```
 
 | Field | Present |
 | --- | --- |
 | `req` | when the task belongs to a requirement; absent for a task of General |
-| `accept` | `true` on an acceptance task (7.4) |
-| `fixes` | on a rework task: the task it reworks (7.5) |
-| `branch`, `commit` | once a report gave them: those of the task's latest report (7.7) |
+| `branch`, `commit` | once a report gave them: those of the task's report (7.7) |
 
 `origin` gains the value `added`: a task the secretary added to a
 requirement (7.2). An added task has `brief`, the newest confirmed brief of
 its requirement, and `plan`.
 
-Since rc.16 three more optional fields follow `commit`: `model`, `effort`
-and `check`, what the secretary or the person chose for the task (7.1,
-7.2; `contracts/rows.md` section 4, with `row-task-choice.json`).
+Two more optional fields follow `commit`: `model` and `effort`, what the
+secretary or the person chose for the task (7.1, 7.2; `contracts/rows.md`
+section 4, with `row-task-choice.json`).
 
 ### 2.8 Protocol version and older data (adds to `contracts/datachannel.md` section 3)
 
-**The protocol version is 5.** A `hello` with another `v` is answered
-`version`, so a group works again when all its nodes and browsers are
-updated. Two reasons made the step to 4 necessary, with the board:
+**The protocol version is 6** (`contracts/datachannel.md` section 3). No
+SQLite migration is run; how stored pre-upgrade rows and historical
+`review` messages remain readable is in `contracts/storage.md` section 7.
+A `hello` with another `v` is answered `version`, so a group works again
+when all its nodes and browsers are updated. Each step had its reason:
 
-- a browser of the release before refuses a `rows` frame that holds a row
-  type it does not know: its row union is closed;
-- a host of the release before cannot compose a turn from an item whose
-  `why` it does not know, holds the batch and tries it again for good.
-
-And two the step to 5, with the secretary's choices (rc.16):
-
-- a browser of the release before refuses a `rows` frame that holds a
-  decision card in the state `asked`: its card states are closed too, so
-  the whole frame is lost and not only that card;
-- a host of the release before starts a task with its member's own model
-  and tells a reviewer no review method: the person's choice on the brief
-  would be dropped without a word.
-
-**No migration.** The new fields of the group row and the task row are
-optional and no member of `limits` is added, so stored rows decode as they
-are, and an export file of the release before is still accepted
-(`contracts/step-2/export.md` section 5). The same holds for version 5:
-every field it adds to a row, a body or a command is optional.
+- **4**, with the board: a browser of the release before refuses a `rows`
+  frame that holds a row type it does not know, and a host of the release
+  before cannot compose a turn from an item whose `why` it does not know;
+- **5**, with the secretary's choices (rc.16): a browser of the release
+  before refuses a frame with a decision card in the state `asked`, and a
+  host of the release before drops the model chosen for a task;
+- **6** (2026-12-10): a browser or a host of the release before requires the
+  review fields of group, task and brief rows that are no longer written.
 
 ## 3. Tasks on the board
 
 ### 3.1 One mapping, used by every reader
 
 The task machine writes everything the board shows of a task into the
-**task row**: assignee and reviewer, `state`, `step`, `wait`, `depends`,
-`review` and the fields of 2.7. Task rows are state rows. So a task is
-shown as an entry of its requirement's section by this table, and nothing
-is stored twice. A host (turn text, `board_read`) and the browser use the
-same table and test it with the same cases.
+**task row**: `assignee`, `state`, `wait`, `depends` and the fields of 2.7.
+Task rows are state rows. So a task is shown as an entry of its
+requirement's section by this table, and nothing is stored twice. A host
+(turn text, `board_read`) and the browser use the same table and test it
+with the same cases.
 
 A task is shown **once**, in the first group whose condition holds:
 
 | # | Task row | Group | The entry says |
 | --- | --- | --- | --- |
-| 1 | `done` | **Done** (完成) | `passed <score> of <pass>`; an acceptance task: `REQ-<num> accepted`. Then, when the row has them, ` · ` and `branch <branch>`, `commit <commit>`, joined by `, ` |
-| 2 | `cancelled` | Claims, under "Closed" | `cancelled`; an acceptance task that a failed review ended (`accept`, and `review.ok` false): `not passed, <score> of <pass>` |
-| 3 | `queued`, wait `depends` | **Blocked** (卡住) | `waits for T-<num>`, naming the tasks of `depends` that are not `done`, lowest number first, joined by `, `; an acceptance task: `waits for the other tasks` |
+| 1 | `done` | **Done** (完成) | `done`. Then, when the row has them, ` · ` and `branch <branch>`, `commit <commit>`, joined by `, ` |
+| 2 | `cancelled` | Claims, under "Closed" | `cancelled` |
+| 3 | `queued`, wait `depends` | **Blocked** (卡住) | `waits for T-<num>`, naming the tasks of `depends` that are not `done`, lowest number first, joined by `, ` |
 | 4 | `queued`, wait `busy` | Blocked | `waits for the folder: T-<num> ("<assignee>")`, naming the started task that has the folder |
 | 5 | `failed` | Blocked | `stopped; waits for a person` |
 | 6 | `paused` | Blocked | wait `manual`: `paused by "<name>"`, the member `wait.by`; wait `rounds`: `paused after <limits.rounds> rounds`; wait `preempted`: `interrupted by its owner` |
-| 7 | `active` with a wait | Blocked | wait `approval`, `decision` or `confirm` (`contracts/step-2/confirm.md` section 6): `waits for "<name>" (<kind>)`, naming the people of `wait.who` in its order, joined by `, `; wait `reviewer`: `waits for a reviewer` |
-| 8 | `active`, step `review` | **Claims** (认领) | `submitted · in review by "<reviewer>"` |
-| 9 | `active`, step `work`, last review not passed (`review.ok` false) | Claims | `sent back · <score> of <pass> · round <review.failed> of <limits.review_rounds>` |
-| 10 | `active`, step `work` | Claims | `working` |
+| 7 | `active` with a wait | Blocked | wait `approval`, `decision` or `confirm` (`contracts/step-2/confirm.md` section 6): `waits for "<name>" (<kind>)`, naming the people of `wait.who` in its order, joined by `, ` |
+| 8 | `active` | **Claims** (认领) | `working` |
 
-- Every task entry starts with `T-<num> "<title>" · "<assignee>", review
-  "<reviewer>"`; a task without a reviewer has no `, review …` part. Names
+- Every task entry starts with `T-<num> "<title>" · "<assignee>"`. Names
   are the display names of the member rows.
-- `<score>` is `review.score` and `<pass>` the task's `pass`.
 - A task without `req` is shown in General. General is shown while it
   holds any entry or task row, finished ones included: a finished task stays
   in its group (Done, or Claims under "Closed") until retention removes it
@@ -499,40 +462,30 @@ A task is shown **once**, in the first group whose condition holds:
   wait, else in Blocked.
 - The owner's words for the six groups are 认领 (Claims), 约定 (Agreements),
   完成 (Done), 卡住 (Blocked), 待定问题 (Questions) and 决定 (Decisions).
-- While the group is paused, the browser words a task of rows 8 to 10
-  (`active`, no wait) `group paused` (群已暂停), in the same group; rows with
-  a wait are unchanged. Hosts take no turns then, so only the browser shows it.
+- While the group is paused, the browser words a task of row 8 (`active`,
+  no wait) `group paused` (群已暂停), in the same group; rows with a wait
+  are unchanged. Hosts take no turns then, so only the browser shows it.
 
 **Cases.** Both readers run these. Unless a case says otherwise the task is
-T-12 "Node: report path changes" of REQ-3, assignee "Atlas", reviewer
-"Birch", `pass` 90, in a group with `limits.rounds` 10 and
-`limits.review_rounds` 5.
+T-12 "Node: report path changes" of REQ-3, assignee "Atlas", in a group
+with `limits.rounds` 10.
 
 | Case | Task row | Group | Words |
 | --- | --- | --- | --- |
-| M1 | `done`, `review` score 94, ok | Done | `passed 94 of 90` |
-| M2 | M1 with `branch` `t11-proto`, `commit` `9f2c1ab` | Done | `passed 94 of 90 · branch t11-proto, commit 9f2c1ab` |
-| M3 | `done`, `accept` | Done | `REQ-3 accepted` |
-| M4 | `cancelled`, no `review` | Claims, closed | `cancelled` |
-| M5 | `cancelled`, `accept`, `review` score 62, not ok | Claims, closed | `not passed, 62 of 90` |
-| M6 | `cancelled`, no `accept`, `review` score 62, not ok | Claims, closed | `cancelled` |
-| M7 | `queued`, wait `depends`, `depends` T-9 (done), T-11 (active), T-10 (queued) | Blocked | `waits for T-10, T-11` |
-| M8 | `queued`, wait `depends`, `accept` | Blocked | `waits for the other tasks` |
-| M9 | `queued`, wait `busy`; T-9 of "Atlas" is active in the same folder | Blocked | `waits for the folder: T-9 ("Atlas")` |
-| M10 | `failed` | Blocked | `stopped; waits for a person` |
-| M11 | `paused`, wait `manual` with `by` = "Alex" | Blocked | `paused by "Alex"` |
-| M12 | `paused`, wait `rounds` | Blocked | `paused after 10 rounds` |
-| M13 | `paused`, wait `preempted` | Blocked | `interrupted by its owner` |
-| M14 | `active`, wait `approval`, `who` = "Alex" | Blocked | `waits for "Alex" (approval)` |
-| M15 | `active`, wait `decision`, `who` = "Alex", "Bob" | Blocked | `waits for "Alex", "Bob" (decision)` |
-| M16 | `active`, wait `confirm`, `who` = "Bob" | Blocked | `waits for "Bob" (confirm)` |
-| M17 | `active`, step `review`, wait `reviewer`, no reviewer | Blocked | `waits for a reviewer` |
-| M18 | `active`, step `review`, wait `null` | Claims | `submitted · in review by "Birch"` |
-| M19 | `active`, step `work`, `review` score 62, not ok, `failed` 2 | Claims | `sent back · 62 of 90 · round 2 of 5` |
-| M20 | `active`, step `work`, no `review` | Claims | `working` |
-| M21 | `active`, step `work`, `review` score 62, not ok, wait `approval`, `who` = "Alex" | Blocked | `waits for "Alex" (approval)` |
-| M22 | M20 without `req` | Claims, in General | `working` |
-| M23 | M20 without a reviewer | Claims | `working`, and the entry starts `T-12 "Node: report path changes" · "Atlas"` |
+| M1 | `done` | Done | `done` |
+| M2 | M1 with `branch` `t11-proto`, `commit` `9f2c1ab` | Done | `done · branch t11-proto, commit 9f2c1ab` |
+| M3 | `cancelled` | Claims, closed | `cancelled` |
+| M4 | `queued`, wait `depends`, `depends` T-9 (done), T-11 (active), T-10 (queued) | Blocked | `waits for T-10, T-11` |
+| M5 | `queued`, wait `busy`; T-9 of "Atlas" is active in the same folder | Blocked | `waits for the folder: T-9 ("Atlas")` |
+| M6 | `failed` | Blocked | `stopped; waits for a person` |
+| M7 | `paused`, wait `manual` with `by` = "Alex" | Blocked | `paused by "Alex"` |
+| M8 | `paused`, wait `rounds` | Blocked | `paused after 10 rounds` |
+| M9 | `paused`, wait `preempted` | Blocked | `interrupted by its owner` |
+| M10 | `active`, wait `approval`, `who` = "Alex" | Blocked | `waits for "Alex" (approval)` |
+| M11 | `active`, wait `decision`, `who` = "Alex", "Bob" | Blocked | `waits for "Alex", "Bob" (decision)` |
+| M12 | `active`, wait `confirm`, `who` = "Bob" | Blocked | `waits for "Bob" (confirm)` |
+| M13 | `active`, no wait | Claims | `working` |
+| M14 | M13 without `req` | Claims, in General | `working` |
 
 Cards that wait for a person are shown under **Decisions** (决定) as "waits
 for Alex": the pending brief and meeting card of the requirement's `cards`,
@@ -554,13 +507,16 @@ host and browser of the group at once.
 
 ### 3.3 What people do there
 
-- A task entry opens the task card: state, steps, the wait in words, the
-  review verdict, reassign, pause, resume and cancel, and the thread with
-  its composer. The thread is the task's conversation and its history: the
-  task message, each report, each review with its remarks, the home's
-  notices.
+- The section's head shows the stage in four steps: meeting (`offered`,
+  `meeting`), plan (`planning`), work (`working`) and archive (`ready`; it
+  is done once `archived`).
+- A task entry opens the task card: state in two positions (work, done), the
+  wait in words, reassign, pause, resume and cancel, and the thread with its
+  composer. The thread is the task's conversation and its history: the task
+  message, the completion report, and the home's notices.
 - The plan of a section mounts the brief card and the meeting card in place:
-  confirm, send back, start, skip and stop work on the board.
+  confirm, split or don't split, ask for a change, start, skip and stop
+  work on the board.
 - A decision, approval or confirm card of a task is mounted in its entry
   under Decisions, with its own buttons.
 
@@ -586,12 +542,12 @@ host and browser of the group at once.
   as the written entries; later turns list the tasks whose line changed;
   the secretary's digest counts them (section 9). `board_read` returns them
   as entries (8.1).
-- An AI moves a task with the tools it has: `submit_task`, `submit_review`,
-  `start_task`, and for the secretary `set_task`, `add_task`. The board
-  shows the result at once.
+- An AI moves a task with the tools it has: `submit_task`, `start_task`,
+  and for the secretary `set_task`, `add_task`. The board shows the result
+  at once.
 - An AI writes no `blocked` entry for what a task line already says.
 - `list_tasks` and `read_thread` stay as they are: for the whole group, and
-  for the full text of a report or a review, which a turn does not carry.
+  for the full text of a report, which a turn does not carry.
 
 ## 4. Wire
 
@@ -655,14 +611,14 @@ whose `what` an open claim of another member holds by then, it is
 | `op` | Fields | By | Effect |
 | --- | --- | --- | --- |
 | `set` | `id`, any of `title`, `cap` | the requester, or an admin | row updated; a `cap` of 0 or above the wake-ups spent sets `over` false |
-| `archive` | `id`, `keep` (entry ids, may be `[]`) | the secretary, the requester, or an admin | 7.6 |
+| `archive` | `id`, `keep` (entry ids, may be `[]`; must be `[]` when sent by the secretary) | the secretary, the requester, or an admin | 7.6 |
 | `pass` | `id`, `ready` | the AI whose turn it is in the running meeting | 6.3 |
 
 `req-set.json`, `req-archive.json` and `req-pass.json`:
 
 ```json
 {"t":"req","n":"…","ts":1763700700000,"g":"Qm1…","op":"set","id":"Rq7…","cap":300}
-{"t":"req","n":"…","ts":1763701900000,"g":"Qm1…","as":"<member id>","op":"archive","id":"Rq7…","keep":["Bd6…"]}
+{"t":"req","n":"…","ts":1763701900000,"g":"Qm1…","op":"archive","id":"Rq7…","keep":["Bd6…"]}
 {"t":"req","n":"…","ts":1763700350000,"g":"Qm1…","as":"<member id>","op":"pass","id":"Rq8…","ready":true}
 ```
 
@@ -679,8 +635,7 @@ Section 7.2.
 {"t":"task","n":"…","ts":1763700900000,"g":"Qm1…","as":"<member id>","op":"add",
  "id":"t19…","req":"Rq7…","title":"Fix the event order",
  "plan":"Order the path events by since.",
- "assignee":"<member id>","reviewer":"<member id>",
- "after":[],"foundation":false,"fixes":"t12…"}
+ "assignee":"<member id>","after":[]}
 ```
 
 | Field | Values |
@@ -688,21 +643,17 @@ Section 7.2.
 | `id` | the id of the new task, a random id |
 | `req` | the requirement it is added to |
 | `title`, `plan` | as in `task start` |
-| `assignee`, `reviewer` | working AIs of the group that differ |
+| `assignee` | a working AI of the group |
 | `after` | task ids, may be `[]`: the tasks it comes after |
-| `foundation` | as in a brief's entry |
-| `accept` | optional, `true`: the task is an acceptance task (7.4) |
-| `fixes` | optional: the task it reworks (7.5) |
 
 **Changed commands**
 
 | Command | Change |
 | --- | --- |
-| `post` kind `brief` | body gains optional `req`, optional `agreements`, and per task optional `after` and `accept` (4.2, 7.1) |
+| `post` kind `brief` | body gains required `reason`, optional `req`, optional `agreements`, and per task optional `after` (4.2, 7.1) |
 | `post` kind `meeting` | new kind, by the secretary (4.2, 6.1) |
 | `act` | new actions on a meeting card: `start` (`arg`, optional: the attendees' member ids joined by `,`; absent for the card's own), `skip`, `stop`. By the requester or an admin (6.2) |
 | `post` kind `report` | body gains optional `branch` and `commit` (7 to 40 hexadecimal characters) |
-| `post` kind `review` | a signed item gains optional `task` (a task id): the part it faults (7.4) |
 | `post` kind `summary` | with `thread` `null` and the signed body `{"req":"<id>"}` it is the summary of a requirement (4.2) |
 | `group set` | optional `repo` (text, at most 300 characters; `""` removes it) |
 
@@ -760,12 +711,13 @@ Section 7.2.
 | `topic` | what the meeting has to settle |
 | `attendees` | member ids of working AIs, 1 to 4, each once; the secretary always attends and is not listed |
 | `requester` | member id of the person who is asked |
-| `recommend` | optional: what the secretary recommends, `start` (hold the meeting) or `skip` (go without, straight to the brief). The values are the two actions the requester has |
+| `recommend` | optional: what the secretary recommends, `start` (hold the meeting) or `skip` (go without, straight to the brief). The tool requires it on a card without `start` (8.2), the home does not |
 | `reason` | optional, with `recommend` only: why, in one line of at most 200 Unicode code points, without `\r` or `\n` |
+| `start` | optional, `true`: the secretary starts the meeting itself (only when it does not split, which is its own judgement and not checked; R-175). The home then writes the card in state `started`, with `by` the secretary, `at` the time, `attendees` those of the body and no `act`. `recommend` or `reason` beside it, and any value but `true`, is `bad_request` |
 
-Signed: `title`, `topic`, `attendees`, `requester`, `recommend` and
-`reason`, and `req` when the meeting is for an existing requirement. Added
-by the home: `req` for a new one.
+Signed: `title`, `topic`, `attendees`, `requester`, `recommend`, `reason`
+and `start` (when present), and `req` when the meeting is for an existing
+requirement. Added by the home: `req` for a new one.
 
 **No default (the owner's decision of 2026-12-03).** The card preselects
 neither action. The secretary judges how large the request is and
@@ -794,7 +746,7 @@ Its states (`row-msg-meeting-pending.json`, `-started.json`,
 | `status` | Other keys |
 | --- | --- |
 | `pending` | none |
-| `started` | `by`, `at`, `act`; `attendees`, the working AIs that attend |
+| `started` | `by`, `at`, `attendees` (the working AIs that attend); optional `act` (absent when posted with `body.start: true`) |
 | `skipped` | `by`, `at`, `act` |
 | `ended` | what `started` held, and `end`: `ready`, `rounds` or `stopped`; `rounds`, how many ran |
 
@@ -808,17 +760,14 @@ has this body:
 
 ```json
 {"title":"Show the connection path; warn when relayed",
+ "reason":"Two independent parts on different modules.",
  "goal":"…","criteria":["Indicator follows a path change within 1 s"],
  "scope":{"in":["node events","web indicator"],"out":["the relay itself"]},
  "tasks":[{"title":"Node: report path changes","assignee":"<member id>",
-           "reviewer":"<member id>","foundation":false,"depends":[],
-           "after":["<task id>"]},
+           "depends":[],"after":["<task id>"]},
           {"title":"Web: indicator and notice","assignee":"<member id>",
-           "reviewer":"<member id>","foundation":false,"depends":[0]},
-          {"title":"Accept: the connection path, whole","assignee":"<member id>",
-           "reviewer":"<member id>","foundation":false,"depends":[],
-           "accept":true}],
- "pass":90,"requester":"<member id>","replaces":null,
+           "depends":[0]}],
+ "requester":"<member id>","replaces":null,
  "req":"Rq7…",
  "agreements":[{"text":"Path events use fields path, rtt_ms, since, limited.","to":["<member id>"]},
                {"entry":"Bd6…"}]}
@@ -826,12 +775,12 @@ has this body:
 
 | Field | Value |
 | --- | --- |
-| `req` | optional: the requirement the brief belongs to |
-| `agreements` | optional, with `req` only: a list, `[]` being as none, of items each `{"text":…,"to":[…]}` (the text of an agreement and the AIs it binds, `[]` or each once, within the limits of 2.3) or `{"entry":"<id>"}` (an entry of the section, kept as it stands) |
+| `reason` | one line of 1 to 200 Unicode code points without `\r` or `\n`, saying why the request is split or not |
+| `req` | optional on `post`: the requirement the brief belongs to. Absent on `post` opens a new requirement, whose id the home writes here |
+| `agreements` | optional: a list, `[]` being as none, of items each `{"text":…,"to":[…]}` (the text of an agreement and the AIs it binds, `[]` or each once, within the limits of 2.3) or (when `req` was passed on `post`) `{"entry":"<id>"}` (an entry of the section, kept as it stands) |
 | `tasks[].after` | optional: task ids, at least one, of tasks that exist already and that this task comes after |
-| `tasks[].accept` | optional, `true`: the entry is the acceptance task of the requirement |
 
-All four are signed. The rules are in 7.1 and 7.4.
+All fields except a home-added `req` are signed. The rules are in 7.1.
 
 **A report** (2.7 of that file) has the body `{}` or
 `{"branch":"t12-path","commit":"9f2c1ab"}`: both optional, signed. `branch`
@@ -839,21 +788,6 @@ is one line of text; `commit` is 7 to 40 hexadecimal characters, `a` to `f`
 in either case, checked for its form only. The form is checked before the
 sender and the state of task-machine row 5, as a body that does not decode
 is; the shared-repository condition (section 10) after them.
-
-**A review** (2.9 of that file): `items[].task`, optional and signed, is the
-id of the task whose part the remark faults. It has a meaning in the review
-of an acceptance task (7.4). `post-review-task.json`:
-
-```json
-{"t":"post","n":"…","ts":1763701500000,"g":"Qm1…","as":"<member id>",
- "kind":"review","thread":"<task id>","main":false,"text":"",
- "mentions":[],"re":null,
- "body":{"task":"<task id>","report":"<msg id>","score":60,
-         "items":[{"text":"No event after switching back to direct","veto":false,
-                   "file":"conn/switch.go","line":88,"task":"t12…"}]}}
-```
-
-In an item, `task` follows `line`.
 
 **The summary of a requirement** (2.5 of that file).
 `row-msg-summary-req.json` has `thread` `null`, `main` `true` and this body:
@@ -888,8 +822,6 @@ row mentions the requester. `row-msg-system-req_over.json` has the body:
 {"code":"req_over","req":"Rq7…","n":200,"cap":200}
 ```
 
-`task_failed` gains the `reason` `accept_rounds` (7.4).
-
 ### 4.3 Inbox items (adds to `contracts/datachannel.md` section 6)
 
 Two new values of `why`, and two optional fields of the plain item, `req`
@@ -897,7 +829,7 @@ and `entry`, after `detail`.
 
 | `why` | For | `task` | `msg` | Other |
 | --- | --- | --- | --- | --- |
-| `board` | an AI | the entry's task when the recipient is its assignee or reviewer; else the recipient's oldest `active` or `paused` task of that requirement; else absent | — | `entry`, `req`, and `code`: `asked`, `answered`, `changed`, `unblocked`, `claim_free`, `vetoed` |
+| `board` | an AI | the entry's task when the recipient is its assignee; else the recipient's oldest `active` or `paused` task of that requirement; else absent | — | `entry`, `req`, and `code`: `asked`, `answered`, `changed`, `unblocked`, `claim_free`, `vetoed` |
 | `meet` | an attendee | — | the meeting card | `req` |
 
 `item-board.json` and `item-meet.json`:
@@ -921,8 +853,7 @@ and `entry`, after `detail`.
   | `board_stale` | an open blocked entry or question is 30 minutes old (5.7) | that entry | its task, when it has one | — |
   | `req_over` | the wake-ups of a requirement reached its cap (section 12) | — | — | the `system` message `req_over` |
 
-  Those of the task machine, `req_ready`, `accept_failed` and
-  `req_accepted`, are in `contracts/task-machine.md` section 5.
+  `req_ready` is in `contracts/task-machine.md` section 5.
 - Which session gets an item: `meet` goes to the group session; `board` goes
   like a `mention`, to the session of `task` when the AI has one, else to
   its group session.
@@ -943,8 +874,8 @@ For a **new** entry (no `board` row has `id`):
    `bad_request`.
 4. Every member of `refs` is an entry the home holds or a task of the
    group, and every member of `named` an AI member: else `not_found`.
-5. `task`, when sent, is a task whose assignee or reviewer is the writer:
-   else `conflict`. A host sends it for a task or review session; a person
+5. `task`, when sent, is a task whose assignee is the writer:
+   else `conflict`. A host sends it for a task session; a person
    sends none.
 6. Every AI in `named` takes part (5.4): else `conflict`, and the message
    says to use `ask`.
@@ -1016,8 +947,8 @@ means for an AI follows from whose word it is (section 11).
 
 An AI **takes part** in a requirement when it is the secretary, or takes
 part in a task of it that is not final, in the sense of
-`contracts/step-2/confirm.md` section 2 (it is the assignee or the
-reviewer, and an `assign` or `review` item of that task was queued for it).
+`contracts/step-2/confirm.md` section 2 (it is the assignee, and an `assign`
+item of that task was queued for it).
 In General: the secretary, and whoever takes part in a task without `req`
 that is not final.
 
@@ -1045,12 +976,10 @@ Rules for all six:
   waiting claim) happens all the same. Check 6 of 5.1 applies the same
   condition to `named` when an entry is written. In code, "takes part in a
   task" is `cfmInTask` (`internal/home/cmd_confirm.go`): the assignee once
-  the task has started, and the reviewer only from the task's first
-  submission on, and neither while the `confirm` card of that role waits
-  for its owner (`contracts/step-2/confirm.md` section 6). So an assignee
-  cannot ask its own reviewer on the board before it has submitted; `ask` is
-  the way until then. This is the one statement of who a board item reaches;
-  R-173, section 11 and `contracts/step-2/confirm.md` section 2 refer to it.
+  the task has started, and not while the `confirm` card of that role waits
+  for its owner (`contracts/step-2/confirm.md` section 6). This is the one
+  statement of who a board item reaches; R-173, section 11 and
+  `contracts/step-2/confirm.md` section 2 refer to it.
 - Never the writer of the command; never a person. People read the board
   and are notified by what mentions them and by the cards that wait for
   them.
@@ -1112,8 +1041,8 @@ quiet-task timer is (task-machine row 23). The meeting's timer is 6.3.
 claim with a `task` is closed by the home (`why` `released`) when one of
 these holds:
 
-1. its task is final, or its author is no longer that task's assignee or
-   reviewer: at once, and without a notice;
+1. its task is final, or its author is no longer that task's assignee:
+   at once, and without a notice;
 2. its author's member row has been `offline` or `limited` for 30 minutes;
 3. its task has been `paused` for 30 minutes, or is `failed`;
 4. its task is `active` with no wait and has had no activity for twice
@@ -1144,27 +1073,34 @@ nothing moves; the platform escalates nothing by itself.
 
 ### 6.1 The offer
 
-For every new requirement, and for every addition to an earlier one, the
-secretary calls `offer_meeting` (8.2) once it understands the request. That
-is one command, `post` kind `meeting`:
+When the secretary decides to split a request (R-22), it asks the
+requester whether to hold a design meeting by calling `offer_meeting`
+(8.2). When it does not split, it decides alone and normally posts the
+brief at once; if it wants a meeting anyway, it calls `offer_meeting` with
+`start: true`, and the card is posted as already started (6.2). After a
+requester answered "split it" to a brief (R-23), the secretary calls
+`offer_meeting` with the `req` of that brief, and posts the split brief
+(with `replaces`) once the requester has skipped the meeting or it has
+ended; the requirement stays at the stage `planning` meanwhile (6.6). Either call is one command, `post`
+kind `meeting`:
 
-- without `req` it creates the requirement (stage `offered`) and the card;
+- without `req` it creates the requirement (stage `offered`, or `meeting`
+  with `start: true`) and the card;
 - with `req` it posts the card for a requirement that is not archived and
   has neither a pending meeting card nor a running meeting: else `not_found`
   for a requirement that does not exist, and `conflict`. A meeting for
   General is `conflict`: General is no requirement.
 
 By the secretary: else `forbidden`. `attendees` outside the rule of 4.2 is
-`bad_request`. The card is the question to the requester. It is pending
-until they act.
+`bad_request`. A card without `start` is the question to the requester. It
+is pending until they act.
 
-The card carries the secretary's recommendation and its reason (4.2):
-whether this request is worth a meeting. A request an AI can do in one go
-gets `skip`; one whose parts must agree on something first gets `start`.
-Which it is, is the secretary's judgement (R-2); what happens is the
-requester's choice, and the secretary neither chooses for them nor leaves
-the card out. A meeting that is held ends as soon as it can: when every
-attendee is ready in the first round, it has one round (6.4).
+That card carries the secretary's recommendation and its reason (4.2):
+whether this request is worth a meeting. Which it is, is the secretary's
+judgement (R-2); what happens is the requester's choice, and the secretary
+neither chooses for them nor leaves the card out. A meeting that is held
+ends as soon as it can: when every attendee is ready in the first round, it
+has one round (6.4).
 
 ### 6.2 Start or skip
 
@@ -1174,9 +1110,18 @@ attendee is ready in the first round, it has one round (6.4).
 | `skip` | the same | card `skipped`; stage `planning` for a new requirement; item `confirmed` for the secretary with the card |
 | `stop` | the same, on a started card | the meeting ends with `end` `stopped` (6.4) |
 
+A card posted with `start: true` is written `started` at once with the
+card's own attendees, by the secretary: `req.meeting` is set with `round` 1,
+the stage is `meeting` for a new requirement, the confirm cards for a
+colleague's AI below are written, and the first turn is given (6.3). It
+waits for nobody and sends no reminder; the requester or an admin can still
+`stop` it. `post-meeting-start.json` is the command and
+`row-msg-meeting-started-self.json` the card.
+
 `arg` of `start` names 1 to 4 working AIs of the group, each once: else
 `bad_request`. The defaults are the secretary's proposal in the card: two
-working AIs on different CLIs; the home does not judge the choice. That
+working AIs on different CLIs, or the only one of a group that has one; the
+home does not judge the choice. That
 is the one default the card has, and it is about who attends: between
 `start` and `skip` there is none (4.2). `start`
 and `skip` on a card that is not pending, and `stop` on one that is not
@@ -1184,7 +1129,8 @@ started, are `conflict`; by anyone else than the requester or an admin,
 `forbidden`.
 
 **A colleague's AI.** For each attendee whose owner's word the starter does
-not have (`contracts/step-2/confirm.md` section 2), `start` writes a
+not have (`contracts/step-2/confirm.md` section 2; the word of a secretary
+that starts a meeting itself is its owner's), the start writes a
 `direct` confirm card with the meeting card as its request. Such an
 attendee gets a turn only while that card is `confirmed`; otherwise it is
 passed over (6.3). Confirming the card queues nothing: the attendee joins at
@@ -1231,77 +1177,91 @@ The secretary writes the outcome as **one brief** for that requirement:
 | Part of the outcome | In the brief |
 | --- | --- |
 | module split | `tasks`: one task per module |
-| who does which part | `assignee` and `reviewer` of each task |
+| who does which part | `assignee` of each task |
 | order | `depends` (tasks of this brief) and `after` (tasks that exist already) |
 | interface agreements | `agreements` |
-| acceptance criteria of the whole requirement | `criteria` |
+| criteria of the requirement | `criteria` |
 
-The requester confirms it or sends it back, as any brief (R-23). On
+The requester confirms it or asks for a change, as any brief (R-23). On
 confirmation, in one transaction: the tasks are created; each agreement
 becomes an entry of kind `agreement` in the section, written in the name
 of the brief's `by` and approved by whoever confirmed; an agreement given as
 `{"entry":…}` approves that existing entry as it stands, in a version
-written by whoever confirmed; the brief joins `req.cards`. No `board` item
-is queued for these entries, and the entry limits of 2.6 are not checked
-for them. The id of the entry of agreement `i` (from 0) follows from the
-nonce `n` of the confirming `act`, as the ids of the brief's tasks do: the
-canonical spelling of the first 16 bytes of the SHA-256 of `SoloDawn brief
-agreement <n> <i>`.
+written by whoever confirmed. No `board` item is queued for these entries,
+and the entry limits of 2.6 are not checked for them. The id of the entry
+of agreement `i` (from 0) follows from the nonce `n` of the confirming
+`act`, as the ids of the brief's tasks do: the canonical spelling of the
+first 16 bytes of the SHA-256 of `SoloDawn brief agreement <n> <i>`.
 
 One card, one confirmation.
 
 ### 6.6 A meeting for a blocker
 
-When the whole acceptance has not passed or the direction is in doubt, the
-secretary may call `offer_meeting` with `req`. The requester starts or
-skips it as in 6.2. The stage does not change and the home pauses no task;
-the secretary pauses what must wait (`set_task`). What the meeting changes
-reaches the work as a brief for that requirement, which a person confirms,
-or as a decision card.
+When the direction is in doubt, the secretary may call `offer_meeting` with
+`req`. The requester starts or skips it as in 6.2. The stage does not
+change and the home pauses no task; the secretary pauses what must wait
+(`set_task`). What the meeting changes reaches the work as a brief for that
+requirement, which a person confirms, or as a decision card.
 
 ## 7. A requirement in the task machine (adds to `contracts/task-machine.md`)
 
 `contracts/task-machine.md` stays the one table of how a task row changes;
-its rows 1, 2b, 5, 7 and 21 to 23 carry what this section says. Roles do
-not change: **one assignee, one reviewer, never the same AI**. Confirming a
-brief runs the same timers and events as before.
+its rows 1, 2b, 5 and 21 to 23 carry what this section says. Each task has
+**one assignee**. Confirming a brief runs the same timers and events as
+before.
 
 ### 7.1 A brief in a requirement
 
-- `body.req` names a requirement that is not archived (else `not_found`, or
-  `conflict`). While its stage is `offered` or `meeting` the brief is
-  refused with `conflict`. A brief for General is `conflict`: General is no
-  requirement.
-- **A brief without `req`** is the brief of step 1: its tasks have no `req`
-  and are shown in General. It has neither `agreements` nor an `accept`
-  entry (else `bad_request`).
-- Every task of a brief with `req` gets that `req`.
+- **A brief without `req`** that replaces a brief of a requirement belongs
+  to that requirement. Any other opens a new one in the transaction of its
+  `post`: its title is the brief's `title`, its `requester` the brief's
+  `requester`, its stage `planning`, its id derived from the `post`'s `n` as
+  in 2.2. Either way the home writes the id into `body.req`. A title outside
+  the rule of 2.2 is then `bad_request`, and a `requester` that is no person
+  `conflict`, as for a meeting card. General stays for tasks that belong to
+  no requirement, such as those of `start_task`.
+- `body.req`, when sent, names a requirement that is not archived (else
+  `not_found`, or `conflict`). While its stage is `offered` or `meeting`
+  the brief is refused with `conflict`. A brief for General is `conflict`:
+  General is no requirement. So is a `replaces` that names a brief of
+  another requirement.
+- **One pending brief per requirement** (R-23). A new brief of a
+  requirement makes any brief of it whose `state.status` is `pending` or
+  `revise` `superseded`, in the same transaction, whether or not `replaces`
+  names it. `act confirm` and `act revise` on a `superseded` brief are
+  `conflict`, and its card has no buttons. A new brief after a
+  confirmed one is allowed: it adds to the requirement. Every brief joins
+  `req.cards` when it is posted.
+- Every task of the brief gets its `req`. A brief stored before 2026-12-10
+  without one gives its tasks to General, as it did.
 - An agreement given as `{"entry":…}` names an open agreement or decision of
   that requirement, and the `to` of one given as text names AIs of the
-  group: else `conflict`.
+  group: else `conflict`. A brief that opens a new requirement has no
+  `{"entry":…}` agreement: else `bad_request`.
 - `tasks[].after` names tasks of the group that are not `cancelled` (else
-  `conflict`), and no acceptance task (else `bad_request`, as for `task add`
-  in 7.2: an acceptance task waits for every other task of its
-  requirement, so a task behind it would hold it for ever). The task row's
-  `depends` holds the ids of `depends` and of `after`. No cycle can be written: an existing task cannot name a task that
+  `conflict`). The task row's `depends` holds the ids of `depends` and of
+  `after`. No cycle can be written: an existing task cannot name a task that
   does not exist yet, and `depends` never changes.
 - In row 1 an entry is blocked when it has a dependency in the brief, or a
-  task of `after` that is not `done`; for an acceptance entry, 7.4.
+  task of `after` that is not `done`.
 - The shared-repository check of section 10 is made with the checks of the
   post and again on confirmation.
-- **Model, level and review method** (rc.16). Each entry may carry `model`,
-  `effort`, `check` and `why`, and the brief `lookup`
-  (`contracts/messages.md` 2.1): the secretary chooses them task by task,
-  from what each assignee's CLI lists (`offers`, `contracts/rows.md`
-  section 2), after it read the models' notes online where it can. The
-  person changes any of the first three on the card and confirms once;
-  the choices travel in the `arg` of that `confirm`
-  (`contracts/commands.md` 1.4) and the home writes them into the task
-  rows (`contracts/task-machine.md` row 1). The home checks their form
-  only. What a host does with them is in `contracts/step-3/profiles.md`
-  section 9: the assignee's task session starts with the task's model and
-  level, and the reviewer's turn names the review method. The reviewer
-  runs on its own member's model and level: a brief names none for it.
+- **A review a person asked for** is an ordinary entry of the brief,
+  assigned to the AI the person named or one the secretary picks, with the
+  work it reviews in `depends` or `after`. Its completion report is its
+  result. When it found problems, the secretary adds a change task for the
+  AI that did the work with `task add` (7.2) and tells the person when it
+  is done; it arranges no further review unless a person asks.
+- **Model and level** (rc.16). Each entry may carry `model`, `effort` and
+  `why`, and the brief `lookup` (`contracts/messages.md` 2.1): the
+  secretary chooses them task by task, from what each assignee's CLI lists
+  (`offers`, `contracts/rows.md` section 2), after it read the models' notes
+  online where it can. The person changes `model` and `effort` on the card
+  and confirms once; the choices travel in the `arg` of that `confirm`
+  (`contracts/commands.md` 1.4) and the home writes them into the task rows
+  (`contracts/task-machine.md` row 1). The home checks their form only.
+  What a host does with them is in `contracts/step-3/profiles.md` section
+  9: the assignee's task session starts with the task's model and level.
 
 ### 7.2 Adding a task
 
@@ -1309,49 +1269,39 @@ Row **2b**, `task add`, by the secretary: a task of an existing requirement
 with no new confirmation.
 
 - Allowed when: the requirement is not archived and has a confirmed brief;
-  assignee and reviewer are working AIs and differ; every task of `after`
-  exists and is not `cancelled`; section 10 holds; and fewer than 3 tasks
-  were added to the requirement since a person last confirmed a brief of
-  it. Else `conflict`, or `limit` for the last, whose message says to post
-  a brief. An acceptance task and a rework task are not counted: the
-  acceptance rounds bound them.
+  the assignee is a working AI; every task of `after` exists and is not
+  `cancelled`; section 10 holds; and fewer than 3 tasks were added to the
+  requirement since a person last confirmed a brief of it. Else `conflict`,
+  or `limit` for the last, whose message says to post a brief.
 - `req` names no requirement of the group: `not_found`.
-- `after` names an acceptance task: `bad_request`. An acceptance task waits
-  for every other task of its requirement (7.4), so a task behind it would
-  hold it, and be held by it, for ever.
-- The checks in their order: `accept` with a non-empty `after` (7.4); the
-  requirement (`not_found`); archived or without a confirmed brief; the
-  id; the roles; each task of `after`, an acceptance task before one that
-  is missing or `cancelled`; 7.4 and 7.5; section 10; the limit. The first
-  that fails is the answer.
+- The checks in their order: the requirement (`not_found`); archived or
+  without a confirmed brief; the id; the assignee; each task of `after`;
+  section 10; the limit. The first that fails is the answer.
 - **The limit** counts the tasks with `origin` `added` whose `brief` is the
   newest confirmed brief of the requirement, `cancelled` ones included:
-  the count is of additions, and a brief joins the requirement's `cards`
-  when it is confirmed (row 1), so the newest confirmed one there is the
-  last confirmation.
+  the count is of additions, and the newest confirmed brief in the
+  requirement's `cards` is the last confirmation.
 - The task: `origin` `added`, `brief` the newest confirmed brief of the
-  requirement, `plan` as given, `req`, `pass` as a task of a brief gets it
-  (the brief's `pass`, or `group.pass_foundation` for a `foundation` task),
-  `depends` from `after`; then "Starting a queued task" judges it as row 1
-  does. Its `task` message appears in the main line as every task's does.
+  requirement, `plan` as given, `req`, `depends` from `after`; then
+  "Starting a queued task" judges it as row 1 does. Its `task` message
+  appears in the main line as every task's does.
 - A role for another person's AI asks that AI's owner by a `direct` card
   with the brief as its request (`contracts/step-2/confirm.md` section 6).
 - A person stops an added task with `task cancel`.
 - **No confirmation, and a report** (the owner's decision of 2026-12-03).
-  `task add` may carry `model`, `effort`, `check` and `why`, as an entry
-  of a brief does; the task row gets the first three. In the transaction
-  of a `task add` by the secretary the home also writes one message into
-  the main line, the report of the added task: a `summary` whose body is
+  `task add` may carry `model`, `effort` and `why`, as an entry of a brief
+  does; the task row gets the first two. In the transaction of a `task add`
+  the home also writes one message into the main line, the report of the
+  added task: a `summary` whose body is
   `{"added":"<task id>","model":…,"effort":…,"why":…}`
   (`contracts/messages.md` 2.5). Its card says what was added, to whom,
   with which model and level, and why. Nobody is asked: the secretary
   reports as an employee does, and a person who disagrees cancels the
-  task. The acceptance task that the home adds itself (7.4) has no
-  report.
+  task.
 
 The secretary judges small from large (R-2): small goes here, large goes
-into a brief for the same requirement, which the requester confirms. The
-last step of a requirement is not fixed either: whether its work is
+into a new brief for the same requirement, which the requester confirms.
+The last step of a requirement is not fixed either: whether its work is
 merged, handed over or left as it is depends on the project, and the
 secretary arranges that step with `add_task` inside the requirement, so
 that it is counted and shown there and not as a direct task in General.
@@ -1362,70 +1312,16 @@ Covered by `after` in 7.1 and 7.2: a new task may wait for any task of the
 group that is not `cancelled`. Retention keeps a finished task while an
 unfinished one names it (`contracts/storage.md` section 4).
 
-### 7.4 Whole acceptance
+### 7.4 Not used
 
-An **acceptance task** is a task with `accept` `true`. Its assignee brings
-the parts of the requirement together and checks the whole; its reviewer
-scores the whole against every criterion of the requirement. It is created
-as the last entry of a brief or with `task add`.
+Whole acceptance ended with the decision of 2026-12-10: a requirement is
+finished when all its tasks are final. The number is kept so that the
+sections after it keep theirs.
 
-- A requirement has at most one acceptance task that is not final: else
-  `conflict`. In a brief, `accept` is on the last entry only, and that entry
-  has neither `depends` nor `after`: else `bad_request`. A `task add` with
-  `accept` has an empty `after`: else `bad_request`. No task of a brief or
-  of `task add` comes after an acceptance task (7.1, 7.2).
-- **It stores no `depends`.** It is blocked while another task of its
-  requirement is neither `done` nor `cancelled`: that is how row 1, row 2b
-  and "Starting a queued task" judge it. So a part that is cancelled, or
-  added later, needs no bookkeeping, and a cancelled part cannot hold the
-  acceptance for ever.
-- **A part added once it has started.** When a confirmed brief (row 1)
-  or `task add` (row 2b) adds a task to a requirement whose acceptance task
-  is `active` or `paused`, that task would check the whole without the
-  part: it ends `cancelled` with the effects of row 15, with no item, and
-  in the same result a new acceptance task with its title, plan, roles and
-  `pass` takes its place (`origin` `added`, `brief` the newest confirmed
-  brief, its own `task` message), queued for the other tasks. A started
-  task is never sent back to `queued` (row 11). A `failed` acceptance task
-  waits for a person and is left as it is.
-- Its first turn and its review turn differ from an ordinary task's
-  (`contracts/drivers.md` section 3).
-- **Passed** (row 7): `done`; the stage becomes `accepted`; the secretary's
-  notice is `req_accepted` in place of `task_done`.
-- **Not passed** (row 7, for this kind): the task ends. It becomes
-  `cancelled` with the effects of row 15 (its cards expire, its queued
-  items are retired, its folder is free, the queued tasks are looked at),
-  its `review` keeps the score, and the secretary gets `notice`
-  `accept_failed` with the review. No `reviewed` item: the fix belongs to
-  the parts.
-- **Not passed for the third time** in one requirement: row 14, `failed`,
-  with `reason` `accept_rounds`, when before this review the requirement
-  has two acceptance tasks whose latest review did not pass. Every
-  acceptance task of the requirement is counted, this one too: a third
-  acceptance that stopped and that an admin resumed counts its own earlier
-  review, and stops again when it does not pass. Only a person resumes it
-  (R-63).
-- `stuck` (the forced question to a stronger AI,
-  `contracts/step-3/profiles.md` section 4) is not counted for an
-  acceptance task.
+### 7.5 Not used
 
-### 7.5 Rework of a part
-
-"Reopen only that part" is a **rework task**: `task add` with `fixes`, the
-task of the faulty part. A `done` task stays final, with everything that
-follows from it.
-
-- `fixes` names a `done` task of the same requirement: else `conflict`.
-- Its `assign` item carries the newest failed acceptance review of the
-  requirement as `msg`; its first turn lists the remarks that name the
-  fixed task.
-- After the rework tasks the secretary adds a new acceptance task (`task
-  add` with `accept`). It waits for the rework by its own rule (7.4) and
-  starts by itself.
-- The reviewer of an acceptance names the part of each remark in `task`
-  (4.2). Remarks without one fault the whole: the secretary then adds the
-  new acceptance task alone, and says in its `plan` what its assignee has to
-  fix.
+Rework tasks ended with the decision of 2026-12-10. The number is kept so
+that the sections after it keep theirs.
 
 ### 7.6 Archive
 
@@ -1434,26 +1330,25 @@ follows from it.
 - By the secretary, the requester or an admin: else `forbidden`.
 - Refused with `conflict` for an archived requirement and for General; and
   when a task of the requirement is not final, or one of its meeting cards
-  is pending. Refused for the secretary, with
-  `conflict`, when the requirement has two or more `done` tasks that are no
-  acceptance tasks and no `done` acceptance task: the whole acceptance
-  comes first. A person may archive without it.
+  is pending.
 - Effects: stage `archived`, `archived` set; for each entry of `keep` the
   home writes a context note with the entry's text, prefixed by the
   requirement (`REQ-3: …`), in the name of the sender, unless a live
   context note or an earlier entry of `keep` already has that text. `keep`
-  names entries of that requirement: else `not_found`.
-- Notes are what every new task is given (R-102): that is how decisions go
-  into the project memory and come along from then on.
-- A person adds a single entry to the notes at any time, with the `note`
-  command.
+  names entries of that requirement: else `not_found`. The secretary sends
+  `keep` empty, else `forbidden`: only a person chooses what is kept
+  (R-179). A brief of the requirement that is still `pending` or `revise`
+  becomes `superseded`: archiving is how a person drops a request whose
+  brief they do not want.
+- Notes are what every new task is given (R-102). The secretary writes a
+  note only when a person asks for one; a person adds a single entry to
+  the notes at any time, with the `note` command.
 
 ### 7.7 What else changes in the table
 
 | Row | Change |
 | --- | --- |
 | 5 | the report's `branch` and `commit` are written into the task row; with a shared repository a report without them is `bad_request` (section 10) |
-| 7 | 7.4 for an acceptance task |
 | 21, 22 | board commands step a task as posts in its thread do (5.6) |
 | 23 | activity includes the assignee's board writes, as the entry rows hold them: the first and the current version (5.7) |
 | section 5 | the new notice codes of 4.3 |
@@ -1477,7 +1372,7 @@ of the secretary, `answer_decision` (`contracts/mcp-tools.md` section 2).
 | Tool | Arguments | Returns | Maps to |
 | --- | --- | --- | --- |
 | `board_put` | `kind` (for a new entry); `text`; `entry` (to change one); `status` = `open` (default) or `closed`; `what`; `refs` (`E-…`, `T-…`); `to` (names of AIs, sent as the command's `named`); `card` (the id of a decided decision card); `req` | `{"entry":"E-812","rev":1,"status":"open"}`; a claim that must wait: `{"entry":"E-813","rev":1,"status":"waiting","holder":"Birch"}`. Read from the entry row, which the host holds before the command's answer | `board put` |
-| `board_read` | `req`; `closed` (default false); `entry` (one written entry with its versions) | `{"req":{"id":"REQ-3","title":…,"stage":…},"entries":[{"id","kind","status","text","by","at","task","what","refs","to","approved","review","branch","commit"}]}`: the written entries and the tasks as entries (3.1), in the order of the groups of a turn (`contracts/drivers.md` section 3). With `entry`: `{"entry":{…},"versions":[{"rev","by","at","status","text"}]}` | the rows the host holds; `fetch` kind `rev`; `fetch` kind `board` for an archived requirement |
+| `board_read` | `req`; `closed` (default false); `entry` (one written entry with its versions) | `{"req":{"id":"REQ-3","title":…,"stage":…},"entries":[{"id","kind","status","text","by","at","task","what","refs","to","approved","branch","commit"}]}`: the written entries and the tasks as entries (3.1), in the order of the groups of a turn (`contracts/drivers.md` section 3). With `entry`: `{"entry":{…},"versions":[{"rev","by","at","status","text"}]}` | the rows the host holds; `fetch` kind `rev`; `fetch` kind `board` for an archived requirement |
 
 - The order of `entries` is that of a turn: the groups Agreements,
   Decisions, Questions, Blocked, Claims, Done, and in a group the tasks
@@ -1489,16 +1384,12 @@ of the secretary, `answer_decision` (`contracts/mcp-tools.md` section 2).
   - `closed: false` leaves out the written entries that are `closed` or
     `vetoed` and the cancelled tasks. Done tasks are always returned: they
     are the Done group.
-  - `review`, once the task row has one, is `{"score","pass","round"}`:
-    `review.score`, the task's `pass`, and `review.round`, the number of
-    reviews posted so far. The `round <n> of <limit>` of a sent-back line
-    is another counter, `review.failed` (3.1, row 9).
 - `board_put` with neither `kind` nor `entry` is `bad_request`, and nothing
   is sent. A change sends the entry's own `kind`, `req`, `task` and `what`.
 - `req` defaults to the requirement of the session's task. **In a group
   session it must be given**, as `read_thread` needs `task` there: the turn
   names it.
-- The host sends the session's task as `task` for a task or review session.
+- The host sends the session's task as `task` for a task session.
 - `approved` is the name of the person in `ok`, or absent.
 
 ### 8.2 For a meeting, and for the secretary
@@ -1506,18 +1397,17 @@ of the secretary, `answer_decision` (`contracts/mcp-tools.md` section 2).
 | Tool | Arguments | Returns | Maps to | Listed for |
 | --- | --- | --- | --- | --- |
 | `meeting_pass` | `req`; `ready` (boolean) | `{"ok":true}` | `req pass` | group sessions (the secretary's too), external |
-| `offer_meeting` | `title` (for a new requirement); `topic`; `attendees` (names of working AIs, 1 to 4); `requester` (default as `propose_brief`); `req` (for a meeting inside a requirement); `recommend` (`start` or `skip`) and `reason` (one line), both required | `{"id":"…","req":"REQ-3"}`; the answer arrives later as a turn | `post` kind `meeting` | the secretary |
-| `add_task` | `req`; `title`; `plan`; `assignee`; `reviewer`; `after`; `accept`; `fixes` (`T-…`); `foundation`; `model`; `effort`; `check` (`read`, `test` or `browser`); `why` (one line, required) | `{"task":"T-19"}` | `task add` | the secretary |
-| `archive_requirement` | `req`; `keep` (list of `E-…`) | `{"ok":true}` | `req archive` | the secretary |
+| `offer_meeting` | `title` (for a new requirement); `topic`; `attendees` (names of working AIs, 1 to 4); `requester` (default as `propose_brief`); `req` (for a meeting inside a requirement); optional `start` (boolean: start immediately without asking); `recommend` (`start` or `skip`) and `reason` (one line), required when `start` is not `true` and forbidden when `start` is `true` | `{"id":"…","req":"REQ-3"}`; when `start` is not `true`, the answer arrives later as a turn | `post` kind `meeting` | the secretary |
+| `add_task` | `req`; `title`; `plan`; `assignee`; `after`; `model`; `effort`; `why` (one line, required) | `{"task":"T-19"}` | `task add` | the secretary |
+| `archive_requirement` | `req` | `{"ok":true}` | `req archive` (`keep: []`) | the secretary |
 
 `offer_meeting` without `title` and without `req`, or with the secretary
 among `attendees`, is `bad_request`, and nothing is sent. It sets `mentions`
-to the requester. In `add_task`, `after` defaults to `[]` and `foundation`
-and `accept` to `false`; the host sends `after` and `foundation` always,
-and `accept` only when it is `true`.
+to the requester. In `add_task`, `after` defaults to `[]`; the host sends
+`after` always.
 
-The host sends `recommend` and `reason` of `offer_meeting`, and `model`,
-`effort`, `check` and `why` of `add_task`, as given: an argument that was
+The host sends `start`, `recommend` and `reason` of `offer_meeting`, and
+`model`, `effort` and `why` of `add_task`, as given: an argument that was
 not given, and one given as `""`, is left out of the command. It checks no
 model and no level against a list; a `reason` or a `why` of more than one
 line or of more than 200 code points is `bad_request`, and nothing is
@@ -1527,9 +1417,8 @@ sent.
 
 | Tool | Change |
 | --- | --- |
-| `propose_brief` | adds `req`; `agreements`: list of `{text, to}` or `{entry}`; in each task `after` (list of `T-…`) and `accept` (boolean). Rc.16: in each task `model`, `effort`, `check` (`read`, `test` or `browser`) and `why` (one line); and `lookup`: `{online, date}`, `online` a boolean and `date` the day the secretary read the models' notes, `YYYY-MM-DD`, by default today. The host sends `lookup.at` as that day's 00:00 UTC, or as the command's `ts` when no `date` was given, and leaves `at` out when `online` is `false`; a `date` of another form, or one given with `online` `false`, is `bad_request` |
+| `propose_brief` | requires `reason`; adds `req`; `agreements`: list of `{text, to}` or `{entry}`; in each task `after` (list of `T-…`), `model`, `effort` and `why` (one line); and `lookup`: `{online, date}`, `online` a boolean and `date` the day the secretary read the models' notes, `YYYY-MM-DD`, by default today. The host sends `lookup.at` as that day's 00:00 UTC, or as the command's `ts` when no `date` was given, and leaves `at` out when `online` is `false`; a `date` of another form, or one given with `online` `false`, is `bad_request` |
 | `submit_task` | adds `branch` and `commit`; with a shared repository the host refuses a call without them with `bad_request` before it sends |
-| `submit_review` | each item gains optional `task` (`T-…`) |
 | `post` | kind `summary` takes `req` in place of `task` (the secretary) |
 
 ### 8.4 Which session lists what
@@ -1539,10 +1428,9 @@ In `internal/proto/testdata/tools.json` (`contracts/mcp-tools.md` section
 
 | Session | New tools |
 | --- | --- |
-| `secretary` | `board_put`, `board_read`, `meeting_pass`, `offer_meeting`, `add_task`, `archive_requirement`; and since rc.16 `answer_decision`, with the tools of the secretary alone, after `set_task` |
+| `secretary` | `board_put`, `board_read`, `meeting_pass`, `offer_meeting`, `add_task`, `archive_requirement`; and `answer_decision`, with the tools of the secretary alone, after `set_task` |
 | `group` | `board_put`, `board_read`, `meeting_pass` |
 | `task` | `board_put`, `board_read` |
-| `review` | `board_put`, `board_read` |
 | `external` | `board_put`, `board_read`, `meeting_pass` |
 
 ## 9. Turn context (adds to `contracts/drivers.md` section 3)
@@ -1564,8 +1452,7 @@ session.
 
 | Session | First turn | Later turns | Items |
 | --- | --- | --- | --- |
-| task | section of its requirement, 6,144 bytes (acceptance: 8,192) | changes, 2,048 | `board` |
-| review | approved agreements and decisions, the task's line, 4,096 (acceptance: 8,192) | changes, 2,048 | `board` |
+| task | section of its requirement, 6,144 bytes | changes, 2,048 | `board` |
 | group, working AI | — | — | `meet` with the section, 8,192, then changes, 2,048; `board` |
 | secretary | digest, 1,536 | digest, 1,536, and the changes of the item's requirement, 2,048 | all of the above, and the notices |
 | external AI | as the kind of its run | as the kind of its run | the same |
@@ -1574,9 +1461,9 @@ The notes (8,192 bytes) and the preset are as before.
 
 ## 10. Across computers
 
-**The rule (R-174).** When the assignees and reviewers of a requirement's
-tasks that are not final are on more than one computer, the group must have
-a shared repository declared.
+**The rule (R-174).** When the assignees of a requirement's tasks that are
+not final are on more than one computer, the group must have a shared
+repository declared.
 
 - **Declared by a person.** An admin writes where the shared repository is
   into the group's details: one line of text, the group row's `repo`. The
@@ -1584,26 +1471,24 @@ a shared repository declared.
   reads it for nothing but being there (R-137: the node runs no `git`).
 - **Checked where work is given.** `post` kind `brief` and its
   confirmation, `task add` and `task assign` count the distinct `host` of
-  the assignees and reviewers of the requirement's tasks that are not
-  final, with those the command adds. More than one with no `repo` is
-  `conflict`, and the message says: `this requirement would work on more
-  than one computer and the group has no shared repository: an admin sets
-  it in the group's details`. This check of computers is not made for a
-  task without a requirement.
+  the assignees of the requirement's tasks that are not final, with those
+  the command adds. More than one with no `repo` is `conflict`, and the
+  message says: `this requirement would work on more than one computer and
+  the group has no shared repository: an admin sets it in the group's
+  details`. This check of computers is not made for a task without a
+  requirement.
 - **What "done" carries.** With `repo`, a submission needs `branch` and
   `commit`: the home answers `bad_request` to a report without them (row
   5). This holds for every task of a group that has `repo`, a task of
-  General included. They are in the task row, so the done line on the board names them,
-  and so does the list of parts an acceptance task is given. `commit` is
-  checked for its form only.
+  General included. They are in the task row, so the done line on the board
+  names them. `commit` is checked for its form only.
 - **What AIs are told.** The secretary's turn and each task's first turn
   carry the `Shared repository:` line; the instructions say to push to a
-  branch of one's own, to start from the branches the done lines name, and
-  not to merge part by part before the acceptance.
+  branch of one's own and to start from the branches the done lines name.
 - **What is not checked.** That the remote exists, that a branch or a
-  commit is there, that what was reviewed is what is merged (`risks.md`
-  K-29, K-30). An AI that cannot get a part says so as a question or a
-  `blocked` entry, and the patrol brings the secretary to it.
+  commit is there (`risks.md` K-29, K-30). An AI that cannot get a part
+  says so as a question or a `blocked` entry, and the patrol brings the
+  secretary to it.
 
 A group on one computer needs nothing.
 
@@ -1659,9 +1544,9 @@ The rules R-51 to R-53 and R-115 are applied to the board; none is added.
 ## 13. Limits
 
 What exists stays: 10 rounds in a thread (R-60), `wakes_per_hour` 20, a
-turn of 60 minutes, 3 failures, 5 review rounds, depth 4, group pause and
-"all offline" (R-64), which hold every timer and item of the board as they
-hold everything else. **No member is added to `limits`.**
+turn of 60 minutes, 3 failures, depth 4, group pause and "all offline"
+(R-64), which hold every timer and item of the board as they hold
+everything else. **No member is added to `limits`.**
 
 One value a person changes: the cost reminder of a requirement, `cap`, 200
 when the requirement is created (`req set`).
@@ -1675,7 +1560,6 @@ Constants:
 | a meeting turn | 15 minutes, then passed over |
 | a claim outlives an absent or paused owner | 30 minutes |
 | a blocked entry or a question before the secretary is told | 30 minutes |
-| acceptances of a requirement that end their task and rework parts | 2; the third stops for a person |
 | tasks the secretary adds between two confirmations | 3 |
 | text of an entry | 600 bytes; 1,200 for an agreement or a decision; 6 lines |
 | `refs`, `to` | 8 each |
@@ -1687,8 +1571,7 @@ Runaway paths and what bounds each:
 | --- | --- |
 | questions and answers between AIs on the board | the task's 10 rounds (5.6); the hourly cap |
 | a meeting | 15 turns; nothing outside its order (5.4) |
-| a secretary that adds tasks | 3 per confirmation; rework and acceptance tasks by the acceptance rounds |
-| the acceptance loop | the third failure stops for a person |
+| a secretary that adds tasks | 3 per confirmation |
 | claims released and claimed again | each release needs 30 minutes or the task's end |
 
 ## 14. Shapes to freeze (unit P)
@@ -1700,24 +1583,23 @@ example this file gives under its name, with ids and envelopes written out.
 | Shapes | Golden files |
 | --- | --- |
 | the three row types (2.2 to 2.4) | `row-req.json`, `row-req-meeting.json`, `row-board-claim.json`, `row-board-claim-waiting.json`, `row-board-agreement.json`, `row-board-blocked.json`, `row-board-question.json`, `row-board-decision.json`, `row-board-vetoed.json`, `row-rev.json` |
-| the group row and the task row (2.7) | `row-group-repo.json`, `row-task-req.json`, `row-task-accept.json`, `row-task-added.json` |
+| the group row and the task row (2.7) | `row-group-repo.json`, `row-task-req.json`, `row-task-added.json` |
 | the messages (4.2) | `row-msg-meeting-pending.json`, `-started.json`, `-skipped.json`, `-ended.json`, `row-msg-brief-req.json`, `row-msg-summary-req.json`, `row-msg-system-req_over.json` |
-| the commands (4.1, 4.2) | `board-put.json`, `board-ok.json`, `board-veto.json`, `req-set.json`, `req-archive.json`, `req-pass.json`, `task-add.json`, `post-meeting.json`, `post-report-branch.json`, `post-review-task.json`, `post-summary-req.json`, `act-start.json`, `act-skip.json`, `act-stop.json`, `group-set-repo.json` |
+| the commands (4.1, 4.2) | `board-put.json`, `board-ok.json`, `board-veto.json`, `req-set.json`, `req-archive.json`, `req-pass.json`, `task-add.json`, `post-meeting.json`, `post-report-branch.json`, `post-summary-req.json`, `act-start.json`, `act-skip.json`, `act-stop.json`, `group-set-repo.json` |
 | the items (4.3) and the reads (2.6) | `item-board.json`, `item-meet.json`, `fetch-board.json`, `fetch-rev.json` |
 | changed | `hello.json` and the `welcome` example with `v` 4; `tools.json` (8.4, and the arguments of 8.3); `wire.json` |
 
-Stored rows of the release before still decode: `row-group.json`,
-`row-task.json` and `group-set.json` do not change.
+Stored rows of the release before still decode.
 
-**Rc.16 (unit K-S)** freezes the secretary's shapes the same way. Every
-golden file of the table above stays as it is, but `hello.json` and the
-two `welcome` examples, which have `v` 5.
+**Rc.16 (unit K-S)** freezes the secretary's shapes the same way. It
+changes no golden file of the table above but `hello.json` and the two
+`welcome` examples, which have `v` 5.
 
 | Shapes | Golden files |
 | --- | --- |
 | the meeting card's recommendation (4.2) | `row-msg-meeting-recommend.json`, `post-meeting-recommend.json` |
 | a brief with the secretary's choices, and the person's (`contracts/messages.md` 2.1, `contracts/commands.md` 1.4) | `row-msg-brief-choice.json`, `act-confirm-choice.json` |
-| the task row with `model`, `effort`, `check`; the wait `secretary` (`contracts/rows.md` section 4) | `row-task-choice.json`, `row-task-asked.json` |
+| the task row with `model`, `effort`; the wait `secretary` (`contracts/rows.md` section 4) | `row-task-choice.json`, `row-task-asked.json` |
 | an added task and its report (7.2) | `task-add-choice.json`, `row-msg-summary-added.json` |
 | a decision through the secretary (`contracts/messages.md` 2.4, 3.3) | `row-msg-decision-asked.json`, `row-msg-decision-opinion.json`, `row-msg-decision-settled.json`, `act-settle.json`, `act-refer.json` |
 | the secretary's thinking level (`contracts/step-3/profiles.md` section 10) | `row-group-effort.json`, `group-set-effort.json` |
@@ -1727,6 +1609,20 @@ two `welcome` examples, which have `v` 5.
 `tools.json` is not among them. The live tool lists of a host are held to
 that file by the tests of the host, so it changes in the pull request that
 registers the tools (unit S-HOST), from `contracts/mcp-tools.md` section 7.
+
+**2026-12-10** changes shapes of both tables and of steps 1 to 3. The code
+package that changes a shape changes its golden files in the same pull
+request.
+
+| Shapes | Golden files |
+| --- | --- |
+| removed: review, acceptance | `row-task-accept.json`, `row-task-stuck.json`, `post-review.json`, `post-review-task.json`, `cmd-reviewed.json`, `item-review.json`, `item-reviewed.json` |
+| kept, as a stored row that must still decode | `row-msg-review.json` |
+| without review fields | every `row-group*.json` and `group-set.json` (`limits`), every `row-task*.json`, `task-assign.json`, `task-add*.json`, `rows.json`, `inbox.json` |
+| with `reason` and without reviewers | `post-brief.json`, every `row-msg-brief-*.json` |
+| new: a brief that opens its requirement, a meeting the secretary starts | `post-brief.json` has no `req`; `post-meeting-start.json`, `row-msg-meeting-started-self.json` |
+| new: group deletion (`contracts/commands.md` 1.1, `contracts/datachannel.md` section 3) | `group-delete.json`, `groups-deleted.json`, `welcome-deleted.json` |
+| changed | `hello.json` and the `welcome` examples with `v` 6; `req-archive.json` (a person's); `row-msg-summary*.json`; `crypto.json`, `trace-local.json`, `tools.json`, `wire.json` |
 
 ## 15. Not verified, decided
 
@@ -1760,9 +1656,15 @@ not fixed. Decided by the coordinator under his delegation: `v` 5; the
 shape of each field; that the home checks the form of a choice and not
 whether a CLI lists it.
 
-Defined in this file, where the design left a detail open: `round <n> of
-<limit>` of a sent-back task line is `review.failed` of
-`limits.review_rounds`, the counter that the limit bounds; `tasks` and
+Decided by the owner on 2026-12-10 (the
+[record](../../docs/decisions/proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md)):
+no built-in review, so the two paragraphs above no longer hold where they
+name whole acceptance, a requirement without acceptance or a review method;
+a meeting is offered only when the secretary wants to split; one pending
+brief per requirement; the secretary keeps nothing as a note by itself.
+Decided by the coordinator: `v` 6 and no migration.
+
+Defined in this file, where the design left a detail open: `tasks` and
 `minutes` of a requirement's summary (4.2); what `ok` does to each kind of
 entry (4.1); the fields of the board's notices (4.3); a board item reaches
 only an AI that takes part when it would be queued (5.4); new optional

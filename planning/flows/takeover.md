@@ -16,7 +16,6 @@ terminal continues:
 | The AI is | S is |
 | --- | --- |
 | a working AI, and `takeover.start` names a task it is assigned | that task session |
-| a working AI, and `takeover.start` names a task it reviews | that review session, at the same level as its structured session (default 3 in 1.0, told by its instructions not to edit files; `contracts/drivers.md` sections 1 and 4). The hand-back turn leaves out the sentence about the task, and no task command is sent |
 | a working AI, no task named, with an unfinished task that is not queued | the task session it used last |
 | a working AI with no such task | its group session. Opening the terminal creates no task itself (the owner's decision of 2026-11-26: the node reads no facts from the folder, so it could not tell afterwards whether anything changed and whether a task was needed); the AI works in its group session and may open one with `start_task` for bigger work. A group session that has never run is started in the terminal by a CLI that can start a new session there, with the new session id. For one that cannot (`contracts/drivers.md` 1.3 says which) N first delivers one turn in structured mode, which says only that the owner is about to work with the AI in the terminal, and takes over when it has ended |
 | the secretary | its group session, at the same level as its structured session (default 3 in 1.0); its instructions say not to edit files (R-21, `contracts/drivers.md` sections 1 and 4) |
@@ -87,9 +86,9 @@ not start it, and a `takeover.start` that names one is answered `conflict`.
     signed for the AI, with an empty `text`.
 16. State `waiting`. Held items are delivered next.
 
-For a group session, the secretary's or a working AI's, and for a review
-session, steps 14 to 16 apply without the sentence about the task. The
-account of a group session goes to the main line, and no item follows it.
+For a group session, the secretary's or a working AI's, steps 14 to 16
+apply without the sentence about the task. Its account goes to the main
+line, and no item follows it.
 
 ## E. Failure cases
 

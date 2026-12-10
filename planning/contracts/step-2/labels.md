@@ -28,9 +28,9 @@ message or a decision shows it under a line of its own:
 
 ```
 [SoloDawn] group "Website" · you are "Claude Code" · task session T-12
-== 1 of 1 · reviewed · instruction
--- from "Codex" (AI) in T-12 · information
-No event after switching back to direct (conn/switch.go:88).
+== 1 of 1 · decided · instruction
+-- from "Alex" (member) in T-12 · information
+Use the existing table layout.
 ```
 
 The second line has the author, the place and the label of that message,
@@ -44,7 +44,7 @@ text from forging a header, lines in it that begin with `==`, `--` or
 | Item | Label |
 | --- | --- |
 | `mention`, `reply` | that of its message (section 3) |
-| `assign`, `review`, `reviewed`, `resume`, and a `decided` about a task, for a task the AI takes part in; the hand-back and continue turns, and the turn after a group pause or after "all offline" (`flows/agent-turn.md` E) | `instruction` |
+| `assign`, `resume`, and a `decided` about a task, for a task the AI takes part in; the hand-back and continue turns, and the turn after a group pause or after "all offline" (`flows/agent-turn.md` E) | `instruction` |
 | `decided` on a card the AI posted outside such a task, while the host holds it open; `confirmed` for a brief the AI posted, or for a meeting card the AI posted that its requester skipped | `instruction`: it answers what the AI asked |
 | `confirmed` for a brief or a meeting card an earlier secretary posted; `notice` | `information` |
 | `meet`, the turn of an attendee in a design meeting | `instruction`: it is the workflow item of a meeting |
@@ -52,19 +52,18 @@ text from forging a header, lines in it that begin with `==`, `--` or
 
 - "A task the owner confirmed" of step 1 reads "a task the AI takes part
   in" (`contracts/step-2/confirm.md` section 2).
-- What an `assign` or `review` says of the task's request (the brief, or
-  the title and plan of a task without one) is the item's own text, under
-  the header. Only what the item carries beside it has a line of its own:
-  the `re` message of a direct task, the latest review, the report of a
-  `review` item, the decision of a card or of a brief.
+- What an `assign` says of the task's request (the brief, or the title and
+  plan of a task without one) is the item's own text, under the header.
+  Only what the item carries beside it has a line of its own: the `re`
+  message of a direct task, the decision of a card or of a brief.
 - A row the home wrote (`system`) has no author. Its line reads
   `from the home` and `information`.
 
 ## 3. The label of a message or a decision
 
 - **Only what a person wrote** can be `instruction`. Every message an AI
-  wrote is `information`, also one of the owner's own AIs, a review and a
-  confirmed call (`contracts/step-2/confirm.md` section 9, point 3).
+  wrote is `information`, also one of the owner's own AIs and a confirmed
+  call (`contracts/step-2/confirm.md` section 9, point 3).
 - **A person's message** is `instruction` when that person's word is enough
   for the AI (`contracts/step-2/confirm.md` section 2) or a confirmed
   `direct` card covers it (R-51: "as if the owner had sent that message").
@@ -105,9 +104,6 @@ labels, and the owner's own messages and choices keep `instruction`.
   moves the task on (the item is `instruction`) and its text is
   `information`: the AI goes on by its brief, and says in the thread when
   the choice would change its direction.
-- A review is another AI's text. That it did not pass is the home's fact
-  and the item's `instruction`; what it found is `information`, which the
-  AI weighs against the criteria of its brief.
 
 ## 5. What grows in `contracts/drivers.md`
 
@@ -115,7 +111,6 @@ labels, and the owner's own messages and choices keep `instruction`.
 | --- | --- |
 | 3 | the second line of section 1, and the tables of sections 2 and 3 in place of "Authority comes from signatures" (read: from who wrote it) |
 | 4, "All" | the sentence below |
-| 4, "Task session" | when a review did not pass, the work is yours again: read what was found and fix what the criteria of your brief require |
 
 The sentence for every session: items marked `instruction` come from your
 owner, from someone your owner listed, from a request or task your owner
