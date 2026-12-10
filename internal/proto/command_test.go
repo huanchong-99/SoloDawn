@@ -35,6 +35,7 @@ func TestGroupCommandGoldens(t *testing.T) {
 	golden(t, "group-set-effort", GroupSet{GroupCommand: GroupCommand{command("group", "group set effort"), "set"}, SecretaryEffort: new("high")})
 	golden(t, "group-pause", GroupCommand{command("group", "group pause"), "pause"})
 	golden(t, "group-resume", GroupCommand{command("group", "group resume"), "resume"})
+	golden(t, "group-delete", GroupCommand{command("group", "group delete"), "delete"})
 }
 
 func member(op string) MemberCommand {
@@ -362,7 +363,7 @@ func TestCommandExamplesAreNamedByWhatSelectsThem(t *testing.T) {
 			continue
 		}
 		trimmed := name
-		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req", "-effort", "-offers", "-choice", "-recommend"} {
+		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req", "-effort", "-offers", "-choice", "-recommend", "-deleted"} {
 			trimmed = strings.TrimSuffix(trimmed, suffix)
 		}
 		if trimmed != want {

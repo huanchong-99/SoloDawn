@@ -146,11 +146,13 @@ func TestPairingAndSessionGoldens(t *testing.T) {
 		signed(browser, string(wireJSON(t, genesis))),
 		signed(browser, " "+string(wireJSON(t, addNode))),
 	}})
-	golden(t, "hello", Hello{Request{"hello", 1}, 5, "browser", "phone browser", []string{}})
+	golden(t, "hello", Hello{Request{"hello", 1}, 6, "browser", "phone browser", []string{}})
 	// What reaches the node without the rendezvous comes first, then its rendezvous (datachannel.md section 3).
 	addrs := []string{"ws://192.0.2.10:47800/rv", "wss://rv.example/rv"}
 	groups := []GroupSummary{{group, "Website", 812}}
-	golden(t, "welcome", Welcome{"welcome", Success{1, true}, 5, host, "workstation", "v0.3.1", ts, addrs, groups, true, ""})
+	golden(t, "welcome", Welcome{Type: "welcome", Success: Success{1, true}, V: 6, Device: host, Name: "workstation", Version: "v0.3.1", Time: ts, Addrs: addrs, Groups: groups, Owner: true})
 	// The welcome to a joining peer: no group yet, and the group of its invitation or code.
-	golden(t, "welcome-joining", Welcome{"welcome", Success{1, true}, 5, host, "workstation", "v0.3.1", ts, addrs, []GroupSummary{}, false, group})
+	golden(t, "welcome-joining", Welcome{Type: "welcome", Success: Success{1, true}, V: 6, Device: host, Name: "workstation", Version: "v0.3.1", Time: ts, Addrs: addrs, Groups: []GroupSummary{}, Owner: false, Join: group})
+	// The welcome to a former member of a deleted group: no remaining group, and the deleted group's id.
+	golden(t, "welcome-deleted", Welcome{Type: "welcome", Success: Success{1, true}, V: 6, Device: host, Name: "workstation", Version: "v0.3.1", Time: ts, Addrs: addrs, Groups: []GroupSummary{}, Deleted: []string{group}, Owner: false})
 }

@@ -52,6 +52,7 @@ type Welcome struct {
 	Time    int64          `json:"time"`
 	Addrs   []string       `json:"addrs"`
 	Groups  []GroupSummary `json:"groups"`
+	Deleted []string       `json:"deleted,omitempty"`
 	Owner   bool           `json:"owner"`
 	// Join is the id of the group of the peer's invitation or code, in the
 	// welcome to a joining peer alone (contracts/datachannel.md section 3).

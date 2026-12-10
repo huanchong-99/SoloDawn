@@ -30,7 +30,8 @@ func hostState() HostState {
 }
 
 func TestHostSurfaceGoldens(t *testing.T) {
-	golden(t, "groups", Groups{"groups", []GroupSummary{{group, "Website", 812}}})
+	golden(t, "groups", Groups{Type: "groups", Groups: []GroupSummary{{group, "Website", 812}}})
+	golden(t, "groups-deleted", Groups{Type: "groups", Groups: []GroupSummary{}, Deleted: []string{group}})
 
 	golden(t, "host-info-request", HostInfoRequest{Request{"host.info", 9}, true})
 	answer := hostState()

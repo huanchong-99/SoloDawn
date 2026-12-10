@@ -1,0 +1,7 @@
+{
+  "re": 8,
+  "err": {
+    "code": "deleted",
+    "msg": "The group was deleted."
+  }
+}

@@ -1292,10 +1292,11 @@ describe("the secretary's shapes", () => {
     expect(offered({})).toBe(false);
   });
 
-  it('speaks protocol version 5 in the hello and welcome examples', () => {
-    expect(p.decode(p.Hello, goldens.hello).v).toBe(5);
-    expect(p.decode(p.Welcome, goldens.welcome).v).toBe(5);
-    expect(p.decode(p.Welcome, goldens['welcome-joining']).v).toBe(5);
+  it('speaks protocol version 6 in the hello and welcome examples', () => {
+    expect(p.decode(p.Hello, goldens.hello).v).toBe(6);
+    expect(p.decode(p.Welcome, goldens.welcome).v).toBe(6);
+    expect(p.decode(p.Welcome, goldens['welcome-joining']).v).toBe(6);
+    expect(p.decode(p.Welcome, goldens['welcome-deleted']).v).toBe(6);
   });
 });
 

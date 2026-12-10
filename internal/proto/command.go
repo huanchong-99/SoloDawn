@@ -14,7 +14,7 @@ type HomeCommand struct {
 	As        ID     `json:"as,omitempty"`
 }
 
-// GroupCommand is a group command with nothing but its op: pause and resume.
+// GroupCommand is a group command with nothing but its op: pause, resume and delete.
 type GroupCommand struct {
 	HomeCommand
 	Op string `json:"op"`

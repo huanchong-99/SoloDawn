@@ -8,8 +8,9 @@ package proto
 // changes, the whole list again, entries as in welcome
 // (contracts/datachannel.md section 3).
 type Groups struct {
-	Type   string         `json:"t"`
-	Groups []GroupSummary `json:"groups"`
+	Type    string         `json:"t"`
+	Groups  []GroupSummary `json:"groups"`
+	Deleted []string       `json:"deleted,omitempty"`
 }
 
 // HostState is everything host.info shows: its answer and its pushes carry
