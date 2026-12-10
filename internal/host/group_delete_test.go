@@ -27,7 +27,10 @@ func TestGroupDeletedPushStopsBusyAIFreesFolderAndKeepsFiles(t *testing.T) {
 
 	// The group's home reports deleted: busy AI is closed, folder freed, files untouched, home forgotten.
 	r.h.Push(homeID, json.RawMessage(marshalWire(proto.Groups{Type: "groups", Groups: []proto.GroupSummary{}, Deleted: []string{testGroup1}})))
-	r.waitUntil("sessions ended", func() bool { return len(r.h.Sessions.All()) == 0 })
+	// leaveGroup ends the sessions first and resets the rows last, in the background goroutine of the push.
+	r.waitUntil("group left", func() bool {
+		return len(r.h.Sessions.All()) == 0 && len(r.h.Rows.Of(testGroup1, "member")) == 0
+	})
 
 	joinAssertEqual(t, "runner closed busy session", slices.Contains(r.runtime.closedKeys(), key), true)
 	joinAssertEqual(t, "folder freed for another group", joinFolderFree(r.h, testGroup2, r.folder), nil)
