@@ -1,9 +1,11 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { all, closePage, fill, one, show } from '../../../features/page';
-import { Home } from '../../lib/groups.svelte';
+import { Group, Home } from '../../lib/groups.svelte';
+import { goldens } from '../../lib/mock';
 import { nodes, type Folder } from '../../lib/nodes.svelte';
 import { prefs } from '../../lib/prefs.svelte';
+import * as p from '../../lib/proto';
 import FolderPicker from './FolderPicker.svelte';
 
 const LONG_PATH =
@@ -148,4 +150,80 @@ it('R8: async folder load does not re-check a radio after the user already start
   expect(all('dialog[open] input[type="radio"]:checked')).toEqual([]);
   one<HTMLButtonElement>('dialog[open] footer .btn-primary').click();
   await vi.waitFor(() => expect(state.workspace).toBe('/tmp/typed-early'));
+});
+
+it('unlocks a folder as soon as nodes.infos clears its former group', async () => {
+  const home = makeHome();
+  const group = new Group(home, 'g-new');
+  const base = p.decode(p.HostInfoPush, goldens['host-info-push']);
+  const staleInfo: p.HostInfoPush = {
+    ...base,
+    device: home.device,
+    name: home.name,
+    homes: [{ g: 'g-old', home: home.device, name: '旧群' }],
+    agents: [
+      {
+        ...base.agents[0],
+        agent: 'claude',
+        groups: [
+          {
+            g: 'g-old',
+            member: 'ai-old',
+            workspace: SHORT_PATH,
+            level: 3,
+            state: 'dormant',
+            queued: 0,
+            watchers: [],
+          },
+        ],
+      },
+    ],
+  };
+  nodes.infos.set(home, staleInfo);
+  home.ctl = {
+    request: vi.fn(async () => ({
+      re: 1,
+      ok: true,
+      workspaces: [{ path: SHORT_PATH, used: Date.now() - 10_000 }],
+    })) as unknown as p.Ctl['request'],
+  };
+
+  let workspace = '';
+  show(FolderPicker, {
+    home,
+    agent: 'claude',
+    ai: 'Claude Code',
+    computer: 'workstation',
+    group,
+    get workspace() {
+      return workspace;
+    },
+    set workspace(value: string) {
+      workspace = value;
+    },
+  });
+  await vi.waitFor(() => expect(one('.folder .path').textContent?.trim()).toBe('还没选文件夹'));
+
+  one<HTMLButtonElement>('.folder button.change').click();
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+
+  const radio = () => one<HTMLInputElement>('dialog[open] input[type="radio"]');
+  expect(radio().disabled).toBe(true);
+  expect(one('dialog[open] fieldset.list small').textContent?.trim()).toBe('「旧群」群在用');
+
+  // Once refreshed host.info clears the removed AI from the old group, the folder becomes selectable.
+  nodes.infos.set(home, {
+    ...staleInfo,
+    agents: [{ ...staleInfo.agents[0], groups: [] }],
+  });
+  flushSync();
+
+  expect(radio().disabled).toBe(false);
+  expect(radio().checked).toBe(true);
+  expect(one('dialog[open] fieldset.list small').textContent).not.toContain('「旧群」群在用');
+
+  one<HTMLButtonElement>('dialog[open] footer .btn-primary').click();
+  await vi.waitFor(() => expect(workspace).toBe(SHORT_PATH));
+  expect(document.querySelector('dialog[open]')).toBeNull();
 });

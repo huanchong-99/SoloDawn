@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Group } from '../../lib/groups.svelte';
+  import { homes, type Group } from '../../lib/groups.svelte';
   import { openTasks } from '../../lib/members';
+  import { nodes } from '../../lib/nodes.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
   import type { AIMemberRow } from '../../lib/proto';
   import Failure from '../Failure.svelte';
@@ -31,6 +32,7 @@
     const answer = await group.home.command({ t: 'member', g: group.g, op: 'remove', id: ai.id });
     busy = false;
     if (answer.err) failed = answer.err.code;
+    else nodes.sync(homes, true);
   }
 
   function escape(event: KeyboardEvent) {
