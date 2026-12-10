@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -124,25 +125,73 @@ func exportRows(out *Tx, table string, rows *sql.Rows) error {
 	return rows.Err()
 }
 
-// moveGroup deletes the group's rows, ends its invitation code and its
-// invitations by person, and records
-// where it went (planning/contracts/step-2/export.md section 3).
-func (tx *Tx) moveGroup(group, to string) error {
+func (tx *Tx) purgeGroup(group string) error {
 	for _, table := range []string{"row", "grp", "inbox", "kb"} {
 		if _, err := tx.Exec("DELETE FROM "+table+" WHERE g=?", group); err != nil {
 			return err
 		}
 	}
 	_, err := tx.Exec(`UPDATE setting SET value=json_remove(value,'$."'||?||'"') WHERE key IN ('invites','invited')`, group)
-	_, movedErr := tx.Exec(`INSERT INTO setting(key,value) VALUES('moved',json_object(?,?))
+	return err
+}
+
+// moveGroup deletes the group's rows, ends its invitation code and its
+// invitations by person, and records
+// where it went (planning/contracts/step-2/export.md section 3).
+func (tx *Tx) moveGroup(group, to string) error {
+	if err := tx.purgeGroup(group); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`INSERT INTO setting(key,value) VALUES('moved',json_object(?,?))
 		ON CONFLICT(key) DO UPDATE SET value=json_patch(value,excluded.value)`, group, to)
-	return errors.Join(err, movedErr)
+	return err
+}
+
+// DeleteGroup deletes all rows of a group, drops push_sub rows of former
+// members who are neither the node's owner nor in another group homed here,
+// and records all former member user ids under the group in setting 'deleted'
+// (planning/contracts/commands.md 1.1). Device logs and receipts stay.
+func (tx *Tx) DeleteGroup(group, owner string, people []string) error {
+	if err := tx.purgeGroup(group); err != nil {
+		return err
+	}
+	if err := tx.dropOrphanPushSubs(owner, people); err != nil {
+		return err
+	}
+	if people == nil {
+		people = []string{}
+	}
+	raw, _ := json.Marshal(people)
+	_, err := tx.Exec(`INSERT INTO setting(key,value) VALUES('deleted',json_object(?,json(?)))
+		ON CONFLICT(key) DO UPDATE SET value=json_patch(value,excluded.value)`, group, string(raw))
+	return err
+}
+
+func (tx *Tx) dropOrphanPushSubs(owner string, people []string) error {
+	const drop = `DELETE FROM push_sub WHERE user=?
+		AND NOT EXISTS (SELECT 1 FROM row WHERE r='member' AND gone=0 AND data->>'kind'='human' AND data->>'user'=?)`
+	for _, u := range people {
+		if u == owner {
+			continue
+		}
+		if _, err := tx.Exec(drop, u, u); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // MovedGroups returns the destinations recorded by completed exports.
 func (tx *Tx) MovedGroups() ([]byte, error) {
 	var raw []byte
 	err := tx.QueryRow("SELECT coalesce((SELECT value FROM setting WHERE key='moved'),'{}')").Scan(&raw)
+	return raw, err
+}
+
+// DeletedGroups returns the former member user ids recorded by group deletions.
+func (tx *Tx) DeletedGroups() ([]byte, error) {
+	var raw []byte
+	err := tx.QueryRow("SELECT coalesce((SELECT value FROM setting WHERE key='deleted'),'{}')").Scan(&raw)
 	return raw, err
 }
 
@@ -243,5 +292,5 @@ var importQueries = []string{
 		(SELECT data->>'user' FROM main.row WHERE g=? AND r='member' AND gone=0 AND data->>'kind'='human')`,
 	`INSERT OR IGNORE INTO main.push_sub SELECT * FROM transfer.push_sub WHERE user IN
 		(SELECT data->>'user' FROM main.row WHERE g=? AND r='member' AND gone=0 AND data->>'kind'='human')`,
-	`UPDATE main.setting SET value=json_remove(value, '$."' || ? || '"') WHERE key='moved'`,
+	`UPDATE main.setting SET value=json_remove(value, '$."' || ? || '"') WHERE key IN ('moved','deleted')`,
 }
