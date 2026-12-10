@@ -11,7 +11,7 @@ func cftFixture() (*State, cftDisk, proto.TaskRow, proto.MsgRow, Command) {
 	s.AIs["a"] = proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{ID: "a"}, User: "q"}}
 	s.AIs["r"] = proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{ID: "r"}, User: "q"}}
 	s.Group.Secretary = "sec"
-	task := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: "t"}, State: taskActive, Step: stepWork, Assignee: "a", Reviewer: "r", Asked: []string{"a", "r"}, Brief: "b"}
+	task := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: "t"}, State: taskActive, Assignee: "a", Asked: []string{"a"}, Brief: "b"}
 	s.Tasks["t"] = task
 	req := "b"
 	card := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: cfmCardID("b", "a")}, Kind: cfmKind, Re: &req,
@@ -54,38 +54,13 @@ func TestRoleGateWaitsActivationAndExpiry(t *testing.T) {
 	cardTestSame(t, res.Rows[0].Value().(proto.MsgRow).State, &proto.CardState{Status: "expired", At: &at})
 	cardTestSame(t, s.cftHasRole("missing", "a"), false)
 	cardTestSame(t, s.cftTasksFor("missing", "a"), []proto.TaskRow(nil))
-	cardTestSame(t, cftActivation(d, nil, task, "r"), []Item(nil))
-	task.Step = stepReview
-	task.Report = "c"
-	cardTestSame(t, cftActivation(d, nil, task, "r"), []Item{{AI: "r", Why: itemReview, Task: "t", Msg: "c"}})
+	cardTestSame(t, cftActivation(task, "r"), []Item(nil))
+	cardTestSame(t, cftActivation(task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "t"}})
 }
 
-// cftThreadDisk is a disk whose task threads hold these messages, newest first.
-type cftThreadDisk struct {
-	cardTestDisk
-	thread []proto.MsgRow
-}
-
-func (d cftThreadDisk) Thread(*string, int64, int) []proto.MsgRow { return d.thread }
-
-// An assignee whose owner gives the word after a review gets the task with
-// the latest review; before any review, with the task message.
-func TestRoleActivationNamesTheLatestReview(t *testing.T) {
-	_, _, task, _, _ := cftFixture()
-	msg := func(id, kind string) proto.MsgRow {
-		return proto.MsgRow{RowHeader: proto.RowHeader{ID: id}, Kind: kind}
-	}
-	d := cftThreadDisk{thread: []proto.MsgRow{msg("p", "progress"), msg("late", "review"), msg("early", "review")}}
-	cardTestSame(t, cftActivation(d, nil, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "late"}})
-	d.thread = d.thread[1:]
-	cardTestSame(t, cftActivation(d, nil, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "late"}})
-	d.thread = []proto.MsgRow{msg("p", "progress")}
-	cardTestSame(t, cftActivation(d, nil, task, "a"), []Item{{AI: "a", Why: itemAssign, Task: "t", Msg: "t"}})
-}
-
-func TestRoleHeldByAssigneeAndReviewerOnly(t *testing.T) {
+func TestRoleHeldByAssigneeOnly(t *testing.T) {
 	s, _, task, _, _ := cftFixture()
-	for ai, want := range map[string]bool{"a": true, "r": true, "other": false} {
+	for ai, want := range map[string]bool{"a": true, "r": false, "other": false} {
 		cardTestSame(t, s.cftHasRole("b", ai), want)
 	}
 	task.State = taskDone
@@ -94,7 +69,7 @@ func TestRoleHeldByAssigneeAndReviewerOnly(t *testing.T) {
 }
 
 func TestRoleCardOverlayAndOrdinaryWaits(t *testing.T) {
-	s, d, task, card, c := cftFixture()
+	_, d, task, card, _ := cftFixture()
 	closed := card
 	closed.State = &proto.CardState{Status: cardStatusDenied}
 	d.Disk = cardTestDisk{card}
@@ -114,12 +89,6 @@ func TestRoleCardOverlayAndOrdinaryWaits(t *testing.T) {
 	cardTestSame(t, cftWait(d, task), &proto.TaskWait{Kind: waitSecretary, Msg: "ask", Since: 2})
 	d.Disk = cardTestDisk{}
 	cardTestSame(t, cftWait(d, task), (*proto.TaskWait)(nil))
-	task.Wait = &proto.TaskWait{Kind: waitReviewer}
-	cardTestSame(t, cftWait(d, task), task.Wait)
-	task.Step = stepReview
-	rcard := s.cfmNewCard(c, cfmWhatDirect, d.msgs["b"], s.AIs["r"])
-	d.msgs[rcard.ID] = rcard
-	cardTestSame(t, cftWait(d, task).Msg, rcard.ID)
 	out := Result{Rows: []Row{RowOf(card)}}
 	cftPutTask(&out, task)
 	cardTestSame(t, len(out.Rows), 2)
@@ -238,15 +207,10 @@ func TestRoleGrantOnDependencyActivationAndMultipleActiveTasks(t *testing.T) {
 			cardTestSame(t, len(res.Items), 0)
 		}
 	}
-	s, d, task, card, c := cftFixture()
+	s, _, task, card, c := cftFixture()
 	task.ID = "second"
 	s.Tasks[task.ID] = task
 	card.State = &proto.CardState{Status: briefConfirmed}
 	res := s.cftDecide(c, card, proto.ConfirmBody{AI: "a"})
 	cardTestSame(t, res.Items, []Item{{AI: "a", Why: itemAssign, Task: "second", Msg: "second"}, {AI: "a", Why: itemAssign, Task: "t", Msg: "t"}})
-	task.Step, task.Report = stepReview, "c"
-	s.Tasks[task.ID] = task
-	d.msgs[cfmCardID("b", "r")] = proto.MsgRow{State: &proto.CardState{Status: briefConfirmed}}
-	item := Item{AI: "r", Task: task.ID, Why: itemReview, Msg: "c"}
-	cardTestSame(t, s.cftFinish(c, Result{Items: []Item{item}}).Items, []Item{item})
 }

@@ -23,13 +23,8 @@ func init() {
 	Commands.Add("group/delete", grpDelete)
 }
 
-const (
-	grpPass           = 90
-	grpPassFoundation = 70
-)
-
 var grpLimits = proto.Limits{
-	Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, ReviewRounds: 5,
+	Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3,
 	AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30,
 }
 
@@ -70,7 +65,7 @@ func grpCreateValid(p proto.GroupCreate) *Refusal {
 func grpFounded(s *State, c Command, p proto.GroupCreate) Result {
 	group := proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: p.Name, Home: s.Home,
-		Pass: grpPass, PassFoundation: grpPassFoundation, Limits: grpLimits, Created: c.Now,
+		Limits: grpLimits, Created: c.Now,
 	}
 	owner := proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{
@@ -108,8 +103,8 @@ func grpSet(s *State, c Command) (Result, *Refusal) {
 }
 
 func grpSetValid(p proto.GroupSet) *Refusal {
-	present := [7]bool{p.Name != nil, p.Pass != nil, p.PassFoundation != nil, p.Limits != nil, p.Secretary != "", p.Repo != nil, p.SecretaryEffort != nil}
-	if present == [7]bool{} {
+	present := [5]bool{p.Name != nil, p.Limits != nil, p.Secretary != "", p.Repo != nil, p.SecretaryEffort != nil}
+	if present == [5]bool{} {
 		return &Refusal{"bad_request", "group set carries no field to change"}
 	}
 	if fault := grpSetFault(p); fault != "" {
@@ -152,8 +147,6 @@ func (s *State) grpApplySet(p proto.GroupSet) (Result, *Refusal) {
 
 func grpUpdated(group proto.GroupRow, p proto.GroupSet) proto.GroupRow {
 	grpSetOpt(&group.Name, p.Name)
-	grpSetOpt(&group.Pass, p.Pass)
-	grpSetOpt(&group.PassFoundation, p.PassFoundation)
 	grpSetOpt(&group.Limits, p.Limits)
 	grpSetOpt(&group.Repo, p.Repo)
 	grpSetOpt(&group.SecretaryEffort, p.SecretaryEffort)

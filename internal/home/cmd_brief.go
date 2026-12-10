@@ -35,9 +35,6 @@ const (
 	briefNoteLimit = 1 << 10
 )
 
-// briefChecks are the ways a reviewer checks the work of a task.
-var briefChecks = []string{"read", "test", "browser"}
-
 // briefPost is post of kind brief: the secretary's card in the main line,
 // which waits for its requester. A brief that replaces another supersedes it.
 func briefPost(s *State, c Command) (Result, *Refusal) {
@@ -69,7 +66,7 @@ func (s *State) briefCheck(p proto.Post[proto.BriefBody]) ([]string, *Refusal) {
 	if refusal := s.briefMembers(p.Body); refusal != nil {
 		return nil, refusal
 	}
-	return mentions, briefDistinctRoles(p.Body)
+	return mentions, nil
 }
 
 // briefStructure is the group-independent shape of a brief post: a main-line
@@ -80,15 +77,6 @@ func briefStructure(p proto.Post[proto.BriefBody]) *Refusal {
 	}
 	if fault := briefShape(p.Body); fault != "" {
 		return &Refusal{"bad_request", fault}
-	}
-	return nil
-}
-
-func briefDistinctRoles(b proto.BriefBody) *Refusal {
-	for _, entry := range b.Tasks {
-		if entry.Assignee == entry.Reviewer {
-			return &Refusal{"bad_request", "the assignee of a task of the brief is also its reviewer"}
-		}
 	}
 	return nil
 }
@@ -117,8 +105,8 @@ func briefEntries(tasks []proto.BriefTask) string {
 		if !briefEarlier(entry.Depends, i) {
 			return fmt.Sprintf("task %d of the brief depends on an entry that is not an earlier one, or on one twice", i)
 		}
-		if !briefChoiceValid(proto.TaskChoice{Model: entry.Model, Effort: entry.Effort, Check: entry.Check}) || !profileSkills(entry.Why) {
-			return fmt.Sprintf("task %d of the brief has a model, effort, check or why out of bounds", i)
+		if !briefChoiceValid(proto.TaskChoice{Model: entry.Model, Effort: entry.Effort}) || !profileSkills(entry.Why) {
+			return fmt.Sprintf("task %d of the brief has a model, effort or why out of bounds", i)
 		}
 	}
 	return ""
@@ -126,12 +114,10 @@ func briefEntries(tasks []proto.BriefTask) string {
 
 func briefChoiceInvalid(ch proto.TaskChoice) bool { return !briefChoiceValid(ch) }
 
-// briefChoiceValid says whether a model, an effort and a check are each
-// absent or within the bounds of a member's model and effort, and one of the
-// checks.
+// briefChoiceValid says whether a model and an effort are each absent or within
+// the bounds of a member's model and effort.
 func briefChoiceValid(ch proto.TaskChoice) bool {
-	return boundedMemberText(&ch.Model, 100) && boundedMemberText(&ch.Effort, 32) &&
-		(ch.Check == "" || slices.Contains(briefChecks, ch.Check))
+	return boundedMemberText(&ch.Model, 100) && boundedMemberText(&ch.Effort, 32)
 }
 
 // briefEarlier says whether every dependency of the entry at own is an
@@ -146,18 +132,17 @@ func briefEarlier(depends []int, own int) bool {
 }
 
 // briefMembers is what a brief must be in the group as it is now: its
-// requester a member, at least two working AIs besides the secretary, every
-// assignee and reviewer a working AI, and what breqMembers says of its
-// requirement.
+// requester a member, at least one working AI besides the secretary, every
+// assignee a working AI, and what breqMembers says of its requirement.
 func (s *State) briefMembers(b proto.BriefBody) *Refusal {
 	if !s.briefHasMember(b.Requester) {
 		return &Refusal{"conflict", "the requester of the brief is no member of the group"}
 	}
-	if s.briefWorkingCount() < 2 {
-		return &Refusal{"conflict", "a group needs at least 2 working AIs besides the secretary so assignee and reviewer are different AIs; add working AIs via Add AI"}
+	if s.briefWorkingCount() < 1 {
+		return &Refusal{"conflict", "a group needs at least 1 working AI besides the secretary; add a working AI via Add AI"}
 	}
 	if !s.briefTaskMembersValid(b) {
-		return &Refusal{"conflict", "an assignee or reviewer of the brief is no working AI of the group"}
+		return &Refusal{"conflict", "an assignee of the brief is no working AI of the group"}
 	}
 	return s.breqMembers(b)
 }
@@ -180,7 +165,7 @@ func (s *State) briefWorkingCount() int {
 
 func (s *State) briefTaskMembersValid(b proto.BriefBody) bool {
 	for _, entry := range b.Tasks {
-		if !s.briefWorking(entry.Assignee) || !s.briefWorking(entry.Reviewer) {
+		if !s.briefWorking(entry.Assignee) {
 			return false
 		}
 	}
@@ -330,21 +315,20 @@ func briefChoices(d briefDecision) ([]proto.TaskChoice, *Refusal) {
 	if d.act.Arg == "" {
 		choices := make([]proto.TaskChoice, len(d.body.Tasks))
 		for i, entry := range d.body.Tasks {
-			choices[i] = proto.TaskChoice{Model: entry.Model, Effort: entry.Effort, Check: entry.Check}
+			choices[i] = proto.TaskChoice{Model: entry.Model, Effort: entry.Effort}
 		}
 		return choices, nil
 	}
 	var choices []proto.TaskChoice
 	if proto.Decode([]byte(d.act.Arg), &choices) != nil || len(choices) != len(d.body.Tasks) || slices.ContainsFunc(choices, briefChoiceInvalid) {
-		return nil, &Refusal{"bad_request", "the arg of a confirm is a list of one model, effort and check per task of the brief"}
+		return nil, &Refusal{"bad_request", "the arg of a confirm is a list of one model and effort per task of the brief"}
 	}
 	return choices, nil
 }
 
 // briefStill makes the checks of the post again, which a brief that fails
-// is answered conflict to. Two are left: the brief that it replaces is
-// superseded since its post, and the task machine refuses an entry whose
-// assignee is its reviewer (planning/contracts/task-machine.md section 2).
+// is answered conflict to. The brief that it replaces is already superseded
+// since its post.
 func (s *State) briefStill(b proto.BriefBody) *Refusal {
 	if fault := briefShape(b); fault != "" {
 		return &Refusal{"conflict", fault}
@@ -370,7 +354,7 @@ func (s *State) briefTasks(c Command, d briefDecision) (Result, *Refusal) {
 		res.Rows, res.Items = append(res.Rows, RowOf(task), RowOf(briefTaskMsg(s, c, task.ID))), append(res.Items, items...)
 	}
 	res.Rows, res.Items = append(res.Rows, s.breqRows(c, d)...), append(res.Items, s.briefTold(d.card.ID)...)
-	return s.taddParts(c, d.body.Req, d.card.ID, res), nil
+	return res, nil
 }
 
 // briefTaskIDs gives the tasks of a confirmed brief their ids, which are also
@@ -403,23 +387,19 @@ func briefTaskID(act proto.ID, entry int) string {
 // whose folder is busy.
 func (s *State) briefCreate(c Command, d briefDecision, ids []string, i int, tasks map[string]proto.TaskRow) (proto.TaskRow, []Item, *Refusal) {
 	entry := d.body.Tasks[i]
-	pass := d.body.Pass
-	if entry.Foundation {
-		pass = s.Group.PassFoundation
-	}
 	depends := make([]string, len(entry.Depends))
 	for j, k := range entry.Depends {
 		depends[j] = ids[k]
 	}
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: ids[i]}, Group: s.ID, Num: s.Num + i + 1, Title: entry.Title,
-		Origin: briefKind, Brief: d.card.ID, Assignee: entry.Assignee, Reviewer: entry.Reviewer,
-		Foundation: entry.Foundation, Pass: pass, Depends: append(depends, entry.After...), Created: c.Now,
-		Stats: proto.TaskStats{Started: c.Now}, Req: d.body.Req, Accept: entry.Accept,
-		Model: d.choices[i].Model, Effort: d.choices[i].Effort, Check: d.choices[i].Check,
+		Origin: briefKind, Brief: d.card.ID, Assignee: entry.Assignee,
+		Depends: append(depends, entry.After...), Created: c.Now,
+		Stats: proto.TaskStats{Started: c.Now}, Req: d.body.Req,
+		Model: d.choices[i].Model, Effort: d.choices[i].Effort,
 	}
 	// Row 1 takes a person and an admin alike; briefMay let only a person confirm.
-	ev := Event{Kind: OnConfirm, By: ByPerson, Now: c.Now, Blocked: tskHeld(tasks, task), Busy: s.tskBusy(tasks, ids[i], entry.Assignee)}
+	ev := Event{Kind: OnConfirm, By: ByPerson, Now: c.Now, Blocked: tskBlocked(tasks, task.Depends), Busy: s.tskBusy(tasks, ids[i], entry.Assignee)}
 	task, fx, err := Step(task, ev)
 	if err != nil {
 		return task, nil, &Refusal{err.Error(), "the task machine refused a task of the brief"}

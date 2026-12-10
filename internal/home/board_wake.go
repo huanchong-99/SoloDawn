@@ -205,8 +205,7 @@ func (r *bwakeRun) wakeAll(ais []string, code string, e proto.BoardRow) {
 
 // wake queues the item of an entry for an AI that it reaches. The item
 // names the task whose session gets it (4.3): the entry's when the AI is
-// its assignee or reviewer, else the oldest the AI works on in that
-// requirement.
+// its assignee, else the oldest the AI works on in that requirement.
 func (r *bwakeRun) wake(ai, code string, e proto.BoardRow) {
 	if !r.reaches(ai, e) {
 		return

@@ -49,6 +49,7 @@ const (
 func (s *State) holdBoard(row any) {
 	switch r := row.(type) {
 	case proto.ReqRow:
+		r.Stage = reqNormStage(r.Stage)
 		s.Reqs[r.ID] = r
 		if r.Stage == reqArchived {
 			maps.DeleteFunc(s.Board, func(_ string, entry proto.BoardRow) bool { return entry.Req == r.ID })

@@ -69,7 +69,7 @@ func (s *State) btimerShouldRelease(entry proto.BoardRow, now int64) (release, n
 }
 
 func btimerTaskGone(task proto.TaskRow, author string) bool {
-	return cftFinal(task.State) || (author != task.Assignee && author != task.Reviewer)
+	return cftFinal(task.State) || author != task.Assignee
 }
 
 func (s *State) btimerMemberAway(member string, now int64) bool {

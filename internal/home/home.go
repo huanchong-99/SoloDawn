@@ -211,7 +211,7 @@ type Item struct {
 	AI     string // the member it is for
 	Why    string
 	Task   string
-	Msg    string // for review, the report under review
+	Msg    string // message id for mention, confirmed, decision, or notice
 	Code   string // notice, board
 	Detail string // notice, where its case has one
 	Req    string // board, meet, and a notice about a requirement

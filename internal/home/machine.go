@@ -18,9 +18,7 @@ import (
 // the row (thread.count, thread.last), the bodies of the messages, and the
 // fan-out over other tasks: OnReleased for each queued task when a row may
 // have freed a dependency or a folder, OnOrphaned for each that depends on a
-// cancelled one, OnGroupResume for every task. For an acceptance task the
-// caller also counts the acceptance tasks of its requirement that ended
-// before it (planning/contracts/board.md 7.4).
+// cancelled one, OnGroupResume for every task.
 
 // EventKind names the row of the table an event asks for.
 type EventKind string
@@ -30,7 +28,6 @@ const (
 	OnStart       EventKind = "start"        // row 2: task start; the row is new
 	OnAdd         EventKind = "add"          // row 2b: task add; the row is new
 	OnReport      EventKind = "report"       // row 5: post of kind report
-	OnReview      EventKind = "review"       // row 7: post of kind review
 	OnReleased    EventKind = "released"     // section 2, "Starting a queued task": a queued task looked at
 	OnFail        EventKind = "fail"         // row 10
 	OnAssign      EventKind = "assign"       // row 11
@@ -63,7 +60,6 @@ const (
 	ByAI                           // a working AI of the group; never the secretary, which is BySecretary and nothing else
 	ByHome                         // the home itself: a timer, or what follows from another row
 	byAssignee                     // Event.Member is the task's assignee
-	byReviewer                     // Event.Member is the task's reviewer
 )
 
 // Event is one command or fact, with what its row needs from outside the task.
@@ -73,19 +69,14 @@ type Event struct {
 	Member string // the member the command is by: the AI it is signed for (`as`), else the person
 	Now    int64  // the home's clock, in milliseconds
 
-	Limits   proto.Limits // the group's limits
-	Stronger bool         // the group has an AI stronger than the assignee
+	Limits proto.Limits // the group's limits
 
-	Report   string // row 5: the report message; row 7: the report the review names
+	Report   string // row 5: the report message
 	Branch   string // row 5: the branch of the report's body, or ""
 	Commit   string // row 5: the commit of the report's body, or ""
-	OK       bool   // row 7: the review passed (commands.md 1.8)
-	Score    int    // row 7: the score the home wrote
-	Rejected int    // row 7, for an acceptance task: the acceptance tasks of its requirement that a review ended before
 	Reason   string // row 10: crash or timeout
-	Assignee string // row 11: the assignee to set, or "" to keep it
-	Reviewer string // row 11: the reviewer to set, or "" to keep it
-	Blocked  bool   // rows 1, 2b and OnReleased: a dependency of the task is not done; for an acceptance task, another task of its requirement is not final
+	Assignee string // row 11: the assignee to set
+	Blocked  bool   // rows 1, 2b and OnReleased: a dependency of the task is not done
 	Busy     bool   // rows 1, 2, 2b and OnReleased: another started task has the folder of the assignee; row 11: of the assignee to set
 
 	Card    PendingCard   // rows 17 and 19: the card posted; rows 18, 19a and 20: the card decided; rows 19b and 19c: the card as it becomes pending
@@ -109,17 +100,15 @@ type Effects struct {
 	Cards  string       // "expired": every pending card of the task expires; "reassigned": its pending approval cards do
 	System string       // the code of the system message to write, or ""
 	Main   bool         // the system message goes in the main line (row 21); otherwise in the task's thread
-	Reason string       // with System task_failed: failures, review_rounds or accept_rounds
+	Reason string       // with System task_failed: failures
 }
 
 // TaskItem is an inbox item about the task (planning/contracts/datachannel.md section 6).
 // The caller adds the message its row names.
 type TaskItem struct {
-	Why    string
-	AI     string // the member it is for; a notice has none, it is the secretary's
-	Code   string // why notice: the case (task-machine.md section 5)
-	Report string // why review: the report message under review
-	IfNone bool   // why review: queue it only if none is queued for this AI and report
+	Why  string
+	AI   string // the member it is for; a notice has none, it is the secretary's
+	Code string // why notice: the case (task-machine.md section 5)
 }
 
 // ItemFilter selects queued inbox items of the task. An empty field selects every value.
@@ -148,30 +137,19 @@ const (
 	taskDone      = "done"
 	taskCancelled = "cancelled"
 
-	stepWork   = "work"
-	stepReview = "review"
-
 	waitDepends   = "depends"
 	waitBusy      = "busy"
 	waitApproval  = "approval"
 	waitDecision  = "decision"
 	waitSecretary = "secretary"
-	waitReviewer  = "reviewer"
 	waitManual    = "manual"
 	waitRounds    = "rounds"
 	waitPreempted = "preempted"
 
-	itemAssign   = "assign"
-	itemReviewed = "reviewed"
-	itemReview   = "review"
-	itemResume   = "resume"
-	itemDecided  = "decided"
-	itemNotice   = "notice"
-
-	// taskAcceptRounds is how many acceptances of one requirement end their task
-	// when they do not pass; the next one stops for a person
-	// (planning/contracts/board.md section 13).
-	taskAcceptRounds = 2
+	itemAssign  = "assign"
+	itemResume  = "resume"
+	itemDecided = "decided"
+	itemNotice  = "notice"
 )
 
 var (
@@ -182,14 +160,13 @@ var (
 	statesActive  = []string{taskActive}
 
 	waitsOfCards = []string{"", waitConfirm, waitApproval, waitDecision, waitSecretary} // no wait, or a card wait
-	workItems    = []string{itemAssign, itemReviewed, itemReview, itemResume}
+	workItems    = []string{itemAssign, itemResume}
 )
 
 // taskRule is one line of the table: who may send the event, when, and what it does.
 type taskRule struct {
 	by       Sender
 	states   []string             // the states that allow it; none means any
-	steps    []string             // the steps that allow it; none means any
 	also     func(*taskMove) bool // what else must hold
 	do       func(*taskMove)
 	orPaused bool // answered paused, not conflict, when only the pause stands in its way (section 2)
@@ -199,9 +176,8 @@ type taskRule struct {
 var taskRules = map[EventKind][]taskRule{
 	OnConfirm:  {{by: ByAdmin | ByPerson, states: statesNew, do: (*taskMove).create}},
 	OnStart:    {{by: ByAI, states: statesNew, do: (*taskMove).start}},
-	OnAdd:      {{by: BySecretary | ByHome, states: statesNew, do: (*taskMove).create}}, // ByHome: an acceptance task in the place of one that started (board.md 7.4)
+	OnAdd:      {{by: BySecretary, states: statesNew, do: (*taskMove).create}},
 	OnReport:   {{by: byAssignee, states: statesRunning, do: (*taskMove).submitted}},
-	OnReview:   {{by: byReviewer, states: statesActive, steps: []string{stepReview}, also: (*taskMove).reviewable, do: (*taskMove).reviewed, orPaused: true}},
 	OnReleased: {{by: ByHome, states: []string{taskQueued}, do: (*taskMove).judge}},
 	OnFail:     {{by: ByHost, states: statesActive, do: (*taskMove).crashed, orPaused: true}},
 	OnAssign: {
@@ -214,10 +190,10 @@ var taskRules = map[EventKind][]taskRule{
 		{by: ByAdmin, states: []string{taskPaused, taskFailed}, do: (*taskMove).resume},
 		{by: ByHost, states: []string{taskPaused}, also: (*taskMove).preempted, do: (*taskMove).activate},
 	},
-	OnCancel:      {{by: BySecretary | ByAdmin | ByHome, states: statesOpen, do: (*taskMove).cancel}}, // ByHome: board.md 7.4
+	OnCancel:      {{by: BySecretary | ByAdmin, states: statesOpen, do: (*taskMove).cancel}},
 	OnOrphaned:    {{by: ByHome, states: []string{taskQueued}, do: (*taskMove).orphaned}},
 	OnPreempted:   {{by: ByHost, states: statesActive, do: (*taskMove).preempt, orPaused: true}},
-	OnApproval:    {{by: byAssignee | byReviewer, states: statesActive, do: (*taskMove).approval, orPaused: true}},
+	OnApproval:    {{by: byAssignee, states: statesActive, do: (*taskMove).approval, orPaused: true}},
 	OnApprove:     {{by: ByAdmin | ByPerson, do: (*taskMove).decided}},
 	OnDecision:    {{by: BySecretary | ByAI, states: statesOpen, do: (*taskMove).decision}},
 	OnSettle:      {{by: BySecretary, do: (*taskMove).chosen}},
@@ -247,28 +223,15 @@ func Step(t proto.TaskRow, e Event) (proto.TaskRow, Effects, error) {
 	if err != nil {
 		return t, Effects{}, err
 	}
-	if e.Kind == OnReport && profileMustAsk(t) {
-		return t, Effects{}, RefusedConflict
-	}
 	rule.do(&m)
-	// Roles (section 2): assignee and reviewer are never the same AI.
-	if m.t.Assignee == m.t.Reviewer {
-		return t, Effects{}, RefusedConflict
-	}
 	return m.t, m.x, nil
 }
 
-// taskSender is who sent the event, with the roles its member holds in the task.
+// taskSender is who sent the event, with the role its member holds in the task.
 func taskSender(t proto.TaskRow, e Event) Sender {
 	by := e.By
-	if e.Member == "" {
-		return by
-	}
-	if e.Member == t.Assignee {
+	if e.Member != "" && e.Member == t.Assignee {
 		by |= byAssignee
-	}
-	if e.Member == t.Reviewer {
-		by |= byReviewer
 	}
 	return by
 }
@@ -291,7 +254,7 @@ func (m *taskMove) rule() (taskRule, error) {
 // the pause, else conflict.
 func (m *taskMove) refusal(rules []taskRule) TaskRefusal {
 	active := *m
-	active.t.State, active.t.Wait = taskActive, m.restored()
+	active.t.State, active.t.Wait = taskActive, m.cardWait()
 	if m.t.State == taskPaused && slices.ContainsFunc(rules, active.pausedOnly) {
 		return RefusedPaused
 	}
@@ -307,16 +270,12 @@ func (m *taskMove) named(r taskRule) bool { return r.by&m.by != 0 }
 
 // holds says whether the task is as the line asks.
 func (m *taskMove) holds(r taskRule) bool {
-	return taskIn(r.states, m.t.State) && taskIn(r.steps, m.t.Step) && (r.also == nil || r.also(m))
+	return taskIn(r.states, m.t.State) && (r.also == nil || r.also(m))
 }
 
 func taskIn(set []string, v string) bool { return len(set) == 0 || slices.Contains(set, v) }
 
-// The conditions beside state and step.
-
-func (m *taskMove) reviewable() bool {
-	return m.waitKind() != waitReviewer && m.e.Report == m.t.Report
-}
+// The conditions beside state.
 
 func (m *taskMove) notByRounds() bool { return m.waitKind() != waitRounds }
 
@@ -338,14 +297,6 @@ func (m *taskMove) waitKind() string {
 		return ""
 	}
 	return m.t.Wait.Kind
-}
-
-// kept is the wait the task's pause replaced and keeps, or "".
-func (m *taskMove) kept() string {
-	if m.t.Wait == nil {
-		return ""
-	}
-	return m.t.Wait.Kept
 }
 
 // The building blocks.
@@ -384,22 +335,8 @@ func (m *taskMove) forget(gone func(PendingCard) bool) {
 	m.pending = slices.DeleteFunc(slices.Clone(m.pending), gone)
 }
 
-// restored is the wait of a task that becomes active: the one its pause kept, else its cards.
-func (m *taskMove) restored() *proto.TaskWait {
-	if k := m.kept(); k != "" {
-		return m.waitFor(k)
-	}
-	return m.cardWait()
-}
-
-// settle ends a wait of one of these kinds: an active task's wait is
-// recomputed, a paused task no longer keeps it.
+// settle ends a wait of one of these kinds by recomputing an active task's wait.
 func (m *taskMove) settle(kinds ...string) {
-	if slices.Contains(kinds, m.kept()) {
-		wait := *m.t.Wait
-		wait.Kept = ""
-		m.t.Wait = &wait
-	}
 	if slices.Contains(kinds, m.waitKind()) {
 		m.t.Wait = m.cardWait()
 	}
@@ -418,34 +355,14 @@ func (m *taskMove) notice(code string) { m.queue(TaskItem{Why: itemNotice, Code:
 
 func (m *taskMove) retire(f ItemFilter) { m.x.Retire = append(m.x.Retire, f) }
 
-// activate makes the task active with the wait it has then. At step review
-// the reviewer gets the report unless it is queued for them already.
+// activate makes the task active with the wait it has then.
 func (m *taskMove) activate() {
-	m.t.State, m.t.Wait = taskActive, m.restored()
-	if m.t.Step == stepReview {
-		m.askReview(true)
-	}
+	m.t.State, m.t.Wait = taskActive, m.cardWait()
 }
 
-// askReview gives the report to the reviewer. Without one an active task
-// waits for a reviewer; a paused one does when it becomes active.
-func (m *taskMove) askReview(ifNone bool) {
-	if m.t.Reviewer != "" {
-		m.queue(TaskItem{Why: itemReview, AI: m.t.Reviewer, Report: m.t.Report, IfNone: ifNone})
-		return
-	}
-	if m.t.State == taskActive {
-		m.t.Wait = m.waitFor(waitReviewer)
-	}
-}
-
-// pause is the pause of rows 12, 16 and 21: it keeps a reviewer wait it replaces.
+// pause is the pause of rows 12, 16 and 21.
 func (m *taskMove) pause(kind string) {
-	wait := m.waitFor(kind)
-	if m.waitKind() == waitReviewer {
-		wait.Kept = waitReviewer
-	}
-	m.t.State, m.t.Wait = taskPaused, wait
+	m.t.State, m.t.Wait = taskPaused, m.waitFor(kind)
 }
 
 // strike counts a failure. At the limit the task stops (row 14) and the item is not sent.
@@ -465,18 +382,12 @@ func (m *taskMove) stop(reason string) {
 	m.notice("task_failed")
 }
 
-// forgive starts the counters of R-63 again (rows 11 and 13, from failed).
+// forgive starts the failure counter of R-63 again (rows 11 and 13, from failed).
 func (m *taskMove) forgive() {
 	m.t.Failures = 0
-	m.t.Stuck = nil
-	if m.t.Review != nil {
-		review := *m.t.Review
-		review.Failed = 0
-		m.t.Review = &review
-	}
 }
 
-// end makes the task final (rows 7 and 15).
+// end makes the task final (rows 5 and 15).
 func (m *taskMove) end(state string) {
 	now := m.e.Now
 	m.t.State, m.t.Wait, m.t.Stats.Ended = state, nil, &now
@@ -487,13 +398,13 @@ func (m *taskMove) end(state string) {
 
 // create is row 1, and row 2b: the caller made the row of the task.
 func (m *taskMove) create() {
-	m.t.State, m.t.Step = taskQueued, stepWork
+	m.t.State = taskQueued
 	m.judge()
 }
 
 // start is row 2.
 func (m *taskMove) start() {
-	m.t.State, m.t.Step, m.t.Assignee, m.t.Reviewer, m.t.Foundation = taskQueued, stepWork, m.e.Member, "", false
+	m.t.State, m.t.Assignee = taskQueued, m.e.Member
 	m.judge()
 	m.notice("task_started")
 }
@@ -521,69 +432,12 @@ func (m *taskMove) hold(kind string) {
 	}
 }
 
-// submitted is row 5. Any review item still queued is about an earlier
-// report, and so are the branch and the commit the row had.
+// submitted is row 5: the report finishes the task directly.
 func (m *taskMove) submitted() {
-	m.t.Report, m.t.Step, m.t.Failures = m.e.Report, stepReview, 0
-	m.t.Branch, m.t.Commit = m.e.Branch, m.e.Commit
-	m.retire(ItemFilter{Why: itemReview})
-	if m.t.Reviewer == "" {
-		m.notice("no_reviewer")
-	}
-	m.askReview(false)
-}
-
-// reviewed is row 7.
-func (m *taskMove) reviewed() {
-	r := proto.Review{Score: m.e.Score, OK: m.e.OK, By: m.e.Member, Report: m.e.Report, At: m.e.Now}
-	if last := m.t.Review; last != nil {
-		r.Round, r.Failed = last.Round, last.Failed
-	}
-	r.Round++
-	m.t.Review = &r
-	if m.e.OK {
-		m.t.Stuck = nil
-		m.end(taskDone)
-		m.x.System = "task_done"
-		m.notice(m.doneCode())
-		return
-	}
-	r.Failed++
-	if m.t.Accept {
-		m.rejected()
-		return
-	}
-	m.t.Stuck = profileFailure(m.t.Stuck, m.e.Stronger)
-	if r.Failed > m.e.Limits.ReviewRounds {
-		m.stop("review_rounds")
-		return
-	}
-	m.t.Step = stepWork
-	m.queue(TaskItem{Why: itemReviewed, AI: m.t.Assignee})
-}
-
-// doneCode is the notice of a passed review: an acceptance task that passed
-// accepts its requirement.
-func (m *taskMove) doneCode() string {
-	if m.t.Accept {
-		return "req_accepted"
-	}
-	return "task_done"
-}
-
-// rejected is row 7 for an acceptance task that did not pass
-// (planning/contracts/board.md 7.4). The task ends as a cancelled task does
-// and keeps its review; nothing is sent back, since the fix belongs to the
-// parts. After taskAcceptRounds of them in one requirement the task stops and
-// waits for a person (row 14). No failure of an acceptance task counts as
-// stuck.
-func (m *taskMove) rejected() {
-	if m.e.Rejected >= taskAcceptRounds {
-		m.stop("accept_rounds")
-		return
-	}
-	m.cancel()
-	m.notice("accept_failed")
+	m.t.Report, m.t.Branch, m.t.Commit, m.t.Failures = m.e.Report, m.e.Branch, m.e.Commit, 0
+	m.end(taskDone)
+	m.x.System = "task_done"
+	m.notice("task_done")
 }
 
 // crashed is row 10.
@@ -593,7 +447,6 @@ func (m *taskMove) crashed() { m.strike(TaskItem{Why: itemNotice, Code: m.e.Reas
 func (m *taskMove) assign() {
 	was := *m
 	m.setAssignee()
-	m.setReviewer()
 	if was.t.State == taskFailed {
 		m.forgive()
 		m.activate()
@@ -611,27 +464,10 @@ func (m *taskMove) setAssignee() {
 		return
 	}
 	m.t.Assignee = m.e.Assignee
-	m.t.Stuck = nil
 	m.x.Cards = "reassigned"
 	m.retire(ItemFilter{AI: old})
 	m.forget(func(c PendingCard) bool { return c.Kind == waitApproval })
 	m.settle(waitApproval)
-}
-
-// setReviewer names another reviewer: the old one's queued review is retired.
-// At step review a reviewer wait ends and the new reviewer gets the report;
-// a task that was failed gets it when assign makes it active.
-func (m *taskMove) setReviewer() {
-	old := m.t.Reviewer
-	if m.e.Reviewer == "" || m.e.Reviewer == old {
-		return
-	}
-	m.t.Reviewer = m.e.Reviewer
-	m.retire(ItemFilter{AI: old, Why: itemReview})
-	if m.t.Step == stepReview {
-		m.settle(waitReviewer)
-		m.askReview(false)
-	}
 }
 
 // pauseByHand is row 12: the wait says who paused.
@@ -746,8 +582,5 @@ func (m *taskMove) quiet() { m.notice("quiet") }
 func (m *taskMove) groupResume() {
 	if m.t.Wait == nil {
 		m.queue(TaskItem{Why: itemResume, AI: m.t.Assignee})
-	}
-	if m.t.Step == stepReview && m.t.Reviewer != "" {
-		m.queue(TaskItem{Why: itemReview, AI: m.t.Reviewer, Report: m.t.Report, IfNone: true})
 	}
 }

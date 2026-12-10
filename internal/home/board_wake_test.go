@@ -33,7 +33,7 @@ func (w *bputWorld) setTask(id string, change func(*proto.TaskRow)) proto.TaskRo
 func (w *bputWorld) worker(n int, req, state string) string {
 	ai := bputID(300 + n)
 	w.s.AIs[ai] = proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: ai}, User: "alex-user"}, Host: "laptop"}
-	task := bputTaskRow(bputID(400+n), req, 40+n, ai, "")
+	task := bputTaskRow(bputID(400+n), req, 40+n, ai)
 	task.State = state
 	w.s.Tasks[task.ID] = task
 	return ai
@@ -89,11 +89,11 @@ func TestBwakeAsksWhoAQuestionNames(t *testing.T) {
 	w := bputNew(t)
 	alex, a := bputPerson(bputAlex), bputAI(bputA)
 
-	// The item names the entry's task for its assignee and its reviewer, else the task of the AI it wakes.
+	// The item names the entry's task for its assignee, else the task of the AI it wakes.
 	fields := w.put(boardQuestion, bputF{"task": bputTask1, "to": []string{bputB, bputSec, bputA}})
 	id := fields["id"].(string)
 	res := w.ok(a, "put", fields)
-	runSame(t, res.Items, []Item{bwakeItem(bputB, "asked", bputReq1, id, bputTask1), bwakeItem(bputSec, "asked", bputReq1, id, "")})
+	runSame(t, res.Items, []Item{bwakeItem(bputB, "asked", bputReq1, id, bputTask2), bwakeItem(bputSec, "asked", bputReq1, id, "")})
 	fields = w.put(boardQuestion, bputF{"to": []string{bputB}})
 	res = w.ok(a, "put", fields)
 	runSame(t, res.Items, []Item{bwakeItem(bputB, "asked", bputReq1, fields["id"].(string), bputTask2)})
@@ -194,36 +194,31 @@ func TestBwakeNamesTheTaskOfTheSessionAnItemGoesTo(t *testing.T) {
 		return res.Items[0].Task
 	}
 	// b works on task 2 and, from a task that began later, on task 5, which is paused.
-	later := bputTaskRow(bputID(25), bputReq1, 5, bputB, "")
+	later := bputTaskRow(bputID(25), bputReq1, 5, bputB)
 	later.State = taskPaused
 	w.s.Tasks[later.ID] = later
-	general := bputTaskRow(bputID(26), "", 1, bputB, "")
+	general := bputTaskRow(bputID(26), "", 1, bputB)
 	w.s.Tasks[general.ID] = general
 	runSame(t, task(bputB, nil), bputTask2)
 	runSame(t, task(bputB, bputF{"req": bputGroup}), general.ID)
 
-	// The entry's task counts for its assignee and its reviewer only.
+	// The entry's task counts for its assignee only.
 	entry := w.seed(bputReq1, boardQuestion, boardOpen, bputA, func(e *proto.BoardRow) { e.Task = bputTask1 })
 	res := w.ok(alex, "put", w.again(entry, bputF{"to": []string{bputA, bputB, bputSec}}))
-	runSame(t, res.Items, []Item{bwakeItem(bputA, "asked", bputReq1, entry, bputTask1), bwakeItem(bputB, "asked", bputReq1, entry, bputTask1),
+	runSame(t, res.Items, []Item{bwakeItem(bputA, "asked", bputReq1, entry, bputTask1), bwakeItem(bputB, "asked", bputReq1, entry, bputTask2),
 		bwakeItem(bputSec, "asked", bputReq1, entry, "")})
-	w.s.Tasks[bputTask1] = bputTaskRow(bputTask1, bputReq1, 1, bputA, "")
-	entry = w.seed(bputReq1, boardQuestion, boardOpen, bputA, func(e *proto.BoardRow) { e.Task = bputTask1 })
-	res = w.ok(alex, "put", w.again(entry, bputF{"to": []string{bputB}}))
-	runSame(t, res.Items, []Item{bwakeItem(bputB, "asked", bputReq1, entry, bputTask2)})
 
 	// Else the oldest active or paused task of the requirement in which the AI takes part.
 	for name, c := range map[string]struct {
 		change func(*proto.TaskRow)
 		want   string
 	}{
-		"a failed task is not worked on":   {func(t *proto.TaskRow) { t.State = taskFailed }, later.ID},
-		"a queued task is not worked on":   {func(t *proto.TaskRow) { t.State = taskQueued }, later.ID},
-		"a paused task is worked on":       {func(t *proto.TaskRow) { t.State = taskPaused }, bputTask2},
-		"a task of another requirement":    {func(t *proto.TaskRow) { t.Req = bputReq2 }, later.ID},
-		"a task of another AI":             {func(t *proto.TaskRow) { t.Assignee = bputD }, later.ID},
-		"the lower number is the older":    {func(t *proto.TaskRow) { t.Num = 6 }, later.ID},
-		"a task b only reviews, from work": {func(t *proto.TaskRow) { t.Assignee, t.Reviewer = bputD, bputB }, later.ID},
+		"a failed task is not worked on": {func(t *proto.TaskRow) { t.State = taskFailed }, later.ID},
+		"a queued task is not worked on": {func(t *proto.TaskRow) { t.State = taskQueued }, later.ID},
+		"a paused task is worked on":     {func(t *proto.TaskRow) { t.State = taskPaused }, bputTask2},
+		"a task of another requirement":  {func(t *proto.TaskRow) { t.Req = bputReq2 }, later.ID},
+		"a task of another AI":           {func(t *proto.TaskRow) { t.Assignee = bputD }, later.ID},
+		"the lower number is the older":  {func(t *proto.TaskRow) { t.Num = 6 }, later.ID},
 	} {
 		held := w.s.Tasks[bputTask2]
 		w.setTask(bputTask2, c.change)

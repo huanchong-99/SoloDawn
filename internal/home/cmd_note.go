@@ -3,7 +3,7 @@ package home
 import "github.com/huanchong-99/SoloDawn/internal/proto"
 
 // Project memory: note writes a context note, note_edit changes a note in
-// place, and forget replaces a note or a review message with a gone marker
+// place, and forget replaces a note with a gone marker
 // (planning/contracts/commands.md 1.6; planning/contracts/rows.md sections 5
 // and 6).
 
@@ -13,11 +13,7 @@ func init() {
 	Commands.Add("forget", noteForget)
 }
 
-const (
-	noteRowType   = "note"
-	noteMsgType   = "msg"
-	noteReviewMsg = "review"
-)
+const noteRowType = "note"
 
 func notePut(s *State, c Command) (Result, *Refusal) {
 	var p proto.Note
@@ -108,26 +104,11 @@ func noteForget(s *State, c Command) (Result, *Refusal) {
 }
 
 func noteForgettable(d Disk, r, id string) *Refusal {
-	switch r {
-	case noteRowType:
-		if _, ok := d.Note(id); !ok {
-			return &Refusal{"not_found", "the note does not exist"}
-		}
-		return nil
-	case noteMsgType:
-		return noteForgetMsg(d, id)
-	default:
-		return &Refusal{"bad_request", "forget applies to a note or a message"}
+	if r != noteRowType {
+		return &Refusal{"conflict", "only a note can be forgotten"}
 	}
-}
-
-func noteForgetMsg(d Disk, id string) *Refusal {
-	msg, ok := d.Msg(id)
-	if !ok {
-		return &Refusal{"not_found", "the message does not exist"}
-	}
-	if msg.Kind != noteReviewMsg {
-		return &Refusal{"conflict", "only a review message can be forgotten"}
+	if _, ok := d.Note(id); !ok {
+		return &Refusal{"not_found", "the note does not exist"}
 	}
 	return nil
 }

@@ -25,8 +25,6 @@ func init() {
 	Commands.Add("task/preempted", tskPreempted)
 }
 
-const tskPage = 50
-
 var tskReasons = []string{"crash", "timeout"}
 
 // tskStart creates a direct task for a working AI through row 2 of the task
@@ -54,7 +52,7 @@ func (s *State) tskCreate(c Command, p proto.TaskStart) (Result, *Refusal) {
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id}, Group: s.ID, Num: s.Num + 1,
 		Title: p.Title, Origin: p.Origin, Plan: p.Plan,
-		Pass: s.Group.Pass, Depends: []string{}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
+		Depends: []string{}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 	}
 	task, fx, _ := Step(task, Event{Kind: OnStart, By: ByAI, Member: c.Who.AI, Now: c.Now, Busy: s.tskBusy(s.Tasks, id, c.Who.AI)})
 	var re string
@@ -74,19 +72,19 @@ func (s *State) tskTaken(d Disk, id string) bool {
 	return hasTask || hasMsg
 }
 
-// tskAssign sets a task's assignee, reviewer, or both through row 11 of the
-// task machine, and looks at the queued tasks: another assignee may free a
-// folder, or take a queued task to a folder that is free.
+// tskAssign sets a task's assignee through row 11 of the task machine, and
+// looks at the queued tasks: another assignee may free a folder, or take a
+// queued task to a folder that is free.
 func tskAssign(s *State, c Command) (Result, *Refusal) {
 	var p proto.TaskAssign
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
-	if p.Assignee == "" && p.Reviewer == "" {
-		return Result{}, &Refusal{"bad_request", "task assign requires at least one of assignee and reviewer"}
+	if p.Assignee == "" {
+		return Result{}, &Refusal{"bad_request", "task assign requires assignee"}
 	}
 	busy := s.tskBusy(s.Tasks, string(p.ID), string(p.Assignee))
-	task, fx, refusal := s.tskStep(c, p.ID, Event{Kind: OnAssign, Assignee: string(p.Assignee), Reviewer: string(p.Reviewer), Busy: busy})
+	task, fx, refusal := s.tskStep(c, p.ID, Event{Kind: OnAssign, Assignee: string(p.Assignee), Busy: busy})
 	if refusal != nil {
 		return Result{}, refusal
 	}
@@ -96,30 +94,20 @@ func tskAssign(s *State, c Command) (Result, *Refusal) {
 	return s.tskRelease(c, s.tskAssigned(c, task, fx)), nil
 }
 
-// tskRoles checks the roles that a task assign leaves: each one it names is
-// a working AI of the group, and the work of the task's requirement stays on
-// one computer unless the group has a shared repository
-// (planning/contracts/board.md section 10).
+// tskRoles checks the assignee that a task assign leaves: a working AI of the
+// group, keeping the requirement's work on one computer unless the group has a
+// shared repository (planning/contracts/board.md section 10).
 func (s *State) tskRoles(p proto.TaskAssign, task proto.TaskRow) *Refusal {
-	if !s.tskRolesOK(p) {
-		return &Refusal{"conflict", "assignee and reviewer must be working AIs of the group"}
+	if !s.briefWorking(string(p.Assignee)) {
+		return &Refusal{"conflict", "assignee must be a working AI of the group"}
 	}
 	return s.repoOK(tskAfter(s.Tasks, []Row{RowOf(task)}), task.Req)
 }
 
-func (s *State) tskRolesOK(p proto.TaskAssign) bool {
-	if p.Assignee != "" && !s.briefWorking(string(p.Assignee)) {
-		return false
-	}
-	return p.Reviewer == "" || s.briefWorking(string(p.Reviewer))
-}
-
 func (s *State) tskAssigned(c Command, task proto.TaskRow, fx Effects) Result {
-	retire, kept := tskSettleQueue(c.Disk.Queued(), task.ID, fx.Retire)
+	retire, _ := tskSettleQueue(c.Disk.Queued(), task.ID, fx.Retire)
 	rows := append([]Row{RowOf(task)}, tskCardRows(c, task.ID, fx.Cards)...)
-	items := tskItemCtx{
-		taskID: task.ID, secretary: s.Group.Secretary, assignMsg: tskLatestReview(c.Disk, task.ID), kept: kept,
-	}.items(fx.Items)
+	items := tskItemCtx{taskID: task.ID, secretary: s.Group.Secretary, assignMsg: task.ID}.items(fx.Items)
 	return Result{Rows: rows, Items: items, Retire: retire}
 }
 
@@ -128,20 +116,19 @@ func (s *State) tskAssigned(c Command, task proto.TaskRow, fx Effects) Result {
 // tasks in the order of num, each against the tasks as res and the ones
 // before it leave them, so that a task it starts keeps its folder from the
 // ones after it. It adds to res the rows that changed and the assign item of
-// each task that started, which names its task message, or for a rework task
-// the failed acceptance review (tskFirstMsg).
+// each task that started, which names its task message.
 func (s *State) tskRelease(c Command, res Result) Result {
 	tasks := tskAfter(s.Tasks, res.Rows)
 	queued := slices.DeleteFunc(slices.Collect(maps.Values(tasks)), func(t proto.TaskRow) bool { return t.State != taskQueued })
 	slices.SortFunc(queued, func(a, b proto.TaskRow) int { return a.Num - b.Num })
 	for _, t := range queued {
 		ev := Event{Kind: OnReleased, By: ByHome, Now: c.Now, Pending: tskPending(c.Disk, t.ID),
-			Blocked: tskHeld(tasks, t), Busy: s.tskBusy(tasks, t.ID, t.Assignee)}
+			Blocked: tskBlocked(tasks, t.Depends), Busy: s.tskBusy(tasks, t.ID, t.Assignee)}
 		moved, fx, _ := Step(t, ev)
 		if moved.Wait != t.Wait {
 			tasks[t.ID] = moved
 			cftPutTask(&res, moved)
-			res.Items = append(res.Items, tskItemCtx{taskID: t.ID, assignMsg: tskFirstMsg(c.Disk, tasks, t)}.items(fx.Items)...)
+			res.Items = append(res.Items, tskItemCtx{taskID: t.ID, assignMsg: t.ID}.items(fx.Items)...)
 		}
 	}
 	return res
@@ -156,30 +143,6 @@ func tskAfter(tasks map[string]proto.TaskRow, rows []Row) map[string]proto.TaskR
 		}
 	}
 	return after
-}
-
-// tskHeld says whether a task that may start still waits for other tasks: a
-// dependency that is not done, or, for an acceptance task, which stores no
-// depends, another task of its requirement that is not final.
-func tskHeld(tasks map[string]proto.TaskRow, t proto.TaskRow) bool {
-	if t.Accept {
-		return acceptBlocked(tasks, t)
-	}
-	return tskBlocked(tasks, t.Depends)
-}
-
-// tskFirstMsg is the message that the assign item of a task that starts
-// names: its task message, or for a rework task the newest failed acceptance
-// review of its requirement when there is one
-// (planning/contracts/board.md 7.5).
-func tskFirstMsg(d Disk, tasks map[string]proto.TaskRow, t proto.TaskRow) string {
-	if t.Fixes == "" {
-		return t.ID
-	}
-	if review := taddReview(d, tasks, t.Req); review != "" {
-		return review
-	}
-	return t.ID
 }
 
 // tskBlocked says whether a dependency is not done.
@@ -227,7 +190,7 @@ func tskResume(s *State, c Command) (Result, *Refusal) {
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	items := tskItemCtx{taskID: task.ID, kept: c.Disk.Queued()}.items(fx.Items)
+	items := tskItemCtx{taskID: task.ID}.items(fx.Items)
 	return Result{Rows: []Row{RowOf(task)}, Items: items}, nil
 }
 
@@ -338,10 +301,9 @@ func (s *State) tskStep(c Command, id proto.ID, ev Event) (proto.TaskRow, Effect
 	ev.Now = c.Now
 	ev.Limits = s.Group.Limits
 	ev.Pending = tskPending(c.Disk, task.ID)
-	ev.Stronger = s.profileHasStronger(task, ev)
 	moved, fx, err := Step(task, ev)
 	if err != nil {
-		return proto.TaskRow{}, Effects{}, profileStepRefusal(task, ev, err)
+		return proto.TaskRow{}, Effects{}, &Refusal{err.Error(), "the task machine refused the command"}
 	}
 	return moved, fx, nil
 }
@@ -462,22 +424,6 @@ func tskCardChanges(card proto.MsgRow, taskID, status string) bool {
 	return status == "expired" || card.Kind == waitApproval
 }
 
-// tskLatestReview is the latest review message of a task, or "".
-func tskLatestReview(d Disk, taskID string) string {
-	var before int64
-	for {
-		page := d.Thread(&taskID, before, tskPage)
-		i := slices.IndexFunc(page, func(m proto.MsgRow) bool { return m.Kind == revKindReview })
-		if i >= 0 {
-			return page[i].ID
-		}
-		if len(page) < tskPage {
-			return ""
-		}
-		before = page[len(page)-1].Pos
-	}
-}
-
 func tskSettleQueue(queued []store.Item, taskID string, filters []ItemFilter) (retire []int64, kept []store.Item) {
 	for _, q := range queued {
 		if tskForTask(q, taskID) && tskAnyFilter(q, filters) {
@@ -506,35 +452,12 @@ func tskMatchField(want, got string) bool {
 	return want == "" || want == got
 }
 
-func tskHasQueued(kept []store.Item, taskID string, it TaskItem) bool {
-	for _, q := range kept {
-		if tskSameReview(q, taskID, it) {
-			return true
-		}
-	}
-	return false
-}
-
-func tskSameReview(q store.Item, taskID string, it TaskItem) bool {
-	if !tskForTask(q, taskID) || q.Why != it.Why {
-		return false
-	}
-	return q.AI == it.AI && postTaskID(q.Msg) == it.Report
-}
-
-// tskReqNotices are the notices of the task machine that are about a
-// requirement, and name it (planning/contracts/task-machine.md section 5).
-var tskReqNotices = []string{"req_accepted", "accept_failed"}
-
 type tskItemCtx struct {
-	taskID      string
-	req         string // the requirement of the task, for the notices that name it
-	secretary   string
-	assignMsg   string
-	feedbackMsg string
-	noticeMsg   string
-	detail      string
-	kept        []store.Item
+	taskID    string
+	secretary string
+	assignMsg string
+	noticeMsg string
+	detail    string
 }
 
 func (x tskItemCtx) items(raw []TaskItem) []Item {
@@ -548,9 +471,6 @@ func (x tskItemCtx) items(raw []TaskItem) []Item {
 }
 
 func (x tskItemCtx) one(it TaskItem) (Item, bool) {
-	if it.IfNone && tskHasQueued(x.kept, x.taskID, it) {
-		return Item{}, false
-	}
 	if it.Why == itemNotice {
 		return x.notice(it)
 	}
@@ -558,12 +478,9 @@ func (x tskItemCtx) one(it TaskItem) (Item, bool) {
 }
 
 func (x tskItemCtx) work(it TaskItem) Item {
-	item := Item{AI: it.AI, Why: it.Why, Task: x.taskID, Msg: it.Report}
-	switch it.Why {
-	case itemAssign:
+	item := Item{AI: it.AI, Why: it.Why, Task: x.taskID}
+	if it.Why == itemAssign {
 		item.Msg = x.assignMsg
-	case itemReviewed:
-		item.Msg = x.feedbackMsg
 	}
 	return item
 }
@@ -572,9 +489,5 @@ func (x tskItemCtx) notice(it TaskItem) (Item, bool) {
 	if x.secretary == "" {
 		return Item{}, false
 	}
-	item := Item{AI: x.secretary, Why: itemNotice, Task: x.taskID, Msg: x.noticeMsg, Code: it.Code, Detail: x.detail}
-	if slices.Contains(tskReqNotices, it.Code) {
-		item.Req = x.req
-	}
-	return item, true
+	return Item{AI: x.secretary, Why: itemNotice, Task: x.taskID, Msg: x.noticeMsg, Code: it.Code, Detail: x.detail}, true
 }

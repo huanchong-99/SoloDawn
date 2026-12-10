@@ -23,17 +23,6 @@ var breqNoBrief = []string{reqOffered, reqMeeting, reqArchived, reqOpen}
 // breqShape returns what is wrong with what the body of a brief says of a
 // requirement by itself, or "".
 func breqShape(b proto.BriefBody) string {
-	for i, entry := range b.Tasks {
-		if bool(entry.Accept) && !breqLast(b, i) {
-			return "accept is on the last task of a brief with req, which has neither depends nor after"
-		}
-	}
-	return breqAgreementsShape(b)
-}
-
-// breqAgreementsShape returns what is wrong with the agreements of a brief
-// by themselves, or "".
-func breqAgreementsShape(b proto.BriefBody) string {
 	if b.Req == "" && len(b.Agreements) > 0 {
 		return "a brief without req has no agreements"
 	}
@@ -43,13 +32,6 @@ func breqAgreementsShape(b proto.BriefBody) string {
 		}
 	}
 	return ""
-}
-
-// breqLast says whether entry i may be the acceptance task of its brief: the
-// brief has a requirement, and the entry is its last and names no task to
-// wait for.
-func breqLast(b proto.BriefBody, i int) bool {
-	return b.Req != "" && i == len(b.Tasks)-1 && len(b.Tasks[i].Depends) == 0 && len(b.Tasks[i].After) == 0
 }
 
 // breqFormed says whether an agreement of a brief has one of its two forms:
@@ -66,7 +48,7 @@ func breqFormed(a proto.BriefAgreement) bool {
 // requirement, the first that fails: where it is posted and again where it
 // is confirmed.
 func (s *State) breqMembers(b proto.BriefBody) *Refusal {
-	for _, check := range []func(proto.BriefBody) *Refusal{s.breqSection, s.breqAfter, s.breqAccept, s.breqAgreed, s.breqRepo} {
+	for _, check := range []func(proto.BriefBody) *Refusal{s.breqSection, s.breqAfter, s.breqAgreed, s.breqRepo} {
 		if refusal := check(b); refusal != nil {
 			return refusal
 		}
@@ -89,34 +71,15 @@ func (s *State) breqSection(b proto.BriefBody) *Refusal {
 	return nil
 }
 
-// breqAfter refuses a brief with a task that comes after one it cannot wait
-// for: an acceptance task, which waits for every task of its requirement
-// and so for the one that would wait for it; a task the group does not have;
-// a cancelled one.
+// breqAfter refuses a brief with a task that comes after a task the group
+// does not have or one that is cancelled.
 func (s *State) breqAfter(b proto.BriefBody) *Refusal {
 	for _, entry := range b.Tasks {
 		for _, id := range entry.After {
 			task, held := s.Tasks[id]
-			if task.Accept {
-				return &Refusal{"bad_request", "after names an acceptance task"}
-			}
 			if !held || task.State == taskCancelled {
 				return &Refusal{"conflict", "after names a task that does not exist or is cancelled"}
 			}
-		}
-	}
-	return nil
-}
-
-// breqAccept refuses a brief with an acceptance task for a requirement that
-// has one that is not final.
-func (s *State) breqAccept(b proto.BriefBody) *Refusal {
-	if !b.Tasks[len(b.Tasks)-1].Accept {
-		return nil
-	}
-	for _, task := range s.Tasks {
-		if bool(task.Accept) && task.Req == b.Req && !cftFinal(task.State) {
-			return &Refusal{"conflict", "the requirement has an acceptance task that is not final"}
 		}
 	}
 	return nil
@@ -156,7 +119,7 @@ func (s *State) breqAIs(members []string) bool {
 func (s *State) breqRepo(b proto.BriefBody) *Refusal {
 	var ais []string
 	for _, entry := range b.Tasks {
-		ais = append(ais, entry.Assignee, entry.Reviewer)
+		ais = append(ais, entry.Assignee)
 	}
 	return s.repoOK(s.Tasks, b.Req, ais...)
 }

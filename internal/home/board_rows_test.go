@@ -86,9 +86,9 @@ func TestStateAfterIsTheStateAsRowsLeaveIt(t *testing.T) {
 	s := reqTestState()
 	s.Reqs["r1"], s.Reqs["r2"] = boardTestReq("r1", reqWorking), boardTestReq("r2", reqWorking)
 	s.Board["e1"], s.Board["e2"] = boardTestEntry("e1", "r1", "claim", "open"), boardTestEntry("e2", "r2", "claim", "open")
-	s.Tasks["t1"] = reqTestTask("t1", "r1", taskActive, "a", "b")
+	s.Tasks["t1"] = reqTestTask("t1", "r1", taskActive, "a")
 	rows := []Row{
-		RowOf(reqTestTask("t1", "r1", taskDone, "a", "b")),
+		RowOf(reqTestTask("t1", "r1", taskDone, "a")),
 		RowOf(boardTestEntry("e3", "r2", "question", "open")),
 		RowOf(boardTestEntry("e1", "r1", "claim", "closed")),
 		RowOf(proto.RevRow{RowHeader: proto.RowHeader{Type: "rev", ID: "e1:2"}, Entry: "e1"}),
@@ -118,7 +118,7 @@ func TestStateAfterIsTheStateAsRowsLeaveIt(t *testing.T) {
 func TestSettledIsWhatABlockedEntryWaitsFor(t *testing.T) {
 	s := reqTestState()
 	for _, state := range []string{taskQueued, taskActive, taskPaused, taskFailed, taskDone, taskCancelled} {
-		s.Tasks["t-"+state] = reqTestTask("t-"+state, "r1", state, "a", "b")
+		s.Tasks["t-"+state] = reqTestTask("t-"+state, "r1", state, "a")
 	}
 	for _, e := range []proto.BoardRow{
 		boardTestEntry("claim-open", "r1", boardClaim, boardOpen), boardTestEntry("claim-waiting", "r1", boardClaim, boardWaiting),
@@ -142,7 +142,7 @@ func TestSettledIsWhatABlockedEntryWaitsFor(t *testing.T) {
 
 func TestActivityCountsWhatTheAssigneeWroteOnTheBoard(t *testing.T) {
 	s := reqTestState()
-	task := reqTestTask("t1", "r1", taskActive, "a", "b")
+	task := reqTestTask("t1", "r1", taskActive, "a")
 	task.Thread.Last = &proto.ThreadMessage{Timestamp: 100}
 	wrote := func(id, taskID, by string, ts int64, ed string, at int64) {
 		e := boardTestEntry(id, "r1", boardClaim, boardOpen)

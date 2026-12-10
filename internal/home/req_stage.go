@@ -16,13 +16,9 @@ func init() {
 	Finishers.Add("stage", reqStageFinish)
 }
 
-// reqReadyCode is the notice of a requirement whose work is done and that
-// nothing accepts (planning/contracts/task-machine.md section 5).
+// reqReadyCode is the notice of a requirement whose tasks are all final
+// (planning/contracts/task-machine.md section 5).
 const reqReadyCode = "req_ready"
-
-// reqStages are the four stages that follow from tasks, the first that
-// holds last: a task counts for the highest that its row gives.
-var reqStages = [...]string{reqReady, reqAccepted, reqAccepting, reqWorking}
 
 // reqStageFinish writes, for each requirement that a task row of the result
 // belongs to, the stage its tasks give as the result leaves them. A result
@@ -69,27 +65,12 @@ func reqTouched(rows []Row) []string {
 }
 
 // reqStage is the stage that the tasks of a requirement give: working while
-// a task that is no acceptance task is not final, else accepting while an
-// acceptance task is not final, else accepted when one is done, else ready.
+// any task of the requirement is not final, else ready.
 func reqStage(tasks map[string]proto.TaskRow, req string) string {
-	rank := 0
 	for _, task := range tasks {
-		if task.Req == req {
-			rank = max(rank, reqRank(task))
+		if task.Req == req && !cftFinal(task.State) {
+			return reqWorking
 		}
 	}
-	return reqStages[rank]
-}
-
-// reqRank is the place in reqStages of the stage one task gives.
-func reqRank(task proto.TaskRow) int {
-	switch {
-	case !cftFinal(task.State) && !bool(task.Accept):
-		return 3
-	case !cftFinal(task.State):
-		return 2
-	case task.State == taskDone && bool(task.Accept):
-		return 1
-	}
-	return 0
+	return reqReady
 }
