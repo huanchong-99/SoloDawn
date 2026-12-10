@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,30 @@ var managedProcHelperModes = map[string]func(addr string){
 	"hang-output": func(string) {
 		fmt.Fprintln(os.Stderr, "still warming up")
 		select {}
+	},
+	"grandchild-hold": func(string) {
+		<-time.After(time.Hour)
+	},
+	"spawn-grandchild": func(pidFile string) {
+		grand := managedProcChildCmd("grandchild-hold", "")
+		grand.Stdout = os.Stdout
+		grand.Stderr = os.Stderr
+		if err := grand.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(4)
+		}
+		tmp := pidFile + ".tmp"
+		if err := os.WriteFile(tmp, []byte(strconv.Itoa(grand.Process.Pid)), 0o600); err != nil {
+			_ = grand.Process.Kill()
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(5)
+		}
+		if err := os.Rename(tmp, pidFile); err != nil {
+			_ = grand.Process.Kill()
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(6)
+		}
+		<-time.After(time.Hour)
 	},
 }
 
@@ -200,4 +225,50 @@ func TestManagedProcStartErrorsAndStoppedStartProc(t *testing.T) {
 	}
 	<-proc.done
 	proc.stop()
+}
+
+func TestManagedProcStopReturnsWhenGrandchildHoldsOutput(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
+	proc, err := startManagedProc(t, nil, managedProcChildCmd("spawn-grandchild", pidFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var grandPID int
+	t.Cleanup(func() {
+		if grandPID == 0 {
+			if raw, err := os.ReadFile(pidFile); err == nil {
+				grandPID, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
+			}
+		}
+		if grandPID > 0 {
+			if p, err := os.FindProcess(grandPID); err == nil {
+				_ = p.Kill()
+			}
+		}
+	})
+	if err := waitUntil(5*time.Second, "grandchild pid file", func() error {
+		raw, err := os.ReadFile(pidFile)
+		if err != nil {
+			return err
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if err != nil {
+			return err
+		}
+		grandPID = pid
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		proc.stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(6 * time.Second):
+		t.Fatal("proc.stop() hung while grandchild held output pipes open")
+	}
 }

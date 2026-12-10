@@ -177,6 +177,7 @@ func registerBothCleanups(t testing.TB, cleanup func(func()), fn func()) {
 const (
 	childListenTimeout = 30 * time.Second
 	childOutputTail    = 1024
+	childWaitDelay     = 2 * time.Second
 )
 
 var errChildExited = errors.New("child exited before listening")
@@ -201,6 +202,9 @@ func launchManagedCmd(cmd *exec.Cmd) (*managedProc, func(os.Signal) error, func(
 	var out syncBuffer
 	cmd.Stdout = teeOutput(cmd.Stdout, &out)
 	cmd.Stderr = teeOutput(cmd.Stderr, &out)
+	if cmd.WaitDelay == 0 {
+		cmd.WaitDelay = childWaitDelay
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, nil, nil, err
 	}
