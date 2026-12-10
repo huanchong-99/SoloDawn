@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -190,4 +191,51 @@ func sesOwnerMember(t *testing.T, db interface {
 
 func newTestHostOnly(db *store.Store, nodeKey identity.Key, now time.Time) (*host.Host, []host.Session, error) {
 	return host.New(db, nodeKey, func() time.Time { return now })
+}
+
+type fakeDeletedWelcomeCtl struct {
+	*fakeCtl
+	welcome json.RawMessage
+}
+
+func (f *fakeDeletedWelcomeCtl) Request(_ context.Context, _ func(int64) any) (json.RawMessage, error) {
+	return f.welcome, nil
+}
+
+func TestSessionClientWelcomeDeletedLeavesGroup(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, ownerKey, remoteHome := sesKey("cli-del-node"), sesKey("cli-del-owner"), sesKey("cli-del-home")
+	logs := seedOwnedLogs(t, db, nodeKey, ownerKey)
+	now := time.UnixMilli(1763600000000)
+	loop, err := home.StartLoop(home.LoopConfig{
+		Store: db, Home: nodeKey.ID(), Owner: logs.Owner(),
+		Logs: logs.Log, Tables: home.NodeTables(), Now: func() time.Time { return now },
+	})
+	mustNoErr(t, err)
+	t.Cleanup(loop.Close)
+	h, _, err := newTestHostOnly(db, nodeKey, now)
+	mustNoErr(t, err)
+	t.Cleanup(h.Settle)
+	s := NewSessions(SessionConfig{
+		ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop, Host: h,
+		Now: func() time.Time { return now }, Known: logs.Known,
+	})
+
+	g1 := string(sesID("cli-del-g1"))
+	ai1 := string(sesID("cli-del-ai1"))
+	mustNoErr(t, h.Sessions.Create(host.Session{
+		SessionKey: host.SessionKey{Group: g1, Member: ai1},
+		Kind:       host.GroupSession, Folder: t.TempDir(), Agent: "claude", Home: remoteHome.ID(), Name: "Claude",
+	}))
+	mustNoErr(t, h.RecordHome(proto.Home{Group: proto.ID(g1), Home: remoteHome.ID(), Name: "G1"}, nil))
+
+	rawWelcome := dvlMustEncode(proto.Welcome{
+		Type: "welcome", Success: proto.Success{Re: 1, OK: true}, V: wireVersion,
+		Device: remoteHome.ID(), Time: now.UnixMilli(), Addrs: []string{},
+		Groups: []proto.GroupSummary{}, Deleted: []string{g1},
+	})
+	ctl := &fakeDeletedWelcomeCtl{fakeCtl: newFakeCtl(), welcome: rawWelcome}
+	c := &sesConn{device: remoteHome.ID(), raw: ctl}
+	mustEqual(t, s.cliHandshake(t.Context(), c, ctl), true)
+	mustEqual(t, len(h.Sessions.All()), 0)
 }

@@ -15,16 +15,50 @@ func pushHomeGroups(h *Host, device string, raw json.RawMessage) {
 	if proto.Decode(raw, &frame) != nil {
 		return
 	}
-	present := make(map[string]bool, len(frame.Groups))
-	for _, group := range frame.Groups {
+	d := deliv(h)
+	gone := leaveDeleted(h, d, device, frame.Deleted)
+	present := groupPresence(frame.Groups)
+	for _, group := range d.announcedGroups(device, present) {
+		if !gone[group] {
+			applyGroupAnnouncement(h, d, device, group, present[group])
+		}
+	}
+}
+
+func groupPresence(groups []proto.GroupSummary) map[string]bool {
+	present := make(map[string]bool, len(groups))
+	for _, group := range groups {
 		present[group.Group] = true
 	}
+	return present
+}
+
+func leaveDeleted(h *Host, d *delivery, device string, deleted []string) map[string]bool {
+	gone := make(map[string]bool, len(deleted))
+	for _, group := range deleted {
+		gone[group] = true
+		if groupHomeMatches(h, d, device, group) {
+			h.bg(d.wg.Go, "group_deleted", func() { leaveGroup(h, d, group) }, "g", group)
+		}
+	}
+	return gone
+}
+
+func applyGroupAnnouncement(h *Host, d *delivery, device, group string, listed bool) {
+	if !listed && ownerLeft(h, group) {
+		h.bg(d.wg.Go, "group_left", func() { leaveGroup(h, d, group) }, "g", group)
+		return
+	}
+	ensureGroupSynced(h, d, device, group)
+}
+
+// GroupsDeleted ends this node's sessions, rows, and remembered homes for any
+// groups that device reported as deleted (contracts/commands.md section 1.1).
+func (h *Host) GroupsDeleted(device string, deleted []string) {
 	d := deliv(h)
-	for _, group := range d.announcedGroups(device, present) {
-		if !present[group] && ownerLeft(h, group) {
-			h.bg(d.wg.Go, "group_left", func() { leaveGroup(h, d, group) }, "g", group)
-		} else {
-			ensureGroupSynced(h, d, device, group)
+	for _, group := range deleted {
+		if groupHomeMatches(h, d, device, group) {
+			leaveGroup(h, d, group)
 		}
 	}
 }
@@ -98,12 +132,16 @@ func settleRefusedSync(h *Host, d *delivery, device, group string, answer json.R
 		}
 		return true
 	}
-	var refused proto.ErrorResponse
-	if proto.Decode(answer, &refused) != nil || refused.Err.Code != "forbidden" || d.groupHome(group) != device {
+	if !refusedGroupGone(answer) || d.groupHome(group) != device {
 		return false
 	}
 	leaveGroup(h, d, group)
 	return true
+}
+
+func refusedGroupGone(answer json.RawMessage) bool {
+	var refused proto.ErrorResponse
+	return proto.Decode(answer, &refused) == nil && (refused.Err.Code == "forbidden" || refused.Err.Code == "deleted")
 }
 
 func movedHome(answer json.RawMessage) string {
