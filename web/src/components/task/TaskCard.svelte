@@ -23,9 +23,7 @@
   const stepGlyph = {
     you: 'bell',
     held: 'clock',
-    stuck: 'alert',
     stalled: 'alert',
-    rejected: 'refresh',
     takeover: 'terminal',
     paused: 'pause',
     fail: 'x',
@@ -189,13 +187,11 @@
     &[data-at='done'] {
       color: var(--ok);
     }
-    &[data-at='you'],
-    &[data-at='stuck'] {
+    &[data-at='you'] {
       color: var(--dawn-text);
     }
     &[data-at='fail'],
-    &[data-at='stalled'],
-    &[data-at='rejected'] {
+    &[data-at='stalled'] {
       color: var(--danger);
     }
     :global(.i) {

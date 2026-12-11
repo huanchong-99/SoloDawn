@@ -35,8 +35,8 @@ func rcostState(t *testing.T) *home.State {
 	}
 	s.Tasks[rcostTask] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: rcostTask}, Group: groupID, Num: 1, Req: rcostReq1,
-		Title: "Node", Origin: "brief", State: "active", Step: "work", Assignee: rcostAI1, Reviewer: rcostAI2,
-		Pass: 90, Depends: []string{}, Created: clock,
+		Title: "Node", Origin: "brief", State: "active", Assignee: rcostAI1,
+		Depends: []string{}, Created: clock,
 	}
 	return s
 }
@@ -62,7 +62,7 @@ func rcostFindReq(rows []home.Row, reqID string) (proto.ReqRow, int) {
 
 func TestRcostLeavesResultsWithoutRelevantItemsUntouched(t *testing.T) {
 	s := rcostState(t)
-	s.Tasks[id(185)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(185)}, Group: groupID, Num: 2, State: "active", Step: "work", Assignee: rcostAI1}
+	s.Tasks[id(185)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(185)}, Group: groupID, Num: 2, State: "active", Assignee: rcostAI1}
 	finisher := home.Finishers["cost"]
 
 	// A result without items is returned as it is.
@@ -93,7 +93,7 @@ func TestRcostLeavesGeneralWithoutCost(t *testing.T) {
 		RowHeader: proto.RowHeader{Type: "req", ID: groupID}, Group: groupID, Title: "General",
 		Stage: "open", Cards: []string{}, Cost: []proto.ReqCost{}, Created: clock,
 	}
-	s.Tasks[id(185)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(185)}, Group: groupID, Num: 2, State: "active", Step: "work", Assignee: rcostAI1}
+	s.Tasks[id(185)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(185)}, Group: groupID, Num: 2, State: "active", Assignee: rcostAI1}
 	items := []home.Item{
 		{AI: rcostAI1, Why: "board", Req: groupID, Entry: id(190)},
 		{AI: rcostAI1, Why: "mention", Task: id(185), Msg: id(188)},
@@ -139,8 +139,8 @@ func TestRcostCountsMeetAndWorkPerAIAndRequirement(t *testing.T) {
 	s := rcostState(t)
 	newTask := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id(191)}, Group: groupID, Num: 3, Req: rcostReq2,
-		Title: "Export", Origin: "brief", State: "active", Step: "work", Assignee: rcostAI2, Reviewer: rcostAI1,
-		Pass: 90, Depends: []string{}, Created: clock,
+		Title: "Export", Origin: "brief", State: "active", Assignee: rcostAI2,
+		Depends: []string{}, Created: clock,
 	}
 	req1 := s.Reqs[rcostReq1]
 	req1.Cost = []proto.ReqCost{{AI: rcostAI1, Meet: 1, Work: 2}}
@@ -153,7 +153,7 @@ func TestRcostCountsMeetAndWorkPerAIAndRequirement(t *testing.T) {
 		Items: []home.Item{
 			{AI: rcostAI1, Why: "meet", Req: rcostReq2, Msg: id(192)},
 			{AI: rcostAI1, Why: "mention", Task: rcostTask, Msg: id(193)},
-			{AI: rcostAI2, Why: "review", Task: rcostTask, Msg: id(194)},
+			{AI: rcostAI2, Why: "mention", Task: rcostTask, Msg: id(194)},
 			{AI: rcostAI2, Why: "assign", Task: newTask.ID, Msg: newTask.ID},
 			{AI: aiID, Why: "notice", Code: "req_ready", Req: rcostReq1},
 		},
@@ -280,7 +280,7 @@ func TestRcostRunsThroughLoopCommandsAndTimers(t *testing.T) {
 	db := runOpen(t)
 	grp := proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: groupID, Seq: 1}, Name: "Website", Home: node.ID(),
-		Secretary: aiID, Pass: 90, PassFoundation: 70, Limits: proto.Limits{IdleNoticeMinutes: 30}, Created: clock,
+		Secretary: aiID, Limits: proto.Limits{IdleNoticeMinutes: 30}, Created: clock,
 	}
 	hum := proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: ownerID, Seq: 2}, Group: groupID, Kind: "human", User: browser.ID(), Name: "owner"},
@@ -296,7 +296,7 @@ func TestRcostRunsThroughLoopCommandsAndTimers(t *testing.T) {
 	}
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: rcostTask, Seq: 5}, Group: groupID, Num: 1, Req: rcostReq1,
-		Title: "Node", Origin: "brief", State: "active", Step: "work", Assignee: aiID, Pass: 90, Depends: []string{},
+		Title: "Node", Origin: "brief", State: "active", Assignee: aiID, Depends: []string{},
 		Stats: proto.TaskStats{Started: clock}, Created: clock,
 	}
 	equal(t, db.Write(func(tx *store.Tx) error {

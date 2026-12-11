@@ -26,8 +26,6 @@ function makeGroup(...extra: Row[]) {
 const task = (changes: Partial<TaskRow> = {}) =>
   row<TaskRow>('row-task', {
     state: 'active',
-    step: 'work',
-    review: undefined,
     wait: null,
     ...changes,
   });
@@ -49,7 +47,7 @@ describe('what is going on in a group', () => {
     expect(replying(makeGroup(ai()).group)).toEqual([]);
   });
 
-  it('finds the AIs whose turn on a task runs: its assignee or its reviewer', () => {
+  it('finds the AIs whose turn on a task runs, assignee first', () => {
     const active = task({ id: 't-active' });
     const { group } = makeGroup(
       active,
@@ -59,15 +57,13 @@ describe('what is going on in a group', () => {
       ai({ id: 'main', name: 'Main', state: 'working' }),
     );
     expect(workersOn(group, active).map((each) => each.name)).toEqual(['Codex']);
-    // The assignee comes before the reviewer, whatever their names.
-    const both = task({ id: 't-other', assignee: codex, reviewer: claude });
+    // The assignee comes before any other AI working on the task.
+    const both = task({ id: 't-other', assignee: codex });
     group.apply([
       ai({ id: codex, name: 'Codex', seq: 9_000_000, state: 'working', task: 't-other' }),
     ]);
     expect(workersOn(group, both).map((each) => each.name)).toEqual(['Codex', 'Claude Code']);
-    expect(workersOn(group, { ...both, assignee: claude, reviewer: codex })[0].name).toBe(
-      'Claude Code',
-    );
+    expect(workersOn(group, { ...both, assignee: claude })[0].name).toBe('Claude Code');
     expect(workersOn(group, task({ id: 't-none' }))).toEqual([]);
 
     // Preserve order of multiple non-assignees and of assignees ahead of multiple non-assignees.

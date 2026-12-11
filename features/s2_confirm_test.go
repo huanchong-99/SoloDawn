@@ -71,7 +71,7 @@ func (w *s2ConfirmWorld) joinCast(withQ bool) error {
 		return err
 	}
 	if !withQ {
-		return w.joinLocalReviewer()
+		return nil
 	}
 	if err := w.admitQ(); err != nil {
 		return err
@@ -81,8 +81,6 @@ func (w *s2ConfirmWorld) joinCast(withQ bool) error {
 	}
 	return w.joinAI(c.Q1, s2QTeamCLI, s2QTeamName, false)
 }
-
-func (w *s2ConfirmWorld) joinLocalReviewer() error { return w.joinCodex(w.cast.P2, "P-review") }
 
 func (w *s2ConfirmWorld) joinAnother(name string) error { return w.joinCodex(w.cast.P1, name) }
 

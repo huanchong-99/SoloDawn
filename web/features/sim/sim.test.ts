@@ -95,7 +95,7 @@ function closedIn(row: Row) {
 }
 
 describe('the demo world', () => {
-  it('takes a confirmed brief through work, report and review to done, one task per folder', async () => {
+  it('takes a confirmed brief through work and report to done, one task per folder', async () => {
     await confirmedBrief();
     const [first, second, third] = made();
     expect(made().map((row) => row.state)).toEqual(['active', 'active', 'queued']);
@@ -118,11 +118,8 @@ describe('the demo world', () => {
     const notices = rows('text').filter((row) => row.text === words.allDone);
     expect(notices.map((row) => row.by)).toEqual([ids.secretary]);
     for (const each of made()) closedIn(each);
-    const reviews = rows('review').map((row) => row.body as { ok: boolean; report: string });
-    expect(reviews.filter((review) => !review.ok)).toHaveLength(1);
     const reports = rows('report').map((row) => row.id);
-    expect(reports).toHaveLength(made().length + 2);
-    for (const review of reviews) expect(reports).toContain(review.report);
+    expect(reports).toHaveLength(made().length + 1);
     for (const row of made()) expect(reports).toContain(row.report);
     const done = rows('system').filter(
       (row) => (row.body as { code: string }).code === 'task_done',
@@ -370,7 +367,6 @@ describe('the demo world', () => {
     expect([page.rows.length, page.more]).toEqual([2, true]);
     const older = await fetch({ kind: 'note', before: page.rows[1].pos });
     expect([older.rows.length, older.more]).toEqual([1, false]);
-    expect((await fetch({ kind: 'review' })).rows.map((row) => row.kind)).toEqual(['review']);
     expect((await fetch({ kind: 'kb', q: '静态  CDN' })).rows).toEqual([decision]);
 
     const note = notes()[0];

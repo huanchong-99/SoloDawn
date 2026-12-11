@@ -101,7 +101,7 @@ func TestExternalHandOutAndRunEnds(t *testing.T) {
 }
 
 func TestExternalTakeWithoutHandOut(t *testing.T) {
-	task := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 1, Title: "T", Origin: "brief", State: "active", Step: "work", Assignee: testAI2}
+	task := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 1, Title: "T", Origin: "brief", State: "active", Assignee: testAI2}
 	t.Run("stale item", func(t *testing.T) {
 		r := newExternalRig(t, false)
 		r.putTask(task)
@@ -257,30 +257,11 @@ func TestSettleExternalWaitsForItsTimersAndArmsNoMore(t *testing.T) {
 
 func TestExternalTaskHandOutNamesTheTaskByItsNumber(t *testing.T) {
 	r := newExternalRig(t, false)
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 7, Title: "T", Origin: "brief", State: "active", Step: "work", Assignee: testAI1})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 7, Title: "T", Origin: "brief", State: "active", Assignee: testAI1})
 	r.pushExternalItem(proto.Item{Item: 8, Why: "assign", Task: testTask1})
 	got, ok, err := r.h.ExternalTake(testGroup1, testAI1)
 	if !ok || err != nil || got.Kind != "task" || got.Task != "T-7" {
 		t.Fatalf("task take = %+v %v %v", got, ok, err)
-	}
-}
-
-// The context of a review hand-out is what a replaced review session is told,
-// which names the report the review item carries: the report is on the
-// session row before that context is composed.
-func TestExternalReviewContextReadsTheRecordedReport(t *testing.T) {
-	r := newExternalRig(t, false)
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 1, Title: "T", Origin: "brief", State: "active", Step: "review", Report: testMsg2, Assignee: testAI2, Reviewer: testAI1})
-	var reports []string
-	r.onCompose = func(s Session, items []json.RawMessage) {
-		if items == nil {
-			reports = append(reports, s.Report)
-		}
-	}
-	r.pushExternalItem(proto.Item{Item: 13, Why: "review", Task: testTask1, Msg: testMsg2})
-	got, ok, err := r.h.ExternalTake(testGroup1, testAI1)
-	if !ok || err != nil || got.Kind != "review" || len(reports) != 1 || reports[0] != testMsg2 {
-		t.Fatalf("review take = %+v %v %v, context composed with reports %q", got, ok, err, reports)
 	}
 }
 

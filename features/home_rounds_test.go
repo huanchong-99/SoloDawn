@@ -238,8 +238,8 @@ func (w *homeRoundsWorld) seedGroupCmd(assignee string, idleMin int) home.Func {
 	return func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 		grp := proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Rounds",
-			Home: s.Home, Secretary: w.members["secretary"], Pass: 90, PassFoundation: 70,
-			Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: idleMin},
+			Home: s.Home, Secretary: w.members["secretary"],
+			Limits: proto.Limits{Rounds: 10, Failures: 3, IdleNoticeMinutes: idleMin},
 		}
 		own := proto.HumanMemberRow{
 			MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: w.members["owner"]}, Group: s.ID, Kind: "human", User: w.keys["owner"].ID()},
@@ -271,8 +271,8 @@ func (w *homeRoundsWorld) seedGroupCmd(assignee string, idleMin int) home.Func {
 		}
 		task := proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: w.taskID}, Group: s.ID, Num: 1,
-			Title: "Task 1", Origin: "brief", State: "active", Step: "work",
-			Assignee: w.members[assignee], Reviewer: w.members["ai-two"], Pass: 90, Depends: []string{},
+			Title: "Task 1", Origin: "brief", State: "active",
+			Assignee: w.members[assignee], Depends: []string{},
 			Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 		}
 		guestRow := proto.MsgRow{

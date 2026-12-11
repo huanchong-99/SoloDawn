@@ -34,13 +34,13 @@ path of its folder on its host, in its row, `member add_ai`, `host.join` and
 adds a person the home knows without an invitation; it has `user` and `name`
 and no `id`, which is `n`. `HostWorkspacesRequest` and `HostWorkspaces` are
 `host.workspaces` and its answer, which has no `t`. `hello` and `welcome`
-carry `v` 3.
+carry `v` 6.
 
-The task row has `report` (the report message under review) and no slug,
-branch, commit, pull request, checks or line counts; `review.report` names
-the report a review was about. A submission is a `post` of kind `report`,
-and a host sends no task command but `fail` and `preempted`. The bodies of
-`report` and `handback` are `EmptyBody`: their text is the account. A manual
+The task row has `report` (the submitted report message) and optional
+`branch` and `commit`, with no slug, pull request, checks or line counts.
+A submission is a `post` of kind `report`, and a host sends no task command
+but `fail` and `preempted`. The body of `handback` is `EmptyBody`: its text
+is the account. A manual
 pause's `TaskWait` and the `reassigned` state of an approval card
 (`ReassignedState`) carry `by`, the member who did it.
 
@@ -60,12 +60,11 @@ host command with `HostCommand` (`to` is always there).
   empty. An empty text that is sent all the same is read as left out. An empty
   id that is sent is refused, like any text that is no id: `"assignee":""`,
   `"as":""`.
-- "At least one" is not judged here: a `set` that changes nothing and a
-  `task assign` with neither role decode, and the home refuses them
-  ([issues](../../issues.md)).
+- "At least one" is not judged here: a `set` that changes nothing decodes, and
+  the home refuses it ([issues](../../issues.md)).
 - `Post[B]` holds what the author signs of the body: the row's body type,
-  `EmptyBody` for a summary, `ReviewSigned` for a review, `ConfirmSigned` for a
-  watch confirmation card. The home adds the rest.
+  `EmptyBody` for a summary, `ConfirmSigned` for a watch confirmation card.
+  The home adds the rest.
 - `MemberStatus[E]` carries a host's fact as one of the event types, which are
   the system bodies without `ai`. Read it as `MemberStatus[SystemCode]` first to
   learn the code.
@@ -126,8 +125,8 @@ alone reads four things differently from a browser. An error from `Decode` is
 - **Ids.** A field of type `ID` takes a random id, the canonical base64url spelling of 16 bytes
   (22 characters), and no other text, an empty one included. `n` and `g` of `PayloadHeader` have
   this type, and so has every id in a command payload, in an `Item`, and `g` of `inbox` and `ack`.
-  Of the bodies a `post` carries, a review's and a confirm card's ids are checked:
-  `task` and `report` of `ReviewSigned`, `ai` of `ConfirmSigned`.
+  Of the bodies a `post` carries, a confirm card's id is checked:
+  `ai` of `ConfirmSigned`.
   The host and rendezvous surfaces use it too: `n` of `HostCommand` and `Beacon`, `g` of `Home`,
   `PTYResize`, `WatchStart`, `WatchEnd`, `HostJoin`, `HostLeave`, `HomeAdd`, `PermSet`,
   `Takeover` and `Reminder`, `ai` of `PTYResize`, `member` of `WatchStart`,
@@ -187,8 +186,8 @@ the type does not name, not with `Decode`.
   `MemberAcct` as `acct` on `HumanMemberRow` and on `MemberSet`.
 - The secretary's choices (rc.16; [messages.md](../../planning/contracts/messages.md) 2.1, 2.4, 2.5
   and 3.3, [profiles.md](../../planning/contracts/step-3/profiles.md) sections 9 and 10) add, all
-  optional: `recommend` and `reason` on `MeetingBody` and `MeetingSigned`; `model`, `effort`, `check`
-  and `why` on `BriefTask` and `TaskAdd`, the first three on `TaskRow`, and `lookup` (`BriefLookup`)
+  optional: `recommend` and `reason` on `MeetingBody` and `MeetingSigned`; `model`, `effort`
+  and `why` on `BriefTask` and `TaskAdd`, `model` and `effort` on `TaskRow`, and `lookup` (`BriefLookup`)
   on `BriefBody`; `opinion` and `settled` (`True`) on `DecisionBody`; `secretary_effort` on `GroupRow`
   and, as a pointer, on `GroupSet`; `offers` (`ModelOffer`) on `AIMemberRow` and, as a pointer so that
   `[]` is told from left out, on `MemberStatus`. `AddedSummaryBody` is the third body of a summary,
@@ -205,10 +204,10 @@ the type does not name, not with `Decode`.
   in `CmdResult`), `preset` on `BriefBody`, and `q` on `FetchKind`. The tool lists in
   `testdata/tools.json` add `kb_put` and `kb_search` to every kind of session. Since P-8 the
   file has one task list, `task`, and `handback` in the `post` of every list but `external`.
-- Member profiles and escalation (`step-3/profiles.md`) add `Profile` (`model`, `effort`,
+- Member profiles (`step-3/profiles.md`) add `Profile` (`model`, `effort`,
   `tier`, `skills`) to AI member rows and `ProfileSet` to `member add_ai`, `member set` and
-  `host.join`, `member` on `HostLeave`, `refresh` on `HostInfoRequest`, `models` (`Model`) on each
-  agent of `host.info`, and `stuck` (`Stuck`) on `TaskRow`. AI defaults (`step-3/profiles.md`
+  `host.join`, `member` on `HostLeave`, `refresh` on `HostInfoRequest`, and `models` (`Model`) on each
+  agent of `host.info`. AI defaults (`step-3/profiles.md`
   section 1a) add `follow` (`True`) to `AIMemberRow`, `MemberAddAI`, `MemberSet` and `HostJoin`,
   `defaults` (`*Profile`) on each agent of `host.info`, `AgentDefaults` (`agent.defaults`), and
   `ValidProfile` in [`profile.go`](profile.go).

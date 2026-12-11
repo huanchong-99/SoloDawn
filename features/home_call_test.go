@@ -65,8 +65,8 @@ func (w *homeCallWorld) start() error {
 	w.state.Logs[log.User] = log
 	w.state.Group = proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: grp}, Home: node.ID(), Secretary: w.members["secretary"],
-		Pass: 90, PassFoundation: 70,
-		Limits: proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, ReviewRounds: 5, AskDepth: 4, AskWaitS: 45},
+
+		Limits: proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45},
 	}
 	owner := w.members["owner"]
 	w.state.People[owner] = proto.HumanMemberRow{
@@ -84,8 +84,8 @@ func (w *homeCallWorld) start() error {
 	w.state.Tasks[w.taskID] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: w.taskID, Seq: 6}, Group: grp, Num: 1,
 		Title: "Report path changes", Origin: "brief",
-		State: "active", Step: "work", Assignee: w.members["ai-one"], Reviewer: w.members["ai-two"],
-		Pass: 90, Depends: []string{}, Created: w.now.UnixMilli() - 60_000, Stats: proto.TaskStats{Started: w.now.UnixMilli() - 60_000},
+		State: "active", Assignee: w.members["ai-one"],
+		Depends: []string{}, Created: w.now.UnixMilli() - 60_000, Stats: proto.TaskStats{Started: w.now.UnixMilli() - 60_000},
 	}
 	w.state.Seq, w.state.Num = 6, 1
 	w.disk, w.receipts, w.answers, w.items = homeBriefDisk{}, homeBriefReceipts{}, nil, nil

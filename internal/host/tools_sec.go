@@ -14,15 +14,15 @@ import (
 )
 
 var (
-	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"agreements":{"type":"array","items":{"type":"object","properties":{"entry":{"type":"string"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}},"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"lookup":{"type":"object","properties":{"date":{"type":"string"},"online":{"type":"boolean"}},"required":["online"],"additionalProperties":false},"preset":{"type":"string"},"replaces":{"type":"string"},"req":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","items":{"type":"string"}},"assignee":{"type":"string"},"check":{"type":"string","enum":["read","test","browser"]},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"effort":{"type":"string"},"foundation":{"type":"boolean","default":false},"model":{"type":"string"},"reviewer":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["title","assignee","reviewer"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
+	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"agreements":{"type":"array","items":{"type":"object","properties":{"entry":{"type":"string"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}},"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"lookup":{"type":"object","properties":{"date":{"type":"string"},"online":{"type":"boolean"}},"required":["online"],"additionalProperties":false},"preset":{"type":"string"},"replaces":{"type":"string"},"req":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"after":{"type":"array","items":{"type":"string"}},"assignee":{"type":"string"},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"effort":{"type":"string"},"model":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["title","assignee"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
 
-	setTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["pause","resume","cancel"]},"assignee":{"type":"string"},"reviewer":{"type":"string"},"task":{"type":"string"}},"required":["task"],"additionalProperties":false}`)
+	setTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["pause","resume","cancel"]},"assignee":{"type":"string"},"task":{"type":"string"}},"required":["task"],"additionalProperties":false}`)
 
 	requestDecisionSchema = stdjson.RawMessage(`{"type":"object","properties":{"context":{"type":"string"},"options":{"type":"array","items":{"type":"object","properties":{"effect":{"type":"string"},"label":{"type":"string"}},"required":["label","effect"],"additionalProperties":false}},"question":{"type":"string"},"recommended":{"type":"integer","minimum":0},"to":{"type":"array","items":{"type":"string"}}},"required":["question","options","to"],"additionalProperties":false}`)
 
 	offerMeetingSchema = stdjson.RawMessage(`{"type":"object","properties":{"attendees":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"},"recommend":{"type":"string","enum":["start","skip"]},"req":{"type":"string"},"requester":{"type":"string"},"title":{"type":"string"},"topic":{"type":"string"}},"required":["topic","attendees","recommend","reason"],"additionalProperties":false}`)
 
-	addTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"accept":{"type":"boolean","default":false},"after":{"type":"array","default":[],"items":{"type":"string"}},"assignee":{"type":"string"},"check":{"type":"string","enum":["read","test","browser"]},"effort":{"type":"string"},"fixes":{"type":"string"},"foundation":{"type":"boolean","default":false},"model":{"type":"string"},"plan":{"type":"string"},"req":{"type":"string"},"reviewer":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["req","title","plan","assignee","reviewer","why"],"additionalProperties":false}`)
+	addTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"after":{"type":"array","default":[],"items":{"type":"string"}},"assignee":{"type":"string"},"effort":{"type":"string"},"model":{"type":"string"},"plan":{"type":"string"},"req":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["req","title","plan","assignee","why"],"additionalProperties":false}`)
 
 	answerDecisionSchema = stdjson.RawMessage(`{"type":"object","properties":{"choice":{"type":"string"},"decision":{"type":"string"},"opinion":{"type":"string"}},"required":["decision","opinion"],"additionalProperties":false}`)
 
@@ -37,7 +37,7 @@ func init() {
 		Call:        callProposeBrief,
 	})
 	Register(Tools, "set_task", Tool{
-		Description: "Assign a task's roles or pause, resume or cancel it. A new assignee or reviewer is given the task and its brief in the task's own session: do not also mention them about it.",
+		Description: "Assign a task or pause, resume or cancel it. A new assignee is given the task and its brief in the task's own session: do not also mention them about it.",
 		Schema:      setTaskSchema,
 		For:         onlySecretary,
 		Call:        callSetTask,
@@ -60,7 +60,7 @@ func init() {
 		Call:        callOfferMeeting,
 	})
 	Register(Tools, "add_task", Tool{
-		Description: "Add a task, acceptance task or rework task to a confirmed requirement, with the model, thinking level and review method you chose and why in one line.",
+		Description: "Add a task to a confirmed requirement, with the model and thinking level you chose and why in one line.",
 		Schema:      addTaskSchema,
 		For:         onlySecretary,
 		Call:        callAddTask,
@@ -99,13 +99,10 @@ type briefAgreementInput struct {
 }
 
 type briefTaskInput struct {
-	Title      string    `json:"title"`
-	Assignee   string    `json:"assignee"`
-	Reviewer   string    `json:"reviewer"`
-	Foundation *bool     `json:"foundation,omitempty"`
-	Depends    *[]int    `json:"depends,omitempty"`
-	After      *[]string `json:"after,omitempty"`
-	Accept     *bool     `json:"accept,omitempty"`
+	Title    string    `json:"title"`
+	Assignee string    `json:"assignee"`
+	Depends  *[]int    `json:"depends,omitempty"`
+	After    *[]string `json:"after,omitempty"`
 	taskChoiceInput
 }
 
@@ -114,7 +111,6 @@ type briefTaskInput struct {
 type taskChoiceInput struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
-	Check  string `json:"check,omitempty"`
 	Why    string `json:"why,omitempty"`
 }
 
@@ -149,15 +145,11 @@ type offerMeetingInput struct {
 }
 
 type addTaskInput struct {
-	Req        string    `json:"req"`
-	Title      string    `json:"title"`
-	Plan       string    `json:"plan"`
-	Assignee   string    `json:"assignee"`
-	Reviewer   string    `json:"reviewer"`
-	After      *[]string `json:"after,omitempty"`
-	Accept     *bool     `json:"accept,omitempty"`
-	Fixes      *string   `json:"fixes,omitempty"`
-	Foundation *bool     `json:"foundation,omitempty"`
+	Req      string    `json:"req"`
+	Title    string    `json:"title"`
+	Plan     string    `json:"plan"`
+	Assignee string    `json:"assignee"`
+	After    *[]string `json:"after,omitempty"`
 	taskChoiceInput
 }
 
@@ -179,7 +171,6 @@ type archiveReqInput struct {
 type setTaskInput struct {
 	Task     string  `json:"task"`
 	Assignee *string `json:"assignee,omitempty"`
-	Reviewer *string `json:"reviewer,omitempty"`
 	Action   *string `json:"action,omitempty"`
 }
 
@@ -332,17 +323,17 @@ func prepareBriefBody(h *Host, group string, in proposeBriefInput, ts int64) (pr
 		return proto.BriefBody{}, "", err
 	}
 	dir := loadSecDirectory(h.Rows, group)
-	if dir.workingCount(grp.Secretary) < 2 {
+	if dir.workingCount(grp.Secretary) < 1 {
 		return proto.BriefBody{}, "", &Error{
 			Code:    "conflict",
-			Message: "cannot propose brief: a group needs at least 2 working AIs besides the secretary so assignee and reviewer are different AIs; do not invent AI names — tell the person in the main line to add working AIs via Add AI",
+			Message: "cannot propose brief: a group needs at least 1 working AI besides the secretary; do not invent AI names — tell the person in the main line to add a working AI via Add AI",
 		}
 	}
 	lookup, err := briefLookup(in.Lookup, ts)
 	if err != nil {
 		return proto.BriefBody{}, "", err
 	}
-	body, requester, err := assembleBriefBody(h, group, grp, dir, in)
+	body, requester, err := assembleBriefBody(h, group, dir, in)
 	body.Lookup = lookup
 	return body, requester, err
 }
@@ -372,7 +363,7 @@ func lookupAt(date *string, ts int64) (*proto.BriefLookup, error) {
 	return &proto.BriefLookup{Online: true, At: day.UnixMilli()}, nil
 }
 
-func assembleBriefBody(h *Host, group string, grp proto.GroupRow, dir secDirectory, in proposeBriefInput) (proto.BriefBody, proto.ID, error) {
+func assembleBriefBody(h *Host, group string, dir secDirectory, in proposeBriefInput) (proto.BriefBody, proto.ID, error) {
 	reqID, err := resolveOptionalReqID(h, group, in.Req)
 	if err != nil {
 		return proto.BriefBody{}, "", err
@@ -392,7 +383,7 @@ func assembleBriefBody(h *Host, group string, grp proto.GroupRow, dir secDirecto
 	return proto.BriefBody{
 		Title: in.Title, Goal: in.Goal, Criteria: in.Criteria,
 		Scope: proto.BriefScope{In: in.ScopeIn, Out: in.ScopeOut}, Tasks: tasks,
-		Pass: grp.Pass, Requester: string(requester), Replaces: in.Replaces,
+		Requester: string(requester), Replaces: in.Replaces,
 		Preset: in.Preset, Req: string(reqID), Agreements: agreements,
 	}, requester, nil
 }
@@ -462,27 +453,16 @@ func buildOneBriefTask(h *Host, group string, dir secDirectory, item briefTaskIn
 	if err != nil {
 		return proto.BriefTask{}, err
 	}
-	reviewer, err := dir.memberID(item.Reviewer)
-	if err != nil {
-		return proto.BriefTask{}, err
-	}
 	after, err := resolveBriefTaskAfter(h, group, item.After)
 	if err != nil {
 		return proto.BriefTask{}, err
 	}
 	return proto.BriefTask{
-		Title: item.Title, Assignee: string(assignee), Reviewer: string(reviewer),
-		Foundation: derefBool(item.Foundation), Depends: cleanBriefDepends(item.Depends),
-		After: after, Accept: proto.True(derefBool(item.Accept)),
-		Model: item.Model, Effort: item.Effort, Check: item.Check, Why: item.Why,
+		Title: item.Title, Assignee: string(assignee),
+		Depends: cleanBriefDepends(item.Depends),
+		After:   after,
+		Model:   item.Model, Effort: item.Effort, Why: item.Why,
 	}, nil
-}
-
-func derefBool(b *bool) bool {
-	if b == nil {
-		return false
-	}
-	return *b
 }
 
 func resolveBriefTaskAfter(h *Host, group string, raw *[]string) ([]string, error) {
@@ -566,35 +546,19 @@ func callSetTask(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage)
 }
 
 func prepareSetTask(h *Host, c Caller, in setTaskInput) (setTaskPlan, error) {
-	if !hasSetTaskChange(in) {
-		return setTaskPlan{}, &Error{Code: "bad_request", Message: "set_task requires assignee, reviewer or action"}
+	if in.Assignee == nil && in.Action == nil {
+		return setTaskPlan{}, &Error{Code: "bad_request", Message: "set_task requires assignee or action"}
 	}
 	taskID, err := resolveTaskID(h, c.Group, in.Task)
 	if err != nil {
 		return setTaskPlan{}, err
 	}
 	dir := loadSecDirectory(h.Rows, c.Group)
-	assignee, reviewer, err := resolveSetTaskRoles(dir, in)
+	assignee, err := resolveOptionalMember(dir, in.Assignee)
 	if err != nil {
 		return setTaskPlan{}, err
 	}
-	return buildSetTaskPlan(h, c, taskID, assignee, reviewer, in.Action), nil
-}
-
-func hasSetTaskChange(in setTaskInput) bool {
-	return in.Assignee != nil || in.Reviewer != nil || in.Action != nil
-}
-
-func resolveSetTaskRoles(dir secDirectory, in setTaskInput) (proto.ID, proto.ID, error) {
-	assignee, err := resolveOptionalMember(dir, in.Assignee)
-	if err != nil {
-		return "", "", err
-	}
-	reviewer, err := resolveOptionalMember(dir, in.Reviewer)
-	if err != nil {
-		return "", "", err
-	}
-	return assignee, reviewer, nil
+	return buildSetTaskPlan(h, c, taskID, assignee, in.Action), nil
 }
 
 func resolveOptionalMember(dir secDirectory, name *string) (proto.ID, error) {
@@ -604,13 +568,12 @@ func resolveOptionalMember(dir secDirectory, name *string) (proto.ID, error) {
 	return dir.memberID(*name)
 }
 
-func buildSetTaskPlan(h *Host, c Caller, taskID, assignee, reviewer proto.ID, action *string) setTaskPlan {
+func buildSetTaskPlan(h *Host, c Caller, taskID, assignee proto.ID, action *string) setTaskPlan {
 	var plan setTaskPlan
-	if assignee != "" || reviewer != "" {
+	if assignee != "" {
 		assign := proto.TaskAssign{
 			TaskCommand: proto.TaskCommand{HomeCommand: secHomeHeader(h, c, "task"), Op: "assign", ID: taskID},
 			Assignee:    assignee,
-			Reviewer:    reviewer,
 		}
 		plan.assign = marshalWire(assign)
 	}
@@ -909,11 +872,11 @@ func prepareAddTask(h *Host, c Caller, in addTaskInput) (proto.TaskAdd, error) {
 		return proto.TaskAdd{}, err
 	}
 	dir := loadSecDirectory(h.Rows, c.Group)
-	assignee, reviewer, err := resolveAddTaskRoles(dir, c.Member, in.Assignee, in.Reviewer)
+	assignee, err := dir.workingAI(c.Member, in.Assignee)
 	if err != nil {
 		return proto.TaskAdd{}, err
 	}
-	after, fixes, err := resolveAddTaskDeps(h, c.Group, in.After, in.Fixes)
+	after, err := resolveAddTaskAfter(h, c.Group, in.After)
 	if err != nil {
 		return proto.TaskAdd{}, err
 	}
@@ -923,14 +886,9 @@ func prepareAddTask(h *Host, c Caller, in addTaskInput) (proto.TaskAdd, error) {
 		Title:       in.Title,
 		Plan:        in.Plan,
 		Assignee:    assignee,
-		Reviewer:    reviewer,
 		After:       after,
-		Foundation:  derefBool(in.Foundation),
-		Accept:      proto.True(derefBool(in.Accept)),
-		Fixes:       fixes,
 		Model:       in.Model,
 		Effort:      in.Effort,
-		Check:       in.Check,
 		Why:         in.Why,
 	}, nil
 }
@@ -996,36 +954,11 @@ func checkChoice(options []proto.DecisionOption, choice string) error {
 	return &Error{Code: "bad_request", Message: fmt.Sprintf("choice %q is no option of the card (options: %s)", choice, cmp.Or(str.Join(ids, ", "), "none"))}
 }
 
-func resolveAddTaskRoles(dir secDirectory, secretary, assigneeName, reviewerName string) (proto.ID, proto.ID, error) {
-	assignee, err := dir.workingAI(secretary, assigneeName)
-	if err != nil {
-		return "", "", err
+func resolveAddTaskAfter(h *Host, group string, afterArg *[]string) ([]proto.ID, error) {
+	if afterArg == nil {
+		return []proto.ID{}, nil
 	}
-	reviewer, err := dir.workingAI(secretary, reviewerName)
-	if err != nil {
-		return "", "", err
-	}
-	return assignee, reviewer, nil
-}
-
-func resolveAddTaskDeps(h *Host, group string, afterArg *[]string, fixesArg *string) ([]proto.ID, proto.ID, error) {
-	after := []proto.ID{}
-	if afterArg != nil {
-		var err error
-		after, err = resolveTaskIDs(h, group, *afterArg)
-		if err != nil {
-			return nil, "", err
-		}
-	}
-	var fixes proto.ID
-	if fixesArg != nil {
-		var err error
-		fixes, err = resolveTaskID(h, group, *fixesArg)
-		if err != nil {
-			return nil, "", err
-		}
-	}
-	return after, fixes, nil
+	return resolveTaskIDs(h, group, *afterArg)
 }
 
 func callArchiveRequirement(ctx context.Context, h *Host, c Caller, raw stdjson.RawMessage) (any, error) {

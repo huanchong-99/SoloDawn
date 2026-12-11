@@ -312,10 +312,10 @@ func (s *State) memAI(id string) (proto.AIMemberRow, *Refusal) {
 	return proto.AIMemberRow{}, &Refusal{"not_found", "the group has no such member"}
 }
 
-// memBusy reports whether an AI is assignee or reviewer of a task that is not final.
+// memBusy reports whether an AI is assignee of a task that is not final.
 func (s *State) memBusy(id string) bool {
 	for _, t := range s.Tasks {
-		if slices.Contains(statesOpen, t.State) && (t.Assignee == id || t.Reviewer == id) {
+		if slices.Contains(statesOpen, t.State) && t.Assignee == id {
 			return true
 		}
 	}

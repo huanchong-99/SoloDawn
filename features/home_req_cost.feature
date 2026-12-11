@@ -9,8 +9,8 @@ Feature: Cost and archive of a requirement in the home
     When Alex mentions "ai-one" in the main line
     Then the cost of REQ-1 is "ai-one work 2, ai-two work 1"
     When "ai-one" submits task 1
-    Then the cost of REQ-1 is "ai-one work 2, ai-two work 2"
-    And a result with an item "meet" for "ai-three" and requirement REQ-1 makes the cost "ai-one work 2, ai-two work 2, ai-three meet 1"
+    Then the cost of REQ-1 is "ai-one work 2, ai-two work 2, secretary work 1"
+    And a result with an item "meet" for "ai-three" and requirement REQ-1 makes the cost "ai-one work 2, ai-two work 2, secretary work 1, ai-three meet 1"
     And an item of a task without a requirement changes no cost
 
   Scenario: The secretary's wake-up for a card of a requirement counts for it (A12.44)
@@ -47,12 +47,11 @@ Feature: Cost and archive of a requirement in the home
     When Alex sets the title of REQ-1 to "Show the path"
     Then REQ-1 has the title "Show the path"
 
-  Scenario: Archive is refused while work or a card is open, and for the secretary before the acceptance (A12.47)
+  Scenario: Archive is refused while work or a card is open (A12.47)
     Given a board home with requirement REQ-1 in work
     Then an archive of REQ-1 by Alex is refused with "conflict"
     When task 1 and task 2 are done
-    Then an archive of REQ-1 by the secretary is refused with "conflict"
-    And an archive of REQ-1 by "ai-one" is refused with "forbidden"
+    Then an archive of REQ-1 by "ai-one" is refused with "forbidden"
     And an archive of REQ-1 by Bob is refused with "forbidden"
     Given requirement REQ-2 at stage "offered" with a pending meeting card
     Then an archive of REQ-2 by Alex is refused with "conflict"

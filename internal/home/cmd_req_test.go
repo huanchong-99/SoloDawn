@@ -26,7 +26,22 @@ var (
 	rcmdMemKey   = device(21)
 )
 
-func rcmdState(t *testing.T) (*home.State, revDisk) {
+type rcmdDisk struct {
+	disk
+	notes []proto.NoteRow
+}
+
+func (d rcmdDisk) TypedNotes(noteType string) []proto.NoteRow {
+	var out []proto.NoteRow
+	for _, n := range d.notes {
+		if n.NoteType == noteType {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func rcmdState(t *testing.T) (*home.State, rcmdDisk) {
 	t.Helper()
 	s := group(t)
 	s.Logs[rcmdAdminKey.ID()] = logOf(t, rcmdAdminKey)
@@ -59,9 +74,9 @@ func rcmdState(t *testing.T) (*home.State, revDisk) {
 		Status: "open", Rev: 1, Text: "Which separator?", By: rcmdWorker, Timestamp: clock, Ed: rcmdWorker, At: clock,
 		Refs: []string{}, To: []string{},
 	}
-	d := revEmptyDisk()
-	d.msgs[rcmdCardMeet] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: rcmdCardMeet}, Kind: "meeting", State: &proto.CardState{Status: "ended"}}
-	d.msgs[rcmdCardBrf] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: rcmdCardBrf}, Kind: "brief", State: &proto.CardState{Status: "pending"}}
+	d := rcmdDisk{disk: disk{}}
+	d.disk[rcmdCardMeet] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: rcmdCardMeet}, Kind: "meeting", State: &proto.CardState{Status: "ended"}}
+	d.disk[rcmdCardBrf] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: rcmdCardBrf}, Kind: "brief", State: &proto.CardState{Status: "pending"}}
 	return s, d
 }
 
@@ -285,7 +300,7 @@ func TestRcmdArchiveWritesNotesAndDropsStateEntries(t *testing.T) {
 		equal(t, again, home.Result{Answer: store.Outcome{OK: true}})
 	})
 
-	t.Run("secretary archives with zero, one, or accepted multi-task work", func(t *testing.T) {
+	t.Run("secretary archives when all tasks are final", func(t *testing.T) {
 		for name, tasks := range map[string][]proto.TaskRow{
 			"all cancelled": {
 				{RowHeader: proto.RowHeader{Type: "task", ID: id(228)}, Req: rcmdReq1, State: "cancelled"},
@@ -294,10 +309,9 @@ func TestRcmdArchiveWritesNotesAndDropsStateEntries(t *testing.T) {
 				{RowHeader: proto.RowHeader{Type: "task", ID: id(228)}, Req: rcmdReq1, State: "done"},
 				{RowHeader: proto.RowHeader{Type: "task", ID: id(229)}, Req: rcmdReq1, State: "cancelled"},
 			},
-			"two done parts and one done acceptance": {
+			"two done tasks": {
 				{RowHeader: proto.RowHeader{Type: "task", ID: id(228)}, Req: rcmdReq1, State: "done"},
 				{RowHeader: proto.RowHeader{Type: "task", ID: id(229)}, Req: rcmdReq1, State: "done"},
-				{RowHeader: proto.RowHeader{Type: "task", ID: id(230)}, Req: rcmdReq1, State: "done", Accept: true},
 			},
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -320,7 +334,7 @@ func TestRcmdArchiveRefusals(t *testing.T) {
 	for name, tc := range map[string]struct {
 		by    identity.Key
 		raw   string
-		setup func(*home.State, revDisk)
+		setup func(*home.State, rcmdDisk)
 		cmd   func(*proto.ReqArchive)
 		code  string
 	}{
@@ -340,37 +354,27 @@ func TestRcmdArchiveRefusals(t *testing.T) {
 		},
 		"already archived": {
 			by:    browser,
-			setup: func(s *home.State, _ revDisk) { r := s.Reqs[rcmdReq2]; r.Stage = "archived"; s.Reqs[rcmdReq2] = r },
+			setup: func(s *home.State, _ rcmdDisk) { r := s.Reqs[rcmdReq2]; r.Stage = "archived"; s.Reqs[rcmdReq2] = r },
 			cmd:   func(p *proto.ReqArchive) { p.ID = proto.ID(rcmdReq2) },
 			code:  "conflict",
 		},
 		"General section": {
 			by:    browser,
-			setup: func(s *home.State, _ revDisk) { s.Reqs[groupID] = general },
+			setup: func(s *home.State, _ rcmdDisk) { s.Reqs[groupID] = general },
 			cmd:   func(p *proto.ReqArchive) { p.ID = proto.ID(groupID) },
 			code:  "conflict",
 		},
 		"pending meeting card": {
 			by: rcmdMemKey,
-			setup: func(_ *home.State, d revDisk) {
-				d.msgs[rcmdCardMeet] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: rcmdCardMeet}, Kind: "meeting", State: &proto.CardState{Status: "pending"}}
+			setup: func(_ *home.State, d rcmdDisk) {
+				d.disk[rcmdCardMeet] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: rcmdCardMeet}, Kind: "meeting", State: &proto.CardState{Status: "pending"}}
 			},
 			code: "conflict",
 		},
 		"non-final task": {
 			by:    rcmdMemKey,
-			setup: func(s *home.State, _ revDisk) { s.Tasks[id(234)] = proto.TaskRow{Req: rcmdReq1, State: "active"} },
+			setup: func(s *home.State, _ rcmdDisk) { s.Tasks[id(234)] = proto.TaskRow{Req: rcmdReq1, State: "active"} },
 			code:  "conflict",
-		},
-		"secretary with two done parts and no done acceptance": {
-			by: laptop,
-			setup: func(s *home.State, _ revDisk) {
-				s.Tasks[id(234)] = proto.TaskRow{Req: rcmdReq1, State: "done"}
-				s.Tasks[id(235)] = proto.TaskRow{Req: rcmdReq1, State: "done"}
-				s.Tasks[id(236)] = proto.TaskRow{Req: rcmdReq1, State: "cancelled", Accept: true}
-			},
-			cmd:  func(p *proto.ReqArchive) { p.As = proto.ID(aiID) },
-			code: "conflict",
 		},
 		"missing entry in keep": {
 			by:   rcmdMemKey,

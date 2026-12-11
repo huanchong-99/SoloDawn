@@ -364,7 +364,7 @@ func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string)
 	taskRow := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: wpushTaskID}, Group: groupID, Num: 1,
 		Title: "Ship encrypted Web Push reminders\nDetails ignored",
-		State: "done", Step: "review", Assignee: wpushAIMem,
+		State: "done", Assignee: wpushAIMem,
 	}
 	updatedCard := proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: id(15)}, Pos: 1, Group: groupID, By: wpushAIMem, Kind: "approval",
@@ -418,7 +418,7 @@ func wpushReminderFixtures(t *testing.T, ownerMem, secretCmd, secretText string)
 		home.RowOf(proto.MsgRow{
 			RowHeader: proto.RowHeader{Type: "msg", ID: id(24)}, Group: groupID, By: wpushSecMem,
 			Kind: "summary", Text: secretText,
-			Body: briefRaw(t, proto.SummaryBody{Task: wpushTaskID, Score: 95, Rounds: 1, Minutes: 5}),
+			Body: briefRaw(t, proto.SummaryBody{Task: wpushTaskID, Minutes: 5}),
 		}),
 		home.RowOf(proto.MsgRow{
 			RowHeader: proto.RowHeader{Type: "msg", ID: id(25)}, Group: groupID, By: ownerMem,

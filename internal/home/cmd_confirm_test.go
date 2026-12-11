@@ -119,11 +119,11 @@ func TestConfirmMultipleCardsThreadAndSecretary(t *testing.T) {
 	equal(t, len(res.Rows), 1)
 	equal(t, res.Items, []home.Item{{AI: calB, Why: "mention", Msg: id(133)}})
 	task = s.Tasks[calOtherT]
-	task.Assignee, task.Reviewer, task.Step = calB, calC, "review"
+	task.Assignee = calB
 	s.Tasks[calOtherT] = task
-	_, res = postSend(t, s, d, browser, postMake(134, "", "text", &calOtherT, []string{calB, calC}, nil, "Context", proto.EmptyBody{}))
+	_, res = postSend(t, s, d, browser, postMake(134, "", "text", &calOtherT, []string{calB}, nil, "Context", proto.EmptyBody{}))
 	equal(t, len(res.Rows), 2)
-	equal(t, res.Items, []home.Item{{AI: calB, Why: "mention", Task: calOtherT, Msg: id(134)}, {AI: calC, Why: "mention", Task: calOtherT, Msg: id(134)}})
+	equal(t, res.Items, []home.Item{{AI: calB, Why: "mention", Task: calOtherT, Msg: id(134)}})
 }
 
 func TestConfirmCallsAndAIMentions(t *testing.T) {

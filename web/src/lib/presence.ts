@@ -17,7 +17,7 @@ export function replying(group: Group): AIMemberRow[] {
     .sort((a, b) => Number(b.secretary) - Number(a.secretary) || a.since - b.since);
 }
 
-/** The AIs whose turn on `task` is running: its assignee, then its reviewer. */
+/** The AIs whose turn on `task` is running: its assignee first. */
 export const workersOn = (group: Group, task: TaskRow): AIMemberRow[] =>
   turns(group)
     .filter((ai) => ai.task === task.id)

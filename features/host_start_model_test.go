@@ -160,7 +160,7 @@ func (w *choiceWorld) chooseForTask(name, model, effort string) error {
 	group := string(joinGroupIDs["Website"])
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: hrTask1, Seq: 3}, Group: group, Num: 1, Title: "Fix it", Origin: "direct",
-		State: "active", Step: "work", Assignee: w.members[name], Depends: []string{}, Model: model, Effort: effort,
+		State: "active", Assignee: w.members[name], Depends: []string{}, Model: model, Effort: effort,
 	}
 	w.h.Rows.Put(group, "task", hrTask1, json.RawMessage(accJSON(task)))
 	return nil

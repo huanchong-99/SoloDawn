@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(closePage);
 
 describe('BriefCard requirement extensions', () => {
-  it('renders REQ tag, Agreements with entry resolution/fallback, after T-12, and Acceptance badge', () => {
+  it('renders REQ tag, Agreements with entry resolution/fallback, and after T-12', () => {
     const human = row<p.HumanMemberRow>('row-member-human');
     const home = new Home({ user: human.user, sign: async () => ({ p: '', k: '', s: '' }) });
     const group = new Group(home, g);
@@ -52,7 +52,6 @@ describe('BriefCard requirement extensions', () => {
     expect(texts('.card-head .mono')).toEqual(['REQ-3']);
     const split = texts('.split li');
     expect(split[0]).toContain('(after T-12)');
-    expect(split[2]).toContain('Acceptance');
     expect(texts('.agreements li')).toEqual([
       'Path events use fields path, rtt_ms, since, limited. Atlas',
       'E-825 Existing agreement text. Birch',
@@ -73,15 +72,12 @@ describe('BriefCard requirement extensions', () => {
     prefs.lang = 'en';
     flushSync();
 
-    // Plain brief without req renders none of the three additions
+    // Plain brief without req renders none of the additions
     const plain = row<BriefMsg>('row-msg-brief-pending', { id: 'brief-plain' });
     show(BriefCard, { group, msg: plain });
     const plainCard = all('.card')[2];
     expect(plainCard.querySelectorAll('.card-head .mono')).toHaveLength(0);
     expect(plainCard.querySelectorAll('.agreements')).toHaveLength(0);
-    expect([...plainCard.querySelectorAll('.split .badge')].map((b) => read(b))).not.toContain(
-      'Acceptance',
-    );
     expect(plainCard.querySelector('.split')?.textContent).not.toContain('after T-');
     expect(one('.card')).toBeTruthy();
   });
@@ -93,23 +89,17 @@ describe('BriefCard task choices', () => {
     {
       title: 'Report path changes',
       assignee: atlasId,
-      reviewer: birchId,
-      foundation: false,
       depends: [],
       model: 'gpt-5.4',
       effort: 'high',
-      check: 'test',
       why: 'Careful work.',
     },
     {
       title: 'Show the path',
       assignee: birchId,
-      reviewer: atlasId,
-      foundation: false,
       depends: [],
       model: 'sonnet',
       effort: '',
-      check: 'browser',
       why: 'Try it in the page.',
     },
   ];
@@ -160,17 +150,11 @@ describe('BriefCard task choices', () => {
   const changeButton = (title: string) =>
     one<HTMLButtonElement>(`button[aria-label="Change · ${title}"]`);
 
-  it('shows each task with its model, level, review method, reason and consent, and the lookup note', () => {
+  it('shows each task with its model, level, reason, and the lookup note', () => {
     const { group, done } = setup();
     show(BriefCard, { group, msg: pendingBrief({ online: true, at: lookupAt }) });
-    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Run the tests');
-    expect(read(settings(1))).toBe(
-      "Model Sonnet Thinking level Not set The CLI's default Review method Try it in a browser",
-    );
-    expect(texts('.split .consent-note')).toEqual([
-      'Needs your consent: uses your browser or screen',
-    ]);
-    expect(all('.split li')[1].querySelector('.consent-note')).not.toBeNull();
+    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high');
+    expect(read(settings(1))).toBe("Model Sonnet Thinking level Not set The CLI's default");
     expect(texts('.split .why')).toEqual(['Careful work.', 'Try it in the page.']);
     expect(read(one('.lookup'))).toBe(
       `Read the models' notes online · ${shortWhen(lookupAt, now(), 'en')}`,
@@ -179,7 +163,6 @@ describe('BriefCard task choices', () => {
     expect(one('.lookup svg').innerHTML).toContain('M20 6L9 17l-5-5');
     prefs.lang = 'zh-CN';
     flushSync();
-    expect(read(settings(0))).toContain('跑测试');
     expect(read(one('.lookup'))).toBe(
       `已联网查过模型说明 · ${shortWhen(lookupAt, now(), 'zh-CN')}`,
     );
@@ -229,7 +212,7 @@ describe('BriefCard task choices', () => {
     // The fields come before the button that closes them, in the order of the keyboard too.
     expect(edit.compareDocumentPosition(opener) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.activeElement).toBe(edit.querySelector('select'));
-    const [model, effort, check] = [...edit.querySelectorAll('select')];
+    const [model, effort] = [...edit.querySelectorAll('select')];
     expect([...model.options].map((o) => o.textContent)).toEqual([
       "Not set (the AI's own setting)",
       'Sonnet',
@@ -238,17 +221,8 @@ describe('BriefCard task choices', () => {
     expect(effort.options[0].textContent).toBe("Not set (the CLI's default for this model)");
     choose(model, 'Opus');
     choose(effort, 'max');
-    expect([...check.options].map((o) => o.textContent)).toEqual([
-      'Read the code',
-      'Run the tests',
-      'Try it in a browser',
-    ]);
-    choose(check, 'Read the code');
-    expect(read(settings(1))).toBe('Model Opus Thinking level max Review method Read the code');
-    expect(texts('.split .was')).toEqual([
-      'Changed The secretary chose Sonnet · Not set · Try it in a browser',
-    ]);
-    expect(document.querySelector('.split .consent-note')).toBeNull();
+    expect(read(settings(1))).toBe('Model Opus Thinking level max');
+    expect(texts('.split .was')).toEqual(['Changed The secretary chose Sonnet · Not set']);
     expect(read(one('.card-foot .hint'))).toBe(
       'You changed 1 of the tasks; one confirmation starts them all',
     );
@@ -264,46 +238,9 @@ describe('BriefCard task choices', () => {
     const sent = JSON.parse(request.mock.calls[0][0].env.p);
     expect(sent).toMatchObject({ t: 'act', action: 'confirm' });
     expect(JSON.parse(sent.arg)).toEqual([
-      { model: 'gpt-5.4', effort: 'high', check: 'test' },
-      { model: 'opus', effort: 'max', check: 'read' },
+      { model: 'gpt-5.4', effort: 'high' },
+      { model: 'opus', effort: 'max' },
     ]);
-    done();
-  });
-
-  it('says when no review method is chosen, and keeps one it does not know', () => {
-    const { group, done } = setup();
-    const base = pendingBrief();
-    const tasks = [
-      { ...choiceTasks[0], check: '' },
-      { ...choiceTasks[1], check: 'pair' },
-    ];
-    show(BriefCard, { group, msg: { ...base, body: { ...base.body, tasks } } });
-    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Not chosen');
-    expect(read(settings(1))).toBe(
-      "Model Sonnet Thinking level Not set The CLI's default Review method pair",
-    );
-    expect(all('.split .check svg')).toEqual([]);
-    expect(all('.split .check.muted')).toHaveLength(1);
-    expect(document.querySelector('.split .consent-note')).toBeNull();
-    for (const [title, first] of [
-      ['Report path changes', 'Not chosen'],
-      ['Show the path', 'pair'],
-    ]) {
-      changeButton(title).click();
-      flushSync();
-      const check = all<HTMLSelectElement>('.split .edit select').at(-1)!;
-      expect([...check.options].map((o) => [o.value, o.textContent])).toEqual([
-        [first === 'pair' ? 'pair' : '', first],
-        ['read', 'Read the code'],
-        ['test', 'Run the tests'],
-        ['browser', 'Try it in a browser'],
-      ]);
-      expect(check.value).toBe(first === 'pair' ? 'pair' : '');
-    }
-    prefs.lang = 'zh-CN';
-    flushSync();
-    expect(read(settings(0))).toContain('复核方式 未定');
-    prefs.lang = 'en';
     done();
   });
 
@@ -313,7 +250,7 @@ describe('BriefCard task choices', () => {
     const tasks = [choiceTasks[0], { ...choiceTasks[1], model: '', effort: '' }];
     show(BriefCard, { group, msg: { ...base, body: { ...base.body, tasks } } });
     expect(read(settings(1))).toBe(
-      "Model Not set The AI's own setting Thinking level Not set The AI's own setting Review method Try it in a browser",
+      "Model Not set The AI's own setting Thinking level Not set The AI's own setting",
     );
     expect(all('.split li')[1].querySelectorAll('.settings dd.muted')).toHaveLength(2);
     changeButton('Show the path').click();
@@ -333,9 +270,7 @@ describe('BriefCard task choices', () => {
       "Not set (the CLI's default for this model)",
     ]);
     expect(read(settings(1))).toContain("Thinking level Not set The CLI's default");
-    expect(texts('.split .was')).toEqual([
-      'Changed The secretary chose Not set · Not set · Try it in a browser',
-    ]);
+    expect(texts('.split .was')).toEqual(['Changed The secretary chose Not set · Not set']);
     expect(document.querySelector('.split .typed')).toBeNull();
     prefs.lang = 'zh-CN';
     flushSync();
@@ -363,7 +298,7 @@ describe('BriefCard task choices', () => {
       row('row-member-ai', { id: birchId, name: 'Birch', cli: 'claude', host: 'colleague', seq }),
     ]);
     show(BriefCard, { group, msg: pendingBrief() });
-    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high Review method Run the tests');
+    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high');
     changeButton('Report path changes').click();
     flushSync();
     const [model, effort] = [...one('.split .edit').querySelectorAll('select')];
@@ -383,7 +318,7 @@ describe('BriefCard task choices', () => {
     expect(document.querySelector('.split .typed')).toBeNull();
     changeButton('Show the path').click();
     flushSync();
-    expect(one('.split .edit').querySelectorAll('select')).toHaveLength(1);
+    expect(one('.split .edit').querySelectorAll('select')).toHaveLength(0);
     const [typedModel, typedEffort] = [
       ...one('.split .edit').querySelectorAll<HTMLInputElement>('input'),
     ];
@@ -395,8 +330,8 @@ describe('BriefCard task choices', () => {
     await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
     const sent = JSON.parse(request.mock.calls[0][0].env.p);
     expect(JSON.parse(sent.arg)).toEqual([
-      { model: 'gpt-5.4-mini', effort: '', check: 'test' },
-      { model: 'sonnet', effort: '', check: 'browser' },
+      { model: 'gpt-5.4-mini', effort: '' },
+      { model: 'sonnet', effort: '' },
     ]);
     prefs.lang = 'zh-CN';
     flushSync();
@@ -411,8 +346,8 @@ describe('BriefCard task choices', () => {
     const { group, done } = setup();
     const base = row<BriefMsg>('row-msg-brief-confirmed');
     const signed = [
-      { model: 'gpt-5.4', effort: 'low', check: 'read' },
-      { model: 'opus', effort: 'max', check: 'test' },
+      { model: 'gpt-5.4', effort: 'low' },
+      { model: 'opus', effort: 'max' },
     ];
     const state = base.state as Extract<BriefMsg['state'], { status: 'confirmed' }>;
     const signedAct = JSON.stringify({ t: 'act', action: 'confirm', arg: JSON.stringify(signed) });
@@ -422,8 +357,8 @@ describe('BriefCard task choices', () => {
       state: { ...state, act: { ...state.act, p: signedAct } },
     };
     show(BriefCard, { group, msg });
-    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level low Review method Read the code');
-    expect(read(settings(1))).toBe('Model Opus Thinking level max Review method Run the tests');
+    expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level low');
+    expect(read(settings(1))).toBe('Model Opus Thinking level max');
     expect(document.querySelector('.choice button')).toBeNull();
     done();
   });

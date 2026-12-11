@@ -47,7 +47,6 @@
       title: 'Web: indicator and notice',
       req: 'w_e99TfEZyQ5LEQo5H4EwQ',
     }),
-    row('row-task-accept'),
     row('row-task-added'),
     row('row-board-claim'),
     row('row-board-claim-waiting'),

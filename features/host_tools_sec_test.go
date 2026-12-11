@@ -85,18 +85,20 @@ func hostToolsSecSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^a host group with secretary "([^"]+)", AIs "([^"]+)" and "([^"]+)", owner "([^"]+)", and task "T-12"$`, func(secName, ai1, ai2, ownerName string) error {
 		return w.setup(cleanup, secName, ai1, ai2, ownerName)
 	})
-	sc.Step(`^a host group with secretary "([^"]+)", one working AI "([^"]+)", owner "([^"]+)"$`, func(secName, ai1, ownerName string) error {
-		if err := w.setup(cleanup, secName, ai1, "Codex", ownerName); err != nil {
+	sc.Step(`^a host group with secretary "([^"]+)", no working AI, owner "([^"]+)"$`, func(secName, ownerName string) error {
+		if err := w.setup(cleanup, secName, "Claude Code", "Codex", ownerName); err != nil {
 			return err
 		}
-		raw, err := json.Marshal(proto.GoneRow{
-			RowHeader: proto.RowHeader{Type: "member", ID: w.home.codexMID, Seq: 9},
-			Gone:      true,
-		})
-		if err != nil {
-			return err
+		for i, id := range []string{w.home.claudeMID, w.home.codexMID} {
+			raw, err := json.Marshal(proto.GoneRow{
+				RowHeader: proto.RowHeader{Type: "member", ID: id, Seq: int64(9 + i)},
+				Gone:      true,
+			})
+			if err != nil {
+				return err
+			}
+			w.h.Rows.Put(w.home.groupID, "member", id, raw)
 		}
-		w.h.Rows.Put(w.home.groupID, "member", w.home.codexMID, raw)
 		return nil
 	})
 	sc.Step(`^the home received no commands$`, func() error {
@@ -141,8 +143,8 @@ func hostToolsSecSteps(sc *godog.ScenarioContext, _ fixtures) {
 		}
 		return nil
 	})
-	sc.Step(`^the home received a signed "brief" post from "([^"]+)" mentioning "([^"]+)" with pass (\d+)$`, func(_, _ string, pass int) error {
-		return w.checkBriefPost(pass)
+	sc.Step(`^the home received a signed "brief" post from "([^"]+)" mentioning "([^"]+)"$`, func(_, _ string) error {
+		return w.checkBriefPost()
 	})
 	sc.Step(`^the home received "task" commands "([^"]+)" for task "T-12"$`, w.checkTaskCommands)
 	sc.Step(`^the home received a "decision" post on "T-12" recommending "([^"]+)" to "([^"]+)"$`, func(rec, _ string) error {
@@ -192,7 +194,7 @@ func (w *secScenarioWorld) seedRows(secName, ai1, ai2, ownerName, hostDev string
 	put("group", w.home.groupID, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: w.home.groupID, Seq: 1},
 		Name:      "Website", Home: "home-dev",
-		Secretary: w.home.secMID, Pass: 90, PassFoundation: 70, Created: 1_763_600_000_000,
+		Secretary: w.home.secMID, Created: 1_763_600_000_000,
 	})
 	put("member", w.home.ownerMID, proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: w.home.ownerMID, Seq: 2}, Group: w.home.groupID, Kind: "human", User: w.ownerUID, Name: ownerName, LastSeen: 1_763_600_000_000},
@@ -214,7 +216,7 @@ func (w *secScenarioWorld) seedRows(secName, ai1, ai2, ownerName, hostDev string
 	put("task", w.taskID, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: w.taskID, Seq: 10},
 		Group:     w.home.groupID, Num: 12, Title: "Show path", Origin: "brief", Brief: w.home.briefID,
-		State: "active", Step: "work", Assignee: w.home.claudeMID, Reviewer: w.home.codexMID, Pass: 90, Depends: []string{},
+		State: "active", Assignee: w.home.claudeMID, Depends: []string{},
 		Stats: proto.TaskStats{Started: 1_763_600_000_000}, Created: 1_763_600_000_000,
 	})
 }
@@ -267,7 +269,7 @@ func (w *secScenarioWorld) checkOK() error {
 	return nil
 }
 
-func (w *secScenarioWorld) checkBriefPost(wantPass int) error {
+func (w *secScenarioWorld) checkBriefPost() error {
 	if len(w.home.cmds) != 1 {
 		return fmt.Errorf("got %d cmds, want 1", len(w.home.cmds))
 	}
@@ -279,12 +281,12 @@ func (w *secScenarioWorld) checkBriefPost(wantPass int) error {
 	if err := proto.Decode([]byte(w.home.cmds[0].Env.Payload), &p); err != nil {
 		return err
 	}
-	return w.verifyBriefFields(p, wantPass)
+	return w.verifyBriefFields(p)
 }
 
-func (w *secScenarioWorld) verifyBriefFields(p proto.Post[proto.BriefBody], wantPass int) error {
-	if string(p.As) != w.home.secMID || p.Body.Pass != wantPass {
-		return fmt.Errorf("unexpected brief header/pass: %+v", p)
+func (w *secScenarioWorld) verifyBriefFields(p proto.Post[proto.BriefBody]) error {
+	if string(p.As) != w.home.secMID {
+		return fmt.Errorf("unexpected brief header: %+v", p)
 	}
 	if p.Body.Requester != w.home.ownerMID || !slices.Equal(p.Mentions, []proto.ID{proto.ID(w.home.ownerMID)}) {
 		return fmt.Errorf("unexpected brief requester/mentions: %+v", p)
@@ -378,12 +380,12 @@ func registerSecBoardStepsPart2(sc *godog.ScenarioContext, cleanup func(func()),
 	sc.Step(`^the secretary's host holds REQ-3, its task T-12 and the entries E-640 and E-825$`, func() error {
 		return w.setupBoard(cleanup, "Alex", "Atlas", "Birch")
 	})
-	sc.Step(`^the secretary calls propose_brief with req "([^"]+)", agreements (\[\{.*\}\]), a task with after \["([^"]+)"\] and a last task with accept true$`, w.whenProposeReqBrief)
-	sc.Step(`^the brief's body has the id of REQ-3 as req, the first agreement with to \[the member id of "Atlas"\], the second with the id of E-640 as entry, the id of T-12 in after of that task, and accept true on the last task$`, func() error {
+	sc.Step(`^the secretary calls propose_brief with req "([^"]+)", agreements (\[\{.*\}\]), a task with after \["([^"]+)"\] and a second task$`, w.whenProposeReqBrief)
+	sc.Step(`^the brief's body has the id of REQ-3 as req, the first agreement with to \[the member id of "Atlas"\], the second with the id of E-640 as entry, and the id of T-12 in after of that task$`, func() error {
 		return w.checkReqBriefBody()
 	})
-	sc.Step(`^the secretary calls add_task with req "([^"]+)", title "([^"]+)", plan "([^"]+)", assignee "([^"]+)", reviewer "([^"]+)" and fixes "([^"]+)"$`, w.whenAddTask)
-	sc.Step(`^the home receives "task add" with those ids, after \[\] and foundation false, and when the home answers num (\d+) the tool answers (\{.*\})$`, w.checkTaskAddAndResult)
+	sc.Step(`^the secretary calls add_task with req "([^"]+)", title "([^"]+)", plan "([^"]+)" and assignee "([^"]+)"$`, w.whenAddTask)
+	sc.Step(`^the home receives "task add" with those ids and after \[\], and when the home answers num (\d+) the tool answers (\{.*\})$`, w.checkTaskAddAndResult)
 	sc.Step(`^the secretary calls archive_requirement with req "([^"]+)" and keep \[([^\]]+)\]$`, func(req, rawKeep string) error {
 		return w.callSecTool("archive_requirement", map[string]any{"req": req, "keep": parseSecCSV(rawKeep)})
 	})
@@ -570,8 +572,8 @@ func (w *secScenarioWorld) whenProposeReqBrief(req, rawAg, afterTask string) err
 		"scope_in": []string{"node"}, "scope_out": []string{"relay"},
 		"req": req, "agreements": ags,
 		"tasks": []map[string]any{
-			{"title": "Part 1", "assignee": "Atlas", "reviewer": "Birch", "after": []string{afterTask}},
-			{"title": "Accept", "assignee": "Birch", "reviewer": "Atlas", "accept": true},
+			{"title": "Part 1", "assignee": "Atlas", "after": []string{afterTask}},
+			{"title": "Part 2", "assignee": "Birch"},
 		},
 	})
 }
@@ -597,16 +599,15 @@ func (w *secScenarioWorld) verifyReqBriefDetails(body proto.BriefBody) error {
 	if body.Agreements[1].Entry != w.home.entry640 {
 		return fmt.Errorf("unexpected agreement 1: %+v", body.Agreements[1])
 	}
-	if !slices.Equal(body.Tasks[0].After, []string{w.taskID}) || !bool(body.Tasks[1].Accept) {
+	if !slices.Equal(body.Tasks[0].After, []string{w.taskID}) {
 		return fmt.Errorf("unexpected brief tasks: %+v", body.Tasks)
 	}
 	return nil
 }
 
-func (w *secScenarioWorld) whenAddTask(req, title, plan, assignee, reviewer, fixes string) error {
+func (w *secScenarioWorld) whenAddTask(req, title, plan, assignee string) error {
 	return w.callSecTool("add_task", map[string]any{
-		"req": req, "title": title, "plan": plan,
-		"assignee": assignee, "reviewer": reviewer, "fixes": fixes, "why": "Rework the failed part.",
+		"req": req, "title": title, "plan": plan, "assignee": assignee, "why": "Fix the order.",
 	})
 }
 
@@ -630,15 +631,15 @@ func (w *secScenarioWorld) verifyTaskAdd(cmd proto.TaskAdd) error {
 	if cmd.Op != "add" || string(cmd.Req) != w.home.req3ID {
 		return fmt.Errorf("unexpected TaskAdd target: %+v", cmd)
 	}
-	if string(cmd.Fixes) != w.taskID || len(cmd.After) != 0 || cmd.Foundation {
+	if len(cmd.After) != 0 {
 		return fmt.Errorf("unexpected TaskAdd deps: %+v", cmd)
 	}
-	return verifyTaskAddRoles(cmd, w.home.claudeMID, w.home.codexMID)
+	return verifyTaskAddRoles(cmd, w.home.claudeMID)
 }
 
-func verifyTaskAddRoles(cmd proto.TaskAdd, wantAssignee, wantReviewer string) error {
-	if string(cmd.Assignee) != wantAssignee || string(cmd.Reviewer) != wantReviewer {
-		return fmt.Errorf("unexpected TaskAdd roles: %+v", cmd)
+func verifyTaskAddRoles(cmd proto.TaskAdd, wantAssignee string) error {
+	if string(cmd.Assignee) != wantAssignee {
+		return fmt.Errorf("unexpected TaskAdd assignee: %+v", cmd)
 	}
 	return nil
 }

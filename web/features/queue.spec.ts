@@ -20,7 +20,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   let sent: string[];
 
   const working = { g, name: 'Codex', state: 'working', task };
-  const reviewer = 'cmV2aWV3ZXItMDAwMDAwMDE';
   const settled = (check: () => void) =>
     vi.waitFor(() => {
       flushSync();
@@ -108,16 +107,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       flushSync();
     });
     Then('the message says nothing of it any more', silent);
-  });
-
-  Scenario("A reviewer's review is interrupted, not a task of its own", ({ Given, When, Then }) => {
-    Given('Codex reviews T-12', () => {
-      home.write(g, example('row-task', { g, assignee: reviewer, num: 12 }));
-    });
-    When('Alex writes to Codex', () => void say());
-    Then('the message offers "Go first, interrupting the review"', () =>
-      expect(texts('.wait button')).toEqual(['Go first, interrupting the review']),
-    );
   });
 
   Scenario('Every waiting message can go first', ({ When, Then }) => {

@@ -67,8 +67,7 @@ func TestInboxDelivery(t *testing.T) {
 
 func TestReceipts(t *testing.T) {
 	s := openDB(t, ":memory:")
-	no := false
-	out := Outcome{OK: true, Num: 12, Round: 1, Passed: &no}
+	out := Outcome{OK: true, Num: 12}
 	denied := Outcome{Code: "forbidden"}
 	check(t, s.Write(func(tx *Tx) error {
 		if err := tx.PutReceipt("a", "n", 40, out); err != nil {
@@ -76,7 +75,7 @@ func TestReceipts(t *testing.T) {
 		}
 		return tx.PutReceipt("b", "n", 50, denied)
 	}))
-	equal(t, scalar[string](t, s.db, "SELECT answer FROM receipt WHERE k='a'"), `{"ok":true,"num":12,"passed":false,"round":1}`)
+	equal(t, scalar[string](t, s.db, "SELECT answer FROM receipt WHERE k='a'"), `{"ok":true,"num":12}`)
 	equal(t, scalar[string](t, s.db, "SELECT answer FROM receipt WHERE k='b'"), `{"code":"forbidden"}`)
 	err := s.Write(func(tx *Tx) error { return tx.PutReceipt("a", "n", 60, denied) })
 	if err == nil || !strings.Contains(err.Error(), "UNIQUE constraint failed: receipt.k, receipt.n") {

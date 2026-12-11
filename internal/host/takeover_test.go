@@ -129,7 +129,7 @@ func newTkRig(t *testing.T) *tkRig {
 func (r *tkRig) putGroup() {
 	grp := proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: runGroup1, Seq: 1}, Name: "Website",
-		Home: "home-dev", Secretary: tkSec, Pass: 85,
+		Home: "home-dev", Secretary: tkSec,
 	}
 	r.h.Rows.Put(runGroup1, "group", runGroup1, json.RawMessage(marshalWire(grp)))
 }
@@ -144,9 +144,9 @@ func (r *tkRig) putMember(id, cli string, sec bool) {
 	r.h.Sessions.Create(Session{SessionKey: SessionKey{Group: runGroup1, Member: id}, Kind: GroupSession, Folder: r.folder, Agent: cli, Home: "home-dev", Name: cli, Secretary: sec})
 }
 
-func (r *tkRig) putTask(id, state, assignee, reviewer string, num int) {
+func (r *tkRig) putTask(id, state, assignee, _ string, num int) {
 	task := proto.TaskRow{
-		RowHeader: proto.RowHeader{Type: "task", ID: id, Seq: 3}, Group: runGroup1, Num: num, Title: "Fix it", Origin: "direct", State: state, Step: "work", Assignee: assignee, Reviewer: reviewer, Depends: []string{},
+		RowHeader: proto.RowHeader{Type: "task", ID: id, Seq: 3}, Group: runGroup1, Num: num, Title: "Fix it", Origin: "direct", State: state, Assignee: assignee, Depends: []string{},
 	}
 	r.h.Rows.Put(runGroup1, "task", id, json.RawMessage(marshalWire(task)))
 }
@@ -595,32 +595,19 @@ func TestTakeoverPicksTheTaskSessionUsedLast(t *testing.T) {
 	}
 }
 
-func TestTakeoverNamedTasksOfAssigneeAndReviewer(t *testing.T) {
+func TestTakeoverNamedTaskOfAssignee(t *testing.T) {
 	r := newTkRig(t)
 	r.putTask(tkTask, "paused", runAI1, runAI2, 1)
-	reviewKey := SessionKey{Group: runGroup1, Member: runAI2, Task: tkTask}
-	rs := makeRunSession(reviewKey, ReviewSession, r.folder)
-	rs.Agent, rs.CLISession = "codex", "thread-r"
-	r.h.Sessions.Create(rs)
-	if err := r.start(runAI2, tkTask); err != nil {
-		t.Fatal(err)
-	}
-	if s := r.session(reviewKey); s.Kind != ReviewSession || s.State != Takeover || r.lastOpened().Session != "thread-r" {
-		t.Fatalf("review takeover = %+v", s)
-	}
-	tkCode(t, Runner.Turn(t.Context(), r.h, reviewKey, "x", Turn{Kind: ItemsTurn}), "conflict")
 	if err := r.start(runAI1, tkTask); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.session(SessionKey{Group: runGroup1, Member: runAI1, Task: tkTask}); s.Kind != TaskSession || s.State != Takeover || s.Folder != r.folder {
 		t.Fatalf("assignee takeover = %+v", s)
 	}
-	r.end(runAI2)
 	r.end(runAI1)
-	r.waitReleased(runAI2)
 	r.waitReleased(runAI1)
 	posts := r.sent("post", "handback")
-	if len(posts) != 2 || posts[0]["thread"] != tkTask || posts[1]["thread"] != tkTask {
+	if len(posts) != 1 || posts[0]["thread"] != tkTask {
 		t.Fatalf("hand-back posts = %v", posts)
 	}
 	if err := r.start(runAI1, ""); err != nil || len(r.sent("task", "start")) != 0 || r.session(SessionKey{Group: runGroup1, Member: runAI1, Task: tkTask}).State != Takeover {

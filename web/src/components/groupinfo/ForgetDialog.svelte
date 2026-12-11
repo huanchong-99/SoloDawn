@@ -17,10 +17,9 @@
     note: { title: 'groupinfo.confirm.note', body: 'groupinfo.confirm.body' },
     preset: { title: 'preset.confirm', body: 'preset.confirm.body' },
     doc: { title: 'kb.confirm', body: 'kb.confirm.body' },
-    review: { title: 'groupinfo.confirm.review', body: 'groupinfo.confirm.body' },
   } as const;
 
-  /** Confirmation dialog that sends `forget` for one note, preset, document, or review ledger entry. */
+  /** Confirmation dialog that sends `forget` for one note, preset, or document. */
   let {
     group,
     target,
@@ -31,7 +30,7 @@
     onclose: () => void;
   } = $props();
   const uid = $props.id();
-  const copy = $derived(confirmText[target.r === 'note' ? (target.kind ?? 'note') : 'review']);
+  const copy = $derived(confirmText[target.kind ?? 'note']);
 
   let dialog: HTMLDialogElement;
   let busy = $state(false);

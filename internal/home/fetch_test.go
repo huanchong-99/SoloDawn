@@ -193,10 +193,7 @@ func TestFetchPagesNotesAndReviewsByKind(t *testing.T) {
 	equal(t, []any{ids, more}, []any{[]string{"kb1"}, false})
 
 	ids, more = fetParsed(t, 23, fetCall(p, fetKind(23, groupID, "review", 0, 1)))
-	equal(t, []any{ids, more}, []any{[]string{"r2"}, true})
-
-	ids, more = fetParsed(t, 24, fetCall(p, fetKind(24, groupID, "review", 10, 100)))
-	equal(t, []any{ids, more}, []any{[]string{"r1"}, false})
+	equal(t, []any{ids, more}, []any{[]string{}, false})
 
 	ids, more = fetParsed(t, 25, fetCall(p, fetKind(25, groupID, "text", 0, 10)))
 	equal(t, []any{ids, more}, []any{[]string{}, false})

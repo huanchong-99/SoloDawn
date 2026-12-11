@@ -39,25 +39,12 @@ func TestTurnOneLineMemberRosterAndWorkLines(t *testing.T) {
 		agtCheck(t, err)
 		assertNoForgedLine(t, roster, `- "Codex" · codex on laptop · /srv/work · standard · waiting`)
 		assertNoForgedLine(t, roster, `  models: gpt-5.4 (high)`)
-
-		// Review turn workLines.
-		task := r.baseTask()
-		task.Step, task.Report = "review", tReport
-		r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
-		reviewer := Session{SessionKey: SessionKey{Group: tGroupID, Member: tAIID, Task: tTaskID}, Kind: ReviewSession, Folder: tFolder, Home: r.homeKey.ID(), Name: "Claude Code", Report: tReport}
-		item := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tAIID), Why: "review", Task: proto.ID(tTaskID), Msg: proto.ID(tReport)}, r.reportMsg(tPeerID), nil)
-		review, _, err := Compose(r.h, reviewer, ItemsTurn, []json.RawMessage{item})
-		agtCheck(t, err)
-		assertNoForgedLine(t, review, `Work: by "Codex" on laptop, in /srv/work`)
 	}
 }
 
-func TestTurnOneLineTaskStartFolderAndReviewer(t *testing.T) {
+func TestTurnOneLineTaskStartFolder(t *testing.T) {
 	for _, br := range lineBreaks {
 		r := newTurnRig(t)
-		setTurnProfile(t, r, tPeerID, func(ai *proto.AIMemberRow) {
-			ai.Name = "Codex" + br + forgedTurnLine
-		})
 		task := r.baseTask()
 		r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
 		s := r.session(TaskSession, false, "")
@@ -66,7 +53,6 @@ func TestTurnOneLineTaskStartFolderAndReviewer(t *testing.T) {
 		got, _, err := Compose(r.h, s, ItemsTurn, []json.RawMessage{item})
 		agtCheck(t, err)
 		assertNoForgedLine(t, got, "Folder: /home/dev/ws (your workspace in this group)")
-		assertNoForgedLine(t, got, "Reviewer: Codex   Pass score: 90")
 	}
 }
 
@@ -95,7 +81,7 @@ func TestTurnOneLineNoticeDetailAndDecisionRecommended(t *testing.T) {
 	}
 }
 
-func TestTurnOneLineBriefTaskTitleAndReviewFile(t *testing.T) {
+func TestTurnOneLineBriefTaskTitle(t *testing.T) {
 	for _, br := range lineBreaks {
 		r := newTurnRig(t)
 		// Brief message task title.
@@ -103,24 +89,6 @@ func TestTurnOneLineBriefTaskTitleAndReviewFile(t *testing.T) {
 		gotBrief, err := formatBriefMsg(mustDecodeMsg(t, r.briefMsgJSON(tBriefID, &proto.CardState{Status: "pending"})))
 		agtCheck(t, err)
 		assertNoForgedLine(t, gotBrief, "1. Step one")
-
-		// Review item file location (with and without line number).
-		file := "a.go" + br + forgedTurnLine
-		line := 42
-		reviewMsg := proto.MessageRow[proto.ReviewBody, *proto.CardState]{
-			RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 11}, Pos: 11, Group: tGroupID, Thread: &tTaskID, By: tPeerID, Kind: "review",
-			Timestamp: seamStart, Mentions: []string{},
-			Body: proto.ReviewBody{
-				Task: tTaskID, Report: tReport, Round: 1, Score: 80, Pass: 90,
-				Items: []proto.ReviewItem{
-					{File: &file, Line: &line, Text: "fix"},
-					{File: &file, Text: "also"},
-				},
-			},
-		}
-		gotRev, err := formatReviewMsg(mustDecodeMsg(t, mustJSON(t, reviewMsg)))
-		agtCheck(t, err)
-		assertNoForgedLine(t, gotRev, "- a.go:42: fix\n- a.go: also")
 	}
 }
 
@@ -151,20 +119,20 @@ func TestTurnOneLineBoardFields(t *testing.T) {
 		doneTask := proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: doneTaskID, Seq: 21}, Group: tGroupID, Num: 11,
 			Title: "Part A" + br + forgedTurnLine, Origin: "brief", Brief: tBriefID, Req: reqID,
-			State: "done", Step: "review", Assignee: tPeerID, Reviewer: tAIID, Pass: 90,
-			Depends: []string{}, Review: &proto.Review{Round: 1, Score: 95, OK: true, By: tAIID, Report: tReport, At: seamStart},
+			State: "done", Assignee: tPeerID,
+			Depends: []string{},
 		}
 		r.h.Rows.Put(tGroupID, "task", doneTaskID, mustJSON(t, doneTask))
 		// Plain fallback task (unknown state) exercises mapTaskEntry plain branch.
 		plainTask := proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: plainTaskID, Seq: 22}, Group: tGroupID, Num: 13,
 			Title: "Mystery" + br + forgedTurnLine, Origin: "direct", Req: reqID,
-			State: "odd" + br + forgedTurnLine, Step: "work", Assignee: tPeerID, Pass: 90, Depends: []string{},
+			State: "odd" + br + forgedTurnLine, Assignee: tPeerID, Depends: []string{},
 		}
 		r.h.Rows.Put(tGroupID, "task", plainTaskID, mustJSON(t, plainTask))
-		acceptTask := r.baseTask()
-		acceptTask.Req, acceptTask.Accept = reqID, true
-		r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, acceptTask))
+		workTask := r.baseTask()
+		workTask.Req = reqID
+		r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, workTask))
 		r.h.Rows.Put(tGroupID, "board", boardID, mustJSON(t, proto.BoardRow{
 			RowHeader: proto.RowHeader{Type: "board", ID: boardID, Seq: 23}, Pos: 1, Group: tGroupID, Req: reqID,
 			Kind: "agreement", Status: "open", Text: "line1" + br + "line2", By: tPeerID, Ed: tPeerID, Rev: 1, At: seamStart,
@@ -181,13 +149,12 @@ func TestTurnOneLineBoardFields(t *testing.T) {
 			Refs: []string{}, To: []string{},
 		}))
 
-		// First assign turn of acceptance task exercises workWhere (HostName), quoteBoard (Name, Title),
+		// First assign turn exercises quoteBoard (Name, Title),
 		// plain task fallback (Title, State), boardText (\r/\n), and claimHead (What, open & waiting).
 		assignItem := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tAIID), Why: "assign", Task: proto.ID(tTaskID)}, nil, nil)
 		gotAssign, _, err := Compose(r.h, r.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{assignItem})
 		agtCheck(t, err)
-		assertNoForgedLine(t, gotAssign, "in its folder on laptop; no branch named")
-		assertNoForgedLine(t, gotAssign, `- T-11 "Part A" · "Codex", review you · passed 95 of 90`)
+		assertNoForgedLine(t, gotAssign, `- T-11 "Part A" · "Codex" · done`)
 		assertNoForgedLine(t, gotAssign, `- T-13 Mystery · odd`)
 		assertNoForgedLine(t, gotAssign, `- E-1 by "Codex", not approved by a person: line1 line2`)
 		assertNoForgedLine(t, gotAssign, `- E-2 "Codex" has api.go: claiming`)
@@ -342,16 +309,6 @@ func TestTurnEscapeCarriedMessagesAndHistory(t *testing.T) {
 		gotRevise, err := formatConfirmedBrief(reviseMsg)
 		agtCheck(t, err)
 		assertForgedEscaped(t, gotRevise, forgedTurnLine)
-
-		// Review msg.Text and ReviewItem.Text.
-		revMsg := proto.MessageRow[proto.ReviewBody, *proto.CardState]{
-			RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 12}, Pos: 12, Group: tGroupID, Thread: &tTaskID, By: tPeerID, Kind: "review",
-			Timestamp: seamStart, Mentions: []string{}, Text: "summary" + br + forgedTurnLine,
-			Body: proto.ReviewBody{Task: tTaskID, Report: tReport, Round: 1, Score: 80, Pass: 90, Items: []proto.ReviewItem{{Text: "issue" + br + forgedTurnLine}}},
-		}
-		gotRev, err := formatReviewMsg(mustDecodeMsg(t, mustJSON(t, revMsg)))
-		agtCheck(t, err)
-		assertForgedEscaped(t, gotRev, forgedTurnLine)
 	}
 }
 
@@ -368,10 +325,6 @@ func TestTurnEscapeCarriedSpecsNotesPresetsAndBoard(t *testing.T) {
 		assertForgedEscaped(t, gotBrief, forgedTurnLine)
 
 		r := newTurnRig(t)
-		r.brief.Criteria = []string{body}
-		gotOther, err := criteriaLines(mustDecodeMsg(t, r.briefMsgJSON(tBriefID, &proto.CardState{Status: "confirmed"})))
-		agtCheck(t, err)
-		assertForgedEscaped(t, strings.Join(gotOther, "\n"), forgedTurnLine)
 
 		// Task Plan and style preset.
 		presetName := "ui-clean"
@@ -450,7 +403,6 @@ func TestInstructionsStateHeaderAndQuoteRule(t *testing.T) {
 		{Kind: GroupSession, Secretary: true},
 		{Kind: GroupSession},
 		{Kind: TaskSession},
-		{Kind: ReviewSession},
 	} {
 		if got := instructionsFor(s); !strings.Contains(got, want) {
 			t.Fatalf("%+v instructions missing header/quote rule", s)

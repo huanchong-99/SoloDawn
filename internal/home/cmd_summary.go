@@ -117,8 +117,6 @@ func (s *State) sumSummaryMsg(c Command, p proto.Post[proto.SummarySigned], thre
 func sumSummaryBody(task proto.TaskRow) proto.SummaryBody {
 	return proto.SummaryBody{
 		Task:    task.ID,
-		Score:   task.Review.Score,
-		Rounds:  task.Review.Round,
 		Minutes: int((*task.Stats.Ended - task.Stats.Started) / sumMinuteMS),
 	}
 }

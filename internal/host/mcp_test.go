@@ -188,7 +188,6 @@ func registerSupersetTools(t *testing.T, lists proto.ToolLists) {
 		"kb_search":           {Description: "search kb", Schema: find(lists.Secretary, "kb_search"), Call: noop},
 		"start_task":          {Description: "start a task", Schema: find(lists.Group, "start_task"), For: func(c Caller) bool { return c.Kind == GroupSession && !c.Secretary }, Call: noop},
 		"submit_task":         {Description: "submit task", Schema: find(lists.Task, "submit_task"), For: func(c Caller) bool { return c.Kind == TaskSession }, Call: noop},
-		"submit_review":       {Description: "submit review", Schema: find(lists.Review, "submit_review"), For: func(c Caller) bool { return c.Kind == ReviewSession }, Call: noop},
 		"request_decision":    {Description: "request a decision", Schema: find(lists.Secretary, "request_decision"), Call: noop},
 		"net_status":          {Description: "network status", Schema: nil, Call: noop},
 		"propose_brief":       {Description: "propose a brief", Schema: find(lists.Secretary, "propose_brief"), For: func(c Caller) bool { return c.Secretary }, Call: noop},
@@ -231,12 +230,7 @@ func TestToolListsMatchGoldenSchemas(t *testing.T) {
 			level:   1,
 			want:    lists.Group,
 		},
-		{
-			name:    "review",
-			session: Session{SessionKey: SessionKey{Group: "g1", Member: "m2", Task: "t9"}, Kind: ReviewSession, Folder: "repo", Agent: "codex", Home: "h1", Name: "Codex"},
-			level:   1,
-			want:    lists.Review,
-		},
+
 		{
 			name:    "task_level_1",
 			session: Session{SessionKey: SessionKey{Group: "g1", Member: "m3", Task: "t1"}, Kind: TaskSession, Folder: "repo", Agent: "claude", Home: "h1", Name: "Claude"},

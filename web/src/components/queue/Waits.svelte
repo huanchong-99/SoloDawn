@@ -37,10 +37,9 @@
       .replace('{task}', tag(task))
       .replace('{ai}', () => ai.name);
 
-  /** What a `jump` does to the one AI: it interrupts a review, the session the message goes to, or
+  /** What a `jump` does to the one AI: it interrupts the session the message goes to, or
    *  a task, which pauses (flows/agent-turn.md C). */
-  function effect({ ai, task }: Wait) {
-    if (task.assignee !== ai.id) return 'queue.first.review';
+  function effect({ task }: Wait) {
     return msg.thread === task.id ? 'queue.first.turn' : 'queue.first';
   }
   const offer = $derived.by(() => {

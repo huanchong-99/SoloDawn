@@ -7,7 +7,6 @@ import (
 
 	"github.com/huanchong-99/SoloDawn/internal/home"
 	"github.com/huanchong-99/SoloDawn/internal/proto"
-	"github.com/huanchong-99/SoloDawn/internal/store"
 )
 
 func TestProfileValidation(t *testing.T) {
@@ -56,89 +55,6 @@ func TestProfileAddAndSet(t *testing.T) {
 	set.ProfileSet = proto.ProfileSet{Tier: new("standard")}
 	briefRefused(t, grpApply(t, s, memDisk{}, receipts{}, guest, set), "forbidden")
 	briefRefused(t, grpApply(t, s, memDisk{}, receipts{}, laptop, set), "forbidden")
-}
-
-func TestProfileAssignmentAndRowFive(t *testing.T) {
-	base := machineTask().set(func(t *proto.TaskRow) {
-		t.Stuck = &proto.Stuck{Kind: "review", N: 2, Ask: true}
-	})
-	machineRun(t, []machineCase{
-		{name: "row 5 refuses while asking",
-			in: base, ev: machineEvent(home.OnReport, home.ByAI, home.Event{Member: mcA, Report: "m2"}), err: home.RefusedConflict},
-		{name: "row 11 clears on reassignment",
-			in:  base,
-			ev:  machineEvent(home.OnAssign, home.ByAdmin, home.Event{Assignee: mcB}),
-			out: func(t *proto.TaskRow) { t.Assignee, t.Stuck = mcB, nil },
-			fx:  home.Effects{Cards: "reassigned", Retire: []home.ItemFilter{{AI: mcA}}, Items: []home.TaskItem{{Why: "assign", AI: mcB}}}},
-	})
-}
-
-func TestProfileCountSameFailures(t *testing.T) {
-	base := machineTask().at("active", "review").set(func(t *proto.TaskRow) {
-		t.Stuck = &proto.Stuck{Kind: "review", N: 1}
-	})
-	without := machineEvent(home.OnReview, home.ByAI, home.Event{Member: mcR, Report: "m1", Score: 85})
-	with := without
-	with.Stronger = true
-	tasks, _ := mcPlay(t, base.TaskRow, without)
-	equal(t, tasks[0].Stuck, &proto.Stuck{Kind: "review", N: 2})
-	tasks, _ = mcPlay(t, base.TaskRow, with)
-	equal(t, tasks[0].Stuck, &proto.Stuck{Kind: "review", N: 2, Ask: true})
-}
-
-func TestProfileHomeRefusesSubmission(t *testing.T) {
-	s, d := revState(t)
-	c := s.AIs[aiID]
-	c.Tier, c.State, c.Secretary = "strong", "offline", true
-	s.AIs[aiID] = c
-	for n := byte(121); n <= 123; n += 2 {
-		res := revApply(t, s, d, laptop, revReportPayload(n, revAssignee, "Done."))
-		equal(t, res.Answer, store.Outcome{OK: true})
-		s.Commit(res)
-		res = revApply(t, s, d, revReviewBox, revReviewPayload(n+1, revReviewer, id(n), 10, []proto.ReviewItem{}))
-		equal(t, res.Answer.OK, true)
-		s.Commit(res)
-	}
-	stuck := s.Tasks[revTaskID].Stuck
-	equal(t, stuck, &proto.Stuck{Kind: "review", N: 2, Ask: true})
-	res := revApply(t, s, d, laptop, revReportPayload(127, revAssignee, "Done."))
-	briefRefused(t, res, "conflict")
-	equal(t, res.Msg, "ask a stronger AI before submitting again")
-	equal(t, len(res.Rows), 0)
-}
-
-func TestProfileReplyClearsOnlyTheAssigneesCallToAStrongerAI(t *testing.T) {
-	for _, tc := range []struct {
-		name, caller, tier, thread string
-		wantAsk                    bool
-	}{
-		{"stronger", calA, "strong", calTaskID, false},
-		{"equal", calA, "standard", calTaskID, true},
-		{"weaker", calA, "light", calTaskID, true},
-		{"other caller", calC, "strong", calTaskID, true},
-		{"other thread", calA, "strong", calOtherT, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := calState(t)
-			ai := s.AIs[calB]
-			ai.Tier = tc.tier
-			s.AIs[calB] = ai
-			task := s.Tasks[calTaskID]
-			task.Stuck = &proto.Stuck{Kind: "review", N: 2, Ask: true}
-			s.Tasks[calTaskID] = task
-			call := calCallCmd(122, calCallTS, tc.caller, &tc.thread, "Question?", proto.CallBody{To: calB, Depth: 1, Wait: true})
-			_, sent := calSend(t, s, disk{}, receipts{}, laptop, call)
-			equal(t, sent.Answer, store.Outcome{OK: true})
-			s.Commit(sent)
-			msg := sent.Rows[0].Value().(proto.MsgRow)
-			reply := calReplyCmd(123, calReplyTS, calB, &tc.thread, msg.ID, "Answer.")
-			_, res := calSend(t, s, disk{msg.ID: msg}, receipts{}, laptop, reply)
-			equal(t, res.Answer, store.Outcome{OK: true})
-			equal(t, s.Tasks[calTaskID].Stuck, &proto.Stuck{Kind: "review", N: 2, Ask: true})
-			s.Commit(res)
-			equal(t, s.Tasks[calTaskID].Stuck, &proto.Stuck{Kind: "review", N: 2, Ask: tc.wantAsk})
-		})
-	}
 }
 
 func TestProfileEditSurvivesHomeRestart(t *testing.T) {

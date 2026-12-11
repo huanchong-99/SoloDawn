@@ -33,7 +33,7 @@ func init() {
 
 func onlyExternal(c Caller) bool { return c.External }
 
-var externalKinds = []Kind{GroupSession, TaskSession, ReviewSession}
+var externalKinds = []Kind{GroupSession, TaskSession}
 
 // externalCaller is the caller an external AI's member id stands for: the
 // session and turn of its open run, or its group session without one, at level 3

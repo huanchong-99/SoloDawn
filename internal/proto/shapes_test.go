@@ -1,6 +1,7 @@
 package proto
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -62,7 +63,6 @@ var shapes = map[string]reflect.Type{
 	"cmd-noted":                      of[CmdResult](),
 	"cmd-ok":                         of[CmdResult](),
 	"cmd-pair-link":                  of[CmdResult](),
-	"cmd-reviewed":                   of[CmdResult](),
 	"cmd-started":                    of[CmdResult](),
 	"code-new":                       of[Code](),
 	"code-off":                       of[Code](),
@@ -123,8 +123,6 @@ var shapes = map[string]reflect.Type{
 	"item-notice":                    of[Item](),
 	"item-reply":                     of[Item](),
 	"item-resume":                    of[Item](),
-	"item-review":                    of[Item](),
-	"item-reviewed":                  of[Item](),
 	"item-watch":                     of[Item](),
 	"join":                           of[Join](),
 	"jump":                           of[Jump](),
@@ -169,8 +167,6 @@ var shapes = map[string]reflect.Type{
 	"post-reply":                     of[Post[EmptyBody]](),
 	"post-report":                    of[Post[EmptyBody]](),
 	"post-report-branch":             of[Post[ReportBody]](),
-	"post-review":                    of[Post[ReviewSigned]](),
-	"post-review-task":               of[Post[ReviewSigned]](),
 	"post-summary":                   of[Post[EmptyBody]](),
 	"post-summary-req":               of[Post[SummarySigned]](),
 	"post-text":                      of[Post[EmptyBody]](),
@@ -238,7 +234,7 @@ var shapes = map[string]reflect.Type{
 	"row-msg-question":               plain[EmptyBody](),
 	"row-msg-reply":                  plain[EmptyBody](),
 	"row-msg-report":                 plain[EmptyBody](),
-	"row-msg-review":                 plain[ReviewBody](),
+	"row-msg-review":                 plain[json.RawMessage](),
 	"row-msg-summary":                plain[SummaryBody](),
 	"row-msg-summary-added":          plain[AddedSummaryBody](),
 	"row-msg-summary-req":            plain[ReqSummaryBody](),
@@ -253,14 +249,12 @@ var shapes = map[string]reflect.Type{
 	"row-req-meeting":                of[ReqRow](),
 	"row-rev":                        of[RevRow](),
 	"row-task":                       of[TaskRow](),
-	"row-task-accept":                of[TaskRow](),
 	"row-task-added":                 of[TaskRow](),
 	"row-task-asked":                 of[TaskRow](),
 	"row-task-choice":                of[TaskRow](),
 	"row-task-confirm":               of[TaskRow](),
 	"row-task-paused":                of[TaskRow](),
 	"row-task-req":                   of[TaskRow](),
-	"row-task-stuck":                 of[TaskRow](),
 	"row-task-waiting":               of[TaskRow](),
 	"rows":                           of[Rows](),
 	"rv-auth":                        of[Auth](),

@@ -595,8 +595,8 @@ func cleanupGoneMembers(h *Host, group string) {
 	}
 }
 
-// cleanupTaskSessions ends the task and review sessions of a group whose task
-// is final or has another AI in that role, and waits for their processes to
+// cleanupTaskSessions ends the task sessions of a group whose task
+// is final or has another AI assigned, and waits for their processes to
 // exit (flows/agent-turn.md step 17). Nothing is removed from a folder.
 func cleanupTaskSessions(h *Host, group string) {
 	for _, s := range h.Sessions.All() {
@@ -612,11 +612,7 @@ func cleanupTaskSessions(h *Host, group string) {
 
 func sessionTaskObsolete(h *Host, group string, s Session) bool {
 	task, ok := lookupTaskRow(h, group, s.Task)
-	role := task.Reviewer
-	if s.Kind == TaskSession {
-		role = task.Assignee
-	}
-	return ok && (task.State == "done" || task.State == "cancelled" || role != s.Member)
+	return ok && (task.State == "done" || task.State == "cancelled" || task.Assignee != s.Member)
 }
 
 type rawInboxFrame struct {
@@ -866,9 +862,6 @@ func routeSessionItem(h *Host, ai aiInfo, v verifiedItem) routedTarget {
 	if isTaskWorkWhy(v.item.Why) {
 		return routedTarget{key: SessionKey{Group: g, Member: m, Task: string(v.item.Task)}, kind: TaskSession}
 	}
-	if v.item.Why == "review" {
-		return routedTarget{key: SessionKey{Group: g, Member: m, Task: string(v.item.Task)}, kind: ReviewSession}
-	}
 	if v.item.Why == "decided" {
 		return routeDecidedItem(h, g, m, string(v.item.Task))
 	}
@@ -876,7 +869,7 @@ func routeSessionItem(h *Host, ai aiInfo, v verifiedItem) routedTarget {
 }
 
 func isTaskWorkWhy(why string) bool {
-	return why == "assign" || why == "reviewed" || why == "resume"
+	return why == "assign" || why == "resume"
 }
 
 func routeDecidedItem(h *Host, group, member, task string) routedTarget {
@@ -1431,7 +1424,7 @@ func classifyBatchEntry(h *Host, agent string, v verifiedItem, kept, held []veri
 }
 
 func checkStillCurrent(h *Host, v verifiedItem) (string, bool) {
-	if !isTaskWorkWhy(v.item.Why) && v.item.Why != "review" {
+	if !isTaskWorkWhy(v.item.Why) {
 		return "", false
 	}
 	task, ok := lookupTaskRow(h, v.group, string(v.item.Task))
@@ -1445,14 +1438,7 @@ func checkStillCurrent(h *Host, v verifiedItem) (string, bool) {
 }
 
 func matchesTaskRole(task proto.TaskRow, it proto.Item) bool {
-	if task.State != "active" {
-		return false
-	}
-	ai := string(it.AI)
-	if it.Why == "review" {
-		return task.Reviewer == ai && task.Step == "review" && task.Report == string(it.Msg)
-	}
-	return task.Assignee == ai
+	return task.State == "active" && task.Assignee == string(it.AI)
 }
 
 // prepareTargetSession returns the session a batch is for, as the rows say its
@@ -1551,9 +1537,7 @@ func collectRawItems(batch []verifiedItem) ([]json.RawMessage, bool) {
 	return raw, jumping
 }
 
-// commitTurnItems records the items of a session's turn as delivered. In the
-// same transaction a review item writes the report it carries into the row of
-// its session, where submit_review reads it (contracts/storage.md section 3).
+// commitTurnItems records the items of a session's turn as delivered.
 // Then what the turn showed of the board counts as seen (contracts/board.md
 // 9.1).
 func commitTurnItems(h *Host, agent string, key SessionKey, batch []verifiedItem) error {
@@ -1561,9 +1545,6 @@ func commitTurnItems(h *Host, agent string, key SessionKey, batch []verifiedItem
 		for _, v := range batch {
 			row := AuditRow{Group: v.group, Agent: agent, What: AuditDelivered, Item: v.item.Item, Home: v.home, Detail: v.item.Why, By: v.home}
 			if _, err := h.Audit(tx.Tx, row); err != nil {
-				return err
-			}
-			if err := noteReport(tx, key, v.item); err != nil {
 				return err
 			}
 		}
@@ -1574,13 +1555,6 @@ func commitTurnItems(h *Host, agent string, key SessionKey, batch []verifiedItem
 		Part[boardSeenPart](h).promote(key)
 	}
 	return err
-}
-
-func noteReport(tx *Tx, key SessionKey, it proto.Item) error {
-	if it.Why != "review" {
-		return nil
-	}
-	return tx.Update(key, func(s *Session) { s.Report = string(it.Msg) })
 }
 
 func ackBatch(h *Host, batch []verifiedItem) {

@@ -16,7 +16,7 @@ func presetNoteRow(id string, pos int64, name, text string) proto.NoteRow {
 	}
 }
 
-func TestTurnPresetFirstAssignReviewAndReplaced(t *testing.T) {
+func TestTurnPresetFirstAssignAndReplaced(t *testing.T) {
 	r := newTurnRig(t)
 	r.brief.Preset = "Calm dashboard"
 	presetText := "Principles: one accent colour;\nno motion longer than 200 ms."
@@ -52,7 +52,7 @@ func TestTurnPresetFirstAssignReviewAndReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSection := "Reviewer: Codex   Pass score: 90\nStyle preset \"Calm dashboard\":\n" + presetText + "\nNotes of this group:\n- " + bigNote
+	wantSection := "Style preset \"Calm dashboard\":\n" + presetText + "\nNotes of this group:\n- " + bigNote
 	if !strings.Contains(gotAssign, wantSection) || strings.Contains(gotAssign, "trimmed") {
 		t.Fatalf("assign turn mismatch:\n%s", gotAssign)
 	}
@@ -66,25 +66,10 @@ func TestTurnPresetFirstAssignReviewAndReplaced(t *testing.T) {
 		t.Fatalf("later assign turn unexpectedly carried preset:\n%s", gotLater)
 	}
 
-	// Review turn carries only the preset name after Pass score, without fetching presets.
-	r.home.asked = nil
-	revRaw := r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(tPeerID), Why: "review", Task: proto.ID(tTaskID), Msg: proto.ID(tReport)}, r.reportMsg(tAIID), nil)
-	gotRev, _, err := Compose(r.h, r.session(ReviewSession, false, ""), ItemsTurn, []json.RawMessage{revRaw})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(gotRev, "Pass score: 90\nStyle preset: \"Calm dashboard\"\nWork: by ") || len(r.home.asked) != 1 {
-		t.Fatalf("review turn mismatch (asked=%d):\n%s", len(r.home.asked), gotRev)
-	}
-
-	// ReplacedTurn on TaskSession and ReviewSession preserves the respective preset rendering.
+	// ReplacedTurn on TaskSession preserves preset rendering.
 	gotRepTask, _, err := Compose(r.h, r.session(TaskSession, false, ""), ReplacedTurn, nil)
 	if err != nil || !strings.Contains(gotRepTask, "Style preset \"Calm dashboard\":\n"+presetText) {
 		t.Fatalf("replaced task turn err=%v:\n%s", err, gotRepTask)
-	}
-	gotRepRev, _, err := Compose(r.h, r.session(ReviewSession, false, ""), ReplacedTurn, nil)
-	if err != nil || !strings.Contains(gotRepRev, "Pass score: 90\nStyle preset: \"Calm dashboard\"") {
-		t.Fatalf("replaced review turn err=%v:\n%s", err, gotRepRev)
 	}
 }
 
@@ -106,7 +91,7 @@ func TestTurnPresetDeletedAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantDeleted := "Reviewer: Codex   Pass score: 90\nStyle preset \"Calm dashboard\": deleted since the brief was proposed.\nNotes of this group:"
+	wantDeleted := "Style preset \"Calm dashboard\": deleted since the brief was proposed.\nNotes of this group:"
 	if !strings.Contains(gotDeleted, wantDeleted) {
 		t.Fatalf("deleted preset turn mismatch:\n%s", gotDeleted)
 	}

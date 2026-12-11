@@ -98,8 +98,8 @@ func seedTBGroup(t *testing.T, h *Host) {
 	t.Helper()
 	tbPutRow(t, h, "group", tbGroupID, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: tbGroupID, Seq: 1},
-		Name:      "Team", Home: "home-device", Secretary: tbSecID, Pass: 90, PassFoundation: 70,
-		Limits:  proto.Limits{Rounds: 10, ReviewRounds: 5, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
+		Name:      "Team", Home: "home-device", Secretary: tbSecID,
+		Limits:  proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
 		Created: 1, Reqs: 3,
 	})
 	seedTBMembers(t, h)
@@ -140,26 +140,25 @@ func seedTBReqsAndTasks(t *testing.T, h *Host) {
 	})
 	tbPutRow(t, h, "task", tbTask11, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: tbTask11, Seq: 8},
-		Group:     tbGroupID, Num: 11, Title: "Proto: the path event", Origin: "brief", Brief: "b1", State: "done", Step: "review",
-		Assignee: tbAtlasID, Reviewer: tbBirchID, Pass: 90, Depends: []string{},
-		Review: &proto.Review{Round: 1, Score: 94, OK: true, By: tbBirchID, Report: "r1", At: 1},
-		Stats:  proto.TaskStats{Started: 1}, Created: 1, Req: tbReq3ID, Branch: "t11-proto", Commit: "9f2c1ab",
+		Group:     tbGroupID, Num: 11, Title: "Proto: the path event", Origin: "brief", Brief: "b1", State: "done",
+		Assignee: tbAtlasID, Depends: []string{},
+		Stats: proto.TaskStats{Started: 1}, Created: 1, Req: tbReq3ID, Branch: "t11-proto", Commit: "9f2c1ab",
 	})
 	tbPutRow(t, h, "task", tbTask12, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: tbTask12, Seq: 9},
-		Group:     tbGroupID, Num: 12, Title: "Node: report path changes", Origin: "brief", Brief: "b1", State: "active", Step: "work",
-		Assignee: tbAtlasID, Reviewer: tbBirchID, Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: 1}, Created: 1, Req: tbReq3ID,
+		Group:     tbGroupID, Num: 12, Title: "Node: report path changes", Origin: "brief", Brief: "b1", State: "active",
+		Assignee: tbAtlasID, Depends: []string{}, Stats: proto.TaskStats{Started: 1}, Created: 1, Req: tbReq3ID,
 	})
 	tbPutRow(t, h, "task", tbTask13, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: tbTask13, Seq: 10},
-		Group:     tbGroupID, Num: 13, Title: "Web: indicator", Origin: "brief", Brief: "b1", State: "queued", Step: "work",
-		Assignee: tbBirchID, Reviewer: tbAtlasID, Pass: 90, Depends: []string{tbTask12}, Wait: &proto.TaskWait{Kind: "depends", Since: 1},
+		Group:     tbGroupID, Num: 13, Title: "Web: indicator", Origin: "brief", Brief: "b1", State: "queued",
+		Assignee: tbBirchID, Depends: []string{tbTask12}, Wait: &proto.TaskWait{Kind: "depends", Since: 1},
 		Stats: proto.TaskStats{Started: 1}, Created: 1, Req: tbReq3ID,
 	})
 	tbPutRow(t, h, "task", tbTask15, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: tbTask15, Seq: 11},
-		Group:     tbGroupID, Num: 15, Title: "General task", Origin: "direct", State: "active", Step: "work",
-		Assignee: tbAtlasID, Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: 1}, Created: 1,
+		Group:     tbGroupID, Num: 15, Title: "General task", Origin: "direct", State: "active",
+		Assignee: tbAtlasID, Depends: []string{}, Stats: proto.TaskStats{Started: 1}, Created: 1,
 	})
 }
 
@@ -229,7 +228,6 @@ func TestBoardToolsSchemasAndVisibility(t *testing.T) {
 	}{
 		{"secretary", tbCaller(GroupSession, tbSecID, "", true, false), lists.Secretary, []string{"board_put", "board_read", "meeting_pass"}, nil},
 		{"group", tbCaller(GroupSession, tbAtlasID, "", false, false), lists.Group, []string{"board_put", "board_read", "meeting_pass"}, nil},
-		{"review", tbCaller(ReviewSession, tbBirchID, tbTask12, false, false), lists.Review, []string{"board_put", "board_read"}, []string{"meeting_pass"}},
 		{"task", tbCaller(TaskSession, tbAtlasID, tbTask12, false, false), lists.Task, []string{"board_put", "board_read"}, []string{"meeting_pass"}},
 		{"external", tbCaller(GroupSession, tbAtlasID, "", false, true), lists.External, []string{"board_put", "board_read", "meeting_pass"}, nil},
 	}
@@ -281,7 +279,7 @@ func TestBoardPutNewChangeAndWaiting(t *testing.T) {
 	h.Attach("home-device", home)
 
 	taskC := tbCaller(TaskSession, tbAtlasID, tbTask12, false, false)
-	revC := tbCaller(ReviewSession, tbBirchID, tbTask12, false, false)
+	birchC := tbCaller(TaskSession, tbBirchID, tbTask12, false, false)
 	genC := tbCaller(TaskSession, tbAtlasID, tbTask15, false, false)
 	grpC := tbCaller(GroupSession, tbAtlasID, "", false, false)
 
@@ -291,7 +289,7 @@ func TestBoardPutNewChangeAndWaiting(t *testing.T) {
 	assertEqual(t, string(cmd0.Req), tbReq3ID)
 	assertEqual(t, string(cmd0.Task), tbTask12)
 
-	resWait := mustCallTalk[boardPutResult](t, h, revC, "board_put", `{"kind":"claim","what":"b.go","text":"Wait.","card":"`+tbCardID+`"}`)
+	resWait := mustCallTalk[boardPutResult](t, h, birchC, "board_put", `{"kind":"claim","what":"b.go","text":"Wait.","card":"`+tbCardID+`"}`)
 	assertEqual(t, resWait, boardPutResult{Entry: "E-851", Rev: 1, Status: "waiting", Holder: "Atlas"})
 
 	resMissingHolder := mustCallTalk[boardPutResult](t, h, genC, "board_put", `{"kind":"claim","what":"c.go","text":"Gen."}`)
@@ -340,8 +338,8 @@ func TestBoardPutValidationAndErrors(t *testing.T) {
 	missingReqTask := tbCaller(TaskSession, tbAtlasID, noReqTaskID, false, false)
 	tbPutRow(t, h, "task", noReqTaskID, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: noReqTaskID, Seq: 99},
-		Group:     tbGroupID, Num: 99, Title: "Missing req", Origin: "brief", Brief: "b", State: "active", Step: "work",
-		Assignee: tbAtlasID, Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: 1}, Created: 1, Req: tbID("missingReq"),
+		Group:     tbGroupID, Num: 99, Title: "Missing req", Origin: "brief", Brief: "b", State: "active",
+		Assignee: tbAtlasID, Depends: []string{}, Stats: proto.TaskStats{Started: 1}, Created: 1, Req: tbID("missingReq"),
 	})
 
 	badInputs := []struct {
@@ -558,7 +556,7 @@ func TestMeetingPassToolAndErrors(t *testing.T) {
 
 	// External AI calling meeting_pass outside a group run gets conflict via MCP invokeTool.
 	r := newExternalRig(t, false)
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 7, Title: "T", Origin: "brief", State: "active", Step: "work", Assignee: testAI1})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 7, Title: "T", Origin: "brief", State: "active", Assignee: testAI1})
 	composeExternalTurn(Turn{Kind: ItemsTurn, Thread: testTask1})
 	r.pushExternalItem(proto.Item{Item: 5, Why: "assign", Task: testTask1})
 	r.h.ExternalTake(testGroup1, testAI1)

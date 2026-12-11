@@ -43,20 +43,12 @@ describeFeature(feature, ({ AfterEachScenario, Scenario }) => {
       one<HTMLButtonElement>('section.field > button').click();
       flushSync();
     });
-    Then(
-      'the settings offer its name, its secretary, the pass score and the foundation tasks, and no command',
-      () => {
-        expect(texts('dialog summary b')).toEqual(['Limits']);
-        expect(texts('dialog legend')).toEqual(['Review scores']);
-        expect(document.querySelectorAll('dialog select').length).toBe(1);
-        expect(texts('dialog label > span:first-child')).toEqual([
-          'Group name',
-          'Secretary',
-          'Pass score',
-          'Foundation tasks',
-        ]);
-        expect(document.querySelector('dialog textarea')).toBeNull();
-      },
-    );
+    Then('the settings offer its name and its secretary, and no command', () => {
+      expect(texts('dialog summary b')).toEqual(['Limits']);
+      expect(texts('dialog legend')).toEqual([]);
+      expect(document.querySelectorAll('dialog select').length).toBe(1);
+      expect(texts('dialog label > span:first-child')).toEqual(['Group name', 'Secretary']);
+      expect(document.querySelector('dialog textarea')).toBeNull();
+    });
   });
 });

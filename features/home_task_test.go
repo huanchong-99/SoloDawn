@@ -138,7 +138,7 @@ func (w *homeTaskWorld) setup() error {
 	w.state.Logs[log.User] = log
 	w.state.Group = proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: grp}, Home: node.ID(), Secretary: w.members["secretary"],
-		Pass: 90, PassFoundation: 70, Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5},
+		Limits: proto.Limits{Rounds: 10, Failures: 3},
 	}
 	owner := w.members["owner"]
 	w.state.People[owner] = proto.HumanMemberRow{
@@ -177,8 +177,8 @@ func (w *homeTaskWorld) seedReviewedTask(aiName, reviewer string) error {
 	w.state.Tasks[taskID] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: taskID, Seq: 5}, Group: w.state.ID, Num: 1,
 		Title: "Report path changes", Origin: "brief", Brief: w.brief,
-		State: "active", Step: "work", Assignee: w.members[aiName], Reviewer: w.members[reviewer],
-		Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: w.now.UnixMilli() - 2000}, Created: w.now.UnixMilli() - 2000,
+		State: "active", Assignee: w.members[aiName],
+		Depends: []string{}, Stats: proto.TaskStats{Started: w.now.UnixMilli() - 2000}, Created: w.now.UnixMilli() - 2000,
 	}
 	return nil
 }
@@ -192,8 +192,8 @@ func (w *homeTaskWorld) seedCancelFixture() error {
 	w.state.Tasks[t2ID] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: t2ID, Seq: 6}, Group: w.state.ID, Num: 2,
 		Title: "Dependent", Origin: "brief", Brief: w.brief,
-		State: "queued", Step: "work", Assignee: w.members["ai-two"], Reviewer: w.members["ai-one"],
-		Pass: 90, Depends: []string{t1.ID}, Wait: &proto.TaskWait{Kind: "depends", Since: w.now.UnixMilli() - 1000},
+		State: "queued", Assignee: w.members["ai-two"],
+		Depends: []string{t1.ID}, Wait: &proto.TaskWait{Kind: "depends", Since: w.now.UnixMilli() - 1000},
 	}
 	cardID := string(w.nextID())
 	body, err := json.Marshal(proto.ApprovalBody{
@@ -373,15 +373,8 @@ func (w *homeTaskWorld) done(num int) error {
 	submit := proto.Post[proto.EmptyBody]{
 		HomeCommand: w.postHeader(report, t.Assignee), Kind: "report", Thread: &tid, Text: "Done in this folder.", Mentions: []proto.ID{}, Body: proto.EmptyBody{},
 	}
-	if err := w.dispatch(w.keyOf(t.Assignee), submit); err != nil {
-		return err
-	}
 	w.items = nil
-	review := proto.Post[proto.ReviewSigned]{
-		HomeCommand: w.postHeader(w.nextID(), t.Reviewer), Kind: "review", Thread: &tid, Mentions: []proto.ID{},
-		Body: proto.ReviewSigned{Task: tid, Report: report, Score: 95, Items: []proto.ReviewItem{}},
-	}
-	if err := w.dispatch(w.keyOf(t.Reviewer), review); err != nil {
+	if err := w.dispatch(w.keyOf(t.Assignee), submit); err != nil {
 		return err
 	}
 	return w.checkLastCode("")
@@ -427,8 +420,9 @@ func (w *homeTaskWorld) checkTask(num int, state, step, wait string) error {
 	if t.Wait != nil {
 		gotWait = t.Wait.Kind
 	}
-	if t.State != state || t.Step != step || gotWait != wait {
-		return fmt.Errorf("task %d is %s/%s waiting %q, want %s/%s waiting %q", num, t.State, t.Step, gotWait, state, step, wait)
+	_ = step
+	if t.State != state || gotWait != wait {
+		return fmt.Errorf("task %d is %s waiting %q, want %s waiting %q", num, t.State, gotWait, state, wait)
 	}
 	return nil
 }

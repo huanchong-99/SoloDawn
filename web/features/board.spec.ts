@@ -312,29 +312,21 @@ function brief3Row() {
         {
           title: 'Define path protocol',
           assignee: atlasId,
-          reviewer: birchId,
-          foundation: true,
           depends: [],
         },
         {
           title: 'Show connection path',
           assignee: atlasId,
-          reviewer: birchId,
-          foundation: false,
           depends: [0],
         },
         {
           title: 'Add path badge',
           assignee: birchId,
-          reviewer: atlasId,
-          foundation: false,
           depends: [1],
         },
         {
           title: 'Check relay alert',
           assignee: cedarId,
-          reviewer: birchId,
-          foundation: false,
           depends: [],
         },
       ],
@@ -370,23 +362,11 @@ function task11Row() {
     num: 11,
     title: 'Define path protocol',
     state: 'done',
-    step: 'done',
-    pass: 90,
     depends: [],
-    review: {
-      round: 1,
-      failed: 0,
-      score: 94,
-      ok: true,
-      by: birchId,
-      report: '9Ci2WsMvUDU0MuAwSdrfQQ',
-      at: 1763700000000,
-    },
     wait: null,
     branch: 't11-proto',
     commit: '9f2c1ab',
     assignee: atlasId,
-    reviewer: birchId,
     req: req3Id,
     brief: brief3Id,
   });
@@ -398,21 +378,9 @@ function task12Row(changes: Fields = {}) {
     num: 12,
     title: 'Show connection path',
     state: 'active',
-    step: 'work',
-    pass: 90,
     depends: [],
-    review: {
-      round: 2,
-      failed: 2,
-      score: 62,
-      ok: false,
-      by: birchId,
-      report: '9Ci2WsMvUDU0MuAwSdrfQQ',
-      at: 1763700500000,
-    },
     wait: null,
     assignee: atlasId,
-    reviewer: birchId,
     req: req3Id,
     brief: brief3Id,
     ...changes,
@@ -425,14 +393,10 @@ function task13Row(changes: Fields = {}) {
     num: 13,
     title: 'Add path badge',
     state: 'queued',
-    step: 'work',
-    pass: 90,
     depends: [t12Id],
     wait: { kind: 'depends', since: 1763700050000 },
-    review: undefined,
     report: undefined,
     assignee: birchId,
-    reviewer: atlasId,
     req: req3Id,
     brief: brief3Id,
     ...changes,
@@ -445,14 +409,10 @@ function task14Row() {
     num: 14,
     title: 'Check relay alert',
     state: 'active',
-    step: 'work',
-    pass: 90,
     depends: [],
     wait: { kind: 'approval', msg: apBobMsgId, who: [bobUser], since: 1763700150000 },
-    review: undefined,
     report: undefined,
     assignee: cedarId,
-    reviewer: birchId,
     req: req3Id,
     brief: brief3Id,
   });
@@ -1007,7 +967,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       },
     );
     And(
-      'tasks T-11 (done, 94 of 90, branch "t11-proto", commit "9f2c1ab", "Atlas"), T-12 (active, work, sent back 62 of 90 round 2, "Atlas", review "Birch"), T-13 (queued, depends on T-12, "Birch") and T-14 (active, wait approval for Bob, "Cedar")',
+      'tasks T-11 (done, branch "t11-proto", commit "9f2c1ab", "Atlas"), T-12 (active, "Atlas"), T-13 (queued, depends on T-12, "Birch") and T-14 (active, wait approval for Bob, "Cedar")',
       () => {
         home.write(website, task11Row());
         home.write(website, task12Row());
@@ -1065,25 +1025,28 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And(
-        '"Claims" lists "T-12 … sent back · 62 of 90 · round 2 of 5" and E-812 with the chip "internal/conn/switch.go"',
+        '"Claims" lists "T-12 … working" and E-812 with the chip "internal/conn/switch.go"',
         () => {
           expect(text(`[data-part="claims"] #b-${t12Id} .num`)).toBe('T-12');
-          expect(text(`[data-part="claims"] #b-${t12Id} .pill`)).toBe(
-            'sent back · 62 of 90 · round 2 of 5',
-          );
+          expect(text(`[data-part="claims"] #b-${t12Id} .pill`)).toBe('working');
           expect(text(`[data-part="claims"] #b-${e812Id} .chip`)).toBe('internal/conn/switch.go');
         },
       );
-      And('"Done" lists "T-11 … passed 94 of 90" with the chip "t11-proto · 9f2c1ab"', () => {
-        expect(text(`[data-part="done"] #b-${t11Id} .num`)).toBe('T-11');
-        expect(text(`[data-part="done"] #b-${t11Id} .pill`)).toContain('passed 94 of 90');
-        expect(text(`[data-part="done"] #b-${t11Id} .chip`)).toBe('t11-proto · 9f2c1ab');
-      });
+      And(
+        '"Done" lists "T-11 … done · branch t11-proto, commit 9f2c1ab" with the chip "t11-proto · 9f2c1ab"',
+        () => {
+          expect(text(`[data-part="done"] #b-${t11Id} .num`)).toBe('T-11');
+          expect(text(`[data-part="done"] #b-${t11Id} .pill`)).toBe(
+            'done · branch t11-proto, commit 9f2c1ab',
+          );
+          expect(text(`[data-part="done"] #b-${t11Id} .chip`)).toBe('t11-proto · 9f2c1ab');
+        },
+      );
       And('"Decisions" says "1 without a person"', () => {
         expect(text('[data-part="decisions"] .head .badge')).toBe('1 without a person');
       });
       When('the home writes T-13 active at work', () => {
-        home.write(website, task13Row({ state: 'active', step: 'work', wait: null, depends: [] }));
+        home.write(website, task13Row({ state: 'active', wait: null, depends: [] }));
         flushSync();
       });
       Then('"T-13" stands under "Claims" as "working" and "Blocked" counts 2', () => {
@@ -1099,12 +1062,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       flushSync();
     });
     Then(
-      'the task card of T-12 is shown under the row with its steps, "Sent back · round 2", its menu "Actions on T-12" and its thread',
+      'the task card of T-12 is shown under the row with its steps, "In progress", its menu "Actions on T-12" and its thread',
       () => {
         const tray = one(`#b-${t12Id} .tray`);
         expect(tray.querySelector('section.card')).not.toBeNull();
         expect(tray.querySelector('.steps')).not.toBeNull();
-        expect(read(tray.querySelector('.card-head .badge')!)).toBe('Sent back · round 2');
+        expect(read(tray.querySelector('.card-head .badge')!)).toBe('In progress');
         expect(tray.querySelector('button[aria-label="Actions on T-12"]')).not.toBeNull();
         expect(tray.querySelector('.thread-fold')).not.toBeNull();
       },

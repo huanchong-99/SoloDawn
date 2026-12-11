@@ -105,18 +105,16 @@ seconds of presence and the turn limit.
   exactly the tools of `external` in `tools.json`, and `approve`. With no
   run open, `post`, `ask` to M with its answer, `read_thread`,
   `list_members`, `list_tasks`, `note_put`, `kb_put` and `kb_search` act
-  as X; `submit_task` and `submit_review` fail with `conflict`; a `post`
+  as X; `submit_task` fails with `conflict`; a `post`
   whose text holds a test secret fails with `secret`. `next_item` answers
   `{"none":true}` at once when nothing waits, and the hand-out when
   something does; `done` with its `run` ends that run. A connection whose
   id names no external AI of this node is closed at once.
-- **A10.22** A task. A brief names X assignee and M reviewer. X's hand-out
-  has `kind` `task`, `task`, the `folder` X was added with, and the brief
-  with its criteria in `context`. X works there; `submit_task` succeeds
-  with no `task` argument; M reviews; the task is done. With the roles
-  swapped, X's hand-out has `kind` `review`, the same `folder`, and a
-  `text` that says where the work is; `submit_review` succeeds. A5.1 holds
-  with X as one of its two AIs. `start_task` in a group run gives the task
+- **A10.22** A task. A brief names X assignee. X's hand-out has `kind`
+  `task`, `task`, the `folder` X was added with, and the brief with its
+  criteria in `context`. X works there; `submit_task` succeeds with no
+  `task` argument and the task is done. A5.1 holds with X as one of its
+  two AIs. `start_task` in a group run gives the task
   number, and the `assign` item is handed out after that run ended.
 - **A10.23** A run that died. `solodawn done` with `--failed` in a task
   run: a `system` row `turn_interrupted` with `crash` and that text, the
@@ -159,8 +157,7 @@ seconds of presence and the turn limit.
 ## AI models, profiles and escalation (R-165; `contracts/step-3/profiles.md`, `contracts/step-3/drivers.md` section 10)
 
 Cast: working AIs S (`strong`), M (`standard`) and L (`light`) of one
-owner, and the secretary C (`standard` unless a test says otherwise); the
-fake CLIs fail reviews on script.
+owner, and the secretary C (`standard` unless a test says otherwise).
 
 - **A10.8** A new AI's row has `tier` `standard` and `skills` `""`. `member
   set` by its owner with `tier` and `skills` changes the row; by its host,
@@ -180,26 +177,9 @@ fake CLIs fail reviews on script.
   skills for hard and special tasks, else the higher tier; spread
   independent tasks). `list_members` is as in
   step 1.
-- **A10.10** M is the assignee. After one failed review nothing differs
-  from step 1. After the second in a row: the task row has `stuck` with
-  `kind` `review`, `n` 2, `ask` `true`; M's `reviewed` item ends with the
-  line that names S and neither L nor C; `submit_task` fails with
-  `conflict`, and there is no `report`. None
-  of these clears it: L's reply to M's call; S's reply to L's call in
-  this thread; S's reply to M's call in another task's thread. S's host
-  goes offline: still refused. S returns and replies to M's call in this
-  thread: `ask` is `false` and the next `submit_task` succeeds. A third
-  failed review then gives `n` 3, `ask` `true`, the line again and the
-  refusal again. In the browser: the badge "must ask a stronger AI" while
-  `ask` is `true`.
-- **A10.11** S is the assignee, or every AI keeps the default tier: after
-  two failed reviews in a row `stuck.ask` is `false`, the item has no added
-  line and `submit_task` succeeds. With C `strong` and S `standard` as the
-  assignee: the line names C, and C's reply clears `ask`. A1 to A8 pass with
-  default profiles.
-- **A10.12** M fails a review once: `n` is 1 and nothing is asked. `task
-  assign` to another AI removes `stuck`. (The sentences on hosted checks
-  were removed on 2026-11-26.)
+- **A10.10** to **A10.12** Removed with the built-in review (decision of
+  2026-12-10, "Simpler task flow"): there are no failed reviews to count,
+  so no `stuck` row and no line that names a stronger AI.
 - **A10.13** Discovery. With each fake CLI scripted to list two models,
   `host.info` carries them under that agent as `models`, with id, name,
   levels and, where the script says so, `fast`; an id with a word of the

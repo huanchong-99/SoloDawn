@@ -703,11 +703,10 @@ func runAndCheckLaunch(t *testing.T, h *Host, drv *fakeDriver, key SessionKey, w
 	return got
 }
 
-func assertKindLaunches(t *testing.T, h *Host, drv *fakeDriver, keys [3]SessionKey, wantLevel int) Launch {
+func assertKindLaunches(t *testing.T, h *Host, drv *fakeDriver, keys [2]SessionKey, wantLevel int) Launch {
 	t.Helper()
 	first := runAndCheckLaunch(t, h, drv, keys[0], wantLevel, false)
 	runAndCheckLaunch(t, h, drv, keys[1], wantLevel, true)
-	runAndCheckLaunch(t, h, drv, keys[2], wantLevel, true)
 	return first
 }
 
@@ -719,16 +718,14 @@ func TestLaunchConfigLevelsRepoConfigAndTimeout(t *testing.T) {
 		return p, nil
 	}
 
-	keys := [3]SessionKey{
+	keys := [2]SessionKey{
 		{Group: runGroup1, Member: runAI1},
-		{Group: runGroup1, Member: runAI1, Task: runTask2},
 		{Group: runGroup1, Member: runAI1, Task: runTask1},
 	}
 	h.Sessions.Create(makeRunSession(keys[0], GroupSession, runFolder("repo")))
-	h.Sessions.Create(makeRunSession(keys[1], ReviewSession, runFolder("review/12")))
-	h.Sessions.Create(makeRunSession(keys[2], TaskSession, runFolder("wt/12-paths")))
+	h.Sessions.Create(makeRunSession(keys[1], TaskSession, runFolder("wt/12-paths")))
 
-	// 1. Fresh store defaults every session kind to level 3; task and review enable RepoConfig while group does not.
+	// 1. Fresh store defaults every session kind to level 3; task enables RepoConfig while group does not.
 	grpRow := proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: runGroup1, Seq: 1},
 		Name:      "Website", Home: "home-dev", Limits: proto.Limits{TurnMinutes: 17},
@@ -1357,10 +1354,8 @@ func TestCrashRedactionLoginInvalidOnceAndReportSaved(t *testing.T) {
 	h, rh, drv, _ := setupRunEnv(t)
 
 	taskKey := SessionKey{Group: runGroup1, Member: runAI1, Task: runTask1}
-	revKey := SessionKey{Group: runGroup1, Member: runAI2, Task: runTask2}
 	grpKey := SessionKey{Group: runGroup2, Member: runAI1}
 	h.Sessions.Create(makeRunSession(taskKey, TaskSession, runFolder("wt/1")))
-	h.Sessions.Create(makeRunSession(revKey, ReviewSession, runFolder("review/2")))
 	h.Sessions.Create(makeRunSession(grpKey, GroupSession, runFolder("repo")))
 
 	// 1. TaskSession mid-turn exit with secret -> turn_interrupted(crash) + task fail(crash), both redacted.
@@ -1392,24 +1387,12 @@ func TestCrashRedactionLoginInvalidOnceAndReportSaved(t *testing.T) {
 		t.Fatalf("CLISession lost after crash: %q", s.CLISession)
 	}
 
-	// 2. ReviewSession and GroupSession mid-turn exits -> turn_interrupted only, no task fail.
-	if err := Runner.Turn(t.Context(), h, revKey, "rev", Turn{Kind: ItemsTurn, Thread: runTask2}); err != nil {
-		t.Fatal(err)
-	}
-	rh.waitCmd(t)
-	drv.proc(1).finishExit()
-	waitForState(t, h, revKey, Dormant)
-	revCrash := rh.waitCmd(t)
-	var msRev proto.MemberStatus[proto.TurnInterruptedEvent]
-	if err := proto.Decode([]byte(revCrash.raw), &msRev); err != nil || msRev.Event == nil || string(msRev.Event.Task) != runTask2 || msRev.Event.Detail != "" {
-		t.Fatalf("review crash: %+v (%v)", msRev, err)
-	}
-
+	// 2. GroupSession mid-turn exit -> turn_interrupted only, no task fail.
 	if err := Runner.Turn(t.Context(), h, grpKey, "grp", Turn{Kind: ItemsTurn}); err != nil {
 		t.Fatal(err)
 	}
 	rh.waitCmd(t)
-	drv.proc(2).finishExit()
+	drv.proc(1).finishExit()
 	waitForState(t, h, grpKey, Dormant)
 	grpCrash := rh.waitCmd(t)
 	var msGrp proto.MemberStatus[proto.TurnInterruptedEvent]
@@ -2271,9 +2254,7 @@ func TestMissingFolderFailsTheStart(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "ghp_"+strings.Repeat("a", 36))
 	detail := "the folder " + filepath.Join(filepath.Dir(folder), "[redacted]") + " does not exist"
 	taskKey := SessionKey{Group: runGroup1, Member: runAI1, Task: runTask1}
-	revKey := SessionKey{Group: runGroup1, Member: runAI2, Task: runTask2}
 	h.Sessions.Create(makeRunSession(taskKey, TaskSession, folder))
-	h.Sessions.Create(makeRunSession(revKey, ReviewSession, folder))
 	crash := func(key SessionKey, turn Turn) {
 		t.Helper()
 		if err := Runner.Turn(t.Context(), h, key, "go", turn); err == nil || !strings.Contains(err.Error(), "does not exist") {
@@ -2302,9 +2283,8 @@ func TestMissingFolderFailsTheStart(t *testing.T) {
 	tskNoErr(t, h.Sessions.Move(taskKey, Dormant, Takeover))
 	crash(taskKey, Turn{Kind: HandbackTurn, Thread: runTask1})
 	taskFail()
-	crash(revKey, Turn{Kind: ItemsTurn, Thread: runTask2})
-	if cmds := rh.snapshotCmds(); drv.count() != 0 || len(cmds) != 7 || strings.Contains(fmt.Sprint(cmds), "ghp_") {
-		t.Fatalf("a CLI started, or a review failed its task, or a secret left the host: %d starts, %v", drv.count(), cmds)
+	if cmds := rh.snapshotCmds(); drv.count() != 0 || len(cmds) != 6 || strings.Contains(fmt.Sprint(cmds), "ghp_") {
+		t.Fatalf("a CLI started or a secret left the host: %d starts, %v", drv.count(), cmds)
 	}
 
 	tskNoErr(t, os.Mkdir(folder, 0o700))

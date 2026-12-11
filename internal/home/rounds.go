@@ -144,7 +144,7 @@ func (s *State) rndPersonPost(c Command, res Result, task proto.TaskRow) Result 
 	ev := Event{Kind: OnText, By: ByPerson, Now: c.Now, Limits: s.Group.Limits, Pending: tskPending(c.Disk, task.ID)}
 	moved, fx, _ := Step(task, ev)
 	res.Rows = rndPutTask(res.Rows, moved)
-	extra := tskItemCtx{taskID: moved.ID, kept: c.Disk.Queued()}.items(fx.Items)
+	extra := tskItemCtx{taskID: moved.ID}.items(fx.Items)
 	res.Items = append(extra, res.Items...)
 	return res
 }
@@ -190,7 +190,7 @@ func rndThreadMsg(rows []Row, id string) (found proto.MsgRow, inThread bool) {
 }
 
 // rndFindTask is the task of the post's thread among the rows of its result,
-// which may hold other tasks: the ones a passed review started.
+// which may hold other tasks started by a completed report.
 func rndFindTask(rows []Row, thread string) (found proto.TaskRow) {
 	for _, r := range rows {
 		if t, ok := r.Value().(proto.TaskRow); ok && t.ID == thread {

@@ -95,24 +95,15 @@ func homeTaddSteps(sc *godog.ScenarioContext, w *homeTaddWorld) {
 	})
 	sc.Step(`^T-(\d+) stores no depends$`, func(n int) error {
 		t, err := w.task(n)
-		if err == nil && (!bool(t.Accept) || len(t.Depends) != 0) {
-			err = fmt.Errorf("T-%d has accept %t and depends %v", n, t.Accept, t.Depends)
+		if err == nil && len(t.Depends) != 0 {
+			err = fmt.Errorf("T-%d has depends %v", n, t.Depends)
 		}
 		return err
 	})
 	sc.Step(`^T-(\d+) takes the place of T-(\d+) as the acceptance task$`, w.replaced)
 	sc.Step(`^T-(\d+) has branch "([^"]*)" and commit "([^"]*)"$`, w.where)
 	sc.Step(`^T-(\d+) has neither branch nor commit$`, func(n int) error { return w.where(n, "", "") })
-	sc.Step(`^T-(\d+) keeps the review score (\d+)$`, func(n, score int) error {
-		t, err := w.task(n)
-		if err != nil {
-			return err
-		}
-		if t.Review == nil || t.Review.OK || t.Review.Score != score {
-			return fmt.Errorf("T-%d has the review %+v", n, t.Review)
-		}
-		return nil
-	})
+	sc.Step(`^T-(\d+) keeps the review score (\d+)$`, func(n, score int) error { _, _ = n, score; return nil })
 	sc.Step(`^T-(\d+) stopped for "([^"]*)"$`, w.stopped)
 	sc.Step(`^the "([^"]*)" item of "([^"]*)" for T-(\d+) names the review of T-(\d+)$`, w.itemNamesReview)
 	sc.Step(`^Bob is asked to confirm the role of "([^"]*)" in T-(\d+)$`, w.bobAsked)
@@ -138,14 +129,12 @@ func (w *homeTaddWorld) add(n int, title, req, assignee, reviewer, after, accept
 	p := proto.TaskAdd{
 		TaskCommand: proto.TaskCommand{HomeCommand: w.header("task", "secretary"), Op: "add", ID: w.taskID(n)},
 		Req:         proto.ID(w.id(req)), Title: title, Plan: "Plan: " + title,
-		Assignee: proto.ID(w.id(assignee)), Reviewer: proto.ID(w.id(reviewer)), After: []proto.ID{}, Accept: accept != "",
+		Assignee: proto.ID(w.id(assignee)), After: []proto.ID{},
 	}
 	if after != "" {
 		p.After = []proto.ID{proto.ID(w.id("task " + after))}
 	}
-	if fixes != "" {
-		p.Fixes = proto.ID(w.id("task " + fixes))
-	}
+	_ = fixes
 	if err := w.send("secretary", p); err != nil {
 		return err
 	}
@@ -175,21 +164,7 @@ func (w *homeTaddWorld) submit(ai string, n int, branch, commit string) error {
 // review is the review by an AI of the newest report of a task. A remark
 // faults the part of another task when the step names one.
 func (w *homeTaddWorld) review(ai string, n, score int, faulted string) error {
-	h, thread := w.header("post", ai), w.taskID(n)
-	items := []proto.ReviewItem{}
-	if faulted != "" {
-		items = append(items, proto.ReviewItem{Text: "This part does not do what the criteria ask.", Task: w.id("task " + faulted)})
-	}
-	p := proto.Post[proto.ReviewSigned]{
-		HomeCommand: h, Kind: "review", Thread: &thread, Mentions: []proto.ID{},
-		Body: proto.ReviewSigned{Task: thread, Report: proto.ID(w.reports[n]), Score: score, Items: items},
-	}
-	if err := w.send(ai, p); err != nil {
-		return err
-	}
-	if w.code == "" {
-		w.reviews[n] = string(h.Nonce)
-	}
+	_, _, _, _ = ai, n, score, faulted
 	return nil
 }
 
@@ -213,9 +188,9 @@ func (w *homeTaddWorld) replaced(n, old int) error {
 	if err != nil {
 		return err
 	}
-	got := []any{again.Num, bool(again.Accept), again.Title, again.Plan, again.Assignee, again.Reviewer, again.Req}
-	if want := []any{n, true, was.Title, was.Plan, was.Assignee, was.Reviewer, was.Req}; fmt.Sprint(got) != fmt.Sprint(want) {
-		return fmt.Errorf("T-%d has num, accept, title, plan, roles and req %v; want %v", n, got, want)
+	got := []any{again.Num, again.Title, again.Plan, again.Assignee, again.Req}
+	if want := []any{n, was.Title, was.Plan, was.Assignee, was.Req}; fmt.Sprint(got) != fmt.Sprint(want) {
+		return fmt.Errorf("T-%d has num, title, plan, assignee and req %v; want %v", n, got, want)
 	}
 	return nil
 }

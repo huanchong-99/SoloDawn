@@ -73,11 +73,11 @@ Feature: Brief, decision and summary cards of the web client
     When the secretary refers it to the owner with the opinion "You know the users."
     Then the waiting strip reads "Waiting on you · 1" and the card says "Needs you" under the secretary's opinion
 
-  Scenario: Summary cards show the done task, review score, rounds and formatted duration
+  Scenario: Summary cards show the done task and formatted duration
     Given the secretary has posted the golden summary for "T-12" with text "All criteria passed."
-    And the secretary has posted summaries of 1 round in 45 minutes and of 3 rounds in 2 hours for a task the browser does not hold
-    Then the first summary card shows "Done", "T-12", "Show connection path", "94", "2 rounds" and "1h 12m"
-    And the second summary card shows "1 round" and "45m" without a title, and the third "2h"
+    And the secretary has posted summaries of 45 minutes and of 2 hours for a task the browser does not hold
+    Then the first summary card shows "Done", "T-12", "Show connection path" and "1h 12m"
+    And the second summary card shows "45m" without a title, and the third "2h"
 
   Scenario: The requester ticks attendees and starts the meeting; another member only reads the card (A12.66)
     Given a group "Website" open in a browser of Alex in English, with the secretary and working AIs "Atlas", "Birch" and "Cedar"
@@ -95,16 +95,16 @@ Feature: Brief, decision and summary cards of the web client
     Then the card reads "2 rounds · the plan follows" and has no button
     And a skipped card reads "Not held"
 
-  Scenario: A brief of a requirement shows its agreements, its order and its acceptance (A12.67)
-    Given a pending brief for REQ-3 with the agreement "Path events use fields path, rtt_ms." that binds "Atlas", a task after T-12 and a last task with accept
+  Scenario: A brief of a requirement shows its agreements and its order (A12.67)
+    Given a pending brief for REQ-3 with the agreement "Path events use fields path, rtt_ms." that binds "Atlas" and a task after T-12
     Then the brief card's head reads "REQ-3"
     And its part "Agreements" lists that text with the picture of "Atlas"
-    And the task after T-12 reads "after T-12" and the last task has the badge "Acceptance"
-    And a brief without a requirement shows none of the three
+    And the task after T-12 reads "after T-12"
+    And a brief without a requirement shows neither
 
   Scenario: The summary of a requirement, the cost reminder and the shared repository (A12.68)
     Given a summary message of REQ-3 with tasks 4, wakes 57 and minutes 212
-    Then its card reads "REQ-3 accepted" with the figures "4", "57" and "3 h 32 min"
+    Then its card reads "REQ-3 done" with the figures "4", "57" and "3 h 32 min"
     Given a system row "req_over" for REQ-3 with n 200 and cap 200 that mentions Alex
     Then it shows "@Alex" and reads "REQ-3 has used 200 of 200 wake-ups" with a link to the board section of REQ-3
     When Alex, an admin, opens the group's details

@@ -103,8 +103,8 @@ func (r *traceRun) start() {
 func (r *traceRun) groupRow() proto.GroupRow {
 	return proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: r.g, Seq: 796}, Name: "Website",
-		Home: r.ha.ID(), Secretary: r.mS, Pass: 90, PassFoundation: 70,
-		Limits:  proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, ReviewRounds: 5, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
+		Home: r.ha.ID(), Secretary: r.mS,
+		Limits:  proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
 		Created: traceTS - 60000,
 	}
 }
@@ -211,7 +211,7 @@ func (r *traceRun) thread() *proto.ID {
 	return &id
 }
 
-// steps sends the commands of trace-task.md, steps 1 to 7.
+// steps sends the commands of trace-task.md.
 func (r *traceRun) steps() {
 	r.send(r.ob, proto.Post[proto.EmptyBody]{HomeCommand: r.cmd("post", "trace m1", 10000, ""),
 		Kind: "text", Text: "Show the connection path and warn when relayed.", Mentions: []proto.ID{}})
@@ -219,17 +219,13 @@ func (r *traceRun) steps() {
 		Body: proto.BriefBody{Title: "Show the connection path", Goal: "People can see how a peer is connected.",
 			Criteria: []string{"Report every connection path change within 1 s."},
 			Scope:    proto.BriefScope{In: []string{"node path events"}, Out: []string{"relay server"}},
-			Tasks:    []proto.BriefTask{{Title: traceTitle, Assignee: r.mX, Reviewer: r.mY, Depends: []int{}}}, Pass: 90, Requester: r.mO}})
+			Tasks:    []proto.BriefTask{{Title: traceTitle, Assignee: r.mX, Depends: []int{}}}, Requester: r.mO}})
 	r.send(r.ob, proto.Act{HomeCommand: r.cmd("act", "trace c1", 30000, ""), Msg: proto.ID(traceID("trace m2")), Action: "confirm"})
 	r.send(r.ha, proto.Post[proto.EmptyBody]{HomeCommand: r.cmd("post", "trace progress", 90000, r.mX), Kind: "progress",
 		Thread: r.thread(), Text: "Plan: add the event, emit it on every switch, write tests.", Mentions: []proto.ID{}})
 	r.send(r.ha, proto.Post[proto.EmptyBody]{HomeCommand: r.cmd("post", "trace report", 150000, r.mX), Kind: "report",
 		Thread: r.thread(), Mentions: []proto.ID{},
 		Text: "Path events are sent on every switch. Ran the tests: 42 passed. Commit 9f2c1ab on branch t12-path-events."})
-	r.send(r.ha, proto.Post[proto.ReviewSigned]{HomeCommand: r.cmd("post", "trace review", 230000, r.mY), Kind: "review",
-		Thread: r.thread(), Text: "Path transitions and round-trip fields are covered cleanly.", Mentions: []proto.ID{},
-		Body: proto.ReviewSigned{Task: proto.ID(r.task.ID), Report: proto.ID(traceID("trace report")), Score: 93, Items: []proto.ReviewItem{
-			{Text: "Covers direct-to-relay and relay-to-direct transitions.", File: new("internal/peer/path.go"), Line: new(42)}}}})
 	r.send(r.ha, proto.Post[proto.EmptyBody]{HomeCommand: r.cmd("post", "trace summary", 280000, r.mS), Kind: "summary",
 		Thread: r.thread(), Main: true, Text: "Path changes are reported with the active transport kind and round-trip time.", Mentions: []proto.ID{}})
 }

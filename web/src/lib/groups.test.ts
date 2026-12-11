@@ -2014,4 +2014,19 @@ describe('deleted groups', () => {
     expect(dest.groups).toEqual([]);
     expect(asked).toHaveLength(1);
   });
+
+  it('normalizes legacy req stages accepting and accepted on apply while keeping current stages', async () => {
+    const { group } = await read(815);
+    group.apply([
+      row('row-req', { id: 'req-accepting', seq: 816, num: 1, stage: 'accepting' }),
+      row('row-req', { id: 'req-accepted', seq: 817, num: 2, stage: 'accepted' }),
+      row('row-req', { id: 'req-open', seq: 818, num: 3, stage: 'open' }),
+    ]);
+    const stages = Object.fromEntries(group.reqs.map((r) => [r.id, r.stage]));
+    expect(stages).toEqual({
+      'req-accepting': 'working',
+      'req-accepted': 'ready',
+      'req-open': 'open',
+    });
+  });
 });

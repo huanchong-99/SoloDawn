@@ -42,10 +42,10 @@ func pauSysRow(msgID, code, by string) proto.MsgRow {
 	}
 }
 
-func pauTask(n byte, state, step, assignee, reviewer string, wait *proto.TaskWait) proto.TaskRow {
+func pauTask(n byte, state, _, assignee, _ string, wait *proto.TaskWait) proto.TaskRow {
 	return proto.TaskRow{
-		RowHeader: proto.RowHeader{Type: "task", ID: id(n)}, State: state, Step: step,
-		Assignee: assignee, Reviewer: reviewer, Report: fmt.Sprintf("m%d", n), Wait: wait,
+		RowHeader: proto.RowHeader{Type: "task", ID: id(n)}, State: state,
+		Assignee: assignee, Report: fmt.Sprintf("m%d", n), Wait: wait,
 	}
 }
 
@@ -113,32 +113,28 @@ func TestPauseRefusesAllButAdmins(t *testing.T) {
 	}
 }
 
-// Row 24 and the B-18 note: resuming clears group.paused, writes
-// group_resumed, and in task-id order wakes active tasks with no wait and
-// reviewers whose review is not already queued. A task that waits for an
-// approval is not woken (A4.7).
+// Resuming clears group.paused, writes group_resumed, and in task-id order
+// wakes active tasks with no wait. A task that waits for an approval is not
+// woken.
 func TestPauseResumeWakesTasksByRow24(t *testing.T) {
 	s := pauState(t)
 	s.Group.Paused = &proto.GroupPause{By: ownerID, At: clock - 5000}
 	approval := &proto.TaskWait{Kind: "approval", Since: clock - 4000}
 	s.Tasks = map[string]proto.TaskRow{
-		id(31): pauTask(31, "active", "work", pauWorkA, "", nil),
-		id(32): pauTask(32, "active", "work", pauWorkB, "", approval),
-		id(33): pauTask(33, "active", "review", pauWorkA, pauWorkB, nil),
-		id(34): pauTask(34, "active", "review", pauWorkB, pauWorkA, approval),
-		id(35): pauTask(35, "done", "review", pauWorkA, pauWorkB, nil),
-		id(36): pauTask(36, "paused", "review", pauWorkB, pauWorkA, nil),
+		id(31): pauTask(31, "active", "", pauWorkA, "", nil),
+		id(32): pauTask(32, "active", "", pauWorkB, "", approval),
+		id(33): pauTask(33, "active", "", pauWorkA, "", nil),
+		id(35): pauTask(35, "done", "", pauWorkA, "", nil),
+		id(36): pauTask(36, "paused", "", pauWorkB, "", nil),
 	}
-	queued := []store.Item{{Why: "review", AI: pauWorkB, Task: &[]string{id(33)}[0], Msg: &[]string{"m33"}[0]}}
 
-	res := briefApply(t, s, tskDisk{queued: queued}, receipts{}, pauAdminKey, pauCmd(pauAdminKey, "resume", 73, ""))
+	res := briefApply(t, s, tskDisk{}, receipts{}, pauAdminKey, pauCmd(pauAdminKey, "resume", 73, ""))
 	want := s.Group
 	want.Seq = 11
 	want.Paused = nil
 	equal(t, res, home.Result{Rows: res.Rows, Answer: store.Outcome{OK: true}, Items: []home.Item{
 		{AI: pauWorkA, Why: "resume", Task: id(31)},
 		{AI: pauWorkA, Why: "resume", Task: id(33)},
-		{AI: pauWorkA, Why: "review", Task: id(34), Msg: "m34"},
 	}})
 	equal(t, briefRows(res), []any{want, pauSysRow(id(73), "group_resumed", pauAdminID)})
 }

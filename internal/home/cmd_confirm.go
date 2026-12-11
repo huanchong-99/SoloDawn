@@ -63,8 +63,7 @@ func (s *State) cfmAllowed(d Disk, user string, thread *string, aiID string) boo
 
 // cfmInTask reports whether an AI takes part in a task
 // (planning/contracts/step-2/confirm.md section 2): it is the assignee of a
-// started task, or its reviewer from the first submission on, and no card of
-// that role holds its work back.
+// started task, and no card of that role holds its work back.
 func cfmInTask(d Disk, task proto.TaskRow, ai string) bool {
 	return !cftHeld(cftCard(d, task, ai)) && cfmTakesPart(task, ai)
 }
@@ -112,21 +111,11 @@ func cfmEnough(user string, ai proto.AIMemberRow) bool {
 }
 
 func cfmTakesPart(task proto.TaskRow, ai string) bool {
-	if !cfmTaskRunning(task.State) {
-		return false
-	}
-	if ai == task.Assignee {
-		return true
-	}
-	return ai == task.Reviewer && cfmReviewerStarted(task)
+	return cfmTaskRunning(task.State) && ai == task.Assignee
 }
 
 func cfmTaskRunning(state string) bool {
 	return state != "" && state != taskQueued
-}
-
-func cfmReviewerStarted(task proto.TaskRow) bool {
-	return task.Step == stepReview || (task.Review != nil && task.Review.By == task.Reviewer)
 }
 
 func (s *State) cfmNewCard(c Command, what string, req proto.MsgRow, ai proto.AIMemberRow) proto.MsgRow {

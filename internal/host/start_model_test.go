@@ -227,7 +227,7 @@ func TestJoinPassesProfilesAndLeaveSelectsDistinctMembers(t *testing.T) {
 func putStartTask(h *Host, key SessionKey, model, effort string) {
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: key.Task, Seq: 3}, Group: key.Group, Num: 1, Title: "Fix it", Origin: "direct",
-		State: "active", Step: "work", Assignee: key.Member, Depends: []string{}, Model: model, Effort: effort,
+		State: "active", Assignee: key.Member, Depends: []string{}, Model: model, Effort: effort,
 	}
 	h.Rows.Put(key.Group, "task", key.Task, json.RawMessage(marshalWire(task)))
 }
@@ -248,10 +248,8 @@ func TestTaskChoiceStartsOnlyTheTaskSession(t *testing.T) {
 		putStartTask(h, task, tc.model, tc.effort)
 		l := memberLaunch(h, Session{SessionKey: task, Kind: TaskSession}, Launch{}, Turn{})
 		agtEqual(t, []string{l.Model, l.Effort}, []string{tc.wantModel, tc.wantEffort})
-		for _, kind := range []Kind{GroupSession, ReviewSession} {
-			l := memberLaunch(h, Session{SessionKey: task, Kind: kind}, Launch{}, Turn{Coordinate: true})
-			agtEqual(t, []string{l.Model, l.Effort}, []string{"opus", "high"})
-		}
+		l = memberLaunch(h, Session{SessionKey: task, Kind: GroupSession}, Launch{}, Turn{Coordinate: true})
+		agtEqual(t, []string{l.Model, l.Effort}, []string{"opus", "high"})
 	}
 }
 
@@ -298,7 +296,7 @@ func TestSecretaryEffortForCoordinationTurns(t *testing.T) {
 	agtEqual(t, memberLaunch(h, s, Launch{}, coordinate).Effort, "high")
 	putSecretaryEffort(h, runGroup1, "low")
 	agtEqual(t, memberLaunch(h, Session{SessionKey: key, Kind: GroupSession}, Launch{}, coordinate).Effort, "high")
-	agtEqual(t, memberLaunch(h, Session{SessionKey: key, Kind: ReviewSession, Secretary: true}, Launch{}, coordinate).Effort, "high")
+	agtEqual(t, memberLaunch(h, Session{SessionKey: key, Kind: TaskSession, Secretary: true}, Launch{}, coordinate).Effort, "high")
 	for i, tc := range []struct {
 		turn   Turn
 		effort string

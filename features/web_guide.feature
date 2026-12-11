@@ -19,10 +19,10 @@ Feature: The first-run guide
     Then step 2 is done and step 3 is current, saying "Still to set: Claude Code"
     When host.info gives Claude Code defaults
     Then step 3 is done and step 4 is current
-    When the group "Website" has a secretary and 1 working AI
+    When the group "Website" has a secretary and no working AI
     Then step 4 stays current as "Give your group enough AIs" with the action "Add AI"
     And the collapsed pill shows step 4 with "1 more working AI needed", and a press takes "Add AI"
-    When the group "Website" has a secretary and 2 working AIs besides it
+    When the group "Website" has a secretary and 1 working AI besides it
     Then step 4 is done with "Created "Website"" and step 5 is current
     When the person's text message appears in the main line of "Website"
     Then the dock shows "You're all set" with 5 of 5

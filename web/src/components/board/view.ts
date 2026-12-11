@@ -6,7 +6,6 @@ import type { Group } from '../../lib/groups.svelte';
 import { prefs, t } from '../../lib/prefs.svelte';
 import { aiMembers, workingAis } from '../../lib/members';
 import type { AIMemberRow, BoardRow, MsgRow, ReqRow, Row, TaskRow } from '../../lib/proto';
-import { reqTag } from '../../lib/system';
 import { taskBadge } from '../../lib/task';
 import type { Key } from '../../messages/texts';
 
@@ -25,8 +24,6 @@ type Counted<K = Key> = K extends `${infer Base}.one` ? Base : never;
 export const counted = (key: Counted, n: number, values: Record<string, string | number> = {}) =>
   fill(`${key}.${n === 1 ? 'one' : 'many'}` as Key, { n, ...values });
 
-type Review = NonNullable<TaskRow['review']>;
-const score = (review: Review, pass: number) => ({ score: review.score, pass });
 const nums = (group: Group, ids: string[]) =>
   ids
     .flatMap((id) => group.task(id) ?? [])
@@ -34,19 +31,6 @@ const nums = (group: Group, ids: string[]) =>
     .sort((a, b) => a.num - b.num)
     .map((dep) => `T-${dep.num}`)
     .join(', ');
-
-function done(group: Group, task: TaskRow) {
-  if (task.accept && task.req) return fill('board.task.accepted', { req: reqTag(group, task.req) });
-  return task.review
-    ? fill('board.task.passed', score(task.review, task.pass))
-    : t('board.task.passed.plain');
-}
-
-function cancelled(_group: Group, task: TaskRow) {
-  return task.accept && task.review?.ok === false
-    ? fill('board.task.not_passed', score(task.review, task.pass))
-    : t('board.task.cancelled');
-}
 
 // The task that holds the folder is named by the data layer's line: `T-9 ("Atlas")`.
 function queued(group: Group, task: TaskRow, words: string) {
@@ -56,7 +40,6 @@ function queued(group: Group, task: TaskRow, words: string) {
       ? fill('board.task.busy', { task: `${holder[0].split(' ')[0]} · ${holder[1]}` })
       : t('board.task.busy.free');
   }
-  if (task.accept) return t('board.task.depends.all');
   const tasks = nums(group, task.depends);
   return tasks ? fill('board.task.depends', { tasks }) : t('board.task.depends.none');
 }
@@ -72,7 +55,6 @@ function paused(group: Group, task: TaskRow) {
 }
 
 function waiting(group: Group, wait: NonNullable<TaskRow['wait']>) {
-  if (wait.kind === 'reviewer') return t('board.task.reviewer');
   const who = wait.who ?? [];
   if (!who.length) return t('board.task.waits.someone');
   if (who.includes(group.home.me.user)) return t('board.task.waits.you');
@@ -82,20 +64,12 @@ function waiting(group: Group, wait: NonNullable<TaskRow['wait']>) {
 }
 
 function active(group: Group, task: TaskRow) {
-  if (task.wait) return waiting(group, task.wait);
-  if (task.step === 'review')
-    return fill('board.task.review', { who: group.nameOf(task.reviewer) });
-  if (task.review?.ok === false) {
-    const limit = group.info?.limits.review_rounds ?? 5;
-    const n = task.review.failed;
-    return fill('board.task.sent_back', { ...score(task.review, task.pass), n, limit });
-  }
-  return t('board.task.working');
+  return task.wait ? waiting(group, task.wait) : t('board.task.working');
 }
 
 const byState: Record<string, (group: Group, task: TaskRow, words: string) => string> = {
-  done,
-  cancelled,
+  done: () => t('board.task.done'),
+  cancelled: () => t('board.task.cancelled'),
   queued,
   failed: () => t('board.task.failed'),
   paused,
@@ -109,9 +83,10 @@ const held = (group: Group, task: TaskRow) =>
 
 /**
  * The words of a task line (board.md 3.1) in the reader's language. In English they are the data
- * layer's, which are the contract's (`passed 94 of 90`, `paused by "Alex"`), so the host and the
- * browser say one thing. Where the table has no line (the data layer then says the bare state) and
- * in Chinese, they are this view's own; and so is the line of a task that the group's pause holds.
+ * layer's, which are the contract's (`done · branch t11-proto, commit 9f2c1ab`, `paused by
+ * "Alex"`), so the host and the browser say one thing. Where the table has no line (the data layer
+ * then says the bare state) and in Chinese, they are this view's own; and so is the line of a task
+ * that the group's pause holds.
  */
 export function taskWords(group: Group, item: TaskItem): string {
   return held(group, item.task) ? t('board.task.group_paused') : lineWords(group, item);
@@ -125,17 +100,18 @@ function lineWords(group: Group, { task, view }: TaskItem): string {
 /** How one segment of the stage track is drawn. */
 export type StageMark = 'done' | 'now' | 'skip' | undefined;
 
-const steps = ['meeting', 'plan', 'work', 'accept', 'archive'] as const;
+const steps = ['meeting', 'plan', 'work', 'archive'] as const;
 const stageAt: Record<string, number> = {
   offered: 0,
   meeting: 0,
   planning: 1,
   working: 2,
   ready: 3,
-  accepting: 3,
-  accepted: 4,
-  archived: 5,
+  archived: 4,
 };
+
+const normStage = (stage: string) =>
+  stage === 'accepting' ? 'working' : stage === 'accepted' ? 'ready' : stage;
 
 /** Whether the requirement's meeting was skipped: one of its meeting cards says so. */
 function skipped(group: Group, req: ReqRow) {
@@ -145,9 +121,9 @@ function skipped(group: Group, req: ReqRow) {
   });
 }
 
-/** The five steps of a requirement: done, current, later, or a meeting that was not held. */
+/** The four steps of a requirement: done, current, later, or a meeting that was not held. */
 export function stageTrack(group: Group, req: ReqRow) {
-  const at = stageAt[req.stage] ?? 0;
+  const at = stageAt[normStage(req.stage)] ?? 0;
   const notHeld = at > 0 && skipped(group, req);
   return steps.map((key, i) => ({ key, mark: markOf(i, at, notHeld) }));
 }
@@ -158,15 +134,18 @@ function markOf(i: number, at: number, notHeld: boolean): StageMark {
   return i === at ? 'now' : undefined;
 }
 
-/** The tone of a stage pill: the accent while something runs, ok when accepted. */
+/** The tone of a stage pill: the accent while something runs, ok when ready. */
 export function stageTone(stage: string) {
-  if (['meeting', 'working', 'accepting'].includes(stage)) return 'sky';
-  return stage === 'accepted' ? 'ok' : undefined;
+  const s = normStage(stage);
+  if (['meeting', 'working'].includes(s)) return 'sky';
+  return s === 'ready' ? 'ok' : undefined;
 }
 
 /** The stage in words; General has none. */
-export const stageWord = (stage: string) =>
-  stage in stageAt ? t(`board.stage.${stage as 'working'}`) : '';
+export const stageWord = (stage: string) => {
+  const s = normStage(stage);
+  return s in stageAt ? t(`board.stage.${s as 'working'}`) : '';
+};
 
 /** One run of a word diff: kept, added in the newer version, or removed from the older. */
 export interface Piece {
@@ -352,11 +331,11 @@ function partIds(group: Group, req: string) {
   const mine = (task: TaskRow) => (req === group.g ? !task.req : task.req === req);
   const tasks = [...group.rows.values()].filter(isTask).filter(mine);
   const meeting = group.reqs.find((row) => row.id === req)?.meeting?.attendees ?? [];
-  return new Set([...tasks.flatMap((task) => [task.assignee, task.reviewer]), ...meeting]);
+  return new Set([...tasks.map((task) => task.assignee), ...meeting]);
 }
 
 /** The AIs that take part in a requirement: the secretary, which takes part in every one
- *  (board.md 5.4), then the assignees and reviewers of its tasks and the attendees of its meeting;
+ *  (board.md 5.4), then the assignees of its tasks and the attendees of its meeting;
  *  with none of them yet, the group's working AIs. */
 export function partAis(group: Group, req: string): AIMemberRow[] {
   const ids = partIds(group, req);

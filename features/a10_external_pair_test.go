@@ -18,9 +18,8 @@ import (
 )
 
 // With this variable the test binary, started as codex, is the managed AI's
-// CLI. Every session of the managed AI runs in its workspace, so it picks its
-// script by the order of its sessions there: the first is its task, the
-// second its review. The scenario makes that order.
+// CLI. Its one session, the task, runs in its workspace with the script
+// task.json; every start elsewhere is the host probing the CLI.
 const externalPairDir = "SOLODAWN_EXTERNAL_TEST_PAIR"
 
 func init() {
@@ -43,8 +42,7 @@ func externalPairRole(dir string) error {
 	if err != nil || cwd == "" {
 		return err
 	}
-	role := externalPairNext(dir)
-	if err := externalPairStart(dir, role, cwd); err != nil || role == "review" {
+	if err := externalPairStart(dir, cwd); err != nil {
 		return err
 	}
 	return os.WriteFile("managed.txt", []byte("Managed result\n"), 0o600)
@@ -68,17 +66,8 @@ func externalPairFolder(dir string) (string, error) {
 	return cwd, nil
 }
 
-// externalPairNext is the role of a session of the managed AI: its first
-// session is its task, its second its review.
-func externalPairNext(dir string) string {
-	if _, err := os.Stat(filepath.Join(dir, "folders")); err == nil {
-		return "review"
-	}
-	return "task"
-}
-
-func externalPairStart(dir, role, cwd string) error {
-	if err := os.Setenv("SOLODAWN_FAKE_CODEX_SCRIPT", filepath.Join(dir, role+".json")); err != nil {
+func externalPairStart(dir, cwd string) error {
+	if err := os.Setenv("SOLODAWN_FAKE_CODEX_SCRIPT", filepath.Join(dir, "task.json")); err != nil {
 		return err
 	}
 	folders, err := os.OpenFile(filepath.Join(dir, "folders"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
@@ -91,9 +80,9 @@ func externalPairStart(dir, role, cwd string) error {
 
 func externalPairSteps(sc *godog.ScenarioContext, w *externalWorld) {
 	p := &externalPair{externalWorld: w}
-	sc.Step(`^a project with external X and a managed AI that works and reviews$`, p.setup)
-	sc.Step(`^the owner confirms a brief of two tasks that X and the managed AI do and review for each other$`, p.confirm)
-	sc.Step(`^X works on its task while the review of the other waits, and X's next run is that review$`, p.twoRuns)
+	sc.Step(`^a project with external X and a managed AI that works$`, p.setup)
+	sc.Step(`^the owner confirms a brief of two tasks, one for X and one for the managed AI$`, p.confirm)
+	sc.Step(`^X works on its task while the managed AI finishes the other, and the secretary sums up each task when it is done$`, p.twoRuns)
 	sc.Step(`^both external tasks are done with two summary cards, each assignee's work is in its own folder, and the owner saw no card but the brief$`, p.done)
 	sc.Step(`^every session ran in the folder of its AI, the task sessions are gone and the node's data directory holds no project folder$`, p.cleaned)
 }
@@ -142,23 +131,22 @@ func (p *externalPair) confirm() error {
 
 func (p *externalPair) writeScripts() error {
 	work := m5CodexScript("external-pair-task", m5WorkerCalls("Managed task complete"))
-	review := m5CodexScript("external-pair-review", m5PassingReview(95))
 	return s3Run(func() error { return os.WriteFile(filepath.Join(p.dir, "task.json"), []byte(work), 0o600) },
-		func() error { return os.WriteFile(filepath.Join(p.dir, "review.json"), []byte(review), 0o600) },
 		func() error {
 			return writeM6Script(p.homeNode, "claude", map[string]any{"steps": externalPairSecretary()})
 		})
 }
 
 // externalPairSecretary proposes the brief, then takes one notice a turn: the
-// confirmation and the two done tasks.
+// confirmation and the two done tasks. The managed AI's T-2 is done first,
+// while X still works on T-1.
 func externalPairSecretary() []map[string]any {
 	args := map[string]any{
 		"title": "External pair", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
 		"scope_in": []string{"project"}, "scope_out": []string{},
 		"tasks": []map[string]string{
-			{"title": "External work", "assignee": "X", "reviewer": "M"},
-			{"title": "Managed work", "assignee": "M", "reviewer": "X"},
+			{"title": "External work", "assignee": "X"},
+			{"title": "Managed work", "assignee": "M"},
 		},
 	}
 	ok := map[string]any{"isError": false}
@@ -167,22 +155,20 @@ func externalPairSecretary() []map[string]any {
 	}
 	return slices.Concat(claudeToolTurn(true, "", "", mcpCallSteps(1, "propose_brief", args, ok)),
 		claudeToolTurn(false, "", "", mcpPostSteps(2, "Confirmation seen")),
-		claudeToolTurn(false, "", "", summary(3, "T-1")), claudeToolTurn(false, "", "", summary(4, "T-2")),
+		claudeToolTurn(false, "", "", summary(3, "T-2")), claudeToolTurn(false, "", "", summary(4, "T-1")),
 		[]map[string]any{{"dir": "eof"}})
 }
 
-// twoRuns: the managed AI submits its task first, so that its review of X's
-// task is its second session.
+// twoRuns: X holds its run open until the managed AI's T-2 is done and
+// summed up, so the summaries come in the order T-2, T-1.
 func (p *externalPair) twoRuns() error {
 	return s3Run(func() error { return p.take(1, "task", "External work") },
-		func() error { return p.waitTask(2, func(t proto.TaskRow) bool { return t.Step == "review" }) },
-		func() error { return p.inbox(1) }, func() error { return p.look(3) },
+		func() error { return p.awaitSummary(1, 2) },
+		func() error { return p.look(3) },
 		p.workInFolder,
 		func() error { return p.tool("submit_task", `{"summary":"External task complete"}`, "ok") },
 		func() error { return p.end(p.run.Run) },
-		func() error { return p.awaitSummary(1) },
-		func() error { return p.take(2, "review", "Managed work") }, p.reviewElsewhere,
-		func() error { return p.awaitSummary(2) })
+		func() error { return p.awaitSummary(2, 1) })
 }
 
 func (p *externalPair) take(num int, kind, title string) error {
@@ -192,12 +178,9 @@ func (p *externalPair) take(num int, kind, title string) error {
 	return err
 }
 
-func (p *externalPair) waitTask(num int, ready func(proto.TaskRow) bool) error {
-	return p.waitState(func() bool { return ready(p.tasksByNum[num]) })
-}
-
-func (p *externalPair) awaitSummary(num int) error {
-	return p.waitState(func() bool { return len(p.summaries()) == num && p.tasksByNum[num].State == "done" })
+// awaitSummary waits for the count-th summary card, with task num done.
+func (p *externalPair) awaitSummary(count, num int) error {
+	return p.waitState(func() bool { return len(p.summaries()) == count && p.tasksByNum[num].State == "done" })
 }
 
 func (p *externalPair) summaries() []proto.MsgRow {
@@ -255,8 +238,8 @@ func (p *externalPair) cleaned() error {
 	}
 	managed := strings.Split(string(bytes.TrimSpace(raw)), "\n")
 	x, m := p.aiByName["X"].Workspace, p.aiByName["M"].Workspace
-	if !slices.Equal(p.folders, []string{x, x}) || !slices.Equal(managed, []string{m, m}) {
-		return fmt.Errorf("folders of X's runs %q and of the managed AI's sessions %q, want X's %q twice and the managed AI's %q twice", p.folders, managed, x, m)
+	if !slices.Equal(p.folders, []string{x}) || !slices.Equal(managed, []string{m}) {
+		return fmt.Errorf("folders of X's runs %q and of the managed AI's sessions %q, want X's %q and the managed AI's %q", p.folders, managed, x, m)
 	}
 	err = waitUntil(5*time.Second, "the task sessions to go", func() error {
 		sessions, err := p.taskSessions()

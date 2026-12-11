@@ -22,29 +22,6 @@ Feature: Host profile turns and escalation
       ]}
       """
 
-  Scenario: Repeated failed reviews tell the assignee whom to ask (A10.10 host)
-    Given the host has a standard assignee and an offline strong secretary
-    When the host composes a turn after the 1st failed review
-    Then the turn has no escalation line
-    When the host composes a turn after the 2nd failed review
-    Then the turn ends with the escalation line:
-      """
-      This is failure 2 in a row of the same kind (review). Before you submit again, call ask to one of: "Secretary" (strong). Then continue with the answer.
-      """
-    When the host composes a turn after the 3rd failed review
-    Then the turn ends with the escalation line:
-      """
-      This is failure 3 in a row of the same kind (review). Before you submit again, call ask to one of: "Secretary" (strong). Then continue with the answer.
-      """
-    And the task instructions say to ask before submitting
-
-  Scenario: An unanswered escalation blocks submission before the report reaches the home (A10.10 host)
-    Given a task session whose task asks its assignee to ask a stronger AI first
-    When the assignee submits the task before the answer
-    Then the submission returns conflict naming the offline strong secretary and no report was posted
-    When the host receives the task row with the escalation answered and the assignee retries
-    Then the retried submission posts its summary as the report in the task's thread
-
   Scenario: The secretary's roster lists what each working AI's CLI offers (rc.16)
     Given the host has the secretary's synced AI profiles
     And "Codex" lists the models "gpt-5.4" with levels "low, medium, high" and "gpt-5.4-mini" without levels
@@ -60,21 +37,6 @@ Feature: Host profile turns and escalation
       - "Secretary" · claude on node · /home/dev/website · standard · working on T-12
       == 1 of 1 · confirmed · instruction
       """
-
-  Scenario Outline: A review turn names the review method the task chose (rc.16)
-    Given the host has the secretary's synced AI profiles
-    When "Codex" reviews task 12 whose check is "<check>"
-    Then the review turn has after "Pass score: 90" the line "<line>"
-    Examples:
-      | check   | line                                                                                    |
-      | read    | Review method: read the code. Do not run it, and ask no person.                         |
-      | test    | Review method: run the project's tests, and read what they do not cover.                |
-      | browser | Review method: try it in a browser, as the requester agreed when confirming the brief.  |
-
-  Scenario: A review turn of a task without check names no method (rc.16)
-    Given the host has the secretary's synced AI profiles
-    When "Codex" reviews task 12 whose check is ""
-    Then the review turn names no review method
 
   Scenario: The secretary has an AI's decision first (rc.16)
     Given the host has the secretary's synced AI profiles

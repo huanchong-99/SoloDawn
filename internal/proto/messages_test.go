@@ -167,10 +167,10 @@ func TestBriefGoldens(t *testing.T) {
 		Title: "Show connection paths", Goal: "People can see how a peer is connected.", Criteria: []string{"Show a path change within 1 s."},
 		Scope: BriefScope{[]string{"node events", "web indicator"}, []string{"relay service"}},
 		Tasks: []BriefTask{
-			{Title: "Report path changes", Assignee: agent, Reviewer: reviewer, Foundation: true, Depends: []int{}},
-			{Title: "Show the path", Assignee: reviewer, Reviewer: agent, Foundation: false, Depends: []int{0}},
+			{Title: "Report path changes", Assignee: agent, Depends: []int{}},
+			{Title: "Show the path", Assignee: reviewer, Depends: []int{0}},
 		},
-		Pass: 90, Requester: person, Replaces: nil,
+		Requester: person, Replaces: nil,
 	}
 	golden(t, "row-msg-brief-pending", exampleRow(t, m, body, StatusOnly{"pending"}, 790))
 	confirmed := ActedState{"confirmed", person, ts, actExample(t, "brief", "confirm", "", "")}
@@ -198,24 +198,23 @@ func TestBriefGoldens(t *testing.T) {
 		Title: "Show the connection path; warn when relayed", Goal: "People can see how a peer is connected.", Criteria: []string{"Indicator follows a path change within 1 s"},
 		Scope: BriefScope{[]string{"node events", "web indicator"}, []string{"the relay itself"}},
 		Tasks: []BriefTask{
-			{Title: "Node: report path changes", Assignee: agent, Reviewer: reviewer, Foundation: false, Depends: []int{}, After: []string{taskID}},
-			{Title: "Web: indicator and notice", Assignee: reviewer, Reviewer: agent, Foundation: false, Depends: []int{0}},
-			{Title: "Accept: the connection path, whole", Assignee: agent, Reviewer: reviewer, Foundation: false, Depends: []int{}, Accept: true},
+			{Title: "Node: report path changes", Assignee: agent, Depends: []int{}, After: []string{taskID}},
+			{Title: "Web: indicator and notice", Assignee: reviewer, Depends: []int{0}},
 		},
-		Pass: 90, Requester: person, Replaces: nil, Req: reqID,
+		Requester: person, Replaces: nil, Req: reqID,
 		Agreements: []BriefAgreement{
 			{Text: "Path events use fields path, rtt_ms, since, limited.", To: &[]string{agent}},
 			{Entry: agreementID},
 		},
 	}
-	// The secretary chose a model, a level and a review method for each task, after reading the
+	// The secretary chose a model and a level for each task, after reading the
 	// models' notes online; the person changed one task and confirmed once (contracts/messages.md 2.1).
 	choiceBrief := body
 	choiceBrief.Tasks = []BriefTask{
-		{Title: "Report path changes", Assignee: agent, Reviewer: reviewer, Foundation: true, Depends: []int{},
-			Model: "gpt-5.4", Effort: "high", Check: "test", Why: "Protocol work: the strong model, and its tests decide."},
-		{Title: "Show the path", Assignee: reviewer, Reviewer: agent, Foundation: false, Depends: []int{0},
-			Model: "gpt-5.4-mini", Check: "browser", Why: "A small view; what it looks like is checked in a browser."},
+		{Title: "Report path changes", Assignee: agent, Depends: []int{},
+			Model: "gpt-5.4", Effort: "high", Why: "Protocol work: the strong model."},
+		{Title: "Show the path", Assignee: reviewer, Depends: []int{0},
+			Model: "gpt-5.4-mini", Why: "A small view."},
 	}
 	choiceBrief.Lookup = &BriefLookup{Online: true, At: ts - 86_400_000}
 	choiceID := id("brief choice")
@@ -223,7 +222,7 @@ func TestBriefGoldens(t *testing.T) {
 		HomeCommand{"post", ID(choiceID), ts - 500, ID(group), ID(secretary)},
 		"brief", nil, false, "", []ID{}, nil, choiceBrief,
 	})
-	chosen := wireJSON(t, []TaskChoice{{"gpt-5.4", "high", "test"}, {"gpt-5.4", "low", "read"}})
+	chosen := wireJSON(t, []TaskChoice{{"gpt-5.4", "high"}, {"gpt-5.4", "low"}})
 	choiceAct := Act{HomeCommand{Type: "act", Nonce: ID(id("act brief confirm choice")), Timestamp: ts, Group: ID(group)}, ID(choiceID), "confirm", string(chosen), ""}
 	golden(t, "act-confirm-choice", choiceAct)
 	golden(t, "row-msg-brief-choice", MessageRow[BriefBody, ActedState]{
@@ -237,12 +236,12 @@ func TestBriefGoldens(t *testing.T) {
 		t.Errorf("a lookup that was not online = %s", got)
 	}
 	var choices []TaskChoice
-	if err := Decode([]byte(choiceAct.Arg), &choices); err != nil || len(choices) != len(choiceBrief.Tasks) || choices[1] != (TaskChoice{"gpt-5.4", "low", "read"}) {
+	if err := Decode([]byte(choiceAct.Arg), &choices); err != nil || len(choices) != len(choiceBrief.Tasks) || choices[1] != (TaskChoice{"gpt-5.4", "low"}) {
 		t.Errorf("the arg of the confirm read as %+v, %v", choices, err)
 	}
-	// A choice names all three, "" where the task row gets no value.
-	if err := Decode([]byte(`[{"model":"","effort":""}]`), &choices); err != errMissing {
-		t.Errorf("a choice without check: %v, want %v", err, errMissing)
+	// A choice names both fields, "" where the task row gets no value.
+	if err := Decode([]byte(`[{"model":""}]`), &choices); err != errMissing {
+		t.Errorf("a choice without effort: %v, want %v", err, errMissing)
 	}
 
 	reqBriefID := id("brief req")
@@ -417,12 +416,8 @@ func TestNonCardGoldens(t *testing.T) {
 	nonCard(t, messageExample{kind: "reply", author: reviewer, thread: &taskID, replyTo: new(id("call")), text: "Use the path change event."}, EmptyBody{})
 	nonCard(t, messageExample{kind: "task", author: "system"}, TaskBody{taskID})
 	nonCard(t, messageExample{kind: "summary", author: secretary, thread: &taskID, main: true, signedBody: EmptyBody{}},
-		SummaryBody{taskID, 94, 2, 72})
+		SummaryBody{taskID, 72})
 	golden(t, "row-msg-report", reportRow(t))
-	items := []ReviewItem{{Text: "Missing relay path", File: new("path.go"), Line: new(88)}}
-	review := ReviewBody{taskID, 12, "Show connection paths", report, 1, 86, 90, false, items}
-	nonCard(t, messageExample{kind: "review", author: reviewer, thread: &taskID, signedBody: ReviewSigned{
-		ID(review.Task), ID(review.Report), review.Score, review.Items}}, review)
 	nonCard(t, messageExample{kind: "handback", author: agent, thread: &taskID, text: "Renamed the indicator in the terminal, as its owner asked."}, EmptyBody{})
 	nonCard(t, messageExample{kind: "system", author: "system", thread: &taskID}, TurnInterruptedBody{SystemCode{"turn_interrupted"}, agent, "timeout", &taskID, new("Turn deadline reached.")})
 
@@ -444,7 +439,7 @@ func TestNonCardGoldens(t *testing.T) {
 	golden(t, "row-msg-summary-added", MessageRow[AddedSummaryBody, NoCard]{
 		RowHeader: RowHeader{"msg", id("summary added"), 986}, Pos: 986, Group: group, Main: true,
 		By: "system", Kind: "summary", Timestamp: boardTS + 950000, Mentions: []string{},
-		Body: AddedSummaryBody{Added: task20ID, Model: "gpt-5.4-mini", Why: "A page of text: the small model is enough, and reading it is the review."},
+		Body: AddedSummaryBody{Added: task20ID, Model: "gpt-5.4-mini", Why: "A page of text: the small model is enough."},
 	})
 	// A report always says why, also when the secretary gave no reason.
 	if got := string(wireJSON(t, AddedSummaryBody{Added: task20ID})); got != `{"added":"`+task20ID+`","why":""}` {
@@ -460,15 +455,6 @@ func TestNonCardGoldens(t *testing.T) {
 		HomeCommand{"post", ID(id("report branch")), boardTS + 580000, ID(group), ID(agent)},
 		"report", &taskRef, false, "Path events are sent on every switch. Ran go test ./...: 42 passed.", []ID{}, nil,
 		ReportBody{Branch: "t12-path", Commit: "9f2c1ab"},
-	})
-	task15Ref := ID(task15ID)
-	golden(t, "post-review-task", Post[ReviewSigned]{
-		HomeCommand{"post", ID(id("review task")), boardTS + 1500000, ID(group), ID(reviewer)},
-		"review", &task15Ref, false, "", []ID{}, nil,
-		ReviewSigned{
-			Task: task15Ref, Report: ID(id("accept report")), Score: 60,
-			Items: []ReviewItem{{Text: "No event after switching back to direct", Veto: false, File: new("conn/switch.go"), Line: new(88), Task: taskID}},
-		},
 	})
 }
 
@@ -490,17 +476,13 @@ func TestBoardMessageVariants(t *testing.T) {
 	}
 	checkBoardRoundTrip(t, MeetingSigned{Title: "Export", Topic: "Columns", Attendees: []ID{ID(agent)}, Requester: ID(person), Req: ID(reqID)})
 	checkBoardRoundTrip(t, TaskAdd{
-		TaskCommand: TaskCommand{command("task", "task add accept"), "add", ID(task15ID)},
-		Req:         ID(reqID), Title: "Accept", Plan: "Check all", Assignee: ID(agent), Reviewer: ID(reviewer),
-		After: []ID{ID(taskID)}, Foundation: false, Accept: true,
+		TaskCommand: TaskCommand{command("task", "task add"), "add", ID(task15ID)},
+		Req:         ID(reqID), Title: "Follow-up", Plan: "Check all", Assignee: ID(agent),
+		After: []ID{ID(taskID)},
 	})
 	var badSigned MeetingSigned
 	if err := Decode([]byte(`{"title":"t","topic":"p","attendees":["`+agent+`"],"requester":"bad"}`), &badSigned); err != errID {
 		t.Errorf("bad MeetingSigned requester: %v, want %v", err, errID)
-	}
-	item := ReviewItem{Text: "Fix", Task: taskID}
-	if got := string(wireJSON(t, item)); got != `{"text":"Fix","veto":false,"task":"`+taskID+`"}` {
-		t.Errorf("ReviewItem with task = %s", got)
 	}
 }
 

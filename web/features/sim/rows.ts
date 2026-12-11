@@ -103,39 +103,33 @@ export function group(spec: GroupSpec): Row {
   return row('row-group', { ...rest, id: g, secretary: spec.secretary, paused: null });
 }
 
-/** What a new task is: its number, title, roles and the brief it came from. */
+/** What a new task is: its number, title, assignee and the brief it came from. */
 export interface TaskSpec {
   g: string;
   id?: string;
   num: number;
   title: string;
   assignee: string;
-  reviewer?: string;
   brief?: string;
   depends?: string[];
-  pass?: number;
   origin?: string;
 }
 
-/** What a task has before any step: no report, no review. */
+/** What a task has before any step: no report. */
 const fresh = {
   plan: undefined,
-  step: 'work',
   report: undefined,
   asked: undefined,
-  foundation: false,
-  review: undefined,
   failures: 0,
-  stuck: undefined,
   thread: { count: 0, rounds: 0 },
 };
 
-/** A task that has just been created, at step `work`: active, or queued for what `waits` says, a
- *  task it depends on or its folder (contracts/task-machine.md section 2). */
+/** A task that has just been created: active, or queued for what `waits` says, a task it depends
+ *  on or its folder (contracts/task-machine.md section 2). */
 export function task(spec: TaskSpec, waits?: 'depends' | 'busy'): Row {
   const now = Date.now();
-  const defaults = { id: newId(), origin: 'brief', pass: 90, depends: [] };
-  const roles = { brief: spec.brief, reviewer: spec.reviewer };
+  const defaults = { id: newId(), origin: 'brief', depends: [] };
+  const roles = { brief: spec.brief };
   return row('row-task', {
     ...fresh,
     ...defaults,

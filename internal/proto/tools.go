@@ -13,7 +13,6 @@ type ToolLists struct {
 	Secretary ToolList `json:"secretary"`
 	// Group is the group session of a working AI.
 	Group    ToolList `json:"group"`
-	Review   ToolList `json:"review"`
 	Task     ToolList `json:"task"`
 	External ToolList `json:"external"`
 }

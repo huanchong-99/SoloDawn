@@ -9,11 +9,7 @@
   "brief": "KaiCW9JC8UOG7lKNduDo8Q",
   "plan": "Order the path events by since.",
   "state": "active",
-  "step": "work",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
-  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-  "foundation": false,
-  "pass": 90,
   "depends": [],
   "wait": null,
   "failures": 0,
@@ -26,6 +22,5 @@
     "ended": null
   },
   "created": 1763700900000,
-  "req": "w_e99TfEZyQ5LEQo5H4EwQ",
-  "fixes": "DrtCn6htSBwmMPrFPbHJHA"
+  "req": "w_e99TfEZyQ5LEQo5H4EwQ"
 }

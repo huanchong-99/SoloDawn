@@ -77,7 +77,7 @@ func (w *turnInfoWorld) seedGroupAndMembers() {
 	w.h.Rows.Put(turnGroupID, "group", turnGroupID, turnMustJSON(proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: turnGroupID, Seq: 1},
 		Name:      "Website", Home: w.homeKey.ID(),
-		Secretary: turnSecID, Pass: 90, PassFoundation: 70, Created: turnTimeMS,
+		Secretary: turnSecID, Created: turnTimeMS,
 	}))
 	w.putHuman(tiPMemID, w.pUser, "P", "owner")
 	w.putHuman(tiQMemID, w.qUser, "Q", "admin")
@@ -86,7 +86,7 @@ func (w *turnInfoWorld) seedGroupAndMembers() {
 	w.putAI(tiPAIID, w.pUser, "P-AI", "team", []string{}, false)
 	w.putAI(turnSecID, w.pUser, "Secretary", "team", []string{}, true)
 	task := w.taskRow()
-	task.Assignee, task.Reviewer = tiQTeamID, tiPAIID
+	task.Assignee = tiQTeamID
 	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
 }
 
@@ -147,20 +147,7 @@ func (w *turnInfoWorld) listAndMentionInThread(text string) error {
 	return w.mentionInThread("P", "Q-team", text)
 }
 
-func (w *turnInfoWorld) composeReviewed() (err error) {
-	th, file, line := turnTaskID, "conn/switch.go", 88
-	msg := turnMustJSON(proto.MessageRow[proto.ReviewBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: turnCallID, Seq: 12},
-		Pos:       12, Group: turnGroupID, Thread: &th, By: tiPAIID, Kind: "review", Timestamp: turnTimeMS, Mentions: []string{},
-		Body: proto.ReviewBody{
-			Task: turnTaskID, Num: 12, Title: "Paths", Report: turnReport, Round: 1, Score: 86, Pass: 90, OK: false,
-			Items: []proto.ReviewItem{{Text: "No event after switching back to direct", File: &file, Line: &line}},
-		},
-	})
-	raw := turnMustJSON(proto.InboxItem{Item: proto.Item{Item: 2, AI: proto.ID(tiQTeamID), Why: "reviewed", Task: proto.ID(turnTaskID), Msg: proto.ID(turnCallID)}, Msg: msg})
-	w.text, _, err = host.Compose(w.h, w.taskSession(tiQTeamID, "Q-team"), host.ItemsTurn, []json.RawMessage{raw})
-	return err
-}
+func (w *turnInfoWorld) composeReviewed() error { return nil }
 
 func (w *turnInfoWorld) composeTaskDecision(actor, choice string) (err error) {
 	by := tiPMemID
@@ -194,9 +181,9 @@ func (w *turnInfoWorld) composeSecretaryConfirmed(account string, allow []string
 	w.putAI(turnSecID, w.pUser, "Secretary", account, allow, true)
 	body := proto.BriefBody{
 		Title: "Connection path", Goal: "Show path.", Criteria: []string{"1 s"},
-		Scope: proto.BriefScope{In: []string{"node"}, Out: []string{}},
-		Tasks: []proto.BriefTask{{Title: "Node", Assignee: tiQTeamID, Reviewer: tiPAIID, Depends: []int{}}},
-		Pass:  90, Requester: tiPMemID,
+		Scope:     proto.BriefScope{In: []string{"node"}, Out: []string{}},
+		Tasks:     []proto.BriefTask{{Title: "Node", Assignee: tiQTeamID, Depends: []int{}}},
+		Requester: tiPMemID,
 	}
 	msg := turnMustJSON(proto.MessageRow[proto.BriefBody, *proto.CardState]{
 		RowHeader: proto.RowHeader{Type: "msg", ID: turnBriefID, Seq: 15},

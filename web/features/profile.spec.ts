@@ -13,7 +13,6 @@ const feature = await loadFeature('../features/web_profile.feature');
 const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';
 const device = 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q';
 const aiId = 'profile-owner-ai';
-const taskId = 'DrtCn6htSBwmMPrFPbHJHA';
 const agent: p.HostInfo['agents'][number] = {
   agent: 'claude',
   cli_version: '1.0.0',
@@ -281,52 +280,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       setSuggestion('light');
       expect(other().querySelector('.suggest')).toBeNull();
     });
-  });
-
-  Scenario('A stuck task asks for a stronger AI', ({ When, Then }) => {
-    When(
-      'a task card arrives with stuck ask true and is opened on the board from its line',
-      async () => {
-        node.home.write(
-          g,
-          example('row-task', {
-            state: 'active',
-            wait: null,
-            review: undefined,
-            stuck: { kind: 'review', n: 2, ask: true },
-          }),
-        );
-        node.home.write(g, example('row-msg-task'));
-        await vi.waitFor(() => {
-          flushSync();
-          expect(all('.line .task-row a')).toHaveLength(1);
-        });
-        one<HTMLAnchorElement>('.line .task-row a').click();
-        await vi.waitFor(() => {
-          flushSync();
-          expect(all('.tray .card-head')).toHaveLength(1);
-        });
-      },
-    );
-    Then('its badge is Must ask a stronger AI', () =>
-      expect(texts('.tray .card-head .badge')).toEqual(['Must ask a stronger AI']),
-    );
-    When("the task's stuck ask becomes false", () => {
-      node.home.write(
-        g,
-        example('row-task', {
-          id: taskId,
-          state: 'active',
-          wait: null,
-          review: undefined,
-          stuck: { kind: 'review', n: 2, ask: false },
-        }),
-      );
-      flushSync();
-    });
-    Then('its badge is In progress', () =>
-      expect(texts('.tray .card-head .badge')).toEqual(['In progress']),
-    );
   });
 
   Scenario('Adding an AI sends the chosen profile with CLI defaults', ({ When, And, Then }) => {

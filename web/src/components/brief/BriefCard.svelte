@@ -50,17 +50,6 @@
 
   const nameOf = (id: string) => group.nameOf(id);
 
-  const passText = $derived.by(() => {
-    const hasFoundation = msg.body.tasks.some((item) => item.foundation);
-    const foundationPass = group.info?.pass_foundation;
-    if (hasFoundation && foundationPass !== undefined) {
-      return t('brief.pass.foundation')
-        .replace('{n}', String(msg.body.pass))
-        .replace('{f}', String(foundationPass));
-    }
-    return t('brief.pass').replace('{n}', String(msg.body.pass));
-  });
-
   /** Whether the secretary read the models' notes online: only with the time it did. The words,
    *  the glyph and the tone all follow this one value. */
   const lookedUp = $derived.by(() => {
@@ -78,9 +67,7 @@
   const choices = () =>
     msg.body.tasks.map((task, i) => {
       const draft = drafts[keyOf(i)];
-      return draft
-        ? { model: draft.model, effort: draft.effort, check: draft.check }
-        : choiceOf(task);
+      return draft ? { model: draft.model, effort: draft.effort } : choiceOf(task);
     });
 
   /** How many tasks the person changed: one confirmation applies them with the rest. */
@@ -198,8 +185,6 @@
             <span class="mono">#{i + 1}</span>
             <span class="grow">
               {item.title}
-              {#if item.foundation}<span class="badge">{t('brief.foundation')}</span>{/if}
-              {#if msg.body.req && item.accept}<span class="badge">{t('brief.accept')}</span>{/if}
               {#if deps.length}
                 <span class="muted">
                   ({t('brief.after').replace('{tasks}', () => deps.join(', '))})
@@ -213,10 +198,7 @@
                 cli={assignee?.kind === 'ai' ? assignee.cli : undefined}
                 size="sm"
               />
-              {nameOf(item.assignee)} · {t('brief.review_by').replace(
-                '{name}',
-                nameOf(item.reviewer),
-              )}
+              {nameOf(item.assignee)}
             </span>
             {#if hasChoice(item)}
               <TaskChoice
@@ -233,10 +215,6 @@
             {/if}
           </li>
         {/each}
-        <li>
-          <span class="mono muted">{t('brief.review')}</span>
-          <span class="grow muted">{passText}</span>
-        </li>
       </ul>
     </dd>
     {#if lookupText}

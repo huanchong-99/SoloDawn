@@ -32,7 +32,7 @@ func postState(t *testing.T) *home.State {
 	s.Tasks[postTask] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: postTask, Seq: 8}, Group: groupID, Num: 1,
 		Title: "Show path", Origin: "brief", Brief: id(65),
-		State: "active", Step: "work", Assignee: postA, Reviewer: postB, Pass: 90,
+		State: "active", Assignee: postA,
 		Depends: []string{}, Thread: proto.ThreadSummary{Count: 3, Rounds: 2},
 		Stats: proto.TaskStats{Started: clock - 5000}, Created: clock - 5000,
 	}

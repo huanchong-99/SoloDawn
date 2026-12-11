@@ -7,7 +7,6 @@ import {
   forgetDisabledReason,
   forgetMemory,
   groupNotes,
-  groupReviews,
   hasMemoryRow,
   MemoryView,
   previewText,
@@ -71,7 +70,7 @@ beforeEach(() => {
   seq = 500;
 });
 
-describe('groupNotes, groupReviews and hasMemoryRow', () => {
+describe('groupNotes and hasMemoryRow', () => {
   it('lists live context notes in pos order and omits gone markers and other rows', () => {
     const { group } = makeGroup();
     const n10 = row<p.NoteRow>('row-note', { id: 'n-10', pos: 10, text: 'First' });
@@ -94,23 +93,6 @@ describe('groupNotes, groupReviews and hasMemoryRow', () => {
     group.apply([{ r: 'note', id: 'n-20', seq: nextSeq(), gone: true }]);
     expect(groupNotes(group).map((n) => n.id)).toEqual(['n-10', 'n-30']);
     expect(hasMemoryRow(group, 'note', 'n-20')).toBe(false);
-  });
-
-  it('lists live review messages in pos order and omits gone markers and non-review messages', () => {
-    const { group } = makeGroup();
-    const r15 = row<p.MsgRow>('row-msg-review', { id: 'r-15', pos: 15 });
-    const r40 = row<p.MsgRow>('row-msg-review', { id: 'r-40', pos: 40 });
-    const r25 = row<p.MsgRow>('row-msg-review', { id: 'r-25', pos: 25 });
-    const txt = row<p.MsgRow>('row-msg-text', { id: 'm-txt', pos: 20 });
-    const note = row<p.NoteRow>('row-note', { id: 'n-1', pos: 35 });
-    group.apply([r15, r40, r25, txt, note]);
-
-    expect(groupReviews(group).map((r) => r.id)).toEqual(['r-15', 'r-25', 'r-40']);
-    expect(hasMemoryRow(group, 'msg', 'r-15')).toBe(true);
-
-    group.apply([{ r: 'msg', id: 'r-15', seq: nextSeq(), gone: true }]);
-    expect(groupReviews(group).map((r) => r.id)).toEqual(['r-25', 'r-40']);
-    expect(hasMemoryRow(group, 'msg', 'r-15')).toBe(false);
   });
 });
 
@@ -172,7 +154,7 @@ describe('authorOf, forgetDisabledReason, previewText and forgetMemory', () => {
     });
 
     home.ctl = makeCtl(async () => ({ re: 2, err: { code: 'forbidden', msg: 'not admin' } }));
-    expect(await forgetMemory(group, 'msg', noteId)).toBe('forbidden');
+    expect(await forgetMemory(group, 'note', noteId)).toBe('forbidden');
 
     home.ctl = undefined;
     expect(await forgetMemory(group, 'note', noteId)).toBe('lost');
@@ -187,7 +169,6 @@ describe('MemoryView paging', () => {
     const n2 = row<p.NoteRow>('row-note', { id: 'n-2', seq: 901, pos: 80, text: 'Middle' });
     const n1 = row<p.NoteRow>('row-note', { id: 'n-1', seq: 902, pos: 60, text: 'Older' });
     const n0 = row<p.NoteRow>('row-note', { id: 'n-0', seq: 903, pos: 40, text: 'Oldest' });
-    const rev = row<p.MsgRow>('row-msg-review', { id: 'rev-1', seq: 904, pos: 70 });
 
     const { home, group } = makeGroup({ online: false });
     const view = new MemoryView(group);
@@ -205,15 +186,12 @@ describe('MemoryView paging', () => {
     const ctl = makeCtl(async (req) => {
       asked.push(req);
       if (req.t === 'sync') return { t: 'synced', re: 1, ok: true, g: gid, seq: 600 };
-      if (req.kind === 'note') {
-        const rows = notePages.get(req.before as number) ?? [];
-        return { t: 'fetched', re: 2, ok: true, rows, more: true };
-      }
-      return { t: 'fetched', re: 3, ok: true, rows: [rev], more: false };
+      const rows = notePages.get(req.before as number) ?? [];
+      return { t: 'fetched', re: 2, ok: true, rows, more: true };
     });
     home.ctl = ctl;
     view.sync();
-    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
 
     await group.sync(ctl);
     expect(group.cursor).toBe(600);
@@ -222,19 +200,15 @@ describe('MemoryView paging', () => {
     view.sync();
     // Repeated sync in the same epoch does not re-fetch.
     view.sync();
-    await vi.waitFor(() => expect(view.review.more).toBe(false));
     await vi.waitFor(() => expect(view.note.before).toBe(60));
 
-    expect(asked).toEqual([
-      { t: 'fetch', g: gid, kind: 'note', before: 0, limit: 50 },
-      { t: 'fetch', g: gid, kind: 'review', before: 0, limit: 50 },
-    ]);
+    expect(asked).toEqual([{ t: 'fetch', g: gid, kind: 'note', before: 0, limit: 50 }]);
     // Fetched rows must not advance the live sync cursor.
     expect(group.cursor).toBe(600);
     expect(groupNotes(group).map((n) => n.id)).toEqual(['n-1', 'n-2', 'n-3']);
-    expect(groupReviews(group).map((r) => r.id)).toEqual(['rev-1']);
 
-    await view.older('note');
+    await view.older();
+    expect(asked.at(-1)).toEqual({ t: 'fetch', g: gid, kind: 'note', before: 60, limit: 50 });
     expect(groupNotes(group).map((n) => n.id)).toEqual(['n-0', 'n-1', 'n-2', 'n-3']);
     expect(view.note.more).toBe(true);
     expect(view.note.before).toBe(40);
@@ -254,23 +228,17 @@ describe('MemoryView paging', () => {
     await group.sync(ctl);
     asked.length = 0;
     view.sync();
-    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
   });
 
   it('records failed pages on refusal or rejection and drops stale answers across ctl or epoch changes', async () => {
     const { group } = makeGroup({
-      handler: async (req) => {
-        if (req.kind === 'note') return { re: 1, err: { code: 'forbidden', msg: 'no' } };
-        throw new Error('dropped');
-      },
+      handler: async () => ({ re: 1, err: { code: 'forbidden', msg: 'no' } }),
     });
     const view = new MemoryView(group);
     await view.older('note');
-    await view.older('review');
     expect(view.note.busy).toBe(false);
     expect(view.note.failed).toBe(true);
-    expect(view.review.busy).toBe(false);
-    expect(view.review.failed).toBe(true);
 
     // Stale case 1: home.ctl changes while fetch is in flight.
     let resolveCtlChange!: (v: unknown) => void;

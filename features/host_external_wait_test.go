@@ -55,17 +55,17 @@ func hostExternalWaitSteps(sc *godog.ScenarioContext, f fixtures) {
 		return runExtBubble(f.t, w.runTools)
 	})
 	sc.Step(`^it was listed the tools of "external" in tools.json and "approve"$`, w.expectTools)
-	sc.Step(`^"submit_task" and "submit_review" failed with "conflict" with no run open$`, func() error {
-		return w.expectAnswers(0, "conflict:", "conflict:")
+	sc.Step(`^"submit_task" failed with "conflict" with no run open$`, func() error {
+		return w.expectAnswers(0, "conflict:")
 	})
 	sc.Step(`^"next_item" answered {"none":true}, then after a mention run 1, and "done" ended that run$`, func() error {
-		return w.expectAnswers(2, `{"none":true}`, `"run":1`, `{"ok":true}`)
+		return w.expectAnswers(1, `{"none":true}`, `"run":1`, `{"ok":true}`)
 	})
 	sc.Step(`^report_usage 40 with a reset time, then 55, was reported in the member status, and 101 was "bad_request"$`, func() error {
 		if !slices.Equal(w.usage, []string{"40 true", "55 false"}) {
 			return fmt.Errorf("usage reported %v", w.usage)
 		}
-		return w.expectAnswers(5, "bad_request:")
+		return w.expectAnswers(4, "bad_request:")
 	})
 	sc.Step(`^a client whose id names no external AI was closed at once$`, func() error {
 		if !w.closed {
@@ -174,7 +174,6 @@ func (w *extWaitWorld) runTools(b *extBubble) error {
 		w.tools = append(w.tools, tool.Name)
 	}
 	w.call(cs, "submit_task", map[string]any{"summary": "Done."})
-	w.call(cs, "submit_review", map[string]any{"score": 5, "items": []any{}})
 	w.call(cs, "next_item", nil)
 	b.mention(1)
 	w.call(cs, "next_item", nil)

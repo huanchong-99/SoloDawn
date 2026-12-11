@@ -67,9 +67,9 @@ Feature: Briefs and their confirmation in the home
       | the owner's laptop, for "ai-one"    | revise  | forbidden |
       | the owner, with an arg              | confirm | bad_request |
 
-  Scenario: Proposing a brief fails with conflict when the group has fewer than two working AIs beside the secretary
-    Given a group home with a secretary and one working AI
-    When the secretary posts a brief assigning "ai-one" and reviewing with "Ghost"
+  Scenario: Proposing a brief fails with conflict when the group has no working AI beside the secretary
+    Given a group home with only a secretary and no working AI
+    When the secretary posts a brief assigning "Ghost"
     Then the home answers "conflict" with "Add AI"
     And the home holds no task and has queued no item
 
@@ -109,8 +109,6 @@ Feature: Briefs and their confirmation in the home
     Given a board home
     When the secretary posts the board brief B1 for no requirement with the agreement "Path events use fields path and since." for "ai-one"
     Then the board home answers "bad_request"
-    When the secretary posts the board brief B2 for no requirement whose last task is the acceptance task
-    Then the board home answers "bad_request"
     When the secretary posts the board brief B3 for no requirement
     And Alex confirms the board brief B3
     Then the board home answers ok
@@ -123,15 +121,12 @@ Feature: Briefs and their confirmation in the home
     And Alex confirms the board brief B1
     Then the board home answers ok
     And task 1 of the board brief B1 is "queued" waiting for "depends" behind task 1
-    When the work of task 1 passes its review in the board home
+    When the work of task 1 is submitted in the board home
     Then task 1 of the board brief B1 is "active"
     And task 2 of the board brief B1 is "queued" waiting for "depends"
     Given task 2 is cancelled
     When the secretary posts the board brief B2 for REQ-1 whose first task comes after task 2
     Then the board home answers "conflict"
-    Given the board home has the acceptance task 5 of REQ-1, which waits
-    When the secretary posts the board brief B3 for REQ-1 whose first task comes after task 5
-    Then the board home answers "bad_request"
 
   Scenario: A requirement that works on two computers needs the shared repository of the group (A12.29)
     Given a board home

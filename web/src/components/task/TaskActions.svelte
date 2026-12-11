@@ -35,9 +35,8 @@
   const locked = $derived(busy || !group.home.ctl);
 
   const ais = $derived(workingAIs(group));
-  const next = $derived({ assignee: task.assignee, reviewer: task.reviewer ?? '', ...chosen });
+  const next = $derived({ assignee: task.assignee, ...chosen });
   const roles = $derived(changedRoles(task, chosen));
-  const same = $derived(next.assignee === next.reviewer);
   const icon = $derived.by(() => {
     if (hold?.tone) return 'alert';
     return task.state === 'paused' ? 'pause' : 'clock';
@@ -110,9 +109,7 @@
             {t('task.op.reply')}
           </button>
         {/if}
-        {#if hold.kind === 'reviewer' && ops.includes('assign')}
-          {@render button(t('task.op.reviewer'), () => void pick('assign'))}
-        {:else if hold.kind === 'denied' && ops.includes('assign')}
+        {#if hold.kind === 'denied' && ops.includes('assign')}
           {@render button(t('task.op.assign'), () => void pick('assign'))}
         {:else if hold.kind !== 'preempted' && ops.includes('resume')}
           {@render button(t('task.op.resume'), () => void pick('resume'))}
@@ -179,34 +176,15 @@
             {/each}
           </select>
         </label>
-        <label class="field">
-          <span>{t('task.assign.reviewer')}</span>
-          <select
-            class="input"
-            bind:value={() => next.reviewer, (id) => (chosen.reviewer = id)}
-            disabled={busy}
-          >
-            {#if !task.reviewer}
-              <option value="">{t('task.assign.nobody')}</option>
-            {/if}
-            {#each ais as ai (ai.id)}
-              <option value={ai.id}>{ai.name} · {ai.host_name}{away(ai)}</option>
-            {/each}
-          </select>
-        </label>
       </div>
       <div class="notes" aria-live="polite">
-        {#if same}
-          <p class="fail">{t('task.assign.same')}</p>
-        {:else}
-          {#each assignNotes(group, task, roles) as note (note)}<p>{note}</p>{/each}
-        {/if}
+        {#each assignNotes(group, task, roles) as note (note)}<p>{note}</p>{/each}
       </div>
       {@render refusal()}
       <div class="row end">
         <button
           class="btn btn-sm btn-primary"
-          disabled={locked || same || !Object.keys(roles).length}
+          disabled={locked || !Object.keys(roles).length}
           aria-busy={busy}
         >
           {t('task.op.assign')}

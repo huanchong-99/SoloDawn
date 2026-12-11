@@ -11,7 +11,7 @@ import (
 
 func TestKBToolsSchemasVisibilityAndInstructions(t *testing.T) {
 	lists := loadGoldenToolLists(t)
-	allLists := []proto.ToolList{lists.Secretary, lists.Group, lists.Review, lists.Task}
+	allLists := []proto.ToolList{lists.Secretary, lists.Group, lists.Task}
 	for _, name := range []string{"kb_put", "kb_search"} {
 		checkRegisteredTalkTool(t, lists.Secretary, name)
 		for _, list := range allLists {
@@ -24,7 +24,6 @@ func TestKBToolsSchemasVisibilityAndInstructions(t *testing.T) {
 	callers := []Caller{
 		talkCaller(GroupSession, talkSecID, "", true, Turn{}),
 		talkCaller(GroupSession, talkAI1ID, "", false, Turn{}),
-		talkCaller(ReviewSession, talkAI2ID, talkTask2ID, false, Turn{}),
 		{Session: Session{SessionKey: SessionKey{Task: talkTask2ID}, Kind: TaskSession}, Level: 1},
 		{Session: Session{SessionKey: SessionKey{Task: talkTask2ID}, Kind: TaskSession}, Level: 3},
 	}
@@ -40,7 +39,6 @@ func TestKBToolsSchemasVisibilityAndInstructions(t *testing.T) {
 	sessions := []Session{
 		{Kind: GroupSession},
 		{Kind: TaskSession},
-		{Kind: ReviewSession},
 		{Kind: GroupSession, Secretary: true},
 	}
 	for _, s := range sessions {

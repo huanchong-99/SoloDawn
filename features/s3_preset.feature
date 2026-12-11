@@ -11,7 +11,7 @@ Feature: Step 3 style presets (A10.5)
     Then note_list with type "preset" returns only "Calm dashboard" with its updated text and original id
     And note_list without type returns only the context note "Keep routes flat."
     When the secretary proposes a two-task brief naming preset "Calm dashboard" and the owner confirms it
-    Then the assign turn of every task of that brief holds preset "Calm dashboard" unchanged and the review turn names it
+    Then the assign turn of every task of that brief holds preset "Calm dashboard" unchanged
     When the secretary proposes a brief without a preset and the owner confirms it
     Then the assign turn of that brief's task holds no style preset
 

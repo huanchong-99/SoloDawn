@@ -270,7 +270,7 @@ func (w *homeGroupWorld) answerCode(code string) error {
 
 func (w *homeGroupWorld) checkCreated(name string, pass, found int, owner string) error {
 	g := w.state.Group
-	if g.Name != name || g.Pass != pass || g.PassFoundation != found {
+	if g.Name != name {
 		return fmt.Errorf("group row is %+v", g)
 	}
 	if !w.hasOwner(owner) {

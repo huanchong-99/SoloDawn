@@ -74,19 +74,18 @@ it('walks from the meeting to the brief, the decisions and the task the secretar
   const brief = await toBrief('skip');
   expect(cards('meeting')[0].state).toMatchObject({ status: 'skipped', by: ids.me });
   expect(brief.body.lookup).toMatchObject({ online: true });
-  expect(brief.body.tasks.map((each) => [each.model, each.effort, each.check])).toEqual([
-    ['sonnet', 'medium', 'browser'],
-    ['gpt-5.4', 'high', 'test'],
-    ['haiku', '', 'read'],
+  expect(brief.body.tasks.map((each) => [each.model, each.effort])).toEqual([
+    ['sonnet', 'medium'],
+    ['gpt-5.4', 'high'],
+    ['haiku', ''],
   ]);
   expect(brief.body.tasks.every((each) => each.why)).toBe(true);
 
   const choices = brief.body.tasks.map((each) => ({
     model: each.model!,
     effort: each.effort!,
-    check: each.check!,
   }));
-  choices[0] = { model: 'opus', effort: 'high', check: 'test' };
+  choices[0] = { model: 'opus', effort: 'high' };
   const arg = JSON.stringify(choices);
   expect(await send({ t: 'act', msg: brief.id, action: 'confirm', arg })).toMatchObject({
     ok: true,

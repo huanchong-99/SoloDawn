@@ -1,9 +1,9 @@
 // A group to walk through how the secretary coordinates (rc.16): it recommends whether to hold a
-// design meeting and the person decides; its brief gives each task a model, a thinking level and a
-// review method the person may change before one confirmation; a working AI's decision reaches the
-// person with the secretary's opinion, and a smaller one the secretary settles and only reports;
-// and a small task it adds on its own comes with a report. `group set` keeps the secretary's
-// thinking level of any group.
+// design meeting and the person decides; its brief gives each task a model and a thinking level
+// the person may change before one confirmation; a working AI's decision reaches the person with
+// the secretary's opinion, and a smaller one the secretary settles and only reports; and a small
+// task it adds on its own comes with a report. `group set` keeps the secretary's thinking level
+// of any group.
 import type * as p from '../../src/lib/proto';
 import type { Director } from './director';
 import { devices, ids } from './ids';
@@ -72,34 +72,28 @@ function members(me: string): AISpec[] {
   ];
 }
 
-/** The brief's tasks, each with the secretary's model, level, review method and reason. */
+/** The brief's tasks, each with the secretary's model, level and reason. */
 const tasks = [
   {
     title: '常见问题页面和导航入口',
     assignee: rc16.claude,
-    reviewer: rc16.codex,
     model: 'sonnet',
     effort: 'medium',
-    check: 'browser',
-    why: '页面活，Sonnet 够用；改了导航，要在浏览器里实测一遍。',
+    why: '页面活，Sonnet 够用。',
   },
   {
     title: '页面的单元测试和键盘操作检查',
     assignee: rc16.codex,
-    reviewer: rc16.claude,
     model: 'gpt-5.4',
     effort: 'high',
-    check: 'test',
-    why: '要覆盖键盘和读屏，交给更细的模型，用跑测试来复核。',
+    why: '要覆盖键盘和读屏，交给更细的模型。',
   },
   {
     title: '五个问题的文案',
     assignee: rc16.claude,
-    reviewer: rc16.codex,
     model: 'haiku',
     effort: '',
-    check: 'read',
-    why: '纯文案，轻量模型就行；读一遍改动即可复核。',
+    why: '纯文案，轻量模型就行。',
     depends: [0],
   },
 ];
@@ -163,7 +157,7 @@ export class Secretary extends Scene {
       {
         req: rc16.req,
         title,
-        topic: '页面放在哪、先放哪五个问题、怎么验收。',
+        topic: '页面放在哪、先放哪五个问题。',
         attendees: [rc16.claude, rc16.codex],
         requester: ids.me,
         recommend: 'skip',
@@ -214,7 +208,7 @@ export class Secretary extends Scene {
     const say = {
       g,
       by: rc16.secretary,
-      text: '计划出来了：三个任务，每个都写了模型、思考等级和复核方式，你可以逐个改。',
+      text: '计划出来了：三个任务，每个都写了模型和思考等级，你可以逐个改。',
     };
     this.post(
       'brief',
@@ -224,8 +218,7 @@ export class Secretary extends Scene {
         goal: '帮助中心有一个常见问题页，导航里能找到，先放五个最常被问到的问题。',
         criteria: ['导航里能进到常见问题页', '五个问题都能展开和收起', '键盘能操作，读屏能读出'],
         scope: { in: ['帮助中心', '导航'], out: ['首页', '价格页'] },
-        tasks: tasks.map(({ depends = [], ...each }) => ({ ...each, foundation: false, depends })),
-        pass: 90,
+        tasks: tasks.map(({ depends = [], ...each }) => ({ ...each, depends })),
         requester: ids.me,
         replaces: revising?.id ?? null,
         req: rc16.req,
@@ -258,7 +251,7 @@ export class Secretary extends Scene {
   /** The tasks of the brief, then the decision the second one asks, and the one the secretary
    *  settles itself. */
   #confirmed(card: p.MsgRow) {
-    const text = '收到，按你确认的模型、思考等级和复核方式派下去了。';
+    const text = '收到，按你确认的模型和思考等级派下去了。';
     this.post('text', { g, by: rc16.secretary, text });
     const made: string[] = [];
     for (const [i, entry] of tasks.entries()) made.push(this.#task(card, entry, i, made));
@@ -269,8 +262,8 @@ export class Secretary extends Scene {
 
   #task(brief: p.MsgRow, entry: (typeof tasks)[number], i: number, made: string[]) {
     const depends = (entry.depends ?? []).map((index) => made[index]);
-    const { title: name, assignee, reviewer } = entry;
-    const spec = { g, num: i + 1, title: name, assignee, reviewer, brief: brief.id, depends };
+    const { title: name, assignee } = entry;
+    const spec = { g, num: i + 1, title: name, assignee, brief: brief.id, depends };
     const id = this.world.write(g, taskRow(spec, depends.length ? 'depends' : undefined)).id;
     this.post('task', { g, by: 'system', id }, { task: id });
     return id;
@@ -341,7 +334,6 @@ export class Secretary extends Scene {
       num,
       title: '页面底部加「没找到答案？」反馈入口',
       assignee: rc16.claude,
-      reviewer: rc16.codex,
       brief,
       origin: 'added',
     };

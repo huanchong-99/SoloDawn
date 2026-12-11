@@ -188,8 +188,8 @@ func (st *htbState) putRow(r, id string, v any) {
 func (st *htbState) seedGroupAndMembers(aiName, reqTitle, stage string) {
 	st.putRow("group", st.groupID, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: st.groupID, Seq: 1},
-		Name:      "Team", Home: "home-dev", Secretary: st.secID, Pass: 90, PassFoundation: 70,
-		Limits:  proto.Limits{Rounds: 10, ReviewRounds: 5, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
+		Name:      "Team", Home: "home-dev", Secretary: st.secID,
+		Limits:  proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
 		Created: 1, Reqs: 3,
 	})
 	st.putRow("member", st.alexID, proto.HumanMemberRow{
@@ -223,21 +223,21 @@ func (st *htbState) seedTasks(t12Title, t12Ass, t12Rev, t13Title, t13Ass, t13Rev
 	byName := map[string]string{"Atlas": st.atlasID, "Birch": st.birchID}
 	st.putRow("task", st.task11, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: st.task11, Seq: 8},
-		Group:     st.groupID, Num: 11, Title: t11Title, Origin: "brief", Brief: "b1", State: "done", Step: "review",
-		Assignee: st.atlasID, Reviewer: st.birchID, Pass: 90, Depends: []string{},
-		Review: &proto.Review{Round: 1, Score: 94, OK: true, By: st.birchID, Report: "r1", At: 1},
-		Stats:  proto.TaskStats{Started: 1}, Created: 1, Req: st.req3ID, Branch: branch, Commit: commit,
+		Group:     st.groupID, Num: 11, Title: t11Title, Origin: "brief", Brief: "b1", State: "done",
+		Assignee: st.atlasID, Depends: []string{},
+
+		Stats: proto.TaskStats{Started: 1}, Created: 1, Req: st.req3ID, Branch: branch, Commit: commit,
 	})
 	st.putRow("task", st.task12, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: st.task12, Seq: 9},
-		Group:     st.groupID, Num: 12, Title: t12Title, Origin: "brief", Brief: "b1", State: "active", Step: "work",
-		Assignee: byName[t12Ass], Reviewer: byName[t12Rev], Pass: 90, Depends: []string{},
+		Group:     st.groupID, Num: 12, Title: t12Title, Origin: "brief", Brief: "b1", State: "active",
+		Assignee: byName[t12Ass], Depends: []string{},
 		Stats: proto.TaskStats{Started: 1}, Created: 1, Req: st.req3ID,
 	})
 	st.putRow("task", st.task13, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: st.task13, Seq: 10},
-		Group:     st.groupID, Num: 13, Title: t13Title, Origin: "brief", Brief: "b1", State: "queued", Step: "work",
-		Assignee: byName[t13Ass], Reviewer: byName[t13Rev], Pass: 90, Depends: []string{st.task12},
+		Group:     st.groupID, Num: 13, Title: t13Title, Origin: "brief", Brief: "b1", State: "queued",
+		Assignee: byName[t13Ass], Depends: []string{st.task12},
 		Wait:  &proto.TaskWait{Kind: "depends", Since: 1},
 		Stats: proto.TaskStats{Started: 1}, Created: 1, Req: st.req3ID,
 	})
@@ -617,11 +617,11 @@ func checkReadEntryTextMarkers(got map[string]any, desc string) error {
 }
 
 func checkReadEntryDoneFields(got map[string]any, desc string) error {
-	if !strings.Contains(desc, "passed 94 of 90") {
+	if !strings.Contains(desc, `"done"`) {
 		return nil
 	}
 	meta := [2]any{got["branch"], got["commit"]}
-	if meta != [2]any{"t11-proto", "9f2c1ab"} || !strings.Contains(got["text"].(string), "passed 94 of 90") {
+	if meta != [2]any{"t11-proto", "9f2c1ab"} || !strings.Contains(got["text"].(string), "done") {
 		return fmt.Errorf("done entry mismatch: %v", got)
 	}
 	return nil
@@ -739,7 +739,6 @@ func (st *htbState) checkFiveSessionToolLists() error {
 	wants := map[string]proto.ToolList{
 		"secretary": lists.Secretary,
 		"group":     lists.Group,
-		"review":    lists.Review,
 		"task":      lists.Task,
 		"external":  lists.External,
 	}
@@ -764,13 +763,10 @@ func (st *htbState) createFiveSessionTokens(extID string) map[string]string {
 	tokens := map[string]string{"external": extID}
 	secKey := host.SessionKey{Group: st.groupID, Member: st.secID}
 	grpKey := host.SessionKey{Group: st.groupID, Member: st.birchID}
-	revKey := host.SessionKey{Group: st.groupID, Member: st.birchID, Task: st.task12}
 	st.h.Sessions.Create(host.Session{SessionKey: secKey, Kind: host.GroupSession, Folder: handFolder, Agent: "claude", Home: "home-dev", Name: "Secretary", Secretary: true})
 	st.h.Sessions.Create(host.Session{SessionKey: grpKey, Kind: host.GroupSession, Folder: handFolder, Agent: "codex", Home: "home-dev", Name: "Birch"})
-	st.h.Sessions.Create(host.Session{SessionKey: revKey, Kind: host.ReviewSession, Folder: handFolder, Agent: "codex", Home: "home-dev", Name: "Birch"})
 	tokens["secretary"] = st.h.Sessions.Admit(secKey, 1, false)
 	tokens["group"] = st.h.Sessions.Admit(grpKey, 1, false)
-	tokens["review"] = st.h.Sessions.Admit(revKey, 1, false)
 	tokens["task"] = st.h.Sessions.Admit(host.SessionKey{Group: st.groupID, Member: st.atlasID, Task: st.task12}, 1, false)
 	return tokens
 }

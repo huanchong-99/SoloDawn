@@ -99,12 +99,12 @@ func protocolSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^it sees task (\d+) at step "([^"]*)"$`, func(num int, step string) error {
+	sc.Step(`^it sees task (\d+) in state "([^"]*)"$`, func(num int, state string) error {
 		var task proto.TaskRow
 		if err := json.Unmarshal(update.Rows[0], &task); err != nil {
 			return err
 		}
-		if task.Type != "task" || task.Group != update.Group || task.Num != num || task.Step != step {
+		if task.Type != "task" || task.Group != update.Group || task.Num != num || task.State != state {
 			return fmt.Errorf("unexpected task: %+v", task)
 		}
 		return nil

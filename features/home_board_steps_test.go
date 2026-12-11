@@ -291,8 +291,8 @@ func (w *homeBoardWorld) open() error {
 	rows := []home.Row{
 		home.RowOf(proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: w.group}, Name: "Website", Home: w.keys["node"].ID(),
-			Secretary: w.id("secretary"), Pass: 90, PassFoundation: 70,
-			Limits: proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, ReviewRounds: 5,
+			Secretary: w.id("secretary"),
+			Limits: proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3,
 				AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
 			Created: ms,
 		}),
@@ -344,7 +344,7 @@ func (w *homeBoardWorld) putReq(num int, title, stage string, change func(*proto
 	alex := w.id("Alex")
 	body, err := marshalNoEscape(proto.BriefBody{
 		Title: title, Goal: title, Criteria: []string{"It works"}, Scope: proto.BriefScope{In: []string{}, Out: []string{}},
-		Tasks: []proto.BriefTask{}, Pass: 90, Requester: alex, Req: w.id(label),
+		Tasks: []proto.BriefTask{}, Requester: alex, Req: w.id(label),
 	})
 	if err != nil {
 		return err
@@ -378,8 +378,8 @@ func (w *homeBoardWorld) putTask(num int, req, assignee, reviewer, state string,
 	id, ms := w.id("task "+strconv.Itoa(num)), w.clock.Load()
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id}, Group: w.group, Num: num, Title: "Part " + strconv.Itoa(num), Origin: "brief",
-		Req: w.ids[req], Brief: w.ids["brief "+req], State: "active", Step: "work", Assignee: w.id(assignee), Reviewer: w.ids[reviewer],
-		Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: ms}, Created: ms,
+		Req: w.ids[req], Brief: w.ids["brief "+req], State: "active", Assignee: w.id(assignee),
+		Depends: []string{}, Stats: proto.TaskStats{Started: ms}, Created: ms,
 	}
 	body, err := marshalNoEscape(proto.TaskBody{Task: id})
 	if err != nil {

@@ -339,7 +339,7 @@ func accTaskRow(id string, num int, state string, seq int64) proto.TaskRow {
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id, Seq: seq},
 		Group:     accGroupID, Num: num, Title: "Fix", Origin: "brief",
-		State: state, Step: "work", Assignee: accMember1, Depends: []string{},
+		State: state, Assignee: accMember1, Depends: []string{},
 	}
 }
 
@@ -610,19 +610,7 @@ func registerDeliverThenSteps(sc *godog.ScenarioContext, env *accDeliverEnv) {
 // registerDeliverSessionSteps covers a review session that keeps the report it
 // was given.
 func registerDeliverSessionSteps(sc *godog.ScenarioContext, env *accDeliverEnv) {
-	sc.Step(`^"home-1" pushes review item (\d+) for "Claude Code" of report "R-1" on task "T-1"$`, func(num int) {
-		task := accTaskRow(accTaskID, 1, "active", 4)
-		task.Assignee, task.Reviewer, task.Step, task.Report = accSecID, accMember1, "review", accReport
-		env.pushRows(task)
-		thread := accTaskID
-		report := &proto.MsgRow{
-			RowHeader: proto.RowHeader{Type: "msg", ID: accReport, Seq: 5}, Pos: 5, Group: accGroupID, Thread: &thread,
-			By: accSecID, Kind: "report", Timestamp: accNowMS, Text: "Done in this folder.", Mentions: []string{}, Body: json.RawMessage(`{}`),
-		}
-		env.pushSignedItem(env.homeKey, env.homeKey.ID(), proto.Item{Item: int64(num), AI: accMember1, Why: "review", Task: accTaskID, Msg: accReport}, report)
-	})
-	sc.Step(`^the host restarts on its store and "Claude Code" calls submit_review with score (\d+)$`, env.reviewAfterRestart)
-	sc.Step(`^"home-1" received a review post in the thread of "T-1" naming report "R-1" with score (\d+)$`, env.checkReviewPost)
+	_, _ = sc, env
 }
 
 func (e *accDeliverEnv) pushRows(rows ...proto.TaskRow) {
@@ -631,49 +619,6 @@ func (e *accDeliverEnv) pushRows(rows ...proto.TaskRow) {
 		raw[i] = json.RawMessage(accJSON(row))
 	}
 	e.h.Push(e.homeKey.ID(), json.RawMessage(accJSON(proto.Rows{Type: "rows", Group: accGroupID, Rows: raw})))
-}
-
-// reviewAfterRestart opens a host on the same store, as after a restart of
-// the node, and submits the review from the session the item made.
-func (e *accDeliverEnv) reviewAfterRestart(score int) error {
-	if err := e.startHost(); err != nil {
-		return err
-	}
-	e.seedLiveGroup()
-	key := host.SessionKey{Group: accGroupID, Member: accMember1, Task: accTaskID}
-	caller, ok := e.h.Sessions.Caller(e.h.Sessions.Admit(key, 3, false))
-	if !ok || caller.Kind != host.ReviewSession {
-		return fmt.Errorf("no review session after the restart: %+v", caller)
-	}
-	_, err := host.Tools["submit_review"].Call(context.Background(), e.h, caller, json.RawMessage(fmt.Sprintf(`{"score":%d,"items":[]}`, score)))
-	return err
-}
-
-func (e *accDeliverEnv) checkReviewPost(score int) error {
-	posts := e.home.posts()
-	if len(posts) != 1 {
-		return fmt.Errorf("the home received %d posts, want one", len(posts))
-	}
-	p := posts[0]
-	got := fmt.Sprintf("%s|%s|%s|%s|%d", p.Kind, threadOf(p.Thread), p.Body.Task, p.Body.Report, p.Body.Score)
-	if want := fmt.Sprintf("review|%s|%s|%s|%d", accTaskID, accTaskID, accReport, score); got != want {
-		return fmt.Errorf("the home received the post %s, want %s", got, want)
-	}
-	return nil
-}
-
-// posts are the posts among the commands the home received.
-func (f *accHome) posts() []proto.Post[proto.ReviewSigned] {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var posts []proto.Post[proto.ReviewSigned]
-	for _, cmd := range f.cmds {
-		var post proto.Post[proto.ReviewSigned]
-		if proto.Decode([]byte(cmd), &post) == nil && post.Type == "post" {
-			posts = append(posts, post)
-		}
-	}
-	return posts
 }
 
 // registerSharedFolderSteps covers two AIs added with one folder: the first
@@ -708,7 +653,7 @@ func (e *accDeliverEnv) addSecondAI() error {
 // turn of Claude Code's task session still runs.
 func (e *accDeliverEnv) runSubmittedTurn() error {
 	task := accTaskRow(accTaskID, 1, "active", 5)
-	task.Step, task.Reviewer, task.Report = "review", accSecID, accReport
+	task.Report = accReport
 	e.h.Rows.Put(accGroupID, "task", accTaskID, json.RawMessage(accJSON(task)))
 	key := host.SessionKey{Group: accGroupID, Member: accMember1, Task: accTaskID}
 	if err := e.h.Sessions.Create(host.Session{SessionKey: key, Kind: host.TaskSession, Folder: handFolder, Agent: "claude", Home: e.homeKey.ID(), Name: "Claude Code"}); err != nil {

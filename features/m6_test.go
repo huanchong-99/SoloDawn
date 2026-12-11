@@ -827,7 +827,6 @@ func (w *m6World) formatM6TaskAssignTurn(caller string) (string, error) {
 		fmt.Sprintf("Task T-2 %q", m6TaskTitle),
 		fmt.Sprintf("Folder: %s (your workspace in this group)", folder),
 		"Plan: " + m6TaskPlan,
-		"Reviewer: none   Pass score: 90",
 	}, "\n"), err
 }
 
