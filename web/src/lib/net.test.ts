@@ -2177,15 +2177,24 @@ describe('start (live)', () => {
     expect(net.path(foreignHome)).toBeUndefined();
     expect(await loadJoined(() => idb)).toEqual({});
 
-    // Re-learning the same foreign home later re-adds a fresh Home and dials a new peer.
+    // Re-learning the same foreign home later via host.info (reach) re-adds a fresh Home and dials a new peer.
+    const { re: _re, ok: _ok, ...hostInfo } = p.decode(p.HostInfo, goldens['host-info-answer']);
+    const pageRv = clients[0];
+    pageRv.ready();
+    const ownPc = await answerNode(pageRv, own, browser.id, undefined);
+    ownPc.ctl.deliver(welcomeFrame(1, own.id, 'Own', []));
+    await vi.waitFor(() => expect(net.homes.find((h) => h.device === own.id)?.ctl).toBeDefined());
     const offersBefore = rv.offersFor(foreign.id).length;
-    const stopRewatch = net.watchHost!(foreign.id);
+    ownPc.ctl.deliver({
+      ...hostInfo,
+      t: 'host.info',
+      homes: [{ g: 'DDDDDDDDDDDDDDDDDDDDDA', home: foreign.id, name: 'Again' }],
+    });
     await vi.waitFor(() => {
       expect(net.homes.some((h) => h.device === foreign.id)).toBe(true);
       expect(rv.offersFor(foreign.id).length).toBeGreaterThan(offersBefore);
     });
     expect(net.homes.find((h) => h.device === foreign.id)).not.toBe(foreignHome);
-    stopRewatch();
   });
 
   it('keeps own home, non-empty foreign homes, unjoined watched homes, and homes with active watches or invites on delete', async () => {
