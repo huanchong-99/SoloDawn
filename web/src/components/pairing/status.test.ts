@@ -197,7 +197,7 @@ it('shows node name, fingerprint and Trust this computer action in confirm stage
   expect(btn[0].textContent?.trim()).toBe('信任这台电脑');
 });
 
-it('lists the four managed CLIs in ai_none and shows Which AIs can join only for owner pairing', async () => {
+it('lists the five managed CLIs in ai_none and shows Which AIs can join only for owner pairing', async () => {
   prefs.lang = 'en';
   show(StatusPanel, {
     session: {

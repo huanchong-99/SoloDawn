@@ -210,7 +210,7 @@ another person's request to your AI relies on your confirmation before it runs.
 
 ## Bringing in other AIs
 
-The node finds four AIs by itself: Claude Code, Codex, OpenCode and Qwen Code. A group's
+The node finds five AIs by itself: Claude Code, Codex, OpenCode, Qwen Code and DSH. A group's
 secretary is always one of them. Any other AI that can use MCP tools, such as Antigravity,
 Cursor or a desktop agent, can join a group as an **external AI**: a working AI that sets itself
 up. You give it a prompt; it adds SoloDawn's MCP server to its own configuration and writes
