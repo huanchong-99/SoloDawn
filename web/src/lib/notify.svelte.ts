@@ -82,11 +82,12 @@ const reqTitle = (msg: MsgRow): string =>
     ? firstLine(msg.text) || `REQ-${msg.body.num} ${msg.body.title}`
     : '';
 
-function taskTitle(group: Group, msg: MsgRow): string {
+type TaskOrSummaryMsg = Extract<MsgRow, { kind: 'summary' | 'task' }>;
+
+function taskTitle(group: Group, msg: TaskOrSummaryMsg): string {
   const req = reqTitle(msg);
   if (req) return req;
-  const task =
-    'task' in msg.body && typeof msg.body.task === 'string' ? group.task(msg.body.task) : undefined;
+  const task = group.task((msg.body as { task: string }).task);
   return task ? `T-${task.num} ${task.title}` : firstLine(msg.text);
 }
 
