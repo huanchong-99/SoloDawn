@@ -176,7 +176,8 @@ func (l *Loop) wpushLoad() error {
 
 func (l *Loop) wpushReloadSubs() {
 	loaded := map[string]wpushSub{}
-	if err := l.cfg.Store.Write(func(tx *store.Tx) error { return wpushReadSubs(tx, loaded) }); err != nil {
+	read := func(tx *store.Tx) error { return wpushReadSubs(tx, loaded) }
+	if err := l.cfg.Store.Write(read); err != nil {
 		l.cfg.Report(err)
 		return
 	}
