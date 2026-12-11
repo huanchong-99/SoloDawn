@@ -45,28 +45,36 @@ func briefPost(s *State, c Command) (Result, *Refusal) {
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
-	mentions, refusal := s.briefCheck(p)
+	mentions, replaced, refusal := s.briefCheck(c, &p)
 	if refusal != nil {
 		return Result{}, refusal
 	}
 	if refusal := presetBriefCheck(c.Disk, p.Body.Preset); refusal != nil {
 		return Result{}, refusal
 	}
-	return briefCard(s, c, p, mentions)
+	return briefCard(s, c, p, mentions, replaced)
 }
 
-func (s *State) briefCheck(p proto.Post[proto.BriefBody]) ([]string, *Refusal) {
-	if refusal := briefStructure(p); refusal != nil {
-		return nil, refusal
+func (s *State) briefCheck(c Command, p *proto.Post[proto.BriefBody]) ([]string, *proto.MsgRow, *Refusal) {
+	if refusal := briefStructure(*p); refusal != nil {
+		return nil, nil, refusal
 	}
 	mentions, refusal := s.postMentions(p.Mentions)
 	if refusal != nil {
-		return nil, refusal
+		return nil, nil, refusal
 	}
-	if refusal := s.briefMembers(p.Body); refusal != nil {
-		return nil, refusal
+	replaced, refusal := briefResolveReplaces(c.Disk, &p.Body)
+	if refusal != nil {
+		return nil, nil, refusal
 	}
-	return mentions, nil
+	reqID := p.Body.Req
+	if reqID == "" {
+		reqID = reqIDForBrief(c.Nonce)
+	}
+	if refusal := s.briefMembers(p.Body, reqID); refusal != nil {
+		return nil, nil, refusal
+	}
+	return mentions, replaced, nil
 }
 
 // briefStructure is the group-independent shape of a brief post: a main-line
@@ -82,19 +90,26 @@ func briefStructure(p proto.Post[proto.BriefBody]) *Refusal {
 }
 
 // briefShape returns what is wrong with the body of a brief by itself, or "":
-// a criterion and a task at least, dependencies on earlier entries only, and
-// what breqShape says of a requirement.
+// a criterion and a task at least, a one-line reason, dependencies on earlier
+// entries only, and what breqShape says of a requirement.
 func briefShape(b proto.BriefBody) string {
 	if len(b.Criteria) == 0 || len(b.Tasks) == 0 {
 		return "a brief has at least one criterion and one task"
 	}
+	if b.Reason == "" || !profileSkills(b.Reason) {
+		return "the reason of a brief must be one line of 1 to 200 code points"
+	}
 	if fault := briefEntries(b.Tasks); fault != "" {
 		return fault
 	}
-	if b.Lookup != nil && b.Lookup.Online != (b.Lookup.At != 0) {
+	if briefLookupInvalid(b.Lookup) {
 		return "the lookup of a brief has at exactly when online is true"
 	}
 	return breqShape(b)
+}
+
+func briefLookupInvalid(l *proto.BriefLookup) bool {
+	return l != nil && l.Online != (l.At != 0)
 }
 
 // briefEntries returns what is wrong with the entries of a brief, or "":
@@ -131,11 +146,32 @@ func briefEarlier(depends []int, own int) bool {
 	return true
 }
 
+func reqIDForBrief(nonce proto.ID) string { return reqID(nonce) }
+
+func briefResolveReplaces(d Disk, b *proto.BriefBody) (*proto.MsgRow, *Refusal) {
+	if b.Replaces == nil {
+		return nil, nil
+	}
+	old, refusal := briefReplaced(d, *b.Replaces)
+	if refusal != nil {
+		return nil, refusal
+	}
+	var oldBody proto.BriefBody
+	json.Unmarshal(old.Body, &oldBody)
+	if b.Req == "" {
+		b.Req = oldBody.Req
+	} else if b.Req != oldBody.Req {
+		return nil, &Refusal{"conflict", "the brief replaces a brief of another requirement"}
+	}
+	return &old, nil
+}
+
 // briefMembers is what a brief must be in the group as it is now: its
-// requester a member, at least one working AI besides the secretary, every
-// assignee a working AI, and what breqMembers says of its requirement.
-func (s *State) briefMembers(b proto.BriefBody) *Refusal {
-	if !s.briefHasMember(b.Requester) {
+// requester a person when opening a requirement (or a member), at least one
+// working AI besides the secretary, every assignee a working AI, and what
+// breqMembers says of its requirement.
+func (s *State) briefMembers(b proto.BriefBody, reqID string) *Refusal {
+	if !s.briefRequesterOK(b) {
 		return &Refusal{"conflict", "the requester of the brief is no member of the group"}
 	}
 	if s.briefWorkingCount() < 1 {
@@ -144,7 +180,15 @@ func (s *State) briefMembers(b proto.BriefBody) *Refusal {
 	if !s.briefTaskMembersValid(b) {
 		return &Refusal{"conflict", "an assignee of the brief is no working AI of the group"}
 	}
-	return s.breqMembers(b)
+	return s.breqMembers(b, reqID)
+}
+
+func (s *State) briefRequesterOK(b proto.BriefBody) bool {
+	if b.Req == "" {
+		_, person := s.People[b.Requester]
+		return person
+	}
+	return s.briefHasMember(b.Requester)
 }
 
 func (s *State) briefHasMember(id string) bool {
@@ -178,25 +222,62 @@ func (s *State) briefWorking(member string) bool {
 	return ok && member != s.Group.Secretary
 }
 
-// briefCard writes the brief, pending, and the brief it replaces, superseded.
-func briefCard(s *State, c Command, p proto.Post[proto.BriefBody], mentions []string) (Result, *Refusal) {
-	var extra []Row
-	if p.Body.Replaces != nil {
-		old, refusal := briefReplaced(c.Disk, *p.Body.Replaces)
-		if refusal != nil {
-			return Result{}, refusal
-		}
-		extra = []Row{RowOf(old)}
-	}
+// briefCard writes the brief, pending, opens or updates its requirement, and
+// supersedes any pending or sent-back brief of that requirement.
+func briefCard(s *State, c Command, p proto.Post[proto.BriefBody], mentions []string, replaced *proto.MsgRow) (Result, *Refusal) {
 	if refusal := tskNonceFree(c); refusal != nil {
 		return Result{}, refusal
 	}
-	card := proto.MsgRow{
+	if p.Body.Req == "" {
+		req, grp := reqNew(s, c, p.Body.Title, p.Body.Requester, string(c.Nonce))
+		req.Stage = reqPlanning
+		p.Body.Req = req.ID
+		rows := []Row{RowOf(briefNewMsg(s, c, p, mentions)), RowOf(req), RowOf(grp)}
+		if replaced != nil {
+			rows = append(rows, RowOf(*replaced))
+		}
+		return Result{Rows: rows}, nil
+	}
+	req := s.Reqs[p.Body.Req]
+	extra := briefSupersedePending(c.Disk, req.Cards, replaced)
+	req.Cards = append(slices.Clone(req.Cards), string(c.Nonce))
+	return Result{Rows: append([]Row{RowOf(briefNewMsg(s, c, p, mentions)), RowOf(req)}, extra...)}, nil
+}
+
+func briefNewMsg(s *State, c Command, p proto.Post[proto.BriefBody], mentions []string) proto.MsgRow {
+	return proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: string(c.Nonce)}, Group: s.ID, By: c.Who.Member(), Kind: briefKind,
 		Timestamp: c.Timestamp, Text: p.Text, Mentions: mentions, Re: (*string)(p.Re), Body: briefJSON(p.Body),
 		State: &proto.CardState{Status: briefPending}, Env: &c.Env,
 	}
-	return Result{Rows: append([]Row{RowOf(card)}, extra...)}, nil
+}
+
+func briefSupersedePending(d Disk, cards []string, replaced *proto.MsgRow) []Row {
+	var extra []Row
+	if replaced != nil {
+		extra = append(extra, RowOf(*replaced))
+	}
+	for _, id := range cards {
+		if replaced != nil && id == replaced.ID {
+			continue
+		}
+		if m, ok := briefSupersededRow(d, id); ok {
+			extra = append(extra, RowOf(m))
+		}
+	}
+	return extra
+}
+
+func briefSupersededRow(d Disk, id string) (proto.MsgRow, bool) {
+	m, ok := d.Msg(id)
+	st := briefStatus(m)
+	if !ok || m.Kind != briefKind || (st != briefPending && st != briefRevised) {
+		return proto.MsgRow{}, false
+	}
+	state := *m.State
+	state.Status = briefSuperseded
+	m.State = &state
+	return m, true
 }
 
 // briefReplaced is the brief that a new one replaces, superseded: it keeps
@@ -333,7 +414,7 @@ func (s *State) briefStill(b proto.BriefBody) *Refusal {
 	if fault := briefShape(b); fault != "" {
 		return &Refusal{"conflict", fault}
 	}
-	return s.briefMembers(b)
+	return s.briefMembers(b, b.Req)
 }
 
 // briefTasks writes the confirmed brief, its tasks and what breqRows adds

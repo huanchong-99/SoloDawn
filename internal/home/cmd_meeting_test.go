@@ -517,3 +517,70 @@ func TestMeetPostKeepsTheRecommendation(t *testing.T) {
 		meetRefused(t, meetState(t), disk{}, briefSign(laptop, post(41, c[0], c[1])), "bad_request")
 	}
 }
+
+func TestMeetPostDirectStart(t *testing.T) {
+	s, d := meetState(t), disk{}
+
+	// start: true refuses recommend or reason.
+	for _, c := range [][2]string{{"start", ""}, {"", "Because."}} {
+		p := meetPostPayload(160, "Bad direct", "t", []proto.ID{proto.ID(meetA)}, proto.ID(ownerID), "")
+		p.Body.Start = true
+		p.Body.Recommend, p.Body.Reason = c[0], c[1]
+		meetRefused(t, s, d, briefSign(laptop, p), "bad_request")
+	}
+
+	// start: true on a new requirement with a colleague AI starts immediately, creates confirm card, and skips unconfirmed colleague on round 1.
+	p1 := meetPostPayload(161, "Direct new req", "Design API", []proto.ID{proto.ID(meetA), proto.ID(meetColleague)}, proto.ID(meetGuestMem), "")
+	p1.Body.Start = true
+	res1 := meetApply(t, s, d, briefSign(laptop, p1))
+	meetCommit(t, s, d, res1)
+	card1, req1 := meetFirstCard(res1), meetFirstReq(res1)
+	equal(t, card1.State.Status, "started")
+	equal(t, *card1.State.By, aiID)
+	equal(t, card1.State.Act, (*proto.Envelope)(nil))
+	var b1 proto.MeetingBody
+	equal(t, json.Unmarshal(card1.Body, &b1), nil)
+	if !b1.Start {
+		t.Fatal("expected b1.Start to be true")
+	}
+	equal(t, req1.Stage, "meeting")
+	equal(t, res1.Items, []home.Item{{AI: meetA, Why: "meet", Msg: card1.ID, Req: req1.ID}})
+
+	var confirmID string
+	var hasGrp bool
+	for _, r := range res1.Rows {
+		if msg, ok := r.Value().(proto.MsgRow); ok && msg.Kind == "confirm" {
+			confirmID = msg.ID
+		}
+		if _, ok := r.Value().(proto.GroupRow); ok {
+			hasGrp = true
+		}
+	}
+	equal(t, hasGrp, true)
+	if confirmID == "" {
+		t.Fatal("expected colleague AI confirm card")
+	}
+
+	// Pass from meetA skips unconfirmed meetColleague (cfmStarterUser resolves s.AIs[aiID].User == owner, != guest).
+	meetCommit(t, s, d, meetApply(t, s, d, meetPassCmd(laptop, meetA, 162, req1.ID, false)))
+	equal(t, s.Reqs[req1.ID].Meeting.At, aiID)
+	// Confirm colleague AI and advance to round 2 -> meetColleague speaks.
+	meetCommit(t, s, d, meetApply(t, s, d, briefAct(guest, 163, "confirm", confirmID, "")))
+	meetCommit(t, s, d, meetApply(t, s, d, meetPassCmd(laptop, aiID, 164, req1.ID, false)))
+	meetCommit(t, s, d, meetApply(t, s, d, meetPassCmd(laptop, meetA, 165, req1.ID, false)))
+	equal(t, s.Reqs[req1.ID].Meeting.At, meetColleague)
+
+	// start: true on an existing planning requirement emits no GroupRow and starts immediately.
+	reqID := id(170)
+	s.Reqs[reqID] = proto.ReqRow{RowHeader: proto.RowHeader{Type: "req", ID: reqID}, Group: groupID, Num: 2, Title: "Existing", Stage: "planning", Requester: ownerID, Cards: []string{}}
+	p2 := meetPostPayload(171, "Direct existing req", "Clarify", []proto.ID{proto.ID(meetB)}, proto.ID(ownerID), proto.ID(reqID))
+	p2.Body.Start = true
+	res2 := meetApply(t, s, d, briefSign(laptop, p2))
+	meetCommit(t, s, d, res2)
+	equal(t, meetFirstCard(res2).State.Status, "started")
+	for _, r := range res2.Rows {
+		if _, ok := r.Value().(proto.GroupRow); ok {
+			t.Fatal("unexpected GroupRow on existing req")
+		}
+	}
+}

@@ -217,6 +217,7 @@ func (r *traceRun) steps() {
 		Kind: "text", Text: "Show the connection path and warn when relayed.", Mentions: []proto.ID{}})
 	r.send(r.ha, proto.Post[proto.BriefBody]{HomeCommand: r.cmd("post", "trace m2", 20000, r.mS), Kind: "brief", Mentions: []proto.ID{},
 		Body: proto.BriefBody{Title: "Show the connection path", Goal: "People can see how a peer is connected.",
+			Reason:   "One task covers path events without splitting.",
 			Criteria: []string{"Report every connection path change within 1 s."},
 			Scope:    proto.BriefScope{In: []string{"node path events"}, Out: []string{"relay server"}},
 			Tasks:    []proto.BriefTask{{Title: traceTitle, Assignee: r.mX, Depends: []int{}}}, Requester: r.mO}})

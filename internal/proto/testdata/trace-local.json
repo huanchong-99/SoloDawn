@@ -244,9 +244,9 @@
         "t": "cmd",
         "id": 2,
         "env": {
-          "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+          "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"reason\":\"One task covers path events without splitting.\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
           "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-          "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
+          "s": "axk3hmVOqyAZDX7Goci_HW_VItpoP4Siu1qtopAUoa3E_SDL5kPHTj9ShbtvZXWE9OjwTX6kXjLoYFs8KPxHCw"
         }
       },
       "answer": {
@@ -273,6 +273,7 @@
             "re": null,
             "body": {
               "title": "Show the connection path",
+              "reason": "One task covers path events without splitting.",
               "goal": "People can see how a peer is connected.",
               "criteria": [
                 "Report every connection path change within 1 s."
@@ -293,16 +294,58 @@
                 }
               ],
               "requester": "DKw0rLCzCzFN9QWElDOhrQ",
-              "replaces": null
+              "replaces": null,
+              "req": "fri2kdUS6vZjCe6wjnMvSQ"
             },
             "state": {
               "status": "pending"
             },
             "env": {
-              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"reason\":\"One task covers path events without splitting.\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
               "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-              "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
+              "s": "axk3hmVOqyAZDX7Goci_HW_VItpoP4Siu1qtopAUoa3E_SDL5kPHTj9ShbtvZXWE9OjwTX6kXjLoYFs8KPxHCw"
             }
+          },
+          {
+            "r": "req",
+            "id": "fri2kdUS6vZjCe6wjnMvSQ",
+            "seq": 803,
+            "pos": 803,
+            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
+            "num": 1,
+            "title": "Show the connection path",
+            "stage": "planning",
+            "requester": "DKw0rLCzCzFN9QWElDOhrQ",
+            "cards": [
+              "CgFOMrqkuLi6PZ9mBnIN-Q"
+            ],
+            "meeting": null,
+            "cost": [],
+            "cap": 200,
+            "over": false,
+            "created": 1763600020000,
+            "archived": null
+          },
+          {
+            "r": "group",
+            "id": "rlWx7Fla0KH2Uz8R8dFO8Q",
+            "seq": 804,
+            "name": "Website",
+            "home": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
+            "secretary": "DPCZ39OiwZepCQEMDC04ow",
+            "limits": {
+              "rounds": 10,
+              "wakes_per_hour": 20,
+              "turn_minutes": 60,
+              "failures": 3,
+              "ask_depth": 4,
+              "ask_wait_s": 45,
+              "approval_wait_s": 600,
+              "idle_notice_minutes": 30
+            },
+            "paused": null,
+            "created": 1763599940000,
+            "reqs": 1
           }
         ]
       },
@@ -330,7 +373,7 @@
           {
             "r": "msg",
             "id": "CgFOMrqkuLi6PZ9mBnIN-Q",
-            "seq": 803,
+            "seq": 805,
             "pos": 802,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "thread": null,
@@ -343,6 +386,7 @@
             "re": null,
             "body": {
               "title": "Show the connection path",
+              "reason": "One task covers path events without splitting.",
               "goal": "People can see how a peer is connected.",
               "criteria": [
                 "Report every connection path change within 1 s."
@@ -363,7 +407,8 @@
                 }
               ],
               "requester": "DKw0rLCzCzFN9QWElDOhrQ",
-              "replaces": null
+              "replaces": null,
+              "req": "fri2kdUS6vZjCe6wjnMvSQ"
             },
             "state": {
               "status": "confirmed",
@@ -376,15 +421,15 @@
               }
             },
             "env": {
-              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"reason\":\"One task covers path events without splitting.\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
               "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-              "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
+              "s": "axk3hmVOqyAZDX7Goci_HW_VItpoP4Siu1qtopAUoa3E_SDL5kPHTj9ShbtvZXWE9OjwTX6kXjLoYFs8KPxHCw"
             }
           },
           {
             "r": "task",
             "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 804,
+            "seq": 806,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "num": 12,
             "title": "Node: report path changes",
@@ -403,13 +448,14 @@
               "started": 1763600030000,
               "ended": null
             },
-            "created": 1763600030000
+            "created": 1763600030000,
+            "req": "fri2kdUS6vZjCe6wjnMvSQ"
           },
           {
             "r": "msg",
             "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 805,
-            "pos": 805,
+            "seq": 807,
+            "pos": 807,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "thread": null,
             "main": false,
@@ -423,6 +469,37 @@
               "task": "m9rr_hiiT8n2dHNSTlYVKQ"
             },
             "state": null
+          },
+          {
+            "r": "req",
+            "id": "fri2kdUS6vZjCe6wjnMvSQ",
+            "seq": 808,
+            "pos": 803,
+            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
+            "num": 1,
+            "title": "Show the connection path",
+            "stage": "working",
+            "requester": "DKw0rLCzCzFN9QWElDOhrQ",
+            "cards": [
+              "CgFOMrqkuLi6PZ9mBnIN-Q"
+            ],
+            "meeting": null,
+            "cost": [
+              {
+                "ai": "amN_vvO5mnzm6dn1FWj0-Q",
+                "meet": 0,
+                "work": 1
+              },
+              {
+                "ai": "DPCZ39OiwZepCQEMDC04ow",
+                "meet": 0,
+                "work": 1
+              }
+            ],
+            "cap": 200,
+            "over": false,
+            "created": 1763600020000,
+            "archived": null
           }
         ]
       },
@@ -444,8 +521,8 @@
                 "msg": {
                   "r": "msg",
                   "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "seq": 805,
-                  "pos": 805,
+                  "seq": 807,
+                  "pos": 807,
                   "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
                   "thread": null,
                   "main": false,
@@ -463,7 +540,7 @@
                 "task": {
                   "r": "task",
                   "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "seq": 804,
+                  "seq": 806,
                   "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
                   "num": 12,
                   "title": "Node: report path changes",
@@ -482,7 +559,8 @@
                     "started": 1763600030000,
                     "ended": null
                   },
-                  "created": 1763600030000
+                  "created": 1763600030000,
+                  "req": "fri2kdUS6vZjCe6wjnMvSQ"
                 }
               },
               {
@@ -495,7 +573,7 @@
                 "msg": {
                   "r": "msg",
                   "id": "CgFOMrqkuLi6PZ9mBnIN-Q",
-                  "seq": 803,
+                  "seq": 805,
                   "pos": 802,
                   "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
                   "thread": null,
@@ -508,6 +586,7 @@
                   "re": null,
                   "body": {
                     "title": "Show the connection path",
+                    "reason": "One task covers path events without splitting.",
                     "goal": "People can see how a peer is connected.",
                     "criteria": [
                       "Report every connection path change within 1 s."
@@ -528,7 +607,8 @@
                       }
                     ],
                     "requester": "DKw0rLCzCzFN9QWElDOhrQ",
-                    "replaces": null
+                    "replaces": null,
+                    "req": "fri2kdUS6vZjCe6wjnMvSQ"
                   },
                   "state": {
                     "status": "confirmed",
@@ -541,9 +621,9 @@
                     }
                   },
                   "env": {
-                    "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+                    "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"reason\":\"One task covers path events without splitting.\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
                     "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-                    "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
+                    "s": "axk3hmVOqyAZDX7Goci_HW_VItpoP4Siu1qtopAUoa3E_SDL5kPHTj9ShbtvZXWE9OjwTX6kXjLoYFs8KPxHCw"
                   }
                 }
               }
@@ -586,8 +666,8 @@
           {
             "r": "msg",
             "id": "hyiSwbG6PxMTZKdIjMWVHA",
-            "seq": 806,
-            "pos": 806,
+            "seq": 809,
+            "pos": 809,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
             "main": false,
@@ -608,7 +688,7 @@
           {
             "r": "task",
             "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 807,
+            "seq": 810,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "num": 12,
             "title": "Node: report path changes",
@@ -633,7 +713,8 @@
               "started": 1763600030000,
               "ended": null
             },
-            "created": 1763600030000
+            "created": 1763600030000,
+            "req": "fri2kdUS6vZjCe6wjnMvSQ"
           }
         ]
       },
@@ -661,8 +742,8 @@
           {
             "r": "msg",
             "id": "PDqIOgE7mSm24_PdskpvVg",
-            "seq": 808,
-            "pos": 808,
+            "seq": 811,
+            "pos": 811,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
             "main": false,
@@ -683,8 +764,8 @@
           {
             "r": "msg",
             "id": "h-5JO9k8kzpXr8WU2rWgMQ",
-            "seq": 809,
-            "pos": 809,
+            "seq": 812,
+            "pos": 812,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
             "main": false,
@@ -703,7 +784,7 @@
           {
             "r": "task",
             "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 810,
+            "seq": 813,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "num": 12,
             "title": "Node: report path changes",
@@ -729,7 +810,39 @@
               "started": 1763600030000,
               "ended": 1763600150000
             },
-            "created": 1763600030000
+            "created": 1763600030000,
+            "req": "fri2kdUS6vZjCe6wjnMvSQ"
+          },
+          {
+            "r": "req",
+            "id": "fri2kdUS6vZjCe6wjnMvSQ",
+            "seq": 814,
+            "pos": 803,
+            "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
+            "num": 1,
+            "title": "Show the connection path",
+            "stage": "ready",
+            "requester": "DKw0rLCzCzFN9QWElDOhrQ",
+            "cards": [
+              "CgFOMrqkuLi6PZ9mBnIN-Q"
+            ],
+            "meeting": null,
+            "cost": [
+              {
+                "ai": "amN_vvO5mnzm6dn1FWj0-Q",
+                "meet": 0,
+                "work": 1
+              },
+              {
+                "ai": "DPCZ39OiwZepCQEMDC04ow",
+                "meet": 0,
+                "work": 3
+              }
+            ],
+            "cap": 200,
+            "over": false,
+            "created": 1763600020000,
+            "archived": null
           }
         ]
       },
@@ -752,8 +865,8 @@
                 "msg": {
                   "r": "msg",
                   "id": "h-5JO9k8kzpXr8WU2rWgMQ",
-                  "seq": 809,
-                  "pos": 809,
+                  "seq": 812,
+                  "pos": 812,
                   "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
                   "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
                   "main": false,
@@ -772,7 +885,7 @@
                 "task": {
                   "r": "task",
                   "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-                  "seq": 810,
+                  "seq": 813,
                   "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
                   "num": 12,
                   "title": "Node: report path changes",
@@ -798,7 +911,17 @@
                     "started": 1763600030000,
                     "ended": 1763600150000
                   },
-                  "created": 1763600030000
+                  "created": 1763600030000,
+                  "req": "fri2kdUS6vZjCe6wjnMvSQ"
+                }
+              },
+              {
+                "item": {
+                  "item": 5,
+                  "ai": "DPCZ39OiwZepCQEMDC04ow",
+                  "why": "notice",
+                  "code": "req_ready",
+                  "req": "fri2kdUS6vZjCe6wjnMvSQ"
                 }
               }
             ]
@@ -808,6 +931,11 @@
               "t": "ack",
               "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
               "item": 4
+            },
+            {
+              "t": "ack",
+              "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
+              "item": 5
             }
           ]
         }
@@ -835,8 +963,8 @@
           {
             "r": "msg",
             "id": "qn7T659sHreaXX_WDoIsPA",
-            "seq": 811,
-            "pos": 811,
+            "seq": 815,
+            "pos": 815,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "thread": "m9rr_hiiT8n2dHNSTlYVKQ",
             "main": true,
@@ -860,7 +988,7 @@
           {
             "r": "task",
             "id": "m9rr_hiiT8n2dHNSTlYVKQ",
-            "seq": 812,
+            "seq": 816,
             "g": "rlWx7Fla0KH2Uz8R8dFO8Q",
             "num": 12,
             "title": "Node: report path changes",
@@ -886,7 +1014,8 @@
               "started": 1763600030000,
               "ended": 1763600150000
             },
-            "created": 1763600030000
+            "created": 1763600030000,
+            "req": "fri2kdUS6vZjCe6wjnMvSQ"
           }
         ]
       },
