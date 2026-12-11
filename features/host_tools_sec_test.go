@@ -85,18 +85,20 @@ func hostToolsSecSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^a host group with secretary "([^"]+)", AIs "([^"]+)" and "([^"]+)", owner "([^"]+)", and task "T-12"$`, func(secName, ai1, ai2, ownerName string) error {
 		return w.setup(cleanup, secName, ai1, ai2, ownerName)
 	})
-	sc.Step(`^a host group with secretary "([^"]+)", one working AI "([^"]+)", owner "([^"]+)"$`, func(secName, ai1, ownerName string) error {
-		if err := w.setup(cleanup, secName, ai1, "Codex", ownerName); err != nil {
+	sc.Step(`^a host group with secretary "([^"]+)", no working AI, owner "([^"]+)"$`, func(secName, ownerName string) error {
+		if err := w.setup(cleanup, secName, "Claude Code", "Codex", ownerName); err != nil {
 			return err
 		}
-		raw, err := json.Marshal(proto.GoneRow{
-			RowHeader: proto.RowHeader{Type: "member", ID: w.home.codexMID, Seq: 9},
-			Gone:      true,
-		})
-		if err != nil {
-			return err
+		for i, id := range []string{w.home.claudeMID, w.home.codexMID} {
+			raw, err := json.Marshal(proto.GoneRow{
+				RowHeader: proto.RowHeader{Type: "member", ID: id, Seq: int64(9 + i)},
+				Gone:      true,
+			})
+			if err != nil {
+				return err
+			}
+			w.h.Rows.Put(w.home.groupID, "member", id, raw)
 		}
-		w.h.Rows.Put(w.home.groupID, "member", w.home.codexMID, raw)
 		return nil
 	})
 	sc.Step(`^the home received no commands$`, func() error {

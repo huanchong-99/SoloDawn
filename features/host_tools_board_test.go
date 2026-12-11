@@ -617,11 +617,11 @@ func checkReadEntryTextMarkers(got map[string]any, desc string) error {
 }
 
 func checkReadEntryDoneFields(got map[string]any, desc string) error {
-	if !strings.Contains(desc, "passed 94 of 90") {
+	if !strings.Contains(desc, `"done"`) {
 		return nil
 	}
 	meta := [2]any{got["branch"], got["commit"]}
-	if meta != [2]any{"t11-proto", "9f2c1ab"} || !strings.Contains(got["text"].(string), "passed 94 of 90") {
+	if meta != [2]any{"t11-proto", "9f2c1ab"} || !strings.Contains(got["text"].(string), "done") {
 		return fmt.Errorf("done entry mismatch: %v", got)
 	}
 	return nil

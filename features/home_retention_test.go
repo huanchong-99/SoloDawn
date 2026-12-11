@@ -54,9 +54,9 @@ func homeRetentionSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^daily retention runs today$`, w.retainToday)
 	sc.Step(`^the store holds the messages "([^"]*)"$`, w.storeHoldsMessages)
 	sc.Step(`^a cold sync of the group delivers "([^"]*)"$`, w.coldSyncDelivers)
-	sc.Step(`^(\d+) days ago the group received the note "([^"]*)" and the review message "([^"]*)"$`, w.seedMemoryRows)
+	sc.Step(`^(\d+) days ago the group received the note "([^"]*)"$`, w.seedMemoryRows)
 	sc.Step(`^a note "([^"]*)" from (\d+) days ago was forgotten (\d+) days ago$`, w.seedForgottenNote)
-	sc.Step(`^the store still holds the note "([^"]*)" and the review message "([^"]*)"$`, w.storeHoldsMemoryRows)
+	sc.Step(`^the store still holds the note "([^"]*)"$`, w.storeHoldsMemoryRows)
 	sc.Step(`^the deletion marker for "([^"]*)" is gone while the deletion marker for "([^"]*)" remains$`, w.checkMarkers)
 	sc.Step(`^syncing from before the removed marker for "([^"]*)" resets the client while syncing from that marker sends a delta without reset$`, w.checkSyncAgainstPurgeMark)
 	homeRetentionBoardSteps(sc, homeBoard(sc))
@@ -346,16 +346,13 @@ func msgTextsFromRaw(rows []json.RawMessage) []string {
 	return texts
 }
 
-func (w *homeRetWorld) seedMemoryRows(daysAgo int, noteText, reviewText string) error {
+func (w *homeRetWorld) seedMemoryRows(daysAgo int, noteText string) error {
 	w.now = w.today.Add(-time.Duration(daysAgo) * homeRetDay)
 	note := proto.Note{
 		HomeCommand: proto.HomeCommand{Type: "note", Nonce: w.nextID(), Timestamp: w.now.UnixMilli(), Group: proto.ID(w.group)},
 		ID:          w.nextID(), Text: noteText,
 	}
-	if err := w.sendCmd(w.ownerConn, w.browser, note); err != nil {
-		return err
-	}
-	return w.postOldReview(reviewText)
+	return w.sendCmd(w.ownerConn, w.browser, note)
 }
 
 func (w *homeRetWorld) postOldReview(reviewText string) error {
@@ -426,19 +423,16 @@ func (w *homeRetWorld) seedForgottenNote(label string, createdDaysAgo, forgotten
 	return err
 }
 
-func (w *homeRetWorld) storeHoldsMemoryRows(noteText, reviewText string) error {
-	var noteCount, reviewCount int
+func (w *homeRetWorld) storeHoldsMemoryRows(noteText string) error {
+	var noteCount int
 	err := w.db.Write(func(tx *store.Tx) error {
-		if err := tx.QueryRow("SELECT count(*) FROM row WHERE g=? AND r='note' AND gone=0 AND data->>'text'=?", w.group, noteText).Scan(&noteCount); err != nil {
-			return err
-		}
-		return tx.QueryRow("SELECT count(*) FROM row WHERE g=? AND r='msg' AND gone=0 AND data->>'kind'='review' AND data->>'text'=?", w.group, reviewText).Scan(&reviewCount)
+		return tx.QueryRow("SELECT count(*) FROM row WHERE g=? AND r='note' AND gone=0 AND data->>'text'=?", w.group, noteText).Scan(&noteCount)
 	})
 	if err != nil {
 		return err
 	}
-	if noteCount != 1 || reviewCount != 1 {
-		return fmt.Errorf("notes=%d reviews=%d; want 1 and 1", noteCount, reviewCount)
+	if noteCount != 1 {
+		return fmt.Errorf("notes=%d; want 1", noteCount)
 	}
 	return nil
 }

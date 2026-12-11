@@ -437,8 +437,8 @@ func (w *hcbWorld) seedFill(n int) {
 	long := strings.Repeat("x", 290)
 	w.fill[6] = []string{"T-13"}
 	for i := range n {
-		w.task(100+i, long[:270], "Birch", func(t *proto.TaskRow) { t.State = "done" })
-		w.task(600+i, long[:270], "Birch", noTaskMod)
+		w.task(100+i, long[:286], "Birch", func(t *proto.TaskRow) { t.State = "done" })
+		w.task(600+i, long[:286], "Birch", noTaskMod)
 		w.fill[1] = append(w.fill[1], "T-"+strconv.Itoa(100+i))
 		w.fill[6] = append(w.fill[6], "T-"+strconv.Itoa(600+i))
 		for step, kind := range map[int]string{2: "decision", 3: "claim", 4: "question", 5: "blocked", 7: "agreement", 8: "decision", 9: "agreement"} {

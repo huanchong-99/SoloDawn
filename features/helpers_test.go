@@ -1031,7 +1031,7 @@ func (c *peerBrowserConn) nextPush(ctx context.Context) (json.RawMessage, error)
 }
 
 // wireVersion is the one protocol version this release speaks (contracts/board.md section 2.8).
-const wireVersion = 5
+const wireVersion = 6
 
 func requestBrowserHello(ctx context.Context, conn *peer.Connection) (proto.Welcome, error) {
 	raw, err := requestWait(ctx, conn, nil, func(id int64) any {

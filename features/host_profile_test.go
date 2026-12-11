@@ -132,7 +132,7 @@ func (w *profileTurnWorld) checkRoster(doc *godog.DocString) error {
 
 func (w *profileTurnWorld) checkAssignmentRules() error {
 	return checkProfileInstructions(w.sessionFor("secretary"),
-		"Choose assignee and reviewer task by task",
+		"Choose assignees task by task",
 		"Never an AI that is `limited` or `offline`.",
 		"The window first.",
 		"Members with the same CLI on the same computer share one subscription (not two external AIs).",

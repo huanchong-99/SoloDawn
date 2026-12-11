@@ -42,9 +42,3 @@ Feature: Host inbox delivery and group state sync
     When the process of "Claude Code" exits
     Then the first turn of "T-2" started after that exit, in the folder the two AIs share, and the session of "T-1" is gone
 
-  Scenario: A review item writes its report into the review session, and submit_review names it after a restart (A5.19 host half)
-    Given a paired host on disk with AI "Claude Code" in group "Website" homed on "home-1"
-    When "home-1" pushes review item 61 for "Claude Code" of report "R-1" on task "T-1"
-    Then "Claude Code" has received 1 turn and "home-1" has received 1 acknowledgement for item 61
-    When the host restarts on its store and "Claude Code" calls submit_review with score 94
-    Then "home-1" received a review post in the thread of "T-1" naming report "R-1" with score 94
