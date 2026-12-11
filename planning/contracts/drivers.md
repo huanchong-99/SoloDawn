@@ -84,6 +84,15 @@ claude -p --verbose
   ignored.
 - A user turn is one line on stdin:
   `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"…"}]}}`.
+  The driver writes no `user` line while a turn is running, and Claude Code
+  is not a `Steerer`: a `decided` item for its running session waits for
+  the turn's end. Every `result` line ends a turn and nothing ties a
+  `result` to the line that started it, so a line that Claude Code runs as
+  a turn of its own (for example one read after the turn's last tool call)
+  would end the host's next turn one `result` early `[unverified]`. Mid-turn
+  input comes back only with a capture of the real CLI that counts the
+  `result` lines after a line written between tool calls and after the
+  last one.
 - A turn ends with an event of `type` `result`; usage is read from it, and
   the rate-limit window from the `rate_limit_event` of each turn (mapping
   `rateLimitType` `"five_hour"` `[unverified]`, `"seven_day"`, and
@@ -177,7 +186,10 @@ JSON-RPC over stdio, one JSON object per line `[verified]`:
    id. Thread parameters, not launch flags: `cwd`, `sandbox`,
    `approvalPolicy`, `developerInstructions` (the instructions of section
    4) and `config`; no `model` (section 1). Codex creates the thread id.
-3. `turn/start` with the turn text. The turn ends with `turn/completed`;
+3. `turn/start` with the turn text. While a turn is active and its `turnId`
+   is known, `turn/steer` (`threadId`, `expectedTurnId`, `input`) appends a
+   mid-turn `decided` answer to the active turn without starting a new turn
+   (`Steerer`) `[documented]`. The turn ends with `turn/completed`;
    usage arrives in `thread/tokenUsage/updated` and the rate-limit windows
    in `account/rateLimits/updated` (mapping `windowDurationMins` `300` and
    `10080` to `window`). A `thread/resume` for a missing rollout

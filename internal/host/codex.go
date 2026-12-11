@@ -38,7 +38,10 @@ func (codexDriver) Models(ctx context.Context) []proto.Model {
 	return probeModels(ctx, "codex", []string{"app-server"}, readCodexModels)
 }
 
-var errCodexClosed = errors.New("codex: process closed")
+var (
+	errCodexClosed       = errors.New("codex: process closed")
+	errCodexNotSteerable = errors.New("codex: no active turn to steer")
+)
 
 // Interactive returns the codex resume command line for a terminal takeover
 // (contracts/drivers.md 1.3). Codex requires an existing thread id.
@@ -107,6 +110,7 @@ func (codexDriver) Start(ctx context.Context, l Launch) (Process, error) {
 		asks:      map[string]json.RawMessage{},
 		inputs:    map[string]json.RawMessage{},
 		files:     map[string]codexFileItem{},
+		steers:    map[int64]chan error{},
 	}
 	p.send(codexRPCRequest{
 		ID:     1,
@@ -219,6 +223,7 @@ type codexProcess struct {
 	asks             map[string]json.RawMessage
 	inputs           map[string]json.RawMessage
 	files            map[string]codexFileItem
+	steers           map[int64]chan error
 }
 
 func (p *codexProcess) Events() <-chan Event { return p.events }
@@ -321,6 +326,55 @@ func (p *codexProcess) resetTurnLocked() {
 	clear(p.asks)
 	clear(p.inputs)
 	clear(p.files)
+	p.failSteersLocked(errCodexNotSteerable)
+}
+
+func (p *codexProcess) failSteersLocked(err error) {
+	for id, ch := range p.steers {
+		ch <- err
+		delete(p.steers, id)
+	}
+}
+
+func (p *codexProcess) resolveSteer(id int64, err error) bool {
+	p.mu.Lock()
+	ch, ok := p.steers[id]
+	delete(p.steers, id)
+	p.mu.Unlock()
+	if ok {
+		ch <- err
+	}
+	return ok
+}
+
+func (p *codexProcess) Steer(text string) error {
+	p.mu.Lock()
+	if !p.turnActive || p.turnID == "" {
+		p.mu.Unlock()
+		return errCodexNotSteerable
+	}
+	id := p.nextID
+	p.nextID++
+	threadID, turnID := p.threadID, p.turnID
+	ch := make(chan error, 1)
+	p.steers[id] = ch
+	p.mu.Unlock()
+	req := codexRPCRequest{
+		ID:     id,
+		Method: "turn/steer",
+		Params: map[string]any{
+			"threadId":       threadID,
+			"expectedTurnId": turnID,
+			"input":          []map[string]string{{"type": "text", "text": text}},
+		},
+	}
+	if err := p.send(req); err != nil {
+		p.mu.Lock()
+		delete(p.steers, id)
+		p.mu.Unlock()
+		return err
+	}
+	return <-ch
 }
 
 func (p *codexProcess) Interrupt() error {
@@ -414,6 +468,9 @@ func lastNonEmptyLine(s string) string {
 }
 
 func (p *codexProcess) finishExit(waitErr error, stderrText string) {
+	p.mu.Lock()
+	p.failSteersLocked(errCodexClosed)
+	p.mu.Unlock()
 	if p.finishReady("", cmp.Or(errFromText(stderrText), errCodexClosed)) {
 		p.emitStartupDetail(stderrText)
 		return
@@ -483,6 +540,9 @@ func (p *codexProcess) handleResponse(msg codexMessage) {
 	case 2:
 		p.onThreadReady(msg.Result)
 	default:
+		if p.resolveSteer(id, nil) {
+			return
+		}
 		p.onTurnStarted(id, msg.Result)
 	}
 }
@@ -555,6 +615,9 @@ func (p *codexProcess) recordTurnID(id int64, turnID string) (int64, string, boo
 func (p *codexProcess) handleResponseError(id int64, text string) {
 	if id <= 2 {
 		p.handleStartupError(id, text)
+		return
+	}
+	if p.resolveSteer(id, errors.New(text)) {
 		return
 	}
 	if p.clearTurnOnError(id) {

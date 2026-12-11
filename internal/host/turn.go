@@ -813,6 +813,9 @@ func (c *turnCtx) noticeBody(it proto.Item, thread string, msg *proto.MsgRow) (s
 	if it.Detail != "" {
 		lines = append(lines, oneLine(it.Detail))
 	}
+	if it.Code == "dependency_cancelled" {
+		lines = append(lines, "A task it depended on was cancelled, so it will stay queued and never start. set_task cannot clear its dependency or start it: cancel it with set_task, and if the work is still needed, replace it with add_task or a new brief.")
+	}
 	body, err := c.appendCarriedMsg(lines, msg)
 	if err != nil || msg == nil || it.Code != "decision_asked" {
 		return body, err

@@ -98,7 +98,10 @@ it('fills the prompt literally and writes a standalone MCP server entry', () => 
     `SoloDawn runs on this computer. Its program is: ${exe}\nYour member id is: ${member.id}\n`,
   );
   expect(result).toContain(`/tmp/solodawn-${member.id}.lock /bin/sh /path/to/runner.sh`);
-  expect(result).toContain(`/TN "SoloDawn ${member.id}"`);
+  expect(result).toContain(
+    `/TN "SoloDawn ${member.id}" /SC MINUTE /MO 1 /TR "conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\path\\to\\runner.ps1"`,
+  );
+  expect(result).not.toContain('/TR "powershell ');
   expect(JSON.parse(serverEntry(exe, member.id))).toEqual({
     solodawn: { command: exe, args: ['mcp', '--member', member.id] },
   });

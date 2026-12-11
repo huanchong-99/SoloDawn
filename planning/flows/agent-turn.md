@@ -47,7 +47,14 @@ that is waiting for them.
    owner's command; the AI is `limited` by a vendor rate limit (owner usage
    caps via `settings.set` are postponed after 1.0, `contracts/commands.md`
    section 2); the target session is in `takeover`; the AI is already running a
-   turn in this group, in any of its sessions. The home queues `decided` and
+   turn in this group, in any of its sessions — except that a `decided` item
+   for the session currently running a turn is delivered mid-turn when its
+   CLI supports mid-turn input (`contracts/drivers.md` 1.2; Claude Code does not, 1.1) and no
+   pause, hold or pre-emption blocks the session; if the CLI does not
+   support mid-turn input or rejects it, the item stays held until the turn
+   ends. A steered item is recorded `delivered` only after the CLI took it,
+   so a node that stops in between gets it again from the home: at least
+   once, not at most once. The home queues `decided` and
    `mention` items for a paused or failed task too; N holds every item of
    such a task and delivers them when the task is `active` again. N starts
    no turn in the session of a `failed` task.

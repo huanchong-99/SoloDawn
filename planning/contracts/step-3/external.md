@@ -366,8 +366,8 @@ Windows, PowerShell (runner.ps1):
   Pop-Location
   if ($ok) { & $S done --member $M --run $i.run }
   else { & $S done --member $M --run $i.run --failed 'run failed' }
-Task Scheduler, every minute:
-  schtasks /Create /TN "SoloDawn {member}" /SC MINUTE /MO 1 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\runner.ps1"
+Task Scheduler, every minute (conhost.exe --headless keeps it from flashing a console window):
+  schtasks /Create /TN "SoloDawn {member}" /SC MINUTE /MO 1 /TR "conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\path\to\runner.ps1"
 ````
 
 - The prompt is English, like the instruction texts: its reader is an AI.

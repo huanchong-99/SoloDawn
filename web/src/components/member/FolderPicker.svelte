@@ -37,7 +37,10 @@
   // The list is in the page only while it is open: it sits inside another dialog's form.
   let choosing = $state(false);
   let dialog = $state<HTMLDialogElement>();
-  let folders = $state.raw<Folder[]>();
+  let raw = $state.raw<Folder[]>();
+  const folders = $derived(
+    raw?.map(({ path, used }) => ({ path, used, ...nodes.holder(home, path, group) })),
+  );
   let failed = $state('');
   let picked = $state('');
   let typed = $state('');
@@ -52,21 +55,24 @@
   // A list asked for before the AI changed is not shown.
   async function load() {
     failed = '';
-    folders = undefined;
+    raw = undefined;
     const asked = `${home.device} ${agent}`;
     const answer = await nodes.folders(home, agent, group);
     if (asked !== `${home.device} ${agent}`) return;
     if (!Array.isArray(answer)) {
       failed = answer.err.code;
-      folders = [];
+      raw = [];
       return;
     }
-    folders = answer;
-    if (choosing && !typed) picked ||= newest(answer);
+    raw = answer;
+    if (choosing && !typed) picked ||= newest(folders ?? []);
   }
   $effect(() => {
     void [home, agent];
     untrack(load);
+  });
+  $effect(() => {
+    if (choosing && !typed && !picked && folders) picked = newest(folders);
   });
 
   const holder = $derived(workspace ? nodes.holder(home, workspace, group) : {});

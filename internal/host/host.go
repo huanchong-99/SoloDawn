@@ -510,6 +510,14 @@ type Process interface {
 	Close() error
 }
 
+// A Steerer is a Process whose CLI accepts additional user input while a turn
+// is running (for example, a decision-card answer). Drivers whose CLI has no
+// mid-turn input interface do not implement it; delivery then holds the item
+// until the running turn ends.
+type Steerer interface {
+	Steer(text string) error
+}
+
 // An EventKind names what happened in the CLI process of a session.
 type EventKind string
 

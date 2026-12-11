@@ -585,3 +585,20 @@ it('opens AddAI on mount and via reactive trigger when addingAI targets this gro
   expect(addingAI.g).toBeUndefined();
   expect(one<HTMLDialogElement>('dialog[open]').textContent).toContain('Add AI');
 });
+
+it('refreshes host.info on owned nodes after removing an AI', async () => {
+  const { home, request } = setup({}, undefined, (h) => {
+    h.owner = true;
+    homes.push(h);
+  });
+  await vi.waitFor(() =>
+    expect(request.mock.calls.some(([req]) => req.t === 'host.info')).toBe(true),
+  );
+  const infoBefore = request.mock.calls.filter(([req]) => req.t === 'host.info').length;
+  await press();
+  await press();
+  await vi.waitFor(() =>
+    expect(request.mock.calls.filter(([req]) => req.t === 'host.info').length).toBe(infoBefore + 1),
+  );
+  expect(homes).toContain(home);
+});

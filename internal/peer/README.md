@@ -52,7 +52,9 @@ the channel handlers are the caller's.
 - **Responses.** `Read` hands a response to its `Request` in channel order, after the requests and
   pushes before it. A response that arrived before the connection ended is still returned by its
   `Request`, once `Read` has handed it over; `Request` returns `io.EOF` at the end only when none
-  arrived, without waiting for `Read`.
+  arrived, without waiting for `Read`. Known limit: when the read loop has already stopped on its
+  own context (a node shutting down), a `Request` whose response was queued but not handed over
+  waits until its own context ends (about a minute for a host command).
 - **Other channels.** A channel whose label no handler takes is closed. A stream's `Read` must be
   called until it fails (use `io.Copy(io.Discard, s)` when no input is needed): an unread message
   holds back every channel of the connection, `ctl` included. `Write` sends messages of at most
