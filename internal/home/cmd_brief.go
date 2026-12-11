@@ -96,7 +96,7 @@ func briefShape(b proto.BriefBody) string {
 	if len(b.Criteria) == 0 || len(b.Tasks) == 0 {
 		return "a brief has at least one criterion and one task"
 	}
-	if b.Reason == "" || !profileSkills(b.Reason) {
+	if briefReasonInvalid(b.Reason) {
 		return "the reason of a brief must be one line of 1 to 200 code points"
 	}
 	if fault := briefEntries(b.Tasks); fault != "" {
@@ -107,6 +107,8 @@ func briefShape(b proto.BriefBody) string {
 	}
 	return breqShape(b)
 }
+
+func briefReasonInvalid(r string) bool { return r == "" || !profileSkills(r) }
 
 func briefLookupInvalid(l *proto.BriefLookup) bool {
 	return l != nil && l.Online != (l.At != 0)
