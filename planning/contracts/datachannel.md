@@ -187,7 +187,11 @@ answered `forbidden`.
   (`contracts/commands.md`, "Once only").
 - A home command has `g`; a host command has `to`, the node's device id.
 - When a requester receives a home command's reply, it has already received any rows changed by that command that its connection is still allowed to receive under its subscription.
-- A home answers with the first of these that fails, in this order: the
+- A home answers `moved` for a group that moved away, and `deleted` for a
+  group deleted here to a connection whose device belongs to a person who
+  was in it, before any check below and before the receipt: a repeated
+  command for such a group is answered the same, not from its receipt.
+- Otherwise a home answers with the first of these that fails, in this order: the
   envelope checks (`contracts/envelope.md` section 3); `g` is there, else
   `bad_request`. These leave no receipt. Then the receipt answers a command
   that was answered before. Then, with the outcome kept as the receipt: the
