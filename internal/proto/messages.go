@@ -321,11 +321,11 @@ type MeetingStartedState struct {
 
 // MeetingEndedState is the state of a finished design meeting card.
 type MeetingEndedState struct {
-	Status    string   `json:"status"`
-	By        string   `json:"by"`
-	At        int64    `json:"at"`
-	Act       Envelope `json:"act"`
-	Attendees []string `json:"attendees"`
-	End       string   `json:"end"`
-	Rounds    int      `json:"rounds"`
+	Status    string    `json:"status"`
+	By        string    `json:"by"`
+	At        int64     `json:"at"`
+	Act       *Envelope `json:"act,omitempty"`
+	Attendees []string  `json:"attendees"`
+	End       string    `json:"end"`
+	Rounds    int       `json:"rounds"`
 }

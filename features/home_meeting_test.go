@@ -60,6 +60,7 @@ func homeMeetSteps(sc *godog.ScenarioContext, w *homeMeetWorld) {
 	sc.Step(`^the card is "([^"]*)" with end "([^"]*)" and rounds (\d+)$`, func(status, end string, rounds int) error {
 		return w.homeMeetCheckEnded("", status, end, rounds)
 	})
+	sc.Step(`^the card is "([^"]*)" with end "([^"]*)" and rounds (\d+) without an act$`, w.homeMeetCheckEndedNoAct)
 	sc.Step(`^the card of (REQ-\d+) is "([^"]*)" with end "([^"]*)" and rounds (\d+)$`, w.homeMeetCheckEnded)
 	sc.Step(`^(REQ-\d+) has no meeting and is at stage "([^"]*)"$`, w.homeMeetCheckNoMeetingStage)
 
@@ -550,6 +551,29 @@ func (w *homeMeetWorld) homeMeetCheckEnded(label, status, end string, rounds int
 	}
 	if card.State == nil || card.State.Status != status || card.State.End == nil || *card.State.End != end || card.State.Rounds == nil || *card.State.Rounds != rounds {
 		return fmt.Errorf("card state = %+v; want status=%q end=%q rounds=%d", card.State, status, end, rounds)
+	}
+	return nil
+}
+
+func (w *homeMeetWorld) homeMeetCheckEndedNoAct(status, end string, rounds int) error {
+	if err := w.homeMeetCheckEnded("", status, end, rounds); err != nil {
+		return err
+	}
+	var ended proto.MessageRow[proto.MeetingBody, proto.MeetingEndedState]
+	if err := w.b.row("msg", w.card, &ended); err != nil {
+		return err
+	}
+	if ended.State.Act != nil {
+		return fmt.Errorf("ended meeting state has act = %+v; want nil", ended.State.Act)
+	}
+	var raw struct {
+		State map[string]any `json:"state"`
+	}
+	if err := w.b.row("msg", w.card, &raw); err != nil {
+		return err
+	}
+	if _, has := raw.State["act"]; has {
+		return fmt.Errorf("ended meeting wire JSON contains act: %v", raw.State)
 	}
 	return nil
 }

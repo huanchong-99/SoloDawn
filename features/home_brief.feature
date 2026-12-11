@@ -174,3 +174,14 @@ Feature: Briefs and their confirmation in the home
     And REQ-1 is at stage "working"
     When the secretary posts the board brief B4 for REQ-1
     Then the board home answers ok
+
+  Scenario: A pre-upgrade pending brief without reason and outside req.cards still confirms and supports task add
+    Given a board home
+    And the board home has the requirement REQ-1 at stage "planning"
+    And REQ-1 has a pre-upgrade pending brief B1 without reason or card entry
+    When Alex confirms the board brief B1
+    Then the board home answers ok
+    And the board brief B1 is the newest card of REQ-1
+    And REQ-1 is at stage "working"
+    When the secretary adds a task "Follow-up" to REQ-1
+    Then the board home answers ok

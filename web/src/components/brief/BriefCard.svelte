@@ -54,9 +54,11 @@
   const summaryLine = $derived(
     taskCount === 1
       ? t('brief.summary.one').replace('{name}', () => nameOf(msg.body.tasks[0].assignee))
-      : t('brief.summary.many')
-          .replace('{n}', String(taskCount))
-          .replace('{m}', String(assigneeCount)),
+      : assigneeCount === 1
+        ? t('brief.summary.many_one').replace('{n}', String(taskCount))
+        : t('brief.summary.many')
+            .replace('{n}', String(taskCount))
+            .replace('{m}', String(assigneeCount)),
   );
 
   /** Whether the secretary read the models' notes online: only with the time it did. The words,

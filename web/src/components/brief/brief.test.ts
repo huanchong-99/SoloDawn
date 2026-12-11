@@ -421,6 +421,26 @@ describe('BriefCard summary line, reason, folding, and split toggle', () => {
     flushSync();
     expect(texts('.card:last-of-type > p')).toEqual(['拆成 3 个任务，2 个 AI 一起干']);
     prefs.lang = 'en';
+
+    const multiOneAI = {
+      ...base,
+      id: 'brief-multi-one-ai',
+      body: {
+        ...base.body,
+        reason: undefined,
+        tasks: [
+          { title: 'Task 1', assignee: atlasId, depends: [] },
+          { title: 'Task 2', assignee: atlasId, depends: [0] },
+          { title: 'Task 3', assignee: atlasId, depends: [1] },
+        ],
+      },
+    };
+    show(BriefCard, { group, msg: multiOneAI });
+    expect(texts('.card:last-of-type > p')).toEqual(['Split into 3 tasks, 1 AI works on it']);
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(texts('.card:last-of-type > p')).toEqual(['拆成 3 个任务，1 个 AI 干']);
+    prefs.lang = 'en';
   });
 
   it('sends fixed revise text for "Don\'t split" / "Split it" and hides buttons when superseded', async () => {

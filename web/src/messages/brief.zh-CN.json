@@ -7,6 +7,7 @@
   "brief.superseded": "已替代",
   "brief.details": "目标、验收标准、范围、拆分",
   "brief.summary.one": "没拆，直接交给 {name}",
+  "brief.summary.many_one": "拆成 {n} 个任务，1 个 AI 干",
   "brief.summary.many": "拆成 {n} 个任务，{m} 个 AI 一起干",
   "brief.goal": "目标",
   "brief.criteria": "验收标准",

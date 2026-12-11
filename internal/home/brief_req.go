@@ -145,13 +145,18 @@ func (s *State) breqRepo(b proto.BriefBody, reqID string) *Refusal {
 }
 
 // breqRows are the rows that a confirmed brief writes for its requirement
-// beside its tasks, none for a brief without one: each agreement as an
-// entry with its version.
+// beside its tasks, none for a brief without one: the requirement row when the
+// brief is not yet in its cards (a brief pending at upgrade time), and each
+// agreement as an entry with its version.
 func (s *State) breqRows(c Command, d briefDecision) []Row {
 	if d.body.Req == "" {
 		return nil
 	}
 	var rows []Row
+	if req := s.Reqs[d.body.Req]; !slices.Contains(req.Cards, d.card.ID) {
+		req.Cards = append(slices.Clone(req.Cards), d.card.ID)
+		rows = append(rows, RowOf(req))
+	}
 	ok := &proto.BoardApproval{By: c.Who.Human, At: c.Now}
 	for i, a := range d.body.Agreements {
 		entry, version := s.breqEntry(c, d, i, a, ok)

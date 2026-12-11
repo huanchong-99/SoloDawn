@@ -657,7 +657,8 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
 
 - **Post.** Only the secretary posts a brief, else `forbidden`; a group without one has nobody who
   can. What the payload says by itself is `bad_request`: a `thread` that is not `null`, no
-  criterion, no task, an empty or multi-line `reason` (or one over 200 code points), a dependency
+  criterion, no task, an empty or multi-line `reason` (or one over 200 code points — checked at
+  post only, left out of confirm-time `briefStill` so pre-upgrade briefs still confirm), a dependency
   that is not an earlier entry or that is named twice, and a member named twice in `mentions`
   ([commands](../../planning/contracts/commands.md) 1.3, shared with `cmd_post.go`).
   What the group says is `conflict`: a mentioned id or requester who is no member (a person is
@@ -1229,7 +1230,9 @@ writes beside its tasks.
   requirement, or binds members that are AIs; and the shared repository (`repoOK`, using the
   derived requirement id when opening one).
 - **On confirm** each agreement becomes an entry written by the author of the brief and approved
-  by who confirmed, or the entry it names is approved as it stands in a version by who confirmed.
+  by who confirmed, or the entry it names is approved as it stands in a version by who confirmed;
+  if the brief is not yet in `req.cards` (for a brief pending at upgrade time), `breqRows` appends
+  it and emits the updated requirement row.
   No `board` item is queued for these entries, and the limits of the section are not checked. The
   tasks have `req` and `depends` made of the entries of the brief and `after`; a task that waits
   (`tskHeld`) is queued.
@@ -1300,9 +1303,11 @@ counted too. Nothing stops.
 **Requirement commands** (`cmd_req.go`). `req set` changes the title (one line, 1 to 120
 characters), the cap (not negative), or both, of a requirement that is not archived and is not
 General. It is by the requester or an admin, and a person only. A cap of 0, or above what is spent,
-clears `over`. `req archive` is by the secretary, the requester or an admin: it is refused while a
-task of the requirement is not final or a meeting card is pending. It sets the stage
-`archived` and `archived`, and writes a `note` row `REQ-<num>: <text>` for each entry of `keep`,
+clears `over`. `req archive` is by the secretary, the requester or an admin: a non-empty `keep` from the
+secretary is refused with `forbidden`, and archive is refused while a task of the requirement is
+not final or a meeting card is pending. It sets the stage `archived` and `archived`, marks any
+`pending` or `revise` brief of the requirement `superseded` (`briefSupersedePending`), and writes a
+`note` row `REQ-<num>: <text>` for each entry of `keep`,
 which must be an entry of the requirement, skipping any whose text is already in the group's live
 context notes or duplicated in `keep`. The entries leave the state with the archive
 ("What the seam does by itself").

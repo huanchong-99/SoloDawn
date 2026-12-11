@@ -90,10 +90,14 @@ func briefReqForPost(c Command, b *proto.BriefBody) (string, *proto.MsgRow, *Ref
 }
 
 // briefStructure is the group-independent shape of a brief post: a main-line
-// message whose body matches messages.md 2.1.
+// message whose body matches messages.md 2.1, including its one-line reason
+// (checked at post only so briefs pending before reason was added still confirm).
 func briefStructure(p proto.Post[proto.BriefBody]) *Refusal {
 	if p.Thread != nil {
 		return &Refusal{"bad_request", "a brief is a message of the main line"}
+	}
+	if briefReasonInvalid(p.Body.Reason) {
+		return &Refusal{"bad_request", "the reason of a brief must be one line of 1 to 200 code points"}
 	}
 	if fault := briefShape(p.Body); fault != "" {
 		return &Refusal{"bad_request", fault}
@@ -102,14 +106,11 @@ func briefStructure(p proto.Post[proto.BriefBody]) *Refusal {
 }
 
 // briefShape returns what is wrong with the body of a brief by itself, or "":
-// a criterion and a task at least, a one-line reason, dependencies on earlier
-// entries only, and what breqShape says of a requirement.
+// a criterion and a task at least, dependencies on earlier entries only, and
+// what breqShape says of a requirement.
 func briefShape(b proto.BriefBody) string {
 	if len(b.Criteria) == 0 || len(b.Tasks) == 0 {
 		return "a brief has at least one criterion and one task"
-	}
-	if briefReasonInvalid(b.Reason) {
-		return "the reason of a brief must be one line of 1 to 200 code points"
 	}
 	if fault := briefEntries(b.Tasks); fault != "" {
 		return fault
@@ -421,9 +422,9 @@ func briefChoices(d briefDecision) ([]proto.TaskChoice, *Refusal) {
 	return choices, nil
 }
 
-// briefStill makes the checks of the post again, which a brief that fails
-// is answered conflict to. The brief that it replaces is already superseded
-// since its post.
+// briefStill makes the checks of the post again (except reason, which is
+// checked at post only), answering conflict if one fails. The brief that it
+// replaces is already superseded since its post.
 func (s *State) briefStill(b proto.BriefBody) *Refusal {
 	if fault := briefShape(b); fault != "" {
 		return &Refusal{"conflict", fault}

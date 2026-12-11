@@ -670,7 +670,7 @@ func TestBriefDuplicateMsgIDRefused(t *testing.T) {
 }
 
 func TestBriefReasonAndAutoReqBehaviors(t *testing.T) {
-	t.Run("reason bounds on post and confirm", func(t *testing.T) {
+	t.Run("reason bounds on post only", func(t *testing.T) {
 		s := briefState(t)
 		okBody := briefBody()
 		okBody.Reason = strings.Repeat("é", 200)
@@ -681,11 +681,53 @@ func TestBriefReasonAndAutoReqBehaviors(t *testing.T) {
 			b := briefBody()
 			b.Reason = bad
 			briefRefused(t, briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(61, b))), "bad_request")
+		}
+	})
 
-			card, d := briefPosted(t, briefState(t), briefBody())
-			card.Body = briefRaw(t, b)
-			d[card.ID] = card
-			briefRefused(t, briefApply(t, briefState(t), d, receipts{}, browser, briefAct(browser, 62, "confirm", card.ID, "")), "conflict")
+	t.Run("pre-upgrade pending brief without reason and missing from req.Cards confirms and supports task add", func(t *testing.T) {
+		for _, stage := range []string{"planning", "working"} {
+			t.Run(stage, func(t *testing.T) {
+				s := briefState(t)
+				reqID, meetID, cardID := id(72), id(73), id(74)
+				s.Reqs[reqID] = proto.ReqRow{
+					RowHeader: proto.RowHeader{Type: "req", ID: reqID}, Group: groupID, Num: 1,
+					Title: "Pre-upgrade req", Stage: stage, Requester: ownerID, Cards: []string{meetID}, Cost: []proto.ReqCost{},
+				}
+				legacy := briefBody()
+				legacy.Req = reqID
+				legacy.Reason = ""
+				card := briefCardRow(t, 74, legacy, proto.Envelope{}, 5)
+				d := disk{cardID: card}
+
+				res := briefApply(t, s, d, receipts{}, browser, briefAct(browser, 75, "confirm", cardID, ""))
+				equal(t, res.Answer, store.Outcome{OK: true})
+
+				var reqRows []proto.ReqRow
+				for _, r := range briefRows(res) {
+					if req, ok := r.(proto.ReqRow); ok {
+						reqRows = append(reqRows, req)
+					}
+				}
+				equal(t, len(reqRows), 1)
+				equal(t, reqRows[0].Cards, []string{meetID, cardID})
+				equal(t, reqRows[0].Stage, "working")
+
+				s.Commit(res)
+				for _, r := range res.Rows {
+					if m, ok := r.Value().(proto.MsgRow); ok {
+						d[m.ID] = m
+					}
+				}
+				addCmd := proto.TaskAdd{
+					TaskCommand: proto.TaskCommand{
+						HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(76)), Timestamp: clock + 1, Group: proto.ID(groupID), As: proto.ID(aiID)},
+						Op:          "add", ID: proto.ID(id(77)),
+					},
+					Req: proto.ID(reqID), Title: "Follow-up", Plan: "Add detail.", Assignee: proto.ID(briefA), After: []proto.ID{}, Why: "Fits the brief.",
+				}
+				addRes := briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, addCmd))
+				equal(t, addRes.Answer, store.Outcome{OK: true, Num: 7})
+			})
 		}
 	})
 
