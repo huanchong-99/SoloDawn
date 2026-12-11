@@ -241,6 +241,18 @@ describe('a browser and its account', () => {
     expect(state.state.account).toEqual(account);
   });
 
+  it('consumes a one-time link failure from Settings', () => {
+    const { state } = made(server(), { phase: 'in', account, devices: two });
+    expect(state.takeLinkFailed()).toBe(false);
+    expect(state.state.linkFailed).toBeUndefined();
+
+    const failed = made(server(), { phase: 'in', account, devices: two, linkFailed: true }).state;
+    expect(failed.state.linkFailed).toBe(true);
+    expect(failed.takeLinkFailed()).toBe(true);
+    expect(failed.state.linkFailed).toBe(false);
+    expect(failed.takeLinkFailed()).toBe(false);
+  });
+
   it('finds, invites and withdraws by account', async () => {
     const mock = server();
     const { state } = made(mock, { phase: 'in' });

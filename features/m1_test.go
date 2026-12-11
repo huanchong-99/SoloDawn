@@ -115,10 +115,12 @@ func (w *m1World) setupWithRendezvousProcess() error {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	if w.stopRV, err = startManagedCmd(w.f.t, w.cleanup, exec.Command(w.f.bin, "rendezvous", "--listen", addr)); err != nil {
+	proc, err := startManagedProc(w.f.t, w.cleanup, exec.Command(w.f.bin, "rendezvous", "--listen", addr))
+	if err != nil {
 		return err
 	}
-	if err := rvListening(addr); err != nil {
+	w.stopRV = proc.stop
+	if err := proc.waitTCP(addr, "solodawn rendezvous"); err != nil {
 		return err
 	}
 	w.rvURL = "ws://" + addr + "/rv"

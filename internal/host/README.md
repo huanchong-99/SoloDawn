@@ -186,6 +186,15 @@ Registered in `Drivers` under `"claude"` ([drivers.md](../../planning/contracts/
 - A turn is `POST /session/<id>/prompt`; `turn_complete` ends it (`interrupted` for `stopReason` `cancelled`), `turn_error` ends it `failed` (a `401` in its message also reports `LoginInvalid`). `session_update` is `Active`; `permission_request` is `Asked`, answered with `POST /session/<id>/permission/<request>` choosing `proceed_once` or `cancel`. `Interrupt` is `POST /session/<id>/cancel`. `Close` kills the daemon's process tree and the temporary folder goes when it exits.
 - Limitation: Qwen Code has no known switch that keeps a repository's own configuration (`.qwen/settings.json`, `QWEN.md`, extensions) out, so a Qwen Code group session may load it. Folder trust is not that switch: an untrusted folder also asks before every tool. This is the risk R-45 already accepts: only trusted repositories go into a group (`install.md`).
 
+### DSH
+
+`dsh.go` and `dsh_models.go` register `Drivers["dsh"]` and its declaration (`api_key`; level `1`; `conn`; takeover `none`; usage none) for `@deepseek-ai/dsh@0.2.2-rc.5` ([step-3/drivers.md](../../planning/contracts/step-3/drivers.md) section 8):
+
+- **Discovery (`Binary`).** Checks `dsh` on `PATH` first, then the macOS desktop app bundle path `/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh` (`[verified on macOS]`; Windows desktop-app path `[unverified]`).
+- **`Start`.** Runs `dsh --profile acp` over newline-delimited JSON-RPC 2.0 stdio with `NO_COLOR=1` and `DSH_PERMISSION_MODE=read-only` (level `1`), detached via `detachTerminal` and cleaned up via `treeKiller`. Without `RepoConfig`, passes `--patch <tmp>` disabling `agent-instructions` so repository configuration stays out of group sessions. Opens with `initialize`, then `session/resume` ("not found" / "not resumable" emits `NoSession`; other failures preserve the session) or `session/new`, passing the `solodawn` stdio MCP server per session in `mcpServers` (`env: []`), then `session/set_config_option` for `model` and `reasoning_effort` when nonempty.
+- **Turns, approvals, interrupts and close.** Instructions are prepended as the first text block of the first prompt of a new session. `Turn` sends `session/prompt`; `session/update` emits `Active` (including `usage_update`), storing `tool_call` metadata by `toolCallId` and clearing it at turn end. `session/request_permission` emits `Asked`, answered via `Answer` with `outcome: {outcome: "selected", optionId: "allow-once" | "reject-once"}`. `Interrupt` sends `session/cancel`; `Close` closes stdin for bounded graceful shutdown. Auth errors on `session/prompt` emit `LoginInvalid` before `TurnEnded` (`failed`).
+- **`Models` and workspaces.** `Models` probes `dsh --profile acp --patch <tmp>` (redirecting `session-persistence-jsonl.config.root` to a temporary directory), skips `deepseek-account` options while `accounts` is `["api_key"]` only, and reads `configOptions` from `session/new` (plus `session/set_config_option` for additional models). `dshWorkspaces` (`workspaces.DSH`) pages `session/list` via `nextCursor`, preserving DSH's newest-first order and parsing `updatedAt` when present (zero time otherwise).
+
 ### Local servers (`serve.go`)
 
 The drivers whose CLI runs as a local HTTP server share `serve.go`: `serve` starts the server detached from any terminal and returns its standard output and a wait that kills what it left running, `serverAddress` reads the `listening on` line up to the first space after the address, `readSSE` reads the event stream with `bufio.Reader`, so an event has no size limit, and `wireBody` is a request's JSON body: none for a request without a value, such as the `GET` of the event stream.
@@ -239,9 +248,9 @@ The drivers whose CLI runs as a local HTTP server share `serve.go`: `serve` star
 
 # Host test CLIs
 
-Build `./internal/host/fakecli/claude`, `./internal/host/fakecli/codex`, `./internal/host/fakecli/opencode` and `./internal/host/fakecli/qwen` into a temporary directory and prepend it to the test's PATH. All four answer `--version` without a script. For sessions, set:
+Build `./internal/host/fakecli/claude`, `./internal/host/fakecli/codex`, `./internal/host/fakecli/opencode`, `./internal/host/fakecli/qwen` and `./internal/host/fakecli/dsh` into a temporary directory and prepend it to the test's PATH. All five answer `--version` without a script. For sessions, set:
 
-- `SOLODAWN_FAKE_CLAUDE_SCRIPT`, `SOLODAWN_FAKE_CODEX_SCRIPT`, `SOLODAWN_FAKE_OPENCODE_SCRIPT` or `SOLODAWN_FAKE_QWEN_SCRIPT`: path to the script for the next start of that CLI. Each process reads its script once. Replace it between a first start and a resume; a relative path is resolved in the session's working folder.
+- `SOLODAWN_FAKE_CLAUDE_SCRIPT`, `SOLODAWN_FAKE_CODEX_SCRIPT`, `SOLODAWN_FAKE_OPENCODE_SCRIPT`, `SOLODAWN_FAKE_QWEN_SCRIPT` or `SOLODAWN_FAKE_DSH_SCRIPT`: path to the script for the next start of that CLI. Each process reads its script once. Replace it between a first start and a resume; a relative path is resolved in the session's working folder.
 - `SOLODAWN_FAKECLI_LOG`: shared append-only file. Each session writes `start <cli> <id>` before its first step and `exit <cli> <id>` after its last step, once its MCP server is stopped. A forced OS kill writes no exit line; to test an exit inside a turn, end the script there.
 
 ## Scripts

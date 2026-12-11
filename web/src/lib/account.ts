@@ -183,6 +183,8 @@ export interface State {
   received: ReceivedInvite[];
   /** The last sign-in failed: the login page says so. */
   failed?: boolean;
+  /** Linking another login from Settings failed: the account card says so once. */
+  linkFailed?: boolean;
   /** This browser's log forked from the account's copy: a rebind cannot help. */
   forked?: boolean;
 }
@@ -403,6 +405,13 @@ export class Accounts {
 
   async link(provider: Provider) {
     this.#set({ account: await this.#api.link(provider) });
+  }
+
+  /** Consumes a one-time link failure from Settings, if one is waiting. */
+  takeLinkFailed() {
+    if (!this.state.linkFailed) return false;
+    this.#set({ linkFailed: false });
+    return true;
   }
 
   find(query: string) {
