@@ -62,7 +62,7 @@ func (s *Sessions) cliHandshake(ctx context.Context, c *sesConn, raw clientCtl) 
 	if !ok {
 		return false
 	}
-	if len(w.Deleted) > 0 && s.cfg.Host != nil {
+	if s.cfg.Host != nil {
 		s.cfg.Host.GroupsDeleted(c.device, w.Deleted)
 	}
 	return s.cliSendLogs(c)

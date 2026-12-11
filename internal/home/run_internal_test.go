@@ -168,3 +168,25 @@ func TestRunReaderChecksGroupAndAccess(t *testing.T) {
 	runSame(t, runReader(s, owner.ID()), (*Refusal)(nil))
 	runSame(t, runErr(7, "not_found", "gone"), proto.ErrorResponse{Re: 7, Err: proto.WireError{Code: "not_found", Message: "gone"}})
 }
+
+func TestRunIdleChecksEveryResultOutput(t *testing.T) {
+	runSame(t, runIdle(Result{}), true)
+	nonIdle := []struct {
+		name string
+		res  Result
+	}{
+		{"rows", Result{Rows: []Row{RowOf(proto.GroupRow{})}}},
+		{"items", Result{Items: []Item{{}}}},
+		{"retire", Result{Retire: []int64{1}}},
+		{"jump", Result{Jump: []int64{1}}},
+		{"writes", Result{Writes: []Write{wpushDrop{device: "d"}}}},
+		{"deleted people", Result{DeletedPeople: []string{"u"}}},
+		{"groups changed", Result{GroupsChanged: true}},
+		{"two equal-length lists", Result{Rows: []Row{RowOf(proto.GroupRow{})}, Items: []Item{{}}}},
+	}
+	for _, tc := range nonIdle {
+		t.Run(tc.name, func(t *testing.T) {
+			runSame(t, runIdle(tc.res), false)
+		})
+	}
+}

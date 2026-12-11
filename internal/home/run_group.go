@@ -202,7 +202,15 @@ func (g *runGroup) finishDelete(res Result, answer func()) {
 
 // runIdle reports whether a result changes nothing.
 func runIdle(res Result) bool {
-	return len(res.Rows)+len(res.Items)+len(res.Retire)+len(res.Jump)+len(res.Writes)+len(res.DeletedPeople) == 0 && !res.GroupsChanged
+	return !res.GroupsChanged && runNoOutputs(res) && runNoSideWrites(res)
+}
+
+func runNoOutputs(res Result) bool {
+	return len(res.Rows) == 0 && len(res.Items) == 0 && len(res.Retire) == 0 && len(res.Jump) == 0
+}
+
+func runNoSideWrites(res Result) bool {
+	return len(res.Writes) == 0 && len(res.DeletedPeople) == 0
 }
 
 // runHour is how far back the count of the wake-up cap goes, in milliseconds.
