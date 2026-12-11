@@ -7,16 +7,12 @@
   "title": "Fix: the relay notice!",
   "origin": "direct",
   "state": "paused",
-  "step": "review",
   "report": "l15MqK0soPGRs8G93HL4gA",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
-  "foundation": false,
-  "pass": 90,
   "depends": [],
   "wait": {
     "kind": "manual",
     "since": 1763600000000,
-    "kept": "reviewer",
     "by": "qBSFMsr2hHYKOMblEA_kdA"
   },
   "failures": 0,

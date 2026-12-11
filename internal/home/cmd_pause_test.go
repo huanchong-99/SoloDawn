@@ -42,10 +42,10 @@ func pauSysRow(msgID, code, by string) proto.MsgRow {
 	}
 }
 
-func pauTask(n byte, state, step, assignee, reviewer string, wait *proto.TaskWait) proto.TaskRow {
+func pauTask(n byte, state, _, assignee, _ string, wait *proto.TaskWait) proto.TaskRow {
 	return proto.TaskRow{
-		RowHeader: proto.RowHeader{Type: "task", ID: id(n)}, State: state, Step: step,
-		Assignee: assignee, Reviewer: reviewer, Report: fmt.Sprintf("m%d", n), Wait: wait,
+		RowHeader: proto.RowHeader{Type: "task", ID: id(n)}, State: state,
+		Assignee: assignee, Report: fmt.Sprintf("m%d", n), Wait: wait,
 	}
 }
 

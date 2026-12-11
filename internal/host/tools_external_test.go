@@ -72,9 +72,6 @@ func TestExternalToolCalls(t *testing.T) {
 	if got := callToolErrorText(t, cs, &mcp.CallToolParams{Name: "submit_task", Arguments: map[string]any{"summary": "Done."}}); got != "conflict: submit_task needs a task run" {
 		t.Fatalf("submit_task = %s", got)
 	}
-	if got := callToolErrorText(t, cs, &mcp.CallToolParams{Name: "submit_review", Arguments: map[string]any{"score": 5, "items": []any{}}}); got != "conflict: submit_review needs a review run" {
-		t.Fatalf("submit_review = %s", got)
-	}
 	if got := call("done", map[string]any{"run": 5}); got != `{"ok":true}` {
 		t.Fatalf("done = %s", got)
 	}
@@ -100,7 +97,7 @@ func TestExternalCallerOfOpenRun(t *testing.T) {
 	if _, ok := externalCaller(r.h, testAI2); ok {
 		t.Fatal("a managed AI has an external caller")
 	}
-	if got := neededKinds(c, func(c Caller) bool { return c.Kind != GroupSession }); !slices.Equal(got, []string{"task", "review"}) {
+	if got := neededKinds(c, func(c Caller) bool { return c.Kind != GroupSession }); !slices.Equal(got, []string{"task"}) {
 		t.Fatalf("kinds = %v", got)
 	}
 }
@@ -165,7 +162,7 @@ func TestExternalCallsGoToThePlaceOfTheRun(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newExternalRig(t, false)
-			r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 7, Title: "T", Origin: "brief", State: "active", Step: "work", Assignee: testAI1})
+			r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 7, Title: "T", Origin: "brief", State: "active", Assignee: testAI1})
 			composeExternalTurn(tc.turn)
 			r.pushExternalItem(tc.item)
 			r.h.ExternalTake(testGroup1, testAI1)

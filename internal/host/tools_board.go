@@ -14,7 +14,7 @@ const boardFetchLimit = 50
 
 // Schemas registered on Tools match internal/proto/testdata/tools.json.
 // board_put and board_read require req in group sessions (secretary, group);
-// mcp.go removes req from required for task, review, and external sessions.
+// mcp.go removes req from required for task and external sessions.
 var (
 	boardPutSchema = json.RawMessage(`{"type":"object","properties":{"card":{"type":"string"},"entry":{"type":"string"},"kind":{"type":"string","enum":["claim","agreement","blocked","question","decision"]},"refs":{"type":"array","items":{"type":"string"}},"req":{"type":"string"},"status":{"type":"string","enum":["open","closed"],"default":"open"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}},"what":{"type":"string"}},"required":["text","req"],"additionalProperties":false}`)
 
@@ -78,20 +78,19 @@ type boardReadReq struct {
 }
 
 type boardReadEntry struct {
-	ID       string       `json:"id"`
-	Kind     string       `json:"kind"`
-	Status   string       `json:"status"`
-	Text     string       `json:"text"`
-	By       string       `json:"by"`
-	At       int64        `json:"at,omitempty"`
-	Task     string       `json:"task,omitempty"`
-	What     string       `json:"what,omitempty"`
-	Refs     []string     `json:"refs,omitempty"`
-	To       []string     `json:"to,omitempty"`
-	Approved string       `json:"approved,omitempty"`
-	Review   *boardReview `json:"review,omitempty"`
-	Branch   string       `json:"branch,omitempty"`
-	Commit   string       `json:"commit,omitempty"`
+	ID       string   `json:"id"`
+	Kind     string   `json:"kind"`
+	Status   string   `json:"status"`
+	Text     string   `json:"text"`
+	By       string   `json:"by"`
+	At       int64    `json:"at,omitempty"`
+	Task     string   `json:"task,omitempty"`
+	What     string   `json:"what,omitempty"`
+	Refs     []string `json:"refs,omitempty"`
+	To       []string `json:"to,omitempty"`
+	Approved string   `json:"approved,omitempty"`
+	Branch   string   `json:"branch,omitempty"`
+	Commit   string   `json:"commit,omitempty"`
 }
 
 type boardReadResult struct {
@@ -510,7 +509,6 @@ func toBoardReadEntry(e boardEntry) boardReadEntry {
 		Refs:     e.Refs,
 		To:       e.To,
 		Approved: e.Approved,
-		Review:   e.Review,
 		Branch:   e.Branch,
 		Commit:   e.Commit,
 	}

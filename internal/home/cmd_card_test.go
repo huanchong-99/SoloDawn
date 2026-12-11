@@ -67,8 +67,8 @@ func cardState(t *testing.T) *home.State {
 	s.Tasks[cardTaskID] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: cardTaskID, Seq: 9}, Group: groupID, Num: 5,
 		Title: "Install chromium", Origin: "brief",
-		State: "active", Step: "work", Assignee: cardA, Reviewer: cardB,
-		Pass: 90, Depends: []string{}, Thread: proto.ThreadSummary{Count: 2, Rounds: 1},
+		State: "active", Assignee: cardA,
+		Depends: []string{}, Thread: proto.ThreadSummary{Count: 2, Rounds: 1},
 		Created: clock - 5000, Stats: proto.TaskStats{Started: clock - 5000},
 	}
 	s.Num = 5

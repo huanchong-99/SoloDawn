@@ -28,7 +28,7 @@ const briefPostTS, briefActTS = clock - 500, clock - 1000
 func briefState(t *testing.T) *home.State {
 	t.Helper()
 	s := group(t)
-	s.Group.Pass, s.Group.PassFoundation, s.Num = 85, 70, 4
+	s.Num = 4
 	for _, member := range []string{briefA, briefB, briefC} {
 		s.AIs[member] = ai(member, laptop)
 	}
@@ -318,7 +318,7 @@ func TestBriefChoiceGoesToTheTaskRows(t *testing.T) {
 		})
 	})
 	t.Run("the person's", func(t *testing.T) {
-		arg := `,"arg":"[{\"model\":\"gpt-5.4\",\"effort\":\"low\",\"check\":\"\"},{\"model\":\"\",\"effort\":\"high\",\"check\":\"\"}]"`
+		arg := `,"arg":"[{\"model\":\"gpt-5.4\",\"effort\":\"low\"},{\"model\":\"\",\"effort\":\"high\"}]"`
 		equal(t, choices(t, arg), [2]proto.TaskChoice{{Model: "gpt-5.4", Effort: "low"}, {Effort: "high"}})
 	})
 	t.Run("a lookup offline", func(t *testing.T) {

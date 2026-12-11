@@ -32,14 +32,11 @@
     "name": "Website",
     "home": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
     "secretary": "DPCZ39OiwZepCQEMDC04ow",
-    "pass": 90,
-    "pass_foundation": 70,
     "limits": {
       "rounds": 10,
       "wakes_per_hour": 20,
       "turn_minutes": 60,
       "failures": 3,
-      "review_rounds": 5,
       "ask_depth": 4,
       "ask_wait_s": 45,
       "approval_wait_s": 600,
@@ -247,9 +244,9 @@
         "t": "cmd",
         "id": 2,
         "env": {
-          "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+          "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
           "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-          "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
+          "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
         }
       },
       "answer": {
@@ -292,12 +289,9 @@
                 {
                   "title": "Node: report path changes",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "reviewer": "",
-                  "foundation": false,
                   "depends": []
                 }
               ],
-              "pass": 0,
               "requester": "DKw0rLCzCzFN9QWElDOhrQ",
               "replaces": null
             },
@@ -305,9 +299,9 @@
               "status": "pending"
             },
             "env": {
-              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
               "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-              "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
+              "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
             }
           }
         ]
@@ -365,12 +359,9 @@
                 {
                   "title": "Node: report path changes",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "reviewer": "",
-                  "foundation": false,
                   "depends": []
                 }
               ],
-              "pass": 0,
               "requester": "DKw0rLCzCzFN9QWElDOhrQ",
               "replaces": null
             },
@@ -385,9 +376,9 @@
               }
             },
             "env": {
-              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+              "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
               "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-              "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
+              "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
             }
           },
           {
@@ -400,10 +391,7 @@
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
             "state": "active",
-            "step": "",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "foundation": false,
-            "pass": 0,
             "depends": [],
             "wait": null,
             "failures": 0,
@@ -482,10 +470,7 @@
                   "origin": "brief",
                   "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
                   "state": "active",
-                  "step": "",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "foundation": false,
-                  "pass": 0,
                   "depends": [],
                   "wait": null,
                   "failures": 0,
@@ -539,12 +524,9 @@
                       {
                         "title": "Node: report path changes",
                         "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                        "reviewer": "",
-                        "foundation": false,
                         "depends": []
                       }
                     ],
-                    "pass": 0,
                     "requester": "DKw0rLCzCzFN9QWElDOhrQ",
                     "replaces": null
                   },
@@ -559,9 +541,9 @@
                     }
                   },
                   "env": {
-                    "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"reviewer\":\"\",\"foundation\":false,\"depends\":[]}],\"pass\":0,\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
+                    "p": "{\"t\":\"post\",\"n\":\"CgFOMrqkuLi6PZ9mBnIN-Q\",\"ts\":1763600020000,\"g\":\"rlWx7Fla0KH2Uz8R8dFO8Q\",\"as\":\"DPCZ39OiwZepCQEMDC04ow\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Report every connection path change within 1 s.\"],\"scope\":{\"in\":[\"node path events\"],\"out\":[\"relay server\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"amN_vvO5mnzm6dn1FWj0-Q\",\"depends\":[]}],\"requester\":\"DKw0rLCzCzFN9QWElDOhrQ\",\"replaces\":null}}",
                     "k": "VdDrV4Ekj7W0LTzaWIOTUjKNREoHaUZW3IQEp3wqxhM",
-                    "s": "Cg1lv3yBcKssgvRdREd9uTmYgtdRz5zaxhiV4OdkXcA5Um95uhLHyvlkGDgpVPnVncS1kbwe7rg9DgGMEYrHBg"
+                    "s": "HLsSXgZFnzLD7AA8lTD9ONr8eVJrHD3KEa7rrh3wEce0js55s0aPYPwWod_s2ikAmODJBMCYHNqbrokNrcVUAw"
                   }
                 }
               }
@@ -633,10 +615,7 @@
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
             "state": "active",
-            "step": "",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "foundation": false,
-            "pass": 0,
             "depends": [],
             "wait": null,
             "failures": 0,
@@ -731,11 +710,8 @@
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
             "state": "done",
-            "step": "",
             "report": "PDqIOgE7mSm24_PdskpvVg",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "foundation": false,
-            "pass": 0,
             "depends": [],
             "wait": null,
             "failures": 0,
@@ -803,11 +779,8 @@
                   "origin": "brief",
                   "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
                   "state": "done",
-                  "step": "",
                   "report": "PDqIOgE7mSm24_PdskpvVg",
                   "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-                  "foundation": false,
-                  "pass": 0,
                   "depends": [],
                   "wait": null,
                   "failures": 0,
@@ -875,8 +848,6 @@
             "re": null,
             "body": {
               "task": "m9rr_hiiT8n2dHNSTlYVKQ",
-              "score": 0,
-              "rounds": 0,
               "minutes": 2
             },
             "state": null,
@@ -896,11 +867,8 @@
             "origin": "brief",
             "brief": "CgFOMrqkuLi6PZ9mBnIN-Q",
             "state": "done",
-            "step": "",
             "report": "PDqIOgE7mSm24_PdskpvVg",
             "assignee": "amN_vvO5mnzm6dn1FWj0-Q",
-            "foundation": false,
-            "pass": 0,
             "depends": [],
             "wait": null,
             "failures": 0,

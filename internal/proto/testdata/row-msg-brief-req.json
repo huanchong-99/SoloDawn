@@ -31,8 +31,6 @@
       {
         "title": "Node: report path changes",
         "assignee": "1PC8WineBrUQ-apCjx7tug",
-        "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-        "foundation": false,
         "depends": [],
         "after": [
           "DrtCn6htSBwmMPrFPbHJHA"
@@ -41,22 +39,11 @@
       {
         "title": "Web: indicator and notice",
         "assignee": "LXCZmuGAXkvO-bSrOkuCfw",
-        "reviewer": "1PC8WineBrUQ-apCjx7tug",
-        "foundation": false,
         "depends": [
           0
         ]
-      },
-      {
-        "title": "Accept: the connection path, whole",
-        "assignee": "1PC8WineBrUQ-apCjx7tug",
-        "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-        "foundation": false,
-        "depends": [],
-        "accept": true
       }
     ],
-    "pass": 90,
     "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
     "replaces": null,
     "req": "w_e99TfEZyQ5LEQo5H4EwQ",
@@ -76,8 +63,8 @@
     "status": "pending"
   },
   "env": {
-    "p": "{\"t\":\"post\",\"n\":\"pf8paJnO-nNtojHd8Zgphw\",\"ts\":1763700040000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path; warn when relayed\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Indicator follows a path change within 1 s\"],\"scope\":{\"in\":[\"node events\",\"web indicator\"],\"out\":[\"the relay itself\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"reviewer\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"foundation\":false,\"depends\":[],\"after\":[\"DrtCn6htSBwmMPrFPbHJHA\"]},{\"title\":\"Web: indicator and notice\",\"assignee\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"reviewer\":\"1PC8WineBrUQ-apCjx7tug\",\"foundation\":false,\"depends\":[0]},{\"title\":\"Accept: the connection path, whole\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"reviewer\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"foundation\":false,\"depends\":[],\"accept\":true}],\"pass\":90,\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"replaces\":null,\"req\":\"w_e99TfEZyQ5LEQo5H4EwQ\",\"agreements\":[{\"text\":\"Path events use fields path, rtt_ms, since, limited.\",\"to\":[\"1PC8WineBrUQ-apCjx7tug\"]},{\"entry\":\"0dCNuUaePpCdy5onb6L8QQ\"}]}}",
+    "p": "{\"t\":\"post\",\"n\":\"pf8paJnO-nNtojHd8Zgphw\",\"ts\":1763700040000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show the connection path; warn when relayed\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Indicator follows a path change within 1 s\"],\"scope\":{\"in\":[\"node events\",\"web indicator\"],\"out\":[\"the relay itself\"]},\"tasks\":[{\"title\":\"Node: report path changes\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"depends\":[],\"after\":[\"DrtCn6htSBwmMPrFPbHJHA\"]},{\"title\":\"Web: indicator and notice\",\"assignee\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"depends\":[0]}],\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"replaces\":null,\"req\":\"w_e99TfEZyQ5LEQo5H4EwQ\",\"agreements\":[{\"text\":\"Path events use fields path, rtt_ms, since, limited.\",\"to\":[\"1PC8WineBrUQ-apCjx7tug\"]},{\"entry\":\"0dCNuUaePpCdy5onb6L8QQ\"}]}}",
     "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
-    "s": "0g1surQsqo2DRVREk6tzkbM83otjvzV6GfQZihBMEk4W-UxZbBkXZZ6pm3KuWXyXN-x0tDK7LI_jZsaEzDacBw"
+    "s": "9ZL3lVcFwmjumRogRrmCQ6AhI7x5Dd-hx7j-W3HPZg0YLRoaraJyohORTn7S_gZu5402cnQOy0Lk6Cai5esgAQ"
   }
 }

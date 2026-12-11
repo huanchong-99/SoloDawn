@@ -11,11 +11,10 @@ import (
 )
 
 var (
-	bReq3ID  = turnID("req-3")
-	bTask11  = turnID("task-11")
-	bTask13  = turnID("task-13")
-	bMeetID  = turnID("msg-meeting")
-	bReviewM = turnID("msg-review")
+	bReq3ID = turnID("req-3")
+	bTask11 = turnID("task-11")
+	bTask13 = turnID("task-13")
+	bMeetID = turnID("msg-meeting")
 )
 
 const (
@@ -34,8 +33,8 @@ func newBoardRig(t *testing.T) *boardRig {
 	b := &boardRig{newTurnRig(t)}
 	b.h.Rows.Put(tGroupID, "group", tGroupID, mustJSON(t, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: tGroupID, Seq: 1},
-		Name:      "Website", Home: b.homeKey.ID(), Secretary: tSecID, Pass: 90, PassFoundation: 70, Created: seamStart,
-		Limits: proto.Limits{Rounds: 10, ReviewRounds: 5}, Repo: bRepo,
+		Name:      "Website", Home: b.homeKey.ID(), Secretary: tSecID, Created: seamStart,
+		Limits: proto.Limits{Rounds: 10}, Repo: bRepo,
 	}))
 	b.putReq(proto.ReqRow{
 		RowHeader: proto.RowHeader{Type: "req", ID: bReq3ID, Seq: 870}, Pos: 870, Group: tGroupID, Num: 3,
@@ -56,12 +55,12 @@ func (b *boardRig) putTask(task proto.TaskRow) {
 	b.h.Rows.Put(tGroupID, "task", task.ID, mustJSON(b.t, task))
 }
 
-// task is a task of REQ-3 of "Codex", reviewed by the rig's AI.
+// task is a task of REQ-3 of "Codex".
 func (b *boardRig) task(id string, num int, title string, mod func(*proto.TaskRow)) {
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id, Seq: int64(num)}, Group: tGroupID, Num: num, Title: title,
-		Origin: "brief", Brief: tBriefID, State: "active", Step: "work", Assignee: tPeerID, Reviewer: tAIID,
-		Pass: 90, Depends: []string{}, Created: seamStart, Req: bReq3ID,
+		Origin: "brief", Brief: tBriefID, State: "active", Assignee: tPeerID,
+		Depends: []string{}, Created: seamStart, Req: bReq3ID,
 	}
 	mod(&task)
 	b.putTask(task)
@@ -88,7 +87,6 @@ func noMod[T any](*T) {}
 func (b *boardRig) seedSection() {
 	b.task(bTask11, 11, "Proto: the path event", func(t *proto.TaskRow) {
 		t.State, t.Branch, t.Commit = "done", "t11-proto", "9f2c1ab"
-		t.Review = &proto.Review{Score: 94, OK: true, Round: 1}
 	})
 	b.task(bTask13, 13, "Web: indicator and notice", func(t *proto.TaskRow) {
 		t.State, t.Depends, t.Wait = "queued", []string{tTaskID}, &proto.TaskWait{Kind: "depends"}
@@ -130,15 +128,15 @@ Decisions:
 Questions:
 - E-822 "Codex" asks you: Which fields does the path event carry?
 Blocked:
-- T-13 "Web: indicator and notice" · "Codex", review you · waits for T-12
+- T-13 "Web: indicator and notice" · "Codex" · waits for T-12
 - E-820 "Codex" (T-13) waits for E-812: Cannot wire the indicator before the event exists.
 Claims:
-- T-12 "Node: report connection path changes" · you, review "Codex" · working
+- T-12 "Node: report connection path changes" · you · working
 - E-812 you (T-12) have internal/conn/switch.go: Emit a path event on every switch.
 - E-834 "Codex" (T-13) waits for E-812 on internal/conn/switch.go: Read the path from the switch.
 - E-801 released, was "Codex": Started the switch hook.
 Done:
-- T-11 "Proto: the path event" · "Codex", review you · passed 94 of 90 · branch t11-proto, commit 9f2c1ab`
+- T-11 "Proto: the path event" · "Codex" · done · branch t11-proto, commit 9f2c1ab`
 
 const bTaskHead = `[SoloDawn] group "Website" · you are "Claude Code" · task session T-12`
 
@@ -154,7 +152,6 @@ func bFirstTurn(section string) string {
 		`2. No false notice on local link`,
 		`In scope: node`,
 		`Out of scope: relay`,
-		`Reviewer: Codex   Pass score: 90`,
 		section,
 		`Notes of this group:`,
 		`- Path events use fields path, rtt_ms, since, limited.`,
@@ -193,7 +190,7 @@ func TestBoardSectionInTheFirstTaskTurn(t *testing.T) {
 		"Questions:",
 		`- E-900 "Codex" asks: Which port?`,
 		"Claims:",
-		`- T-12 "Node: report connection path changes" · you, review "Codex" · working`,
+		`- T-12 "Node: report connection path changes" · you · working`,
 	}, "\n"))
 	assertComposed(t, b.h, s, ItemsTurn, []json.RawMessage{b.assign()}, want, Turn{Kind: ItemsTurn, Thread: tTaskID})
 }
@@ -212,7 +209,7 @@ func TestBoardSectionShowsAtMostFiveReleasedClaims(t *testing.T) {
 	got, _, err := Compose(b.h, b.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{b.assign()})
 	want := strings.Join([]string{
 		"Claims:",
-		`- T-12 "Node: report connection path changes" · you, review "Codex" · working`,
+		`- T-12 "Node: report connection path changes" · you · working`,
 		`- E-806 released, was "Codex": Part 806.`,
 		`- E-805 released, was "Codex": Part 805.`,
 		`- E-804 released, was "Codex": Part 804.`,
@@ -247,11 +244,10 @@ func TestBoardChangesInALaterTurn(t *testing.T) {
 	})
 	b.task(bTask11, 11, "Proto: the path event", func(t *proto.TaskRow) {
 		t.Seq, t.State, t.Branch, t.Commit = 905, "done", "t11-proto", "9f2c1ab"
-		t.Review = &proto.Review{Score: 94, OK: true, Round: 1}
 	})
 	b.task(bTask13, 13, "Web: indicator and notice", func(t *proto.TaskRow) { t.Seq = 906 })
 	task := b.baseTask()
-	task.Req, task.Seq, task.Step = bReq3ID, 907, "review"
+	task.Req, task.Seq = bReq3ID, 907
 	b.putTask(task)
 	want := strings.Join([]string{
 		bTaskHead,
@@ -260,7 +256,7 @@ func TestBoardChangesInALaterTurn(t *testing.T) {
 		`- changed E-825 agreement (version 3), approved by your owner "owner": Path events use fields path, rtt_ms, since.`,
 		`- closed E-834 claim of "Codex"`,
 		`- vetoed E-832 decision of "Codex"`,
-		`- T-13 "Web: indicator and notice" · "Codex", review you · working`,
+		`- T-13 "Web: indicator and notice" · "Codex" · working`,
 		`== 1 of 1 · mention · from "Codex" (AI) in T-12 · information`,
 		"Next?",
 	}, "\n")
@@ -323,8 +319,8 @@ func cutView(b *boardRig, c *turnCtx) boardView {
 	task := b.baseTask()
 	task.Req, task.Depends = bReq3ID, []string{dep}
 	b.putTask(task)
-	b.task(dep, 4, "Dependency", func(t *proto.TaskRow) { t.State, t.Review = "done", &proto.Review{Score: 91, OK: true} })
-	b.task(turnID("task-5"), 5, "Done part", func(t *proto.TaskRow) { t.State, t.Review = "done", &proto.Review{Score: 90, OK: true} })
+	b.task(dep, 4, "Dependency", func(t *proto.TaskRow) { t.State = "done" })
+	b.task(turnID("task-5"), 5, "Done part of the brief", func(t *proto.TaskRow) { t.State = "done" })
 	b.task(turnID("task-6"), 6, "Other part", noMod)
 	approved := func(r *proto.BoardRow) { r.OK = &proto.BoardApproval{By: tAliceM} }
 	b.entry(2, "decision", "open", tPeerID, "t", noMod)
@@ -364,13 +360,11 @@ func TestSectionCutOrderAtTheByte(t *testing.T) {
 func checkCutVariants(t *testing.T, c *turnCtx, v boardView, spec sectionSpec) {
 	t.Helper()
 	byID := byEntryID(v.entries)
-	spec.doneStep = doneLast
-	accept := v.cutStep(byID["T-5"], spec)
 	spec.protect = false
 	unprotected := []int{v.cutStep(byID["T-12"], spec), v.cutStep(byID["E-21"], spec)}
 	own := c.entryLine(v, byID["E-20"])
-	if accept != doneLast || fmt.Sprint(unprotected) != "[6 4]" || own != `- E-20 you ask "Secretary": t` {
-		t.Fatalf("acceptance step %d, unprotected steps %v, own question %q", accept, unprotected, own)
+	if fmt.Sprint(unprotected) != "[6 4]" || own != `- E-20 you ask "Secretary": t` {
+		t.Fatalf("unprotected steps %v, own question %q", unprotected, own)
 	}
 }
 
@@ -436,7 +430,7 @@ func TestSectionCutsTheOldestOfAStepFirst(t *testing.T) {
 	v := c.viewOf(req, task)
 	full := c.sectionLines(v, sectionSpec{budget: sectionBudget, doneStep: 1, protect: true, show: showAll}, "H")
 	cut := c.sectionLines(v, sectionSpec{budget: textSize(full[1:]) - 1, doneStep: 1, protect: true, show: showAll}, "H")
-	want := []string{"H", "Claims:", `- T-12 "Node: report connection path changes" · you, review "Codex" · working`, `- E-50 "Codex" has b: ` + newer, "… 1 more entries: call board_read."}
+	want := []string{"H", "Claims:", `- T-12 "Node: report connection path changes" · you · working`, `- E-50 "Codex" has b: ` + newer, "… 1 more entries: call board_read."}
 	if strings.Join(cut, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got:\n%s", strings.Join(cut, "\n"))
 	}
@@ -458,15 +452,13 @@ func TestBoardTextIsOneLineCutAtACharacter(t *testing.T) {
 }
 
 func (b *boardRig) seedDigest() {
-	b.task(bTask11, 11, "Done", func(t *proto.TaskRow) { t.State, t.Review = "done", &proto.Review{Score: 94, OK: true} })
+	b.task(bTask11, 11, "Done", func(t *proto.TaskRow) { t.State = "done" })
 	b.task(bTask13, 13, "Queued", func(t *proto.TaskRow) {
 		t.State, t.Depends, t.Wait = "queued", []string{tTaskID}, &proto.TaskWait{Kind: "depends"}
 	})
 	b.task(turnID("task-14"), 14, "Approval", func(t *proto.TaskRow) {
 		t.Wait = &proto.TaskWait{Kind: "approval", Who: []string{b.ownerID}}
 	})
-	b.task(turnID("task-15"), 15, "In review", func(t *proto.TaskRow) { t.Step = "review" })
-	b.task(turnID("task-16"), 16, "Sent back", func(t *proto.TaskRow) { t.Review = &proto.Review{Score: 50, Failed: 1} })
 	b.task(turnID("task-17"), 17, "Cancelled", func(t *proto.TaskRow) { t.State = "cancelled" })
 	b.task(turnID("task-18"), 18, "Failed", func(t *proto.TaskRow) { t.State = "failed" })
 	b.task(turnID("task-19"), 19, "Busy", func(t *proto.TaskRow) { t.State, t.Wait = "queued", &proto.TaskWait{Kind: "busy"} })
@@ -491,7 +483,7 @@ func (b *boardRig) seedDigest() {
 		b.putReq(r)
 	}
 	b.task(turnID("task-30"), 30, "Ready part", func(t *proto.TaskRow) {
-		t.Req, t.State, t.Review = turnID("req-6"), "done", &proto.Review{Score: 90, OK: true}
+		t.Req, t.State = turnID("req-6"), "done"
 	})
 }
 
@@ -499,7 +491,7 @@ const bDigest = `Shared repository: git@example.com:team/website.git
 Board:
 - REQ-5 "Dark icons" · meeting offered, waits for "owner"
 - REQ-4 "Export as CSV" · meeting, round 2 of 3, "Codex" speaks
-- REQ-3 "Show the connection path; warn when relayed" · working · tasks 1 of 8 done, 1 in review, 1 sent back · T-14 waits for "owner" (approval) · T-18 stopped; waits for a person · T-19 waits for the folder: T-12 ("Claude Code") · questions 1 · decisions without a person 1 · 17 of 200 wake-ups
+- REQ-3 "Show the connection path; warn when relayed" · working · tasks 1 of 6 done · T-14 waits for "owner" (approval) · T-18 stopped; waits for a person · T-19 waits for the folder: T-12 ("Claude Code") · questions 1 · decisions without a person 1 · 17 of 200 wake-ups
 - REQ-6 "Ready one" · ready · tasks 1 of 1 done · 2 wake-ups`
 
 func TestSecretaryDigestAndChanges(t *testing.T) {
@@ -585,7 +577,7 @@ func TestBoardItemsUnblockedClaimFreeVetoedAndErrors(t *testing.T) {
 	b.assertBoardItem(t, "unblocked", 860, "from the home on the board of REQ-3 · information", strings.Join([]string{
 		"What you waited for is settled (E-860):",
 		"- E-812 (claim): closed",
-		`- T-11 "Proto: the path event": passed 94 of 90 · branch t11-proto, commit 9f2c1ab`,
+		`- T-11 "Proto: the path event": done · branch t11-proto, commit 9f2c1ab`,
 		"- E-830 (decision): decided",
 		"- " + turnID("gone") + ": no longer on the board",
 	}, "\n"))
@@ -633,7 +625,7 @@ func TestMeetItemCarriesTheSectionThenTheChanges(t *testing.T) {
 	b.entry(825, "agreement", "open", tPeerID, "Path events use fields path.", noMod)
 	s := b.session(GroupSession, false, "c1")
 	head := `[SoloDawn] group "Website" · you are "Claude Code" · group session`
-	section := []string{"Board of REQ-3:", "Agreements:", `- E-825 by "Codex", not approved by a person: Path events use fields path.`, "Claims:", `- T-12 "Node: report connection path changes" · you, review "Codex" · working`}
+	section := []string{"Board of REQ-3:", "Agreements:", `- E-825 by "Codex", not approved by a person: Path events use fields path.`, "Claims:", `- T-12 "Node: report connection path changes" · you · working`}
 	item := b.meetItem([]string{tAIID, tPeerID}, tAIID)
 	assertComposed(t, b.h, s, ItemsTurn, []json.RawMessage{item}, meetTurn(head, `You attend with "Secretary" (host) and "Codex".`, section...), Turn{Kind: ItemsTurn})
 	b.commit(s)
@@ -681,159 +673,14 @@ func TestConfirmedMeetingCardAsksForTheBrief(t *testing.T) {
 	seamCode(t, err, "bad_request")
 }
 
-func (b *boardRig) briefCard(id, title, status string, body any) json.RawMessage {
-	return mustJSON(b.t, proto.MessageRow[any, *proto.CardState]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: id, Seq: 4}, Pos: 4, Group: tGroupID, Main: true, By: tSecID, Kind: "brief",
-		Timestamp: seamStart, Mentions: []string{}, Body: body, State: &proto.CardState{Status: status},
-	})
-}
-
-// seedAcceptance makes T-12 the acceptance task of REQ-3, added by the
-// secretary, and answers the fetch of each card of the requirement.
-func (b *boardRig) seedAcceptance(otherBody any) {
-	other, pending := turnID("brief-2"), turnID("brief-3")
-	b.putReq(proto.ReqRow{RowHeader: proto.RowHeader{Type: "req", ID: bReq3ID, Seq: 871}, Pos: 870, Group: tGroupID, Num: 3, Title: bReqTitle, Stage: "accepting",
-		Cards: []string{bMeetID, other, tBriefID, pending}, Cost: []proto.ReqCost{}})
-	task := b.baseTask()
-	task.Req, task.Origin, task.Accept, task.Plan = bReq3ID, "added", true, "Bring it together."
-	b.putTask(task)
-	b.task(bTask11, 11, "Proto: the path event", func(t *proto.TaskRow) {
-		t.State, t.Branch, t.Commit, t.Review = "done", "t11-proto", "9f2c1ab", &proto.Review{Score: 94, OK: true}
-	})
-	b.task(bTask13, 13, "Web: indicator", func(t *proto.TaskRow) { t.State, t.Review = "done", &proto.Review{Score: 91, OK: true} })
-	b.task(turnID("task-10"), 10, "Docs", func(t *proto.TaskRow) { t.State, t.Commit = "done", "51c0e2d" })
-	b.task(turnID("task-9"), 9, "Earlier", func(t *proto.TaskRow) {
-		t.State, t.Accept, t.Branch, t.Commit, t.Review = "cancelled", true, "req3-all", "51c0e2d", &proto.Review{Score: 62}
-	})
-	b.task(turnID("task-8"), 8, "Passed acceptance", func(t *proto.TaskRow) { t.State, t.Accept, t.Review = "done", true, &proto.Review{Score: 95, OK: true} })
-	b.task(turnID("task-7"), 7, "Stopped acceptance", func(t *proto.TaskRow) { t.State, t.Accept = "cancelled", true })
-	b.task(turnID("task-6"), 6, "Cancelled part", func(t *proto.TaskRow) { t.State, t.Review = "cancelled", &proto.Review{Score: 40} })
-	cards := map[string]json.RawMessage{
-		bMeetID: mustJSON(b.t, proto.MessageRow[proto.MeetingBody, *proto.CardState]{
-			RowHeader: proto.RowHeader{Type: "msg", ID: bMeetID, Seq: 3}, Pos: 3, Group: tGroupID, Main: true, By: tSecID, Kind: "meeting",
-			Timestamp: seamStart, Mentions: []string{}, State: &proto.CardState{Status: "ended"}, Body: proto.MeetingBody{Attendees: []string{}},
-		}),
-		other:   b.briefCard(other, "Other", "confirmed", otherBody),
-		pending: b.briefCard(pending, "Pending", "pending", proto.BriefBody{Title: "Pending", Criteria: []string{"never shown"}}),
-	}
-	b.home.handler = func(req any) (json.RawMessage, error) {
-		if row, ok := req.(proto.FetchRow); ok && cards[row.RowID] != nil {
-			return mustJSON(b.t, proto.Fetched{Type: "fetched", Success: proto.Success{Re: 1, OK: true}, Rows: []json.RawMessage{cards[row.RowID]}}), nil
-		}
-		return b.defaultHomeHandler(req)
-	}
-}
-
-var bAcceptLines = []string{
-	`Acceptance criteria of "Other":`,
-	`1. The CSV opens in a sheet`,
-	acceptLead,
-	`- T-10 "Docs" by "Codex": commit 51c0e2d`,
-	`- T-11 "Proto: the path event" by "Codex": branch t11-proto, commit 9f2c1ab`,
-	`- T-13 "Web: indicator" by "Codex": in its folder on workstation; no branch named`,
-	`- earlier acceptance T-9 by "Codex" did not pass (62 of 90): branch req3-all, commit 51c0e2d`,
-	`Plan: Bring it together.`,
-}
-
-func TestAcceptanceTaskTurns(t *testing.T) {
-	b := newBoardRig(t)
-	b.seedAcceptance(proto.BriefBody{Title: "Other", Criteria: []string{"The CSV opens in a sheet"}, Scope: proto.BriefScope{In: []string{}, Out: []string{}}, Tasks: []proto.BriefTask{}})
-	got, _, err := Compose(b.h, b.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{b.assign()})
-	assertContains(t, got, err, "Out of scope: relay\n"+strings.Join(bAcceptLines, "\n")+"\nReviewer: Codex   Pass score: 90\nRequirement REQ-3")
-
-	reviewer := Session{SessionKey: SessionKey{Group: tGroupID, Member: tPeerID, Task: tTaskID}, Kind: ReviewSession, Folder: tFolder, Home: b.homeKey.ID(), Name: "Codex", Report: tReport}
-	b.entry(825, "agreement", "open", tAIID, "Not approved.", noMod)
-	b.entry(826, "question", "open", tAIID, "Not shown.", noMod)
-	item := b.makeInboxItem(proto.Item{Item: 3, AI: proto.ID(tPeerID), Why: "review", Task: proto.ID(tTaskID), Msg: proto.ID(tReport)}, b.reportMsg(tAIID), nil)
-	got, _, err = Compose(b.h, reviewer, ItemsTurn, []json.RawMessage{item})
-	assertContains(t, got, err, strings.Join([]string{
-		"Pass score: 90",
-		`Requirement REQ-3 "` + bReqTitle + `" · accepting`,
-		"Shared repository: " + bRepo,
-		"Board of REQ-3 (information, unless an entry says your owner approved it):",
-		"Agreements:",
-		`- E-825 by "Claude Code", not approved by a person: Not approved.`,
-		"Claims:",
-		`- T-12 "Node: report connection path changes" · "Claude Code", review you · working`,
-		acceptScore,
-		`Work: by "Claude Code"`,
-	}, "\n"))
-	if strings.Count(got, acceptLead) != 1 {
-		t.Fatalf("the review lists the parts:\n%s", got)
-	}
-
-	b.seedAcceptance(map[string]int{"title": 5})
-	_, _, err = Compose(b.h, b.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{b.assign()})
-	seamCode(t, err, "bad_request")
-	b.home.handler = func(req any) (json.RawMessage, error) {
-		if row, ok := req.(proto.FetchRow); ok && row.RowID != tBriefID {
-			return mustJSON(t, proto.Fetched{Type: "fetched", Success: proto.Success{Re: 1, OK: true}, Rows: []json.RawMessage{}}), nil
-		}
-		return b.defaultHomeHandler(req)
-	}
-	_, _, err = Compose(b.h, b.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{b.assign()})
-	seamCode(t, err, "not_found")
-}
-
-func (b *boardRig) reviewMsg(items []proto.ReviewItem) json.RawMessage {
-	return mustJSON(b.t, proto.MessageRow[proto.ReviewBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: bReviewM, Seq: 60}, Pos: 60, Group: tGroupID, Thread: strPtr(turnID("task-9")), By: tPeerID, Kind: "review",
-		Timestamp: seamStart, Mentions: []string{},
-		Body: proto.ReviewBody{Task: turnID("task-9"), Num: 9, Title: "Earlier", Report: tReport, Round: 1, Score: 62, Pass: 90, Items: items},
-	})
-}
-
-func TestReworkTaskListsTheRemarksOfItsPart(t *testing.T) {
-	b := newBoardRig(t)
-	b.task(bTask11, 11, "Proto: the path event", func(t *proto.TaskRow) { t.State = "done" })
-	b.task(turnID("task-9"), 9, "Earlier", func(t *proto.TaskRow) { t.State, t.Accept = "cancelled", true })
-	task := b.baseTask()
-	task.Req, task.Origin, task.Fixes = bReq3ID, "added", bTask11
-	b.putTask(task)
-	remarks := []proto.ReviewItem{{Text: "Event field missing", Task: bTask11}, {Text: "Web is off", Task: bTask13}, {Text: "Whole"}}
-	assign := func(items []proto.ReviewItem) json.RawMessage {
-		return b.makeInboxItem(proto.Item{Item: 1, Why: "assign", Task: proto.ID(tTaskID), Msg: proto.ID(bReviewM)}, b.reviewMsg(items), nil)
-	}
-	s := b.session(TaskSession, false, "")
-	lead := "Out of scope: relay\nThis task is one of"
-	got, _, err := Compose(b.h, s, ItemsTurn, []json.RawMessage{assign(remarks)})
-	assertContains(t, got, err, `This task reworks T-11 "Proto: the path event" after the whole acceptance did not pass.`+"\nReviewer: Codex")
-	assertSuffix(t, got, err, "-- from \"Codex\" (AI) in T-9 · information\nReview round 1: score 62/90\n- Event field missing")
-	if strings.Contains(got, lead) {
-		t.Fatalf("a brief with one task has no part lines:\n%s", got)
-	}
-	got, _, err = Compose(b.h, s, ItemsTurn, []json.RawMessage{assign(remarks[1:])})
-	assertSuffix(t, got, err, "Review round 1: score 62/90\n- Web is off\n- Whole")
-	text := b.makeInboxItem(proto.Item{Item: 1, Why: "assign", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID)}, b.textMsg(tMsg1ID, tSecID, tTaskID, "Plain."), nil)
-	got, _, err = Compose(b.h, s, ItemsTurn, []json.RawMessage{text})
-	assertSuffix(t, got, err, "· information\nPlain.")
-}
-
-func TestReviewSessionSectionAndLaterTurns(t *testing.T) {
+func TestTaskSessionSectionAndReplacedTurn(t *testing.T) {
 	b := newBoardRig(t)
 	b.seedSection()
-	reviewer := Session{SessionKey: SessionKey{Group: tGroupID, Member: tPeerID, Task: tTaskID}, Kind: ReviewSession, Folder: tFolder, Home: b.homeKey.ID(), Name: "Codex", Report: tReport, CLISession: "c2"}
-	mention := b.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(tPeerID), Why: "mention", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID)}, b.textMsg(tMsg1ID, tAIID, tTaskID, "Ready."), nil)
-	want := strings.Join([]string{
-		`[SoloDawn] group "Website" · you are "Codex" · review session T-12`,
-		`Requirement REQ-3 "` + bReqTitle + `" · working`,
-		"Shared repository: " + bRepo,
-		"Board of REQ-3 (information, unless an entry says your owner approved it):",
-		"Agreements:",
-		`- E-825 approved by your owner "owner": Path events use fields path, rtt_ms, since, limited.`,
-		`- E-826 approved by "Alice": The indicator is a dot.`,
-		"Claims:",
-		`- T-12 "Node: report connection path changes" · "Claude Code", review you · working`,
-		`== 1 of 1 · mention · from "Claude Code" (AI) in T-12 · information`,
-		"Ready.",
-	}, "\n")
-	assertComposed(t, b.h, reviewer, ItemsTurn, []json.RawMessage{mention}, want, Turn{Kind: ItemsTurn, Thread: tTaskID})
-
 	s := b.session(TaskSession, false, "c1")
 	got, _, err := Compose(b.h, s, ItemsTurn, []json.RawMessage{b.mention("Hi")})
 	assertContains(t, got, err, bTaskHead+"\n"+bSection+"\n== 1 of 1 · mention")
 	got, _, err = Compose(b.h, s, ReplacedTurn, nil)
-	assertContains(t, got, err, "Reviewer: Codex   Pass score: 90\n"+bSection+"\nNotes of this group:")
+	assertContains(t, got, err, "Out of scope: relay\n"+bSection+"\nNotes of this group:")
 	if strings.Count(got, "Board of REQ-3") != 1 {
 		t.Fatalf("a replaced turn carries the section once:\n%s", got)
 	}
@@ -865,18 +712,8 @@ func TestDecidedItemGoesToALiveSessionOfItsTask(t *testing.T) {
 			t.Fatalf("%s: %s went to %+v, want %+v %s", step, why, got, key, kind)
 		}
 	}
-	review := SessionKey{Group: tGroupID, Member: tAIID, Task: tTaskID}
 	group := SessionKey{Group: tGroupID, Member: tAIID}
 	expect("no session", tAIID, "decided", group, GroupSession)
-	if err := r.h.Sessions.Create(Session{SessionKey: review, Kind: ReviewSession, Folder: tFolder, Agent: "claude", Home: r.homeKey.ID(), Name: "Claude Code"}); err != nil {
-		t.Fatal(err)
-	}
-	expect("dormant review", tAIID, "decided", group, GroupSession)
-	expect("dormant review", tAIID, "mention", review, ReviewSession)
-	if err := r.h.Sessions.Move(review, Dormant, Working); err != nil {
-		t.Fatal(err)
-	}
-	expect("working review", tAIID, "decided", review, ReviewSession)
 	task := SessionKey{Group: tGroupID, Member: tPeerID, Task: tTaskID}
 	if err := r.h.Sessions.Create(Session{SessionKey: task, Kind: TaskSession, Folder: tFolder, Agent: "claude", Home: r.homeKey.ID(), Name: "Codex"}); err != nil {
 		t.Fatal(err)
@@ -884,26 +721,10 @@ func TestDecidedItemGoesToALiveSessionOfItsTask(t *testing.T) {
 	expect("dormant task", tPeerID, "decided", task, TaskSession)
 }
 
-func TestAcceptanceSectionHasItsBudgetAndCutsDoneTasksLast(t *testing.T) {
-	b := newBoardRig(t)
-	b.seedAcceptance(proto.BriefBody{Title: "Other", Criteria: []string{"c"}, Scope: proto.BriefScope{In: []string{}, Out: []string{}}, Tasks: []proto.BriefTask{}})
-	for pos := int64(100); pos < 125; pos++ {
-		b.entry(pos, "decision", "open", tPeerID, strings.Repeat("d", 300), noMod)
-	}
-	got, _, err := Compose(b.h, b.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{b.assign()})
-	_, section, _ := strings.Cut(got, "your owner approved it):\n")
-	section, _, _ = strings.Cut(section, "\nNotes of this group:")
-	over := len(section) > sectionBudget && len(section) <= acceptSectionBudget
-	if err != nil || !over || !strings.Contains(section, "\nDone:\n- T-8 ") {
-		t.Fatalf("size %d, err=%v:\n%s", len(section), err, section)
-	}
-	assertSuffix(t, section, nil, "more entries: call board_read.")
-}
-
 func TestSectionWithoutASharedRepository(t *testing.T) {
 	b := newBoardRig(t)
 	b.h.Rows.Put(tGroupID, "group", tGroupID, mustJSON(t, proto.GroupRow{
-		RowHeader: proto.RowHeader{Type: "group", ID: tGroupID, Seq: 2}, Name: "Website", Home: b.homeKey.ID(), Secretary: tSecID, Pass: 90, Created: seamStart,
+		RowHeader: proto.RowHeader{Type: "group", ID: tGroupID, Seq: 2}, Name: "Website", Home: b.homeKey.ID(), Secretary: tSecID, Created: seamStart,
 	}))
 	got, _, err := Compose(b.h, b.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{b.assign()})
 	assertContains(t, got, err, "· working\nBoard of REQ-3")

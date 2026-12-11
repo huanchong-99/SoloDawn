@@ -284,14 +284,12 @@ func (r *joinRig) folder(name string) string {
 
 func makeGroupRow(id proto.ID, home, name string) proto.GroupRow {
 	return proto.GroupRow{
-		RowHeader:      proto.RowHeader{Type: "group", ID: string(id), Seq: 3},
-		Name:           name,
-		Home:           home,
-		Pass:           90,
-		PassFoundation: 70,
+		RowHeader: proto.RowHeader{Type: "group", ID: string(id), Seq: 3},
+		Name:      name,
+		Home:      home,
 		Limits: proto.Limits{
 			Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3,
-			ReviewRounds: 5, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30,
+			AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30,
 		},
 		Created: seamStart,
 	}

@@ -353,10 +353,6 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "accept": {
-                    "type": "boolean",
-                    "default": false
-                  },
                   "after": {
                     "type": "array",
                     "items": {
@@ -365,14 +361,6 @@
                   },
                   "assignee": {
                     "type": "string"
-                  },
-                  "check": {
-                    "type": "string",
-                    "enum": [
-                      "read",
-                      "test",
-                      "browser"
-                    ]
                   },
                   "depends": {
                     "type": "array",
@@ -385,14 +373,7 @@
                   "effort": {
                     "type": "string"
                   },
-                  "foundation": {
-                    "type": "boolean",
-                    "default": false
-                  },
                   "model": {
-                    "type": "string"
-                  },
-                  "reviewer": {
                     "type": "string"
                   },
                   "title": {
@@ -404,8 +385,7 @@
                 },
                 "required": [
                   "title",
-                  "assignee",
-                  "reviewer"
+                  "assignee"
                 ],
                 "additionalProperties": false
               }
@@ -439,9 +419,6 @@
               ]
             },
             "assignee": {
-              "type": "string"
-            },
-            "reviewer": {
               "type": "string"
             },
             "task": {
@@ -623,10 +600,6 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "accept": {
-              "type": "boolean",
-              "default": false
-            },
             "after": {
               "type": "array",
               "default": [],
@@ -637,23 +610,8 @@
             "assignee": {
               "type": "string"
             },
-            "check": {
-              "type": "string",
-              "enum": [
-                "read",
-                "test",
-                "browser"
-              ]
-            },
             "effort": {
               "type": "string"
-            },
-            "fixes": {
-              "type": "string"
-            },
-            "foundation": {
-              "type": "boolean",
-              "default": false
             },
             "model": {
               "type": "string"
@@ -662,9 +620,6 @@
               "type": "string"
             },
             "req": {
-              "type": "string"
-            },
-            "reviewer": {
               "type": "string"
             },
             "title": {
@@ -679,7 +634,6 @@
             "title",
             "plan",
             "assignee",
-            "reviewer",
             "why"
           ],
           "additionalProperties": false
@@ -1092,395 +1046,6 @@
           "required": [
             "req"
           ],
-          "additionalProperties": false
-        }
-      }
-    ]
-  },
-  "review": {
-    "tools": [
-      {
-        "name": "post",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": [
-                "text",
-                "progress",
-                "question",
-                "handback"
-              ],
-              "default": "text"
-            },
-            "mentions": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "text": {
-              "type": "string"
-            },
-            "where": {
-              "type": "string",
-              "enum": [
-                "thread",
-                "main"
-              ]
-            }
-          },
-          "required": [
-            "text"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "ask",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "text": {
-              "type": "string"
-            },
-            "to": {
-              "type": "string"
-            },
-            "wait": {
-              "type": "boolean",
-              "default": true
-            }
-          },
-          "required": [
-            "to",
-            "text"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "reply",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "call": {
-              "type": "string"
-            },
-            "text": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "call",
-            "text"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "read_thread",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "before": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "limit": {
-              "type": "integer",
-              "default": 30,
-              "minimum": 1,
-              "maximum": 100
-            },
-            "task": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "list_members",
-        "inputSchema": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "list_tasks",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "state": {
-              "type": "string",
-              "enum": [
-                "queued",
-                "active",
-                "paused",
-                "failed",
-                "done",
-                "cancelled"
-              ]
-            }
-          },
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "note_put",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "task": {
-              "type": "string"
-            },
-            "text": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "text"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "note_list",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "task": {
-              "type": "string"
-            },
-            "type": {
-              "type": "string",
-              "enum": [
-                "preset"
-              ]
-            }
-          },
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "kb_put",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "name": {
-              "type": "string"
-            },
-            "text": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "name",
-            "text"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "kb_search",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "limit": {
-              "type": "integer",
-              "default": 3,
-              "minimum": 1,
-              "maximum": 20
-            },
-            "query": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "query"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "submit_review",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "task": {
-                    "type": "string"
-                  },
-                  "text": {
-                    "type": "string"
-                  },
-                  "veto": {
-                    "type": "boolean",
-                    "default": false
-                  }
-                },
-                "required": [
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "score": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 100
-            }
-          },
-          "required": [
-            "score",
-            "items"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "request_decision",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "context": {
-              "type": "string"
-            },
-            "options": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "effect": {
-                    "type": "string"
-                  },
-                  "label": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "label",
-                  "effect"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "question": {
-              "type": "string"
-            },
-            "recommended": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "to": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "question",
-            "options"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "net_status",
-        "inputSchema": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "board_put",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "card": {
-              "type": "string"
-            },
-            "entry": {
-              "type": "string"
-            },
-            "kind": {
-              "type": "string",
-              "enum": [
-                "claim",
-                "agreement",
-                "blocked",
-                "question",
-                "decision"
-              ]
-            },
-            "refs": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "req": {
-              "type": "string"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "open",
-                "closed"
-              ],
-              "default": "open"
-            },
-            "text": {
-              "type": "string"
-            },
-            "to": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "what": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "text"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "board_read",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "closed": {
-              "type": "boolean",
-              "default": false
-            },
-            "entry": {
-              "type": "string"
-            },
-            "req": {
-              "type": "string"
-            }
-          },
           "additionalProperties": false
         }
       }
@@ -2092,53 +1657,6 @@
           "required": [
             "title",
             "plan"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
-        "name": "submit_review",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "task": {
-                    "type": "string"
-                  },
-                  "text": {
-                    "type": "string"
-                  },
-                  "veto": {
-                    "type": "boolean",
-                    "default": false
-                  }
-                },
-                "required": [
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "score": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 100
-            }
-          },
-          "required": [
-            "score",
-            "items"
           ],
           "additionalProperties": false
         }

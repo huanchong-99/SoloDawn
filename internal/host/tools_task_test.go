@@ -167,14 +167,13 @@ func TestTaskToolsMatchContractLists(t *testing.T) {
 	tskNoErr(t, err)
 	var lists proto.ToolLists
 	tskNoErr(t, json.Unmarshal(data, &lists))
-	owned := []string{"start_task", "submit_task", "submit_review"}
+	owned := []string{"start_task", "submit_task"}
 	cases := []struct {
 		caller Caller
 		golden proto.ToolList
 	}{
 		{Caller{Session: Session{Kind: GroupSession, Secretary: true}, Level: 1}, lists.Secretary},
 		{Caller{Session: Session{Kind: GroupSession, Secretary: false}, Level: 1}, lists.Group},
-		{Caller{Session: Session{Kind: ReviewSession}, Level: 1}, lists.Review},
 		{Caller{Session: Session{Kind: TaskSession}, Level: 1}, lists.Task},
 		{Caller{Session: Session{Kind: TaskSession}, Level: 3}, lists.Task},
 		{Caller{Session: Session{Kind: GroupSession}, Level: 3, External: true}, lists.External},
@@ -189,9 +188,7 @@ func TestTaskToolForPredicates(t *testing.T) {
 	tskEqual(t, tskForWorkingGroup(Caller{Session: Session{Kind: GroupSession, Secretary: true}}), false)
 	tskEqual(t, tskForWorkingGroup(Caller{Session: Session{Kind: TaskSession, Secretary: false}}), false)
 	tskEqual(t, tskForTask(Caller{Session: Session{Kind: TaskSession}, Level: 1}), true)
-	tskEqual(t, tskForTask(Caller{Session: Session{Kind: ReviewSession}, Level: 3}), false)
-	tskEqual(t, tskForReview(Caller{Session: Session{Kind: ReviewSession}}), true)
-	tskEqual(t, tskForReview(Caller{Session: Session{Kind: TaskSession}}), false)
+	tskEqual(t, tskForTask(Caller{Session: Session{Kind: GroupSession}, Level: 3}), false)
 }
 
 func tskGroupCaller(turn Turn) Caller {
@@ -266,7 +263,7 @@ func TestStartTaskQueuedBehindTheFolder(t *testing.T) {
 		started := tskOpenSignedCmd[proto.TaskStart](t, h, req)
 		tskPutRow(t, h, "task", string(started.ID), proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: string(started.ID), Seq: 9}, Group: tskTestGroupID, Num: 15, Title: started.Title,
-			Origin: "direct", Plan: started.Plan, State: "queued", Step: "work", Assignee: tskTestWorkerID, Depends: []string{},
+			Origin: "direct", Plan: started.Plan, State: "queued", Assignee: tskTestWorkerID, Depends: []string{},
 			Wait: &proto.TaskWait{Kind: "busy", Since: seamStart},
 		})
 	}
@@ -315,109 +312,12 @@ func TestSubmitTaskRefusals(t *testing.T) {
 	_, err = call(t.Context(), h, caller, json.RawMessage(`{"summary":"sk-proj-EXAMPLEexampleEXAMPLEexample_EXAMPLE-00"}`))
 	seamCode(t, err, "secret")
 
-	// A task whose last failures say to ask a stronger AI is not submitted before that.
-	tskPutRow(t, h, "member", tskTestWorkerID, proto.AIMemberRow{
-		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: tskTestWorkerID, Seq: 2}, Group: tskTestGroupID, Kind: "ai", User: "u", Name: "Claude Code"},
-		CLI:       "claude", Host: h.Key.ID(), HostName: "workstation", Account: "personal", Allow: []string{}, Approvers: []string{}, State: "working", Path: "local",
-	})
-	stuck := proto.TaskRow{
-		RowHeader: proto.RowHeader{Type: "task", ID: tskTestTaskID, Seq: 3}, Group: tskTestGroupID, Num: 12, Title: "Fix path check", Origin: "brief",
-		State: "active", Step: "work", Assignee: tskTestWorkerID, Reviewer: tskTestReviewID, Depends: []string{}, Stuck: &proto.Stuck{Kind: "review", N: 2, Ask: true},
-	}
-	tskPutRow(t, h, "task", tskTestTaskID, stuck)
-	_, err = call(t.Context(), h, caller, json.RawMessage(`{"summary":"Done."}`))
-	tskEqual(t, err, error(&Error{Code: "conflict", Message: "Ask a stronger AI before submitting again. Candidates: none currently listed."}))
-	tskEqual(t, len(home.snapshotAsked()), 0)
-
 	// What the home answers to the post is the tool's answer.
-	stuck.Stuck = nil
-	tskPutRow(t, h, "task", tskTestTaskID, stuck)
 	home.mu.Lock()
 	home.steps = []tskReplyStep{{answer: `{"re":1,"err":{"code":"conflict","msg":"the task is not yours to submit now"}}`}}
 	home.mu.Unlock()
 	_, err = call(t.Context(), h, caller, json.RawMessage(`{"summary":"Done."}`))
 	tskEqual(t, err, error(&Error{Code: "conflict", Message: "the task is not yours to submit now"}))
-}
-
-// submit_review names the report its session was given when the review item
-// was delivered, as the session's row holds it now.
-func TestSubmitReviewNamesTheReportOfItsSession(t *testing.T) {
-	h, _ := seamHost(t, seamStore(t))
-	home := newTskScriptHome(
-		tskReplyStep{answer: `{"re":1,"ok":true,"passed":false,"round":1}`},
-		tskReplyStep{answer: `{"re":2,"ok":true,"passed":true,"round":2}`},
-	)
-	h.Attach("home-device", home)
-	key := SessionKey{Group: tskTestGroupID, Member: tskTestReviewID, Task: tskTestTaskID}
-	tskNoErr(t, h.Sessions.Create(Session{SessionKey: key, Kind: ReviewSession, Folder: t.TempDir(), Agent: "codex", Home: "home-device", Name: "Codex"}))
-	token := h.Sessions.Admit(key, 3, false)
-	review := func(report proto.ID, args string) any {
-		t.Helper()
-		tskNoErr(t, h.Sessions.Update(key, func(s *Session) { s.Report = string(report) }))
-		caller, _ := h.Sessions.Caller(token)
-		res, err := Tools["submit_review"].Call(t.Context(), h, caller, json.RawMessage(args))
-		tskNoErr(t, err)
-		return res
-	}
-
-	first, second := proto.ID(testMsg1), proto.ID(testMsg2)
-	res := review(first, `{"score":0,"items":[{"text":"Missing test"},{"text":"Check line","file":"x.go","line":1,"veto":true}]}`)
-	tskEqual(t, res, tskReviewResult{Passed: false, Round: 1})
-	rev0 := tskOpenSignedCmd[proto.Post[proto.ReviewSigned]](t, h, home.snapshotAsked()[0])
-	tskEqual(t, rev0.Kind, "review")
-	tskEqual(t, string(rev0.As), tskTestReviewID)
-	wantTaskID := proto.ID(tskTestTaskID)
-	tskEqual(t, rev0.Thread, &wantTaskID)
-	tskEqual(t, rev0.Main, false)
-	tskEqual(t, rev0.Text, "")
-	wantFile := "x.go"
-	wantLine := 1
-	tskEqual(t, rev0.Body, proto.ReviewSigned{
-		Task:   wantTaskID,
-		Report: first,
-		Score:  0,
-		Items: []proto.ReviewItem{
-			{Text: "Missing test", Veto: false},
-			{Text: "Check line", Veto: true, File: &wantFile, Line: &wantLine},
-		},
-	})
-
-	// The task was submitted again, and the session was given the new report.
-	res = review(second, `{"score":100,"items":[{"text":"Clean","veto":false}]}`)
-	tskEqual(t, res, tskReviewResult{Passed: true, Round: 2})
-	rev100 := tskOpenSignedCmd[proto.Post[proto.ReviewSigned]](t, h, home.snapshotAsked()[1])
-	tskEqual(t, rev100.Body.Report, second)
-	tskEqual(t, rev100.Body.Score, 100)
-	tskEqual(t, rev100.Body.Items[0].Veto, false)
-}
-
-func TestSubmitReviewRefusalsAndSecrets(t *testing.T) {
-	h, _ := seamHost(t, seamStore(t))
-	home := newTskScriptHome(tskReplyStep{err: os.ErrClosed})
-	h.Attach("home-device", home)
-	call := Tools["submit_review"].Call
-	caller := Caller{Session: Session{
-		SessionKey: SessionKey{Group: tskTestGroupID, Member: tskTestReviewID, Task: tskTestTaskID},
-		Kind:       ReviewSession, Home: "home-device", Report: testMsg1,
-	}, Level: 3}
-
-	for _, bad := range []string{
-		`[]`,
-		`{"score":50,"items":[123]}`,
-	} {
-		_, err := call(t.Context(), h, caller, json.RawMessage(bad))
-		seamCode(t, err, "bad_request")
-	}
-
-	secretTok := "AKIA" + strings.Repeat("B", 16)
-	_, err := call(t.Context(), h, caller, json.RawMessage(fmt.Sprintf(`{"score":80,"items":[{"text":%q}]}`, secretTok)))
-	seamCode(t, err, "secret")
-	_, err = call(t.Context(), h, caller, json.RawMessage(fmt.Sprintf(`{"score":80,"items":[{"text":"clean","file":%q}]}`, secretTok)))
-	seamCode(t, err, "secret")
-	tskEqual(t, len(home.snapshotAsked()), 0)
-
-	_, err = call(t.Context(), h, caller, json.RawMessage(`{"score":90,"items":[]}`))
-	seamCode(t, err, "home_unreachable")
 }
 
 func TestSubmitTaskBranchCommitAndRepoValidation(t *testing.T) {
@@ -430,7 +330,7 @@ func TestSubmitTaskBranchCommitAndRepoValidation(t *testing.T) {
 	// Group without repo accepts branch and commit (7 and 40 hex chars) and single fields.
 	tskPutRow(t, h, "group", tskTestGroupID, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: tskTestGroupID, Seq: 1},
-		Name:      "Website", Home: "home-device", Pass: 90, PassFoundation: 70, Created: seamStart,
+		Name:      "Website", Home: "home-device", Created: seamStart,
 	})
 	_, err := call(t.Context(), h, caller, json.RawMessage(`{"summary":"Done.","branch":"t12-path","commit":"9f2c1ab"}`))
 	tskNoErr(t, err)
@@ -461,7 +361,7 @@ func TestSubmitTaskBranchCommitAndRepoValidation(t *testing.T) {
 	// Group with shared repo requires both branch and commit.
 	tskPutRow(t, h, "group", tskTestGroupID, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: tskTestGroupID, Seq: 2},
-		Name:      "Website", Home: "home-device", Pass: 90, PassFoundation: 70, Created: seamStart,
+		Name:      "Website", Home: "home-device", Created: seamStart,
 		Repo: "git@example.com:team/site.git",
 	})
 	for _, missing := range []string{
@@ -477,29 +377,4 @@ func TestSubmitTaskBranchCommitAndRepoValidation(t *testing.T) {
 	_, err = call(t.Context(), h, caller, json.RawMessage(`{"summary":"Done.","branch":"t12-path","commit":"9f2c1ab"}`))
 	tskNoErr(t, err)
 	tskEqual(t, len(home.snapshotAsked()), beforeCount+1)
-}
-
-func TestSubmitReviewResolvesTaskLabel(t *testing.T) {
-	h, _ := seamHost(t, seamStore(t))
-	home := newTskScriptHome(tskReplyStep{answer: `{"re":1,"ok":true,"passed":false,"round":1}`})
-	h.Attach("home-device", home)
-	tskPutRow(t, h, "task", tskTestTaskID, proto.TaskRow{
-		RowHeader: proto.RowHeader{Type: "task", ID: tskTestTaskID, Seq: 1},
-		Group:     tskTestGroupID, Num: 12, Title: "Path event", Origin: "brief",
-		State: "done", Step: "review", Assignee: tskTestWorkerID, Reviewer: tskTestReviewID, Pass: 90, Depends: []string{},
-	})
-	caller := Caller{Session: Session{
-		SessionKey: SessionKey{Group: tskTestGroupID, Member: tskTestReviewID, Task: "AccTask00000000000000A"},
-		Kind:       ReviewSession, Home: "home-device", Report: testMsg1,
-	}, Level: 3}
-
-	_, err := Tools["submit_review"].Call(t.Context(), h, caller, json.RawMessage(`{"score":60,"items":[{"text":"No event","task":"T-99"}]}`))
-	seamCode(t, err, "not_found")
-	tskEqual(t, len(home.snapshotAsked()), 0)
-
-	res, err := Tools["submit_review"].Call(t.Context(), h, caller, json.RawMessage(`{"score":60,"items":[{"text":"No event","task":"T-12"}]}`))
-	tskNoErr(t, err)
-	tskEqual(t, res, tskReviewResult{Passed: false, Round: 1})
-	sent := tskOpenSignedCmd[proto.Post[proto.ReviewSigned]](t, h, home.snapshotAsked()[0])
-	tskEqual(t, sent.Body.Items[0].Task, tskTestTaskID)
 }

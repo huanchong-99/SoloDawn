@@ -277,9 +277,8 @@ func (r Result) Frame(re int64) any {
 	}
 	return proto.CmdResult{
 		Success: proto.Success{Re: re, OK: true}, Num: r.Answer.Num,
-		Passed: r.Answer.Passed, Round: r.Answer.Round, ID: r.Answer.ID,
-		Replaced: r.Answer.Replaced, Link: r.Link, Code: r.Code, Expires: max(r.Expires, r.Answer.Expires),
-		Invites: r.Invites,
+		ID: r.Answer.ID, Replaced: r.Answer.Replaced, Link: r.Link, Code: r.Code,
+		Expires: max(r.Expires, r.Answer.Expires), Invites: r.Invites,
 	}
 }
 

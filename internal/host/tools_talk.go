@@ -130,9 +130,7 @@ type taskListItem struct {
 	Task        string  `json:"task"`
 	Title       string  `json:"title"`
 	State       string  `json:"state"`
-	Step        string  `json:"step"`
 	Assignee    string  `json:"assignee"`
-	Reviewer    string  `json:"reviewer,omitempty"`
 	Wait        *string `json:"wait"`
 	IdleMinutes int     `json:"idle_minutes"`
 }
@@ -482,9 +480,7 @@ func buildTaskListItem(row proto.TaskRow, names map[string]string, nowMS int64) 
 		Task:        taskLabel(row.Num),
 		Title:       row.Title,
 		State:       row.State,
-		Step:        row.Step,
 		Assignee:    cmp.Or(names[row.Assignee], row.Assignee),
-		Reviewer:    cmp.Or(names[row.Reviewer], row.Reviewer),
 		Wait:        wait,
 		IdleMinutes: taskIdleMinutes(row, nowMS),
 	}

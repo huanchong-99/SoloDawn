@@ -700,8 +700,8 @@ func TestMemberRemoveWorkingAndSecretary(t *testing.T) {
 		s.AIs[grpWorkerA] = owned
 		// Finished tasks on this AI, and active tasks on other AIs, allow removal.
 		s.Tasks[id(110)] = proto.TaskRow{State: "done", Assignee: grpWorkerA}
-		s.Tasks[id(111)] = proto.TaskRow{State: "cancelled", Reviewer: grpWorkerA}
-		s.Tasks[id(120)] = proto.TaskRow{State: "active", Assignee: grpWorkerB, Reviewer: grpWorkerB}
+		s.Tasks[id(111)] = proto.TaskRow{State: "cancelled", Assignee: grpWorkerA}
+		s.Tasks[id(120)] = proto.TaskRow{State: "active", Assignee: grpWorkerB}
 		d := memDisk{
 			{ID: 5, AI: grpWorkerA, Why: "mention"},
 			{ID: 6, AI: aiID, Why: "notice"},

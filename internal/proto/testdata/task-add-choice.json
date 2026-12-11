@@ -10,12 +10,9 @@
   "title": "Docs: the path event",
   "plan": "Describe the path event in the README.",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
-  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
   "after": [
     "L9B9YjOaMg_DDo33YLJPkA"
   ],
-  "foundation": false,
   "model": "gpt-5.4-mini",
-  "check": "read",
-  "why": "A page of text: the small model is enough, and reading it is the review."
+  "why": "A page of text: the small model is enough."
 }

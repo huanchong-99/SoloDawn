@@ -147,7 +147,7 @@ func retSeedBoundaryRows(t *testing.T, db *store.Store, cut8 int64) (oldMarkerSe
 		retPutRow(t, db, groupID, task.mt, proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: task.id, Seq: nextSeq}, Group: groupID,
 			Num: int(nextSeq), Title: task.id, Origin: "direct", State: task.state,
-			Assignee: aiID, Reviewer: aiID, Pass: 90, Depends: []string{}, Created: old,
+			Assignee: aiID, Depends: []string{}, Created: old,
 		})
 	}
 

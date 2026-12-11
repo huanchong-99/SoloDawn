@@ -141,7 +141,7 @@ func (r *jumpRig) putTask(id, state, step, wait string) {
 		}
 	}
 	task.Seq++
-	task.State, task.Step, task.Wait = state, step, nil
+	task.State, task.Wait = state, nil
 	if wait != "" {
 		task.Wait = &proto.TaskWait{Kind: wait}
 	}
@@ -1111,8 +1111,6 @@ func TestOnlyAPreemptedTaskOfATaskSessionIsBroughtBack(t *testing.T) {
 		task := r.work(1, runTask1, "work")
 		r.end(task, "completed")
 		r.putTask(runTask1, "paused", "work", "manual")
-		r.putTask(runTask2, "paused", "review", "preempted")
-		r.h.Sessions.Create(makeRunSession(SessionKey{Group: runGroup1, Member: runAI1, Task: runTask2}, ReviewSession, "review/2"))
 		r.deliver()
 		r.wantReports()
 		r.wantSettled()

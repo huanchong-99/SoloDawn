@@ -36,12 +36,6 @@ var boardKindGroup = map[string]string{
 	"claim":     boardGroupClaims,
 }
 
-type boardReview struct {
-	Score int `json:"score"`
-	Pass  int `json:"pass"`
-	Round int `json:"round"`
-}
-
 // boardEntry represents either a mapped task row (IsTask true) or a written
 // board row (IsTask false), per contracts/board.md section 3.1.
 //
@@ -51,12 +45,11 @@ type boardReview struct {
 //     Seq, Group, Kind, Status.
 //   - Text & display: Title (task title), Text (written text or full §3.1
 //     task line), Words (§3.1 right-hand status phrase for tasks), Plain (true
-//     when a task fell outside M1-M23 and renders "T-<n> <title> · <state>").
-//   - Actors & time: ByID, By, ReviewerID, Reviewer, At.
+//     when a task fell outside the mapping table and renders "T-<n> <title> · <state>").
+//   - Actors & time: ByID, By, At.
 //   - Entry links & results: Task ("T-<num>"), TaskID, What, Wait ("E-<pos>"),
 //     WaitID, WaitHolder, Refs, RefIDs, To, ToIDs, Approved, Why.
-//   - Task metadata: Accept, Fixes ("T-<num>"), FixesID, Depends, Review,
-//     Branch, Commit.
+//   - Task metadata: Depends, Branch, Commit.
 type boardEntry struct {
 	ID         string
 	RawID      string
@@ -73,8 +66,6 @@ type boardEntry struct {
 	Plain      bool
 	ByID       string
 	By         string
-	ReviewerID string
-	Reviewer   string
 	At         int64
 	Task       string
 	TaskID     string
@@ -88,11 +79,7 @@ type boardEntry struct {
 	ToIDs      []string
 	Approved   string
 	Why        string
-	Accept     bool
-	Fixes      string
-	FixesID    string
 	Depends    []string
-	Review     *boardReview
 	Branch     string
 	Commit     string
 }
@@ -107,7 +94,6 @@ type boardSnapshot struct {
 	group       string
 	limits      proto.Limits
 	members     boardMembers
-	reqsByID    map[string]proto.ReqRow
 	tasks       []proto.TaskRow
 	tasksByID   map[string]proto.TaskRow
 	taskLabels  map[string]string
@@ -219,12 +205,10 @@ func loadBoardSnapshot(h *Host, group string, fetchedBoards []proto.BoardRow, ha
 		boards = fetchedBoards
 		indexBoardRows(fetchedBoards, boardsByID, bLabels)
 	}
-	_, reqsByID := loadReqRows(h.Rows, group)
 	return boardSnapshot{
 		group:       group,
 		limits:      loadBoardLimits(h.Rows, group),
 		members:     loadBoardMembers(h.Rows, group),
-		reqsByID:    reqsByID,
 		tasks:       tasks,
 		tasksByID:   tasksByID,
 		taskLabels:  tLabels,
@@ -366,30 +350,22 @@ func (s boardSnapshot) resolveMembers(ids []string) []string {
 func mapTaskEntry(snap boardSnapshot, task proto.TaskRow) boardEntry {
 	group, kind, status, words, plain := classifyTask(snap, task)
 	entry := boardEntry{
-		ID:         taskLabel(task.Num),
-		RawID:      task.ID,
-		IsTask:     true,
-		Num:        task.Num,
-		Seq:        task.Seq,
-		Group:      group,
-		Kind:       kind,
-		Status:     status,
-		Title:      task.Title,
-		Words:      words,
-		Plain:      plain,
-		ByID:       task.Assignee,
-		By:         snap.memberName(task.Assignee),
-		ReviewerID: task.Reviewer,
-		Reviewer:   snap.memberName(task.Reviewer),
-		Accept:     bool(task.Accept),
-		FixesID:    task.Fixes,
-		Fixes:      snap.taskLabelIfSet(task.Fixes),
-		Depends:    slices.Clone(task.Depends),
-		Branch:     task.Branch,
-		Commit:     task.Commit,
-	}
-	if task.Review != nil {
-		entry.Review = &boardReview{Score: task.Review.Score, Pass: task.Pass, Round: task.Review.Round}
+		ID:      taskLabel(task.Num),
+		RawID:   task.ID,
+		IsTask:  true,
+		Num:     task.Num,
+		Seq:     task.Seq,
+		Group:   group,
+		Kind:    kind,
+		Status:  status,
+		Title:   task.Title,
+		Words:   words,
+		Plain:   plain,
+		ByID:    task.Assignee,
+		By:      snap.memberName(task.Assignee),
+		Depends: slices.Clone(task.Depends),
+		Branch:  task.Branch,
+		Commit:  task.Commit,
 	}
 	if plain {
 		entry.Text = fmt.Sprintf("%s %s · %s", entry.ID, oneLine(entry.Title), oneLine(task.State))
@@ -400,17 +376,13 @@ func mapTaskEntry(snap boardSnapshot, task proto.TaskRow) boardEntry {
 }
 
 // boardTaskLine formats the section 3.1 task line for Unit HC, substituting
-// "you" for viewerID when non-empty. Entries outside M1-M23 keep their plain
-// fallback line without quotes or parties.
+// "you" for viewerID when non-empty. Entries outside the mapping table keep
+// their plain fallback line without quotes or parties.
 func boardTaskLine(e boardEntry, viewerID string) string {
 	if e.Plain {
 		return e.Text
 	}
-	head := fmt.Sprintf("%s %s · %s", e.ID, quoteBoard(e.Title), formatBoardParty(e.ByID, e.By, viewerID))
-	if e.ReviewerID != "" {
-		head += ", review " + formatBoardParty(e.ReviewerID, e.Reviewer, viewerID)
-	}
-	return head + " · " + e.Words
+	return fmt.Sprintf("%s %s · %s · %s", e.ID, quoteBoard(e.Title), formatBoardParty(e.ByID, e.By, viewerID), e.Words)
 }
 
 func formatBoardParty(id, name, viewerID string) string {
@@ -435,16 +407,16 @@ func classifyTask(snap boardSnapshot, task proto.TaskRow) (group, kind, status, 
 	case "failed":
 		return boardGroupBlocked, "blocked", "open", "stopped; waits for a person", false
 	default:
-		return classifyFinishedOrUnknownTask(snap, task)
+		return classifyFinishedOrUnknownTask(task)
 	}
 }
 
-func classifyFinishedOrUnknownTask(snap boardSnapshot, task proto.TaskRow) (string, string, string, string, bool) {
+func classifyFinishedOrUnknownTask(task proto.TaskRow) (string, string, string, string, bool) {
 	switch task.State {
 	case "done":
-		return taskDoneEntry(snap, task)
+		return boardGroupDone, "done", "open", appendDoneDetails("done", task), false
 	case "cancelled":
-		return boardGroupClaims, "claim", "closed", taskCancelledWords(task), false
+		return boardGroupClaims, "claim", "closed", "cancelled", false
 	default:
 		return fallbackTask(boardGroupBlocked, "blocked", "open", task.State)
 	}
@@ -454,28 +426,7 @@ func classifyActiveTask(snap boardSnapshot, task proto.TaskRow) (group, kind, st
 	if task.Wait != nil {
 		return taskActiveWaitEntry(snap, task)
 	}
-	if task.Step == "review" && task.Reviewer != "" {
-		return boardGroupClaims, "claim", "open", "submitted · in review by " + quoteBoard(snap.memberName(task.Reviewer)), false
-	}
-	if task.Step == "work" {
-		return boardGroupClaims, "claim", "open", activeWorkWords(snap, task), false
-	}
-	return fallbackTask(boardGroupClaims, "claim", "open", task.State)
-}
-
-func activeWorkWords(snap boardSnapshot, task proto.TaskRow) string {
-	if task.Review != nil && !task.Review.OK {
-		return fmt.Sprintf("sent back · %d of %d · round %d of %d", task.Review.Score, task.Pass, task.Review.Failed, snap.limits.ReviewRounds)
-	}
-	return "working"
-}
-
-func taskDoneEntry(snap boardSnapshot, task proto.TaskRow) (string, string, string, string, bool) {
-	words, ok := taskDoneOutcome(snap, task)
-	if !ok {
-		return fallbackTask(boardGroupDone, "done", "open", task.State)
-	}
-	return boardGroupDone, "done", "open", appendDoneDetails(words, task), false
+	return boardGroupClaims, "claim", "open", "working", false
 }
 
 func appendDoneDetails(words string, task proto.TaskRow) string {
@@ -490,27 +441,6 @@ func appendDoneDetails(words string, task proto.TaskRow) string {
 		words += " · " + strings.Join(parts, ", ")
 	}
 	return words
-}
-
-func taskDoneOutcome(snap boardSnapshot, task proto.TaskRow) (string, bool) {
-	if bool(task.Accept) {
-		r, ok := snap.reqsByID[task.Req]
-		if !ok || r.Num == 0 {
-			return "", false
-		}
-		return reqLabel(r.Num) + " accepted", true
-	}
-	if task.Review == nil {
-		return "", false
-	}
-	return fmt.Sprintf("passed %d of %d", task.Review.Score, task.Pass), true
-}
-
-func taskCancelledWords(task proto.TaskRow) string {
-	if bool(task.Accept) && task.Review != nil && !task.Review.OK {
-		return fmt.Sprintf("not passed, %d of %d", task.Review.Score, task.Pass)
-	}
-	return "cancelled"
 }
 
 func taskWaitKind(task proto.TaskRow) string {
@@ -532,9 +462,6 @@ func taskQueuedEntry(snap boardSnapshot, task proto.TaskRow) (string, string, st
 }
 
 func taskDependsEntry(snap boardSnapshot, task proto.TaskRow) (string, string, string, string, bool) {
-	if bool(task.Accept) {
-		return boardGroupBlocked, "blocked", "open", "waits for the other tasks", false
-	}
 	nums := unresolvedDepNums(snap, task.Depends)
 	if len(nums) == 0 {
 		return fallbackTask(boardGroupBlocked, "blocked", "open", task.State)
@@ -601,8 +528,6 @@ func taskPausedEntry(snap boardSnapshot, task proto.TaskRow) (string, string, st
 
 func taskActiveWaitEntry(snap boardSnapshot, task proto.TaskRow) (string, string, string, string, bool) {
 	switch task.Wait.Kind {
-	case "reviewer":
-		return boardGroupBlocked, "blocked", "open", "waits for a reviewer", false
 	case "approval", "decision", "confirm":
 		if len(task.Wait.Who) == 0 {
 			return fallbackTask(boardGroupBlocked, "blocked", "open", task.State)

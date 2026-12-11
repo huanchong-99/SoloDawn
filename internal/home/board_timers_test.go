@@ -12,7 +12,7 @@ import (
 func btimerState(t *testing.T) *home.State {
 	t.Helper()
 	s := briefState(t)
-	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, AskDepth: 4, IdleNoticeMinutes: 30}
+	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, AskDepth: 4, IdleNoticeMinutes: 30}
 	s.Reqs[id(40)] = proto.ReqRow{
 		RowHeader: proto.RowHeader{Type: "req", ID: id(40)}, Group: groupID, Num: 1,
 		Title: "Path", Stage: "working", Cards: []string{}, Cost: []proto.ReqCost{}, Cap: 200, Created: clock - 10_000_000,
@@ -24,8 +24,8 @@ func btimerTask(idStr string, num int, assignee, reviewer, state string) proto.T
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: idStr, Seq: 5},
 		Group:     groupID, Req: id(40), Num: num, Title: "Part", Origin: "brief",
-		State: state, Step: "work", Assignee: assignee, Reviewer: reviewer,
-		Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: clock - 10_000_000}, Created: clock - 10_000_000,
+		State: state, Assignee: assignee,
+		Depends: []string{}, Stats: proto.TaskStats{Started: clock - 10_000_000}, Created: clock - 10_000_000,
 	}
 }
 
@@ -345,8 +345,8 @@ func TestBtimerLoopIntegrationAndRestart(t *testing.T) {
 	localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 		grp := proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Timers",
-			Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-			Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 120},
+			Home: s.Home, Secretary: aiID,
+			Limits: proto.Limits{Rounds: 10, Failures: 3, IdleNoticeMinutes: 120},
 		}
 		req := proto.ReqRow{
 			RowHeader: proto.RowHeader{Type: "req", ID: reqID}, Group: s.ID, Num: 1,

@@ -7,8 +7,6 @@ import "encoding/json"
 type Outcome struct {
 	OK       bool   `json:"ok,omitempty"`
 	Num      int    `json:"num,omitempty"`
-	Passed   *bool  `json:"passed,omitempty"`
-	Round    int    `json:"round,omitempty"`
 	ID       string `json:"id,omitempty"`
 	Replaced *bool  `json:"replaced,omitempty"`
 	Code     string `json:"code,omitempty"`

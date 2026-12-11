@@ -46,12 +46,10 @@ func sumState(t *testing.T) *home.State {
 	s := empty(t)
 	s.Logs[browser.ID()] = logOf(t, browser, node, laptop, sumHostB)
 	s.Group = proto.GroupRow{
-		RowHeader:      proto.RowHeader{Type: "group", ID: groupID},
-		Home:           node.ID(),
-		Secretary:      aiID,
-		Pass:           90,
-		PassFoundation: 70,
-		Limits:         proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5},
+		RowHeader: proto.RowHeader{Type: "group", ID: groupID},
+		Home:      node.ID(),
+		Secretary: aiID,
+		Limits:    proto.Limits{Rounds: 10, Failures: 3},
 	}
 	s.People[ownerID] = person(ownerID, browser, "owner")
 	s.People[sumMember] = person(sumMember, guest, "member")
@@ -73,17 +71,10 @@ func sumTaskDone(taskID string, started, ended int64) proto.TaskRow {
 		Origin:    "brief",
 		Brief:     id(70),
 		State:     "done",
-		Step:      "review",
 		Report:    id(72),
 		Assignee:  sumWorkA,
-		Reviewer:  sumWorkB,
-		Pass:      90,
 		Depends:   []string{},
-		Review: &proto.Review{
-			Round: 2, Failed: 1, Score: 94, OK: true,
-			By: sumWorkB, Report: id(72), At: ended,
-		},
-		Failures: 1,
+		Failures:  1,
 		Thread: proto.ThreadSummary{
 			Count:  7,
 			Rounds: 5,

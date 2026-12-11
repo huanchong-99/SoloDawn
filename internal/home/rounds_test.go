@@ -81,7 +81,7 @@ func rndLimitID(n byte) string {
 func rndState(t *testing.T) *home.State {
 	t.Helper()
 	s := briefState(t)
-	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, AskDepth: 4, IdleNoticeMinutes: 2}
+	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, AskDepth: 4, IdleNoticeMinutes: 2}
 	return s
 }
 
@@ -89,8 +89,8 @@ func rndTaskRow(taskID string, num int) proto.TaskRow {
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: taskID, Seq: 8},
 		Group:     groupID, Num: num, Title: "Report path",
-		Origin: "brief", State: "active", Step: "work", Report: id(49),
-		Assignee: briefA, Reviewer: briefB, Pass: 90, Depends: []string{},
+		Origin: "brief", State: "active", Report: id(49),
+		Assignee: briefA, Depends: []string{},
 		Stats: proto.TaskStats{Started: clock - 120_000}, Created: clock - 200_000,
 	}
 }
@@ -248,7 +248,7 @@ func TestRoundsQuietTimerBoundariesAndPeriods(t *testing.T) {
 		tPaused := rndTaskRow(runID(3), 3)
 		tPaused.State, tPaused.Wait = "paused", &proto.TaskWait{Kind: "manual", Since: clock - 1000}
 		tMerge := rndTaskRow(runID(4), 4)
-		tMerge.State, tMerge.Step = "done", "review"
+		tMerge.State = "done"
 		tWaiting := rndTaskRow(runID(5), 5)
 		tWaiting.Wait = &proto.TaskWait{Kind: "reviewer", Since: clock - 1000}
 		s.Tasks[t1.ID], s.Tasks[t2.ID] = t1, t2
@@ -429,13 +429,13 @@ func TestRoundsFailedTaskDeliveryAndWakeCap(t *testing.T) {
 		localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 			grp := proto.GroupRow{
 				RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Site",
-				Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-				Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 30},
+				Home: s.Home, Secretary: aiID,
+				Limits: proto.Limits{Rounds: 10, Failures: 3, IdleNoticeMinutes: 30},
 			}
 			task := proto.TaskRow{
 				RowHeader: proto.RowHeader{Type: "task", ID: taskID}, Group: s.ID, Num: 1,
-				Title: "Crashing task", Origin: "direct", State: "active", Step: "work",
-				Failures: 2, Assignee: briefA, Reviewer: briefB, Pass: 90, Depends: []string{},
+				Title: "Crashing task", Origin: "direct", State: "active",
+				Failures: 2, Assignee: briefA, Depends: []string{},
 				Thread: proto.ThreadSummary{Count: 9, Rounds: 9}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 			}
 			return home.Result{
@@ -478,13 +478,13 @@ func TestRoundsFailedTaskDeliveryAndWakeCap(t *testing.T) {
 		localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 			grp := proto.GroupRow{
 				RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Cap",
-				Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-				Limits: proto.Limits{Rounds: 10, WakesPerHour: 2, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 30},
+				Home: s.Home, Secretary: aiID,
+				Limits: proto.Limits{Rounds: 10, WakesPerHour: 2, Failures: 3, IdleNoticeMinutes: 30},
 			}
 			task := proto.TaskRow{
 				RowHeader: proto.RowHeader{Type: "task", ID: taskID}, Group: s.ID, Num: 1,
-				Title: "Cap task", Origin: "direct", State: "active", Step: "work",
-				Assignee: briefA, Reviewer: briefB, Pass: 90, Depends: []string{},
+				Title: "Cap task", Origin: "direct", State: "active",
+				Assignee: briefA, Depends: []string{},
 				Thread: proto.ThreadSummary{Count: 9, Rounds: 9}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 			}
 			return home.Result{
@@ -538,15 +538,15 @@ func TestRoundsLoopJumpAndQuiet(t *testing.T) {
 	localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 		grp := proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Site",
-			Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-			Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 1},
+			Home: s.Home, Secretary: aiID,
+			Limits: proto.Limits{Rounds: 10, Failures: 3, IdleNoticeMinutes: 1},
 		}
 		own := person(ownerID, browser, "owner")
 		sec, worker := ai(aiID, laptop), ai(briefA, laptop)
 		task := proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: id(70)}, Group: s.ID, Num: 1,
-			Title: "Direct task", Origin: "direct", State: "active", Step: "work",
-			Assignee: briefA, Pass: 90, Depends: []string{}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
+			Title: "Direct task", Origin: "direct", State: "active",
+			Assignee: briefA, Depends: []string{}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 		}
 		return home.Result{
 			Rows:          []home.Row{home.RowOf(grp), home.RowOf(own), home.RowOf(sec), home.RowOf(worker), home.RowOf(task)},

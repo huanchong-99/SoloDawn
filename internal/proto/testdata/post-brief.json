@@ -29,21 +29,16 @@
       {
         "title": "Report path changes",
         "assignee": "1PC8WineBrUQ-apCjx7tug",
-        "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-        "foundation": true,
         "depends": []
       },
       {
         "title": "Show the path",
         "assignee": "LXCZmuGAXkvO-bSrOkuCfw",
-        "reviewer": "1PC8WineBrUQ-apCjx7tug",
-        "foundation": false,
         "depends": [
           0
         ]
       }
     ],
-    "pass": 90,
     "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
     "replaces": null
   }

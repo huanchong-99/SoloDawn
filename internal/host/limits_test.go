@@ -611,7 +611,7 @@ func TestPausingInterruptsTheTurnsOfThePausedGroupOrTask(t *testing.T) {
 		task := proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: runTask1, Seq: 1},
 			Group:     runGroup1, Num: 1, Title: "T", Origin: "brief",
-			State: "active", Step: "work", Assignee: runAI2, Depends: []string{},
+			State: "active", Assignee: runAI2, Depends: []string{},
 		}
 		pushLimRows(h, runGroup1, task)
 		synctest.Wait()

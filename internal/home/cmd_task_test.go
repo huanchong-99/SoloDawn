@@ -72,9 +72,7 @@ func tskState(t *testing.T) *home.State {
 	t.Helper()
 	s := group(t)
 	s.Logs[tskPeer.ID()] = logOf(t, tskPeer)
-	s.Group.Pass = 90
-	s.Group.PassFoundation = 70
-	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5}
+	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3}
 	s.Num = 4
 	s.AIs[tskA] = ai(tskA, laptop)
 	s.AIs[tskB] = ai(tskB, node)
@@ -155,7 +153,7 @@ func tskQueuedItem(itemID int64, taskID, aiMember, why, msg string) store.Item {
 // tskBehind is a task that waits for the folder of its assignee.
 func tskBehind(taskID string, num int, assignee string) proto.TaskRow {
 	task := tskActive(taskID, num)
-	task.State, task.Assignee, task.Review, task.Report = "queued", assignee, nil, ""
+	task.State, task.Assignee, task.Report = "queued", assignee, ""
 	task.Wait = &proto.TaskWait{Kind: "busy", Since: clock - 500}
 	return task
 }
@@ -268,7 +266,7 @@ func TestTaskCmdStartCreatesDirectTasks(t *testing.T) {
 		s.Tasks[id(76)] = tskBehind(id(76), 3, tskB)
 		for n, state := range []string{"done", "cancelled"} {
 			final := tskActive(id(77+byte(n)), 4)
-			final.State, final.Assignee, final.Reviewer = state, tskB, tskA
+			final.State, final.Assignee = state, tskB
 			s.Tasks[final.ID] = final
 		}
 		// tskC works in another folder of the same computer, tskA in a folder
@@ -277,7 +275,7 @@ func TestTaskCmdStartCreatesDirectTasks(t *testing.T) {
 		elsewhere.Workspace = s.AIs[tskB].Workspace
 		s.AIs[tskA] = elsewhere
 		neighbour := tskActive(id(79), 2)
-		neighbour.Assignee, neighbour.Reviewer = tskC, tskA
+		neighbour.Assignee = tskC
 		s.Tasks[neighbour.ID], s.Tasks[id(80)] = neighbour, tskActive(id(80), 1)
 		cmd := proto.TaskStart{
 			TaskCommand: proto.TaskCommand{
@@ -689,7 +687,7 @@ func TestTaskCmdCancelAndOrphanedDependencies(t *testing.T) {
 		s.Tasks[dep1] = waiting(dep1, "queued", unrelated, taskID)
 		s.Tasks[endedDep] = waiting(endedDep, "cancelled", taskID)
 		running := tskActive(unrelated, 2)
-		running.Assignee, running.Reviewer = tskC, tskA
+		running.Assignee = tskC
 		s.Tasks[unrelated] = running
 		s.Tasks[behindToo], s.Tasks[behind] = tskBehind(behindToo, 6, tskA), tskBehind(behind, 5, tskA)
 
@@ -699,7 +697,7 @@ func TestTaskCmdCancelAndOrphanedDependencies(t *testing.T) {
 		d := tskDisk{
 			pending: []proto.MsgRow{appCard, decCard, otherCard},
 			queued: []store.Item{
-				tskQueuedItem(1, taskID, tskB, "review", "m1"),
+				tskQueuedItem(1, taskID, tskB, "assign", "m1"),
 				tskQueuedItem(2, taskID, tskB, "mention", ""),
 				tskQueuedItem(3, unrelated, tskA, "assign", ""),
 			},

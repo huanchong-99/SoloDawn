@@ -287,8 +287,8 @@ func TestGroupSetSecretaryTransitions(t *testing.T) {
 		s.Group.Secretary = ""
 		// Finished tasks on this AI, and active tasks on other AIs, do not block becoming secretary.
 		s.Tasks[id(80)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(80)}, State: "done", Assignee: grpWorkerA}
-		s.Tasks[id(81)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(81)}, State: "cancelled", Reviewer: grpWorkerA}
-		s.Tasks[id(86)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(86)}, State: "active", Assignee: grpWorkerB, Reviewer: aiID}
+		s.Tasks[id(81)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(81)}, State: "cancelled", Assignee: grpWorkerA}
+		s.Tasks[id(86)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(86)}, State: "active", Assignee: grpWorkerB}
 
 		cmd := grpSetCmd(71)
 		cmd.Secretary = proto.ID(grpWorkerA)

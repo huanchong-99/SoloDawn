@@ -18,8 +18,6 @@ var (
 	groupInstructions string
 	//go:embed instructions/task.md
 	taskInstructions string
-	//go:embed instructions/review.md
-	reviewInstructions string
 	//go:embed instructions/secretary.md
 	secretaryInstructions string
 )
@@ -40,14 +38,10 @@ func instructionsFor(s Session) string {
 	if s.Secretary {
 		return secretaryInstructions
 	}
-	switch s.Kind {
-	case TaskSession:
+	if s.Kind == TaskSession {
 		return taskInstructions
-	case ReviewSession:
-		return reviewInstructions
-	default:
-		return groupInstructions
 	}
+	return groupInstructions
 }
 
 type turnCtx struct {
@@ -80,8 +74,6 @@ var itemBuilders = map[string]itemBuilder{
 	"mention":   (*turnCtx).buildMention,
 	"reply":     (*turnCtx).buildReply,
 	"assign":    (*turnCtx).buildAssign,
-	"review":    (*turnCtx).buildReview,
-	"reviewed":  (*turnCtx).buildCarried,
 	"resume":    (*turnCtx).buildResume,
 	"decided":   (*turnCtx).buildDecided,
 	"confirmed": (*turnCtx).buildConfirmed,
@@ -92,7 +84,6 @@ var itemBuilders = map[string]itemBuilder{
 
 var msgFormatters = map[string]func(proto.MsgRow) (string, error){
 	"brief":    formatBriefMsg,
-	"review":   formatReviewMsg,
 	"system":   formatSystemMsg,
 	"decision": formatDecisionMsg,
 	"approval": formatApprovalMsg,
@@ -304,14 +295,10 @@ func (c *turnCtx) sessionLabel() string {
 	if c.s.Secretary {
 		return "secretary session"
 	}
-	switch c.s.Kind {
-	case TaskSession:
+	if c.s.Kind == TaskSession {
 		return "task session " + c.taskRef(c.s.Task)
-	case ReviewSession:
-		return "review session " + c.taskRef(c.s.Task)
-	default:
-		return "group session"
 	}
+	return "group session"
 }
 
 func (c *turnCtx) lookupTask(id string) (proto.TaskRow, bool) {
@@ -489,7 +476,7 @@ func (c *turnCtx) firstAssignBody(task proto.TaskRow, msg *proto.MsgRow) (string
 	if msg != nil && msg.Kind == "task" {
 		msg = nil
 	}
-	return c.appendCarriedMsg(lines, reworkRemarks(task, msg))
+	return c.appendCarriedMsg(lines, msg)
 }
 
 func (c *turnCtx) taskStartLines(task proto.TaskRow) ([]string, error) {
@@ -502,7 +489,6 @@ func (c *turnCtx) taskStartLines(task proto.TaskRow) ([]string, error) {
 		return nil, err
 	}
 	lines = append(lines, spec...)
-	lines = append(lines, fmt.Sprintf("Reviewer: %s   Pass score: %d", oneLine(c.reviewerName(task.Reviewer)), task.Pass))
 	lines, err = c.appendTaskPreset(lines, preset)
 	if err != nil {
 		return nil, err
@@ -526,19 +512,9 @@ func appendNotes(lines, notes []string) []string {
 	return lines
 }
 
-func (c *turnCtx) reviewerName(id string) string {
-	if id == "" {
-		return "none"
-	}
-	if m, ok := c.lookupMember(id); ok {
-		return m.Name
-	}
-	return id
-}
-
 // taskSpecLines are what a task is asked to do: for a task of a brief, and
 // one the secretary added to a requirement, the brief's lines; then the plan
-// of a task without a brief or an added one, and the rework line.
+// of a task without a brief or an added one.
 func (c *turnCtx) taskSpecLines(task proto.TaskRow) ([]string, string, error) {
 	var lines []string
 	var preset string
@@ -552,7 +528,7 @@ func (c *turnCtx) taskSpecLines(task proto.TaskRow) ([]string, string, error) {
 	if task.Plan != "" {
 		lines = append(lines, "Plan: "+escapeCarried(task.Plan))
 	}
-	return append(lines, c.reworkLine(task)...), preset, nil
+	return lines, preset, nil
 }
 
 type briefSpec struct {
@@ -560,23 +536,18 @@ type briefSpec struct {
 	preset string
 }
 
-// briefSpecLines are the brief's lines and the part lines of one of its
-// tasks; an acceptance task has the lines of the whole requirement instead.
+// briefSpecLines are the brief's lines and the part lines of one of its tasks.
 func (c *turnCtx) briefSpecLines(task proto.TaskRow) (briefSpec, error) {
 	brief, err := c.fetchBrief(task.Brief)
 	if err != nil {
 		return briefSpec{}, err
 	}
 	parts := briefPartLines(task, brief.Tasks)
-	if task.Accept {
-		parts, err = c.acceptLines(task)
-	}
-	return briefSpec{append(briefLines(brief), parts...), brief.Preset}, err
+	return briefSpec{append(briefLines(brief), parts...), brief.Preset}, nil
 }
 
 // briefPartLines tell the session of one of a brief's several tasks that the
-// brief's criteria are shared among its tasks, so that neither the assignee
-// nor the reviewer holds this task to the criteria another task covers.
+// brief's criteria are shared among its tasks.
 func briefPartLines(task proto.TaskRow, tasks []proto.BriefTask) []string {
 	if len(tasks) < 2 {
 		return nil
@@ -587,7 +558,7 @@ func briefPartLines(task proto.TaskRow, tasks []proto.BriefTask) []string {
 	}
 	return []string{
 		fmt.Sprintf("This task is one of the brief's %d tasks: %s.", len(tasks), strings.Join(titles, "; ")),
-		fmt.Sprintf("The criteria above are shared among these tasks. T-%d %q is worked on and scored for its own part only: a criterion that another of these tasks will meet is not unmet here, even if that task is not done yet.", task.Num, task.Title),
+		fmt.Sprintf("The criteria above are shared among these tasks. T-%d %q is worked on for its own part only: a criterion that another of these tasks will meet is not unmet here, even if that task is not done yet.", task.Num, task.Title),
 	}
 }
 
@@ -618,75 +589,6 @@ func formatBriefMsg(msg proto.MsgRow) (string, error) {
 		lines = append(lines, fmt.Sprintf("%d. %s", i+1, oneLine(task.Title)))
 	}
 	return strings.Join(lines, "\n"), nil
-}
-
-func (c *turnCtx) buildReview(p parsedItem, _ bool) (itemBlock, int, error) {
-	task, ok := c.lookupTask(string(p.item.Task))
-	if !ok || p.msg == nil {
-		return itemBlock{}, 0, &Error{"bad_request", "review item requires task and report"}
-	}
-	lines, err := c.reviewLines(task, p.msg.By)
-	if err != nil {
-		return itemBlock{}, 0, err
-	}
-	body, err := c.appendCarriedMsg(lines, p.msg)
-	return itemBlock{why: "review", authority: "instruction", body: body}, 0, err
-}
-
-// reviewLines is what a review turn says before the report: the task's
-// request, the pass score, and where the work of the report's author is.
-func (c *turnCtx) reviewLines(task proto.TaskRow, author string) ([]string, error) {
-	lines := []string{fmt.Sprintf("Task T-%d %q", task.Num, task.Title)}
-	spec, preset, err := c.taskSpecLines(task)
-	if err != nil {
-		return nil, err
-	}
-	lines = append(lines, spec...)
-	lines = append(lines, "Pass score: "+strconv.Itoa(task.Pass))
-	if method, ok := reviewMethods[task.Check]; ok {
-		lines = append(lines, "Review method: "+method)
-	}
-	lines = append(lines, c.reviewSection(task)...)
-	return append(appendReviewPreset(lines, preset), c.workLines(author)...), nil
-}
-
-// reviewMethods is the line a review turn has for the task's check
-// (contracts/step-3/profiles.md section 3).
-var reviewMethods = map[string]string{
-	"read":    "read the code. Do not run it, and ask no person.",
-	"test":    "run the project's tests, and read what they do not cover.",
-	"browser": "try it in a browser, as the requester agreed when confirming the brief.",
-}
-
-// workLines says where the work under review is: the name, the computer and
-// the folder of the member who wrote the report, read from that member's row,
-// and how that folder lies for this session (contracts/drivers.md section 3).
-// The author may be another AI than the task's assignee is now. A member who
-// has left the group has no row, and no line.
-func (c *turnCtx) workLines(author string) []string {
-	ai, ok := lookupRow[proto.AIMemberRow](c.h, c.s.Group, "member", author)
-	if !ok {
-		return nil
-	}
-	return []string{fmt.Sprintf("Work: by %q on %s, in %s", ai.Name, oneLine(ai.HostName), oneLine(ai.Workspace)), c.workPlace(ai)}
-}
-
-func (c *turnCtx) workPlace(ai proto.AIMemberRow) string {
-	switch {
-	case ai.Host != c.h.Key.ID():
-		return "The work is on another computer. Get it the way the report says it is shared (with Git and a remote: fetch the branch the report names), and read it without changing what this folder holds."
-	case ai.Workspace != c.s.Folder:
-		return "The work is in another folder on this computer. Read it there; change nothing in it."
-	}
-	return "The work is in this folder."
-}
-
-func (c *turnCtx) buildCarried(p parsedItem, _ bool) (itemBlock, int, error) {
-	body, err := c.appendCarriedMsg(nil, p.msg)
-	if err != nil {
-		return itemBlock{}, 0, err
-	}
-	return itemBlock{why: p.item.Why, authority: "instruction", body: c.appendEscalation(body, p)}, 0, nil
 }
 
 func (c *turnCtx) buildResume(p parsedItem, _ bool) (itemBlock, int, error) {
@@ -864,43 +766,6 @@ func formatMsgContent(msg proto.MsgRow) (string, error) {
 	return "(" + msg.Kind + ")", nil
 }
 
-func formatReviewMsg(msg proto.MsgRow) (string, error) {
-	var body proto.ReviewBody
-	if proto.Decode(msg.Body, &body) != nil {
-		return "", &Error{"bad_request", "invalid review body"}
-	}
-	lines := []string{fmt.Sprintf("Review round %d: score %d/%d", body.Round, body.Score, body.Pass)}
-	for _, it := range body.Items {
-		lines = append(lines, formatReviewItem(it))
-	}
-	if msg.Text != "" {
-		lines = append(lines, escapeCarried(msg.Text))
-	}
-	return strings.Join(lines, "\n"), nil
-}
-
-func formatReviewItem(it proto.ReviewItem) string {
-	prefix := "- "
-	if it.Veto {
-		prefix += "[veto] "
-	}
-	if loc := formatReviewLoc(it.File, it.Line); loc != "" {
-		prefix += loc + ": "
-	}
-	return prefix + escapeCarried(it.Text)
-}
-
-func formatReviewLoc(file *string, line *int) string {
-	if file == nil {
-		return ""
-	}
-	loc := oneLine(*file)
-	if line == nil {
-		return loc
-	}
-	return fmt.Sprintf("%s:%d", loc, *line)
-}
-
 func formatSystemMsg(msg proto.MsgRow) (string, error) {
 	var sys proto.SystemCode
 	if proto.Decode(msg.Body, &sys) != nil {
@@ -930,26 +795,14 @@ func (c *turnCtx) replacedContext() (string, error) {
 }
 
 func (c *turnCtx) replacedSessionLines() ([]string, error) {
-	switch c.s.Kind {
-	case TaskSession:
-		task, ok := c.lookupTask(c.s.Task)
-		if !ok {
-			return nil, &Error{"bad_request", "replaced task session requires task row"}
-		}
-		return c.taskStartLines(task)
-	case ReviewSession:
-		task, ok := c.lookupTask(c.s.Task)
-		if !ok {
-			return nil, &Error{"bad_request", "replaced review session requires task row"}
-		}
-		report, err := fetchMsg[proto.EmptyBody](c, c.s.Report, "report")
-		if err != nil {
-			return nil, err
-		}
-		return c.reviewLines(task, report.By)
-	default:
+	if c.s.Kind != TaskSession {
 		return nil, nil
 	}
+	task, ok := c.lookupTask(c.s.Task)
+	if !ok {
+		return nil, &Error{"bad_request", "replaced task session requires task row"}
+	}
+	return c.taskStartLines(task)
 }
 
 func (c *turnCtx) formatHistory(msgs []proto.MsgRow) ([]string, error) {

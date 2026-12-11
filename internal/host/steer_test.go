@@ -118,7 +118,7 @@ func TestDecidedItemDeliveredMidTurnToClaude(t *testing.T) {
 	h.Sessions.Create(Session{SessionKey: SessionKey{Group: runGroup1, Member: runAI1}, Kind: GroupSession, Folder: dir, Agent: "claude", Home: jumpHome, Name: "Claude Code"})
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: runTask1, Seq: 3}, Group: runGroup1, Num: 1, Title: "Fix it",
-		Origin: "direct", Assignee: runAI1, State: "active", Step: "work", Depends: []string{},
+		Origin: "direct", Assignee: runAI1, State: "active", Depends: []string{},
 	}
 	h.Rows.Put(runGroup1, "task", runTask1, json.RawMessage(marshalWire(task)))
 

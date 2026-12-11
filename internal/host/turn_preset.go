@@ -21,13 +21,6 @@ func (c *turnCtx) appendTaskPreset(lines []string, name string) ([]string, error
 	return append(lines, "Style preset \""+name+"\":", escapeCarried(text)), nil
 }
 
-func appendReviewPreset(lines []string, name string) []string {
-	if name == "" {
-		return lines
-	}
-	return append(lines, "Style preset: \""+name+"\"")
-}
-
 func (c *turnCtx) fetchPresetText(name string) (string, bool, error) {
 	for before := int64(0); ; {
 		page, err := c.fetchPresetPage(before)

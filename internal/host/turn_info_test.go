@@ -23,10 +23,10 @@ func TestSourceTaskParticipation(t *testing.T) {
 	r.putTeamAI(r.qTeam, r.qUser, "Q-team", "api_key", []string{r.pUser}, false)
 	c := &turnCtx{h: r.h, s: r.sess(r.qTeam, "Q-team", GroupSession, false), owner: r.qUser}
 	other := r.baseTask()
-	other.ID, other.Num, other.Assignee, other.Reviewer = turnID("other-task"), 13, r.pAI, r.qTeam
+	other.ID, other.Num, other.Assignee = turnID("other-task"), 13, r.qTeam
 	r.h.Rows.Put(tGroupID, "task", other.ID, mustJSON(t, other))
 	unrelated := other
-	unrelated.ID, unrelated.Num, unrelated.Reviewer = turnID("unrelated-task"), 14, r.pAI
+	unrelated.ID, unrelated.Num, unrelated.Assignee = turnID("unrelated-task"), 14, r.pAI
 	r.h.Rows.Put(tGroupID, "task", unrelated.ID, mustJSON(t, unrelated))
 	for _, tc := range []struct{ thread, want string }{
 		{other.ID, "-- text · from \"P\" in T-13 · information\nScope"},
@@ -84,7 +84,7 @@ func checkAssignReference(t *testing.T, r *teamLabelRig, msg proto.MsgRow, label
 	c.s.CLISession = ""
 	r.notes = nil
 	got, err = c.assignBody(task, &msg, true)
-	want = "Task T-12 \"Node: report connection path changes\"\nFolder: /home/dev/website (your workspace in this group)\nPlan: Plan\nReviewer: Codex   Pass score: 90\n" + want
+	want = "Task T-12 \"Node: report connection path changes\"\nFolder: /home/dev/website (your workspace in this group)\nPlan: Plan\n" + want
 	if err != nil || got != want {
 		t.Fatalf("first assign = %q, %v; want %q", got, err, want)
 	}
@@ -248,7 +248,7 @@ func newTeamLabelRig(t *testing.T, ownerUser string) *teamLabelRig {
 	rig.putTeamAI(rig.pSec, pUser, "P-secretary", "team", []string{}, true)
 	rig.putTeamAI(rig.oldSecID, pUser, "Old-secretary", "team", []string{}, false)
 	task := rig.baseTask()
-	task.Assignee, task.Reviewer = rig.qTeam, rig.pAI
+	task.Assignee = rig.qTeam
 	rig.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
 	return rig
 }
@@ -263,16 +263,10 @@ func (r *teamLabelRig) putTeamAI(id, user, name, account string, allow []string,
 
 func (r *teamLabelRig) sess(ai, name string, kind Kind, sec bool) Session {
 	s := Session{SessionKey: SessionKey{Group: tGroupID, Member: ai}, Kind: kind, Folder: tFolder, Home: r.homeKey.ID(), Name: name, Secretary: sec, CLISession: "c1"}
-	if kind == TaskSession || kind == ReviewSession {
+	if kind == TaskSession {
 		s.Task = tTaskID
 	}
 	return s
-}
-
-func TestStep2InstructionsCarryTwoLabelRules(t *testing.T) {
-	if !strings.Contains(Instructions(Session{Kind: TaskSession}), "When a review did not pass, the work is yours again") {
-		t.Fatal("task instructions missing the failed review sentence")
-	}
 }
 
 func TestDecisionLabelsUseUserIDsOnlyForDecisionAddressees(t *testing.T) {
@@ -347,19 +341,9 @@ func checkDirectAssignAuthorKinds(t *testing.T, r *teamLabelRig) {
 	assertContains(t, gotAI, err, "-- from \"P-worker\" (AI) in main · information\nAI requested badge.")
 }
 
-func TestTwoLabelsOnReviewedAndDecidedCards(t *testing.T) {
+func TestTwoLabelsOnDecidedCards(t *testing.T) {
 	r := newTeamLabelRig(t, "Q")
 	qTeamTask := r.sess(r.qTeam, "Q-team", TaskSession, false)
-
-	revMsg := mustJSON(t, proto.MessageRow[proto.ReviewBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 12},
-		Pos:       12, Group: tGroupID, Thread: &tTaskID, By: r.pAI, Kind: "review", Timestamp: seamStart, Mentions: []string{},
-		Body: proto.ReviewBody{Task: tTaskID, Num: 12, Title: "Paths", Report: tReport, Round: 1, Score: 80, Pass: 90, OK: false, Items: []proto.ReviewItem{{Text: "Missing test"}}},
-	})
-	gotRev, _, err := Compose(r.h, qTeamTask, ItemsTurn, []json.RawMessage{
-		r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(r.qTeam), Why: "reviewed", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID)}, revMsg, nil),
-	})
-	assertContains(t, gotRev, err, "== 1 of 1 · reviewed · instruction\n-- from \"P-worker\" (AI) in T-12 · information\nReview round 1: score 80/90")
 
 	makeDec := func(asker string, thread *string, to []string, by string) json.RawMessage {
 		return mustJSON(t, proto.MessageRow[proto.DecisionBody, *proto.CardState]{
@@ -461,6 +445,9 @@ func TestSecretaryConfirmedBriefAndHistoryAllowLists(t *testing.T) {
 	assertContains(t, gotGroupHist, err, "-- text · from \"Q\" in main · instruction\nListed main note.")
 
 	r.putTeamAI(r.pAI, r.pUser, "P-worker", "api_key", []string{r.qUser}, false)
+	task := r.baseTask()
+	task.Assignee = r.pAI
+	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
 	r.history = []proto.MsgRow{qThread}
 	gotTaskHist, _, err := Compose(r.h, r.sess(r.pAI, "P-worker", TaskSession, false), ReplacedTurn, nil)
 	assertContains(t, gotTaskHist, err, "-- text · from \"Q\" in T-12 · information\nListed thread note.")

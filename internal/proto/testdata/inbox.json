@@ -39,97 +39,9 @@
         "origin": "brief",
         "brief": "KaiCW9JC8UOG7lKNduDo8Q",
         "state": "active",
-        "step": "review",
         "report": "hF6RgxMZ6JxNZWvbgMJ4rA",
         "assignee": "1PC8WineBrUQ-apCjx7tug",
-        "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-        "foundation": false,
-        "pass": 90,
         "depends": [],
-        "review": {
-          "round": 1,
-          "failed": 1,
-          "score": 86,
-          "ok": false,
-          "by": "LXCZmuGAXkvO-bSrOkuCfw",
-          "report": "9Ci2WsMvUDU0MuAwSdrfQQ",
-          "at": 1763599999000
-        },
-        "wait": null,
-        "failures": 0,
-        "thread": {
-          "count": 7,
-          "rounds": 3,
-          "last": {
-            "by": "1PC8WineBrUQ-apCjx7tug",
-            "kind": "progress",
-            "text": "Added the path indicator.",
-            "ts": 1763599999500
-          }
-        },
-        "stats": {
-          "started": 1763599996000,
-          "ended": null
-        },
-        "created": 1763599996000
-      }
-    },
-    {
-      "item": {
-        "item": 4404,
-        "ai": "LXCZmuGAXkvO-bSrOkuCfw",
-        "why": "review",
-        "task": "DrtCn6htSBwmMPrFPbHJHA",
-        "msg": "hF6RgxMZ6JxNZWvbgMJ4rA"
-      },
-      "msg": {
-        "r": "msg",
-        "id": "hF6RgxMZ6JxNZWvbgMJ4rA",
-        "seq": 790,
-        "pos": 790,
-        "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
-        "thread": "DrtCn6htSBwmMPrFPbHJHA",
-        "main": false,
-        "by": "1PC8WineBrUQ-apCjx7tug",
-        "kind": "report",
-        "ts": 1763599999500,
-        "text": "Added the path indicator and its test; go test ./... passed. The work is on branch path-indicator at 9f2c1ab, pushed.",
-        "mentions": [],
-        "re": null,
-        "body": {},
-        "state": null,
-        "env": {
-          "p": "{\"t\":\"post\",\"n\":\"hF6RgxMZ6JxNZWvbgMJ4rA\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"1PC8WineBrUQ-apCjx7tug\",\"kind\":\"report\",\"thread\":\"DrtCn6htSBwmMPrFPbHJHA\",\"main\":false,\"text\":\"Added the path indicator and its test; go test ./... passed. The work is on branch path-indicator at 9f2c1ab, pushed.\",\"mentions\":[],\"re\":null,\"body\":{}}",
-          "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
-          "s": "WlREdDGRjl6_C828P_y4s8TZw_WR_kdhIqqIyTsaR4haFUkUA3674g9dsAYXKFxSpVtt3sQSaUd0KmExDbQYAw"
-        }
-      },
-      "task": {
-        "r": "task",
-        "id": "DrtCn6htSBwmMPrFPbHJHA",
-        "seq": 805,
-        "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
-        "num": 12,
-        "title": "Show connection path",
-        "origin": "brief",
-        "brief": "KaiCW9JC8UOG7lKNduDo8Q",
-        "state": "active",
-        "step": "review",
-        "report": "hF6RgxMZ6JxNZWvbgMJ4rA",
-        "assignee": "1PC8WineBrUQ-apCjx7tug",
-        "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-        "foundation": false,
-        "pass": 90,
-        "depends": [],
-        "review": {
-          "round": 1,
-          "failed": 1,
-          "score": 86,
-          "ok": false,
-          "by": "LXCZmuGAXkvO-bSrOkuCfw",
-          "report": "9Ci2WsMvUDU0MuAwSdrfQQ",
-          "at": 1763599999000
-        },
         "wait": null,
         "failures": 0,
         "thread": {

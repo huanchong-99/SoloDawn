@@ -20,14 +20,14 @@ func keyBytes(label string, size int) string {
 	return base64.RawURLEncoding.EncodeToString(bytes.Repeat(h[:], 3)[:size])
 }
 
-var limits = Limits{10, 20, 60, 3, 5, 4, 45, 600, 30}
+var limits = Limits{10, 20, 60, 3, 4, 45, 600, 30}
 
 func TestGroupCommandGoldens(t *testing.T) {
 	// The new group's id is the command's nonce, and g names it like any group.
 	create := GroupCommand{HomeCommand{Type: "group", Nonce: ID(group), Timestamp: ts - 5000, Group: ID(group)}, "create"}
 	golden(t, "group-create", GroupCreate{create, "Website", "owner"})
 	golden(t, "group-set", GroupSet{GroupCommand{command("group", "group set"), "set"},
-		new("Website"), new(90), new(70), &limits, ID(secretary), nil, nil})
+		new("Website"), &limits, ID(secretary), nil, nil})
 	setRepo := command("group", "group set repo")
 	setRepo.Timestamp = boardTS
 	golden(t, "group-set-repo", GroupSet{GroupCommand: GroupCommand{setRepo, "set"}, Repo: new("git@example.com:team/website.git")})
@@ -156,7 +156,7 @@ func TestTaskCommandGoldens(t *testing.T) {
 	golden(t, "task-start", TaskStart{start, "Choose a label", "Ask the owner which label the path gets.", new(ID(id("text"))), "direct"})
 	golden(t, "task-fail", TaskFail{task("fail"), "timeout", "Turn deadline reached."})
 	golden(t, "task-preempted", TaskPreempted{task("preempted"), ID(id("text"))})
-	golden(t, "task-assign", TaskAssign{task("assign"), ID(agent), ID(reviewer)})
+	golden(t, "task-assign", TaskAssign{task("assign"), ID(agent)})
 	golden(t, "task-pause", task("pause"))
 	golden(t, "task-resume", task("resume"))
 	golden(t, "task-cancel", task("cancel"))
@@ -166,32 +166,30 @@ func TestTaskCommandGoldens(t *testing.T) {
 	add := TaskCommand{addCmd, "add", ID(task19ID)}
 	golden(t, "task-add", TaskAdd{
 		TaskCommand: add, Req: ID(reqID), Title: "Fix the event order", Plan: "Order the path events by since.",
-		Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{}, Foundation: false, Fixes: ID(taskID),
+		Assignee: ID(agent), After: []ID{},
 	})
-	// The secretary adds a small task and says which model, level and review method it chose, and why.
+	// The secretary adds a small task and says which model and level it chose, and why.
 	choiceCmd := command("task", "task add choice")
 	choiceCmd.Timestamp = boardTS + 950000
 	choiceCmd.As = ID(secretary)
 	golden(t, "task-add-choice", TaskAdd{
 		TaskCommand: TaskCommand{choiceCmd, "add", ID(task20ID)}, Req: ID(reqID), Title: "Docs: the path event",
-		Plan: "Describe the path event in the README.", Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{ID(task11ID)},
-		Model: "gpt-5.4-mini", Check: "read", Why: "A page of text: the small model is enough, and reading it is the review.",
+		Plan: "Describe the path event in the README.", Assignee: ID(agent), After: []ID{ID(task11ID)},
+		Model: "gpt-5.4-mini", Why: "A page of text: the small model is enough.",
 	})
 }
 
-// An assign may name one role only, and a set sends what it changes, an empty value included.
+// A set sends what it changes, an empty value included.
 func TestCommandsLeaveOutWhatDoesNotApply(t *testing.T) {
 	for _, tc := range []struct {
 		command any
 		want    string
 	}{
-		{TaskAssign{TaskCommand: task("assign"), Reviewer: ID(reviewer)}, `"id":"` + taskID + `","reviewer":"` + reviewer + `"}`},
 		{TaskAssign{TaskCommand: task("assign"), Assignee: ID(agent)}, `"id":"` + taskID + `","assignee":"` + agent + `"}`},
-		{GroupSet{GroupCommand: GroupCommand{command("group", "group set"), "set"}, Pass: new(0)}, `"op":"set","pass":0}`},
 		{GroupSet{GroupCommand: GroupCommand{command("group", "group set clear repo"), "set"}, Repo: new("")}, `"op":"set","repo":""}`},
 		{GroupSet{GroupCommand: GroupCommand{command("group", "group set clear effort"), "set"}, SecretaryEffort: new("")}, `"op":"set","secretary_effort":""}`},
 		{MemberStatus[SystemCode]{MemberCommand: member("status"), State: "waiting", Path: "local", Usage: Usage{}, Offers: &[]ModelOffer{}}, `"usage":{},"offers":[]}`},
-		{TaskAdd{TaskCommand: task("add"), Req: ID(reqID), Assignee: ID(agent), Reviewer: ID(reviewer), After: []ID{}, Effort: "high"}, `"foundation":false,"effort":"high"}`},
+		{TaskAdd{TaskCommand: task("add"), Req: ID(reqID), Assignee: ID(agent), After: []ID{}, Effort: "high"}, `"after":[],"effort":"high"}`},
 		{MemberSet{MemberCommand: member("set"), Approvers: &[]string{}}, `"id":"` + agent + `","approvers":[]}`},
 		{MemberSet{MemberCommand: member("set"), Role: new("admin")}, `"id":"` + agent + `","role":"admin"}`},
 	} {

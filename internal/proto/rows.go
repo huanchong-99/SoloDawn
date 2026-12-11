@@ -17,16 +17,14 @@ type GoneRow struct {
 // repository, branch, forge or check command (contracts/rows.md section 1).
 type GroupRow struct {
 	RowHeader
-	Name           string      `json:"name"`
-	Home           string      `json:"home"`
-	Secretary      string      `json:"secretary,omitempty"`
-	Pass           int         `json:"pass"`
-	PassFoundation int         `json:"pass_foundation"`
-	Limits         Limits      `json:"limits"`
-	Paused         *GroupPause `json:"paused"`
-	Created        int64       `json:"created"`
-	Reqs           int         `json:"reqs,omitempty"`
-	Repo           string      `json:"repo,omitempty"`
+	Name      string      `json:"name"`
+	Home      string      `json:"home"`
+	Secretary string      `json:"secretary,omitempty"`
+	Limits    Limits      `json:"limits"`
+	Paused    *GroupPause `json:"paused"`
+	Created   int64       `json:"created"`
+	Reqs      int         `json:"reqs,omitempty"`
+	Repo      string      `json:"repo,omitempty"`
 	// SecretaryEffort is the thinking level the secretary coordinates the
 	// group with, there while the group has one set
 	// (contracts/step-3/profiles.md section 10).
@@ -38,7 +36,6 @@ type Limits struct {
 	WakesPerHour      int `json:"wakes_per_hour"`
 	TurnMinutes       int `json:"turn_minutes"`
 	Failures          int `json:"failures"`
-	ReviewRounds      int `json:"review_rounds"`
 	AskDepth          int `json:"ask_depth"`
 	AskWaitS          int `json:"ask_wait_s"`
 	ApprovalWaitS     int `json:"approval_wait_s"`

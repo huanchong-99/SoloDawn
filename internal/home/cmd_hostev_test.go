@@ -58,13 +58,13 @@ func hevState(t *testing.T) *home.State {
 	s.Tasks[hevTaskA] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: hevTaskA, Seq: 8}, Group: groupID, Num: 1,
 		Title: "Report path changes", Origin: "brief",
-		State: "active", Step: "work", Assignee: hevWorker, Reviewer: hevPeer,
+		State: "active", Assignee: hevWorker,
 		Depends: []string{}, Thread: proto.ThreadSummary{Count: 2, Rounds: 1},
 	}
 	s.Tasks[hevTaskB] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: hevTaskB, Seq: 9}, Group: groupID, Num: 2,
 		Title: "Show the path", Origin: "brief",
-		State: "active", Step: "work", Assignee: hevPeer, Reviewer: hevWorker, Depends: []string{},
+		State: "active", Assignee: hevPeer, Depends: []string{},
 	}
 	return s
 }
@@ -123,7 +123,7 @@ func TestHostEvGoldenWireExamples(t *testing.T) {
 		s.Tasks[goldenTask] = proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: goldenTask, Seq: 1}, Group: goldenGroup,
 			Num: 1, Title: "Golden task", Origin: "brief",
-			State: "active", Step: "work", Assignee: goldenAI, Depends: []string{},
+			State: "active", Assignee: goldenAI, Depends: []string{},
 		}
 		s.Seq = seq
 		return s

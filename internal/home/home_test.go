@@ -717,12 +717,10 @@ func TestTheTablesOfANodeAndTheWakesOfAState(t *testing.T) {
 
 // The answers are the frames of the wire examples.
 func TestFrameIsTheAnswerOnTheWire(t *testing.T) {
-	failed := false
 	for name, res := range map[string]home.Result{
-		"cmd-ok":       {Answer: store.Outcome{OK: true}},
-		"cmd-started":  {Answer: store.Outcome{OK: true, Num: 12}},
-		"cmd-reviewed": {Answer: store.Outcome{OK: true, Passed: &failed, Round: 1}},
-		"cmd-error":    {Answer: store.Outcome{Code: "conflict"}, Msg: "This card has already been decided."},
+		"cmd-ok":      {Answer: store.Outcome{OK: true}},
+		"cmd-started": {Answer: store.Outcome{OK: true, Num: 12}},
+		"cmd-error":   {Answer: store.Outcome{Code: "conflict"}, Msg: "This card has already been decided."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			example, err := os.ReadFile(filepath.Join("..", "proto", "testdata", name+".json"))

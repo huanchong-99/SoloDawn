@@ -71,7 +71,7 @@ func taddCmd(n byte, change func(*proto.TaskAdd)) proto.TaskAdd {
 			Op:          "add", ID: proto.ID(taddNew),
 		},
 		Req: proto.ID(taddReq), Title: "Fix the event order", Plan: "Order the path events by since.",
-		Assignee: proto.ID(tskC), Reviewer: proto.ID(tskB), After: []proto.ID{},
+		Assignee: proto.ID(tskC), After: []proto.ID{},
 	}
 	if change != nil {
 		change(&p)

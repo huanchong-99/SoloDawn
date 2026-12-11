@@ -103,8 +103,8 @@ func (r *traceRun) start() {
 func (r *traceRun) groupRow() proto.GroupRow {
 	return proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: r.g, Seq: 796}, Name: "Website",
-		Home: r.ha.ID(), Secretary: r.mS, Pass: 90, PassFoundation: 70,
-		Limits:  proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, ReviewRounds: 5, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
+		Home: r.ha.ID(), Secretary: r.mS,
+		Limits:  proto.Limits{Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
 		Created: traceTS - 60000,
 	}
 }

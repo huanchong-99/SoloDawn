@@ -347,7 +347,7 @@ func approveDecisionOptions(in []cliQuestionOpt) []proto.DecisionOption {
 }
 
 func sessionCardThread(s Session) (*proto.ID, *string, string) {
-	if s.Kind == TaskSession || s.Kind == ReviewSession {
+	if s.Kind == TaskSession {
 		id, task := proto.ID(s.Task), s.Task
 		return &id, &task, s.Task
 	}

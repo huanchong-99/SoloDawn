@@ -553,7 +553,7 @@ func TestToolsAreListedByCaller(t *testing.T) {
 	}{
 		{Caller{Session: Session{Kind: TaskSession}, Level: 2}, []string{"seam_checks", "seam_post"}},
 		{Caller{Session: Session{Kind: TaskSession}, Level: 1}, []string{"seam_post"}},
-		{Caller{Session: Session{Kind: ReviewSession}, Level: 2}, []string{"seam_post"}},
+		{Caller{Session: Session{Kind: GroupSession}, Level: 2}, []string{"seam_post"}},
 		{Caller{Session: Session{Kind: GroupSession, Secretary: true}, Level: 1}, []string{"seam_brief", "seam_post"}},
 	}
 	for _, c := range cases {

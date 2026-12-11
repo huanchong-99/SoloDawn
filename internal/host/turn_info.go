@@ -12,7 +12,7 @@ import (
 
 func (c *turnCtx) takesPart(thread string) bool {
 	task, _ := c.lookupTask(thread)
-	return task.Assignee == c.s.Member || task.Reviewer == c.s.Member
+	return task.Assignee == c.s.Member
 }
 
 func (c *turnCtx) humanUser(id string) string {
