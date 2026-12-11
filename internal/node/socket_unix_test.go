@@ -67,3 +67,55 @@ func TestListenPrivateMode(t *testing.T) {
 		t.Fatalf("umask after the bind = %o, want 022", got)
 	}
 }
+
+// The account database and its WAL and SHM files are created owner-only (0600)
+// regardless of the process umask, and an existing world-readable file is
+// tightened to 0600 before WAL and SHM are reopened.
+func TestAccountDBMode(t *testing.T) {
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	for _, tc := range []struct {
+		name string
+		mask int
+	}{
+		{"umask022", 0o022},
+		{"umask000", 0o000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			syscall.Umask(tc.mask)
+			path := filepath.Join(t.TempDir(), "accounts.db")
+			var db accountDB
+			if _, err := db.open(path); err != nil {
+				t.Fatal(err)
+			}
+			checkMode(t, path, 0o600)
+			checkMode(t, path+"-wal", 0o600)
+			checkMode(t, path+"-shm", 0o600)
+			db.close()
+			if got := syscall.Umask(tc.mask); got != tc.mask {
+				t.Fatalf("umask after open = %o, want %o", got, tc.mask)
+			}
+		})
+	}
+	syscall.Umask(0o022)
+	path := filepath.Join(t.TempDir(), "existing.db")
+	var db accountDB
+	if _, err := db.open(path); err != nil {
+		t.Fatal(err)
+	}
+	db.close()
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := db.open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.close()
+	if err := s.OpenSession(make([]byte, 32), "acct", 1); err != nil {
+		t.Fatal(err)
+	}
+	checkMode(t, path, 0o600)
+	checkMode(t, path+"-wal", 0o600)
+	checkMode(t, path+"-shm", 0o600)
+}

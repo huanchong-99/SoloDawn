@@ -277,11 +277,11 @@ export class AccountService implements AccountServer, Listener {
     return this.env.device.id;
   }
 
-  /** What the screens start from: a sign-in when a session is live, else the login page, with
-   *  a failure line when the last sign-in failed. */
-  async start(failed: boolean): Promise<Partial<State>> {
+  /** What the screens start from: a sign-in when a session is live (carrying `linkFailed` when
+   *  a link from Settings failed), else the login page, with a failure line when sign-in failed. */
+  async start(failed: boolean, linkFailed = false): Promise<Partial<State>> {
     try {
-      return statePatch(await this.#find());
+      return { ...statePatch(await this.#find()), linkFailed: failed && linkFailed };
     } catch (e) {
       return { failed: failed || !(e instanceof AcctFailure && e.status === 401) };
     }

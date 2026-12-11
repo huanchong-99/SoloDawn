@@ -80,6 +80,7 @@
   "account.settings.logins": "登录方式",
   "account.settings.link": "再绑一个",
   "account.settings.link_to": "绑定 {provider}",
+  "account.settings.link_failed": "绑定失败，请再试一次。",
   "account.settings.logout": "退出登录",
   "account.logout.title": "退出登录",
   "account.logout.keep": "只退出账号",
