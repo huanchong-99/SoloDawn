@@ -30,7 +30,6 @@
   const badges = $derived(taskKindBadges(group, task));
   const artifact = $derived(task.state === 'done' ? taskArtifact(task) : undefined);
   const assignee = $derived(group.member(task.assignee));
-  const reviewer = $derived(group.member(task.reviewer));
   const arrive = untrack(() => live);
 
   $effect(() => {
@@ -88,15 +87,6 @@
           cli={assignee?.kind === 'ai' ? assignee.cli : undefined}
           size="sm"
         />
-        {#if task.reviewer}
-          <small>{t('board.task.reviewed')}</small>
-          <Avatar
-            id={task.reviewer}
-            name={group.nameOf(task.reviewer)}
-            cli={reviewer?.kind === 'ai' ? reviewer.cli : undefined}
-            size="sm"
-          />
-        {/if}
       </span>
       {#key words}
         <span

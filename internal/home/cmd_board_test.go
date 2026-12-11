@@ -51,9 +51,9 @@ type bputWorld struct {
 	now  int64
 }
 
-func bputTaskRow(id, req string, num int, assignee, reviewer string) proto.TaskRow {
+func bputTaskRow(id, req string, num int, assignee string) proto.TaskRow {
 	return proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id}, Group: bputGroup, Num: num, Req: req, State: taskActive,
-		Step: stepWork, Assignee: assignee, Reviewer: reviewer, Depends: []string{}}
+		Assignee: assignee, Depends: []string{}}
 }
 
 func bputNew(t *testing.T) *bputWorld {
@@ -74,8 +74,8 @@ func bputNew(t *testing.T) *bputWorld {
 	filed.Stage = reqArchived
 	s.Reqs[bputFiled] = filed
 	for _, task := range []proto.TaskRow{
-		bputTaskRow(bputTask1, bputReq1, 1, bputA, bputB), bputTaskRow(bputTask2, bputReq1, 2, bputB, bputA),
-		bputTaskRow(bputTask3, bputReq2, 3, bputC, ""), bputTaskRow(bputTask4, "", 4, bputD, ""),
+		bputTaskRow(bputTask1, bputReq1, 1, bputA), bputTaskRow(bputTask2, bputReq1, 2, bputB),
+		bputTaskRow(bputTask3, bputReq2, 3, bputC), bputTaskRow(bputTask4, "", 4, bputD),
 	} {
 		s.Tasks[task.ID] = task
 	}
@@ -368,7 +368,7 @@ func TestBputChecksTheFormOfAnEntry(t *testing.T) {
 
 	// At the bounds an entry is accepted.
 	for num := 30; num < 38; num++ {
-		task := bputTaskRow(bputID(num), bputReq1, num, bputID(100+num), "")
+		task := bputTaskRow(bputID(num), bputReq1, num, bputID(100+num))
 		w.s.Tasks[task.ID] = task
 		w.s.AIs[task.Assignee] = proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{ID: task.Assignee}}}
 	}
@@ -467,13 +467,12 @@ func TestBputChecksWhatAnEntryNames(t *testing.T) {
 	id := w.add(alex, boardQuestion, bputF{"refs": []string{other, bputTask3}})
 	runSame(t, w.s.Board[id].Refs, []string{other, bputTask3})
 
-	// 5: the task is one the writer is the assignee or the reviewer of.
-	const noTask = "task names no task that the writer is the assignee or the reviewer of"
+	// 5: the task is one the writer is the assignee of.
+	const noTask = "task names no task that the writer is the assignee of"
 	runSame(t, w.refused("conflict", a, "put", w.put(boardQuestion, bputF{"task": bputTask3})), noTask)
 	runSame(t, w.refused("conflict", a, "put", w.put(boardQuestion, bputF{"task": bputID(99)})), noTask)
 	runSame(t, w.refused("conflict", alex, "put", w.put(boardQuestion, bputF{"task": bputTask1})), noTask)
 	runSame(t, w.s.Board[w.add(a, boardQuestion, bputF{"task": bputTask1})].Task, bputTask1)
-	runSame(t, w.s.Board[w.add(a, boardQuestion, bputF{"task": bputTask2})].Task, bputTask2)
 
 	// 6: an AI in to takes part in the requirement.
 	const noPart = "to names an AI that takes no part in the requirement: use ask to reach it"

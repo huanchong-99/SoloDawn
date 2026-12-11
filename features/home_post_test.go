@@ -78,10 +78,11 @@ func homePostSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the host receives "([^"]*)" for that message$`, w.hostGetsItem)
 	sc.Step(`^"([^"]*)" posts the progress "([^"]*)" in the thread of task 1 mentioning "([^"]*)"$`, w.aiPostsProgress)
 	sc.Step(`^the second browser receives that "([^"]*)" message and task 1 with (\d+) thread messages?$`, w.secondGetsThreadMsg)
+	sc.Step(`^the second browser receives that "([^"]*)" message and task 1 done with (\d+) thread messages?$`, w.secondGetsReportDone)
 	sc.Step(`^"([^"]*)" posts a completion report in the thread of task 1$`, w.aiPostsReport)
-	sc.Step(`^the group holds an old text message, an old review message and an old note$`, w.seedMemory)
+	sc.Step(`^the group holds an old text message and an old note$`, w.seedMemory)
 	sc.Step(`^(\d+) days pass and daily retention runs for a (\d+)-day window$`, w.runRetention)
-	sc.Step(`^the old text message is gone from the store while the old review message and the old note remain$`, w.checkRetained)
+	sc.Step(`^the old text message is gone from the store while the old note remains$`, w.checkRetained)
 	sc.Step(`^the first browser forgets the old (note|review message)$`, w.forgetOld)
 	sc.Step(`^the second browser receives a gone marker for that "(note|msg)"$`, w.secondGetsGone)
 	sc.Step(`^(a non-admin member tries to forget the old note|the first browser tries to forget the old text message|"ai-two" tries to post a completion report in the thread of task 1|"ai-one" tries to post progress in the main line)$`, w.attemptRefusal)
@@ -135,7 +136,7 @@ func (w *homePostWorld) writeInitialRows(tx *store.Tx, b1, node, host, guest ide
 	rows := []home.Row{
 		home.RowOf(proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: w.group}, Name: "Website",
-			Home: node.ID(), Secretary: w.members["secretary"], Pass: 90, PassFoundation: 70,
+			Home: node.ID(), Secretary: w.members["secretary"],
 			Limits: proto.Limits{Rounds: 10}, Created: ms,
 		}),
 		home.RowOf(proto.HumanMemberRow{
@@ -161,8 +162,8 @@ func (w *homePostWorld) writeInitialRows(tx *store.Tx, b1, node, host, guest ide
 	rows = append(rows, home.RowOf(proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: w.task}, Group: w.group, Num: 1, Title: "Show path",
 		Origin: "brief", Brief: string(exampleID("post brief")),
-		State: "active", Step: "work", Assignee: w.members["ai-one"], Reviewer: w.members["ai-two"],
-		Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: ms}, Created: ms,
+		State: "active", Assignee: w.members["ai-one"],
+		Depends: []string{}, Stats: proto.TaskStats{Started: ms}, Created: ms,
 	}))
 	return w.putSeeded(tx, rows, ms)
 }
@@ -324,6 +325,25 @@ func (w *homePostWorld) secondGetsThreadMsg(kind string, count int) error {
 	return nil
 }
 
+func (w *homePostWorld) secondGetsReportDone(kind string, count int) error {
+	rows, err := w.readRows("b2", 3)
+	if err != nil {
+		return err
+	}
+	var msg proto.MsgRow
+	var task proto.TaskRow
+	if err := json.Unmarshal(rows[0], &msg); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(rows[2], &task); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual([]any{msg.ID, msg.Kind, task.State, task.Thread.Count}, []any{w.lastMsg, kind, "done", count}) {
+		return fmt.Errorf("got msg %+v and task %+v", msg, task)
+	}
+	return nil
+}
+
 func (w *homePostWorld) readRows(who string, want int) ([]json.RawMessage, error) {
 	raw, err := w.peers[who].next()
 	if err != nil {
@@ -393,10 +413,7 @@ func (w *homePostWorld) seedMemory() error {
 	if err := w.sendOK("b1", noteCmd); err != nil {
 		return err
 	}
-	if err := w.readNotePos(); err != nil {
-		return err
-	}
-	return w.putOldReview()
+	return w.readNotePos()
 }
 
 // readNotePos reads the new note on the second browser, and keeps its place.
@@ -439,10 +456,9 @@ func (w *homePostWorld) runRetention(elapsedDays, windowDays int) error {
 func (w *homePostWorld) checkRetained() error {
 	return w.db.Write(func(tx *store.Tx) error {
 		_, errText := tx.Row(w.group, "msg", w.oldText)
-		_, errReview := tx.Row(w.group, "msg", w.oldReview)
 		_, errNote := tx.Row(w.group, "note", w.oldNote)
-		if errText == nil || errReview != nil || errNote != nil {
-			return fmt.Errorf("after retention: text=%v, review=%v, note=%v", errText, errReview, errNote)
+		if errText == nil || errNote != nil {
+			return fmt.Errorf("after retention: text=%v, note=%v", errText, errNote)
 		}
 		return nil
 	})

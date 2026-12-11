@@ -135,7 +135,7 @@ func (s *State) rcmdArchiveReady(c Command, req proto.ReqRow) *Refusal {
 	if rcmdPendingMeeting(c.Disk, req.Cards) {
 		return &Refusal{"conflict", "the requirement has a pending meeting card"}
 	}
-	return s.rcmdArchiveTasksOK(c.Who, req.ID)
+	return s.rcmdArchiveTasksOK(req.ID)
 }
 
 func rcmdPendingMeeting(d Disk, cards []string) bool {
@@ -147,35 +147,13 @@ func rcmdPendingMeeting(d Disk, cards []string) bool {
 	return false
 }
 
-func (s *State) rcmdArchiveTasksOK(w Who, reqID string) *Refusal {
-	doneParts, accepted := 0, false
+func (s *State) rcmdArchiveTasksOK(reqID string) *Refusal {
 	for _, task := range s.Tasks {
-		if task.Req != reqID {
-			continue
-		}
-		if !cftFinal(task.State) {
+		if task.Req == reqID && !cftFinal(task.State) {
 			return &Refusal{"conflict", "the requirement has an unfinished task"}
 		}
-		doneParts, accepted = rcmdCountDone(task, doneParts, accepted)
-	}
-	if rcmdNeedsAccept(s.Secretary(w), doneParts, accepted) {
-		return &Refusal{"conflict", "a requirement with two or more done tasks needs whole acceptance before the secretary archives it"}
 	}
 	return nil
-}
-
-func rcmdCountDone(task proto.TaskRow, parts int, accepted bool) (int, bool) {
-	if task.State != taskDone {
-		return parts, accepted
-	}
-	if task.Accept {
-		return parts, true
-	}
-	return parts + 1, accepted
-}
-
-func rcmdNeedsAccept(secretary bool, doneParts int, accepted bool) bool {
-	return secretary && doneParts >= 2 && !accepted
 }
 
 func (s *State) rcmdKeepNotes(c Command, req proto.ReqRow, keep []proto.ID) ([]Row, *Refusal) {

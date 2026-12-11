@@ -421,27 +421,17 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       withMina();
       await pick('Reassign');
     });
-    Then(
-      'the form names Codex to do it and Claude Code to review it, and cannot be sent yet',
-      () => {
-        const [assignee, reviewer] = all<HTMLSelectElement>('.ask select');
-        expect([assignee.value, reviewer.value]).toEqual([codex, claude]);
-        expect([...assignee.options].map((option) => option.text.trim())).toEqual([
-          'Claude Code · workstation',
-          'Codex · workstation',
-          'Qwen Code · mina-mac · Offline',
-        ]);
-        expect(assignee.options).toHaveLength(reviewer.options.length);
-        expect(button('Reassign').disabled).toBe(true);
-        expect(texts('.notes p')).toEqual([]);
-      },
-    );
-    When('Alex chooses "Claude Code · workstation" to do it', () =>
-      chooseAI(0, 'Claude Code · workstation'),
-    );
-    Then('the form says "One AI cannot both do the work and review it."', () => {
-      expect(texts('.notes p')).toEqual(['One AI cannot both do the work and review it.']);
+    Then('the form names Codex to do it, and cannot be sent yet', () => {
+      const [assignee] = all<HTMLSelectElement>('.ask select');
+      expect(all<HTMLSelectElement>('.ask select')).toHaveLength(1);
+      expect(assignee.value).toBe(codex);
+      expect([...assignee.options].map((option) => option.text.trim())).toEqual([
+        'Claude Code · workstation',
+        'Codex · workstation',
+        'Qwen Code · mina-mac · Offline',
+      ]);
       expect(button('Reassign').disabled).toBe(true);
+      expect(texts('.notes p')).toEqual([]);
     });
     When('Alex chooses "Qwen Code · mina-mac · Offline" to do it', () =>
       chooseAI(0, 'Qwen Code · mina-mac · Offline'),
@@ -456,14 +446,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       expect(button('Reassign').disabled).toBe(false);
       submit();
     });
-    Then(
-      'the home receives "assign" for T-12 with Qwen Code as its assignee and no reviewer',
-      async () => {
-        await received('assign', { assignee: qwen });
-        expect(sent[0]).not.toHaveProperty('reviewer');
-        await settled(() => expect(all('.ask')).toEqual([]));
-      },
-    );
+    Then('the home receives "assign" for T-12 with Qwen Code as its assignee', async () => {
+      await received('assign', { assignee: qwen });
+      await settled(() => expect(all('.ask')).toEqual([]));
+    });
   });
 
   Scenario('What others change while the form is open stays theirs', ({ When, And, Then }) => {
@@ -471,63 +457,19 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       withMina();
       await pick('Reassign');
     });
-    And('the secretary gives T-12 to Qwen Code, and its review to Codex', () =>
-      task({ assignee: qwen, reviewer: codex }),
-    );
-    Then('the form names Qwen Code to do it and Codex to review it, and cannot be sent yet', () => {
-      expect(named()).toEqual([qwen, codex]);
+    And('the secretary gives T-12 to Qwen Code', () => task({ assignee: qwen }));
+    Then('the form names Qwen Code to do it, and cannot be sent yet', () => {
+      expect(named()).toEqual([qwen]);
       expect(button('Reassign').disabled).toBe(true);
       expect(texts('.notes p')).toEqual([]);
     });
-    When('Alex chooses "Claude Code · workstation" to review it', () =>
-      chooseAI(1, 'Claude Code · workstation'),
+    When('Alex chooses "Claude Code · workstation" to do it', () =>
+      chooseAI(0, 'Claude Code · workstation'),
     );
-    And('the secretary gives T-12 back to Codex', () => {
-      task({ assignee: codex, reviewer: qwen });
-      expect(named()).toEqual([codex, claude]);
-    });
     And('Alex presses "Reassign"', () => void submit());
-    Then(
-      'the home receives "assign" for T-12 with Claude Code as its reviewer and no assignee',
-      async () => {
-        await received('assign', { reviewer: claude });
-        expect(sent[0]).not.toHaveProperty('assignee');
-      },
-    );
-  });
-
-  Scenario('A task without a reviewer is given one', ({ Given, Then, When, And }) => {
-    Given('T-12 waits for a reviewer', () =>
-      moved({ reviewer: undefined, wait: wait('reviewer') }),
-    );
-    Then(
-      'its card says "Ready for review, and nobody is named to do it. The secretary or an admin names a reviewer." with "Name a reviewer"',
-      () =>
-        expect(hold()).toEqual([
-          'Ready for review, and nobody is named to do it. The secretary or an admin names a reviewer.',
-          'Name a reviewer',
-        ]),
-    );
-    When('Alex presses "Name a reviewer"', async () => {
-      press('Name a reviewer');
-      await settled(() => expect(all('.ask select')).toHaveLength(2));
-      const reviewer = all<HTMLSelectElement>('.ask select')[1];
-      expect(reviewer.selectedOptions[0].text).toBe('Nobody yet');
+    Then('the home receives "assign" for T-12 with Claude Code as its assignee', async () => {
+      await received('assign', { assignee: claude });
     });
-    And('Alex chooses "Claude Code · workstation" to review it', () =>
-      chooseAI(1, 'Claude Code · workstation'),
-    );
-    And('Alex presses "Reassign"', () => {
-      submit();
-    });
-    Then(
-      'the home receives "assign" for T-12 with Claude Code as its reviewer and no assignee',
-      async () => {
-        await received('assign', { reviewer: claude });
-        expect(sent[0]).not.toHaveProperty('assignee');
-        await settled(() => expect(all('.ask')).toEqual([]));
-      },
-    );
   });
 
   Scenario('A stopped task is resumed, and a refusal is shown', ({ Given, Then, When }) => {

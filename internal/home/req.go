@@ -9,22 +9,20 @@ import (
 )
 
 // Requirements, the sections of the group board (planning/contracts/board.md
-// sections 2.2, 5.4, 7.4 and 10): the rows a requirement begins with, which
+// sections 2.2, 5.4 and 10): the rows a requirement begins with, which
 // section a task belongs to, and what the commands that give work judge by a
 // requirement. req_stage.go keeps the stage. The commands that change a
 // requirement are in the files of their units; they build on what is here.
 
 // The stages of a requirement. General is always open.
 const (
-	reqOffered   = "offered"
-	reqMeeting   = "meeting"
-	reqPlanning  = "planning"
-	reqWorking   = "working"
-	reqReady     = "ready"
-	reqAccepting = "accepting"
-	reqAccepted  = "accepted"
-	reqArchived  = "archived"
-	reqOpen      = "open"
+	reqOffered  = "offered"
+	reqMeeting  = "meeting"
+	reqPlanning = "planning"
+	reqWorking  = "working"
+	reqReady    = "ready"
+	reqArchived = "archived"
+	reqOpen     = "open"
 )
 
 const (
@@ -33,6 +31,18 @@ const (
 	// requirement is reminded.
 	reqCap = 200
 )
+
+// reqNormStage maps legacy pre-2026-12-10 requirement stages (storage.md 7).
+func reqNormStage(stage string) string {
+	switch stage {
+	case "accepting":
+		return reqWorking
+	case "accepted":
+		return reqReady
+	default:
+		return stage
+	}
+}
 
 // reqNew returns the two rows that create a requirement: its row, at stage
 // offered and with the next number of the group, and the group row with that
@@ -116,24 +126,11 @@ func (s *State) takesPart(d Disk, req, ai string) bool {
 	return false
 }
 
-// acceptBlocked reports whether an acceptance task has to wait
-// (planning/contracts/board.md 7.4): another task of its requirement is
-// neither done nor cancelled. It stores no depends, so this is its Blocked
-// in rows 1 and 2b of the task machine and when a queued task is judged.
-func acceptBlocked(tasks map[string]proto.TaskRow, task proto.TaskRow) bool {
-	for _, other := range tasks {
-		if other.ID != task.ID && other.Req == task.Req && !cftFinal(other.State) {
-			return true
-		}
-	}
-	return false
-}
-
 // repoOK is the check of the shared repository where work is given
 // (planning/contracts/board.md section 10): nil, or the refusal of a command
 // that would put the work of a requirement on more than one computer in a
 // group that has no repo. tasks are the group's as the command leaves the
-// ones that exist; ais are the assignees and reviewers of the tasks it adds.
+// ones that exist; ais are the assignees of the tasks it adds.
 // A task without a requirement (req "") is not checked.
 func (s *State) repoOK(tasks map[string]proto.TaskRow, req string, ais ...string) *Refusal {
 	if req == "" || s.Group.Repo != "" {
@@ -151,13 +148,13 @@ func (s *State) repoOK(tasks map[string]proto.TaskRow, req string, ais ...string
 	return nil
 }
 
-// reqWorkers lists the assignees and reviewers of the tasks of a requirement
-// that are not final; a task without a reviewer adds "".
+// reqWorkers lists the assignees of the tasks of a requirement that are not
+// final.
 func reqWorkers(tasks map[string]proto.TaskRow, req string) []string {
 	var ais []string
 	for _, task := range tasks {
 		if task.Req == req && !cftFinal(task.State) {
-			ais = append(ais, task.Assignee, task.Reviewer)
+			ais = append(ais, task.Assignee)
 		}
 	}
 	return ais

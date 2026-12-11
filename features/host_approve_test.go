@@ -297,8 +297,6 @@ func parseSessionKind(name string) (host.Kind, bool) {
 	switch name {
 	case "group":
 		return host.GroupSession, true
-	case "review":
-		return host.ReviewSession, false
 	default:
 		return host.TaskSession, false
 	}

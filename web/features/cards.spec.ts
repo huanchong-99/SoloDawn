@@ -94,13 +94,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(texts('.msg-body .card .pill-do')).toEqual(['In']);
           expect(texts('.msg-body .card .pill-dont')).toEqual(['Out']);
           const split = texts('.msg-body .card .split li');
+          expect(split).toHaveLength(2);
           expect(split[0]).toContain('Report path changes');
-          expect(split[0]).toContain('Foundation');
-          expect(split[0]).toContain('Codex · reviewed by Claude Code');
+          expect(split[0]).toContain('Codex');
           expect(split[1]).toContain('Show the path');
           expect(split[1]).toContain('(after #1)');
-          expect(split[1]).toContain('Claude Code · reviewed by Codex');
-          expect(split[2]).toContain('Pass score 90 (foundation 70)');
+          expect(split[1]).toContain('Claude Code');
         },
       );
       When('the owner presses "Confirm & start" on the brief card', async () => {
@@ -679,67 +678,58 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     },
   );
 
-  Scenario(
-    'Summary cards show the done task, review score, rounds and formatted duration',
-    ({ Given, And, Then }) => {
-      Given(
-        'the secretary has posted the golden summary for "T-12" with text "All criteria passed."',
-        () => {
-          home.write(website, example('row-msg-summary', { text: 'All criteria passed.' }));
-        },
-      );
-      And(
-        'the secretary has posted summaries of 1 round in 45 minutes and of 3 rounds in 2 hours for a task the browser does not hold',
-        () => {
-          home.write(
-            website,
-            example('row-msg-summary', {
-              id: 'localSummaryCard00000A',
-              body: { task: 'missing-task', score: 91, rounds: 1, minutes: 45 },
-            }),
-          );
-          home.write(
-            website,
-            example('row-msg-summary', {
-              id: 'exactHourSummaryCard0A',
-              body: { task: 'missing-task', score: 100, rounds: 3, minutes: 120 },
-            }),
-          );
-          flushSync();
-        },
-      );
-      Then(
-        'the first summary card shows "Done", "T-12", "Show connection path", "94", "2 rounds" and "1h 12m"',
-        () => {
-          expect(texts('.msg-body .text')).toContain('All criteria passed.');
-          const first = all('.msg-body .card')[0];
-          expect(first.querySelector('.kind')!.textContent).toBe('Done');
-          expect(first.querySelector('.card-head .mono')!.textContent).toBe('T-12');
-          expect(first.querySelector('.card-head .badge')!.getAttribute('data-tone')).toBe('ok');
-          expect(first.querySelector('h3')!.textContent).toBe('Show connection path');
-          expect(
-            [...first.querySelectorAll('.stats li')].map((li) =>
-              li.textContent!.replace(/\s+/g, ' ').trim(),
-            ),
-          ).toEqual(['94Review score', '2 roundsReview rounds', '1h 12mTime spent']);
-        },
-      );
-      And(
-        'the second summary card shows "1 round" and "45m" without a title, and the third "2h"',
-        () => {
-          const second = all('.msg-body .card')[1];
-          expect(second.querySelector('h3')).toBeNull();
-          expect(
-            [...second.querySelectorAll('.stats li')].map((li) =>
-              li.textContent!.replace(/\s+/g, ' ').trim(),
-            ),
-          ).toEqual(['91Review score', '1 roundReview rounds', '45mTime spent']);
-          const third = all('.msg-body .card')[2];
-          expect(third.querySelectorAll('.stats li b')[2].textContent).toBe('2h');
-        },
-      );
-    },
-  );
+  Scenario('Summary cards show the done task and formatted duration', ({ Given, And, Then }) => {
+    Given(
+      'the secretary has posted the golden summary for "T-12" with text "All criteria passed."',
+      () => {
+        home.write(website, example('row-msg-summary', { text: 'All criteria passed.' }));
+      },
+    );
+    And(
+      'the secretary has posted summaries of 45 minutes and of 2 hours for a task the browser does not hold',
+      () => {
+        home.write(
+          website,
+          example('row-msg-summary', {
+            id: 'localSummaryCard00000A',
+            body: { task: 'missing-task', minutes: 45 },
+          }),
+        );
+        home.write(
+          website,
+          example('row-msg-summary', {
+            id: 'exactHourSummaryCard0A',
+            body: { task: 'missing-task', minutes: 120 },
+          }),
+        );
+        flushSync();
+      },
+    );
+    Then('the first summary card shows "Done", "T-12", "Show connection path" and "1h 12m"', () => {
+      expect(texts('.msg-body .text')).toContain('All criteria passed.');
+      const first = all('.msg-body .card')[0];
+      expect(first.querySelector('.kind')!.textContent).toBe('Done');
+      expect(first.querySelector('.card-head .mono')!.textContent).toBe('T-12');
+      expect(first.querySelector('.card-head .badge')!.getAttribute('data-tone')).toBe('ok');
+      expect(first.querySelector('h3')!.textContent).toBe('Show connection path');
+      expect(
+        [...first.querySelectorAll('.stats li')].map((li) =>
+          li.textContent!.replace(/\s+/g, ' ').trim(),
+        ),
+      ).toEqual(['1h 12mTime spent']);
+    });
+    And('the second summary card shows "45m" without a title, and the third "2h"', () => {
+      const second = all('.msg-body .card')[1];
+      expect(second.querySelector('h3')).toBeNull();
+      expect(
+        [...second.querySelectorAll('.stats li')].map((li) =>
+          li.textContent!.replace(/\s+/g, ' ').trim(),
+        ),
+      ).toEqual(['45mTime spent']);
+      const third = all('.msg-body .card')[2];
+      expect(third.querySelectorAll('.stats li b')[0].textContent).toBe('2h');
+    });
+  });
 
   Scenario(
     'The requester ticks attendees and starts the meeting; another member only reads the card (A12.66)',
@@ -1029,10 +1019,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'A brief of a requirement shows its agreements, its order and its acceptance (A12.67)',
+    'A brief of a requirement shows its agreements and its order (A12.67)',
     ({ Given, Then, And }) => {
       Given(
-        'a pending brief for REQ-3 with the agreement "Path events use fields path, rtt_ms." that binds "Atlas", a task after T-12 and a last task with accept',
+        'a pending brief for REQ-3 with the agreement "Path events use fields path, rtt_ms." that binds "Atlas" and a task after T-12',
         () => {
           home.write(
             website,
@@ -1055,24 +1045,14 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(agreements.querySelector('.av')).not.toBeNull();
         expect(agreements.textContent).toContain('Atlas');
       });
-      And(
-        'the task after T-12 reads "after T-12" and the last task has the badge "Acceptance"',
-        () => {
-          const items = texts('#m-reqBriefCard000000000A .card .split li');
-          expect(items[0]).toContain('after T-12');
-          const lastBadges = all('#m-reqBriefCard000000000A .card .split li')[2].querySelectorAll(
-            '.badge',
-          );
-          expect([...lastBadges].map((b) => read(b))).toContain('Acceptance');
-        },
-      );
-      And('a brief without a requirement shows none of the three', () => {
+      And('the task after T-12 reads "after T-12"', () => {
+        const items = texts('#m-reqBriefCard000000000A .card .split li');
+        expect(items[0]).toContain('after T-12');
+      });
+      And('a brief without a requirement shows neither', () => {
         const plain = one('#m-plainBriefCard0000000A .card');
         expect(plain.querySelectorAll('.card-head .mono')).toHaveLength(0);
         expect(plain.querySelectorAll('.agreements')).toHaveLength(0);
-        expect([...plain.querySelectorAll('.split .badge')].map((b) => read(b))).not.toContain(
-          'Acceptance',
-        );
         expect(plain.querySelector('.split')?.textContent).not.toContain('after T-');
       });
     },

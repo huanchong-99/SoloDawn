@@ -10,8 +10,5 @@
   "title": "Fix the event order",
   "plan": "Order the path events by since.",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
-  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-  "after": [],
-  "foundation": false,
-  "fixes": "DrtCn6htSBwmMPrFPbHJHA"
+  "after": []
 }

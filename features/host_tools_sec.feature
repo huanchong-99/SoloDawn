@@ -5,7 +5,7 @@ Feature: Secretary coordination and decision MCP tools
     When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Claude Code","reviewer":"Codex"}]}'
     Then the secretary tool call returns a random id
     And the home received a signed "brief" post from "Secretary" mentioning "owner" with pass 90
-    When secretary "Secretary" invokes "set_task" with '{"task":"T-12","reviewer":"Claude Code","action":"pause"}'
+    When secretary "Secretary" invokes "set_task" with '{"task":"T-12","assignee":"Codex","action":"pause"}'
     Then the secretary tool call returns ok
     And the home received "task" commands "assign, pause" for task "T-12"
 
@@ -17,10 +17,10 @@ Feature: Secretary coordination and decision MCP tools
     When task session "Claude Code" on "T-12" invokes "request_decision" with '{"question":"Leak sk-proj-EXAMPLEexampleEXAMPLEexample_EXAMPLE-00?","options":[]}'
     Then the secretary tool call fails with "secret: this looks like a secret; remove it and send again"
 
-  Scenario: Proposing a brief with fewer than two working AIs beside the secretary refuses without forwarding or accepting invented names
-    Given a host group with secretary "Secretary", one working AI "Claude Code", owner "owner"
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Claude Code","reviewer":"Ghost"}]}'
-    Then the secretary tool call fails with "conflict: cannot propose brief: a group needs at least 2 working AIs besides the secretary so assignee and reviewer are different AIs; do not invent AI names — tell the person in the main line to add working AIs via Add AI"
+  Scenario: Proposing a brief with no working AI beside the secretary refuses without forwarding or accepting invented names
+    Given a host group with secretary "Secretary", no working AI, owner "owner"
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Ghost"}]}'
+    Then the secretary tool call fails with "conflict: cannot propose brief: a group needs at least 1 working AI besides the secretary; do not invent AI names — tell the person in the main line to add a working AI via Add AI"
     And the home received no commands
 
   Scenario: offer_meeting posts the meeting card (A12.53)

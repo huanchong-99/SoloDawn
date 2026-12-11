@@ -8,13 +8,12 @@ import (
 // report is the id of the example report message: the submission under review.
 var report = id("report")
 
-// taskExample is task 12 at its review, sent back once and submitted again.
+// taskExample is task 12 while active.
 func taskExample() TaskRow {
 	return TaskRow{
 		RowHeader: RowHeader{"task", taskID, 805}, Group: group, Num: 12, Title: "Show connection path",
-		Origin: "brief", Brief: id("brief"), State: "active", Step: "review", Report: report,
-		Assignee: agent, Reviewer: reviewer, Pass: 90, Depends: []string{},
-		Review: &Review{1, 1, 86, false, reviewer, id("earlier report"), ts - 1000},
+		Origin: "brief", Brief: id("brief"), State: "active", Report: report,
+		Assignee: agent, Depends: []string{},
 		Thread: ThreadSummary{7, 3, &ThreadMessage{agent, "progress", "Added the path indicator.", ts - 500}},
 		Stats:  TaskStats{ts - 4000, nil}, Created: ts - 4000,
 	}
@@ -24,7 +23,7 @@ func TestGroupGoldens(t *testing.T) {
 	ai, human, task := id("agent"), id("member"), id("task")
 	project := GroupRow{
 		RowHeader: RowHeader{"group", group, 1}, Name: "Website", Home: host, Secretary: id("secretary"),
-		Pass: 90, PassFoundation: 70, Limits: Limits{10, 20, 60, 3, 5, 4, 45, 600, 30}, Created: ts - 5000,
+		Limits: Limits{10, 20, 60, 3, 4, 45, 600, 30}, Created: ts - 5000,
 	}
 	golden(t, "row-group", project)
 	project.Seq = 816
@@ -32,7 +31,7 @@ func TestGroupGoldens(t *testing.T) {
 	golden(t, "row-group-paused", project)
 	repoGroup := GroupRow{
 		RowHeader: RowHeader{"group", group, 940}, Name: "Website", Home: host, Secretary: id("secretary"),
-		Pass: 90, PassFoundation: 70, Limits: Limits{10, 20, 60, 3, 5, 4, 45, 600, 30}, Created: boardTS - 200000000,
+		Limits: Limits{10, 20, 60, 3, 4, 45, 600, 30}, Created: boardTS - 200000000,
 		Reqs: 3, Repo: "git@example.com:team/website.git",
 	}
 	golden(t, "row-group-repo", repoGroup)
@@ -74,24 +73,20 @@ func TestGroupGoldens(t *testing.T) {
 	})
 	taskRow := taskExample()
 	golden(t, "row-task", taskRow)
-	stuck := taskExample()
-	stuck.Stuck = &Stuck{"review", 2, true}
-	golden(t, "row-task-stuck", stuck)
 	waiting := TaskRow{
 		RowHeader: RowHeader{"task", id("local task"), 817}, Group: group, Num: 13, Title: "Choose a label",
 		Origin: "direct", Plan: "Ask the owner which label the path gets.",
-		State: "active", Step: "work", Assignee: ai, Foundation: true, Pass: 70,
+		State: "active", Assignee: ai,
 		Depends: []string{}, Wait: &TaskWait{Kind: "decision", Msg: id("local decision"), Who: []string{user}, Since: ts},
 		Stats: TaskStats{Started: ts}, Created: ts,
 	}
 	golden(t, "row-task-waiting", waiting)
-	// Paused by the secretary while it waited for a reviewer: the pause keeps that wait
-	// and names who paused (contracts/task-machine.md section 2, row 12).
+	// Paused by the secretary (contracts/task-machine.md section 2, row 12).
 	paused := TaskRow{
 		RowHeader: RowHeader{"task", id("paused task"), 818}, Group: group, Num: 14, Title: "Fix: the relay notice!",
-		Origin: "direct", State: "paused", Step: "review", Report: id("paused report"),
-		Assignee: ai, Pass: 90, Depends: []string{},
-		Wait:   &TaskWait{Kind: "manual", Since: ts, Kept: "reviewer", By: secretary},
+		Origin: "direct", State: "paused", Report: id("paused report"),
+		Assignee: ai, Depends: []string{},
+		Wait:   &TaskWait{Kind: "manual", Since: ts, By: secretary},
 		Thread: ThreadSummary{Count: 2}, Stats: TaskStats{ts - 4000, nil}, Created: ts - 4000,
 	}
 	golden(t, "row-task-paused", paused)
@@ -99,7 +94,7 @@ func TestGroupGoldens(t *testing.T) {
 	confirmWait := TaskRow{
 		RowHeader: RowHeader{"task", id("confirm task"), 819}, Group: group, Num: 15, Title: confirmTitle,
 		Origin: "brief", Brief: id("brief"),
-		State: "active", Step: "work", Assignee: ai, Reviewer: reviewer, Pass: 90,
+		State: "active", Assignee: ai,
 		Depends: []string{}, Wait: &TaskWait{Kind: "confirm", Msg: id("confirm"), Who: []string{user}, Since: ts},
 		Stats: TaskStats{Started: ts}, Created: ts,
 	}
@@ -107,35 +102,27 @@ func TestGroupGoldens(t *testing.T) {
 	report11 := id("report 11")
 	golden(t, "row-task-req", TaskRow{
 		RowHeader: RowHeader{"task", task11ID, 921}, Group: group, Num: 11, Title: "Proto: the path event",
-		Origin: "brief", Brief: briefID, State: "done", Step: "review",
-		Report: report11, Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
-		Review: &Review{1, 0, 94, true, reviewer, report11, boardTS + 600000},
+		Origin: "brief", Brief: briefID, State: "done",
+		Report: report11, Assignee: ai, Depends: []string{},
 		Thread: ThreadSummary{Count: 5, Rounds: 0, Last: &ThreadMessage{"system", "system", "", boardTS + 600000}},
 		Stats:  TaskStats{boardTS + 50000, new(boardTS + 600000)}, Created: boardTS + 50000,
 		Req: reqID, Branch: "t11-proto", Commit: "9f2c1ab",
 	})
-	golden(t, "row-task-accept", TaskRow{
-		RowHeader: RowHeader{"task", task15ID, 915}, Group: group, Num: 15, Title: "Accept: the connection path, whole",
-		Origin: "brief", Brief: briefID, State: "queued", Step: "work",
-		Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
-		Wait: &TaskWait{Kind: "depends", Since: boardTS + 50000}, Stats: TaskStats{boardTS + 50000, nil}, Created: boardTS + 50000,
-		Req: reqID, Accept: true,
-	})
 	golden(t, "row-task-added", TaskRow{
 		RowHeader: RowHeader{"task", task19ID, 980}, Group: group, Num: 19, Title: "Fix the event order",
 		Origin: "added", Brief: briefID, Plan: "Order the path events by since.",
-		State: "active", Step: "work", Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{},
+		State: "active", Assignee: ai, Depends: []string{},
 		Stats: TaskStats{boardTS + 900000, nil}, Created: boardTS + 900000,
-		Req: reqID, Fixes: taskID,
+		Req: reqID,
 	})
 
 	// The task the secretary added with its own choice (contracts/board.md 7.2).
 	golden(t, "row-task-choice", TaskRow{
 		RowHeader: RowHeader{"task", task20ID, 985}, Group: group, Num: 20, Title: "Docs: the path event",
 		Origin: "added", Brief: briefID, Plan: "Describe the path event in the README.",
-		State: "active", Step: "work", Assignee: ai, Reviewer: reviewer, Pass: 90, Depends: []string{task11ID},
+		State: "active", Assignee: ai, Depends: []string{task11ID},
 		Stats: TaskStats{boardTS + 950000, nil}, Created: boardTS + 950000,
-		Req: reqID, Model: "gpt-5.4-mini", Check: "read",
+		Req: reqID, Model: "gpt-5.4-mini",
 	})
 	// Its AI asked for a decision, and the secretary has the card first: nobody is asked yet
 	// (contracts/task-machine.md row 19).
@@ -192,7 +179,6 @@ func TestGroupGoldens(t *testing.T) {
 	}
 	golden(t, "cmd-ok", CmdResult{Success: Success{4, true}})
 	golden(t, "cmd-started", CmdResult{Success: Success{5, true}, Num: 12})
-	golden(t, "cmd-reviewed", CmdResult{Success: Success{6, true}, Passed: new(false), Round: 1})
 	golden(t, "cmd-pair-link", CmdResult{Success: Success{7, true}, Link: "https://rv.example/#pair=7K2M-9QXD-4F8T-WB3N", Expires: ts + 600000})
 	golden(t, "cmd-noted", CmdResult{Success: Success{9, true}, ID: id("preset note"), Replaced: new(false)})
 	golden(t, "cmd-invite-link", CmdResult{

@@ -29,7 +29,7 @@ Feature: Task commands in the home
     When the owner assigns task 1 to "ai-two"
     Then the home answers ok to the task command
     And task 1 is "active" at step "work" with no wait
-    And task 1 has 0 failures and the home queued "assign ai-two"
+    And task 1 has 0 failures and the home queued "assign ai-two with its task message"
 
   Scenario: Cancelling a task expires its pending approval, retires its items and tells the secretary of a dependent task
     Given a group home for task commands
@@ -112,4 +112,4 @@ Feature: Task commands in the home
     Then the home answers ok to the task command
     And task 1 is "active" at step "work" with no wait
     And task 3 is "active" at step "work" with no wait
-    And the home queued "assign ai-three, assign ai-one with its task message"
+    And the home queued "assign ai-three with its task message, assign ai-one with its task message"

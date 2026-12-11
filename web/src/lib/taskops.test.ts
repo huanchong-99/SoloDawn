@@ -24,7 +24,7 @@ const qwen = 'cXdlbi1tZW1iZXItMDAwMQ';
 const row = <T extends Row = Row>(name: string, changes: object = {}) =>
   ({ ...decode(Row, goldens[name]), ...changes }) as T;
 const owner = row<Extract<Row, { kind: 'human' }>>('row-member-human', { name: 'Alex' });
-const base = row<TaskRow>('row-task', { assignee: codex, reviewer: claude });
+const base = row<TaskRow>('row-task', { assignee: codex });
 const task = (changes: Partial<TaskRow> = {}): TaskRow => ({ ...base, ...changes });
 const wait = (kind: string) => ({ kind, since: 1 });
 
@@ -61,7 +61,7 @@ describe('what a person may do to a task', () => {
   it('is for an admin, by its state', () => {
     for (const role of ['owner', 'admin']) {
       const group = makeGroup(role);
-      expect(taskOps(group, task({ state: 'queued', step: 'work' }))).toEqual(['assign', 'cancel']);
+      expect(taskOps(group, task({ state: 'queued' }))).toEqual(['assign', 'cancel']);
       expect(taskOps(group, task({ state: 'active' }))).toEqual(['pause', 'assign', 'cancel']);
       expect(taskOps(group, task({ state: 'paused' }))).toEqual(['resume', 'assign', 'cancel']);
       expect(taskOps(group, task({ state: 'failed' }))).toEqual(['resume', 'assign', 'cancel']);
@@ -73,7 +73,7 @@ describe('what a person may do to a task', () => {
       expect(taskOps(member, task({ state }))).toEqual([]);
   });
 
-  it('is sent as the commands of the contract, with the roles of an assign', async () => {
+  it('is sent as the commands of the contract, with the assignee of an assign', async () => {
     const group = makeGroup();
     await sendTask(group, task(), 'resume');
     expect(decode(TaskCommand, sent[0])).toEqual({
@@ -84,12 +84,11 @@ describe('what a person may do to a task', () => {
       op: 'resume',
       id: base.id,
     });
-    await sendTask(group, task(), 'assign', { reviewer: qwen });
-    expect(JSON.parse(sent[1])).not.toHaveProperty('assignee');
+    await sendTask(group, task(), 'assign', { assignee: qwen });
     expect(decode(TaskAssign, sent[1])).toMatchObject({
       op: 'assign',
       id: base.id,
-      reviewer: qwen,
+      assignee: qwen,
     });
   });
 
@@ -101,18 +100,10 @@ describe('what a person may do to a task', () => {
     expect(workingAIs(none).map((ai) => ai.id)).toEqual([codex]);
   });
 
-  it('names in an assign only the roles that change', () => {
-    expect(changedRoles(base, { assignee: codex, reviewer: claude })).toEqual({});
-    expect(changedRoles(base, { assignee: qwen, reviewer: claude })).toEqual({ assignee: qwen });
-    expect(changedRoles(base, { assignee: codex, reviewer: qwen })).toEqual({ reviewer: qwen });
-    expect(changedRoles(base, { assignee: claude, reviewer: codex })).toEqual({
-      assignee: claude,
-      reviewer: codex,
-    });
-    // Nobody is named to review, and nobody is chosen.
-    expect(changedRoles(task({ reviewer: undefined }), { assignee: codex, reviewer: '' })).toEqual(
-      {},
-    );
+  it('names in an assign only the role that changes', () => {
+    expect(changedRoles(base, { assignee: codex })).toEqual({});
+    expect(changedRoles(base, { assignee: qwen })).toEqual({ assignee: qwen });
+    expect(changedRoles(base, { assignee: claude })).toEqual({ assignee: claude });
   });
 
   it('says what an assign does: who stops, and which owners are asked', () => {
@@ -126,9 +117,6 @@ describe('what a person may do to a task', () => {
       stops,
       'Mina is asked first: Qwen Code is theirs.',
     ]);
-    expect(assignNotes(group, base, { reviewer: qwen })).toEqual([
-      'Mina is asked first: Qwen Code is theirs.',
-    ]);
     prefs.lang = 'zh-CN';
     expect(assignNotes(group, base, { assignee: qwen })).toEqual([
       'Codex 就此停下。它做的改动留在它的文件夹里。',
@@ -139,7 +127,7 @@ describe('what a person may do to a task', () => {
     expect(assignNotes(group, task({ state: 'queued' }), { assignee: claude })).toEqual([]);
     expect(assignNotes(group, task({ assignee: 'gone' }), { assignee: claude })).toEqual([]);
     const stray = makeGroup('owner', row('row-member-ai', { id: 'stray', name: 'S', user: 'x' }));
-    expect(assignNotes(stray, base, { reviewer: 'stray' })).toEqual([
+    expect(assignNotes(stray, task({ state: 'queued' }), { assignee: 'stray' })).toEqual([
       'Former member is asked first: S is theirs.',
     ]);
   });
@@ -161,7 +149,7 @@ describe('what a person may do to a task', () => {
       ...tell,
       'Tasks that wait for it could then never start: T-20, T-21.',
     ]);
-    const before = task({ state: 'queued', step: 'work' });
+    const before = task({ state: 'queued' });
     expect(cancelNotes(makeGroup(), before)).toEqual(['It will never start.']);
   });
 });
@@ -183,11 +171,6 @@ describe('why a task stands still', () => {
     expect(taskHold(group, paused('preempted'))).toEqual({
       kind: 'preempted',
       text: 'A message jumped the queue. It carries on by itself afterwards.',
-      tone: undefined,
-    });
-    expect(taskHold(group, task({ wait: wait('reviewer') }))).toEqual({
-      kind: 'reviewer',
-      text: 'Ready for review, and nobody is named to do it. The secretary or an admin names a reviewer.',
       tone: undefined,
     });
     for (const kind of ['approval', 'decision', 'confirm'])
@@ -286,12 +269,9 @@ describe('a role that an owner denied', () => {
   const said = (changes: Partial<TaskRow> = {}, ...cards: Row[]) =>
     taskHold(makeGroup('owner', ...(cards.length ? cards : [card()])), { ...given, ...changes });
 
-  it('is said of its assignee at every step, and of its reviewer at the review', () => {
-    for (const step of ['work', 'review']) expect(said({ step })).toEqual({ kind: 'denied', text });
-    const reviews = { assignee: codex, reviewer: qwen };
-    expect(said({ ...reviews, step: 'review' })?.text).toBe(text);
-    expect(said({ ...reviews, step: 'work' })).toBeUndefined();
-    expect(said({ assignee: codex, step: 'review' })).toBeUndefined();
+  it('is said of its assignee', () => {
+    expect(said()).toEqual({ kind: 'denied', text });
+    expect(said({ assignee: codex })).toBeUndefined();
     prefs.lang = 'zh-CN';
     expect(said()!.text).toBe('Mina 没同意 Qwen Code 参与。由秘书或管理员换一个 AI。');
   });
@@ -315,7 +295,6 @@ describe('a role that an owner denied', () => {
     expect(said({ wait: wait('confirm') })).toBeUndefined();
     expect(said({ state: 'done' })).toBeUndefined();
     expect(said({ state: 'failed', wait: null })!.kind).toBe('failed');
-    expect(said({ wait: wait('reviewer') })!.kind).toBe('reviewer');
   });
 });
 
@@ -323,37 +302,24 @@ describe('the terminals of a task', () => {
   const names = (changes: Partial<TaskRow>, group = makeGroup()) =>
     ownTerminals(group, task(changes)).map((ai) => ai.name);
 
-  it("are of the reader's own assignee, and of their reviewer from the first review on", () => {
-    expect(names({ step: 'review' })).toEqual(['Claude Code', 'Codex']);
-    expect(names({ step: 'work' })).toEqual(['Claude Code', 'Codex']);
-    expect(names({ step: 'work', review: undefined })).toEqual(['Codex']);
-    expect(names({ step: 'review', review: undefined })).toEqual(['Claude Code', 'Codex']);
-    expect(names({ step: 'work', reviewer: qwen })).toEqual(['Codex']);
-    expect(names({ reviewer: qwen })).toEqual(['Codex']);
-    expect(names({ assignee: qwen, reviewer: undefined })).toEqual([]);
-    expect(names({ state: 'paused' })).toEqual(['Claude Code', 'Codex']);
+  it("is of the reader's own assignee while the task is running or paused", () => {
+    expect(names({})).toEqual(['Codex']);
+    expect(names({ assignee: qwen })).toEqual([]);
+    expect(names({ state: 'paused' })).toEqual(['Codex']);
     for (const state of ['queued', 'done', 'cancelled']) expect(names({ state })).toEqual([]);
   });
 
-  it('are not offered again while one is open', () => {
+  it('is not offered again while one is open', () => {
     const taken = row('row-member-ai', { id: codex, name: 'Codex', state: 'takeover', seq: 900 });
-    expect(names({}, makeGroup('owner', taken))).toEqual(['Claude Code']);
+    expect(names({}, makeGroup('owner', taken))).toEqual([]);
   });
 });
 
 describe("a message in a task's thread", () => {
-  it("can mention every member, the task's own AIs first", () => {
+  it("can mention every member, the task's assignee first", () => {
     const of = (changes: Partial<TaskRow>) =>
       threadMembers(makeGroup(), task(changes)).map((member) => member.name);
-    expect(of({})).toEqual(['Codex', 'Claude Code', 'Alex', 'Mina', 'Qwen Code', 'Secretary']);
-    expect(of({ reviewer: undefined })).toEqual([
-      'Codex',
-      'Alex',
-      'Claude Code',
-      'Mina',
-      'Qwen Code',
-      'Secretary',
-    ]);
+    expect(of({})).toEqual(['Codex', 'Alex', 'Claude Code', 'Mina', 'Qwen Code', 'Secretary']);
   });
 
   it('says what becomes of it when it does not simply reach the AIs it names', () => {
@@ -378,31 +344,7 @@ describe("a message in a task's thread", () => {
   });
 });
 
-describe('acceptance and missing-assignee task holds', () => {
-  it('lists unfinished tasks of the same requirement for a queued acceptance task', () => {
-    const reqId = 'w_e99TfEZyQ5LEQo5H4EwQ';
-    const group = makeGroup(
-      'owner',
-      row('row-task-req', { id: 'p1', num: 11, state: 'done', req: reqId }),
-      row('row-task-req', { id: 'p2', num: 12, state: 'active', req: reqId }),
-      row('row-task-req', { id: 'p3', num: 13, state: 'queued', req: reqId }),
-      row('row-task-req', { id: 'other', num: 14, state: 'active', req: 'other-req' }),
-    );
-    const accept = row<TaskRow>('row-task-accept', { req: reqId });
-    expect(taskHold(group, accept)).toEqual({
-      kind: 'depends',
-      text: 'Waits for T-12, T-13 to be done.',
-      tone: undefined,
-    });
-    prefs.lang = 'zh-CN';
-    expect(taskHold(group, accept)?.text).toBe('等 T-12、T-13 完成以后开工。');
-    prefs.lang = 'en';
-
-    const solo = makeGroup('owner');
-    expect(taskHold(solo, accept)).toBeUndefined();
-    expect(taskHold(solo, { ...accept, req: undefined })).toBeUndefined();
-  });
-
+describe('missing-assignee task holds', () => {
   it('returns no busy hold when the assignee row is missing', () => {
     const group = makeGroup('owner');
     expect(

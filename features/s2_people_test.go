@@ -215,8 +215,8 @@ func registerS2PeopleA93A94Steps(sc *godog.ScenarioContext, w *s2PeopleWorld) {
 
 	sc.Step(`^the people cast where Q joined P's group "([^"]*)" on P1 and joined Q-team and Q-personal from Q1$`, w.givenCastWithQAIs)
 	sc.Step(`^removing the owner P is refused with "([^"]*)"$`, w.verifyOwnerCannotBeRemoved)
-	sc.Step(`^an unfinished task has Q-team as assignee and then as reviewer$`, w.stageUnfinishedTaskForQTeam)
-	sc.Step(`^removing Q while Q-team holds either unfinished task role was refused with "([^"]*)"$`, w.verifyUnfinishedTaskConflicts)
+	sc.Step(`^an unfinished task has Q-team as assignee$`, w.stageUnfinishedTaskForQTeam)
+	sc.Step(`^removing Q while Q-team holds an unfinished task was refused with "([^"]*)"$`, w.verifyUnfinishedTaskConflicts)
 	sc.Step(`^P cancels that task and removes Q from the people group$`, w.cancelTaskAndRemoveQ)
 	sc.Step(`^P removes Q from the people group$`, w.removeConnectedQ)
 	sc.Step(`^Q's connections to P1 close within 1 second and Q's next connection attempt to P1 is refused$`, w.verifyQDisconnectedAndRefused)
@@ -956,16 +956,14 @@ func (w *s2PeopleWorld) stageUnfinishedTaskForQTeam() error {
 		return err
 	}
 	pConn := w.cast.P.Conns[w.cast.P1.ID()].conn
-	for _, roles := range [][2]proto.ID{{proto.ID(w.qTeam.ID), proto.ID(w.pWork.ID)}, {proto.ID(w.pWork.ID), proto.ID(w.qTeam.ID)}} {
-		if err := w.assignTaskRoles(roles[0], roles[1]); err != nil {
-			return err
-		}
-		raw, err := w.sendRemove(pConn, w.cast.P.Key, w.qMemID)
-		if err != nil {
-			return err
-		}
-		w.removeReplies = append(w.removeReplies, raw)
+	if err := w.assignTaskRole(proto.ID(w.qTeam.ID)); err != nil {
+		return err
 	}
+	raw, err := w.sendRemove(pConn, w.cast.P.Key, w.qMemID)
+	if err != nil {
+		return err
+	}
+	w.removeReplies = append(w.removeReplies, raw)
 	return nil
 }
 
@@ -988,7 +986,7 @@ func (w *s2PeopleWorld) startDirectTaskByPWork() error {
 	return w.cast.ClearScript(w.cast.P2, s2PWorkCLI)
 }
 
-func (w *s2PeopleWorld) assignTaskRoles(assignee, reviewer proto.ID) error {
+func (w *s2PeopleWorld) assignTaskRole(assignee proto.ID) error {
 	pConn := w.cast.P.Conns[w.cast.P1.ID()].conn
 	_, err := w.cast.SendCmd(w.cast.P, pConn, proto.TaskAssign{
 		TaskCommand: proto.TaskCommand{
@@ -999,7 +997,6 @@ func (w *s2PeopleWorld) assignTaskRoles(assignee, reviewer proto.ID) error {
 			ID: w.taskID,
 		},
 		Assignee: assignee,
-		Reviewer: reviewer,
 	})
 	return err
 }

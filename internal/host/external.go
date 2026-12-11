@@ -307,9 +307,8 @@ func extFailStart(h *Host, d *delivery, key aiGroupKey, s Session, batch []verif
 	failStart(h, stateOf(h), s, gone)
 }
 
-// extHandOut composes the context after the delivery is recorded: it reads the
-// report a review item writes into the session row. A context that fails
-// then loses the turn, as a node that stops there does (flows/agent-turn.md
+// extHandOut composes the context and records delivery. A context that fails
+// loses the turn, as a node that stops there does (flows/agent-turn.md
 // step 7).
 func extHandOut(h *Host, ep *extPart, d *delivery, key aiGroupKey, s Session, batch []verifiedItem) (proto.Handout, bool, error) {
 	raw, _ := collectRawItems(batch)

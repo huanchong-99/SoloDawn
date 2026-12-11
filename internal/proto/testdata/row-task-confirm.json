@@ -8,11 +8,7 @@
   "origin": "brief",
   "brief": "KaiCW9JC8UOG7lKNduDo8Q",
   "state": "active",
-  "step": "work",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
-  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-  "foundation": false,
-  "pass": 90,
   "depends": [],
   "wait": {
     "kind": "confirm",

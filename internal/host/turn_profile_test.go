@@ -1,7 +1,6 @@
 package host
 
 import (
-	"cmp"
 	"encoding/json"
 	"testing"
 	"time"
@@ -41,60 +40,6 @@ AI members (CLI on computer · folder · tier · state · skills):
 - "Secretary" · claude on workstation · /home/dev/website · standard · offline
 == context · instruction`
 	assertComposed(t, r.h, r.session(GroupSession, true, ""), ReplacedTurn, nil, want, Turn{Kind: ReplacedTurn})
-}
-
-func TestProfileEscalationUsesLatestTaskAndAppendsToItem(t *testing.T) {
-	r := newTurnRig(t)
-	setTurnProfile(t, r, tPeerID, func(ai *proto.AIMemberRow) { ai.Tier = "light" })
-	setTurnProfile(t, r, tSecID, func(ai *proto.AIMemberRow) {
-		ai.Tier, ai.State = "strong", "offline"
-	})
-	task := r.baseTask()
-	task.Stuck = &proto.Stuck{Kind: "review", N: 3, Ask: true}
-	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
-	stale := r.baseTask()
-	msg := r.textMsg(tMsg1ID, tPeerID, tTaskID, "This still needs work.")
-	item := r.makeInboxItem(proto.Item{Item: 1, Why: "reviewed", Msg: proto.ID(tMsg1ID)}, msg, &stale)
-
-	got, _, err := Compose(r.h, r.session(TaskSession, false, "c1"), ItemsTurn, []json.RawMessage{item})
-	assertSuffix(t, got, err, "This still needs work.\nThis is failure 3 in a row of the same kind (review). Before you submit again, call ask to one of: \"Secretary\" (strong). Then continue with the answer.")
-}
-
-func TestProfileEscalationWithoutCarriedMessage(t *testing.T) {
-	r := newTurnRig(t)
-	setTurnProfile(t, r, tAIID, func(ai *proto.AIMemberRow) { ai.Tier = "light" })
-	setTurnProfile(t, r, tSecID, func(ai *proto.AIMemberRow) { ai.Tier = "strong" })
-	task := r.baseTask()
-	task.Stuck = &proto.Stuck{Kind: "review", N: 2, Ask: true}
-	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
-	item := r.makeInboxItem(proto.Item{Item: 1, Why: "reviewed", Task: proto.ID(tTaskID)}, nil, nil)
-	got, _, err := Compose(r.h, r.session(TaskSession, false, "c1"), ItemsTurn, []json.RawMessage{item})
-	assertSuffix(t, got, err, "== 1 of 1 · reviewed · instruction\nThis is failure 2 in a row of the same kind (review). Before you submit again, call ask to one of: \"Codex\" (standard), \"Secretary\" (strong). Then continue with the answer.")
-}
-
-func TestProfileEscalationStillBlocksWithoutCurrentCandidates(t *testing.T) {
-	r := newTurnRig(t)
-	task := r.baseTask()
-	task.Stuck = &proto.Stuck{Kind: "review", N: 2, Ask: true}
-	err := profileRequireAnswered(r.h.Rows, tGroupID, task)
-	want := &Error{Code: "conflict", Message: "Ask a stronger AI before submitting again. Candidates: none currently listed."}
-	if got, ok := err.(*Error); !ok || *got != *want {
-		t.Fatalf("got %v, want %v", err, want)
-	}
-}
-
-func TestSubmitTaskRequiresAnswerBeforeCheckingCommit(t *testing.T) {
-	r := newTurnRig(t)
-	setTurnProfile(t, r, tSecID, func(ai *proto.AIMemberRow) { ai.Tier = "strong" })
-	task := r.baseTask()
-	task.Stuck = &proto.Stuck{Kind: "review", N: 2, Ask: true}
-	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
-	caller := Caller{Session: r.session(TaskSession, false, "c1")}
-	got, err := Tools["submit_task"].Call(t.Context(), r.h, caller, json.RawMessage(`{"summary":"Ready"}`))
-	want := &Error{Code: "conflict", Message: "Ask a stronger AI before submitting again. Candidates: \"Secretary\" (strong)."}
-	if refusal, ok := err.(*Error); got != nil || !ok || *refusal != *want {
-		t.Fatalf("got %v, %v; want nil, %v", got, err, want)
-	}
 }
 
 func TestProfileUsageBoundaries(t *testing.T) {
@@ -141,26 +86,6 @@ AI members (CLI on computer · folder · tier · state · skills):
 - "Secretary" · claude on workstation · /home/dev/website · standard · waiting
 == context · instruction`
 	assertComposed(t, r.h, r.session(GroupSession, true, ""), ReplacedTurn, nil, wantCut, Turn{Kind: ReplacedTurn})
-}
-
-// A review turn names the review method of the task row's check, on a line
-// after the pass score; without check it has no such line.
-func TestReviewTurnNamesItsMethod(t *testing.T) {
-	r := newTurnRig(t)
-	reviewer := Session{SessionKey: SessionKey{Group: tGroupID, Member: tPeerID, Task: tTaskID}, Kind: ReviewSession, Folder: tFolder, Home: r.homeKey.ID(), Name: "Codex", Report: tReport}
-	item := r.makeInboxItem(proto.Item{Item: 3, AI: proto.ID(tPeerID), Why: "review", Task: proto.ID(tTaskID), Msg: proto.ID(tReport)}, r.reportMsg(tAIID), nil)
-	for check, line := range map[string]string{
-		"read":    "\nReview method: read the code. Do not run it, and ask no person.\n",
-		"test":    "\nReview method: run the project's tests, and read what they do not cover.\n",
-		"browser": "\nReview method: try it in a browser, as the requester agreed when confirming the brief.\n",
-		"":        "",
-	} {
-		task := r.baseTask()
-		task.Step, task.Report, task.Check = "review", tReport, check
-		r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
-		got, _, err := Compose(r.h, reviewer, ItemsTurn, []json.RawMessage{item})
-		assertContains(t, got, err, "\nPass score: 90"+cmp.Or(line, "\nWork:"))
-	}
 }
 
 func askedCard(t *testing.T, r *turnRig, thread *string, recommended *string) json.RawMessage {

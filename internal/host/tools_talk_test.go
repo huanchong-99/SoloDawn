@@ -106,13 +106,13 @@ func seedTalkGroup(t *testing.T, h *Host) {
 	talkPutRow(t, h, "task", talkTask2ID, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: talkTask2ID, Seq: 5},
 		Group:     talkGroupID, Num: 12, Title: "Show path", Origin: "brief", Brief: "KaiCW9JC8UOG7lKNduDo8Q",
-		State: "active", Step: "review", Assignee: talkAI1ID, Reviewer: talkAI2ID, Pass: 90, Depends: []string{},
+		State: "active", Assignee: talkAI1ID, Depends: []string{},
 		Stats: proto.TaskStats{Started: seamStart - 120_000}, Created: seamStart - 180_000,
 	})
 	talkPutRow(t, h, "task", talkTask1ID, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: talkTask1ID, Seq: 6},
 		Group:     talkGroupID, Num: 1, Title: "First task", Origin: "direct",
-		State: "queued", Step: "work", Assignee: talkAI2ID, Pass: 90, Depends: []string{},
+		State: "queued", Assignee: talkAI2ID, Depends: []string{},
 		Wait:  &proto.TaskWait{Kind: "depends", Since: seamStart - 60_000},
 		Stats: proto.TaskStats{Started: seamStart - 60_000}, Created: seamStart - 60_000,
 	})
@@ -215,7 +215,7 @@ func checkRegisteredTalkTool(t *testing.T, sec proto.ToolList, name string) {
 
 func checkInvariantSchemas(t *testing.T, lists proto.ToolLists) {
 	t.Helper()
-	allLists := []proto.ToolList{lists.Secretary, lists.Group, lists.Review, lists.Task}
+	allLists := []proto.ToolList{lists.Secretary, lists.Group, lists.Task}
 	for _, list := range allLists {
 		for _, name := range []string{"list_members", "list_tasks", "note_put", "note_list"} {
 			goldenRaw, _ := json.Marshal(findGoldenTool(t, list, name).InputSchema)
@@ -236,7 +236,6 @@ func TestTalkToolsSchemasAndVisibilityMatchToolsJSON(t *testing.T) {
 	callers := []Caller{
 		talkCaller(GroupSession, talkSecID, "", true, Turn{}),
 		talkCaller(GroupSession, talkAI1ID, "", false, Turn{}),
-		talkCaller(ReviewSession, talkAI2ID, talkTask2ID, false, Turn{}),
 		{Session: Session{SessionKey: SessionKey{Task: talkTask2ID}, Kind: TaskSession}, Level: 1},
 		{Session: Session{SessionKey: SessionKey{Task: talkTask2ID}, Kind: TaskSession}, Level: 2},
 	}
@@ -495,8 +494,6 @@ func TestReadThreadShowsWhatABodyHolds(t *testing.T) {
 		}, "Decision (id m): Where?\n- A (Top): Visible.\n- B (Foot): Quiet."},
 		{"approval", "approved", proto.ApprovalBody{Tool: "Bash", Command: "pnpm install", Category: "command", Approvers: []string{"u1"}}, "Approval (approved) of Bash:\npnpm install"},
 		{"approval", "pending", proto.EmptyBody{}, ""},
-		{"review", "", proto.ReviewBody{Report: "Zk3JiT9mQ0C1x8yq2uVb7A", Round: 1, Score: 86, Pass: 90, Items: []proto.ReviewItem{{Text: "No test", Veto: true}}}, "Review round 1: score 86/90\n- [veto] No test"},
-		{"review", "", proto.EmptyBody{}, ""},
 		{"brief", "pending", proto.EmptyBody{}, ""},
 	}
 	h, _ := seamHost(t, seamStore(t))
@@ -577,7 +574,7 @@ func TestListTasksToolAndIdleMinutesBoundaries(t *testing.T) {
 	talkPutRow(t, h, "task", "t3____________________A", proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: "t3____________________A", Seq: 10},
 		Group:     talkGroupID, Num: 3, Title: "Thread timed", Origin: "direct",
-		State: "paused", Step: "work", Assignee: "unknownAssignee0000000A", Reviewer: "unknownReviewer0000000A", Pass: 90, Depends: []string{},
+		State: "paused", Assignee: "unknownAssignee0000000A", Depends: []string{},
 		Wait:   &proto.TaskWait{Kind: "manual", Since: fixedNow - 60_000},
 		Thread: proto.ThreadSummary{Count: 1, Last: &proto.ThreadMessage{By: talkAI1ID, Kind: "progress", Text: "wip", Timestamp: fixedNow - 60_000}},
 		Stats:  proto.TaskStats{Started: fixedNow - 600_000}, Created: fixedNow - 600_000,
@@ -585,7 +582,7 @@ func TestListTasksToolAndIdleMinutesBoundaries(t *testing.T) {
 	talkPutRow(t, h, "task", "t4____________________A", proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: "t4____________________A", Seq: 11},
 		Group:     talkGroupID, Num: 4, Title: "Finished task", Origin: "direct",
-		State: "done", Step: "review", Assignee: talkAI1ID, Pass: 90, Depends: []string{},
+		State: "done", Assignee: talkAI1ID, Depends: []string{},
 		Stats: proto.TaskStats{Started: fixedNow - 600_000, Ended: &endedAt}, Created: fixedNow - 600_000,
 	})
 	talkPutRow(t, h, "task", "goneTask______________A", proto.GoneRow{
@@ -597,10 +594,10 @@ func TestListTasksToolAndIdleMinutesBoundaries(t *testing.T) {
 	dependsKind := "depends"
 	manualKind := "manual"
 	assertEqual(t, outAll.Tasks, []taskListItem{
-		{Task: "T-1", Title: "First task", State: "queued", Step: "work", Assignee: "Codex", Wait: &dependsKind, IdleMinutes: 4},
-		{Task: "T-3", Title: "Thread timed", State: "paused", Step: "work", Assignee: "unknownAssignee0000000A", Reviewer: "unknownReviewer0000000A", Wait: &manualKind, IdleMinutes: 1},
-		{Task: "T-4", Title: "Finished task", State: "done", Step: "review", Assignee: "Claude Code", Wait: nil, IdleMinutes: 0},
-		{Task: "T-12", Title: "Show path", State: "active", Step: "review", Assignee: "Claude Code", Reviewer: "Codex", Wait: nil, IdleMinutes: 5},
+		{Task: "T-1", Title: "First task", State: "queued", Assignee: "Codex", Wait: &dependsKind, IdleMinutes: 4},
+		{Task: "T-3", Title: "Thread timed", State: "paused", Assignee: "unknownAssignee0000000A", Wait: &manualKind, IdleMinutes: 1},
+		{Task: "T-4", Title: "Finished task", State: "done", Assignee: "Claude Code", Wait: nil, IdleMinutes: 0},
+		{Task: "T-12", Title: "Show path", State: "active", Assignee: "Claude Code", Wait: nil, IdleMinutes: 5},
 	})
 	encoded, _ := json.Marshal(outAll)
 	assertNoNulls(t, encoded, "/tasks/2/wait", "/tasks/3/wait")
@@ -642,7 +639,6 @@ func TestNotePutTool(t *testing.T) {
 
 	grpCaller := talkCaller(GroupSession, talkSecID, "", true, Turn{})
 	taskCaller := talkCaller(TaskSession, talkAI1ID, talkTask2ID, false, Turn{})
-	revCaller := talkCaller(ReviewSession, talkAI2ID, talkTask1ID, false, Turn{})
 
 	_, err := Tools["note_put"].Call(t.Context(), h, grpCaller, json.RawMessage(`{"text":"ghp_0123456789abcdefghijklmnopqrstuvwxyz"}`))
 	assertErrorCode(t, err, "secret")
@@ -661,12 +657,10 @@ func TestNotePutTool(t *testing.T) {
 	noteCmd2 := mustDecodeCmd[proto.Note](t, home.asked[1])
 	assertEqual(t, noteCmd2.Task, &tid2)
 
-	for i, c := range []Caller{taskCaller, revCaller} {
-		mustCallTalk[idResult](t, h, c, "note_put", `{"text":"Session note"}`)
-		nc := mustDecodeCmd[proto.Note](t, home.asked[2+i])
-		wantTask := proto.ID(c.Task)
-		assertEqual(t, nc.Task, &wantTask)
-	}
+	mustCallTalk[idResult](t, h, taskCaller, "note_put", `{"text":"Session note"}`)
+	nc := mustDecodeCmd[proto.Note](t, home.asked[2])
+	wantTask := proto.ID(taskCaller.Task)
+	assertEqual(t, nc.Task, &wantTask)
 
 	for _, bad := range []string{`{}`, `{"text":null}`, `[]`} {
 		_, err := Tools["note_put"].Call(t.Context(), h, grpCaller, json.RawMessage(bad))
@@ -786,7 +780,7 @@ func TestPostToolRequirementSummaryAndRefusals(t *testing.T) {
 	const reqID = "w_e99TfEZyQ5LEQo5H4EwQ"
 	talkPutRow(t, h, "req", reqID, proto.ReqRow{
 		RowHeader: proto.RowHeader{Type: "req", ID: reqID, Seq: 7},
-		Pos:       7, Group: talkGroupID, Num: 3, Title: "Connection path", Stage: "accepted",
+		Pos:       7, Group: talkGroupID, Num: 3, Title: "Connection path", Stage: "ready",
 		Requester: talkOwnerID, Cards: []string{}, Cost: []proto.ReqCost{}, Cap: 200, Created: seamStart,
 	})
 

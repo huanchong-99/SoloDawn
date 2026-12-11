@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
-	"github.com/huanchong-99/SoloDawn/internal/store"
 )
 
 // Pausing and resuming a group: group pause and group resume
@@ -55,7 +54,7 @@ func pauResume(s *State, c Command) (Result, *Refusal) {
 	}
 	handed := s.cardHandOn(c.Disk, c.Now)
 	rows := append(pauRows(s, c, nil, pauCodeResumed), handed.Rows...)
-	return Result{Rows: rows, Items: pauWake(s, c.Disk.Queued())}, nil
+	return Result{Rows: rows, Items: pauWake(s)}, nil
 }
 
 // pauRows builds the updated group row and main-line system message.
@@ -69,11 +68,11 @@ func pauRows(s *State, c Command, paused *proto.GroupPause, code string) []Row {
 
 // pauWake collects the inbox items of task-machine row 24 across the group's
 // tasks in task-id order.
-func pauWake(s *State, queued []store.Item) []Item {
+func pauWake(s *State) []Item {
 	var items []Item
 	for _, id := range slices.Sorted(maps.Keys(s.Tasks)) {
 		_, fx, _ := Step(s.Tasks[id], Event{Kind: OnGroupResume, By: ByHome})
-		items = append(items, tskItemCtx{taskID: id, kept: queued}.items(fx.Items)...)
+		items = append(items, tskItemCtx{taskID: id}.items(fx.Items)...)
 	}
 	return items
 }

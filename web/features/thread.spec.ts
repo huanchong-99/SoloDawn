@@ -326,18 +326,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(all('.tlist :is(.card, button)')).toEqual([]);
         },
       );
-      And(
-        'the summary line shows "T-12 · score 94" in English and "T-12 · 94 分" in Chinese',
-        () => {
-          const summaryLink = () => one<HTMLAnchorElement>('.thread a.tcard[href="#m-k-sum"]');
-          expect(summaryLink().textContent).toBe('T-12 · score 94');
-          prefs.lang = 'zh-CN';
-          flushSync();
-          expect(summaryLink().textContent).toBe('T-12 · 94 分');
-          prefs.lang = 'en';
-          flushSync();
-        },
-      );
+      And('the summary line shows "T-12" in English and "T-12" in Chinese', () => {
+        const summaryLink = () => one<HTMLAnchorElement>('.thread a.tcard[href="#m-k-sum"]');
+        expect(summaryLink().textContent).toBe('T-12');
+        prefs.lang = 'zh-CN';
+        flushSync();
+        expect(summaryLink().textContent).toBe('T-12');
+        prefs.lang = 'en';
+        flushSync();
+      });
       When('the reader clicks a main-line card link in the thread', () => {
         scrolled = undefined;
         one('.scroller').scrollTo = ((arg: ScrollToOptions) => {
@@ -392,7 +389,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(texts('.ti.working p')).toEqual(['Codex is working']);
       });
       And(
-        'while the reviewer "Claude Code" works on task 12 too, the thread shows both, each under its picture',
+        'while "Claude Code" works on task 12 too, the thread shows both, each under its picture',
         () => {
           const claude = (state: string) =>
             home.write(
@@ -453,116 +450,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'Review blocks show pass, sent-back and veto states with round numbers and file locations',
-    ({ Given, When, Then, And }) => {
-      Given(
-        'the thread of task 12 holds a sent-back review, a veto review and a passed review',
-        () => {
-          home.write(
-            website,
-            example('row-msg-review', {
-              id: 'rev-fail',
-              thread: taskId,
-              body: {
-                task: taskId,
-                num: 12,
-                title: 'Show connection path',
-                report: 'hF6RgxMZ6JxNZWvbgMJ4rA',
-                round: 1,
-                score: 86,
-                pass: 90,
-                ok: false,
-                items: [
-                  { text: 'Missing `relay` event', veto: false, file: 'path.go', line: 88 },
-                  { text: 'Unused field', veto: false, file: 'conn.go' },
-                ],
-              },
-            }),
-          );
-          home.write(
-            website,
-            example('row-msg-review', {
-              id: 'rev-veto',
-              thread: taskId,
-              body: {
-                task: taskId,
-                num: 12,
-                title: 'Show connection path',
-                report: 'hF6RgxMZ6JxNZWvbgMJ4rA',
-                round: 2,
-                score: 0,
-                pass: 90,
-                ok: false,
-                items: [{ text: 'Leaked token in fixture', veto: true }],
-              },
-            }),
-          );
-          home.write(
-            website,
-            example('row-msg-review', {
-              id: 'rev-ok',
-              thread: taskId,
-              body: {
-                task: taskId,
-                num: 12,
-                title: 'Show connection path',
-                report: 'hF6RgxMZ6JxNZWvbgMJ4rA',
-                round: 3,
-                score: 94,
-                pass: 90,
-                ok: true,
-                items: [],
-              },
-            }),
-          );
-        },
-      );
-      When('the thread of task 12 is mounted', async () => {
-        show(Thread, { group, task });
-        await vi.waitFor(() => expect(group.paging(taskId).more).toBe(false));
-        flushSync();
-      });
-      Then(
-        'the sent-back review has tone "danger", badge "Review · Round 1 · Sent back", score "86", "Pass 90" and locations "path.go:88" and "conn.go"',
-        () => {
-          const items = all('.tlist > .ti');
-          const fail = items[0];
-          expect(fail.querySelector('.ti-head .badge')?.textContent).toBe(
-            'Review · Round 1 · Sent back',
-          );
-          expect(fail.querySelector<HTMLElement>('.ti-head .badge')?.dataset.tone).toBe('danger');
-          expect(fail.querySelector<HTMLElement>('.review')?.dataset.tone).toBe('danger');
-          expect(fail.querySelector('.score')?.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-            '86Pass 90',
-          );
-          expect(
-            [...fail.querySelectorAll('.bul code')].map((el) => el.textContent?.trim()),
-          ).toEqual(['relay', 'path.go:88', 'conn.go']);
-        },
-      );
-      And('the veto review shows the "Veto" badge and score "0"', () => {
-        const veto = all('.tlist > .ti')[1];
-        expect([...veto.querySelectorAll('.veto')].map((el) => el.textContent?.trim())).toEqual([
-          'Veto',
-        ]);
-        expect(veto.querySelector('.score b')?.textContent).toBe('0');
-      });
-      And(
-        'the passed review has tone "ok", badge "Review · Round 3 · Passed" and score "94"',
-        () => {
-          const passed = all('.tlist > .ti')[2];
-          expect(passed.querySelector('.ti-head .badge')?.textContent).toBe(
-            'Review · Round 3 · Passed',
-          );
-          expect(passed.querySelector<HTMLElement>('.ti-head .badge')?.dataset.tone).toBe('ok');
-          expect(passed.querySelector<HTMLElement>('.review')?.dataset.tone).toBe('ok');
-          expect(passed.querySelector('.score b')?.textContent).toBe('94');
-        },
-      );
-    },
-  );
-
-  Scenario(
     "Done tasks appear under the secretary's name, 1.0 system codes have client wording and postponed codes fall back cleanly",
     ({ Given, When, Then, And }) => {
       const activeCodes = [
@@ -587,7 +474,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           const bodies: p.MsgRow['body'][] = [
             { code: 'task_done', task: taskId },
             { code: 'task_failed', task: taskId, reason: 'failures' },
-            { code: 'task_failed', task: taskId, reason: 'review_rounds' },
             {
               code: 'turn_interrupted',
               ai: codexId,
@@ -652,12 +538,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
       });
       Then(
-        'the task_done row reads "Secretary T-12 passed review and is done · Show connection path" with an ok check icon',
+        'the task_done row reads "Secretary T-12 is done · Show connection path" with an ok check icon',
         () => {
           const done = all('.tlist > .ti.sys')[0];
           expect(done.querySelector('.glyph')?.getAttribute('data-tone')).toBe('ok');
           expect(done.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-            'Secretary T-12 passed review and is done · Show connection path · 09:58',
+            'Secretary T-12 is done · Show connection path · 09:58',
           );
         },
       );
@@ -666,14 +552,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         const rendered = rows.join('\n');
         for (const code of activeCodes) expect(rendered).not.toContain(code);
         expect(rendered).toContain('Task T-12 stopped after repeated failures.');
-        expect(rendered).toContain('Task T-12 stopped after repeated failed reviews.');
         expect(rendered).toContain("Codex's turn crashed. · T-12 · signal 9");
         expect(rendered).toContain("Codex's turn timed out.");
         expect(rendered).toContain("Codex's turn was stopped.");
         expect(rendered).toContain("Codex's sign-in is no longer valid. · expired token");
         expect(rendered).toContain('Codex started a new session from the task notes. · T-12');
         expect(rendered).toContain('This group has no secretary AI.');
-        expect(rows.slice(9)).toEqual(
+        expect(rows.slice(8)).toEqual(
           [
             'T-12 is paused: the AIs went 10 rounds without a person. Reply in its thread to carry on.',
             'T-14 is paused: the AIs went 3 rounds without a person. Reply in its thread to carry on.',
@@ -692,17 +577,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
       And('only the round limit of a task that waits for a person is warm', () => {
         const tones = all<HTMLElement>('.tlist .ti.sys .glyph').map((el) => el.dataset.tone);
-        expect(tones.slice(9, 20)).toEqual([undefined, 'dawn', ...Array(9).fill(undefined)]);
+        expect(tones.slice(8, 19)).toEqual([undefined, 'dawn', ...Array(9).fill(undefined)]);
       });
       And(
-        'switching the language to Chinese words task_done under "Secretary" as "T-12 通过评审，已完成" and every other row in Chinese',
+        'switching the language to Chinese words task_done under "Secretary" as "T-12 已完成" and every other row in Chinese',
         () => {
           prefs.lang = 'zh-CN';
           flushSync();
-          expect(all('.tlist > .ti.sys')[0].textContent).toContain(
-            'Secretary T-12 通过评审，已完成',
-          );
-          expect(texts('.tlist .ti.sys').slice(9, 20)).toEqual(
+          expect(all('.tlist > .ti.sys')[0].textContent).toContain('Secretary T-12 已完成');
+          expect(texts('.tlist .ti.sys').slice(8, 19)).toEqual(
             [
               'T-12 已暂停：AI 之间来回了 10 轮，没有人参与。在话题里说句话就会继续。',
               'T-14 已暂停：AI 之间来回了 3 轮，没有人参与。在话题里说句话就会继续。',
@@ -728,7 +611,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
       Then('the main line also renders the task_done notice under "Secretary"', () => {
         expect(one('#m-sys-main-done').textContent!.replace(/\s+/g, ' ')).toContain(
-          'Secretary T-12 passed review and is done · Show connection path',
+          'Secretary T-12 is done · Show connection path',
         );
       });
     },

@@ -5,14 +5,7 @@
   import { jumpToMessage } from '../../lib/jump';
   import { t } from '../../lib/prefs.svelte';
   import type { TaskRow } from '../../lib/proto';
-  import {
-    reviewLine,
-    taskBadge,
-    taskKindBadges,
-    taskSteps,
-    threadPreview,
-    waitBadge,
-  } from '../../lib/task';
+  import { taskBadge, taskKindBadges, taskSteps, threadPreview, waitBadge } from '../../lib/task';
   import Avatar from '../Avatar.svelte';
   import { taskWords } from '../board/view';
   import Icon from '../Icon.svelte';
@@ -42,7 +35,6 @@
   const steps = $derived(taskSteps(group, task, badge.text));
   const waiting = $derived(waitBadge(group, task.wait));
   const waitWords = $derived(plainWaitWords(group, task));
-  const review = $derived(reviewLine(group, task));
 
   $effect(() => {
     if (open) opened = true;
@@ -118,16 +110,6 @@
       <dt>{t('task.kv.wait')}</dt>
       <dd>{waitWords}</dd>
     {/if}
-
-    <dt>{t('task.kv.review')}</dt>
-    <dd>
-      {#if review.verdict}
-        <span class="res" data-tone={review.tone}>
-          <Icon name={review.tone === 'ok' ? 'check' : 'x'} sm />{review.verdict}
-        </span>
-      {/if}
-      <span class="muted meta">{review.meta}</span>
-    </dd>
   </dl>
 
   <details class="fold thread-fold" bind:open>
@@ -154,11 +136,6 @@
     font-size: var(--fs-xs);
     font-weight: 500;
     white-space: nowrap;
-  }
-
-  .role-badge[data-kind='accept'] {
-    border-color: color-mix(in srgb, var(--dawn) 40%, var(--line));
-    color: var(--dawn-text, var(--dawn));
   }
 
   .badge {
@@ -224,18 +201,7 @@
     min-width: 0;
     vertical-align: middle;
   }
-  .res {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-right: 10px;
-    white-space: nowrap;
-    color: var(--tone-text, var(--text-2));
-  }
-  /* "Codex 评 · 及格 90" breaks at its spaces only, never inside a word. */
-  .meta {
-    word-break: keep-all;
-  }
+
   code {
     padding: 2px 6px;
     border-radius: var(--r-sm);

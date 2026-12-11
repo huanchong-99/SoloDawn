@@ -72,8 +72,8 @@ func homeSecSteps(sc *godog.ScenarioContext, w *homeBoardWorld) {
 		})
 	sc.Step(`^task (\d+) has model "([^"]*)" and check "([^"]*)"$`, func(n int, model, check string) error {
 		task, err := w.task(n)
-		if err == nil && (task.Model != model || task.Check != check || task.Effort != "") {
-			err = fmt.Errorf("task %d has model %q, effort %q and check %q", n, task.Model, task.Effort, task.Check)
+		if err == nil && (task.Model != model || task.Effort != "") {
+			err = fmt.Errorf("task %d has model %q, effort %q", n, task.Model, task.Effort)
 		}
 		return err
 	})
@@ -154,8 +154,8 @@ func homeSecAdd(w *homeBoardWorld, n int, req, assignee, model, check, why strin
 	return w.send("secretary", proto.TaskAdd{
 		TaskCommand: proto.TaskCommand{HomeCommand: h, Op: "add", ID: proto.ID(w.id(fmt.Sprintf("task %d", n)))},
 		Req:         proto.ID(w.id(req)), Title: "Docs: the path event", Plan: "Describe the path event.",
-		Assignee: proto.ID(w.id(assignee)), Reviewer: proto.ID(w.id("ai-one")), After: []proto.ID{},
-		Model: model, Check: check, Why: why,
+		Assignee: proto.ID(w.id(assignee)), After: []proto.ID{},
+		Model: model, Why: why,
 	})
 }
 

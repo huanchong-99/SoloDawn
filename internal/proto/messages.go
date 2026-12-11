@@ -12,7 +12,6 @@ type BriefBody struct {
 	Criteria   []string         `json:"criteria"`
 	Scope      BriefScope       `json:"scope"`
 	Tasks      []BriefTask      `json:"tasks"`
-	Pass       int              `json:"pass"`
 	Requester  string           `json:"requester"`
 	Replaces   *string          `json:"replaces"`
 	Preset     string           `json:"preset,omitempty"`
@@ -43,18 +42,14 @@ type BriefScope struct {
 }
 
 type BriefTask struct {
-	Title      string   `json:"title"`
-	Assignee   string   `json:"assignee"`
-	Reviewer   string   `json:"reviewer"`
-	Foundation bool     `json:"foundation"`
-	Depends    []int    `json:"depends"`
-	After      []string `json:"after,omitempty"`
-	Accept     True     `json:"accept,omitempty"`
+	Title    string   `json:"title"`
+	Assignee string   `json:"assignee"`
+	Depends  []int    `json:"depends"`
+	After    []string `json:"after,omitempty"`
 	// The secretary's choice for the task: the model and thinking level of
-	// its assignee's session, how its reviewer checks the work, and why.
+	// its assignee's session, and why.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
-	Check  string `json:"check,omitempty"`
 	Why    string `json:"why,omitempty"`
 }
 
@@ -64,7 +59,6 @@ type BriefTask struct {
 type TaskChoice struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort"`
-	Check  string `json:"check"`
 }
 
 type TaskBody struct {
@@ -104,8 +98,6 @@ type DecisionOption struct {
 
 type SummaryBody struct {
 	Task    string `json:"task"`
-	Score   int    `json:"score"`
-	Rounds  int    `json:"rounds"`
 	Minutes int    `json:"minutes"`
 }
 
@@ -161,26 +153,6 @@ type ConfirmBody struct {
 	What string   `json:"what"`
 	AI   string   `json:"ai"`
 	To   []string `json:"to"`
-}
-
-type ReviewBody struct {
-	Task   string       `json:"task"`
-	Num    int          `json:"num"`
-	Title  string       `json:"title"`
-	Report string       `json:"report"`
-	Round  int          `json:"round"`
-	Score  int          `json:"score"`
-	Pass   int          `json:"pass"`
-	OK     bool         `json:"ok"`
-	Items  []ReviewItem `json:"items"`
-}
-
-type ReviewItem struct {
-	Text string  `json:"text"`
-	Veto bool    `json:"veto"`
-	File *string `json:"file,omitempty"`
-	Line *int    `json:"line,omitempty"`
-	Task string  `json:"task,omitempty"`
 }
 
 // SystemCode alone is the no_secretary body. The other system codes carry the fields below.

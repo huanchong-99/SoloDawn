@@ -37,7 +37,7 @@ Feature: The board tools of the host
     Given "Atlas" is in the task session of T-12 and the host holds E-812 (claim, open, "Atlas", what "internal/conn/switch.go"), E-825 (agreement, open, approved by "Alex") and E-700 (question, closed)
     When "Atlas" calls board_read
     Then the result names REQ-3 with its title and the stage "working"
-    And its entries are, in this order: E-825 agreement; T-13 blocked "waits for T-12"; T-12 claim "working"; E-812 claim; T-11 done "passed 94 of 90" with branch "t11-proto" and commit "9f2c1ab"
+    And its entries are, in this order: E-825 agreement; T-13 blocked "waits for T-12"; T-12 claim "working"; E-812 claim; T-11 done "done" with branch "t11-proto" and commit "9f2c1ab"
     And E-825 has approved "Alex" and E-700 is not among them
     When "Atlas" calls board_read with closed true
     Then E-700 is among the entries

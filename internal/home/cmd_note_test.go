@@ -186,10 +186,10 @@ func TestNotePutDuplicateIDRefused(t *testing.T) {
 	noteRefused(t, noteApply(t, s, d, receipts{}, browser, dup), "conflict")
 }
 
-func TestNoteForgetReplacesNoteAndReviewWithGoneMarker(t *testing.T) {
+func TestNoteForgetReplacesNoteWithGoneMarker(t *testing.T) {
 	s := noteState(t)
 	d := noteDisk{
-		msgs:  map[string]proto.MsgRow{id(120): {RowHeader: proto.RowHeader{Type: "msg", ID: id(120)}, Kind: "review"}},
+		msgs:  map[string]proto.MsgRow{},
 		notes: map[string]proto.NoteRow{id(121): {RowHeader: proto.RowHeader{Type: "note", ID: id(121)}}},
 	}
 	r := receipts{}
@@ -204,16 +204,7 @@ func TestNoteForgetReplacesNoteAndReviewWithGoneMarker(t *testing.T) {
 	again := noteApply(t, s, d, r, browser, cmd)
 	equal(t, again, home.Result{Answer: store.Outcome{OK: true}})
 
-	adminDev := device(15)
-	msgCmd := fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"msg","id":%q}`, id(123), noteTS, groupID, id(120))
-	res = noteApply(t, s, d, r, adminDev, msgCmd)
-	equal(t, res.Answer, store.Outcome{OK: true})
-	equal(t, []any{res.Rows[0].Value()}, []any{proto.GoneRow{RowHeader: proto.RowHeader{Type: "msg", ID: id(120), Seq: 12}, Gone: true}})
-	noteNulls(t, res.Rows[0].Value())
-	s.Commit(res)
-	delete(d.msgs, id(120))
-
-	fresh := fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"msg","id":%q}`, id(124), noteTS, groupID, id(120))
+	fresh := fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"note","id":%q}`, id(124), noteTS, groupID, id(121))
 	noteRefused(t, noteApply(t, s, d, r, browser, fresh), "not_found")
 }
 
@@ -253,25 +244,15 @@ func TestNoteForgetRefusals(t *testing.T) {
 			payload: fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"","id":%q}`, id(130), noteTS, groupID, id(121)),
 			code:    "bad_request",
 		},
+		"for a message row": {
+			by:      browser,
+			payload: fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"msg","id":%q}`, id(130), noteTS, groupID, id(131)),
+			code:    "bad_request",
+		},
 		"for a missing note": {
 			by:      browser,
 			payload: fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"note","id":%q}`, id(130), noteTS, groupID, id(135)),
 			code:    "not_found",
-		},
-		"for a missing message": {
-			by:      browser,
-			payload: fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"msg","id":%q}`, id(130), noteTS, groupID, id(135)),
-			code:    "not_found",
-		},
-		"for a text message": {
-			by:      browser,
-			payload: fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"msg","id":%q}`, id(130), noteTS, groupID, id(131)),
-			code:    "conflict",
-		},
-		"for a brief card": {
-			by:      browser,
-			payload: fmt.Sprintf(`{"t":"forget","n":%q,"ts":%d,"g":%q,"r":"msg","id":%q}`, id(130), noteTS, groupID, id(132)),
-			code:    "conflict",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

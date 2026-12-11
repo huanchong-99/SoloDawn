@@ -435,7 +435,7 @@ func (w *homeRcostWorld) seedAcceptedReq(label string) error {
 			return err
 		}
 	}
-	return w.b.putTask(6, label, "ai-three", "ai-one", "done", func(t *proto.TaskRow) { t.Accept = true })
+	return w.b.putTask(6, label, "ai-three", "ai-one", "done", nil)
 }
 
 func (w *homeRcostWorld) sendArchive(who, label string, keep ...string) error {

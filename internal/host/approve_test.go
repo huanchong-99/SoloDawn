@@ -408,7 +408,7 @@ func (fx *approveFixture) buildDecisionItem(actSigner identity.Key, s Session, c
 	by := fx.human1ID
 	at := int64(seamStart)
 	var task string
-	if s.Kind == TaskSession || s.Kind == ReviewSession {
+	if s.Kind == TaskSession {
 		task = s.Task
 	}
 	msg := fx.makeCardMsg(card, "decision", task, &proto.CardState{
@@ -547,24 +547,17 @@ func assertPostedApprovalCard(t *testing.T, fx *approveFixture, got proto.Post[p
 	mustApproveDeepEqual(t, got.Body.Why, tc.why, "Body.Why")
 }
 
-func TestCardsAcrossTaskReviewAndGroupSessions(t *testing.T) {
+func TestCardsAcrossTaskAndGroupSessions(t *testing.T) {
 	fx := newApproveFixture(t)
-	reviewTask := string(approveTestID(45))
-	reviewKey := SessionKey{Group: fx.groupID, Member: fx.memberID, Task: reviewTask}
 	groupKey := SessionKey{Group: fx.groupID, Member: fx.memberID}
-	mustApproveNoErr(t, fx.h.Sessions.Create(Session{
-		SessionKey: reviewKey, Kind: ReviewSession, Folder: runFolder("review/45"), Agent: "claude", Home: fx.homeKey.ID(), Name: "Reviewer",
-	}))
 	mustApproveNoErr(t, fx.h.Sessions.Create(Session{
 		SessionKey: groupKey, Kind: GroupSession, Folder: runFolder("repo"), Agent: "claude", Home: fx.homeKey.ID(), Name: "Secretary", Secretary: true,
 	}))
 
 	assertSessionKindApproval(t, fx, fx.sessKey, fx.taskID)
-	assertSessionKindApproval(t, fx, reviewKey, reviewTask)
 	assertSessionKindApproval(t, fx, groupKey, "")
 
 	assertSessionKindDecision(t, fx, fx.sessKey, fx.taskID, 3)
-	assertSessionKindDecision(t, fx, reviewKey, reviewTask, 2)
 	assertSessionKindDecision(t, fx, groupKey, "", 1)
 }
 
@@ -1155,7 +1148,7 @@ func seedCodexSessions(t *testing.T, fx *approveFixture) (SessionKey, SessionKey
 	for _, s := range []Session{
 		{SessionKey: codexKey, Kind: TaskSession, Folder: runFolder("wt/50-codex"), Agent: "codex", Home: fx.homeKey.ID(), Name: "Codex"},
 		{SessionKey: groupKey, Kind: GroupSession, Folder: runFolder("repo"), Agent: "codex", Home: fx.homeKey.ID(), Name: "Codex", Secretary: true},
-		{SessionKey: reviewKey, Kind: ReviewSession, Folder: runFolder("review/51"), Agent: "codex", Home: fx.homeKey.ID(), Name: "Codex"},
+		{SessionKey: reviewKey, Kind: TaskSession, Folder: runFolder("wt/51-codex"), Agent: "codex", Home: fx.homeKey.ID(), Name: "Codex"},
 	} {
 		mustApproveNoErr(t, fx.h.Sessions.Create(s))
 	}

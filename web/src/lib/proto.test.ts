@@ -68,7 +68,10 @@ describe('wire examples', () => {
   });
 
   it.each(examples)('%s drops an unknown field in any object', (name) => {
+    const opaque = wire.shapes[name].opaque;
     for (const path of objects(JSON.parse(goldens[name]))) {
+      const field = named(path);
+      if (opaque.some((f) => field === f || field.startsWith(`${f}.`))) continue;
       const extra = variant(name, path, (o) => (o.extra = 1));
       const read = p.decode(schemaOf[name], JSON.stringify(extra));
       expect(read, `extra field at ${path.join('.')}`).toStrictEqual(JSON.parse(goldens[name]));
@@ -168,7 +171,7 @@ describe('wire examples', () => {
     expect(
       accepts(
         'row-task',
-        variant('row-task', [], (o) => (o.review = null)),
+        variant('row-task', [], (o) => (o.report = null)),
       ),
     ).toBe(false);
   });
@@ -287,12 +290,14 @@ describe('message contracts', () => {
 
   it.each(messageFiles)('%s permits null only where the contract names it', (name) => {
     const row = JSON.parse(goldens[name]);
+    const opaque = wire.shapes[name].opaque;
     const nullable = ['thread', 're'];
     if (row.state === null) nullable.push('state');
     if (row.kind === 'brief') nullable.push('body.replaces');
     for (const path of objects(row)) {
       for (const key of Object.keys(at(row, path))) {
         const field = named([...path, key]);
+        if (opaque.some((f) => field === f || field.startsWith(`${f}.`))) continue;
         const changed = variant(name, path, (o) => (o[key] = null));
         expect(accepts(name, changed), field).toBe(nullable.includes(field));
       }
@@ -444,7 +449,6 @@ describe('decode', () => {
     ['cmd-ok', 'cmd'],
     ['cmd-ok', 'watch.start'],
     ['cmd-started', 'cmd'],
-    ['cmd-reviewed', 'cmd'],
     ['cmd-pair-link', 'cmd'],
     ['cmd-invite-link', 'cmd'],
     ['cmd-noted', 'cmd'],
@@ -577,12 +581,7 @@ describe('objects and errors as Go reads them', () => {
 describe('commands', () => {
   // The posts of the board's examples (contracts/board.md 4.2) and of a meeting card with the
   // secretary's recommendation, which no message row of their kind's other examples carries.
-  const boardPosts = [
-    'post-report-branch',
-    'post-review-task',
-    'post-summary-req',
-    'post-meeting-recommend',
-  ];
+  const boardPosts = ['post-report-branch', 'post-summary-req', 'post-meeting-recommend'];
   const posts = examples.filter((name) => name.startsWith('post-') && !boardPosts.includes(name));
   // The rows of the secretary's examples, each of which carries a post of its own.
   const secretaryRows = [
@@ -612,12 +611,6 @@ describe('commands', () => {
     const post = p.decode(p.Post, goldens['post-report-branch']);
     expect(post.kind).toBe('report');
     expect(post.body).toStrictEqual({ branch: 't12-path', commit: '9f2c1ab' });
-  });
-
-  it('post-review-task names the task whose part an item faults', () => {
-    const post = p.decode(p.Post, goldens['post-review-task']);
-    const task = p.decode(p.TaskRow, goldens['row-task']);
-    expect(post.kind === 'review' && post.body.items[0].task).toBe(task.id);
   });
 
   it('post-summary-req is the post row-msg-summary-req carries, signed', () => {
@@ -752,7 +745,6 @@ describe('host surface', () => {
   it('reads the profile golden files with their command and row schemas', () => {
     expect(schemaOf['member-add_ai-profile']).toBe(p.MemberAddAI);
     expect(schemaOf['member-set-profile']).toBe(p.MemberSet);
-    expect(schemaOf['row-task-stuck']).toBe(p.TaskRow);
     const row = p.decode(p.AIMemberRow, goldens['row-member-ai']);
     expect([row.model, row.effort, row.tier, row.skills]).toEqual([
       'gpt-5.4',
@@ -760,12 +752,6 @@ describe('host surface', () => {
       'strong',
       'Go backend, protocol design',
     ]);
-    expect(p.decode(p.TaskRow, goldens['row-task-stuck']).stuck).toEqual({
-      kind: 'review',
-      n: 2,
-      ask: true,
-    });
-    expect(p.decode(p.TaskRow, goldens['row-task']).stuck).toBeUndefined();
     expect(p.decode(p.HostInfo, goldens['host-info-answer']).agents.map((a) => a.models)).toEqual([
       [
         {
@@ -1019,10 +1005,7 @@ describe('blackboard shapes', () => {
     const group = p.decode(p.GroupRow, goldens['row-group-repo']);
     expect([group.reqs, group.repo]).toEqual([3, 'git@example.com:team/website.git']);
 
-    const acceptTask = JSON.parse(goldens['row-task-accept']);
-    expect(p.decode(p.TaskRow, goldens['row-task-accept']).accept).toBe(true);
-    expect(v.safeParse(p.TaskRow, { ...acceptTask, accept: false }).success).toBe(false);
-    expect(p.decode(p.TaskRow, goldens['row-task-added']).fixes).toBeTruthy();
+    expect(p.decode(p.TaskRow, goldens['row-task-added']).origin).toBe('added');
     expect(p.decode(p.TaskRow, goldens['row-task-req']).branch).toBe('t11-proto');
   });
 
@@ -1114,14 +1097,14 @@ describe("the secretary's shapes", () => {
     expect(pending.kind === 'meeting' && pending.body.recommend).toBe(undefined);
   });
 
-  it("reads each task's model, level, review method and reason, and the lookup of a brief", () => {
+  it("reads each task's model, level and reason, and the lookup of a brief", () => {
     const brief = p.decode(p.MsgRow, goldens['row-msg-brief-choice']);
     if (brief.kind !== 'brief') throw new Error('not a brief');
-    expect(brief.body.tasks.map(({ model, effort, check }) => [model, effort, check])).toEqual([
-      ['gpt-5.4', 'high', 'test'],
-      ['gpt-5.4-mini', undefined, 'browser'],
+    expect(brief.body.tasks.map(({ model, effort }) => [model, effort])).toEqual([
+      ['gpt-5.4', 'high'],
+      ['gpt-5.4-mini', undefined],
     ]);
-    expect(brief.body.tasks[0].why).toBe('Protocol work: the strong model, and its tests decide.');
+    expect(brief.body.tasks[0].why).toBe('Protocol work: the strong model.');
     expect(brief.body.lookup).toStrictEqual({
       online: true,
       at: body('row-msg-brief-choice').lookup.at,
@@ -1145,8 +1128,8 @@ describe("the secretary's shapes", () => {
   it("reads the person's choices from the confirm that applied them", () => {
     const act = p.decode(p.Act, goldens['act-confirm-choice']);
     expect(JSON.parse(act.arg ?? '')).toEqual([
-      { model: 'gpt-5.4', effort: 'high', check: 'test' },
-      { model: 'gpt-5.4', effort: 'low', check: 'read' },
+      { model: 'gpt-5.4', effort: 'high' },
+      { model: 'gpt-5.4', effort: 'low' },
     ]);
     const row = p.decode(p.MsgRow, goldens['row-msg-brief-choice']);
     // The confirmed brief keeps that act, signed: the choices are read from it.
@@ -1233,7 +1216,7 @@ describe("the secretary's shapes", () => {
     expect(added.body).toStrictEqual({
       added: p.decode(p.TaskRow, goldens['row-task-choice']).id,
       model: 'gpt-5.4-mini',
-      why: 'A page of text: the small model is enough, and reading it is the review.',
+      why: 'A page of text: the small model is enough.',
     });
     const report = (change: (o: Obj) => void) =>
       accepts('row-msg-summary-added', withBody('row-msg-summary-added', change));
@@ -1247,17 +1230,12 @@ describe("the secretary's shapes", () => {
   it('reads the task a secretary added with its choice, and the task row that carries it', () => {
     const add = p.decode(p.TaskAdd, goldens['task-add-choice']);
     const row = p.decode(p.TaskRow, goldens['row-task-choice']);
-    expect([add.model, add.effort, add.check]).toEqual(['gpt-5.4-mini', undefined, 'read']);
-    expect([row.id, row.model, row.effort, row.check]).toEqual([
-      add.id,
-      add.model,
-      undefined,
-      'read',
-    ]);
+    expect([add.model, add.effort]).toEqual(['gpt-5.4-mini', undefined]);
+    expect([row.id, row.model, row.effort]).toEqual([add.id, add.model, undefined]);
     expect(add.why).toBe(body('row-msg-summary-added').why);
-    // A task from before the choice has none of the three.
+    // A task from before the choice has neither.
     const plain = p.decode(p.TaskRow, goldens['row-task']);
-    expect([plain.model, plain.effort, plain.check]).toEqual([undefined, undefined, undefined]);
+    expect([plain.model, plain.effort]).toEqual([undefined, undefined]);
   });
 
   it("reads the secretary's thinking level on the group row and in group set", () => {
@@ -1337,7 +1315,6 @@ describe('MCP tool lists', () => {
     );
     expect(names('group')).toContain('meeting_pass');
     expect(names('task')).toContain('submit_task');
-    expect(names('review')).toContain('submit_review');
   });
 
   it('lists the external tools with task, board req, and decision recipients optional', () => {
@@ -1360,7 +1337,6 @@ describe('MCP tool lists', () => {
       'kb_search',
       'submit_task',
       'start_task',
-      'submit_review',
       'request_decision',
       'net_status',
       'next_item',
@@ -1395,7 +1371,6 @@ describe('MCP tool lists', () => {
     const secretaryTools = byName('secretary');
     const groupTools = byName('group');
     const taskTools = byName('task');
-    const reviewTools = byName('review');
 
     expect(secretaryTools.post.properties).toHaveProperty('task');
     expect(secretaryTools.post.properties).toHaveProperty('req');
@@ -1406,28 +1381,17 @@ describe('MCP tool lists', () => {
     expect(
       secretaryTools.propose_brief.properties.tasks.items!.properties!.after.default,
     ).toBeUndefined();
-    expect(secretaryTools.propose_brief.properties.tasks.items!.properties!.accept.default).toBe(
-      false,
-    );
     expect(secretaryTools.offer_meeting.required).toEqual([
       'topic',
       'attendees',
       'recommend',
       'reason',
     ]);
-    expect(secretaryTools.add_task.required).toEqual([
-      'req',
-      'title',
-      'plan',
-      'assignee',
-      'reviewer',
-      'why',
-    ]);
+    expect(secretaryTools.add_task.required).toEqual(['req', 'title', 'plan', 'assignee', 'why']);
     expect(secretaryTools.add_task.properties.after.default).toEqual([]);
     expect(secretaryTools.archive_requirement.required).toEqual(['req', 'keep']);
     expect(taskTools.submit_task.properties).toHaveProperty('branch');
     expect(taskTools.submit_task.properties).toHaveProperty('commit');
-    expect(reviewTools.submit_review.properties.items.items!.properties).toHaveProperty('task');
   });
 });
 
@@ -1488,10 +1452,7 @@ describe('mock connection', () => {
 describe('inbox', () => {
   it('carries plain items that name the rows beside them', () => {
     const { items } = p.decode(p.Inbox, goldens.inbox);
-    expect(items.map((entry) => Object.keys(entry))).toEqual([
-      ['item', 'msg', 'task'],
-      ['item', 'msg', 'task'],
-    ]);
+    expect(items.map((entry) => Object.keys(entry))).toEqual([['item', 'msg', 'task']]);
     for (const { item, msg, task } of items) {
       expect(item.task).toBe(task!.id);
       expect(item.msg).toBe(msg?.id);

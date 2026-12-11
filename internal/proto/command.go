@@ -31,12 +31,10 @@ type GroupCreate struct {
 // GroupSet carries only the fields being changed; limits, when sent, is whole.
 type GroupSet struct {
 	GroupCommand
-	Name           *string `json:"name,omitempty"`
-	Pass           *int    `json:"pass,omitempty"`
-	PassFoundation *int    `json:"pass_foundation,omitempty"`
-	Limits         *Limits `json:"limits,omitempty"`
-	Secretary      ID      `json:"secretary,omitempty"`
-	Repo           *string `json:"repo,omitempty"`
+	Name      *string `json:"name,omitempty"`
+	Limits    *Limits `json:"limits,omitempty"`
+	Secretary ID      `json:"secretary,omitempty"`
+	Repo      *string `json:"repo,omitempty"`
 	// SecretaryEffort sets the thinking level the secretary coordinates
 	// with; "" removes it.
 	SecretaryEffort *string `json:"secretary_effort,omitempty"`
@@ -211,8 +209,8 @@ type SessionReplacedEvent struct {
 
 // Post is the message a person or an AI sends; its id is Nonce. B is what the
 // author signs of the body of its kind (contracts/messages.md section 2): the
-// body type of the row, EmptyBody for a summary, ReviewSigned for a review.
-// A report's and a hand-back's body is EmptyBody: their text is the account.
+// body type of the row, EmptyBody for a task summary, SummarySigned for a
+// requirement summary. A report's and a hand-back's body is EmptyBody.
 type Post[B any] struct {
 	HomeCommand
 	Kind     string `json:"kind"`
@@ -222,16 +220,6 @@ type Post[B any] struct {
 	Mentions []ID   `json:"mentions"`
 	Re       *ID    `json:"re"`
 	Body     B      `json:"body"`
-}
-
-// ReviewSigned is the part of a review body that its reviewer signs: Report is
-// the report message under review. The home adds the rest and answers with
-// the outcome: passed and round of CmdResult.
-type ReviewSigned struct {
-	Task   ID           `json:"task"`
-	Report ID           `json:"report"`
-	Score  int          `json:"score"`
-	Items  []ReviewItem `json:"items"`
 }
 
 // ConfirmSigned is what a person signs to ask to watch an AI's terminal
@@ -304,30 +292,24 @@ type TaskPreempted struct {
 	Msg ID `json:"msg"`
 }
 
-// TaskAssign has at least one of its two fields.
+// TaskAssign changes a task's assignee.
 type TaskAssign struct {
 	TaskCommand
-	Assignee ID `json:"assignee,omitempty"`
-	Reviewer ID `json:"reviewer,omitempty"`
+	Assignee ID `json:"assignee"`
 }
 
 // TaskAdd adds a task to an existing confirmed requirement.
 type TaskAdd struct {
 	TaskCommand
-	Req        ID     `json:"req"`
-	Title      string `json:"title"`
-	Plan       string `json:"plan"`
-	Assignee   ID     `json:"assignee"`
-	Reviewer   ID     `json:"reviewer"`
-	After      []ID   `json:"after"`
-	Foundation bool   `json:"foundation"`
-	Accept     True   `json:"accept,omitempty"`
-	Fixes      ID     `json:"fixes,omitempty"`
+	Req      ID     `json:"req"`
+	Title    string `json:"title"`
+	Plan     string `json:"plan"`
+	Assignee ID     `json:"assignee"`
+	After    []ID   `json:"after"`
 	// The secretary's choice for the task, as in an entry of a brief, and
 	// why it added the task.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
-	Check  string `json:"check,omitempty"`
 	Why    string `json:"why,omitempty"`
 }
 

@@ -9,11 +9,7 @@
   "brief": "KaiCW9JC8UOG7lKNduDo8Q",
   "plan": "Describe the path event in the README.",
   "state": "active",
-  "step": "work",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
-  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-  "foundation": false,
-  "pass": 90,
   "depends": [
     "L9B9YjOaMg_DDo33YLJPkA"
   ],
@@ -29,6 +25,5 @@
   },
   "created": 1763700950000,
   "req": "w_e99TfEZyQ5LEQo5H4EwQ",
-  "model": "gpt-5.4-mini",
-  "check": "read"
+  "model": "gpt-5.4-mini"
 }

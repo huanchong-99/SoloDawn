@@ -22,13 +22,6 @@
       : t('summary.kind');
   });
 
-  const rounds = $derived(
-    t(body?.rounds === 1 ? 'summary.rounds.one' : 'summary.rounds.many').replace(
-      '{n}',
-      String(body?.rounds),
-    ),
-  );
-
   function formatDuration(minutes: number, spaced: boolean) {
     if (minutes < 1) return t('summary.under_minute');
     const h = Math.floor(minutes / 60);
@@ -61,8 +54,6 @@
     </header>
     {#if taskRow}<h3>{taskRow.title}</h3>{/if}
     <ul class="stats">
-      <li><b>{body.score}</b><span>{t('summary.score')}</span></li>
-      <li><b>{rounds}</b><span>{t('summary.rounds')}</span></li>
       <li><b>{duration}</b><span>{t('summary.time')}</span></li>
     </ul>
   </section>

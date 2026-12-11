@@ -1,24 +1,39 @@
 <script lang="ts">
   import type { CardProps } from '../../lib/mounts.svelte';
-  import { t } from '../../lib/prefs.svelte';
   import Rich from '../Rich.svelte';
 
-  /** Scored review block: score against pass threshold and itemized remarks. */
+  interface LegacyItem {
+    text: string;
+    file?: string;
+    line?: number;
+  }
+
+  function legacyItems(body: Record<string, unknown>): LegacyItem[] {
+    if (!Array.isArray(body.items)) return [];
+    const out: LegacyItem[] = [];
+    for (const raw of body.items) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      if (typeof item.text !== 'string' || !item.text) continue;
+      out.push({
+        text: item.text,
+        file: typeof item.file === 'string' && item.file ? item.file : undefined,
+        line: typeof item.line === 'number' ? item.line : undefined,
+      });
+    }
+    return out;
+  }
+
+  /** Read-only display for historical pre-no-review review messages (contracts/storage.md §7). */
   let { group, msg }: CardProps<'review'> = $props();
-  const body = $derived(msg.body);
+  const items = $derived(legacyItems(msg.body));
 </script>
 
-<div class="review" data-tone={body.ok ? 'ok' : 'danger'}>
-  <div class="score">
-    <b>{body.score}</b>{t('thread.review.pass').replace('{n}', String(body.pass))}
-  </div>
-  {#if body.items.length}
+{#if items.length}
+  <div class="review">
     <ul class="bul">
-      {#each body.items as item, i (i)}
+      {#each items as item, i (i)}
         <li>
-          {#if item.veto}
-            <span class="badge solid veto" data-tone="danger">{t('thread.review.veto')}</span>
-          {/if}
           <Rich {group} text={item.text} mentions={[]} />
           {#if item.file}
             <code class="loc">
@@ -28,32 +43,15 @@
         </li>
       {/each}
     </ul>
-  {:else}
-    <p class="summary">{t(body.ok ? 'thread.review.ok' : 'thread.review.fail')}</p>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <style>
-  /* A scored review: an inset block with the score, a result, in its tone. */
   .review {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--sp-3);
     padding: 10px var(--sp-3);
     border-radius: var(--r-md);
     background: var(--surface-2);
     font-size: var(--fs-sm);
-  }
-  .score {
-    text-align: center;
-    line-height: 1.3;
-    color: var(--text-3);
-    font-size: var(--fs-xs);
-  }
-  .score b {
-    display: block;
-    color: var(--tone-text);
-    font: 600 var(--fs-xl) / 1.2 var(--font-sans);
   }
   .bul {
     list-style: disc;
@@ -69,14 +67,5 @@
   }
   .loc {
     margin-left: 4px;
-  }
-  .veto {
-    height: 18px;
-    padding: 0 6px;
-    margin-right: 4px;
-  }
-  .summary {
-    align-self: center;
-    color: var(--text-2);
   }
 </style>

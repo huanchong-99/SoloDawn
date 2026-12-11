@@ -71,8 +71,6 @@ type Cmd struct {
 type CmdResult struct {
 	Success
 	Num      int    `json:"num,omitempty"`
-	Passed   *bool  `json:"passed,omitempty"`
-	Round    int    `json:"round,omitempty"`
 	Link     string `json:"link,omitempty"`
 	Code     string `json:"code,omitempty"`
 	Expires  int64  `json:"expires,omitempty"`

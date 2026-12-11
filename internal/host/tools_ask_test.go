@@ -122,13 +122,11 @@ func askPutHuman(h *Host, group, id, name string) {
 
 func askPutGroup(h *Host, group string, limits proto.Limits) {
 	row := proto.GroupRow{
-		RowHeader:      proto.RowHeader{Type: "group", ID: group, Seq: 1},
-		Name:           "Website",
-		Home:           "home-device",
-		Pass:           90,
-		PassFoundation: 70,
-		Limits:         limits,
-		Created:        seamStart,
+		RowHeader: proto.RowHeader{Type: "group", ID: group, Seq: 1},
+		Name:      "Website",
+		Home:      "home-device",
+		Limits:    limits,
+		Created:   seamStart,
 	}
 	h.Rows.Put(group, "group", group, json.RawMessage(marshalWire(row)))
 }
@@ -249,7 +247,6 @@ func TestAskAndReplySchemasMatchToolsGolden(t *testing.T) {
 	named := map[string]proto.ToolList{
 		"secretary": lists.Secretary,
 		"group":     lists.Group,
-		"review":    lists.Review,
 		"task":      lists.Task,
 	}
 	for label, list := range named {
@@ -259,7 +256,6 @@ func TestAskAndReplySchemasMatchToolsGolden(t *testing.T) {
 	for _, c := range []Caller{
 		{Session: Session{Kind: GroupSession, Secretary: true}, Level: 1},
 		{Session: Session{Kind: GroupSession}, Level: 1},
-		{Session: Session{Kind: ReviewSession}, Level: 1},
 		{Session: Session{Kind: TaskSession}, Level: 1},
 		{Session: Session{Kind: TaskSession}, Level: 2},
 	} {

@@ -82,15 +82,15 @@ func TestRoleBriefCardsAndDecisions(t *testing.T) {
 
 func cardOptPtr(s string) *string { return &s }
 
-func TestRoleReassignmentAndReviewerWait(t *testing.T) {
+func TestRoleReassignmentWait(t *testing.T) {
 	s, d := cfmState(t), cardDisk{}
 	// The task's request, as written by task start.
 	d[calTaskID] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: calTaskID}, Kind: "task"}
 	task := s.Tasks[calTaskID]
-	task.Brief, task.Step, task.Reviewer = "", "review", calA
-	task.Assignee, task.Report = calC, id(184)
+	task.Brief = ""
+	task.Assignee = calC
 	s.Tasks[calTaskID] = task
-	assign := proto.TaskAssign{TaskCommand: proto.TaskCommand{HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(185)), Timestamp: clock, Group: proto.ID(groupID)}, Op: "assign", ID: proto.ID(calTaskID)}, Reviewer: proto.ID(calB)}
+	assign := proto.TaskAssign{TaskCommand: proto.TaskCommand{HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(185)), Timestamp: clock, Group: proto.ID(groupID)}, Op: "assign", ID: proto.ID(calTaskID)}, Assignee: proto.ID(calB)}
 	_, res := postSend(t, s, d, browser, assign)
 	equal(t, res.Answer.OK, true)
 	cardCommit(s, d, res)
@@ -100,7 +100,7 @@ func TestRoleReassignmentAndReviewerWait(t *testing.T) {
 	res = cardApply(t, s, d, receipts{}, guest, cfmAct(guest, 186, card.ID, "confirm", ""))
 	cardCommit(s, d, res)
 	equal(t, res.Answer.OK, true)
-	equal(t, res.Items, []home.Item{{AI: calB, Why: "review", Task: calTaskID, Msg: id(184)}})
+	equal(t, res.Items, []home.Item{{AI: calB, Why: "assign", Task: calTaskID, Msg: calTaskID}})
 	equal(t, s.Tasks[calTaskID].Wait, (*proto.TaskWait)(nil))
 }
 
@@ -112,7 +112,7 @@ func TestRoleDeniedThenGivenByTheOwner(t *testing.T) {
 	s.People[briefGuest] = person(briefGuest, guest, "admin")
 	s.Group.Limits.Failures = 3
 	first, second := briefTaskID(181, 0), briefTaskID(181, 1)
-	equal(t, s.Tasks[first].Asked, []string{briefA, briefB})
+	equal(t, s.Tasks[first].Asked, []string{briefA})
 	n := byte(190)
 	send := func(by identity.Key, kind, rest string) []home.Item {
 		t.Helper()
@@ -131,18 +131,18 @@ func TestRoleDeniedThenGivenByTheOwner(t *testing.T) {
 		return task(by, "assign", fmt.Sprintf(`,"assignee":%q`, ai))
 	}
 	send(guest, "act", fmt.Sprintf(`,"msg":%q,"action":"deny"`, cftFind(t, d, briefA).ID))
-	equal(t, give(browser, briefC), []home.Item{{AI: briefC, Why: "assign", Task: first}})
-	equal(t, s.Tasks[first].Asked, []string{briefB})
+	equal(t, give(browser, briefC), []home.Item{{AI: briefC, Why: "assign", Task: first, Msg: first}})
+	equal(t, len(s.Tasks[first].Asked), 0)
 
-	equal(t, give(guest, briefA), []home.Item{{AI: briefA, Why: "assign", Task: first}})
-	equal(t, s.Tasks[first].Asked, []string{briefB})
+	equal(t, give(guest, briefA), []home.Item{{AI: briefA, Why: "assign", Task: first, Msg: first}})
+	equal(t, len(s.Tasks[first].Asked), 0)
 	equal(t, task(browser, "pause", ""), []home.Item(nil))
 	equal(t, task(browser, "resume", ""), []home.Item{{AI: briefA, Why: "resume", Task: first}})
-	equal(t, s.Tasks[second].Asked, []string{briefB, briefA})
+	equal(t, s.Tasks[second].Asked, []string{briefB})
 
 	give(browser, briefC)
 	equal(t, give(browser, briefA), []home.Item{})
-	equal(t, s.Tasks[first].Asked, []string{briefA, briefB})
+	equal(t, s.Tasks[first].Asked, []string{briefA})
 	task(browser, "pause", "")
 	equal(t, task(browser, "resume", ""), []home.Item{})
 }

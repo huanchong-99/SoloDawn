@@ -14,37 +14,23 @@ func TestConfirmAuthorityAndParticipation(t *testing.T) {
 		cardTestSame(t, cfmEnough("listed", ai), account == "api_key")
 	}
 	for _, tc := range []struct {
-		step, who, reviewed string
-		started             int64
-		want                bool
+		state, who string
+		want       bool
 	}{
-		{"work", "assignee", "", 1, true},
-		{"work", "assignee", "", 0, false},
-		{"work", "reviewer", "", 1, false},
-		{"review", "reviewer", "", 1, true},
-		{"work", "reviewer", "reviewer", 1, true},
-		{"work", "reviewer", "former", 1, false},
-		{"review", "other", "", 1, false},
+		{"active", "assignee", true},
+		{"queued", "assignee", false},
+		{"active", "other", false},
+		{"done", "assignee", true},
+		{"cancelled", "assignee", true},
+		{"done", "other", false},
 	} {
-		task := proto.TaskRow{State: "active", Step: tc.step, Assignee: "assignee", Reviewer: "reviewer"}
-		if tc.started == 0 {
-			task.State = "queued"
-		}
-		if tc.reviewed != "" {
-			task.Review = &proto.Review{By: tc.reviewed}
-		}
+		task := proto.TaskRow{State: tc.state, Assignee: "assignee"}
 		cardTestSame(t, cfmTakesPart(task, tc.who), tc.want)
 	}
 	s := NewState("g", "h", "owner")
 	s.AIs["ai"] = proto.AIMemberRow{MemberRow: proto.MemberRow{User: "owner"}}
 	taskID := "task"
 	s.Tasks[taskID] = proto.TaskRow{State: "active", Assignee: "ai"}
-	for _, state := range []string{"done", "cancelled"} {
-		task := proto.TaskRow{State: state, Step: "review", Assignee: "a", Reviewer: "r"}
-		cardTestSame(t, cfmTakesPart(task, "a"), true)
-		cardTestSame(t, cfmTakesPart(task, "r"), true)
-		cardTestSame(t, cfmTakesPart(task, "former"), false)
-	}
 	cardTestSame(t, s.cfmAllowed(cardTestDisk{}, "other", &taskID, "ai"), true)
 	cardTestSame(t, s.cfmAllowed(cardTestDisk{}, "other", nil, "ai"), false)
 	wakes := map[string][]int64{"ai": {10}}

@@ -84,7 +84,7 @@ lists the live notes of one `type` of a group by name, or live context notes (`t
 `Retain(now, days)` is the daily transaction's cleanup operation, not a scheduler. It deletes
 what is older than `days` by the statements of [storage](../../planning/contracts/storage.md)
 section 4, which includes the rows of `processed_offer` that expired and the `receipt` rows older
-than 24 hours, whatever `days` is. A pending card, a note, a `review` message, and a confirmed
+than 24 hours, whatever `days` is. A pending card, a note (and historical `review` rows kept via `keep = 1`), and a confirmed
 brief, its tasks and their `direct` confirm cards while a task is not final, stay.
 Of the board ([board](../../planning/contracts/board.md) 2.6): the `req`, `board` and `rev` rows
 of a requirement that is not archived stay whatever their age, and so does every message named in

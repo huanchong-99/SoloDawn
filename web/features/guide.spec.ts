@@ -365,7 +365,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       expect(one('.guide-dock .step.cur b').textContent).toContain('Create your first group');
     });
 
-    When('the group "Website" has a secretary and 1 working AI', async () => {
+    When('the group "Website" has a secretary and no working AI', async () => {
       workstation!.home.add(websiteId, 'Website');
       workstation!.home.write(
         websiteId,
@@ -374,16 +374,6 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       workstation!.home.write(
         websiteId,
         example('row-member-ai', { id: secAiId, g: websiteId, user, name: 'Claude Code' }),
-      );
-      workstation!.home.write(
-        websiteId,
-        example('row-member-ai', {
-          id: 'worker-ai-1',
-          g: websiteId,
-          user,
-          name: 'Codex',
-          cli: 'codex',
-        }),
       );
       workstation!.home.write(
         websiteId,
@@ -450,15 +440,15 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       },
     );
 
-    When('the group "Website" has a secretary and 2 working AIs besides it', () => {
+    When('the group "Website" has a secretary and 1 working AI besides it', () => {
       workstation!.home.write(
         websiteId,
         example('row-member-ai', {
-          id: 'worker-ai-2',
+          id: 'worker-ai-1',
           g: websiteId,
           user,
-          name: 'Worker 2',
-          cli: 'claude',
+          name: 'Codex',
+          cli: 'codex',
         }),
       );
       flushSync();
@@ -1429,7 +1419,7 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
       await seedBrowserGuide(page, {
         defaultsSet: true,
         hasGroup: true,
-        workingAis: 1,
+        workingAis: 0,
         collapsed: false,
       });
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).click();
@@ -1467,7 +1457,7 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     await seedBrowserGuide(page, {
       defaultsSet: true,
       hasGroup: true,
-      workingAis: 1,
+      workingAis: 0,
       collapsed: true,
     });
     await page.locator('.need-ais button.btn-primary').waitFor();

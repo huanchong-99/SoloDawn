@@ -198,7 +198,7 @@ func homeBtimerReassignAndTick(w *homeBoardWorld, n int, assignee, reviewer stri
 	if err != nil {
 		return err
 	}
-	task.Assignee, task.Reviewer = w.id(assignee), w.id(reviewer)
+	task.Assignee = w.id(assignee)
 	if err := w.result(home.Result{Rows: []home.Row{home.RowOf(task)}}); err != nil {
 		return err
 	}

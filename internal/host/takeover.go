@@ -231,14 +231,10 @@ func namedTarget(h *Host, target routedTarget) (routedTarget, error) {
 	if !ok {
 		return target, &Error{"not_found", "no such task"}
 	}
-	_, reviewing := h.Sessions.Get(target.key)
 	switch {
 	case !openTask(task):
 		return target, &Error{"conflict", "the task is " + task.State}
 	case task.Assignee == target.key.Member:
-		return target, nil
-	case task.Reviewer == target.key.Member && reviewing:
-		target.kind = ReviewSession
 		return target, nil
 	}
 	return target, &Error{"conflict", "the AI has no session on that task"}

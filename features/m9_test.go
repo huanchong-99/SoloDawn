@@ -66,11 +66,7 @@ type m9World struct {
 
 	t1SubmitGate *m9ToolGate
 	t2SubmitGate *m9ToolGate
-	t3SubmitGate *m9ToolGate
 	archiveGate  *m9ToolGate
-	addTaskGate  *m9ToolGate
-	t4SubmitGate *m9ToolGate
-	t5SubmitGate *m9ToolGate
 }
 
 func newM9World(sc *godog.ScenarioContext, f fixtures) *m9World {
@@ -366,7 +362,6 @@ func m9Steps(sc *godog.ScenarioContext, f fixtures) {
 	w := newM9World(sc, f)
 	m9RegisterA1263Steps(sc, w)
 	m9RegisterA1264Steps(sc, w)
-	m9RegisterA1265Steps(sc, w)
 }
 
 func m9RegisterA1263Steps(sc *godog.ScenarioContext, w *m9World) {
@@ -377,13 +372,12 @@ func m9RegisterA1263Steps(sc *godog.ScenarioContext, w *m9World) {
 	sc.Step(`^the secretary's turn calls offer_meeting and the main line holds a pending meeting card for REQ-1$`, w.stepVerifyPendingMeetingA1263)
 	sc.Step(`^the owner starts the meeting$`, w.stepOwnerStartsMeetingA1263)
 	sc.Step(`^"Atlas", "Birch" and the secretary each get a turn marked "meet" in that order, each writes one entry and passes ready, and the meeting ends in round 1$`, w.stepVerifyMeetingDoneA1263)
-	sc.Step(`^the secretary's next turn calls propose_brief with req "REQ-1", one agreement, tasks for "Atlas" and "Birch" and a last task with accept true$`, w.stepVerifyPendingBriefA1263)
+	sc.Step(`^the secretary's next turn calls propose_brief with req "REQ-1", one agreement and tasks for "Atlas" and "Birch"$`, w.stepVerifyPendingBriefA1263)
 	sc.Step(`^the owner confirms the brief of REQ-1$`, w.stepOwnerConfirmsBriefA1263)
-	sc.Step(`^the board of REQ-1 holds the agreement approved by the owner, and T-1 and T-2 under Claims and T-3 under Blocked in board_read$`, w.stepVerifyBoardAfterConfirmA1263)
+	sc.Step(`^the board of REQ-1 holds the agreement approved by the owner, and T-1 and T-2 under Claims in board_read$`, w.stepVerifyBoardAfterConfirmA1263)
 	sc.Step(`^"Atlas" claims "path\.go", "Birch" writes a blocked entry that waits for that claim, and "Birch" gets a turn marked "board" with "unblocked" when "Atlas" closes it$`, w.stepClaimBlockUnblockA1263)
-	sc.Step(`^both submit with branch and commit and both reviews pass$`, w.stepSubmitAndPassBothA1263)
-	sc.Step(`^T-3 starts by itself, its first turn lists T-1 and T-2 with their branches and commits, and its review passes$`, w.stepVerifyAcceptTaskA1263)
-	sc.Step(`^REQ-1 is at stage "accepted" and the secretary's turn carries the notice "req_accepted"$`, w.stepVerifyReqAcceptedA1263)
+	sc.Step(`^both submit with branch and commit$`, w.stepSubmitAndFinishBothA1263)
+	sc.Step(`^REQ-1 is at stage "done" and the secretary's turn carries the notice "req_done"$`, w.stepVerifyReqDoneA1263)
 	sc.Step(`^the secretary's turn calls archive_requirement keeping the agreement$`, w.stepSecretaryArchivesA1263)
 	sc.Step(`^REQ-1 is archived, the group has a note that starts with "REQ-1:", and the first turn of the next task of that group carries that note$`, w.stepVerifyArchivedAndNoteA1263)
 	sc.Step(`^the cost of REQ-1 names "Atlas", "Birch" and the secretary, each with "meet" 1$`, m5FinalStep(w.m5World, w.stepVerifyReqCostA1263))
@@ -391,22 +385,12 @@ func m9RegisterA1263Steps(sc *godog.ScenarioContext, w *m9World) {
 
 func m9RegisterA1264Steps(sc *godog.ScenarioContext, w *m9World) {
 	sc.Step(`^two nodes of one owner with a group on the first, the secretary and "Atlas" on the first and "Birch" on the second, and requirement REQ-1 at stage "planning"$`, w.stepGivenTwoNodesPlanningA1264)
-	sc.Step(`^the secretary's turn calls propose_brief with req "REQ-1" and a task for "Atlas" reviewed by "Birch"$`, w.stepProposeBriefRefusedA1264)
+	sc.Step(`^the secretary's turn calls propose_brief with req "REQ-1" and a task for "Atlas"$`, w.stepProposeBriefRefusedA1264)
 	sc.Step(`^the tool fails with "conflict" and its text says that an admin sets the shared repository in the group's details$`, w.stepVerifyBriefRefusedA1264)
 	sc.Step(`^the owner sets the group's shared repository to "([^"]*)"$`, w.stepOwnerSetsRepoA1264)
 	sc.Step(`^the secretary's turn calls propose_brief again$`, w.stepProposeBriefAgainA1264)
 	sc.Step(`^the brief is pending$`, w.stepVerifyBriefPendingA1264)
-	sc.Step(`^after the owner confirms it, submit_task of "Atlas" without branch fails with "bad_request", and with branch and commit the task goes to review$`, m5FinalStep(w.m5World, w.stepConfirmAndSubmitRepoA1264))
-}
-
-func m9RegisterA1265Steps(sc *godog.ScenarioContext, w *m9World) {
-	sc.Step(`^one node with requirement REQ-1 whose tasks T-1 of "Atlas" and T-2 of "Birch" are done and whose acceptance task T-3 of "Atlas", reviewed by "Birch", is at review$`, w.stepGivenFailedAcceptSetupA1265)
-	sc.Step(`^"Birch" submits a review of T-3 with score 60 and an item that names T-2$`, w.stepBirchFailsAcceptA1265)
-	sc.Step(`^T-3 is cancelled with "not passed, 60 of 90" in board_read and the secretary's turn carries the notice "accept_failed" with that review$`, w.stepVerifyAcceptFailedA1265)
-	sc.Step(`^the secretary's turn calls add_task with fixes "T-2" for "Birch" reviewed by "Atlas", and add_task with accept true for "Atlas" reviewed by "Birch"$`, w.stepAddReworkAndAcceptA1265)
-	sc.Step(`^T-4 is active and its first turn lists the remark that names T-2$`, w.stepVerifyReworkTurnA1265)
-	sc.Step(`^T-5 is queued and starts when T-4 is done$`, w.stepRunReworkStartsAcceptA1265)
-	sc.Step(`^when the review of T-5 passes REQ-1 is at stage "accepted"$`, m5FinalStep(w.m5World, w.stepPassSecondAcceptA1265))
+	sc.Step(`^after the owner confirms it, submit_task of "Atlas" without branch fails with "bad_request", and with branch and commit the task is done$`, m5FinalStep(w.m5World, w.stepConfirmAndSubmitRepoA1264))
 }
 
 // --- A12.63 ---
@@ -519,8 +503,7 @@ func (w *m9World) stepVerifyPendingBriefA1263() error {
 	return w.checkStoryBrief(body)
 }
 
-// checkStoryBrief checks for REQ-1, one agreement, a task of Atlas, one of
-// Birch and a last task with accept.
+// checkStoryBrief checks for REQ-1, one agreement, a task of Atlas and one of Birch.
 func (w *m9World) checkStoryBrief(b proto.BriefBody) error {
 	req, ok := w.reqByNum(1)
 	if !ok {
@@ -528,9 +511,9 @@ func (w *m9World) checkStoryBrief(b proto.BriefBody) error {
 	}
 	var tasks []string
 	for _, t := range b.Tasks {
-		tasks = append(tasks, fmt.Sprintf("%s accept=%t", t.Assignee, bool(t.Accept)))
+		tasks = append(tasks, t.Assignee)
 	}
-	want := []string{w.atlasID + " accept=false", w.birchID + " accept=false", w.atlasID + " accept=true"}
+	want := []string{w.atlasID, w.birchID}
 	if b.Req != req.ID || len(b.Agreements) != 1 || !slices.Equal(tasks, want) {
 		return fmt.Errorf("brief req=%q agreements=%d tasks=%q; want req %q, one agreement and tasks %q", b.Req, len(b.Agreements), tasks, req.ID, want)
 	}
@@ -549,7 +532,7 @@ func (w *m9World) stepOwnerConfirmsBriefA1263() error {
 	}
 	return w.waitFor("secretary board_read after brief confirm", func() bool {
 		_, readOK := w.secCall("board_read", false)
-		return readOK && len(w.browserTasks()) >= 3 && w.secretarySettled()
+		return readOK && len(w.browserTasks()) >= 2 && w.secretarySettled()
 	})
 }
 
@@ -566,7 +549,6 @@ func (w *m9World) stepVerifyBoardAfterConfirmA1263() error {
 		{ag, "agreement", "Owner"},
 		{"T-1", "claim", ""},
 		{"T-2", "claim", ""},
-		{"T-3", "blocked", ""},
 	} {
 		if err := m9CheckBoardEntry(&res, want[0], want[1], want[2]); err != nil {
 			return err
@@ -653,11 +635,6 @@ func (w *m9World) hasBoard(kind, what, status string) bool {
 	})
 }
 
-func (w *m9World) taskAtStep(num int, state, step string) bool {
-	t, ok := w.taskByNum(num)
-	return ok && t.State == state && (step == "" || t.Step == step)
-}
-
 // lastBoardRead is the result of the secretary's last board_read.
 func (w *m9World) lastBoardRead() (m9BoardReadPayload, error) {
 	rec, ok := w.secCall("board_read", false)
@@ -668,98 +645,24 @@ func (w *m9World) lastBoardRead() (m9BoardReadPayload, error) {
 	return res, json.Unmarshal([]byte(rec.Text), &res)
 }
 
-func m9CheckContainsAll(what, got string, wants ...string) error {
-	for _, want := range wants {
-		if !strings.Contains(got, want) {
-			return fmt.Errorf("%s missing %q:\n%s", what, want, got)
-		}
-	}
-	return nil
-}
-
-func m9CheckExcludesAll(what, got string, unwanted ...string) error {
-	for _, bad := range unwanted {
-		if strings.Contains(got, bad) {
-			return fmt.Errorf("%s unexpectedly contained %q:\n%s", what, bad, got)
-		}
-	}
-	return nil
-}
-
-func (w *m9World) stepSubmitAndPassBothA1263() error {
+func (w *m9World) stepSubmitAndFinishBothA1263() error {
 	n0 := w.cluster.Nodes[0]
-	w.setMemberHeld(w.atlasID, true)
-	w.setMemberHeld(w.birchID, true)
+	w.archiveGate = w.gateTool("", "archive_requirement")
 	w.t1SubmitGate.open()
 	w.t2SubmitGate.open()
-	if err := w.waitFor("both T-1 and T-2 submitted and task sessions dormant", func() bool {
+	return w.waitFor("both T-1 and T-2 done and task sessions dormant", func() bool {
 		t1, ok1 := w.taskByNum(1)
 		t2, ok2 := w.taskByNum(2)
-		return ok1 && ok2 && t1.Step == "review" && t2.Step == "review" &&
+		return ok1 && ok2 && t1.State == "done" && t2.State == "done" &&
 			w.sessionDormantOrGone(n0, host.TaskSession, t1.ID) && w.sessionDormantOrGone(n0, host.TaskSession, t2.ID)
-	}); err != nil {
-		return err
-	}
-	return w.runPartReviewsA1263(n0)
-}
-
-func (w *m9World) runPartReviewsA1263(n0 *nodetest.Node) error {
-	if err := w.setScript("codex", "m9-a1263-birch-rev-t1.json"); err != nil {
-		return err
-	}
-	w.release(w.birchID)
-	t1, _ := w.taskByNum(1)
-	if err := w.waitFor("T-1 done and review session gone", func() bool {
-		cur, ok := w.taskByNum(1)
-		return ok && cur.State == "done" && w.sessionDormantOrGone(n0, host.ReviewSession, t1.ID) && w.secretarySettled()
-	}); err != nil {
-		return err
-	}
-	if err := w.setScript("claude", "m9-a1263-atlas-rev-t2.json"); err != nil {
-		return err
-	}
-	if err := w.setScript("codex", "m9-a1263-birch-rev-t3.json"); err != nil {
-		return err
-	}
-	w.addBeforeHook("submit_review", func(host.Caller) error {
-		return w.setScript("claude", "m9-a1263-atlas-t3.json")
-	})
-	w.t3SubmitGate = w.gateTool("", "submit_task")
-	w.release(w.atlasID)
-	return w.waitFor("T-2 done and T-3 started", func() bool {
-		t2, ok2 := w.taskByNum(2)
-		t3, ok3 := w.taskByNum(3)
-		return ok2 && ok3 && t2.State == "done" && t3.State == "active" && w.secretarySettled()
 	})
 }
 
-func (w *m9World) stepVerifyAcceptTaskA1263() error {
-	if err := w.waitGateEntered("T-3 submit_task", w.t3SubmitGate); err != nil {
-		return err
-	}
-	t3, _ := w.taskByNum(3)
-	tr, ok := w.firstTaskTurn(t3.ID)
-	if !ok {
-		return errors.New("T-3 first turn not recorded")
-	}
-	for _, want := range []string{"T-1", "feat/atlas-path", "1111111", "T-2", "feat/birch-view", "2222222"} {
-		if !strings.Contains(tr.Text, want) {
-			return fmt.Errorf("T-3 first turn missing %q:\n%s", want, tr.Text)
-		}
-	}
-	w.archiveGate = w.gateTool("", "archive_requirement")
-	w.t3SubmitGate.open()
-	return w.waitFor("T-3 review passed", func() bool {
-		cur, ok := w.taskByNum(3)
-		return ok && cur.State == "done"
-	})
-}
-
-func (w *m9World) stepVerifyReqAcceptedA1263() error {
-	if err := w.waitFor("REQ-1 accepted and req_accepted notice", func() bool {
+func (w *m9World) stepVerifyReqDoneA1263() error {
+	if err := w.waitFor("REQ-1 done and req_done notice", func() bool {
 		req, ok := w.reqByNum(1)
-		_, noticeOK := w.findTurn(m9HasNotice(w.secID, "req_accepted"))
-		return ok && req.Stage == "accepted" && noticeOK
+		_, noticeOK := w.findTurn(m9HasNotice(w.secID, "req_done"))
+		return ok && req.Stage == "done" && noticeOK
 	}); err != nil {
 		return err
 	}
@@ -947,9 +850,9 @@ func (w *m9World) stepConfirmAndSubmitRepoA1264() error {
 	if err := w.ownerAct(brief.ID, "confirm"); err != nil {
 		return err
 	}
-	if err := w.waitFor("T-1 in review after two submit_task attempts", func() bool {
+	if err := w.waitFor("T-1 done after two submit_task attempts", func() bool {
 		t1, ok := w.taskByNum(1)
-		return ok && t1.Step == "review" && t1.Branch == "feat/site" && t1.Commit == "4444444" &&
+		return ok && t1.State == "done" && t1.Branch == "feat/site" && t1.Commit == "4444444" &&
 			w.sessionDormantOrGone(w.cluster.Nodes[0], host.TaskSession, t1.ID) && w.secretarySettled()
 	}); err != nil {
 		return err
@@ -966,212 +869,4 @@ func (w *m9World) checkSubmitRepoToolsA1264() error {
 		return fmt.Errorf("submit_task records failed=%t passed=%t", failed, passed)
 	}
 	return nil
-}
-
-// --- A12.65 ---
-
-func (w *m9World) stepGivenFailedAcceptSetupA1265() error {
-	if err := w.startStory(1); err != nil {
-		return err
-	}
-	if err := w.setScript("claude", "m9-a1265-secretary.json"); err != nil {
-		return err
-	}
-	if err := w.proposeAndConfirmA1265(); err != nil {
-		return err
-	}
-	return w.advanceToT3ReviewA1265()
-}
-
-func (w *m9World) proposeAndConfirmA1265() error {
-	if err := w.ownerPostMain("Stabilize connection path", nil); err != nil {
-		return err
-	}
-	if err := w.waitFor("A12.65 pending meeting", func() bool {
-		_, ok := w.cardByStatus("meeting", "pending")
-		return ok && w.secretarySettled()
-	}); err != nil {
-		return err
-	}
-	card, _ := w.cardByStatus("meeting", "pending")
-	if err := w.ownerAct(card.ID, "skip"); err != nil {
-		return err
-	}
-	return w.waitFor("A12.65 pending brief", func() bool {
-		_, ok := w.cardByStatus("brief", "pending")
-		return ok && w.secretarySettled()
-	})
-}
-
-func (w *m9World) advanceToT3ReviewA1265() error {
-	n0 := w.cluster.Nodes[0]
-	w.setMemberHeld(w.atlasID, true)
-	w.setMemberHeld(w.birchID, true)
-	brief, _ := w.cardByStatus("brief", "pending")
-	if err := w.ownerAct(brief.ID, "confirm"); err != nil {
-		return err
-	}
-	if err := w.waitFor("A12.65 brief confirmed and secretary settled", func() bool {
-		return len(w.browserTasks()) >= 3 && w.secretarySettled()
-	}); err != nil {
-		return err
-	}
-	if err := w.setScripts("m9-a1265-atlas-t1.json", "m9-a1265-birch-t2.json"); err != nil {
-		return err
-	}
-	if err := w.submitPartsBeforeReviewA1265(n0); err != nil {
-		return err
-	}
-	return w.finishPartsAndSubmitT3A1265(n0)
-}
-
-func (w *m9World) submitPartsBeforeReviewA1265(n0 *nodetest.Node) error {
-	g1 := w.gateTool(w.atlasID, "submit_task")
-	g2 := w.gateTool(w.birchID, "submit_task")
-	w.release(w.atlasID)
-	w.release(w.birchID)
-	if err := w.waitGateEntered("A12.65 T-1 submit_task", g1); err != nil {
-		return err
-	}
-	if err := w.waitGateEntered("A12.65 T-2 submit_task", g2); err != nil {
-		return err
-	}
-	w.setMemberHeld(w.atlasID, true)
-	w.setMemberHeld(w.birchID, true)
-	g1.open()
-	g2.open()
-	return w.waitFor("A12.65 T-1 and T-2 at review", func() bool {
-		t1, _ := w.taskByNum(1)
-		t2, _ := w.taskByNum(2)
-		return w.taskAtStep(1, "active", "review") && w.taskAtStep(2, "active", "review") &&
-			w.sessionDormantOrGone(n0, host.TaskSession, t1.ID) && w.sessionDormantOrGone(n0, host.TaskSession, t2.ID)
-	})
-}
-
-func (w *m9World) finishPartsAndSubmitT3A1265(n0 *nodetest.Node) error {
-	w.setMemberHeld(w.atlasID, true)
-	w.setMemberHeld(w.birchID, true)
-	if err := w.setScript("codex", "m9-a1265-birch-rev-t1.json"); err != nil {
-		return err
-	}
-	w.release(w.birchID)
-	t1, _ := w.taskByNum(1)
-	if err := w.waitFor("A12.65 T-1 done", func() bool {
-		return w.taskAtStep(1, "done", "") && w.sessionDormantOrGone(n0, host.ReviewSession, t1.ID) && w.secretarySettled()
-	}); err != nil {
-		return err
-	}
-	w.setMemberHeld(w.birchID, true)
-	if err := w.setScript("claude", "m9-a1265-atlas-rev-t2.json"); err != nil {
-		return err
-	}
-	w.addBeforeHook("submit_review", func(host.Caller) error {
-		return w.setScript("claude", "m9-a1265-atlas-t3.json")
-	})
-	w.release(w.atlasID)
-	return w.waitFor("A12.65 T-3 at review", func() bool {
-		t3, _ := w.taskByNum(3)
-		return w.taskAtStep(2, "done", "") && w.taskAtStep(3, "active", "review") &&
-			w.sessionDormantOrGone(n0, host.TaskSession, t3.ID) && w.secretarySettled()
-	})
-}
-
-func (w *m9World) stepBirchFailsAcceptA1265() error {
-	if err := w.setScript("codex", "m9-a1265-birch-rev-t3.json"); err != nil {
-		return err
-	}
-	w.addTaskGate = w.gateTool("", "add_task")
-	w.release(w.birchID)
-	if err := w.waitFor("T-3 cancelled and secretary board_read ran", func() bool {
-		_, readOK := w.secCall("board_read", false)
-		return w.taskAtStep(3, "cancelled", "") && readOK
-	}); err != nil {
-		return err
-	}
-	return w.waitGateEntered("secretary add_task", w.addTaskGate)
-}
-
-func (w *m9World) stepVerifyAcceptFailedA1265() error {
-	res, err := w.lastBoardRead()
-	if err != nil {
-		return err
-	}
-	if !m9BoardHasText(&res, "T-3", "not passed, 60 of 90") {
-		return fmt.Errorf("T-3 not passed text missing in board_read: %+v", res.Entries)
-	}
-	tr, ok := w.findTurn(m9HasNotice(w.secID, "accept_failed"))
-	if !ok || !strings.Contains(tr.Text, "T-2 drops rtt_ms on reconnect.") {
-		return fmt.Errorf("secretary accept_failed turn ok=%t text=%q", ok, tr.Text)
-	}
-	return nil
-}
-
-func m9BoardHasText(res *m9BoardReadPayload, id, substr string) bool {
-	return slices.ContainsFunc(res.Entries, func(e m9BoardEntry) bool {
-		return e.ID == id && strings.Contains(e.Text, substr)
-	})
-}
-
-func (w *m9World) stepAddReworkAndAcceptA1265() error {
-	if err := w.setScript("codex", "m9-a1265-birch-t4.json"); err != nil {
-		return err
-	}
-	w.t4SubmitGate = w.gateTool("", "submit_task")
-	w.addTaskGate.open()
-	if err := w.waitFor("T-4 active, T-5 queued, secretary settled", func() bool {
-		return w.taskAtStep(4, "active", "") && w.taskAtStep(5, "queued", "") && w.secretarySettled()
-	}); err != nil {
-		return err
-	}
-	return w.waitGateEntered("T-4 submit_task", w.t4SubmitGate)
-}
-
-func (w *m9World) stepVerifyReworkTurnA1265() error {
-	if !w.taskAtStep(4, "active", "") {
-		return fmt.Errorf("expected T-4 active, got %s", w.tasksBrief())
-	}
-	t4, _ := w.taskByNum(4)
-	tr, ok := w.firstTaskTurn(t4.ID)
-	if !ok {
-		return errors.New("T-4 first turn not recorded")
-	}
-	if err := m9CheckContainsAll("T-4 turn", tr.Text, "T-2 drops rtt_ms on reconnect.", "This task reworks T-2"); err != nil {
-		return err
-	}
-	return m9CheckExcludesAll("T-4 turn", tr.Text, "General acceptance note.")
-}
-
-func (w *m9World) stepRunReworkStartsAcceptA1265() error {
-	t5, ok := w.taskByNum(5)
-	if !ok || t5.State != "queued" {
-		return fmt.Errorf("expected T-5 queued before T-4 finishes, got %+v ok=%t", t5, ok)
-	}
-	if err := w.setScript("claude", "m9-a1265-atlas-rev-t4.json"); err != nil {
-		return err
-	}
-	w.addBeforeHook("submit_review", func(host.Caller) error {
-		return w.setScript("claude", "m9-a1265-atlas-t5.json")
-	})
-	w.t5SubmitGate = w.gateTool("", "submit_task")
-	w.t4SubmitGate.open()
-	if err := w.waitFor("T-4 done and T-5 active", func() bool {
-		t4, ok4 := w.taskByNum(4)
-		cur5, ok5 := w.taskByNum(5)
-		return ok4 && ok5 && t4.State == "done" && cur5.State == "active" && w.secretarySettled()
-	}); err != nil {
-		return err
-	}
-	return w.waitGateEntered("T-5 submit_task", w.t5SubmitGate)
-}
-
-func (w *m9World) stepPassSecondAcceptA1265() error {
-	if err := w.setScript("codex", "m9-a1265-birch-rev-t5.json"); err != nil {
-		return err
-	}
-	w.t5SubmitGate.open()
-	return w.waitFor("T-5 done and REQ-1 accepted", func() bool {
-		t5, ok5 := w.taskByNum(5)
-		req, okR := w.reqByNum(1)
-		return ok5 && okR && t5.State == "done" && req.Stage == "accepted" && w.secretarySettled()
-	})
 }

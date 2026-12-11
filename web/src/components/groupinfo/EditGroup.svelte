@@ -24,7 +24,6 @@
   const people = $derived(
     group.members.filter((member) => member.kind === 'human').map((member) => member.user),
   );
-  const scores = ['pass', 'pass_foundation'] as const;
 
   $effect(() => dialog.showModal());
 
@@ -62,26 +61,7 @@
     {#if selected?.kind === 'ai'}
       <SecretaryWarning account={selected.account} owner={selected.user} {people} />
     {/if}
-    <fieldset class="field" aria-describedby={`${uid}-scores-hint`}>
-      <legend class="sr">{t('groupinfo.scores')}</legend>
-      <div class="scores">
-        {#each scores as score (score)}
-          <label class="field">
-            <span>{t(`groupinfo.${score}`)}</span>
-            <input
-              class="input"
-              type="number"
-              inputmode="numeric"
-              min="1"
-              max="100"
-              required
-              bind:value={draft[score]}
-            />
-          </label>
-        {/each}
-      </div>
-      <span class="hint" id={`${uid}-scores-hint`}>{t('groupinfo.scores.hint')}</span>
-    </fieldset>
+
     <div class="folds">
       <details class="fold" oninvalidcapture={unfold}>
         <summary>
@@ -123,11 +103,7 @@
       max-height: calc(100dvh - 2 * var(--top));
     }
   }
-  .scores {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--sp-4);
-  }
+
   .folds .fold {
     margin: 0 calc(-1 * var(--sp-5));
   }

@@ -5,9 +5,9 @@ import { aiMembers, stalled } from './members';
 import type { Kind } from './mounts.svelte';
 import { t } from './prefs.svelte';
 import type { MsgRow, TaskRow } from './proto';
-import { systemText, taskTag } from './system';
+import { systemText } from './system';
 
-/** Highlight state of one segment in the three-step task bar. */
+/** Highlight state of one segment in the two-step task bar. */
 export type StepMark = 'done' | 'now' | 'wait' | 'fail' | undefined;
 
 /** Visual model of the task status pill. */
@@ -18,8 +18,8 @@ export interface Badge {
   dot?: 'working' | 'paused' | 'takeover';
 }
 
-/** The three positions the card draws: work, review, done (contracts/task-machine.md section 1). */
-const stepKeys = ['work', 'review', 'done'] as const;
+/** The two positions the card draws: work, done (contracts/task-machine.md section 1). */
+const stepKeys = ['work', 'done'] as const;
 const idleStates = new Set(['paused', 'cancelled']);
 
 type CardWait = 'approval' | 'decision' | 'confirm';
@@ -40,30 +40,19 @@ function cardWaitBadge(group: Group, kind: CardWait, who?: string[]): Badge {
 /** Words `task.wait` for the status badge when an active wait is present. */
 export function waitBadge(group: Group, wait: TaskRow['wait']): Badge | undefined {
   if (!wait) return undefined;
-  if (isCardWait(wait.kind)) return cardWaitBadge(group, wait.kind, wait.who);
-  return wait.kind === 'reviewer' ? { text: t('task.badge.reviewer') } : undefined;
+  return isCardWait(wait.kind) ? cardWaitBadge(group, wait.kind, wait.who) : undefined;
 }
 
 function failedBadge(task: TaskRow): Badge {
-  if (task.failures > 0) {
-    const text = t('task.badge.failed.count').replace('{n}', `${task.failures}`);
-    return { text, tone: 'danger', solid: true };
-  }
-  const reviews = task.review?.failed ?? 0;
   const text =
-    reviews > 0
-      ? t('task.badge.failed.reviews').replace('{n}', `${reviews}`)
+    task.failures > 0
+      ? t('task.badge.failed.count').replace('{n}', `${task.failures}`)
       : t('task.badge.failed');
   return { text, tone: 'danger', solid: true };
 }
 
 function finalBadge(task: TaskRow): Badge | undefined {
-  if (task.state === 'done') {
-    const text = task.review
-      ? t('task.badge.done.score').replace('{n}', `${task.review.score}`)
-      : t('task.badge.done');
-    return { text, tone: 'ok' };
-  }
+  if (task.state === 'done') return { text: t('task.badge.done'), tone: 'ok' };
   if (task.state === 'cancelled') return { text: t('task.badge.cancelled') };
   return task.state === 'failed' ? failedBadge(task) : undefined;
 }
@@ -75,13 +64,6 @@ function activeBadge(group: Group, task: TaskRow): Badge {
   }
   const waiting = waitBadge(group, task.wait);
   if (waiting) return waiting;
-  if (task.stuck?.ask) return { text: t('task.badge.stuck'), tone: 'dawn' };
-  if (task.review?.ok === false) {
-    return {
-      text: t('task.badge.rejected').replace('{n}', `${task.review.round}`),
-      tone: 'danger',
-    };
-  }
   return { text: t('task.badge.active'), tone: 'sky', dot: 'working' };
 }
 
@@ -119,9 +101,7 @@ export type TrackKind =
   | 'now'
   | 'you'
   | 'held'
-  | 'stuck'
   | 'stalled'
-  | 'rejected'
   | 'takeover'
   | 'paused'
   | 'fail'
@@ -143,13 +123,11 @@ function trackKind(group: Group, task: TaskRow): TrackKind {
   return precedingKinds.find(([holds]) => holds(group, task))?.[1] ?? activeKind(group, task);
 }
 
-// An active task moves unless its AI's turn failed, it waits on a person or for a reviewer, it
-// must ask a stronger AI first, or its last review sent it back (`activeBadge`).
+// An active task moves unless its AI's turn failed or it waits on a person (`activeBadge`).
 function activeKind(group: Group, task: TaskRow): TrackKind {
   if (aiMembers(group).some((ai) => stalled(group, task, ai))) return 'stalled';
   if (waitBadge(group, task.wait)) return waitsOnViewer(group, task) ? 'you' : 'held';
-  if (task.stuck?.ask) return 'stuck';
-  return task.review?.ok === false ? 'rejected' : 'now';
+  return 'now';
 }
 
 /** The words of the step track in the chat's task line: the step's place, then what is being
@@ -158,16 +136,16 @@ function stepLine(task: TaskRow, at: number, kind: TrackKind, status: string): s
   if (task.state === 'queued' || task.state === 'done') {
     return t(`task.track.${task.state}`).replace('{status}', () => status);
   }
-  const phase = kind === 'now' ? t(at ? 'task.track.now.review' : 'task.track.now.work') : status;
+  const phase = kind === 'now' ? t('task.track.now.work') : status;
   return t('task.track.at')
     .replace('{n}', `${at + 1}`)
     .replace('{phase}', () => phase);
 }
 
-/** Computes the three-step bar segments, trailing step text, accessible summary, and the words
+/** Computes the two-step bar segments, trailing step text, accessible summary, and the words
  *  and kind of the chat line's track. A done task has every segment done; a queued one, none. */
 export function taskSteps(group: Group, task: TaskRow, status: string) {
-  const at = task.state === 'done' ? stepKeys.length : Number(task.step === 'review');
+  const at = task.state === 'done' ? stepKeys.length : 0;
   const cur = task.state === 'queued' ? undefined : currentMark(group, task);
   const items = stepKeys.map((key, i) => ({
     key,
@@ -178,46 +156,18 @@ export function taskSteps(group: Group, task: TaskRow, status: string) {
   const line = stepLine(task, at, kind, status);
   if (task.state === 'queued') {
     const aria = t('task.steps.queued').replace('{status}', status);
-    return { items, summary: `${t('task.step.queued')} · 0 / 3`, aria, line, kind };
+    return { items, summary: `${t('task.step.queued')} · 0 / 2`, aria, line, kind };
   }
   if (task.state === 'done') {
     const aria = t('task.steps.done').replace('{status}', status);
-    return { items, summary: `${items[2].label} · 3 / 3`, aria, line, kind };
+    return { items, summary: `${items[1].label} · 2 / 2`, aria, line, kind };
   }
   const step = items[at].label;
   const aria = t('task.steps.at')
     .replace('{n}', `${at + 1}`)
     .replace('{step}', step)
     .replace('{status}', status);
-  return { items, summary: `${step} · ${at + 1} / 3`, aria, line, kind };
-}
-
-/** Formats the review line of `<dl class="kv">` from `task.review`, `task.reviewer` and `task.pass`. */
-export function reviewLine(
-  group: Group,
-  task: TaskRow,
-): { meta: string; verdict?: string; tone?: 'ok' | 'danger' } {
-  const pass = `${task.pass}`;
-  return task.review ? reviewed(group, task.review, pass) : pending(group, task, pass);
-}
-
-function reviewed(group: Group, review: NonNullable<TaskRow['review']>, pass: string) {
-  const verdict = t(review.ok ? 'task.review.ok' : 'task.review.fail')
-    .replace('{round}', `${review.round}`)
-    .replace('{score}', `${review.score}`);
-  const who = group.member(review.by)?.name;
-  const meta = who
-    ? t('task.review.by').replace('{who}', who).replace('{pass}', pass)
-    : t('task.review.pass').replace('{pass}', pass);
-  return { verdict, tone: (review.ok ? 'ok' : 'danger') as 'ok' | 'danger', meta };
-}
-
-function pending(group: Group, task: TaskRow, pass: string) {
-  const who = task.reviewer ? group.member(task.reviewer)?.name : undefined;
-  const meta = who
-    ? t('task.review.pending').replace('{who}', who).replace('{pass}', pass)
-    : t('task.review.none').replace('{pass}', pass);
-  return { meta };
+  return { items, summary: `${step} · ${at + 1} / 2`, aria, line, kind };
 }
 
 type SystemMsg = Extract<MsgRow, { kind: 'system' }>;
@@ -252,26 +202,15 @@ export function threadPreview(group: Group, task: TaskRow): string {
     .replace('{text}', () => said);
 }
 
-/** Role badge shown on acceptance, rework, and secretary-added tasks. */
+/** Role badge shown on secretary-added tasks. */
 export interface TaskRoleBadge {
-  kind: 'accept' | 'fixes' | 'added';
+  kind: 'added';
   text: string;
 }
 
-const isAddedOnly = (task: TaskRow) => task.origin === 'added' && !task.accept && !task.fixes;
-
-/** Role badges for a task (`accept`, `fixes`, `origin === 'added'`). */
-export function taskKindBadges(group: Group, task: TaskRow): TaskRoleBadge[] {
-  const badges: TaskRoleBadge[] = [];
-  if (task.accept) badges.push({ kind: 'accept', text: t('task.badge.accept') });
-  if (task.fixes) {
-    badges.push({
-      kind: 'fixes',
-      text: t('task.badge.fixes').replace('{task}', taskTag(group, task.fixes)),
-    });
-  }
-  if (isAddedOnly(task)) badges.push({ kind: 'added', text: t('task.badge.added') });
-  return badges;
+/** Role badges for a task (`origin === 'added'`). */
+export function taskKindBadges(_group: Group, task: TaskRow): TaskRoleBadge[] {
+  return task.origin === 'added' ? [{ kind: 'added', text: t('task.badge.added') }] : [];
 }
 
 /** Branch and commit summary from a task's latest report, or undefined when neither is set. */

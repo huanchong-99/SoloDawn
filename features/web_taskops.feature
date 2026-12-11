@@ -67,30 +67,19 @@ Feature: What a person does with a task: answer in its thread, stop it, carry it
 
   Scenario: An admin gives a task to another AI
     When Alex picks "Reassign"
-    Then the form names Codex to do it and Claude Code to review it, and cannot be sent yet
-    When Alex chooses "Claude Code · workstation" to do it
-    Then the form says "One AI cannot both do the work and review it."
+    Then the form names Codex to do it, and cannot be sent yet
     When Alex chooses "Qwen Code · mina-mac · Offline" to do it
     Then the form says that Codex stops and that Mina is asked first
     When Alex presses "Reassign"
-    Then the home receives "assign" for T-12 with Qwen Code as its assignee and no reviewer
+    Then the home receives "assign" for T-12 with Qwen Code as its assignee
 
   Scenario: What others change while the form is open stays theirs
     When Alex picks "Reassign"
-    And the secretary gives T-12 to Qwen Code, and its review to Codex
-    Then the form names Qwen Code to do it and Codex to review it, and cannot be sent yet
-    When Alex chooses "Claude Code · workstation" to review it
-    And the secretary gives T-12 back to Codex
+    And the secretary gives T-12 to Qwen Code
+    Then the form names Qwen Code to do it, and cannot be sent yet
+    When Alex chooses "Claude Code · workstation" to do it
     And Alex presses "Reassign"
-    Then the home receives "assign" for T-12 with Claude Code as its reviewer and no assignee
-
-  Scenario: A task without a reviewer is given one
-    Given T-12 waits for a reviewer
-    Then its card says "Ready for review, and nobody is named to do it. The secretary or an admin names a reviewer." with "Name a reviewer"
-    When Alex presses "Name a reviewer"
-    And Alex chooses "Claude Code · workstation" to review it
-    And Alex presses "Reassign"
-    Then the home receives "assign" for T-12 with Claude Code as its reviewer and no assignee
+    Then the home receives "assign" for T-12 with Claude Code as its assignee
 
   Scenario: A stopped task is resumed, and a refusal is shown
     Given T-12 stopped after 3 failures

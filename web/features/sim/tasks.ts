@@ -1,21 +1,20 @@
 // The tasks of the demo world, moved through their steps as planning/contracts/task-machine.md
-// says: work in the assignee's folder, a report, a review by the other AI, done, and the
-// secretary's summary. One folder takes one task at a time: the next one waits, queued. Each task
-// has a script: the first of a brief asks for an approval, fails a test once and is sent back by
-// its first review, the second puts a decision to the person, any other just works.
+// says: work in the assignee's folder, a report, done, and the secretary's summary. One folder
+// takes one task at a time: the next one waits, queued. Each task has a script: the first of a
+// brief asks for an approval and fails a test once, the second puts a decision to the person,
+// any other just works.
 import type * as p from '../../src/lib/proto';
 import { words } from './content';
-import { system, task as taskRow, type Fields } from './rows';
+import { task as taskRow, type Fields } from './rows';
 import { Scene, type Msg, type Task } from './scene';
 
 const step = 3000;
 const scripts = ['build', 'decide'];
-/** The stages of the work step, by script, in order. Work sent back by a review is revised. */
+/** The stages of the work step, by script, in order. */
 const stages: Record<string, string[]> = {
   build: ['ask', 'coded', 'fail', 'fixed', 'report'],
   decide: ['coded', 'ask', 'report'],
   plain: ['coded', 'report'],
-  again: ['revised', 'resubmit'],
 };
 const started = ['active', 'paused', 'failed'];
 
@@ -97,7 +96,7 @@ export class Tasks extends Scene {
   #make(g: string, brief: Msg, entry: Brief['tasks'][number], i: number, made: string[]) {
     const depends = entry.depends.map((index) => made[index]);
     const num = Math.max(0, ...this.tasksOf(g).map((each) => each.num)) + 1;
-    const roles = { assignee: entry.assignee, reviewer: entry.reviewer, brief: brief.id, depends };
+    const roles = { assignee: entry.assignee, brief: brief.id, depends };
     const spec = { g, num, title: entry.title, ...roles };
     const row = this.world.write(g, taskRow(spec, this.#waits(g, roles)));
     const id = row.id as string;
@@ -130,9 +129,9 @@ export class Tasks extends Scene {
     return moving && this.#present(g, t) && !this.#asked(g, t);
   }
 
-  /** Whether the AI the task's step needs is there to act: neither offline nor taken over. */
+  /** Whether the task's assignee is there to act: neither offline nor taken over. */
   #present(g: string, t: Task) {
-    const actor = this.ai(g, t.step === 'review' ? t.reviewer : t.assignee);
+    const actor = this.ai(g, t.assignee);
     return actor !== undefined && !['offline', 'takeover'].includes(actor.state);
   }
 
@@ -164,17 +163,9 @@ export class Tasks extends Scene {
     const groups = g ? [g] : this.world.groups();
     for (const each of groups)
       for (const t of this.tasksOf(each)) {
-        this.#reviewer(each, t);
         if (this.#runnable(each, t)) this.kick(each, t.id);
         else this.#othersCard(each, t);
       }
-  }
-
-  /** A task at review without a reviewer gets one, as the secretary would give it. */
-  #reviewer(g: string, t: Task) {
-    if (t.state !== 'active' || t.step !== 'review' || t.reviewer) return;
-    const reviewer = this.working(g).find((ai) => ai.id !== t.assignee)?.id;
-    t.reviewer = this.setTask(g, t.id, { reviewer })!.reviewer;
   }
 
   /** A card of the task that waits for another person, as after a reload: she answers again. */
@@ -190,15 +181,14 @@ export class Tasks extends Scene {
   advance(g: string, id: string) {
     const t = this.task(g, id);
     if (!this.#runnable(g, t)) return;
-    if (t.step === 'review') this.#review(g, t);
-    else this.#work(g, t);
+    this.#work(g, t);
   }
 
   #say(g: string, t: Task, text: string, by = t.assignee) {
     this.post('progress', { g, by, thread: t.id, text });
   }
 
-  /** Step `work`, in the assignee's folder: it starts, then takes the next stage of its script. */
+  /** Work in the assignee's folder: it starts, then takes the next stage of its script. */
   #work(g: string, t: Task) {
     if (!this.#has(t.id, 'started')) {
       this.#mark(t.id, 'started');
@@ -206,7 +196,7 @@ export class Tasks extends Scene {
       this.#say(g, t, words.start(t.title));
       return this.kick(g, t.id);
     }
-    const script = t.review?.ok === false ? 'again' : this.#script(t.id);
+    const script = this.#script(t.id);
     const stage = stages[script].find((each) => !this.#has(t.id, each)) ?? 'report';
     this.#mark(t.id, stage);
     const run: Record<string, () => void> = {
@@ -214,12 +204,10 @@ export class Tasks extends Scene {
       coded: () => this.#say(g, t, words.coded),
       fail: () => this.#say(g, t, words.testFailed),
       fixed: () => this.#say(g, t, words.fixed),
-      revised: () => this.#say(g, t, words.revised),
       report: () => this.#report(g, t),
-      resubmit: () => this.#report(g, t),
     };
     run[stage]();
-    if (stage !== 'ask') this.kick(g, t.id);
+    if (stage !== 'ask' && stage !== 'report') this.kick(g, t.id);
   }
 
   #ask(g: string, t: Task) {
@@ -272,48 +260,26 @@ export class Tasks extends Scene {
     return { task: t.id, question, context, options, recommended: 'B', to: [user] };
   }
 
-  /** Task-machine row 5: the assignee's report is the submission; its reviewer takes over. */
+  /** Task-machine row 5: the assignee's report completes the task directly. */
   #report(g: string, t: Task) {
     const report = this.post('report', { g, by: t.assignee, thread: t.id, text: words.report });
-    const reviewer = t.reviewer ?? this.working(g).find((ai) => ai.id !== t.assignee)?.id;
-    this.setTask(g, t.id, { step: 'review', report: report.id, failures: 0, reviewer });
     this.setAI(g, t.assignee, { state: 'waiting', task: undefined });
     this.drain(g, t.assignee);
-    this.setAI(g, reviewer!, { state: 'working', task: t.id });
+    this.#done(g, t, report.id);
   }
 
-  /** Task-machine row 7: the reviewer scores the report. The first review of the first task of a
-   *  brief sends the work back; any other passes, and the task is done. */
-  #review(g: string, t: Task) {
-    const ok = this.#script(t.id) !== 'build' || t.review !== undefined;
-    const review = this.#scored(g, t, ok);
-    this.setAI(g, t.reviewer!, { state: 'waiting', task: undefined });
-    this.drain(g, t.reviewer!);
-    if (ok) return this.#done(g, { ...t, review });
-    this.setTask(g, t.id, { step: 'work', review });
-    this.setAI(g, t.assignee, { state: 'working', task: t.id });
-    this.kick(g, t.id);
-  }
-
-  /** Posts the reviewer's review of the task's report, and answers the task's `review` field. */
-  #scored(g: string, t: Task, ok: boolean) {
-    const score = ok ? 92 : 78;
-    const round = (t.review?.round ?? 0) + 1;
-    const failed = (t.review?.failed ?? 0) + Number(!ok);
-    const items = ok ? words.reviewItems : words.sentBackItems;
-    const { num, title, pass } = t;
-    const body = { task: t.id, num, title, report: t.report, round, score, pass, ok, items };
-    const text = ok ? words.passed : words.sentBack;
-    this.post('review', { g, by: t.reviewer!, thread: t.id, text }, body);
-    return { round, failed, score, ok, by: t.reviewer!, report: t.report!, at: Date.now() };
-  }
-
-  /** A passed review ends the task: its cards expire, the tasks that waited for it or its folder
-   *  start, and the secretary sums it up. */
-  #done(g: string, t: Task) {
+  /** A report ends the task: its cards expire, the tasks that waited for it or its folder start,
+   *  and the secretary sums it up. */
+  #done(g: string, t: Task, reportId: string) {
     this.post('system', { g, by: 'system', thread: t.id }, { code: 'task_done', task: t.id });
     const stats = { ...t.stats, ended: Date.now() };
-    const done = this.setTask(g, t.id, { state: 'done', wait: null, review: t.review, stats })!;
+    const done = this.setTask(g, t.id, {
+      state: 'done',
+      report: reportId,
+      failures: 0,
+      wait: null,
+      stats,
+    })!;
     this.#expire(g, t.id);
     this.world.after(1500, () => this.#summary(g, done));
     this.start(g);
@@ -323,8 +289,7 @@ export class Tasks extends Scene {
     const secretary = this.secretary(g);
     if (!secretary) return;
     const minutes = Math.max(1, Math.round((t.stats.ended! - t.stats.started) / 60_000));
-    const { score, round: rounds } = t.review!;
-    const body = { task: t.id, score, rounds, minutes };
+    const body = { task: t.id, minutes };
     this.post('summary', { g, by: secretary.id, thread: t.id, main: true }, body);
     this.#close(g, t, secretary.id);
     const left = this.tasksOf(g).filter((each) => each.brief === t.brief && each.state !== 'done');

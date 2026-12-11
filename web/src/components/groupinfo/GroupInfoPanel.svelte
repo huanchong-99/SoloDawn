@@ -7,10 +7,8 @@
     Editing,
     forgetDisabledReason,
     groupNotes,
-    groupReviews,
     MemoryView,
     previewText,
-    type ForgetRowType,
   } from '../../lib/groupinfo.svelte';
   import type { Group } from '../../lib/groups.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -30,27 +28,24 @@
 
   let open = $state(false);
   let notesHead = $state<HTMLElement>();
-  let ledgerHead = $state<HTMLElement>();
   let pending = $state.raw<ForgetTarget>();
 
   const memory = $derived(new MemoryView(group));
   const notes = $derived(groupNotes(group));
-  const reviews = $derived(groupReviews(group));
   const forgetReason = $derived(forgetDisabledReason(group));
   const noteStuck = $derived(memory.note.failed || (memory.note.more && !group.home.ctl));
-  const reviewStuck = $derived(memory.review.failed || (memory.review.more && !group.home.ctl));
 
   $effect(() => {
     if (open) memory.sync();
   });
 
-  function askForget(r: ForgetRowType, id: string, label: string) {
+  function askForget(id: string, label: string) {
     pending = {
-      r,
-      kind: r === 'note' ? 'note' : undefined,
+      r: 'note',
+      kind: 'note',
       id,
       label,
-      heading: r === 'note' ? notesHead : ledgerHead,
+      heading: notesHead,
     };
   }
 </script>
@@ -67,7 +62,7 @@
 
     {#if open}
       <div class="fold-body mem-body">
-        {#if forgetReason && (notes.length > 0 || reviews.length > 0)}
+        {#if forgetReason && notes.length > 0}
           <p id={`${uid}-why`} class="hint">{forgetReason}</p>
         {/if}
 
@@ -119,7 +114,7 @@
                         disabled={!group.info || Boolean(forgetReason)}
                         aria-label={t('groupinfo.forget.note').replace('{text}', label)}
                         aria-describedby={forgetReason ? `${uid}-why` : undefined}
-                        onclick={() => askForget('note', note.id, label)}
+                        onclick={() => askForget(note.id, label)}
                       >
                         {t('groupinfo.forget')}
                       </button>
@@ -165,91 +160,6 @@
             >
               <Icon name="plus" sm />{t('groupinfo.note.add')}
             </button>
-          {/if}
-        </div>
-
-        <div class="mem-sec">
-          <h3 bind:this={ledgerHead} id={`${uid}-ledger`} class="sec-title" tabindex="-1">
-            {t('groupinfo.ledger')}
-          </h3>
-          {#if reviewStuck}
-            <p class="hint">{t('groupinfo.older.offline')}</p>
-          {:else if memory.review.more}
-            {#if reviews.length > 0}
-              <button
-                type="button"
-                class="btn btn-sm btn-ghost older"
-                disabled={memory.review.busy}
-                onclick={() => void memory.older('review')}
-              >
-                {t(memory.review.busy ? 'groupinfo.older.busy' : 'groupinfo.older')}
-              </button>
-            {:else if memory.review.busy}
-              <p class="hint" role="status">{t('groupinfo.loading')}</p>
-            {/if}
-          {/if}
-          {#if reviews.length > 0}
-            <ul class="mem-list" aria-labelledby={`${uid}-ledger`}>
-              {#each reviews as review (review.id)}
-                {@const body = review.body}
-                {@const label = previewText(`T-${body.num} ${body.title}`)}
-                <li class="mem-item">
-                  <div class="mem-meta">
-                    <span class="mono">T-{body.num}</span>
-                    <span class="badge" data-tone={body.ok ? 'ok' : 'danger'}>
-                      {body.score} / {body.pass}
-                    </span>
-                    <time datetime={new Date(review.ts).toISOString()}>
-                      {shortWhen(review.ts, now(), prefs.lang)}
-                    </time>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-ghost del"
-                      disabled={!group.info || Boolean(forgetReason)}
-                      aria-label={t('groupinfo.forget.review').replace('{text}', label)}
-                      aria-describedby={forgetReason ? `${uid}-why` : undefined}
-                      onclick={() => askForget('msg', review.id, label)}
-                    >
-                      {t('groupinfo.forget')}
-                    </button>
-                  </div>
-                  <p class="mem-sub">
-                    <b>{body.title}</b>
-                    <span class="muted">
-                      · {authorOf(group, review.by)} · {t('groupinfo.round').replace(
-                        '{n}',
-                        String(body.round),
-                      )}
-                    </span>
-                  </p>
-                  {#if body.items.length > 0}
-                    <ul class="bul">
-                      {#each body.items as item, i (i)}
-                        <li>
-                          {#if item.veto}
-                            <span class="badge solid veto" data-tone="danger">
-                              {t('groupinfo.veto')}
-                            </span>
-                          {/if}
-                          {#each parts(item.text, []) as part, j (j)}
-                            {#if part.kind === 'code'}<code>
-                                {part.text}
-                              </code>{:else}{part.text}{/if}
-                          {/each}
-                          {#if item.file}
-                            <code class="loc">
-                              {item.line !== undefined ? `${item.file}:${item.line}` : item.file}
-                            </code>
-                          {/if}
-                        </li>
-                      {/each}
-                    </ul>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {:else if !memory.review.more && !reviewStuck}
-            <p class="hint">{t('groupinfo.ledger.empty')}</p>
           {/if}
         </div>
       </div>
@@ -340,9 +250,6 @@
     white-space: nowrap;
     margin-left: auto;
   }
-  .mem-meta > .del {
-    margin-left: auto;
-  }
   .add {
     align-self: flex-start;
     gap: 4px;
@@ -358,27 +265,5 @@
   .mem-text {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-  .mem-sub {
-    overflow-wrap: anywhere;
-  }
-  .bul {
-    list-style: disc;
-    padding-left: 1.2em;
-  }
-  .bul li + li {
-    margin-top: 2px;
-  }
-  .bul code {
-    background: var(--surface-3);
-  }
-  .loc {
-    margin-left: 4px;
-  }
-  .veto {
-    height: 18px;
-    padding: 0 6px;
-    margin-right: 4px;
-    font-size: 11px;
   }
 </style>

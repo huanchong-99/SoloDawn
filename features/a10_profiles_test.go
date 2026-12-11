@@ -5,7 +5,6 @@ package features
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -50,18 +49,6 @@ func a10ProfilesSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the turn lists L as "limited" and S as "offline"$`, w.roster)
 	sc.Step(`^C's instructions hold the rules of assignment$`, func() error { return w.turn.checkAssignmentRules() })
 	sc.Step(`^list_members answers as in step 1, with each AI's folder$`, w.listMembers)
-	sc.Step(`^(M|S) (fails|passes) a review$`, w.reviewTask)
-	sc.Step(`^task T has stuck kind "([^"]*)", n (\d+) and ask (true|false)$`, w.stuck)
-	sc.Step(`^task T has no stuck$`, w.notStuck)
-	sc.Step(`^the browser shows (no badge|the badge) "must ask a stronger AI" on task T$`, w.badge)
-	sc.Step(`^(M|S)'s reviewed item ends with the line naming (S|C) and not (L|M) or (C|L)$`, w.escalation)
-	sc.Step(`^(M|S)'s reviewed item has no added line$`, w.noEscalation)
-	sc.Step(`^submit_task by (M|S) fails with "conflict" and there is no report$`, w.submitBlocked)
-	sc.Step(`^submit_task by (M|S) succeeds$`, w.submitOK)
-	sc.Step(`^(L|S|C) replies to (M|L|S)'s call in the thread of (task T|another task)$`, w.reply)
-	sc.Step(`^the host of S goes offline$`, func() { w.setState("S", "offline") })
-	sc.Step(`^the host of S returns$`, func() { w.setState("S", "waiting") })
-	sc.Step(`^task assign gives task T to L$`, w.assignL)
 	w.models = a10ModelSteps(sc, f, w.cleanup)
 	a10ChoiceSteps(sc, f, w.cleanup)
 }
@@ -75,7 +62,7 @@ func (w *a10ProfileWorld) cast(assignee, mode string) error {
 	w.state.Group.Limits.AskDepth = 4
 	w.members[assignee] = w.members["assignee"]
 	other := map[string]string{"M": "S", "S": "M"}[assignee]
-	w.members[other], w.members["C"] = w.members["reviewer"], w.members["secretary"]
+	w.members[other], w.members["C"] = w.members["peer"], w.members["secretary"]
 	if err := w.add("L"); err != nil {
 		return err
 	}
@@ -176,7 +163,6 @@ func (w *a10ProfileWorld) syncTurn() error {
 	}
 	task := w.turn.taskRow()
 	task.Assignee = map[string]string{"M": turnPeerID, "S": turnAIID}[w.assignee]
-	task.Stuck = w.state.Tasks[w.taskID].Stuck
 	w.turn.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
 	return nil
 }
@@ -215,131 +201,4 @@ func (w *a10ProfileWorld) listMembers(ctx context.Context) error {
 		{"name": "owner", "kind": "human"},
 	}
 	return hostModelsEqual(result.Members, want)
-}
-
-func (w *a10ProfileWorld) reviewTask(_, verdict string) error {
-	w.commit++
-	return w.review(verdict, fmt.Sprintf("a10-review-%d", w.commit))
-}
-
-func (w *a10ProfileWorld) badge(kind string) error {
-	stuck := w.state.Tasks[w.taskID].Stuck
-	return hostModelsEqual(stuck != nil && stuck.Ask, kind == "the badge")
-}
-
-func (w *a10ProfileWorld) compose(kind string) error {
-	if err := w.syncTurn(); err != nil {
-		return err
-	}
-	s := w.turn.sessionFor("task")
-	s.Member = map[string]string{"M": turnPeerID, "S": turnAIID}[w.assignee]
-	msg := w.lastMsg
-	msg.ID, msg.Group, msg.Thread = turnCallID, turnGroupID, new(turnTaskID)
-	msg.Kind = "review"
-	raw := turnMustJSON(proto.InboxItem{Item: proto.Item{Item: 1, AI: proto.ID(s.Member), Why: kind, Task: proto.ID(s.Task)}, Msg: turnMustJSON(msg)})
-	var err error
-	w.turn.text, _, err = host.Compose(w.turn.h, s, host.ItemsTurn, []json.RawMessage{raw})
-	return err
-}
-
-func (w *a10ProfileWorld) escalation(_, candidate, _, _ string) error {
-	if err := w.compose("reviewed"); err != nil {
-		return err
-	}
-	stuck := w.state.Tasks[w.taskID].Stuck
-	want := fmt.Sprintf("This is failure %d in a row of the same kind (%s). Before you submit again, call ask to one of: %q (strong). Then continue with the answer.", stuck.N, stuck.Kind, candidate)
-	return w.turn.checkEscalation(&godog.DocString{Content: want})
-}
-
-func (w *a10ProfileWorld) noEscalation(_ string) error {
-	if err := w.compose("reviewed"); err != nil {
-		return err
-	}
-	return w.turn.checkNoEscalation()
-}
-
-func (w *a10ProfileWorld) reply(by, from, thread string) error {
-	task := w.taskID
-	if thread == "another task" {
-		task = string(exampleID("a10 other task"))
-		row := w.state.Tasks[w.taskID]
-		row.ID, row.Num, row.Stuck = task, 2, nil
-		w.state.Tasks[task] = row
-	}
-	cmd := w.actorCommand(from)
-	call := cmd.Nonce
-	p := proto.Post[proto.CallBody]{HomeCommand: cmd, Kind: "call", Thread: new(proto.ID(task)), Text: "Advice?", Mentions: []proto.ID{}, Body: proto.CallBody{To: w.members[by], Depth: 1, Wait: true}}
-	if err := w.apply(w.actorHost(from), p); err != nil {
-		return err
-	}
-	if err := w.checkAnswer(""); err != nil {
-		return err
-	}
-	r := proto.Post[proto.EmptyBody]{HomeCommand: w.actorCommand(by), Kind: "reply", Thread: new(proto.ID(task)), Text: "Check the shape.", Mentions: []proto.ID{}, Re: &call}
-	if err := w.apply(w.actorHost(by), r); err != nil {
-		return err
-	}
-	return w.checkAnswer("")
-}
-
-func (w *a10ProfileWorld) actorHost(name string) identity.Key {
-	if w.state.AIs[w.members[name]].Host == w.hosts["reviewer"].ID() {
-		return w.hosts["reviewer"]
-	}
-	return w.hosts["assignee"]
-}
-
-func (w *a10ProfileWorld) actorCommand(name string) proto.HomeCommand {
-	cmd := w.postCommand("assignee")
-	cmd.As = proto.ID(w.members[name])
-	return cmd
-}
-
-func (w *a10ProfileWorld) assignL() error {
-	cmd := proto.TaskAssign{TaskCommand: proto.TaskCommand{HomeCommand: proto.HomeCommand{Type: "task", Nonce: w.nextID(), Timestamp: w.now.UnixMilli(), Group: proto.ID(w.state.ID)}, Op: "assign", ID: proto.ID(w.taskID)}, Assignee: proto.ID(w.members["L"]), Reviewer: proto.ID(w.members["reviewer"])}
-	if err := w.apply(w.ownerKey, cmd); err != nil {
-		return err
-	}
-	return w.checkAnswer("")
-}
-
-// submitTool calls submit_task in the assignee's task session on the host,
-// whose rows hold the task as the home has it.
-func (w *a10ProfileWorld) submitTool(ctx context.Context) error {
-	if err := w.syncTurn(); err != nil {
-		return err
-	}
-	s := w.turn.sessionFor("task")
-	s.Member = map[string]string{"M": turnPeerID, "S": turnAIID}[w.assignee]
-	_, err := host.Tools["submit_task"].Call(ctx, w.turn.h, host.Caller{Session: s}, json.RawMessage(`{"summary":"Ready for review."}`))
-	return err
-}
-
-// submitBlocked checks both ends: the host refuses submit_task before it
-// sends anything, and the home refuses the report and writes no row.
-func (w *a10ProfileWorld) submitBlocked(ctx context.Context, _ string) error {
-	err := w.submitTool(ctx)
-	coded, ok := errors.AsType[*host.Error](err)
-	if !ok || coded.Code != "conflict" || !strings.HasPrefix(coded.Message, "Ask a stronger AI before submitting again.") {
-		return fmt.Errorf("submit_task answered %v", err)
-	}
-	w.commit++
-	return w.refuseSubmit(fmt.Sprintf("a10-submit-%d", w.commit))
-}
-
-// submitOK checks that the host sends submit_task on and that the home makes
-// the report the one under review.
-func (w *a10ProfileWorld) submitOK(ctx context.Context, _ string) error {
-	if err := w.submitTool(ctx); err != nil {
-		return err
-	}
-	w.commit++
-	name := fmt.Sprintf("a10-submit-%d", w.commit)
-	if err := w.reachReview(name); err != nil {
-		return err
-	}
-	if err := w.checkAnswer(""); err != nil {
-		return err
-	}
-	return w.checkTask("active", "review", name)
 }

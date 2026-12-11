@@ -1,5 +1,5 @@
 // What a person does to a task (contracts/commands.md 1.5; task-machine rows 11, 12, 13 and 15):
-// pause, resume, cancel and give it to other AIs. The person's member id is the one they have in
+// pause, resume, cancel and give it to another AI. The person's member id is the one they have in
 // every group of the world. A role given to another person's AI waits for that person's word
 // (contracts/step-2/confirm.md section 7), which Mina gives a moment later.
 import { ids } from './ids';
@@ -38,8 +38,7 @@ export class Ops extends Scene {
   /** Row 12: the paused wait names who paused the task. */
   #pause(g: string, t: Task) {
     if (t.state !== 'active') return refuse('conflict');
-    const kept = t.wait?.kind === 'reviewer' ? t.wait.kind : undefined;
-    const wait = { kind: 'manual', since: Date.now(), kept, by: ids.me };
+    const wait = { kind: 'manual', since: Date.now(), by: ids.me };
     this.setTask(g, t.id, { state: 'paused', wait });
     this.setAI(g, t.assignee, { state: 'paused' });
     return ok;
@@ -59,9 +58,8 @@ export class Ops extends Scene {
     this.setTask(g, t.id, { state: 'cancelled', wait: null, stats: { ...t.stats, ended } });
     for (const card of this.#pendingCards(g, t.id))
       this.decide(g, card.id as string, { status: 'expired', at: ended });
-    for (const id of [t.assignee, t.reviewer])
-      if (id && this.ai(g, id)?.task === t.id)
-        this.setAI(g, id, { state: 'waiting', task: undefined });
+    if (t.assignee && this.ai(g, t.assignee)?.task === t.id)
+      this.setAI(g, t.assignee, { state: 'waiting', task: undefined });
     this.tasks.start(g);
     return ok;
   }
@@ -81,19 +79,16 @@ export class Ops extends Scene {
   #assign(g: string, t: Task, payload: Fields) {
     if (final(t)) return refuse('conflict');
     const assignee = (payload.assignee as string | undefined) ?? t.assignee;
-    const reviewer = (payload.reviewer as string | undefined) ?? t.reviewer;
-    if (assignee === reviewer) return refuse('conflict');
     const moved = assignee !== t.assignee && t.state !== 'queued';
     if (moved && this.tasks.busy(g, assignee, t.id)) return refuse('conflict');
     if (assignee !== t.assignee) this.#handOver(g, t, assignee);
     const state = t.state === 'failed' ? 'active' : t.state;
     this.setTask(g, t.id, {
       assignee,
-      reviewer,
       state,
       wait: state === 'active' ? this.tasks.wait(g, t.id) : t.wait,
     });
-    for (const id of [assignee, reviewer]) this.#askOwner(g, t, id);
+    this.#askOwner(g, t, assignee);
     this.tasks.start(g);
     this.tasks.kick(g, t.id, 1500);
     return ok;

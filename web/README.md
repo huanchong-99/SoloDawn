@@ -346,8 +346,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `re` is read with `decodeAnswer(t, text)`, by the type of the request it answers (`AnswerOf`).
   Code after it trusts the type. An envelope's `p` stays the exact string received. `Id` is a
   random id, the canonical base64url spelling of 16 bytes; `n`, `g` and `conn` of a signed payload
-  have this type, and so has every id in a command payload and in an inbox item, the `task` in the
-  body of a review post included; rows and the other message bodies still hold ids as strings
+  have this type, and so has every id in a command payload and in an inbox item; rows and the other
+  message bodies still hold ids as strings
   (`issues.md`).
   The payload of each command has its
   schema (`GroupCreate`, `Post`, `Act`, `TaskStart`); a schema names the `op`, `kind` or `code`
@@ -745,10 +745,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     The card's refresh action sits beside the model value. Only the AI's owner can edit model/level
     (in the profile editor) or refresh its catalog. Refresh sends `host.info` with `refresh: true`, updates the live list
     without restarting, and never changes the stored model, level, tier or skills.
-  - Task cards (`src/components/task/`, `src/lib/task.ts`) show "Must ask a stronger AI" in dawn
-    when an active task has `stuck.ask` true, after wait badges and before a rejected-review
-    badge. A false or absent `ask` leaves the normal badge selection unchanged.
-  - An active task that stands still after a failed turn of its assignee or reviewer shows
+  - An active task that stands still after a failed turn of its assignee shows
     "Stuck · <AI>'s turn failed" in danger, before the wait badges (`stalled` in
     `src/lib/members.ts`; `planning/contracts/rows.md` section 4).
   - A notice shows the prose of the first line of its `detail`: what stands before a `{`, so
@@ -758,14 +755,13 @@ file in `src/routes/`. It edits neither the shell nor another area:
     `planning/contracts/messages.md` 2.11).
   - The group info panel (`src/components/groupinfo/`, `src/lib/groupinfo.svelte.ts`) mounts at
     `chat.side` (`order: 20`) below the member panel. Its folded "Project memory" section fetches
-    `note` and `review` ledger pages on demand (`fetch` with `kind`), omits `gone` markers, and
-    lets an admin delete a note or review entry with a signed `forget` command after a `<dialog>`
+    `note` pages on demand (`fetch` with `kind`), omits `gone` markers, and
+    lets an admin delete a note with a signed `forget` command after a `<dialog>`
     confirmation. Any person of the group adds a note (`note`) and changes one in place
     (`note_edit`); the group details (order 19) let an admin change the group's name and
     secretary in place (`group set`). An edit in place is `EditButton` and `EditField`: Enter in a
     line, Ctrl or ⌘ with Enter in a text, or Save sends it; Escape or Cancel leaves the value; a
-    refusal stays beside the field; focus returns to the button that opened it. Review ledger
-    entries are signed by the reviewing AI and are not edited. For the group owner, `DeleteGroup`
+    refusal stays beside the field; focus returns to the button that opened it. For the group owner, `DeleteGroup`
     mounts at `chat.side` (`order: 40`), disabled with an explanation while the home is offline, and
     confirms permanent deletion before sending `group delete`. On `welcome.deleted`, `groups.deleted`
     or a `deleted` error, `Home` removes the group without syncing, `leaveGroup` returns open views
@@ -834,21 +830,21 @@ file in `src/routes/`. It edits neither the shell nor another area:
   its owner's confirmation) and the AI is at work. Every waiting message offers it, once for all
   the AIs it waits for, as one `jump` sends all its items again; not for an external AI, which a
   jump does not interrupt, nor in a paused group or the thread of a paused or failed task, where the
-  message is held. The choice says what it does: it pauses the task, or interrupts a review, the
+  message is held. The choice says what it does: it pauses the task, or interrupts the
   session of the thread it stands in, or several tasks. `conflict` means that it was taken meanwhile,
   and the line goes; any other refusal shows while the message waits. After a jump the line says that
   the AI takes the message next, then that the task is paused, until it continues.
 - **What a person does with a task.** `src/lib/taskops.ts`, `TaskCard.svelte`, `TaskView.svelte`,
   `TaskMenu.svelte` and `TaskActions.svelte`. A `task` message in the main line is one compact row
   (`TaskCard.svelte`) showing the task's state dot, number, title, assignee, current words and an
-  "Open board" link, with a line of its own under it for the three steps as a track and where the
-  task is in words (`taskSteps(...).line` in `src/lib/task.ts`); the full task card (`TaskView.svelte`) opens in place under its task row on
+  "Open board" link, with a line of its own under it for the two steps (`work`, `done`) as a track
+  and where the task is in words (`taskSteps(...).line` in `src/lib/task.ts`); the full task card (`TaskView.svelte`) opens in place under its task row on
   the board (`TaskEntry.svelte`), with its thread unfolded. The menu in the head of
   `TaskView.svelte` (a `popover`) holds what the reader may do: for an admin pause, resume,
   reassign and cancel as `contracts/task-machine.md` allows them in the task's state, and for an
-  owner the terminals of their own AIs on the task, with the task in the address. Without either
+  owner the terminal of their own assignee AI on the task, with the task in the address. Without either
   there is no menu. Pause and resume are sent at once; a cancel asks on the card and says what it
-  does; a reassignment names assignee and reviewer and says whose AI stops and which owner is asked.
+  does; a reassignment names the new assignee and says whose AI stops and which owner is asked.
   A line on the card says why a paused, stopped, queued or waiting task stands still (`taskHold`; a
   wait for a card is the badge's) and holds the one action that moves it on. A refusal is shown and
   changes nothing. The menu reads the connection from a context (`components/net.ts`, given by the
@@ -863,8 +859,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   the newest message, the secretary first and then the longest at it, with the AI's picture, a
   bubble of three dots and "… is replying", and the minutes once the longest of them has been at it
   a minute (`role="status"`). With a `task` (`workersOn`), the turn is shown where the task is: its
-  row dot on the board breathes, and its thread ends with a row for each AI at work on it, the
-  assignee before the reviewer (`workingText`).
+  row dot on the board breathes, and its thread ends with a row for the assignee AI at work on it
+  (`workingText`).
 - **Group board.** `src/lib/board.ts` and `src/components/board/` render
   `#/groups/<g>/board[/<num>]` in place of the main line and composer (`BoardView.svelte`,
   `role="region"` named "Board"); what is mounted above the composer (`chat.write`) stays below it.
@@ -884,7 +880,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     numbered requirements when there are two or more, with stage track, task counts, working AIs,
     people waited on, cards needing the reader and wake-up total; clicking a row opens and scrolls
     to its section. Each `Section.svelte` has a sticky head from 768 px (scrolling normally on a
-    phone, wrapped to two lines), a five-step `StageTrack.svelte`, and `Plan.svelte` mounting
+    phone, wrapped to two lines), a four-step `StageTrack.svelte` (meeting, plan, work, archive), and `Plan.svelte` mounting
     pending `BriefCard` and `MeetingCard` (`src/components/meeting/`) cards, an active meeting card,
     the latest confirmed brief folded to one line and earlier cards folded below. Pending task
     cards (approvals, decisions, confirmations) mount under `Decisions`, and each
@@ -1062,7 +1058,7 @@ Platform limits:
 | `src/lib/notify.svelte.ts`     | live in-page notification store, classification, dismissal and jump                 |
 | `src/lib/compose.ts`           | mention being typed, mentions and parts of a text, row size                         |
 | `src/lib/when.ts`              | times in the reader's language; messages by day                                     |
-| `src/lib/task.ts`              | task card derivations: badge, three-step bar, review and thread                     |
+| `src/lib/task.ts`              | task card derivations: badge, two-step bar and thread                               |
 | `src/lib/presence.ts`          | who is replying in the main line or at work on a task (`replying`, `workersOn`)     |
 | `src/lib/taskops.ts`           | what a person may do to a task, why it stands still, replies in its thread          |
 | `src/lib/call.ts`              | AI-to-AI call derivations: elapsed time, route, question and inline reply           |
@@ -1080,7 +1076,7 @@ Platform limits:
 | `src/components/board/`        | group board: `BoardView`, `Overview`, `Section`, `EntryRow`, `EntryForm`, `History` |
 | `src/components/meeting/`      | `MeetingCard.svelte`, mounted for `meeting` in chat and the board's `Plan` block    |
 | `src/components/task/`         | `TaskCard` (chat row), `TaskView` (card on the board), `TaskMenu`, `TaskActions`    |
-| `src/components/thread/`       | a task's thread and its composer, scored review block and system notices            |
+| `src/components/thread/`       | a task's thread and its composer and system notices                                 |
 | `src/components/call/`         | `CallBlock.svelte`, mounted for kind `call` in threads and the main line            |
 | `src/components/confirm/`      | `ConfirmCard.svelte`, mounted for kind `confirm`                                    |
 | `src/components/allow/`        | `AllowEditor.svelte`, lists and editor for each AI in the member panel              |

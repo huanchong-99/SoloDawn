@@ -12,7 +12,7 @@ import (
 func btimerState(t *testing.T) *home.State {
 	t.Helper()
 	s := briefState(t)
-	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, AskDepth: 4, IdleNoticeMinutes: 30}
+	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, AskDepth: 4, IdleNoticeMinutes: 30}
 	s.Reqs[id(40)] = proto.ReqRow{
 		RowHeader: proto.RowHeader{Type: "req", ID: id(40)}, Group: groupID, Num: 1,
 		Title: "Path", Stage: "working", Cards: []string{}, Cost: []proto.ReqCost{}, Cap: 200, Created: clock - 10_000_000,
@@ -24,8 +24,8 @@ func btimerTask(idStr string, num int, assignee, reviewer, state string) proto.T
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: idStr, Seq: 5},
 		Group:     groupID, Req: id(40), Num: num, Title: "Part", Origin: "brief",
-		State: state, Step: "work", Assignee: assignee, Reviewer: reviewer,
-		Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: clock - 10_000_000}, Created: clock - 10_000_000,
+		State: state, Assignee: assignee,
+		Depends: []string{}, Stats: proto.TaskStats{Started: clock - 10_000_000}, Created: clock - 10_000_000,
 	}
 }
 
@@ -188,8 +188,8 @@ func TestBtimerClaimsCaseOneRolesWaitingAndTaskless(t *testing.T) {
 				closed: true,
 			},
 			{
-				name:   "author no longer assignee or reviewer",
-				setup:  func(s *home.State) { s.Tasks[id(70)] = btimerTask(id(70), 1, id(25), briefB, "active") },
+				name:   "author no longer assignee",
+				setup:  func(s *home.State) { s.Tasks[id(70)] = btimerTask(id(70), 1, id(25), "", "active") },
 				entry:  btimerEntry(id(80), id(40), "claim", "open", briefA, id(70), "a.go", clock-1000),
 				closed: true,
 			},
@@ -200,13 +200,13 @@ func TestBtimerClaimsCaseOneRolesWaitingAndTaskless(t *testing.T) {
 				closed: true,
 			},
 			{
-				name: "reviewer author stays open while active",
+				name: "assignee author stays open while active",
 				setup: func(s *home.State) {
-					t1 := btimerTask(id(70), 1, briefA, briefB, "active")
+					t1 := btimerTask(id(70), 1, briefA, "", "active")
 					t1.Thread.Last = &proto.ThreadMessage{By: briefA, Timestamp: clock - 1000}
 					s.Tasks[t1.ID] = t1
 				},
-				entry:  btimerEntry(id(80), id(40), "claim", "open", briefB, id(70), "a.go", clock-1000),
+				entry:  btimerEntry(id(80), id(40), "claim", "open", briefA, id(70), "a.go", clock-1000),
 				closed: false,
 			},
 		} {
@@ -226,10 +226,10 @@ func TestBtimerClaimsCaseOneRolesWaitingAndTaskless(t *testing.T) {
 
 	t.Run("waiting claim clears wait, taskless claims and non-live claims stay, no secretary skips notice, paused skips all", func(t *testing.T) {
 		s := btimerState(t)
-		t1 := btimerTask(id(70), 1, briefA, briefB, "active")
-		t1.Thread.Last = &proto.ThreadMessage{By: briefA, Timestamp: clock - 1000}
+		t1 := btimerTask(id(70), 1, briefB, "", "active")
+		t1.Thread.Last = &proto.ThreadMessage{By: briefB, Timestamp: clock - 1000}
 		s.Tasks[t1.ID] = t1
-		t2 := btimerTask(id(71), 2, briefB, briefA, "active")
+		t2 := btimerTask(id(71), 2, briefB, "", "active")
 		t2.Req = "" // General task
 		s.Tasks[t2.ID] = t2
 
@@ -243,7 +243,7 @@ func TestBtimerClaimsCaseOneRolesWaitingAndTaskless(t *testing.T) {
 		// Waiting claim of offline briefB on General task t2: released and wait cleared.
 		wClaim := btimerEntry(id(82), groupID, "claim", "waiting", briefB, t2.ID, "g.go", clock-1000)
 		wClaim.Wait = id(80)
-		// Open claim of offline briefB on REQ-1 task t1 (reviewer): released in sorted order before id(82).
+		// Open claim of offline briefB on REQ-1 task t1: released in sorted order before id(82).
 		rClaim := btimerEntry(id(81), id(40), "claim", "open", briefB, t1.ID, "a.go", clock-1000)
 		// Ignored entries: taskless owner claim, taskless secretary claim, closed/vetoed claims, non-claim entries.
 		s.Board[wClaim.ID] = wClaim
@@ -345,8 +345,8 @@ func TestBtimerLoopIntegrationAndRestart(t *testing.T) {
 	localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 		grp := proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Timers",
-			Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-			Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 120},
+			Home: s.Home, Secretary: aiID,
+			Limits: proto.Limits{Rounds: 10, Failures: 3, IdleNoticeMinutes: 120},
 		}
 		req := proto.ReqRow{
 			RowHeader: proto.RowHeader{Type: "req", ID: reqID}, Group: s.ID, Num: 1,

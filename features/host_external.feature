@@ -35,7 +35,7 @@ Feature: External AIs on a host
     Given a host whose external AI "Scout" is present and whose group has turn_minutes 1
     When a client connects with the member id of "Scout" and calls its tools
     Then it was listed the tools of "external" in tools.json and "approve"
-    And "submit_task" and "submit_review" failed with "conflict" with no run open
+    And "submit_task" failed with "conflict" with no run open
     And "next_item" answered {"none":true}, then after a mention run 1, and "done" ended that run
     And report_usage 40 with a reset time, then 55, was reported in the member status, and 101 was "bad_request"
     And a client whose id names no external AI was closed at once

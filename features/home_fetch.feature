@@ -17,10 +17,8 @@ Feature: Fetching pages and single rows from a group home
     When the browser fetches the task thread below the last pos with limit 2
     Then the fetched page holds the rows "c2" with more false
 
-  Scenario: Notes and reviews are paged by kind and split at the ctl message limit
+  Scenario: Notes are paged by kind and split at the ctl message limit
     Given a group home with notes, review messages across threads and four 16 KiB notes
-    When the browser fetches kind "review" from 0 with limit 10
-    Then the fetched page holds the rows "rev2, rev1" with more false
     When the browser fetches kind "note" from 0 with limit 10
     Then the fetched frame is at most 61440 bytes and holds "big4, big3, big2" with more true
     When the browser fetches kind "note" below the last pos with limit 10

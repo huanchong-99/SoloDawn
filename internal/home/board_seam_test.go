@@ -211,7 +211,7 @@ func boardSeed(_ *home.State, c home.Command) (home.Result, *home.Refusal) {
 
 // boardProbe answers with how many requirements and entries the state holds.
 func boardProbe(s *home.State, _ home.Command) (home.Result, *home.Refusal) {
-	return home.Result{Answer: store.Outcome{Num: len(s.Reqs), Round: len(s.Board)}}, nil
+	return home.Result{Answer: store.Outcome{Num: len(s.Reqs), ID: fmt.Sprint(len(s.Board))}}, nil
 }
 
 func boardTables() home.Tables {
@@ -233,7 +233,7 @@ func (p *runPeer) seeds(reqs []proto.ReqRow, entries []proto.BoardRow, revs []pr
 func (p *runPeer) probes(reqs, entries int) {
 	p.w.t.Helper()
 	re := p.send(groupID, "probe", ``)
-	p.gets(fmt.Sprintf(`{"re":%d,"ok":true,"num":%d,"round":%d}`, re, reqs, entries))
+	p.gets(fmt.Sprintf(`{"re":%d,"ok":true,"num":%d,"id":"%d"}`, re, reqs, entries))
 }
 
 // A state_only reader is pushed and reads the requirement rows and the

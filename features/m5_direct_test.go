@@ -25,9 +25,9 @@ const (
 
 func m5RegisterDepAndDirectSteps(sc *godog.ScenarioContext, w *m5World) {
 	sc.Step(`^a confirmed brief where task 2 depends on task 1$`, w.stepGivenConfirmedDepBrief)
-	sc.Step(`^the secretary reassigns task 2 to "Codex" and reviewer "Claude" while task 2 is queued$`, w.stepReassignQueuedTask2)
+	sc.Step(`^the secretary reassigns task 2 to "Codex" while task 2 is queued$`, w.stepReassignQueuedTask2)
 	sc.Step(`^task 2 remains queued with no task session$`, w.stepVerifyTask2StillQueued)
-	sc.Step(`^task 1 is submitted and passes its review$`, w.stepFinishTask1)
+	sc.Step(`^task 1 is submitted$`, w.stepFinishTask1)
 	sc.Step(`^task 1 is done, and task 2 becomes active and runs its task session for "Codex" in the workspace of "Codex"$`, m5FinalStep(w, w.stepVerifyTask2StartedForCodex))
 
 	sc.Step(`^the owner mentions "Claude" directly for a change and "Claude" calls start_task$`, w.stepRunDirectTask)
@@ -40,13 +40,13 @@ func (w *m5World) stepGivenConfirmedDepBrief() error {
 		return err
 	}
 	brief := m5BriefArgs([]map[string]any{
-		{"title": "Base unit", "assignee": "Claude", "reviewer": "Codex", "depends": []int{}},
-		{"title": "Dependent unit", "assignee": "Claude", "reviewer": "Codex", "depends": []int{0}},
+		{"title": "Base unit", "assignee": "Claude", "depends": []int{}},
+		{"title": "Dependent unit", "assignee": "Claude", "depends": []int{0}},
 	})
 	w.writeScriptFile("claude", m5ClaudeScript(
 		[]m5ToolCallSpec{{Name: "propose_brief", Args: brief}},
 		nil,
-		[]m5ToolCallSpec{{Name: "set_task", Args: map[string]any{"task": "T-2", "assignee": "Codex", "reviewer": "Claude"}}},
+		[]m5ToolCallSpec{{Name: "set_task", Args: map[string]any{"task": "T-2", "assignee": "Codex"}}},
 	))
 	if err := w.ownerPostMain("Build base and dependent units.", nil); err != nil {
 		return err
@@ -72,7 +72,7 @@ func (w *m5World) stepReassignQueuedTask2() error {
 	}
 	return w.waitFor("task 2 reassigned to Codex", func() bool {
 		t2, ok := w.taskByNum(2)
-		return ok && t2.Assignee == w.codexM && t2.Reviewer == w.claudeM
+		return ok && t2.Assignee == w.codexM
 	})
 }
 
@@ -87,16 +87,12 @@ func (w *m5World) stepVerifyTask2StillQueued() error {
 	return nil
 }
 
-// stepFinishTask1 has Claude submit task 1 and Codex pass it; Codex's task
-// session of task 2 then posts once.
+// stepFinishTask1 has Claude submit task 1; Codex's task session of task 2
+// then posts once.
 func (w *m5World) stepFinishTask1() error {
 	w.setMemberHeld(w.secID, true)
 	w.writeScriptFile("claude", m5ClaudeScript(m5WorkerCalls("Base unit done in my folder.")))
-	w.writeScriptFile("codex", m5CodexScript("codex-dep-rev1", m5PassingReview(95)))
-	w.addBeforeHook("submit_review", func(host.Caller) error {
-		w.writeScriptFile("codex", m5CodexScript("codex-dep-t2", m5PostCall(m5Task2Started)))
-		return nil
-	})
+	w.writeScriptFile("codex", m5CodexScript("codex-dep-t2", m5PostCall(m5Task2Started)))
 	w.release(w.claudeM)
 	return w.waitFor("task 1 done and task 2 active", func() bool {
 		t1, ok1 := w.taskByNum(1)

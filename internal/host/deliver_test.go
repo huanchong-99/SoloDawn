@@ -599,7 +599,7 @@ func verifyUnsyncedInboxTriggersSyncAndDelivers(t *testing.T, r *deliverRig) {
 	}
 	grpRaw := json.RawMessage(marshalWire(proto.GroupRow{RowHeader: proto.RowHeader{Type: "group", ID: testGroup1, Seq: 1}, Name: "P1", Home: r.homeKey.ID()}))
 	aiRaw := json.RawMessage(marshalWire(proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: testAI1, Seq: 2}, Group: testGroup1, Kind: "ai", User: r.ownerKey.ID(), Name: "C"}, CLI: "claude", Host: r.hostKey.ID(), HostName: "n", Account: "personal", Allow: []string{}, Approvers: []string{}, State: "dormant", Path: "local"}))
-	tRaw := json.RawMessage(marshalWire(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 1, Title: "T", Origin: "brief", State: "active", Step: "work", Assignee: testAI1, Depends: []string{}}))
+	tRaw := json.RawMessage(marshalWire(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 1, Title: "T", Origin: "brief", State: "active", Assignee: testAI1, Depends: []string{}}))
 	r.h.Push(r.homeKey.ID(), json.RawMessage(marshalWire(proto.Rows{Type: "rows", Group: testGroup1, Rows: []json.RawMessage{grpRaw, aiRaw, tRaw}})))
 	r.home.answers <- syncAnswer{raw: json.RawMessage(marshalWire(proto.Synced{Type: "synced", Success: proto.Success{Re: 1, OK: true}, Group: testGroup1, Seq: 5}))}
 	r.waitUntil("item 10 delivered", func() bool { return r.home.ackCountFor(10) == 1 && len(r.runtime.recorded()) == 1 })
@@ -725,8 +725,8 @@ func verifyOvertakenSyncedAndMonotonicCursor(t *testing.T, r *deliverRig) {
 		t.Fatalf("absent task rows caused refusal or ack: audits=%+v", r.audits())
 	}
 	// Push task rows with seq 8, 9 (< 10): items now process, and cursor remains at 10.
-	t1Raw := json.RawMessage(marshalWire(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 8}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "work", Assignee: testAI1, Depends: []string{}}))
-	t2Raw := json.RawMessage(marshalWire(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 9}, Group: testGroup1, Num: 2, Title: "T2", Origin: "brief", State: "active", Step: "work", Assignee: testAI2, Depends: []string{}}))
+	t1Raw := json.RawMessage(marshalWire(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 8}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1, Depends: []string{}}))
+	t2Raw := json.RawMessage(marshalWire(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 9}, Group: testGroup1, Num: 2, Title: "T2", Origin: "brief", State: "active", Assignee: testAI2, Depends: []string{}}))
 	r.h.Push(r.homeKey.ID(), json.RawMessage(marshalWire(proto.Rows{Type: "rows", Group: testGroup1, Rows: []json.RawMessage{t1Raw, t2Raw}})))
 	r.waitUntil("both delayed items acknowledged", func() bool { return len(third.ackList()) == 2 && len(r.runtime.recorded()) == 2 })
 	r.waitAIUnbusy(testGroup1, testAI1)
@@ -899,7 +899,7 @@ func TestDuplicateWhileTakingSessionItems(t *testing.T) {
 func TestNonBlockingPushHandlersAndLockOrder(t *testing.T) {
 	r := newDeliverRig(t, false)
 	r.seedGroupAndMembers()
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "work", Assignee: testAI1})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1})
 
 	composing := make(chan struct{}, 1) // single reader: main test goroutine
 	pushDone := make(chan struct{})     // closed by main test goroutine once later pushes finish
@@ -1160,35 +1160,21 @@ func verifyColdStartDrainOpenWait(t *testing.T) {
 func TestRoutingHoldsJumpAndBatchSelection(t *testing.T) {
 	r := newDeliverRig(t, false)
 	r.seedGroupAndMembers()
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "review", Report: testMsg2, Assignee: testAI1, Reviewer: testAI2})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1})
 
-	// Causeless confirmed to secretary -> GroupSession; assign -> TaskSession; review -> ReviewSession; causeless decided -> GroupSession/TaskSession.
+	// Causeless confirmed to secretary -> GroupSession; assign -> TaskSession; causeless decided -> GroupSession/TaskSession.
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 501, AI: testSec, Why: "confirmed", Msg: testMsg1}, nil)
 	r.waitUntil("sec turn", func() bool { return len(r.runtime.recorded()) == 1 })
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 502, AI: testAI1, Why: "assign", Task: testTask1}, nil)
 	r.waitUntil("assign turn", func() bool { return len(r.runtime.recorded()) == 2 })
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 503, AI: testAI2, Why: "review", Task: testTask1, Msg: testMsg2}, nil)
-	r.waitUntil("review turn", func() bool { return len(r.runtime.recorded()) == 3 })
 
 	tid := testTask1
 	otherTid := testTask2
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 504, AI: testAI2, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, &tid, "in review thread"))
-	r.waitUntil("thread mention turn", func() bool { return len(r.runtime.recorded()) == 4 })
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 505, AI: testAI2, Why: "mention", Msg: testMsg2}, r.makeTextMsg(testMsg2, &otherTid, "other thread"))
-	r.waitUntil("other thread turn", func() bool { return len(r.runtime.recorded()) == 5 })
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 506, AI: testAI2, Why: "decided", Task: testTask1, Msg: testCard1}, nil)
-	r.waitUntil("ai2 open review decided turn", func() bool { return len(r.runtime.recorded()) == 6 })
-	r.waitAIUnbusy(testGroup1, testAI2)
-
-	// Dormant ReviewSession falls back to GroupSession on decided, while thread mention still wakes ReviewSession.
-	revKey := SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}
-	r.h.Sessions.Move(revKey, Waiting, Dormant)
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 507, AI: testAI2, Why: "decided", Task: testTask1, Msg: testCard1}, nil)
-	r.waitUntil("ai2 dormant review decided fallback", func() bool { return len(r.runtime.recorded()) == 7 })
-	r.waitAIUnbusy(testGroup1, testAI2)
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 508, AI: testAI2, Why: "mention", Task: testTask1, Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "wake review"))
-	r.waitUntil("ai2 dormant review mention", func() bool { return len(r.runtime.recorded()) == 8 })
-	r.waitAIUnbusy(testGroup1, testAI2)
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 504, AI: testAI1, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, &tid, "in task thread"))
+	r.waitUntil("thread mention turn", func() bool { return len(r.runtime.recorded()) == 3 })
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 505, AI: testAI1, Why: "mention", Msg: testMsg2}, r.makeTextMsg(testMsg2, &otherTid, "other thread"))
+	r.waitUntil("other thread turn", func() bool { return len(r.runtime.recorded()) == 4 })
+	r.waitAIUnbusy(testGroup1, testAI1)
 
 	// Dormant TaskSession still receives decided for its task; task without a session falls back to GroupSession.
 	r.h.Sessions.Move(SessionKey{Group: testGroup1, Member: testAI1, Task: testTask1}, Waiting, Dormant)
@@ -1196,9 +1182,9 @@ func TestRoutingHoldsJumpAndBatchSelection(t *testing.T) {
 	r.putGroup(proto.GroupRow{RowHeader: proto.RowHeader{Type: "group", ID: testGroup1, Seq: 16}, Name: "Proj", Home: r.homeKey.ID(), Secretary: testSec})
 	r.putAIMember(testAI1, "Claude", r.hostKey.ID(), false, 17)
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 509, AI: testAI1, Why: "decided", Task: testTask1, Msg: testCard1}, nil)
-	r.waitUntil("ai1 dormant task decided turn", func() bool { return len(r.runtime.recorded()) == 9 })
+	r.waitUntil("ai1 dormant task decided turn", func() bool { return len(r.runtime.recorded()) == 5 })
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 510, AI: testAI1, Why: "decided", Task: testTask2, Msg: testCard1}, nil)
-	r.waitUntil("ai1 uncreated task decided fallback", func() bool { return len(r.runtime.recorded()) == 10 })
+	r.waitUntil("ai1 uncreated task decided fallback", func() bool { return len(r.runtime.recorded()) == 6 })
 	r.waitAIUnbusy(testGroup1, testAI1)
 
 	assertRoutedTurns(t, r.runtime.recorded())
@@ -1216,12 +1202,8 @@ func assertRoutedTurns(t *testing.T, turns []recordedTurn) {
 	want := []wantTurn{
 		{SessionKey{Group: testGroup1, Member: testSec}, "group:1"},
 		{SessionKey{Group: testGroup1, Member: testAI1, Task: testTask1}, "task:1"},
-		{SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}, "review:1"},
-		{SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}, "review:1"},
-		{SessionKey{Group: testGroup1, Member: testAI2}, "group:1"},
-		{SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}, "review:1"},
-		{SessionKey{Group: testGroup1, Member: testAI2}, "group:1"},
-		{SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}, "review:1"},
+		{SessionKey{Group: testGroup1, Member: testAI1, Task: testTask1}, "task:1"},
+		{SessionKey{Group: testGroup1, Member: testAI1}, "group:1"},
 		{SessionKey{Group: testGroup1, Member: testAI1, Task: testTask1}, "task:1"},
 		{SessionKey{Group: testGroup1, Member: testAI1}, "group:1"},
 	}
@@ -1236,14 +1218,14 @@ func verifyHoldsBatchingAndJump(t *testing.T) {
 	t.Helper()
 	r := newDeliverRig(t, false)
 	r.seedGroupAndMembers()
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "paused", Step: "work", Assignee: testAI1})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "paused", Assignee: testAI1})
 
 	// Paused/failed task holds work items while notice delivers immediately.
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 601, AI: testAI1, Why: "resume", Task: testTask1}, nil)
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 602, AI: testAI1, Why: "reviewed", Task: testTask1, Msg: testMsg2}, nil)
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 602, AI: testAI1, Why: "assign", Task: testTask1}, nil)
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 603, AI: testSec, Why: "notice", Task: testTask1, Code: "quiet"}, nil)
 	r.waitUntil("sec notice turn", func() bool { return len(r.runtime.recorded()) == 1 })
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 11}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "failed", Step: "work", Assignee: testAI1})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 11}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "failed", Assignee: testAI1})
 	Deliver(r.h, testGroup1, testAI1)
 	if len(r.runtime.recorded()) != 1 {
 		t.Fatal("failed task delivered")
@@ -1257,7 +1239,7 @@ func verifyHoldsBatchingAndJump(t *testing.T) {
 		holdChecks.Add(1)
 		return "cap", heldFlag.Load()
 	})
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 12}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "work", Assignee: testAI1})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 12}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1})
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 604, AI: testAI1, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "grp"))
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 605, AI: testAI2, Why: "mention", Msg: testMsg2}, r.makeTextMsg(testMsg2, nil, "ai2"))
 	r.waitUntil("held items checked", func() bool { return holdChecks.Load() >= 2 })
@@ -1368,15 +1350,15 @@ func TestStillCurrentTaskRoleStepReportMismatches(t *testing.T) {
 		holdChecks.Add(1)
 		return "offline", held.Load()
 	})
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "review", Report: testMsg1, Assignee: testAI1, Reviewer: testAI2})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1})
 
-	// Mixed batch on TaskSession: stale assign + valid thread mention on existing TaskSession, plus GroupSession decided queued behind an all-stale batch.
+	// Mixed batch on TaskSession: stale assign + valid thread mention on existing TaskSession.
 	r.h.Sessions.Create(Session{SessionKey: SessionKey{Group: testGroup1, Member: testAI1, Task: testTask1}, Kind: TaskSession, Folder: r.folder, Agent: "claude", Home: r.homeKey.ID(), Name: "Claude"})
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 701, AI: testAI1, Why: "assign", Task: testTask1}, nil)
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 702, AI: testAI1, Why: "mention", Task: testTask1, Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "still valid"))
 	r.waitUntil("held task items checked", func() bool { return holdChecks.Load() >= 2 })
 	r.waitAIUnbusy(testGroup1, testAI1)
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 11}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "review", Report: testMsg1, Assignee: testAI2, Reviewer: testSec})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 11}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI2})
 	held.Store(false)
 	Deliver(r.h, testGroup1, testAI1)
 	r.waitUntil("mixed batch turn", func() bool { return len(r.runtime.recorded()) == 1 })
@@ -1384,27 +1366,15 @@ func TestStillCurrentTaskRoleStepReportMismatches(t *testing.T) {
 		t.Fatalf("expected mixed batch to deliver 1 valid item, got %+v", r.runtime.recorded())
 	}
 
-	// Check every role, step and report mismatch, and the refusal for a task that is done.
-	activeTask := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 20}, Group: testGroup1, Num: 2, Title: "T2", Origin: "brief", State: "active", Step: "review", Report: testMsg2, Assignee: testAI1, Reviewer: testAI2}
+	// Check assignee mismatch and the refusal for a task that is done.
+	activeTask := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 20}, Group: testGroup1, Num: 2, Title: "T2", Origin: "brief", State: "active", Assignee: testAI1}
 	r.putTask(activeTask)
-	staleItems := []proto.Item{
-		{Why: "assign", AI: testAI2, Task: testTask2},
-		{Why: "review", AI: testAI1, Task: testTask2, Msg: testMsg2},
-		{Why: "review", AI: testAI2, Task: testTask2, Msg: testMsg1},
-	}
-	for i, it := range staleItems {
-		it.Item = int64(710 + i)
-		r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, it, nil)
-	}
-	r.waitUntil("5 acks after first stale wave", func() bool { return len(r.home.ackList()) == 5 })
-	activeTask.Step = "work"
-	r.putTask(activeTask)
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 720, AI: testAI2, Why: "review", Task: testTask2, Msg: testMsg2}, nil)
-	r.waitUntil("6 acks after the review of a task at step work", func() bool { return len(r.home.ackList()) == 6 })
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 710, Why: "assign", AI: testAI2, Task: testTask2}, nil)
+	r.waitUntil("3 acks after first stale wave", func() bool { return len(r.home.ackList()) == 3 })
 	activeTask.State = "done"
 	r.putTask(activeTask)
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 723, AI: testAI1, Why: "resume", Task: testTask2}, nil)
-	r.waitUntil("7 acks after second stale wave", func() bool { return len(r.home.ackList()) == 7 })
+	r.waitUntil("4 acks after second stale wave", func() bool { return len(r.home.ackList()) == 4 })
 	if len(r.runtime.recorded()) != 1 {
 		t.Fatalf("stale items ran turns: %d", len(r.runtime.recorded()))
 	}
@@ -1485,7 +1455,7 @@ func checkConfigUnmarshalAndDroppedTables(t *testing.T, r *deliverRig) {
 		return err
 	}
 	r.db.Write(writeTrigger)
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 60}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "work", Assignee: testAI2})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 60}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI2})
 	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 949, AI: testAI2, Why: "assign", Task: testTask1}, nil)
 	r.waitUntil("session create failure logged", func() bool { return strings.Contains(logs.String(), "host: create session") })
 	r.waitAIUnbusy(testGroup1, testAI2)
@@ -1547,22 +1517,19 @@ func TestRouteThreadReplyAndNonThreadItems(t *testing.T) {
 	r.putTask(proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10},
 		Group:     testGroup1, Num: 1, Title: "T1", Origin: "brief",
-		State: "active", Step: "review", Report: testMsg2, Assignee: testAI1, Reviewer: testAI2,
+		State: "active", Assignee: testAI1,
 	})
 	taskKey := SessionKey{Group: testGroup1, Member: testAI1, Task: testTask1}
-	revKey := SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}
 	grpKey := SessionKey{Group: testGroup1, Member: testAI1}
 	tskNoErr(t, r.h.Sessions.Create(Session{SessionKey: taskKey, Kind: TaskSession, Folder: r.folder, Agent: "claude", Home: r.homeKey.ID(), Name: "Claude"}))
-	tskNoErr(t, r.h.Sessions.Create(Session{SessionKey: revKey, Kind: ReviewSession, Folder: r.folder, Agent: "codex", Home: r.homeKey.ID(), Name: "Codex"}))
 
 	tid := testTask1
 	deliverSingleAndWait(r, 951, proto.Item{Item: 951, AI: testAI1, Why: "mention", Task: testTask1, Msg: testMsg1}, r.makeTextMsg(testMsg1, &tid, "mention"), 1)
 	deliverSingleAndWait(r, 952, proto.Item{Item: 952, AI: testAI1, Why: "reply", Task: testTask1, Msg: testMsg2}, r.makeTextMsg(testMsg2, &tid, "reply"), 2)
 	deliverSingleAndWait(r, 953, proto.Item{Item: 953, AI: testAI1, Why: "notice", Task: testTask1, Code: "quiet"}, nil, 3)
-	deliverSingleAndWait(r, 955, proto.Item{Item: 955, AI: testAI2, Why: "reply", Msg: testMsg2}, r.makeTextMsg(testMsg2, &tid, "review reply"), 4)
 
-	wantKeys := []SessionKey{taskKey, taskKey, grpKey, revKey}
-	wantTexts := []string{"task:1", "task:1", "group:1", "review:1"}
+	wantKeys := []SessionKey{taskKey, taskKey, grpKey}
+	wantTexts := []string{"task:1", "task:1", "group:1"}
 	assertTurnTargets(t, r.runtime.recorded(), wantKeys, wantTexts)
 }
 
@@ -1605,53 +1572,28 @@ func TestRecordAuditLogging(t *testing.T) {
 	dropAuditBlockTrigger(t, r.db)
 }
 
-// Every session of an AI runs in the folder of its group session. A review
-// item writes the report it carries into the row of its session, a later one
-// in place of the one before, and the row keeps it over a restart.
-func TestSessionsCopyTheWorkspaceAndReviewsNoteTheirReport(t *testing.T) {
+// Every session of an AI runs in the folder of its group session and keeps it
+// over a restart.
+func TestSessionsCopyTheWorkspace(t *testing.T) {
 	r := newDeliverRig(t, true)
 	r.seedGroupAndMembers()
-	task := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "review", Report: testMsg1, Assignee: testAI1, Reviewer: testAI2}
+	task := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1}
 	r.putTask(task)
 	deliverSingleAndWait(r, 1001, proto.Item{Item: 1001, AI: testAI1, Why: "assign", Task: testTask1}, nil, 1)
-	deliverSingleAndWait(r, 1002, proto.Item{Item: 1002, AI: testAI2, Why: "review", Task: testTask1, Msg: testMsg1}, nil, 2)
 	kT := SessionKey{Group: testGroup1, Member: testAI1, Task: testTask1}
-	kR := SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}
 	sT, _ := r.h.Sessions.Get(kT)
-	sR, _ := r.h.Sessions.Get(kR)
-	if sT.Kind != TaskSession || sT.Folder != r.folder || sT.Report != "" || sR.Kind != ReviewSession || sR.Folder != r.folder || sR.Report != testMsg1 {
-		t.Fatalf("task session %+v, review session %+v, want both in %s and the report on the review session", sT, sR, r.folder)
+	if sT.Kind != TaskSession || sT.Folder != r.folder {
+		t.Fatalf("task session %+v, want folder %s", sT, r.folder)
 	}
-
-	task.Seq, task.Report = 11, testMsg2
-	r.putTask(task)
-	deliverSingleAndWait(r, 1003, proto.Item{Item: 1003, AI: testAI2, Why: "review", Task: testTask1, Msg: testMsg2}, nil, 3)
-	deliverSingleAndWait(r, 1004, proto.Item{Item: 1004, AI: testAI2, Why: "mention", Task: testTask1, Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "a question"), 4)
 	r.h.Settle()
 	_, saved, err := loadSessions(r.db, time.Now)
 	tskNoErr(t, err)
 	for _, s := range saved {
-		if want := map[SessionKey]string{kR: testMsg2}[s.SessionKey]; s.Report != want || s.Folder != r.folder {
-			t.Fatalf("saved session %+v, want report %q in %s", s, want, r.folder)
+		if s.Folder != r.folder {
+			t.Fatalf("saved session %+v, want folder %s", s, r.folder)
 		}
 	}
-	tskEqual(t, len(saved), 5)
-}
-
-// The record of a delivery and the report of a review are written together or
-// not at all: a review item whose session has ended meanwhile is not recorded.
-func TestReviewItemOfAnEndedSessionIsNotRecorded(t *testing.T) {
-	r := newDeliverRig(t, false)
-	r.seedGroupAndMembers()
-	review := proto.Item{Item: 1040, AI: testAI2, Why: "review", Task: testTask1, Msg: testMsg1}
-	batch := []verifiedItem{
-		{home: r.homeKey.ID(), group: testGroup1, item: proto.Item{Item: 1039, AI: testAI2, Why: "mention", Msg: testMsg2}},
-		{home: r.homeKey.ID(), group: testGroup1, item: review},
-	}
-	err := commitTurnItems(r.h, "claude", SessionKey{Group: testGroup1, Member: testAI2, Task: testTask1}, batch)
-	if seamCode(t, err, "not_found"); len(r.audits()) != 0 {
-		t.Fatalf("items of an ended session were recorded: %+v", r.audits())
-	}
+	tskEqual(t, len(saved), 4)
 }
 
 // An AI that has no group session on this node has no folder: nothing is
@@ -1660,7 +1602,7 @@ func TestItemsWaitForTheGroupSession(t *testing.T) {
 	r := newDeliverRig(t, false)
 	r.seedGroupAndMembers()
 	tskNoErr(t, r.h.Sessions.End(SessionKey{Group: testGroup1, Member: testAI1}))
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "work", Assignee: testAI1})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1})
 	var looks atomic.Int32
 	r.setHold(func(*Host, SessionKey) (string, bool) {
 		looks.Add(1)
@@ -1686,7 +1628,7 @@ func TestItemsWaitForTheGroupSession(t *testing.T) {
 func TestTaskSessionStartsAfterObsoleteSessionsAreClosed(t *testing.T) {
 	r := newDeliverRig(t, false)
 	r.seedGroupAndMembers()
-	first := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Step: "work", Assignee: testAI1, Reviewer: testAI2}
+	first := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "T1", Origin: "brief", State: "active", Assignee: testAI1}
 	r.putTask(first)
 	r.runtime.mu.Lock()
 	r.runtime.keepRun = true
@@ -1699,10 +1641,10 @@ func TestTaskSessionStartsAfterObsoleteSessionsAreClosed(t *testing.T) {
 	})
 	r.waitAIUnbusy(testGroup1, testAI1)
 
-	// The review passed while that turn still runs; the task that waited for the folder starts.
+	// The task finished while that turn still runs; the task that waited for the folder starts.
 	first.Seq, first.State = 11, "done"
 	r.putTask(first)
-	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 12}, Group: testGroup1, Num: 2, Title: "T2", Origin: "brief", State: "active", Step: "work", Assignee: testAI2})
+	r.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 12}, Group: testGroup1, Num: 2, Title: "T2", Origin: "brief", State: "active", Assignee: testAI2})
 	var beside atomic.Bool
 	r.runtime.mu.Lock()
 	r.runtime.onTurn = func(h *Host, _ SessionKey) { beside.Store(hasSession(h, kFirst)) }
@@ -1715,8 +1657,7 @@ func TestTaskSessionStartsAfterObsoleteSessionsAreClosed(t *testing.T) {
 }
 
 // A task session ends when its task is done or cancelled or has another
-// assignee, a review session when its task is done or cancelled or has
-// another reviewer, and every session of a member that is gone
+// assignee, and every session of a member that is gone
 // (flows/agent-turn.md step 17). Nothing in the folder is touched.
 func TestSessionsEndWithTheirTaskRoleAndMember(t *testing.T) {
 	r := newDeliverRig(t, true)
@@ -1726,25 +1667,23 @@ func TestSessionsEndWithTheirTaskRoleAndMember(t *testing.T) {
 	settleDelivery(r.h)
 	marker := filepath.Join(r.folder, "work.txt")
 	tskNoErr(t, os.WriteFile(marker, []byte("uncommitted\n"), 0o600))
-	seed := func(task string) (SessionKey, SessionKey) {
+	seed := func(task string) SessionKey {
 		kT := SessionKey{Group: testGroup1, Member: testAI1, Task: task}
-		kR := SessionKey{Group: testGroup1, Member: testAI2, Task: task}
 		tskNoErr(t, r.h.Sessions.Create(Session{SessionKey: kT, Kind: TaskSession, Folder: r.folder, Agent: "claude", Home: r.homeKey.ID(), Name: "Claude"}))
-		tskNoErr(t, r.h.Sessions.Create(Session{SessionKey: kR, Kind: ReviewSession, Folder: r.folder, Agent: "claude", Home: r.homeKey.ID(), Name: "Codex"}))
-		return kT, kR
+		return kT
 	}
 	push := func(row proto.TaskRow) {
 		pushTaskState(r, row)
 		settleDelivery(r.h)
 	}
-	kT1, kR1 := seed(testTask1)
+	kT1 := seed(testTask1)
 	kUnseen := SessionKey{Group: testGroup1, Member: testAI1, Task: "task-unseen"}
 	kOther := SessionKey{Group: testGroup2, Member: testAI1, Task: testTask1}
 	for _, key := range []SessionKey{kUnseen, kOther} {
 		tskNoErr(t, r.h.Sessions.Create(Session{SessionKey: key, Kind: TaskSession, Folder: r.folder, Agent: "claude", Home: r.homeKey.ID(), Name: "Claude"}))
 	}
 	remoteAI := string(testCanonicalID(77))
-	row := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "Alpha", Origin: "brief", State: "active", Step: "review", Assignee: remoteAI, Reviewer: testAI2}
+	row := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 10}, Group: testGroup1, Num: 1, Title: "Alpha", Origin: "brief", State: "active", Assignee: remoteAI}
 
 	// While the group's state is being read, nothing ends.
 	d := deliv(r.h)
@@ -1760,25 +1699,22 @@ func TestSessionsEndWithTheirTaskRoleAndMember(t *testing.T) {
 
 	row.Seq, row.Assignee = 11, testAI1
 	push(row)
-	tskRequire(t, hasSession(r.h, kT1) && hasSession(r.h, kR1), "sessions of an active task ended")
+	tskRequire(t, hasSession(r.h, kT1), "session of an active task ended")
 	row.Seq, row.Assignee = 12, remoteAI
 	push(row)
-	tskRequire(t, !hasSession(r.h, kT1) && hasSession(r.h, kR1) && slices.Equal(r.runtime.closedKeys(), []SessionKey{kT1}), "another assignee: the task session alone ends")
-	row.Seq, row.Reviewer = 13, remoteAI
-	push(row)
-	tskRequire(t, !hasSession(r.h, kR1) && hasSession(r.h, kUnseen) && hasSession(r.h, kOther), "another reviewer: the review session alone ends")
+	tskRequire(t, !hasSession(r.h, kT1) && hasSession(r.h, kUnseen) && hasSession(r.h, kOther) && slices.Equal(r.runtime.closedKeys(), []SessionKey{kT1}), "another assignee: the task session alone ends")
 	tskRequire(t, hasSession(r.h, SessionKey{Group: testGroup1, Member: testAI1}), "a group session ended with a task")
 
-	kT2, kR2 := seed(testTask2)
-	push(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 20}, Group: testGroup1, Num: 2, Title: "Beta", Origin: "brief", State: "cancelled", Step: "work", Assignee: testAI1, Reviewer: testAI2})
-	tskRequire(t, !hasSession(r.h, kT2) && !hasSession(r.h, kR2), "a cancelled task kept its sessions")
+	kT2 := seed(testTask2)
+	push(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask2, Seq: 20}, Group: testGroup1, Num: 2, Title: "Beta", Origin: "brief", State: "cancelled", Assignee: testAI1})
+	tskRequire(t, !hasSession(r.h, kT2), "a cancelled task kept its session")
 
 	task3 := string(testCanonicalID(63))
-	kT3, kR3 := seed(task3)
+	kT3 := seed(task3)
 	tskNoErr(t, r.h.Sessions.Move(kT3, Dormant, Takeover))
-	done := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: task3, Seq: 30}, Group: testGroup1, Num: 3, Title: "Gamma", Origin: "brief", State: "done", Step: "review", Assignee: testAI1, Reviewer: testAI2}
+	done := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: task3, Seq: 30}, Group: testGroup1, Num: 3, Title: "Gamma", Origin: "brief", State: "done", Assignee: testAI1}
 	push(done)
-	tskRequire(t, !hasSession(r.h, kT3) && !hasSession(r.h, kR3), "a task that is done kept its sessions")
+	tskRequire(t, !hasSession(r.h, kT3), "a task that is done kept its session")
 	closedBefore := len(r.runtime.closedKeys())
 	done.Seq = 31
 	push(done)
@@ -1804,7 +1740,7 @@ func TestSessionsEndWithTheirTaskRoleAndMember(t *testing.T) {
 	tskNoErr(t, r.h.Sessions.Create(Session{SessionKey: kT5, Kind: TaskSession, Folder: r.folder, Agent: "claude", Home: r.homeKey.ID(), Name: "Sec"}))
 	r.h.Settle()
 	r2 := newDeliverRigOnStore(t, r.db)
-	r2.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: task5, Seq: 50}, Group: testGroup1, Num: 5, Title: "Orphan", Origin: "brief", State: "done", Step: "review", Assignee: testSec})
+	r2.putTask(proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: task5, Seq: 50}, Group: testGroup1, Num: 5, Title: "Orphan", Origin: "brief", State: "done", Assignee: testSec})
 	r2.h.Attach(r2.homeKey.ID(), r2.home)
 	r2.waitUntil("the orphan session ended after the restart", func() bool { return !hasSession(r2.h, kT5) })
 }

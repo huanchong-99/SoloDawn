@@ -4,7 +4,7 @@
   import type { ReqRow } from '../../lib/proto';
   import { fill, stageTrack, stageWord } from './view';
 
-  /** The five steps of a requirement as 4 px segments, the segment row of the task card: the
+  /** The four steps of a requirement as 4 px segments, the segment row of the task card: the
    *  words under them on a wide screen (`labels`), else the current stage in words beside them. */
   let { group, req, labels = false }: { group: Group; req: ReqRow; labels?: boolean } = $props();
 

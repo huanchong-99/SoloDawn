@@ -263,7 +263,7 @@
         {#if group.info && hasAI(group) && !group.info.secretary}
           <p class="nosec"><Icon name="alert" sm />{t('chat.nosecretary')}</p>
         {/if}
-        {#if group.info && hasAI(group) && workingCount < 2}
+        {#if group.info && hasAI(group) && workingCount < 1}
           <div class="need-ais">
             <p><Icon name="alert" sm /><span>{t('chat.need_working_ais')}</span></p>
             {#if group.info.secretary}

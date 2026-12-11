@@ -108,7 +108,7 @@ Feature: The written entries of the group board in the home
     Given a board home with requirement REQ-1 in work
     And task 2 is active
     When "ai-one" writes the question E1 for task 1 to "ai-two"
-    Then the board item of "ai-two" is "asked" for E1 of REQ-1, in the session of task 1
+    Then the board item of "ai-two" is "asked" for E1 of REQ-1, in the session of task 2
     When "ai-two" writes the decision E2 for task 2 about "E1"
     Then E1 is "closed"
     And E1 stands at version 2, written by "system" with why "answered"

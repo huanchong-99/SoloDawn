@@ -49,8 +49,8 @@ Feature: Step 2 people, invitations, roles, removal and host surfaces
   Scenario: Removing a member, unfinished-task conflict and owner removal refusal (A9.4)
     Given the people cast where Q joined P's group "Alpha" on P1 and joined Q-team and Q-personal from Q1
     Then removing the owner P is refused with "forbidden"
-    When an unfinished task has Q-team as assignee and then as reviewer
-    Then removing Q while Q-team holds either unfinished task role was refused with "conflict"
+    When an unfinished task has Q-team as assignee
+    Then removing Q while Q-team holds an unfinished task was refused with "conflict"
     When P cancels that task and removes Q from the people group
     Then Q's browser receives groups without the group and P sees gone markers for Q and Q's AIs
 

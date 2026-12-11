@@ -45,13 +45,13 @@ func homeRoleSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	brief := func(reviewer bool) error {
-		a, r := other(), w.members["ai-two"]
+		a := other()
 		if reviewer {
-			a, r = w.members["ai-two"], other()
+			a = w.members["ai-two"]
 		}
 		body := proto.BriefBody{Title: "Check ports", Goal: "Find the port", Criteria: []string{"Port is documented"},
-			Scope: proto.BriefScope{In: []string{"socket"}, Out: []string{}}, Pass: 90, Requester: w.members["owner"],
-			Tasks: []proto.BriefTask{{Title: "Read ports", Assignee: a, Reviewer: r, Depends: []int{}}, {Title: "Write ports", Assignee: a, Reviewer: r, Depends: []int{0}}},
+			Scope: proto.BriefScope{In: []string{"socket"}, Out: []string{}}, Requester: w.members["owner"],
+			Tasks: []proto.BriefTask{{Title: "Read ports", Assignee: a, Depends: []int{}}, {Title: "Write ports", Assignee: a, Depends: []int{0}}},
 		}
 		if err := w.postAndConfirm(body); err != nil {
 			return err

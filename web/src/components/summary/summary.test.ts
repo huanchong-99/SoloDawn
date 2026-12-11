@@ -40,7 +40,7 @@ it.each<{ lang: Lang; minutes: number; expected: string }>([
   prefs.lang = lang;
   const msg: SummaryMsg = { ...base, body: { ...base.body, minutes } };
   show(SummaryCard, { group: makeGroup(), msg });
-  expect(all('.card .stats li b')[2].textContent).toBe(expected);
+  expect(all('.card .stats li b')[0].textContent).toBe(expected);
 });
 
 it.each<{ lang: Lang; minutes: number; expected: string }>([

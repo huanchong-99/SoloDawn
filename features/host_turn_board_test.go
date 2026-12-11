@@ -140,8 +140,6 @@ type hcbWorld struct {
 	reportText string
 	// topic is the topic of the meeting of REQ-3.
 	topic string
-	// remarks are the remarks of the review a rework task's assign carries.
-	remarks []proto.ReviewItem
 	// fill are the labels of the lines of the cut order, by step, oldest first.
 	fill map[int][]string
 }
@@ -266,8 +264,8 @@ func cmpOr(a, b string) string {
 func (w *hcbWorld) seedReq(title, stage, repo string) {
 	w.put("group", hcbGroup, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: hcbGroup, Seq: 1},
-		Name:      "Website", Home: w.homeKey.ID(), Secretary: hcbSec, Pass: 90, PassFoundation: 70,
-		Limits:  proto.Limits{Rounds: 10, ReviewRounds: 5, WakesPerHour: 100, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
+		Name:      "Website", Home: w.homeKey.ID(), Secretary: hcbSec,
+		Limits:  proto.Limits{Rounds: 10, WakesPerHour: 100, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
 		Created: 1, Reqs: 5, Repo: repo,
 	})
 	w.putReq(hcbReq3, 870, 3, title, stage, func(r *proto.ReqRow) {
@@ -279,8 +277,8 @@ func (w *hcbWorld) seedReq(title, stage, repo string) {
 		Body: proto.BriefBody{
 			Title: "Connection path", Goal: "Show the connection path and warn when relayed.",
 			Criteria: []string{"The indicator follows a path change within 1 s"}, Scope: proto.BriefScope{In: []string{}, Out: []string{}},
-			Tasks: []proto.BriefTask{{Title: "Node: report path changes", Assignee: w.members["Atlas"], Reviewer: w.members["Birch"], Depends: []int{}}},
-			Pass:  90, Requester: hcbAlex, Req: hcbReq3,
+			Tasks:     []proto.BriefTask{{Title: "Node: report path changes", Assignee: w.members["Atlas"], Depends: []int{}}},
+			Requester: hcbAlex, Req: hcbReq3,
 		},
 	})
 }
@@ -305,11 +303,10 @@ func (w *hcbWorld) putMsg(id string, v any) {
 func (w *hcbWorld) task(num int, title, assignee string, mod func(*proto.TaskRow)) {
 	id := cmpOr(w.tasks[num], hcbID("hcb-task-"+strconv.Itoa(num)))
 	w.tasks[num] = id
-	reviewer := map[string]string{"Atlas": "Birch", "Birch": "Atlas", "Cedar": "Birch"}[assignee]
 	t := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id, Seq: int64(100 + num)}, Group: hcbGroup, Num: num, Title: title,
-		Origin: "brief", Brief: hcbBrief, State: "active", Step: "work", Assignee: w.members[assignee], Reviewer: w.members[reviewer],
-		Pass: 90, Depends: []string{}, Created: 1, Req: hcbReq3,
+		Origin: "brief", Brief: hcbBrief, State: "active", Assignee: w.members[assignee],
+		Depends: []string{}, Created: 1, Req: hcbReq3,
 	}
 	mod(&t)
 	w.put("task", id, t)
@@ -319,7 +316,7 @@ func noTaskMod(*proto.TaskRow) {}
 
 func (w *hcbWorld) seedTasks(branch, commit string) {
 	w.task(11, "Proto: the path event", "Atlas", func(t *proto.TaskRow) {
-		t.State, t.Branch, t.Commit, t.Review = "done", branch, commit, &proto.Review{Round: 1, Score: 94, OK: true}
+		t.State, t.Branch, t.Commit = "done", branch, commit
 	})
 	w.task(12, "Node: report path changes", "Atlas", noTaskMod)
 	w.task(13, "Web: indicator and notice", "Birch", func(t *proto.TaskRow) {
@@ -416,7 +413,7 @@ func (w *hcbWorld) checkEnd(name string, want *godog.DocString) error {
 }
 
 func (w *hcbWorld) submit(report string) {
-	w.task(12, "Node: report path changes", "Atlas", func(t *proto.TaskRow) { t.Step, t.Report = "review", hcbReport })
+	w.task(12, "Node: report path changes", "Atlas", func(t *proto.TaskRow) { t.Report = hcbReport })
 	w.reportText = report
 }
 
@@ -440,8 +437,8 @@ func (w *hcbWorld) seedFill(n int) {
 	long := strings.Repeat("x", 290)
 	w.fill[6] = []string{"T-13"}
 	for i := range n {
-		w.task(100+i, long[:270], "Birch", func(t *proto.TaskRow) { t.State, t.Review = "done", &proto.Review{Score: 90, OK: true} })
-		w.task(600+i, long[:270], "Birch", noTaskMod)
+		w.task(100+i, long[:286], "Birch", func(t *proto.TaskRow) { t.State = "done" })
+		w.task(600+i, long[:286], "Birch", noTaskMod)
 		w.fill[1] = append(w.fill[1], "T-"+strconv.Itoa(100+i))
 		w.fill[6] = append(w.fill[6], "T-"+strconv.Itoa(600+i))
 		for step, kind := range map[int]string{2: "decision", 3: "claim", 4: "question", 5: "blocked", 7: "agreement", 8: "decision", 9: "agreement"} {
@@ -543,7 +540,7 @@ func (w *hcbWorld) changeBoard() {
 	})
 	w.task(13, "Web: indicator and notice", "Birch", func(t *proto.TaskRow) { t.Seq = 904 })
 	w.task(11, "Proto: the path event", "Atlas", func(t *proto.TaskRow) {
-		t.Seq, t.State, t.Branch, t.Commit, t.Review = 905, "done", "t11-proto", "9f2c1ab", &proto.Review{Round: 1, Score: 94, OK: true}
+		t.Seq, t.State, t.Branch, t.Commit = 905, "done", "t11-proto", "9f2c1ab"
 		t.Thread = proto.ThreadSummary{Count: 4}
 	})
 }
@@ -623,28 +620,8 @@ func (w *hcbWorld) nextRound() {
 	w.meetingRound(2)
 }
 
-func (w *hcbWorld) seedAcceptance(branch, commit, plan string) {
-	w.task(12, "Node: report path changes", "Atlas", func(t *proto.TaskRow) { t.State = "cancelled" })
-	w.task(13, "Web: indicator and notice", "Birch", func(t *proto.TaskRow) { t.State, t.Review = "done", &proto.Review{Score: 91, OK: true} })
-	w.task(19, "Accept REQ-3", "Cedar", func(t *proto.TaskRow) {
-		t.State, t.Accept, t.Branch, t.Commit, t.Review = "cancelled", true, branch, commit, &proto.Review{Round: 1, Score: 62}
-	})
-	w.task(20, "Accept REQ-3 again", "Atlas", func(t *proto.TaskRow) { t.Origin, t.Accept, t.Plan = "added", true, plan })
-}
+func (w *hcbWorld) seedAcceptance(branch, commit, plan string) { _, _, _ = branch, commit, plan }
 
-func (w *hcbWorld) seedRework(fixed, other string) {
-	w.task(19, "Accept REQ-3", "Cedar", func(t *proto.TaskRow) {
-		t.State, t.Accept, t.Review = "cancelled", true, &proto.Review{Round: 1, Score: 62}
-	})
-	w.task(21, "Rework the path event", "Atlas", func(t *proto.TaskRow) { t.Origin, t.Fixes = "added", w.tasks[11] })
-	w.remarks = []proto.ReviewItem{{Text: fixed, Task: w.tasks[11]}, {Text: other, Task: w.tasks[13]}}
-}
+func (w *hcbWorld) seedRework(fixed, other string) { _, _ = fixed, other }
 
-func (w *hcbWorld) assignRework(name string) error {
-	review := proto.MessageRow[proto.ReviewBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: hcbReview, Seq: 60}, Pos: 60, Group: hcbGroup, Thread: hcbPtr(w.tasks[19]),
-		By: w.members["Birch"], Kind: "review", Timestamp: accNowMS, Mentions: []string{},
-		Body: proto.ReviewBody{Task: w.tasks[19], Num: 19, Title: "Accept REQ-3", Report: hcbReport, Round: 1, Score: 62, Pass: 90, Items: w.remarks},
-	}
-	return w.push(proto.Item{AI: proto.ID(w.members[name]), Why: "assign", Task: proto.ID(w.tasks[21]), Msg: proto.ID(hcbReview)}, review)
-}
+func (w *hcbWorld) assignRework(name string) error { _ = name; return nil }

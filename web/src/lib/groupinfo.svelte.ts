@@ -7,16 +7,12 @@ import { isAdmin } from './members';
 import { t } from './prefs.svelte';
 import type * as p from './proto';
 
-type ReviewRow = Extract<p.MsgRow, { kind: 'review' }>;
-type MemoryKind = 'note' | 'review';
-
 /** Row types accepted by the `forget` command (`commands.md` section 1.6). */
-export type ForgetRowType = 'note' | 'msg';
+export type ForgetRowType = 'note';
 
 const memoryPageSize = 50;
 
 const isNote = (row: p.Row): row is p.NoteRow => row.r === 'note' && !('gone' in row);
-const isReview = (row: p.Row): row is ReviewRow => (row as { kind?: string }).kind === 'review';
 
 /** Live context notes held for `group`, ordered by `pos`. */
 export function groupNotes(group: Group): p.NoteRow[] {
@@ -26,18 +22,13 @@ export function groupNotes(group: Group): p.NoteRow[] {
     .sort((a, b) => a.pos - b.pos);
 }
 
-/** Live scored-review ledger entries held for `group`, ordered by `pos`. */
-export function groupReviews(group: Group): ReviewRow[] {
-  return [...group.rows.values()].filter(isReview).sort((a, b) => a.pos - b.pos);
-}
-
-/** Whether a note or message row is still live in `group.rows`. */
+/** Whether a note row is still live in `group.rows`. */
 export function hasMemoryRow(group: Group, r: ForgetRowType, id: string): boolean {
   const row = group.rows.get(`${r} ${id}`);
   return Boolean(row && !('gone' in row));
 }
 
-/** Author display name for a note or review, falling back to former member. */
+/** Author display name for a note, falling back to former member. */
 export const authorOf = (group: Group, by: string): string => group.nameOf(by);
 
 /** Reason why deleting project memory is unavailable right now, or undefined when allowed. */
@@ -59,7 +50,7 @@ async function refusal(group: Group, fields: { t: string; [field: string]: unkno
   return answer.err ? answer.err.code : '';
 }
 
-/** Signs and sends `forget` for a note or review, returning the refusal code or an empty string. */
+/** Signs and sends `forget` for a note, returning the refusal code or an empty string. */
 export const forgetMemory = (group: Group, r: ForgetRowType, id: string) =>
   refusal(group, { t: 'forget', r, id });
 
@@ -98,18 +89,17 @@ export class Editing {
   }
 }
 
-/** Fetches and pages `note` and `review` project-memory rows across sync epochs of `group`. */
+/** Fetches and pages `note` project-memory rows across sync epochs of `group`. */
 export class MemoryView {
   readonly #group: Group;
   note = $state(new Paging());
-  review = $state(new Paging());
   #epoch: object | undefined;
 
   constructor(group: Group) {
     this.#group = group;
   }
 
-  /** Starts the initial `note` and `review` reads once per online sync epoch of `group`. */
+  /** Starts the initial `note` read once per online sync epoch of `group`. */
   sync(): void {
     const ctl = this.#group.home.ctl;
     const epoch = this.#group.paging();
@@ -117,9 +107,7 @@ export class MemoryView {
     this.#epoch = epoch;
     untrack(() => {
       this.note = new Paging();
-      this.review = new Paging();
       void this.older('note');
-      void this.older('review');
     });
   }
 
@@ -127,9 +115,9 @@ export class MemoryView {
     return ctl !== this.#group.home.ctl || epoch !== this.#group.paging();
   }
 
-  /** Fetches the next older page of `kind` (`note` or `review`). */
-  async older(kind: MemoryKind): Promise<void> {
-    const page = this[kind];
+  /** Fetches the next older page of `note` rows. */
+  async older(kind: 'note' = 'note'): Promise<void> {
+    const page = this.note;
     const ctl = this.#group.home.ctl;
     if (!ctl || !page.ready) return;
     const epoch = this.#group.paging();

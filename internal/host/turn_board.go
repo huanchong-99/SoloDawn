@@ -2,7 +2,6 @@ package host
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -22,18 +21,12 @@ import (
 const (
 	sectionBudget       = 6144
 	acceptSectionBudget = 8192
-	reviewSectionBudget = 4096
 	changesBudget       = 2048
 	digestBudget        = 1536
 	boardTextLimit      = 300
 	releasedShown       = 5
 	meetingRounds       = 3
-	// doneLast is the cut step of a done task in an acceptance task's
-	// section: after the nine steps of the cut order.
-	doneLast    = 10
-	meetRules   = "Read the code you need and change no file. Say what you propose, and what you object to and why, as entries on the board: an `agreement` for an interface or a rule the parts must share, a `decision` for a choice and its reason, a `question` for what is still open, with `refs` to the entry it is about. Repeat nothing that is there; change your own entry instead of writing a second one. Then call `meeting_pass`, with `ready: true` when you have nothing more to add. Call it last and end your turn."
-	acceptLead  = "This task accepts the whole requirement. Bring the parts together and check all of it against every criterion and every approved agreement. The parts:"
-	acceptScore = `Score the whole requirement. In each remark that faults one part, give that part's task in "task".`
+	meetRules           = "Read the code you need and change no file. Say what you propose, and what you object to and why, as entries on the board: an `agreement` for an interface or a rule the parts must share, a `decision` for a choice and its reason, a `question` for what is still open, with `refs` to the entry it is about. Repeat nothing that is there; change your own entry instead of writing a second one. Then call `meeting_pass`, with `ready: true` when you have nothing more to add. Call it last and end your turn."
 )
 
 var boardGroups = []string{boardGroupAgreements, boardGroupDecisions, boardGroupQuestions, boardGroupBlocked, boardGroupClaims, boardGroupDone}
@@ -385,14 +378,6 @@ func isRule(e boardEntry) bool {
 	return e.Kind == "agreement" || e.Kind == "decision"
 }
 
-func showApprovedRules(v boardView, e boardEntry) bool {
-	return e.RawID == v.task.ID || isRule(e) && v.approver(e) != ""
-}
-
-func showRules(v boardView, e boardEntry) bool {
-	return e.RawID == v.task.ID || isRule(e)
-}
-
 // mine reports what a section never leaves out: the session's task and the
 // tasks it depends on, the AI's own entries and the questions that name it.
 func (v boardView) mine(e boardEntry) bool {
@@ -492,29 +477,7 @@ func (c *turnCtx) taskSection(task proto.TaskRow) []string {
 	v := c.viewOf(req, task)
 	c.noteSeen(v)
 	spec := sectionSpec{budget: sectionBudget, doneStep: 1, protect: true, released: true, show: showAll}
-	if task.Accept {
-		spec.budget, spec.doneStep = acceptSectionBudget, doneLast
-	}
 	return append(c.boardLead(v), c.sectionLines(v, spec, sectionHeading(v))...)
-}
-
-// reviewSection is the section of a review turn: the approved agreements
-// and decisions and the task's line; for an acceptance task every agreement
-// and decision, and the line that asks for the whole.
-func (c *turnCtx) reviewSection(task proto.TaskRow) []string {
-	req, ok := c.reqRow(task.Req)
-	if !ok {
-		return nil
-	}
-	v := c.viewOf(req, task)
-	c.noteSeen(v)
-	spec := sectionSpec{budget: reviewSectionBudget, doneStep: 1, protect: true, show: showApprovedRules}
-	var tail []string
-	if task.Accept {
-		spec.budget, spec.show, tail = acceptSectionBudget, showRules, []string{acceptScore}
-	}
-	lines := append(c.boardLead(v), c.sectionLines(v, spec, sectionHeading(v))...)
-	return append(lines, tail...)
 }
 
 // changes is the block of a later turn: the written entries others changed
@@ -565,9 +528,9 @@ func (c *turnCtx) changeLine(v boardView, e boardEntry) string {
 }
 
 // boardHead is what follows the session header: for the secretary the digest
-// and the changes of each requirement an item names; for a task or review
-// session the changes, or the section when the session has seen nothing of
-// its requirement yet. A group session of a working AI reads the board with
+// and the changes of each requirement an item names; for a task session the
+// changes, or the section when the session has seen nothing of its
+// requirement yet. A group session of a working AI reads the board with
 // board_read.
 func (c *turnCtx) boardHead(reqs []string) []string {
 	if c.s.Secretary {
@@ -583,9 +546,6 @@ func (c *turnCtx) boardHead(reqs []string) []string {
 	}
 	if seen, ok := c.seenOf(req.ID); ok {
 		return c.changes(c.viewOf(req, task), seen)
-	}
-	if c.s.Kind == ReviewSession {
-		return c.reviewSection(task)
 	}
 	return c.taskSection(task)
 }
@@ -713,17 +673,14 @@ func (v boardView) count(match func(boardEntry) bool) int {
 }
 
 // taskWords are the digest's words of the tasks of a requirement that are
-// not cancelled: how many are done, in review and sent back, and what each
-// task that waits for a person or a folder waits for.
+// not cancelled: how many are done, and what each task that waits for a
+// person or a folder waits for.
 func (v boardView) taskWords() []string {
 	tasks := v.count(isLiveTask)
 	if tasks == 0 {
 		return nil
 	}
-	head := fmt.Sprintf("tasks %d of %d done", v.count(isDoneTask), tasks)
-	head = appendTaskCount(head, "in review", v.count(wordsStart("submitted")))
-	head = appendTaskCount(head, "sent back", v.count(wordsStart("sent back")))
-	words := []string{head}
+	words := []string{fmt.Sprintf("tasks %d of %d done", v.count(isDoneTask), tasks)}
 	for _, e := range v.entries {
 		if waitsForPerson(e.Words) {
 			words = append(words, e.ID+" "+e.Words)
@@ -740,19 +697,8 @@ func isDoneTask(e boardEntry) bool {
 	return e.Group == boardGroupDone
 }
 
-func appendTaskCount(head, what string, n int) string {
-	if n == 0 {
-		return head
-	}
-	return fmt.Sprintf("%s, %d %s", head, n, what)
-}
-
-func wordsStart(prefix string) func(boardEntry) bool {
-	return func(e boardEntry) bool { return strings.HasPrefix(e.Words, prefix) }
-}
-
 // waitsForPerson reports the words of the task lines (contracts/board.md
-// 3.1) that wait for a person or a folder: rows 4, 5 and 7 but `reviewer`.
+// 3.1) that wait for a person or a folder: rows 4, 5 and 7.
 func waitsForPerson(words string) bool {
 	return strings.HasPrefix(words, `waits for "`) || strings.HasPrefix(words, "waits for the folder") || words == "stopped; waits for a person"
 }
@@ -940,105 +886,4 @@ func (c *turnCtx) reqNotice(it proto.Item) []string {
 		lines = append(lines, c.entryLine(v, e))
 	}
 	return lines
-}
-
-// acceptLines take the place of the brief's part lines in the turns of an
-// acceptance task: the criteria of every other confirmed brief of the
-// requirement, and the parts to bring together.
-func (c *turnCtx) acceptLines(task proto.TaskRow) ([]string, error) {
-	req, _ := c.reqRow(task.Req)
-	var lines []string
-	for _, id := range req.Cards {
-		criteria, err := c.otherCriteria(id, task.Brief)
-		if err != nil {
-			return nil, err
-		}
-		lines = append(lines, criteria...)
-	}
-	return append(append(lines, acceptLead), c.acceptParts(req)...), nil
-}
-
-func (c *turnCtx) otherCriteria(card, own string) ([]string, error) {
-	if card == own {
-		return nil, nil
-	}
-	msg, err := fetchMsg[json.RawMessage](c, card, "card")
-	if err != nil || msg.Kind != "brief" || cardStatus(msg.State) != "confirmed" {
-		return nil, err
-	}
-	return criteriaLines(msg)
-}
-
-func criteriaLines(msg proto.MsgRow) ([]string, error) {
-	var brief proto.BriefBody
-	if proto.Decode(msg.Body, &brief) != nil {
-		return nil, &Error{"bad_request", "invalid brief body"}
-	}
-	lines := []string{fmt.Sprintf("Acceptance criteria of %q:", brief.Title)}
-	for i, criterion := range brief.Criteria {
-		lines = append(lines, fmt.Sprintf("%d. %s", i+1, escapeCarried(criterion)))
-	}
-	return lines, nil
-}
-
-// acceptParts are the done tasks of a requirement that are no acceptance
-// tasks, and the acceptance tasks that did not pass, each with where its work is.
-func (c *turnCtx) acceptParts(req proto.ReqRow) []string {
-	v := c.viewOf(req, proto.TaskRow{})
-	var parts, failed []string
-	for _, e := range v.entries {
-		switch {
-		case e.Group == boardGroupDone && !e.Accept:
-			parts = append(parts, fmt.Sprintf("- %s %q by %q: %s", e.ID, e.Title, e.By, c.workWhere(e)))
-		case v.failedAccept(e):
-			failed = append(failed, fmt.Sprintf("- earlier acceptance %s by %q did not pass (%d of %d): %s", e.ID, e.By, e.Review.Score, e.Review.Pass, c.workWhere(e)))
-		}
-	}
-	return append(parts, failed...)
-}
-
-// failedAccept reports an acceptance task whose review did not pass.
-func (v boardView) failedAccept(e boardEntry) bool {
-	t := v.taskRow(e)
-	return bool(t.Accept) && t.Review != nil && !t.Review.OK
-}
-
-func (c *turnCtx) workWhere(e boardEntry) string {
-	var where []string
-	if e.Branch != "" {
-		where = append(where, "branch "+e.Branch)
-	}
-	if e.Commit != "" {
-		where = append(where, "commit "+e.Commit)
-	}
-	if len(where) > 0 {
-		return strings.Join(where, ", ")
-	}
-	ai, _ := lookupRow[proto.AIMemberRow](c.h, c.s.Group, "member", e.ByID)
-	return "in its folder on " + oneLine(ai.HostName) + "; no branch named"
-}
-
-// reworkLine is the line of a rework task's turns.
-func (c *turnCtx) reworkLine(task proto.TaskRow) []string {
-	if task.Fixes == "" {
-		return nil
-	}
-	fixed, _ := c.lookupTask(task.Fixes)
-	return []string{fmt.Sprintf("This task reworks T-%d %q after the whole acceptance did not pass.", fixed.Num, fixed.Title)}
-}
-
-// reworkRemarks keeps of the review a rework task's assign item carries the
-// remarks that name the reworked task, or all of them when none names one.
-func reworkRemarks(task proto.TaskRow, msg *proto.MsgRow) *proto.MsgRow {
-	var body proto.ReviewBody
-	if task.Fixes == "" || msg == nil || proto.Decode(msg.Body, &body) != nil {
-		return msg
-	}
-	named := slices.DeleteFunc(slices.Clone(body.Items), func(it proto.ReviewItem) bool { return it.Task != task.Fixes })
-	if len(named) > 0 {
-		body.Items = named
-	}
-	kept := *msg
-	kept.Body, _ = json.Marshal(body) // a body that was just decoded encodes
-	return &kept
 }

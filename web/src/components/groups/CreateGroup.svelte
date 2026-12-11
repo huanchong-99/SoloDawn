@@ -529,7 +529,7 @@
       <legend class="sec-title">
         {t('groups.create.ais')} · {candidates.length + extras.length + copies.length}
       </legend>
-      {#if workingCount < 2}
+      {#if workingCount < 1}
         <p class="hint three-ais">{t('groups.create.ais.need')}</p>
       {/if}
       {#if noSecretary}

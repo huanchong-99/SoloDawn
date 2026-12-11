@@ -81,7 +81,7 @@ func rndLimitID(n byte) string {
 func rndState(t *testing.T) *home.State {
 	t.Helper()
 	s := briefState(t)
-	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, AskDepth: 4, IdleNoticeMinutes: 2}
+	s.Group.Limits = proto.Limits{Rounds: 10, Failures: 3, AskDepth: 4, IdleNoticeMinutes: 2}
 	return s
 }
 
@@ -89,8 +89,8 @@ func rndTaskRow(taskID string, num int) proto.TaskRow {
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: taskID, Seq: 8},
 		Group:     groupID, Num: num, Title: "Report path",
-		Origin: "brief", State: "active", Step: "work", Report: id(49),
-		Assignee: briefA, Reviewer: briefB, Pass: 90, Depends: []string{},
+		Origin: "brief", State: "active", Report: id(49),
+		Assignee: briefA, Depends: []string{},
 		Stats: proto.TaskStats{Started: clock - 120_000}, Created: clock - 200_000,
 	}
 }
@@ -248,7 +248,7 @@ func TestRoundsQuietTimerBoundariesAndPeriods(t *testing.T) {
 		tPaused := rndTaskRow(runID(3), 3)
 		tPaused.State, tPaused.Wait = "paused", &proto.TaskWait{Kind: "manual", Since: clock - 1000}
 		tMerge := rndTaskRow(runID(4), 4)
-		tMerge.State, tMerge.Step = "done", "review"
+		tMerge.State = "done"
 		tWaiting := rndTaskRow(runID(5), 5)
 		tWaiting.Wait = &proto.TaskWait{Kind: "reviewer", Since: clock - 1000}
 		s.Tasks[t1.ID], s.Tasks[t2.ID] = t1, t2
@@ -355,7 +355,7 @@ func TestRoundsTenExchangesPauseAndResume(t *testing.T) {
 }
 
 func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
-	t.Run("main-line, human-only, self-only, review rows, report, done task, and no secretary", func(t *testing.T) {
+	t.Run("main-line, human-only, self-only, report, done task, and no secretary", func(t *testing.T) {
 		s, d := rndState(t), &rndDisk{msgs: map[string]proto.MsgRow{}}
 		taskID := id(70)
 		s.Tasks[taskID] = rndTaskRow(taskID, 1)
@@ -366,29 +366,9 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 		s.Commit(briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 52, briefA, "progress", taskID, "self note", []string{briefA}, "")))
 		equal(t, s.Tasks[taskID].Thread.Rounds, 0)
 
-		// Review without AI mentions (reviewed item, not mention) counts no round.
-		t1 := s.Tasks[taskID]
-		t1.Step = "review"
-		s.Tasks[taskID] = t1
-		revBody := fmt.Sprintf(`{"task":%q,"report":%q,"score":80,"items":[]}`, taskID, id(49))
-		s.Commit(briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 53, briefB, "review", taskID, "needs work", []string{}, revBody)))
-		equal(t, s.Tasks[taskID].Thread.Rounds, 0)
-
-		// Sixth failed review mentioning another AI writes [reviewMsg, taskFailedMsg, taskRow] and counts 1 round.
-		t1 = s.Tasks[taskID]
-		t1.Step, t1.Review = "review", &proto.Review{Round: 5, Failed: 5, Score: 80, By: briefB, Report: id(49), At: clock - 500}
-		s.Tasks[taskID] = t1
-		revSixth := briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 54, briefB, "review", taskID, "stop", []string{briefA}, revBody))
-		equal(t, len(revSixth.Rows), 3)
-		s.Commit(revSixth)
-		equal(t, s.Tasks[taskID].Thread.Rounds, 1)
-
-		// Report mentioning another AI counts 1 round even though report queues no mention item.
-		t1 = s.Tasks[taskID]
-		t1.State, t1.Step, t1.Failures, t1.Review = "active", "work", 0, nil
-		s.Tasks[taskID] = t1
+		// Report mentioning another AI counts 1 round and completes the task.
 		s.Commit(briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 55, briefA, "report", taskID, "", []string{briefB}, "")))
-		equal(t, []any{s.Tasks[taskID].Thread.Rounds, s.Tasks[taskID].Report}, []any{2, id(55)})
+		equal(t, []any{s.Tasks[taskID].State, s.Tasks[taskID].Thread.Rounds, s.Tasks[taskID].Report}, []any{"done", 1, id(55)})
 
 		// In the thread of a done task, reaching limits.rounds increments Thread.Rounds without pausing or writing rounds_limit.
 		doneTask := s.Tasks[taskID]
@@ -398,11 +378,11 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 		equal(t, len(afterDone.Rows), 2)
 		equal(t, afterDone.Items, []home.Item{{AI: briefB, Why: "mention", Task: taskID, Msg: id(56)}})
 		s.Commit(afterDone)
-		equal(t, []any{s.Tasks[taskID].State, s.Tasks[taskID].Step, s.Tasks[taskID].Thread.Rounds}, []any{"done", "review", 10})
+		equal(t, []any{s.Tasks[taskID].State, s.Tasks[taskID].Thread.Rounds}, []any{"done", 10})
 
 		// Without a secretary, reaching limits.rounds writes rounds_limit without queuing a secretary notice.
 		activeAgain := s.Tasks[taskID]
-		activeAgain.State, activeAgain.Step, activeAgain.Thread.Rounds = "active", "work", 9
+		activeAgain.State, activeAgain.Thread.Rounds = "active", 9
 		s.Tasks[taskID] = activeAgain
 		s.Group.Secretary = ""
 		noSec := briefApply(t, s, d, receipts{}, laptop, rndPostEnv(laptop, 57, briefA, "question", taskID, "q", []string{briefB}, ""))
@@ -413,11 +393,11 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 		briefRefused(t, briefApply(t, s, d, receipts{}, browser, rndPostEnv(browser, 58, "", "progress", taskID, "no", []string{}, "")), "forbidden")
 	})
 
-	t.Run("person post at step review deduplicates IfNone review item and restores pending card wait", func(t *testing.T) {
+	t.Run("person post ends rounds pause and restores pending card wait", func(t *testing.T) {
 		s := rndState(t)
 		t1ID, t2ID := id(70), id(71)
 		t1 := rndTaskRow(t1ID, 1)
-		t1.State, t1.Step, t1.Thread.Rounds = "paused", "review", 10
+		t1.State, t1.Thread.Rounds = "paused", 10
 		t1.Wait = &proto.TaskWait{Kind: "rounds", Since: clock - 2000}
 		s.Tasks[t1ID] = t1
 
@@ -427,27 +407,14 @@ func TestRoundsThreadPostRulesAndDoneTask(t *testing.T) {
 				{RowHeader: proto.RowHeader{Type: "msg", ID: id(81)}, Thread: &t1ID, Kind: "decision", Timestamp: 200, Body: json.RawMessage(fmt.Sprintf(`{"task":%q,"to":["u-dec"]}`, t1ID))},
 				{RowHeader: proto.RowHeader{Type: "msg", ID: id(82)}, Thread: &t1ID, Kind: "approval", Timestamp: 300, Body: json.RawMessage(fmt.Sprintf(`{"task":%q,"approvers":["u-app"]}`, t1ID))},
 			},
-			queued: []store.Item{
-				{ID: 1, AI: briefB, Why: "review", Task: &t2ID, Msg: rndPtr(id(49))},
-				{ID: 2, AI: briefB, Why: "review", Task: &t1ID, Msg: rndPtr(id(48))},
-			},
 		}
 
 		res := briefApply(t, s, d, receipts{}, browser, rndPostEnv(browser, 85, "", "text", t1ID, "continue", []string{briefA}, ""))
 		equal(t, res.Items, []home.Item{
-			{AI: briefB, Why: "review", Task: t1ID, Msg: id(49)},
 			{AI: briefA, Why: "mention", Task: t1ID, Msg: id(85)},
 		})
 		s.Commit(res)
 		equal(t, s.Tasks[t1ID].Wait, &proto.TaskWait{Kind: "approval", Msg: id(82), Who: []string{"u-app"}, Since: 300})
-
-		// Matching queued review suppresses duplicate review item on row 22 activation.
-		t1 = s.Tasks[t1ID]
-		t1.State, t1.Wait, t1.Thread.Rounds = "paused", &proto.TaskWait{Kind: "rounds", Since: clock}, 10
-		s.Tasks[t1ID] = t1
-		d.queued = []store.Item{{ID: 3, AI: briefB, Why: "review", Task: &t1ID, Msg: rndPtr(id(49))}}
-		resDup := briefApply(t, s, d, receipts{}, browser, rndPostEnv(browser, 86, "", "text", t1ID, "again", []string{}, ""))
-		equal(t, len(resDup.Items), 0)
 	})
 }
 
@@ -462,13 +429,13 @@ func TestRoundsFailedTaskDeliveryAndWakeCap(t *testing.T) {
 		localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 			grp := proto.GroupRow{
 				RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Site",
-				Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-				Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 30},
+				Home: s.Home, Secretary: aiID,
+				Limits: proto.Limits{Rounds: 10, Failures: 3, IdleNoticeMinutes: 30},
 			}
 			task := proto.TaskRow{
 				RowHeader: proto.RowHeader{Type: "task", ID: taskID}, Group: s.ID, Num: 1,
-				Title: "Crashing task", Origin: "direct", State: "active", Step: "work",
-				Failures: 2, Assignee: briefA, Reviewer: briefB, Pass: 90, Depends: []string{},
+				Title: "Crashing task", Origin: "direct", State: "active",
+				Failures: 2, Assignee: briefA, Depends: []string{},
 				Thread: proto.ThreadSummary{Count: 9, Rounds: 9}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 			}
 			return home.Result{
@@ -511,13 +478,13 @@ func TestRoundsFailedTaskDeliveryAndWakeCap(t *testing.T) {
 		localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 			grp := proto.GroupRow{
 				RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Cap",
-				Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-				Limits: proto.Limits{Rounds: 10, WakesPerHour: 2, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 30},
+				Home: s.Home, Secretary: aiID,
+				Limits: proto.Limits{Rounds: 10, WakesPerHour: 2, Failures: 3, IdleNoticeMinutes: 30},
 			}
 			task := proto.TaskRow{
 				RowHeader: proto.RowHeader{Type: "task", ID: taskID}, Group: s.ID, Num: 1,
-				Title: "Cap task", Origin: "direct", State: "active", Step: "work",
-				Assignee: briefA, Reviewer: briefB, Pass: 90, Depends: []string{},
+				Title: "Cap task", Origin: "direct", State: "active",
+				Assignee: briefA, Depends: []string{},
 				Thread: proto.ThreadSummary{Count: 9, Rounds: 9}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 			}
 			return home.Result{
@@ -571,15 +538,15 @@ func TestRoundsLoopJumpAndQuiet(t *testing.T) {
 	localCmds["group/create"] = func(s *home.State, c home.Command) (home.Result, *home.Refusal) {
 		grp := proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: s.ID}, Name: "Site",
-			Home: s.Home, Secretary: aiID, Pass: 90, PassFoundation: 70,
-			Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, IdleNoticeMinutes: 1},
+			Home: s.Home, Secretary: aiID,
+			Limits: proto.Limits{Rounds: 10, Failures: 3, IdleNoticeMinutes: 1},
 		}
 		own := person(ownerID, browser, "owner")
 		sec, worker := ai(aiID, laptop), ai(briefA, laptop)
 		task := proto.TaskRow{
 			RowHeader: proto.RowHeader{Type: "task", ID: id(70)}, Group: s.ID, Num: 1,
-			Title: "Direct task", Origin: "direct", State: "active", Step: "work",
-			Assignee: briefA, Pass: 90, Depends: []string{}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
+			Title: "Direct task", Origin: "direct", State: "active",
+			Assignee: briefA, Depends: []string{}, Created: c.Now, Stats: proto.TaskStats{Started: c.Now},
 		}
 		return home.Result{
 			Rows:          []home.Row{home.RowOf(grp), home.RowOf(own), home.RowOf(sec), home.RowOf(worker), home.RowOf(task)},

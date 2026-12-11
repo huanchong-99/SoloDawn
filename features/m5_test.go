@@ -345,13 +345,11 @@ type m5World struct {
 	turns         int
 	composedTurns map[host.SessionKey]m5TurnTrace
 	turnTrace     []m5TurnTrace
-	turnsAtReview map[string]int
+	turnsAtReport map[string]int
 	turnsAtDone   map[string]int
 	workspaces    map[string]string
 	sawTaskSess   map[int]host.SessionKey
 	sawTaskDir    map[int]string
-	sawRevSess    map[int]host.SessionKey
-	sawRevDir     map[int]string
 	tools         []m5ToolRecord
 	listedTools   map[host.SessionKey][]string
 	beforeHooks   map[string][]m5Hook
@@ -379,13 +377,11 @@ func newM5World(sc *godog.ScenarioContext, f fixtures) *m5World {
 	w := &m5World{
 		f:             f,
 		composedTurns: map[host.SessionKey]m5TurnTrace{},
-		turnsAtReview: map[string]int{},
+		turnsAtReport: map[string]int{},
 		turnsAtDone:   map[string]int{},
 		workspaces:    map[string]string{},
 		sawTaskSess:   map[int]host.SessionKey{},
 		sawTaskDir:    map[int]string{},
-		sawRevSess:    map[int]host.SessionKey{},
-		sawRevDir:     map[int]string{},
 		listedTools:   map[host.SessionKey][]string{},
 		beforeHooks:   map[string][]m5Hook{},
 		heldMembers:   map[string]bool{},
@@ -732,13 +728,9 @@ func (w *m5World) recordObservedSession(caller host.Caller, num int, dir string)
 		return
 	}
 	w.mu.Lock()
-	switch caller.Kind {
-	case host.TaskSession:
+	if caller.Kind == host.TaskSession {
 		w.sawTaskSess[num] = caller.SessionKey
 		w.sawTaskDir[num] = dir
-	case host.ReviewSession:
-		w.sawRevSess[num] = caller.SessionKey
-		w.sawRevDir[num] = dir
 	}
 	w.mu.Unlock()
 }
@@ -1035,7 +1027,7 @@ func (w *m5World) tasksBrief() string {
 		if t.Wait != nil {
 			wait = t.Wait.Kind
 		}
-		tasks = append(tasks, fmt.Sprintf("T-%d %s/%s wait=%q report=%s failures=%d", t.Num, t.State, t.Step, wait, t.Report, t.Failures))
+		tasks = append(tasks, fmt.Sprintf("T-%d %s wait=%q report=%s failures=%d", t.Num, t.State, wait, t.Report, t.Failures))
 	}
 	return strings.Join(tasks, "; ")
 }
@@ -1139,14 +1131,14 @@ func m5BriefArgs(tasks []map[string]any) map[string]any {
 
 func m5TwoTaskBriefArgs() map[string]any {
 	return m5BriefArgs([]map[string]any{
-		{"title": "Add alpha helper", "assignee": "Claude", "reviewer": "Codex", "depends": []int{}},
-		{"title": "Add beta helper", "assignee": "Codex", "reviewer": "Claude", "depends": []int{0}},
+		{"title": "Add alpha helper", "assignee": "Claude", "depends": []int{}},
+		{"title": "Add beta helper", "assignee": "Codex", "depends": []int{0}},
 	})
 }
 
 func m5OneTaskBriefArgs() map[string]any {
 	return m5BriefArgs([]map[string]any{
-		{"title": "Add gamma helper", "assignee": "Claude", "reviewer": "Codex", "depends": []int{}},
+		{"title": "Add gamma helper", "assignee": "Claude", "depends": []int{}},
 	})
 }
 
@@ -1166,10 +1158,10 @@ func m5RegisterFullFlowSteps(sc *godog.ScenarioContext, w *m5World) {
 	})
 	sc.Step(`^the owner posts a feature request in the main line and the secretary proposes a two-task brief$`, w.stepRequestAndTwoTaskBrief)
 	sc.Step(`^before confirm no assign item was queued on the home and no task session exists$`, w.stepVerifyBeforeConfirm)
-	sc.Step(`^the owner confirms the brief and both tasks are submitted by report, reviewed by the other's AI and summarized$`, w.stepConfirmAndRunTwoTasks)
+	sc.Step(`^the owner confirms the brief and both tasks are submitted by report and summarized$`, w.stepConfirmAndRunTwoTasks)
 	sc.Step(`^both tasks are done with two summary cards in the main line and no approval card$`, w.stepVerifyTwoTasksDone)
 	sc.Step(`^the owner saw no confirm card \(A9\.40\)$`, w.verifyNoConfirmCard)
-	sc.Step(`^each passing review made its task done with no AI turn in between and a task_done row in the thread$`, w.stepVerifyNoTurnBeforeDone)
+	sc.Step(`^each report made its task done with no AI turn in between and a task_done row in the thread$`, w.stepVerifyNoTurnBeforeDone)
 	sc.Step(`^each task ran in its own session in the workspace of its assignee, after it was done its sessions are gone, and the node's data directory holds no project folder$`, m5FinalStep(w, w.stepVerifySessionsGone))
 }
 
@@ -1195,10 +1187,6 @@ func m5SummaryTurns(texts ...string) [][]m5ToolCallSpec {
 		}}})
 	}
 	return turns
-}
-
-func m5PassingReview(score int) []m5ToolCallSpec {
-	return []m5ToolCallSpec{{Name: "submit_review", Args: map[string]any{"score": score, "items": []any{}}}}
 }
 
 func m5WorkerCalls(summary string) []m5ToolCallSpec {
@@ -1229,20 +1217,14 @@ func (w *m5World) taskSessionKeys() []host.SessionKey {
 	return keys
 }
 
-// stepConfirmAndRunTwoTasks runs the brief of two tasks: Claude does task 1
-// and Codex reviews it; Codex does task 2, which depends on task 1, and
-// Claude reviews it. Codex is held from its review of task 1 until the
+// stepConfirmAndRunTwoTasks runs the brief of two tasks: Claude does task 1;
+// Codex does task 2, which depends on task 1. Codex is held until the
 // secretary has summarized task 1, so that the secretary gets one notice per
 // turn.
 func (w *m5World) stepConfirmAndRunTwoTasks() error {
 	w.writeScriptFile("claude", m5ClaudeScript(m5WorkerCalls("Alpha is in alpha.go in my folder; go test passes.")))
-	w.writeScriptFile("codex", m5CodexScript("codex-rev-1", m5PassingReview(95)))
-	w.addBeforeHook("submit_review", func(host.Caller) error {
-		w.writeScriptFile("codex", m5CodexScript("codex-task-2", m5WorkerCalls("Beta is in beta.go in my folder; go test passes.")))
-		w.writeScriptFile("claude", m5ClaudeScript(m5PassingReview(96)))
-		w.setMemberHeld(w.codexM, true)
-		return nil
-	})
+	w.writeScriptFile("codex", m5CodexScript("codex-task-2", m5WorkerCalls("Beta is in beta.go in my folder; go test passes.")))
+	w.setMemberHeld(w.codexM, true)
 	if err := w.confirmTwoTaskBrief(); err != nil {
 		return w.twoTaskFailure(err)
 	}
@@ -1340,14 +1322,14 @@ func (w *m5World) verifySummaries() error {
 }
 
 // recordDoneOrder notes the number of AI turns begun when the home wrote each
-// task's last review and when it wrote its task_done row.
+// task's report and when it wrote its task_done row.
 func (w *m5World) recordDoneOrder(_ *home.State, result home.Result) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, row := range result.Rows {
 		msg, _ := row.Value().(proto.MsgRow)
-		if msg.Kind == "review" && msg.Thread != nil {
-			w.turnsAtReview[*msg.Thread] = w.turns
+		if msg.Kind == "report" && msg.Thread != nil {
+			w.turnsAtReport[*msg.Thread] = w.turns
 		}
 		if task := m5DoneThread(msg); task != "" {
 			w.turnsAtDone[task] = w.turns
@@ -1372,11 +1354,11 @@ func m5DoneThread(m proto.MsgRow) string {
 func (w *m5World) stepVerifyNoTurnBeforeDone() error {
 	for _, t := range w.browserTasks() {
 		w.mu.Lock()
-		atReview, ok1 := w.turnsAtReview[t.ID]
+		atReport, ok1 := w.turnsAtReport[t.ID]
 		atDone, ok2 := w.turnsAtDone[t.ID]
 		w.mu.Unlock()
-		if !ok1 || !ok2 || atReview != atDone {
-			return w.twoTaskFailure(fmt.Errorf("task %s turns at its review=%d (ok=%v), at done=%d (ok=%v)", t.ID, atReview, ok1, atDone, ok2))
+		if !ok1 || !ok2 || atReport != atDone {
+			return w.twoTaskFailure(fmt.Errorf("task %s turns at its report=%d (ok=%v), at done=%d (ok=%v)", t.ID, atReport, ok1, atDone, ok2))
 		}
 		if !slices.ContainsFunc(w.browserMessages(), func(m proto.MsgRow) bool { return m5DoneThread(m) == t.ID }) {
 			return fmt.Errorf("task %s has no task_done row in its thread", t.ID)
@@ -1389,21 +1371,21 @@ func m5DistinctPair[T comparable](a, b, zero T) bool {
 	return a != zero && b != zero && a != b
 }
 
-// stepVerifySessionsGone checks where each task and review ran: task 1 by
-// Claude reviewed by Codex, task 2 by Codex reviewed by Claude.
+// stepVerifySessionsGone checks where each task ran: task 1 by Claude,
+// task 2 by Codex.
 func (w *m5World) stepVerifySessionsGone() error {
 	w.mu.Lock()
-	keys := []host.SessionKey{w.sawTaskSess[1], w.sawTaskSess[2], w.sawRevSess[1], w.sawRevSess[2]}
-	dirs := []string{w.sawTaskDir[1], w.sawTaskDir[2], w.sawRevDir[1], w.sawRevDir[2]}
+	keys := []host.SessionKey{w.sawTaskSess[1], w.sawTaskSess[2]}
+	dirs := []string{w.sawTaskDir[1], w.sawTaskDir[2]}
 	w.mu.Unlock()
-	if !m5DistinctPair(keys[0], keys[1], host.SessionKey{}) || !m5DistinctPair(keys[2], keys[3], host.SessionKey{}) {
-		return fmt.Errorf("tasks and reviews did not run in sessions of their own: %+v", keys)
+	if !m5DistinctPair(keys[0], keys[1], host.SessionKey{}) {
+		return fmt.Errorf("tasks did not run in sessions of their own: %+v", keys)
 	}
-	want := []string{w.workspaces["Claude"], w.workspaces["Codex"], w.workspaces["Codex"], w.workspaces["Claude"]}
+	want := []string{w.workspaces["Claude"], w.workspaces["Codex"]}
 	if !slices.Equal(dirs, want) {
-		return fmt.Errorf("task 1, task 2 and their reviews ran in %q, want %q", dirs, want)
+		return fmt.Errorf("task 1 and task 2 ran in %q, want %q", dirs, want)
 	}
-	if err := w.waitFor("task and review sessions gone after done", func() bool { return m5SessionsGone(w.cluster.Nodes[0].Host, keys) }); err != nil {
+	if err := w.waitFor("task sessions gone after done", func() bool { return m5SessionsGone(w.cluster.Nodes[0].Host, keys) }); err != nil {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(w.cluster.Nodes[0].Dir, "projects")); !errors.Is(err, fs.ErrNotExist) {
@@ -1507,7 +1489,7 @@ func m5RegisterRepeatAndLeaveSteps(sc *godog.ScenarioContext, w *m5World) {
 	sc.Step(`^a group with a secretary, working AIs and a pending one-task brief$`, w.stepGivenPendingOneTaskBrief)
 	sc.Step(`^the owner sends the same signed confirm twice and the host sends the same signed task fail twice$`, w.stepSendDuplicateConfirmAndFail)
 	sc.Step(`^both confirms answered ok creating one task, and both task fails answered ok counting one failure$`, m5FinalStep(w, w.stepVerifyDuplicateConfirmAndFail))
-	sc.Step(`^removing "Claude" or "Codex" from the group is refused with "conflict"$`, m5FinalStep(w, w.stepVerifyBusyAICannotLeave))
+	sc.Step(`^removing "Claude" from the group is refused with "conflict"$`, m5FinalStep(w, w.stepVerifyBusyAICannotLeave))
 }
 
 func (w *m5World) stepGivenPendingOneTaskBrief() error {
@@ -1594,10 +1576,8 @@ func (w *m5World) stepVerifyDuplicateConfirmAndFail() error {
 }
 
 func (w *m5World) stepVerifyBusyAICannotLeave() error {
-	for _, memberID := range []string{w.claudeM, w.codexM} {
-		if code := m5ErrCode(w.ownerRemoveMember(memberID)); code != "conflict" {
-			return fmt.Errorf("removing member %s answered %q, want conflict", memberID, code)
-		}
+	if code := m5ErrCode(w.ownerRemoveMember(w.claudeM)); code != "conflict" {
+		return fmt.Errorf("removing member %s answered %q, want conflict", w.claudeM, code)
 	}
 	return nil
 }

@@ -28,7 +28,7 @@
     }
   });
 
-  // The AIs whose turn on this task runs now: its assignee, or its reviewer.
+  // The AIs whose turn on this task runs now.
   const working = $derived(workersOn(group, task));
 
   type Badge = { label: string; tone?: 'ok' | 'danger' | 'dawn' | 'sky' };
@@ -40,13 +40,6 @@
 
   function badgeOf(msg: MsgRow): Badge | null {
     if (msg.kind === 'text') return null;
-    if (msg.kind === 'review') {
-      const key = msg.body.ok ? 'thread.review.badge.ok' : 'thread.review.badge.fail';
-      return {
-        label: t(key).replace('{n}', String(msg.body.round)),
-        tone: msg.body.ok ? 'ok' : 'danger',
-      };
-    }
     return {
       label: t(`chat.kind.${msg.kind}`),
       tone: group.waiting.includes(msg) ? 'dawn' : tones[msg.kind],
@@ -55,9 +48,8 @@
 
   function lineText(msg: MsgRow): string {
     if (msg.kind === 'summary' && 'task' in msg.body && !msg.text) {
-      const score = t('thread.summary.score').replace('{n}', String(msg.body.score));
       const num = group.task(msg.body.task)?.num;
-      return num !== undefined ? `T-${num} · ${score}` : score;
+      return num !== undefined ? `T-${num}` : t('chat.kind.summary');
     }
     return subject(group, msg) || t(`chat.kind.${msg.kind}`);
   }

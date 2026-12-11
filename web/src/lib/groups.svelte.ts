@@ -35,6 +35,15 @@ const isReq = (row: p.Row): row is p.ReqRow => row.r === 'req' && shown(row);
 const isBoard = (row: p.Row): row is p.BoardRow => row.r === 'board' && shown(row);
 const isRev = (row: p.Row): row is p.RevRow => row.r === 'rev' && shown(row);
 
+const legacyStages: Record<string, string> = { accepting: 'working', accepted: 'ready' };
+
+function normalizeRow(row: p.Row): p.Row {
+  if (isReq(row) && Object.hasOwn(legacyStages, row.stage)) {
+    return { ...row, stage: legacyStages[row.stage] };
+  }
+  return row;
+}
+
 /** How many messages a page of `fetch` asks for. */
 const pageSize = 50;
 
@@ -237,7 +246,7 @@ export class Group {
     if (this.#stale(held, row)) return;
     if (this.#droppedBoard(row)) return this.#advance(row, live);
     this.#keepName(held, row);
-    this.rows.set(key(row.r, row.id), row);
+    this.rows.set(key(row.r, row.id), normalizeRow(row));
     if (this.#archived(row)) this.#dropEntries(row.id);
     this.#advance(row, live);
   }

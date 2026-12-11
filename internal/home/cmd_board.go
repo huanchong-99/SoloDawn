@@ -237,11 +237,10 @@ func (s *State) bputNamed(refs, to []string) *Refusal {
 	return nil
 }
 
-// bputOfTask is check 5: the task of an entry is one that its writer works
-// on or reviews.
+// bputOfTask is check 5: the task of an entry is one that its writer works on.
 func (s *State) bputOfTask(task, writer string) *Refusal {
 	if task != "" && !cftNames(s.Tasks[task], writer) {
-		return &Refusal{"conflict", "task names no task that the writer is the assignee or the reviewer of"}
+		return &Refusal{"conflict", "task names no task that the writer is the assignee of"}
 	}
 	return nil
 }

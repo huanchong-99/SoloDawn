@@ -121,7 +121,6 @@ var netStatus = tool("net_status", nil)
 func choiceArgs(args map[string]ToolArg) map[string]ToolArg {
 	args["model"] = text()
 	args["effort"] = text()
-	args["check"] = choice("read", "test", "browser")
 	args["why"] = text()
 	return args
 }
@@ -133,9 +132,9 @@ func hsTools() (offerMeeting, addTask, archiveReq Tool) {
 		"recommend": choice("start", "skip"), "reason": text(),
 	}, "topic", "attendees", "recommend", "reason")
 	addTask = tool("add_task", choiceArgs(map[string]ToolArg{
-		"req": text(), "title": text(), "plan": text(), "assignee": text(), "reviewer": text(),
-		"after": strList, "accept": boolean(false), "fixes": text(), "foundation": boolean(false),
-	}), "req", "title", "plan", "assignee", "reviewer", "why")
+		"req": text(), "title": text(), "plan": text(), "assignee": text(),
+		"after": strList,
+	}), "req", "title", "plan", "assignee", "why")
 	archiveReq = tool("archive_requirement", map[string]ToolArg{"req": text(), "keep": texts()}, "req", "keep")
 	return
 }
@@ -150,9 +149,9 @@ func toolLists() ToolLists {
 	brief := tool("propose_brief", map[string]ToolArg{
 		"title": text(), "goal": text(), "criteria": texts(), "scope_in": texts(), "scope_out": texts(),
 		"tasks": list(choiceArgs(map[string]ToolArg{
-			"title": text(), "assignee": text(), "reviewer": text(),
-			"foundation": boolean(false), "depends": depends, "after": texts(), "accept": boolean(false),
-		}), "title", "assignee", "reviewer"),
+			"title": text(), "assignee": text(),
+			"depends": depends, "after": texts(),
+		}), "title", "assignee"),
 		"requester":  text(),
 		"replaces":   text(),
 		"preset":     text(),
@@ -163,13 +162,9 @@ func toolLists() ToolLists {
 	}, "title", "goal", "criteria", "scope_in", "scope_out", "tasks")
 	answerDecision := tool("answer_decision", map[string]ToolArg{"choice": text(), "decision": text(), "opinion": text()}, "decision", "opinion")
 	setTask := tool("set_task", map[string]ToolArg{
-		"task": text(), "assignee": text(), "reviewer": text(), "action": choice("pause", "resume", "cancel"),
+		"task": text(), "assignee": text(), "action": choice("pause", "resume", "cancel"),
 	}, "task")
 	startTask := tool("start_task", map[string]ToolArg{"title": text(), "plan": text()}, "title", "plan")
-	review := tool("submit_review", map[string]ToolArg{
-		"score": integer(0, 100),
-		"items": list(map[string]ToolArg{"text": text(), "file": text(), "line": integer(1), "veto": boolean(false), "task": text()}, "text"),
-	}, "score", "items")
 	submit := tool("submit_task", map[string]ToolArg{"summary": text(), "branch": text(), "commit": text()}, "summary")
 	meetingPass := tool("meeting_pass", map[string]ToolArg{"req": text(), "ready": boolean(false)}, "req")
 	offerMeeting, addTask, archiveReq := hsTools()
@@ -177,10 +172,9 @@ func toolLists() ToolLists {
 	return ToolLists{
 		Secretary: ToolList{slices.Concat(everyAI(secretary, true), []Tool{requestDecision(secretary), netStatus, brief, setTask, answerDecision, boardPutTool(secretary), boardReadTool(secretary), meetingPass, offerMeeting, addTask, archiveReq})},
 		Group:     ToolList{slices.Concat(everyAI(group, false), []Tool{startTask, requestDecision(group), netStatus, boardPutTool(group), boardReadTool(group), meetingPass})},
-		Review:    ToolList{slices.Concat(everyAI(task, false), []Tool{review, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
 		Task:      ToolList{slices.Concat(everyAI(task, false), []Tool{submit, requestDecision(task), netStatus, boardPutTool(task), boardReadTool(task)})},
 		External: ToolList{slices.Concat(everyAI(external, false), []Tool{submit,
-			startTask, review, requestDecision(external), netStatus,
+			startTask, requestDecision(external), netStatus,
 			tool("next_item", nil),
 			tool("done", map[string]ToolArg{"run": {Type: "integer"}}, "run"),
 			tool("report_usage", map[string]ToolArg{
@@ -252,9 +246,8 @@ func TestToolListsFollowTheSessionKinds(t *testing.T) {
 	}{
 		"secretary": {lists.Secretary, []string{"propose_brief", "set_task", "answer_decision", "meeting_pass", "offer_meeting", "add_task", "archive_requirement"}},
 		"group":     {lists.Group, []string{"start_task", "meeting_pass"}},
-		"review":    {lists.Review, []string{"submit_review"}},
 		"task":      {lists.Task, []string{"submit_task"}},
-		"external":  {lists.External, []string{"start_task", "submit_review", "submit_task", "meeting_pass", "next_item", "done", "report_usage"}},
+		"external":  {lists.External, []string{"start_task", "submit_task", "meeting_pass", "next_item", "done", "report_usage"}},
 	} {
 		got, want := names(c.list), slices.Concat(everyone, c.also)
 		slices.Sort(got)
@@ -289,15 +282,15 @@ func TestAGroupSessionNamesWhatATaskSessionHas(t *testing.T) {
 			t.Errorf("a group session may leave out the task or the people: %q", names(list))
 		}
 	}
-	for _, list := range []ToolList{lists.Review, lists.Task} {
+	for _, list := range []ToolList{lists.Task} {
 		if slices.Contains(required(list, "read_thread"), "task") || slices.Contains(required(list, "request_decision"), "to") {
-			t.Errorf("a task or review session must name its own task or people: %q", names(list))
+			t.Errorf("a task session must name its own task or people: %q", names(list))
 		}
 	}
 	checkBoardToolRequired(t, lists, required)
 	kinds := func(list ToolList) []string { return list.Tools[0].InputSchema.Properties["kind"].Enum }
 	// A takeover reaches every kind of session but an external AI's; only the secretary posts a summary with req.
-	for _, list := range []ToolList{lists.Group, lists.Review, lists.Task} {
+	for _, list := range []ToolList{lists.Group, lists.Task} {
 		if !slices.Contains(kinds(list), "handback") || slices.Contains(kinds(list), "summary") {
 			t.Errorf("post kinds %q in %q", kinds(list), names(list))
 		}
@@ -319,7 +312,7 @@ func checkBoardToolRequired(t *testing.T, lists ToolLists, required func(ToolLis
 		checkToolReq(t, list, required, "board_put", []string{"text", "req"})
 		checkToolReq(t, list, required, "board_read", []string{"req"})
 	}
-	for _, list := range []ToolList{lists.Review, lists.Task, lists.External} {
+	for _, list := range []ToolList{lists.Task, lists.External} {
 		checkToolReq(t, list, required, "board_put", []string{"text"})
 		checkToolReq(t, list, required, "board_read", nil)
 	}

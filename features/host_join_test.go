@@ -317,14 +317,13 @@ func (w *joinScenarioWorld) createRemoteGroup(remote, name string) error {
 		return fmt.Errorf("unknown group %q", name)
 	}
 	w.homes[remote].groups[string(gid)] = proto.GroupRow{
-		RowHeader:      proto.RowHeader{Type: "group", ID: string(gid), Seq: 1},
-		Name:           name,
-		Home:           remote,
-		Pass:           90,
-		PassFoundation: 70,
+		RowHeader: proto.RowHeader{Type: "group", ID: string(gid), Seq: 1},
+		Name:      name,
+		Home:      remote,
+
 		Limits: proto.Limits{
 			Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3,
-			ReviewRounds: 5, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30,
+			AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30,
 		},
 		Created: 1_763_600_000_000,
 	}

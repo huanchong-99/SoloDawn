@@ -19,7 +19,7 @@ const grpCreateTS = clock - 5000
 var grpWorkerA, grpWorkerB, grpAdmin, grpMember = id(60), id(61), id(62), id(63)
 
 var grpDefaultLimits = proto.Limits{
-	Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, ReviewRounds: 5,
+	Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3,
 	AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30,
 }
 
@@ -118,7 +118,7 @@ func TestGroupCreateWritesTheGroupAndOwner(t *testing.T) {
 	res := grpApply(t, s, disk{}, r, browser, p)
 	wantGroup := proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: groupID, Seq: 1}, Name: "Website", Home: node.ID(),
-		Pass: 90, PassFoundation: 70, Limits: grpDefaultLimits, Created: clock,
+		Limits: grpDefaultLimits, Created: clock,
 	}
 	wantOwner := proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{
@@ -198,7 +198,7 @@ func TestGroupCreateRefusals(t *testing.T) {
 
 func TestGroupSetEachFieldIndividually(t *testing.T) {
 	customLimits := proto.Limits{
-		Rounds: 4, WakesPerHour: 12, TurnMinutes: 30, Failures: 2, ReviewRounds: 3,
+		Rounds: 4, WakesPerHour: 12, TurnMinutes: 30, Failures: 2,
 		AskDepth: 2, AskWaitS: 20, ApprovalWaitS: 120, IdleNoticeMinutes: 15,
 	}
 	for name, c := range map[string]struct {
@@ -218,16 +218,6 @@ func TestGroupSetEachFieldIndividually(t *testing.T) {
 			by:   browser,
 			set:  func(p *proto.GroupSet) { v := "Website"; p.Name = &v },
 			want: func(*proto.GroupRow) {},
-		},
-		"pass score by admin": {
-			by:   guest,
-			set:  func(p *proto.GroupSet) { v := 85; p.Pass = &v },
-			want: func(g *proto.GroupRow) { g.Pass = 85 },
-		},
-		"foundation pass score": {
-			by:   browser,
-			set:  func(p *proto.GroupSet) { v := 65; p.PassFoundation = &v },
-			want: func(g *proto.GroupRow) { g.PassFoundation = 65 },
 		},
 		"limits": {
 			by:   browser,
@@ -297,8 +287,8 @@ func TestGroupSetSecretaryTransitions(t *testing.T) {
 		s.Group.Secretary = ""
 		// Finished tasks on this AI, and active tasks on other AIs, do not block becoming secretary.
 		s.Tasks[id(80)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(80)}, State: "done", Assignee: grpWorkerA}
-		s.Tasks[id(81)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(81)}, State: "cancelled", Reviewer: grpWorkerA}
-		s.Tasks[id(86)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(86)}, State: "active", Assignee: grpWorkerB, Reviewer: aiID}
+		s.Tasks[id(81)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(81)}, State: "cancelled", Assignee: grpWorkerA}
+		s.Tasks[id(86)] = proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: id(86)}, State: "active", Assignee: grpWorkerB}
 
 		cmd := grpSetCmd(71)
 		cmd.Secretary = proto.ID(grpWorkerA)
@@ -349,16 +339,16 @@ func TestGroupSetRefusals(t *testing.T) {
 	}{
 		"by a non-admin member": {
 			by:   device(6),
-			set:  func(p *proto.GroupSet) { v := 80; p.Pass = &v },
+			set:  func(p *proto.GroupSet) { v := "Docs"; p.Name = &v },
 			code: "forbidden",
 		},
 		"by the secretary": {
 			by:   laptop,
-			set:  func(p *proto.GroupSet) { p.As = proto.ID(aiID); v := 80; p.Pass = &v },
+			set:  func(p *proto.GroupSet) { p.As = proto.ID(aiID); v := "Docs"; p.Name = &v },
 			code: "forbidden",
 		},
-		"with pass of the wrong type": {
-			raw:  `{"t":"group","n":"` + id(74) + `","ts":1763600000000,"g":"` + groupID + `","op":"set","pass":"bad"}`,
+		"with name of the wrong type": {
+			raw:  `{"t":"group","n":"` + id(74) + `","ts":1763600000000,"g":"` + groupID + `","op":"set","name":9}`,
 			code: "bad_request",
 		},
 		"with no optional fields": {set: func(*proto.GroupSet) {}, code: "bad_request"},
@@ -404,13 +394,13 @@ func TestGroupSetRefusals(t *testing.T) {
 			set:   func(p *proto.GroupSet) { p.Secretary = proto.ID(grpWorkerA) },
 			code:  "conflict",
 		},
-		"secretary is reviewer of a paused task": {
-			state: func(s *home.State) { s.Tasks[id(84)] = proto.TaskRow{State: "paused", Reviewer: grpWorkerA} },
+		"secretary is assignee of a paused task": {
+			state: func(s *home.State) { s.Tasks[id(84)] = proto.TaskRow{State: "paused", Assignee: grpWorkerA} },
 			set:   func(p *proto.GroupSet) { p.Secretary = proto.ID(grpWorkerA) },
 			code:  "conflict",
 		},
-		"secretary is reviewer of a failed task": {
-			state: func(s *home.State) { s.Tasks[id(85)] = proto.TaskRow{State: "failed", Reviewer: grpWorkerA} },
+		"secretary is assignee of a failed task": {
+			state: func(s *home.State) { s.Tasks[id(85)] = proto.TaskRow{State: "failed", Assignee: grpWorkerA} },
 			set:   func(p *proto.GroupSet) { p.Secretary = proto.ID(grpWorkerA) },
 			code:  "conflict",
 		},

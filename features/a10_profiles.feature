@@ -26,62 +26,6 @@ Feature: AI profiles, assignment by skills and escalation to a stronger AI
     And C's instructions hold the rules of assignment
     And list_members answers as in step 1, with each AI's folder
 
-  Scenario: Escalation of a stuck assignee (A10.10)
-    Given the profiles cast with M the assignee of task T
-    When M fails a review
-    Then task T has stuck kind "review", n 1 and ask false
-    And the browser shows no badge "must ask a stronger AI" on task T
-    When M fails a review
-    Then task T has stuck kind "review", n 2 and ask true
-    And the browser shows the badge "must ask a stronger AI" on task T
-    And M's reviewed item ends with the line naming S and not L or C
-    And submit_task by M fails with "conflict" and there is no report
-    When L replies to M's call in the thread of task T
-    And S replies to L's call in the thread of task T
-    And S replies to M's call in the thread of another task
-    And the host of S goes offline
-    Then submit_task by M fails with "conflict" and there is no report
-    When the host of S returns
-    And S replies to M's call in the thread of task T
-    Then task T has stuck kind "review", n 2 and ask false
-    And the browser shows no badge "must ask a stronger AI" on task T
-    And submit_task by M succeeds
-    When M fails a review
-    Then task T has stuck kind "review", n 3 and ask true
-    And M's reviewed item ends with the line naming S and not L or C
-    And submit_task by M fails with "conflict" and there is no report
-
-  Scenario: No stronger AI, and the secretary as candidate (A10.11)
-    Given the profiles cast with S the assignee of task T
-    When S fails a review
-    And S fails a review
-    Then task T has stuck kind "review", n 2 and ask false
-    And S's reviewed item has no added line
-    And submit_task by S succeeds
-    Given the profiles cast with every AI at the default tier and M the assignee of task T
-    When M fails a review
-    And M fails a review
-    Then task T has stuck kind "review", n 2 and ask false
-    And M's reviewed item has no added line
-    And submit_task by M succeeds
-    Given the profiles cast with C strong, S standard and S the assignee of task T
-    When S fails a review
-    And S fails a review
-    Then S's reviewed item ends with the line naming C and not M or L
-    When C replies to S's call in the thread of task T
-    Then task T has stuck kind "review", n 2 and ask false
-
-  Scenario: What counts as failures in a row (A10.12)
-    Given the profiles cast with M the assignee of task T
-    When M fails a review
-    And M passes a review
-    Then task T has no stuck
-    Given a fresh profiles task flow with M the assignee of task T
-    When M fails a review
-    Then task T has stuck kind "review", n 1 and ask false
-    When task assign gives task T to L
-    Then task T has no stuck
-
   Scenario: Discovering models (A10.13)
     Given a host with fake CLIs "claude,codex,opencode,qwen", with two models except none for qwen
     And the first listed models of fake claude and codex are scripted with fast

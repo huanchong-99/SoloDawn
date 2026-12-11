@@ -4,19 +4,16 @@ Feature: Group info panel and project memory
   Background:
     Given a group "Website" homed on "workstation", open in a browser of its owner in English
 
-  Scenario: Project memory lists notes and the review ledger, and forgetting removes an entry within 1 second
-    Given the home holds two notes and a scored review whose task was removed by retention
+  Scenario: Project memory lists notes, and forgetting removes an entry within 1 second
+    Given the home holds two notes
     Then no memory fetch has been sent and the group info panel folds "Project memory" with "Kept past retention"
     When the owner opens "Project memory"
-    Then the browser fetches kind "note" and kind "review" from 0 with limit 50
+    Then the browser fetches kind "note" from 0 with limit 50
     And the notes list shows "Keep `rtt_ms` empty on relay." on "T-12" by "Alex" and "Path events include the connection id." by "Secretary"
-    And the review ledger shows "T-12", "86 / 90", "Show connection paths", "Claude Code · Round 1" and remark "Missing relay path" at "path.go:88"
     When the owner presses "Delete note: Keep rtt_ms empty on relay." and cancels the confirmation
     Then no forget command was sent and the confirmation is gone
     When the owner presses "Delete note: Keep rtt_ms empty on relay." and confirms "Delete"
     Then the home receives a signed "forget" for "note" and that note disappears within 1 second with focus on the notes heading
-    When the owner presses "Delete review: T-12 Show connection paths" and confirms "Delete"
-    Then the home receives a signed "forget" for "msg" and the review ledger reads "No scored reviews yet."
     When another device forgets the remaining note
     Then the notes list drops it within 1 second and reads "No notes yet."
 
@@ -28,11 +25,11 @@ Feature: Group info panel and project memory
     Then all 65 notes are shown in creation order and "Load earlier" is gone
 
   Scenario: Offline read-only, non-admin member, refusal and narrow-screen Escape states
-    Given the home holds one note and one scored review and the owner has opened "Project memory"
+    Given the home holds one note and the owner has opened "Project memory"
     When the home disconnects
-    Then the delete buttons are disabled with reason "Cannot reach the group home." while the note and review stay readable
+    Then the delete button is disabled with reason "Cannot reach the group home." while the note stays readable
     When the home reconnects and the reader becomes a non-admin member
-    Then the delete buttons are disabled with reason "Only an admin can delete project memory."
+    Then the delete button is disabled with reason "Only an admin can delete project memory."
     When the reader becomes an admin again and the home refuses "forget" with "forbidden"
     And the owner confirms deleting the note
     Then the dialog stays open and says "Not sent: this device may not do that."

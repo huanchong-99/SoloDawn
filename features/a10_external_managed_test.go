@@ -343,10 +343,7 @@ func (w *externalWorld) confirmBrief() error {
 }
 
 func (w *externalWorld) scriptManagedBriefWork(role string) error {
-	script := m5CodexScript("external-managed-review", m5PassingReview(100))
-	if role == "reviewer" {
-		script = m5CodexScript("external-managed-task", m5WorkerCalls("Managed task complete"))
-	}
+	script := m5CodexScript("external-managed-task", m5WorkerCalls("Managed task complete"))
 	return os.WriteFile(w.homeNode.scriptPath("codex"), []byte(script), 0o600)
 }
 

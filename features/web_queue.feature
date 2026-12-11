@@ -17,11 +17,6 @@ Feature: A message that waits for a busy AI, and letting it go first
     When T-12 continues
     Then the message says nothing of it any more
 
-  Scenario: A reviewer's review is interrupted, not a task of its own
-    Given Codex reviews T-12
-    When Alex writes to Codex
-    Then the message offers "Go first, interrupting the review"
-
   Scenario: Every waiting message can go first
     When Alex writes to Codex twice
     Then both messages offer "Go first, pausing T-12"

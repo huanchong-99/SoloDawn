@@ -99,9 +99,7 @@ func TestPagesAndDelta(t *testing.T) {
 		before int64
 		want   []string
 	}{
-		{"review", 0, []string{"review"}},
-		{"review", 5, []string{"review"}},
-		{"review", 4, []string{}},
+		{"review", 0, []string{}},
 		{"note", 0, []string{"note"}},
 		{"note", 6, []string{"note"}},
 		{"note", 5, []string{}},
@@ -208,11 +206,11 @@ func TestStoredWireRows(t *testing.T) {
 
 func TestPageKindUsesRowKeepIndex(t *testing.T) {
 	s := openDB(t, ":memory:")
-	for _, kind := range []string{"note", "preset", "kb", "review"} {
+	for _, kind := range []string{"note", "preset", "kb"} {
 		var detail string
 		check(t, s.db.QueryRow(`EXPLAIN QUERY PLAN SELECT data FROM row WHERE g=?1 AND keep=1
-			AND r=CASE ?2 WHEN 'review' THEN 'msg' WHEN 'note' THEN 'note' WHEN 'preset' THEN 'note' WHEN 'kb' THEN 'note' END
-			AND (?2='review' OR (?2='note' AND data->>'type' IS NULL) OR data->>'type'=?2)
+			AND r=CASE ?2 WHEN 'note' THEN 'note' WHEN 'preset' THEN 'note' WHEN 'kb' THEN 'note' END
+			AND ((?2='note' AND data->>'type' IS NULL) OR data->>'type'=?2)
 			AND pos<?3 ORDER BY pos DESC LIMIT ?4`, "g", kind, 100, 10).Scan(new(int), new(int), new(int), &detail))
 		if !strings.Contains(detail, "row_keep") {
 			t.Fatalf("PageKind(%q) plan %q does not use row_keep", kind, detail)

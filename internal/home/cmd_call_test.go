@@ -31,7 +31,7 @@ func calState(t *testing.T) *home.State {
 	t.Helper()
 	s := group(t)
 	s.Group.Limits = proto.Limits{
-		Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3, ReviewRounds: 5,
+		Rounds: 10, WakesPerHour: 20, TurnMinutes: 60, Failures: 3,
 		AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30,
 	}
 	for _, m := range []string{calA, calB, calC} {
@@ -46,8 +46,8 @@ func calMakeTask(taskID string, num int) proto.TaskRow {
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: taskID, Seq: int64(num + 5)},
 		Group:     groupID, Num: num, Title: "Path events",
-		Origin: "brief", Brief: id(86), State: "active", Step: "work",
-		Assignee: calA, Reviewer: calB, Pass: 90, Depends: []string{},
+		Origin: "brief", Brief: id(86), State: "active",
+		Assignee: calA, Depends: []string{},
 		Thread: proto.ThreadSummary{Count: 2, Rounds: 1},
 		Stats:  proto.TaskStats{Started: clock - 100_000}, Created: clock - 100_000,
 	}

@@ -58,12 +58,11 @@ func breqEntry(kind, status string) proto.BoardRow {
 	}
 }
 
-// breqTask is a task that the group had before the brief, for "C" and
-// reviewed by "A".
-func breqTask(req, state string, accept bool) proto.TaskRow {
+// breqTask is a task that the group had before the brief, for "C".
+func breqTask(req, state string) proto.TaskRow {
 	return proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: breqEarlier}, Group: groupID, Num: 4, Title: "Earlier", Origin: "brief",
-		State: state, Step: "work", Assignee: briefC, Reviewer: briefA, Pass: 85, Depends: []string{}, Req: req, Accept: proto.True(accept),
+		State: state, Assignee: briefC, Depends: []string{}, Req: req,
 	}
 }
 
@@ -175,7 +174,7 @@ func TestBreqConfirmApprovesADecisionAndNumbersTheEntries(t *testing.T) {
 // the board; and the computers of its AIs are not counted.
 func TestBreqABriefWithoutReqWritesNoRowOfTheBoard(t *testing.T) {
 	s := breqState(t)
-	s.Tasks[breqEarlier] = breqTask(breqReq, "done", false)
+	s.Tasks[breqEarlier] = breqTask(breqReq, "done")
 	far := s.AIs[briefB]
 	far.Host = node.ID()
 	s.AIs[briefB] = far
@@ -201,7 +200,7 @@ func TestBreqATaskComesAfterATaskOfAnotherBrief(t *testing.T) {
 	} {
 		t.Run(state, func(t *testing.T) {
 			s := breqState(t)
-			s.Tasks[breqEarlier] = breqTask(breqOther, state, false)
+			s.Tasks[breqEarlier] = breqTask(breqOther, state)
 			body := breqBody()
 			body.Tasks[0].After, body.Tasks[1].After = []string{breqEarlier}, []string{breqEarlier}
 			_, _, res := breqConfirm(t, s, body)
@@ -212,78 +211,6 @@ func TestBreqATaskComesAfterATaskOfAnotherBrief(t *testing.T) {
 			equal(t, tasks[1].Depends, []string{briefTaskID(50, 0), breqEarlier})
 		})
 	}
-}
-
-// Row 1 for an acceptance entry: it stores no depends and waits while
-// another task of its requirement is neither done nor cancelled, which a
-// task of another requirement never holds. A part beside it waits for its
-// own dependencies only.
-func TestBreqAnAcceptanceEntryWaitsForTheOtherTasksOfItsRequirement(t *testing.T) {
-	accept := proto.BriefTask{Title: "Accept the whole", Assignee: briefB, Reviewer: briefA, Depends: []int{}, Accept: true}
-	t.Run("behind the parts of its brief", func(t *testing.T) {
-		s := breqState(t)
-		body := breqBody()
-		body.Tasks = []proto.BriefTask{body.Tasks[0], accept}
-		_, _, res := breqConfirm(t, s, body)
-		equal(t, res.Answer, store.Outcome{OK: true})
-		tasks := breqTasks(res)
-		equal(t, []string{mcState(tasks[0]), mcState(tasks[1])}, []string{"active", "queued depends"})
-		equal(t, []any{tasks[0].Accept, tasks[1].Accept, tasks[1].Depends, tasks[1].Req}, []any{proto.True(false), proto.True(true), []string{}, breqReq})
-	})
-	for name, c := range map[string]struct {
-		earlier proto.TaskRow
-		want    string
-	}{
-		"behind a task its requirement already has":   {breqTask(breqReq, "active", false), "queued depends"},
-		"not behind a done task of its requirement":   {breqTask(breqReq, "done", false), "active"},
-		"not behind a cancelled one":                  {breqTask(breqReq, "cancelled", false), "active"},
-		"not behind a task of another requirement":    {breqTask(breqOther, "active", false), "active"},
-		"not behind a task that has no requirement":   {breqTask("", "active", false), "active"},
-		"not behind an acceptance task that is final": {breqTask(breqReq, "cancelled", true), "active"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := breqState(t)
-			s.Tasks[breqEarlier] = c.earlier
-			body := breqBody()
-			body.Tasks = []proto.BriefTask{accept}
-			_, _, res := breqConfirm(t, s, body)
-			equal(t, res.Answer, store.Outcome{OK: true})
-			equal(t, mcState(breqTasks(res)[0]), c.want)
-		})
-	}
-	t.Run("a part does not wait for the other tasks", func(t *testing.T) {
-		s := breqState(t)
-		s.Tasks[breqEarlier] = breqTask(breqReq, "active", false)
-		_, _, res := breqConfirm(t, s, breqBody())
-		equal(t, mcState(breqTasks(res)[0]), "active")
-	})
-}
-
-// rc.8 F-14, row 1: the parts of a confirmed brief come into a requirement
-// whose acceptance task has started. That task would check the whole without
-// them: it ends as row 15 ends a task, and a new acceptance task with its
-// title, plan, roles and pass takes its place, waiting for the other tasks.
-func TestBreqConfirmPutsANewAcceptanceTaskInThePlaceOfOneThatStarted(t *testing.T) {
-	s := breqState(t)
-	s.Tasks[breqEarlier] = breqTask(breqReq, "active", true)
-	_, _, res := breqConfirm(t, s, breqBody())
-	equal(t, res.Answer, store.Outcome{OK: true})
-	tasks := breqTasks(res)
-	equal(t, len(tasks), 4)
-	again := tasks[3]
-	equal(t, []string{mcState(tasks[0]), mcState(tasks[1]), mcState(tasks[2]), mcState(again)},
-		[]string{"active", "queued depends", "cancelled", "queued depends"})
-	equal(t, tasks[2].ID, breqEarlier)
-	sum := sha256.Sum256([]byte("SoloDawn acceptance again " + id(50)))
-	equal(t, []any{again.ID, again.Num, again.Title, again.Assignee, again.Reviewer, again.Pass, again.Req, again.Accept, again.Origin, again.Brief, again.Depends},
-		[]any{base64.RawURLEncoding.EncodeToString(sum[:16]), 7, "Earlier", briefC, briefA, 85, breqReq, proto.True(true), "added", id(40), []string{}})
-	kinds := map[string]string{}
-	for _, row := range briefRows(res) {
-		if m, ok := row.(proto.MsgRow); ok {
-			kinds[m.ID] = m.Kind
-		}
-	}
-	equal(t, kinds[again.ID], "task")
 }
 
 // breqMany are n AIs that the state gains, and their ids.
@@ -315,25 +242,9 @@ func TestBreqPostTakesABriefOfARequirement(t *testing.T) {
 		},
 		"a requirement at work":       {state: func(s *home.State) { s.Reqs[breqReq] = breqRow(breqReq, 1, "working") }},
 		"a requirement that is ready": {state: func(s *home.State) { s.Reqs[breqReq] = breqRow(breqReq, 1, "ready") }},
-		"an accepted requirement":     {state: func(s *home.State) { s.Reqs[breqReq] = breqRow(breqReq, 1, "accepted") }},
 		"a task after a task that is queued": {
-			state: func(s *home.State) { s.Tasks[breqEarlier] = breqTask(breqOther, "queued", false) },
+			state: func(s *home.State) { s.Tasks[breqEarlier] = breqTask(breqOther, "queued") },
 			body:  func(_ *home.State, b *proto.BriefBody) { b.Tasks[1].After = []string{breqEarlier} },
-		},
-		"an acceptance task after one that is final": {
-			state: func(s *home.State) { s.Tasks[breqEarlier] = breqTask(breqReq, "done", true) },
-			body:  func(_ *home.State, b *proto.BriefBody) { b.Tasks[1].Depends, b.Tasks[1].Accept = []int{}, true },
-		},
-		"an acceptance task beside that of another requirement": {
-			state: func(s *home.State) { s.Tasks[breqEarlier] = breqTask(breqOther, "queued", true) },
-			body:  func(_ *home.State, b *proto.BriefBody) { b.Tasks[1].Depends, b.Tasks[1].Accept = []int{}, true },
-		},
-		"an acceptance task beside a part of its requirement": {
-			state: func(s *home.State) { s.Tasks[breqEarlier] = breqTask(breqReq, "active", false) },
-			body:  func(_ *home.State, b *proto.BriefBody) { b.Tasks[1].Depends, b.Tasks[1].Accept = []int{}, true },
-		},
-		"parts for a requirement whose acceptance task waits": {
-			state: func(s *home.State) { s.Tasks[breqEarlier] = breqTask(breqReq, "queued", true) },
 		},
 		"two computers with a shared repository": {state: func(s *home.State) {
 			far := s.AIs[briefB]
@@ -371,15 +282,6 @@ func breqAgreements(list ...proto.BriefAgreement) func(*proto.BriefBody) {
 	return func(b *proto.BriefBody) { b.Agreements = list }
 }
 
-func breqAccepting(change func(*proto.BriefBody)) func(*proto.BriefBody) {
-	return func(b *proto.BriefBody) {
-		b.Tasks[1].Depends, b.Tasks[1].Accept = []int{}, true
-		if change != nil {
-			change(b)
-		}
-	}
-}
-
 func breqHolding(row any) func(*home.State) {
 	return func(s *home.State) {
 		switch r := row.(type) {
@@ -403,13 +305,6 @@ func breqApart(s *home.State) {
 func breqShapes() map[string]breqCase {
 	text := []string{breqText}
 	return map[string]breqCase{
-		"with accept and no req":             {body: breqAccepting(func(b *proto.BriefBody) { b.Req = "" })},
-		"with accept on an earlier task":     {body: func(b *proto.BriefBody) { b.Tasks[0].Accept = true }},
-		"with accept on a task with depends": {body: func(b *proto.BriefBody) { b.Tasks[1].Accept = true }},
-		"with accept on a task with after": {
-			state: breqHolding(breqTask(breqReq, "done", false)),
-			body:  breqAccepting(func(b *proto.BriefBody) { b.Tasks[1].After = []string{breqEarlier} }),
-		},
 		"with agreements and no req": {body: func(b *proto.BriefBody) {
 			b.Req, b.Agreements = "", []proto.BriefAgreement{breqAgreement(breqText)}
 		}},
@@ -448,10 +343,7 @@ func breqFaults() map[string]breqCase {
 			body:  func(b *proto.BriefBody) { b.Req = groupID }, code: "conflict",
 		},
 		"after a task the group does not have":       {body: after, code: "conflict"},
-		"after a cancelled task":                     {state: breqHolding(breqTask(breqOther, "cancelled", false)), body: after, code: "conflict"},
-		"after an acceptance task":                   {state: breqHolding(breqTask(breqOther, "queued", true)), body: after, code: "bad_request"},
-		"after a cancelled acceptance task":          {state: breqHolding(breqTask(breqOther, "cancelled", true)), body: after, code: "bad_request"},
-		"with a second acceptance task":              {state: breqHolding(breqTask(breqReq, "queued", true)), body: breqAccepting(nil), code: "conflict"},
+		"after a cancelled task":                     {state: breqHolding(breqTask(breqOther, "cancelled")), body: after, code: "conflict"},
 		"approving an entry the board does not hold": {body: approving, code: "conflict"},
 		"approving an entry of another requirement":  {state: breqHolding(elsewhere), body: approving, code: "conflict"},
 		"approving a closed entry":                   {state: breqHolding(breqEntry("agreement", "closed")), body: approving, code: "conflict"},
@@ -510,31 +402,26 @@ func TestBreqConfirmMakesTheChecksAgain(t *testing.T) {
 }
 
 // A12.29: the refusal for two computers says what an admin does about it,
-// and the computer of an assignee counts as that of a reviewer does.
+// counting the computers of the assignees of the brief and the requirement's tasks.
 func TestBreqTwoComputersNeedASharedRepository(t *testing.T) {
 	s := breqState(t)
 	breqApart(s)
 	res := briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(40, breqBody())))
 	equal(t, res.Msg, breqRepo)
-	for role, give := range map[string]func(*proto.BriefTask){
-		"assignee": func(e *proto.BriefTask) { e.Assignee = briefC },
-		"reviewer": func(e *proto.BriefTask) { e.Reviewer = briefC },
-	} {
-		s = breqState(t)
-		s.AIs[briefC] = ai(briefC, node)
-		body := breqBody()
-		give(&body.Tasks[1])
-		res = briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(40, body)))
-		if res.Answer.Code != "conflict" || res.Msg != breqRepo {
-			t.Fatalf("a brief whose only %s on another computer is \"C\" was answered %+v (%s)", role, res.Answer, res.Msg)
-		}
+	s = breqState(t)
+	s.AIs[briefC] = ai(briefC, node)
+	body := breqBody()
+	body.Tasks[1].Assignee = briefC
+	res = briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(40, body)))
+	if res.Answer.Code != "conflict" || res.Msg != breqRepo {
+		t.Fatalf("a brief whose only assignee on another computer is \"C\" was answered %+v (%s)", res.Answer, res.Msg)
 	}
 	// The computers of the tasks the requirement has count with those of the brief.
 	s = breqState(t)
 	far := ai(id(100), node)
 	s.AIs[far.ID] = far
-	earlier := breqTask(breqReq, "active", false)
-	earlier.Reviewer = far.ID
+	earlier := breqTask(breqReq, "active")
+	earlier.Assignee = far.ID
 	s.Tasks[breqEarlier] = earlier
 	res = briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(40, breqBody())))
 	equal(t, res.Msg, breqRepo)

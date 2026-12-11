@@ -8,22 +8,9 @@
   "origin": "brief",
   "brief": "KaiCW9JC8UOG7lKNduDo8Q",
   "state": "done",
-  "step": "review",
   "report": "jJWGX4xOmElA_ikF6E5mYA",
   "assignee": "1PC8WineBrUQ-apCjx7tug",
-  "reviewer": "LXCZmuGAXkvO-bSrOkuCfw",
-  "foundation": false,
-  "pass": 90,
   "depends": [],
-  "review": {
-    "round": 1,
-    "failed": 0,
-    "score": 94,
-    "ok": true,
-    "by": "LXCZmuGAXkvO-bSrOkuCfw",
-    "report": "jJWGX4xOmElA_ikF6E5mYA",
-    "at": 1763700600000
-  },
   "wait": null,
   "failures": 0,
   "thread": {

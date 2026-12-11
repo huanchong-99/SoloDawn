@@ -106,11 +106,9 @@ func (s *State) cftNewRoles(c Command, task proto.TaskRow, d cftDisk, res *Resul
 		return task
 	}
 	var asked []string
-	for _, role := range []struct{ ai, old string }{{task.Assignee, old.Assignee}, {task.Reviewer, old.Reviewer}} {
-		if s.cftAsks(c.Who.User, old, role.ai, role.old, !exists) {
-			asked = append(asked, role.ai)
-			s.cftAsk(c, task, s.AIs[role.ai], d, res)
-		}
+	if s.cftAsks(c.Who.User, old, task.Assignee, old.Assignee, !exists) {
+		asked = append(asked, task.Assignee)
+		s.cftAsk(c, task, s.AIs[task.Assignee], d, res)
 	}
 	if !slices.Equal(asked, task.Asked) {
 		task.Asked = asked
@@ -150,7 +148,7 @@ func (s *State) cftHasRole(request, ai string) bool {
 	return false
 }
 
-func cftNames(task proto.TaskRow, ai string) bool { return task.Assignee == ai || task.Reviewer == ai }
+func cftNames(task proto.TaskRow, ai string) bool { return task.Assignee == ai }
 
 func cftFinal(state string) bool { return state == taskDone || state == taskCancelled }
 
@@ -169,22 +167,16 @@ func cftWait(d Disk, task proto.TaskRow) *proto.TaskWait {
 }
 
 func cftRoleWait(d Disk, task proto.TaskRow) *proto.TaskWait {
-	roles := []string{task.Assignee}
-	if task.Step == stepReview {
-		roles = append(roles, task.Reviewer)
+	card := cftCard(d, task, task.Assignee)
+	if briefStatus(card) != cardStatusPending {
+		return nil
 	}
-	for _, ai := range roles {
-		card := cftCard(d, task, ai)
-		if briefStatus(card) == cardStatusPending {
-			if task.Wait != nil && task.Wait.Msg == card.ID {
-				return task.Wait
-			}
-			var body proto.ConfirmBody
-			json.Unmarshal(card.Body, &body)
-			return &proto.TaskWait{Kind: waitConfirm, Msg: card.ID, Who: body.To, Since: card.Timestamp}
-		}
+	if task.Wait != nil && task.Wait.Msg == card.ID {
+		return task.Wait
 	}
-	return nil
+	var body proto.ConfirmBody
+	json.Unmarshal(card.Body, &body)
+	return &proto.TaskWait{Kind: waitConfirm, Msg: card.ID, Who: body.To, Since: card.Timestamp}
 }
 
 func cftOrdinaryWait(d Disk, taskID string) *proto.TaskWait {
@@ -217,7 +209,7 @@ func (s *State) cftDecide(c Command, card proto.MsgRow, body proto.ConfirmBody) 
 			res.Rows = append(res.Rows, RowOf(task))
 		}
 		if briefStatus(card) == briefConfirmed {
-			res.Items = append(res.Items, cftActivation(c.Disk, s.Tasks, task, body.AI)...)
+			res.Items = append(res.Items, cftActivation(task, body.AI)...)
 		}
 	}
 	if briefStatus(card) == cardStatusDenied {
@@ -238,18 +230,10 @@ func (s *State) cftTasksFor(req, ai string) []proto.TaskRow {
 }
 
 // cftActivation is the work item of an AI whose owner gave the word for its
-// role in an active task. An assignee gets the task with its latest review;
-// before any review, with what a task that starts names (tskFirstMsg).
-func cftActivation(d Disk, tasks map[string]proto.TaskRow, task proto.TaskRow, ai string) []Item {
-	ctx := tskItemCtx{taskID: task.ID, assignMsg: tskLatestReview(d, task.ID), kept: d.Queued()}
-	if ctx.assignMsg == "" {
-		ctx.assignMsg = tskFirstMsg(d, tasks, task)
+// role in an active task.
+func cftActivation(task proto.TaskRow, ai string) []Item {
+	if ai != task.Assignee {
+		return nil
 	}
-	if ai == task.Assignee {
-		return ctx.items([]TaskItem{{AI: ai, Why: itemAssign}})
-	}
-	if task.Step == stepReview {
-		return ctx.items([]TaskItem{{AI: ai, Why: itemReview, Report: task.Report, IfNone: true}})
-	}
-	return nil
+	return tskItemCtx{taskID: task.ID, assignMsg: task.ID}.items([]TaskItem{{AI: ai, Why: itemAssign}})
 }

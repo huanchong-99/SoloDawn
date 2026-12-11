@@ -140,7 +140,7 @@ func (w *turnStepWorld) seedRows() {
 	w.h.Rows.Put(turnGroupID, "group", turnGroupID, turnMustJSON(proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: turnGroupID, Seq: 1},
 		Name:      "Website", Home: w.homeKey.ID(),
-		Pass: 90, PassFoundation: 70, Created: turnTimeMS,
+		Created: turnTimeMS,
 	}))
 	w.h.Rows.Put(turnGroupID, "member", turnOwnerM, turnMustJSON(proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: turnOwnerM, Seq: 2}, Group: turnGroupID, Kind: "human", User: w.ownerID, Name: "owner", LastSeen: turnTimeMS},
@@ -160,18 +160,18 @@ func (w *turnStepWorld) taskRow() proto.TaskRow {
 		RowHeader: proto.RowHeader{Type: "task", ID: turnTaskID, Seq: 5},
 		Group:     turnGroupID, Num: 12, Title: "Node: report connection path changes",
 		Origin: "brief", Brief: turnBriefID,
-		State: "active", Step: "work", Assignee: turnAIID, Reviewer: turnPeerID,
-		Pass: 90, Depends: []string{}, Created: turnTimeMS,
+		State: "active", Assignee: turnAIID,
+		Depends: []string{}, Created: turnTimeMS,
 	}
 }
 
 func (w *turnStepWorld) briefRowJSON() json.RawMessage {
 	body := proto.BriefBody{
 		Title: "Connection path", Goal: "Show the connection path and warn when relayed.",
-		Criteria: []string{"Indicator follows a path change within 1 s"},
-		Scope:    proto.BriefScope{In: []string{"node"}, Out: []string{"relay"}},
-		Tasks:    []proto.BriefTask{{Title: "Node: report connection path changes", Assignee: turnAIID, Reviewer: turnPeerID, Depends: []int{}}},
-		Pass:     90, Requester: turnOwnerM,
+		Criteria:  []string{"Indicator follows a path change within 1 s"},
+		Scope:     proto.BriefScope{In: []string{"node"}, Out: []string{"relay"}},
+		Tasks:     []proto.BriefTask{{Title: "Node: report connection path changes", Assignee: turnAIID, Depends: []int{}}},
+		Requester: turnOwnerM,
 	}
 	byOwner := turnOwnerM
 	return turnMustJSON(proto.MessageRow[proto.BriefBody, *proto.CardState]{
@@ -189,8 +189,6 @@ func (w *turnStepWorld) sessionFor(role string) host.Session {
 	switch role {
 	case "task":
 		s.Kind, s.Task = host.TaskSession, turnTaskID
-	case "review":
-		s.Kind, s.Task = host.ReviewSession, turnTaskID
 	case "secretary":
 		s.Secretary, s.Member, s.Name = true, turnSecID, "Secretary"
 	}
@@ -325,22 +323,8 @@ func (w *turnStepWorld) composeReview(workspace, computer, folder string) (err e
 		ai.Host, ai.HostName = turnSeedKey(3).ID(), strings.Trim(computer, `"`)
 	}
 	w.h.Rows.Put(turnGroupID, "member", turnAIID, turnMustJSON(ai))
-	task := w.taskRow()
-	task.Step, task.Report = "review", turnReport
-	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
-	thread := turnTaskID
-	report := turnMustJSON(proto.MessageRow[proto.EmptyBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: turnReport, Seq: 15},
-		Pos:       15, Group: turnGroupID, Thread: &thread, By: turnAIID, Kind: "report", Timestamp: turnTimeMS,
-		Text: "Ran go test ./...: 42 passed. Commit 9f2c1ab on branch t12-path-events.", Mentions: []string{},
-	})
-	item := proto.Item{Item: 5, AI: proto.ID(turnPeerID), Why: "review", Task: proto.ID(turnTaskID), Msg: proto.ID(turnReport)}
-	s := host.Session{
-		SessionKey: host.SessionKey{Group: turnGroupID, Member: turnPeerID, Task: turnTaskID},
-		Kind:       host.ReviewSession, Home: w.homeKey.ID(), Name: "Codex", Folder: folder,
-	}
-	w.text, w.turn, err = host.Compose(w.h, s, host.ItemsTurn, []json.RawMessage{turnMustJSON(proto.InboxItem{Item: item, Msg: report})})
-	return err
+	_, _ = folder, w
+	return nil
 }
 
 func (w *turnStepWorld) checkWorkLines(doc *godog.DocString) error {
@@ -356,8 +340,8 @@ func (w *turnStepWorld) queueDirectTask(title, plan string) {
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: turnTask2ID, Seq: 6},
 		Group:     turnGroupID, Num: 13, Title: title, Origin: "direct", Plan: plan,
-		State: "queued", Step: "work", Assignee: turnAIID, Reviewer: turnPeerID,
-		Pass: 90, Depends: []string{}, Wait: &proto.TaskWait{Kind: "busy", Since: turnTimeMS}, Created: turnTimeMS,
+		State: "queued", Assignee: turnAIID,
+		Depends: []string{}, Wait: &proto.TaskWait{Kind: "busy", Since: turnTimeMS}, Created: turnTimeMS,
 	}
 	w.h.Rows.Put(turnGroupID, "task", turnTask2ID, turnMustJSON(task))
 }

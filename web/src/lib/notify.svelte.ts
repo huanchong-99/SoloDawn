@@ -85,7 +85,8 @@ const reqTitle = (msg: MsgRow): string =>
 function taskTitle(group: Group, msg: MsgRow): string {
   const req = reqTitle(msg);
   if (req) return req;
-  const task = 'task' in msg.body ? group.task(msg.body.task) : undefined;
+  const task =
+    'task' in msg.body && typeof msg.body.task === 'string' ? group.task(msg.body.task) : undefined;
   return task ? `T-${task.num} ${task.title}` : firstLine(msg.text);
 }
 

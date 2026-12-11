@@ -76,11 +76,8 @@ function removed(group: Group, name: string, by: string | undefined) {
 
 // `cap_reached` is postponed: it is named by its code.
 const words: { [B in Body as B['code']]?: Wording<B> } = {
-  task_failed: (group, { reason, task }) =>
-    t(`thread.sys.task_failed.${reason === 'review_rounds' ? reason : 'failures'}`).replace(
-      '{task}',
-      taskTag(group, task),
-    ),
+  task_failed: (group, { task }) =>
+    t('thread.sys.task_failed.failures').replace('{task}', taskTag(group, task)),
   turn_interrupted: (group, { reason, ai, task, detail }) => {
     const model = refusedModel(detail);
     return join(
