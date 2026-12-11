@@ -121,7 +121,7 @@ func s3PresetSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^note_list with type "([^"]+)" returns only "([^"]+)" with its updated text and original id$`, w.checkNoteListPreset)
 	sc.Step(`^note_list without type returns only the context note "([^"]+)"$`, w.checkNoteListContext)
 	sc.Step(`^the secretary proposes a two-task brief naming preset "([^"]+)" and the owner confirms it$`, w.proposeAndConfirmTwoTasks)
-	sc.Step(`^the assign turn of every task of that brief holds preset "([^"]+)" unchanged and the review turn names it$`, w.checkTwoTaskTurns)
+	sc.Step(`^the assign turn of every task of that brief holds preset "([^"]+)" unchanged$`, w.checkTwoTaskTurns)
 	sc.Step(`^the secretary proposes a brief without a preset and the owner confirms it$`, w.proposeAndConfirmNoPreset)
 	sc.Step(`^the assign turn of that brief's task holds no style preset$`, w.checkNoPresetTurn)
 	sc.Step(`^the secretary proposes a brief naming preset "([^"]+)"$`, w.proposeSingleBriefWithPreset)
@@ -392,10 +392,10 @@ func (w *s3PresetWorld) checkNoteListContext(wantText string) error {
 
 func (w *s3PresetWorld) proposeBriefViaTool(preset string, twoTasks bool) (string, error) {
 	tasks := []map[string]any{
-		{"title": "Build calm cards", "assignee": "Claude Code", "reviewer": "Codex"},
+		{"title": "Build calm cards", "assignee": "Claude Code"},
 	}
 	if twoTasks {
-		tasks = append(tasks, map[string]any{"title": "Polish calm header", "assignee": "Codex", "reviewer": "Claude Code"})
+		tasks = append(tasks, map[string]any{"title": "Polish calm header", "assignee": "Codex"})
 	}
 	input := map[string]any{
 		"title":     "Dashboard polish",
@@ -471,8 +471,7 @@ func (w *s3PresetWorld) checkTwoTaskTurns(preset string) error {
 	return nil
 }
 
-// checkTaskTurns checks that a task's assign turn holds the preset's block
-// and its review turn names the preset.
+// checkTaskTurns checks that a task's assign turn holds the preset's block.
 func (w *s3PresetWorld) checkTaskTurns(t proto.TaskRow, preset, wantBlock string) error {
 	turnText, err := w.composeTaskAssign(t)
 	if err != nil {
@@ -481,38 +480,7 @@ func (w *s3PresetWorld) checkTaskTurns(t proto.TaskRow, preset, wantBlock string
 	if !strings.Contains(turnText, wantBlock) {
 		return fmt.Errorf("task T-%d assign turn missing preset block:\n%s", t.Num, turnText)
 	}
-	revText, err := w.composeReview(t)
-	if err != nil {
-		return err
-	}
-	if !strings.Contains(revText, fmt.Sprintf("\nStyle preset: %q\n", preset)) {
-		return fmt.Errorf("task T-%d review turn missing preset name:\n%s", t.Num, revText)
-	}
 	return nil
-}
-
-// composeReview composes the review turn of a task for a report of its
-// assignee.
-func (w *s3PresetWorld) composeReview(t proto.TaskRow) (string, error) {
-	revSess := host.Session{
-		SessionKey: host.SessionKey{Group: w.group, Member: t.Reviewer, Task: t.ID},
-		Kind:       host.ReviewSession,
-		Home:       w.node.ID(),
-		Name:       "Reviewer",
-	}
-	tid := t.ID
-	report := proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: string(w.nextID("report"))}, Group: w.group, Thread: &tid,
-		By: t.Assignee, Kind: "report", Text: "Cards are calm.", Mentions: []string{}, Body: json.RawMessage(`{}`)}
-	reportRaw, err := json.Marshal(report)
-	if err != nil {
-		return "", err
-	}
-	revRaw, _ := json.Marshal(proto.InboxItem{
-		Item: proto.Item{Item: 2, AI: proto.ID(t.Reviewer), Why: "review", Task: proto.ID(t.ID), Msg: proto.ID(report.ID)},
-		Msg:  reportRaw,
-	})
-	text, _, err := host.Compose(w.h, revSess, host.ItemsTurn, []json.RawMessage{revRaw})
-	return text, err
 }
 
 func (w *s3PresetWorld) proposeAndConfirmNoPreset() error {

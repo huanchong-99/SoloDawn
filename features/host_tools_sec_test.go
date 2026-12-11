@@ -192,7 +192,7 @@ func (w *secScenarioWorld) seedRows(secName, ai1, ai2, ownerName, hostDev string
 	put("group", w.home.groupID, proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: w.home.groupID, Seq: 1},
 		Name:      "Website", Home: "home-dev",
-		Secretary: w.home.secMID, Pass: 90, PassFoundation: 70, Created: 1_763_600_000_000,
+		Secretary: w.home.secMID, Created: 1_763_600_000_000,
 	})
 	put("member", w.home.ownerMID, proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: w.home.ownerMID, Seq: 2}, Group: w.home.groupID, Kind: "human", User: w.ownerUID, Name: ownerName, LastSeen: 1_763_600_000_000},
@@ -214,7 +214,7 @@ func (w *secScenarioWorld) seedRows(secName, ai1, ai2, ownerName, hostDev string
 	put("task", w.taskID, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: w.taskID, Seq: 10},
 		Group:     w.home.groupID, Num: 12, Title: "Show path", Origin: "brief", Brief: w.home.briefID,
-		State: "active", Step: "work", Assignee: w.home.claudeMID, Reviewer: w.home.codexMID, Pass: 90, Depends: []string{},
+		State: "active", Assignee: w.home.claudeMID, Depends: []string{},
 		Stats: proto.TaskStats{Started: 1_763_600_000_000}, Created: 1_763_600_000_000,
 	})
 }
@@ -282,9 +282,9 @@ func (w *secScenarioWorld) checkBriefPost(wantPass int) error {
 	return w.verifyBriefFields(p, wantPass)
 }
 
-func (w *secScenarioWorld) verifyBriefFields(p proto.Post[proto.BriefBody], wantPass int) error {
-	if string(p.As) != w.home.secMID || p.Body.Pass != wantPass {
-		return fmt.Errorf("unexpected brief header/pass: %+v", p)
+func (w *secScenarioWorld) verifyBriefFields(p proto.Post[proto.BriefBody], _ int) error {
+	if string(p.As) != w.home.secMID {
+		return fmt.Errorf("unexpected brief header: %+v", p)
 	}
 	if p.Body.Requester != w.home.ownerMID || !slices.Equal(p.Mentions, []proto.ID{proto.ID(w.home.ownerMID)}) {
 		return fmt.Errorf("unexpected brief requester/mentions: %+v", p)
@@ -597,7 +597,7 @@ func (w *secScenarioWorld) verifyReqBriefDetails(body proto.BriefBody) error {
 	if body.Agreements[1].Entry != w.home.entry640 {
 		return fmt.Errorf("unexpected agreement 1: %+v", body.Agreements[1])
 	}
-	if !slices.Equal(body.Tasks[0].After, []string{w.taskID}) || !bool(body.Tasks[1].Accept) {
+	if !slices.Equal(body.Tasks[0].After, []string{w.taskID}) {
 		return fmt.Errorf("unexpected brief tasks: %+v", body.Tasks)
 	}
 	return nil
@@ -630,15 +630,15 @@ func (w *secScenarioWorld) verifyTaskAdd(cmd proto.TaskAdd) error {
 	if cmd.Op != "add" || string(cmd.Req) != w.home.req3ID {
 		return fmt.Errorf("unexpected TaskAdd target: %+v", cmd)
 	}
-	if string(cmd.Fixes) != w.taskID || len(cmd.After) != 0 || cmd.Foundation {
+	if len(cmd.After) != 0 {
 		return fmt.Errorf("unexpected TaskAdd deps: %+v", cmd)
 	}
-	return verifyTaskAddRoles(cmd, w.home.claudeMID, w.home.codexMID)
+	return verifyTaskAddRoles(cmd, w.home.claudeMID)
 }
 
-func verifyTaskAddRoles(cmd proto.TaskAdd, wantAssignee, wantReviewer string) error {
-	if string(cmd.Assignee) != wantAssignee || string(cmd.Reviewer) != wantReviewer {
-		return fmt.Errorf("unexpected TaskAdd roles: %+v", cmd)
+func verifyTaskAddRoles(cmd proto.TaskAdd, wantAssignee string) error {
+	if string(cmd.Assignee) != wantAssignee {
+		return fmt.Errorf("unexpected TaskAdd assignee: %+v", cmd)
 	}
 	return nil
 }

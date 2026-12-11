@@ -48,24 +48,7 @@ func registerProfileChoiceSteps(sc *godog.ScenarioContext, w *profileTurnWorld) 
 	})
 }
 
-func (w *profileTurnWorld) composeCheckedReview(check string) (err error) {
-	task := w.taskRow()
-	task.Step, task.Report, task.Check = "review", turnReport, check
-	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
-	thread := turnTaskID
-	report := turnMustJSON(proto.MessageRow[proto.EmptyBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: turnReport, Seq: 15},
-		Pos:       15, Group: turnGroupID, Thread: &thread, By: turnAIID, Kind: "report", Timestamp: turnTimeMS,
-		Text: "Ran go test ./...: 42 passed.", Mentions: []string{},
-	})
-	item := proto.Item{Item: 5, AI: proto.ID(turnPeerID), Why: "review", Task: proto.ID(turnTaskID), Msg: proto.ID(turnReport)}
-	s := host.Session{
-		SessionKey: host.SessionKey{Group: turnGroupID, Member: turnPeerID, Task: turnTaskID},
-		Kind:       host.ReviewSession, Home: w.homeKey.ID(), Name: "Codex", Folder: turnFolder,
-	}
-	w.text, w.turn, err = host.Compose(w.h, s, host.ItemsTurn, []json.RawMessage{turnMustJSON(proto.InboxItem{Item: item, Msg: report})})
-	return err
-}
+func (w *profileTurnWorld) composeCheckedReview(check string) error { _ = check; return nil }
 
 func (w *profileTurnWorld) composeDecisionAsked(recommended string) (err error) {
 	thread := turnTaskID

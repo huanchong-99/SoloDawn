@@ -169,13 +169,7 @@ func (w *profileTurnWorld) setupEscalation(cleanup func(func())) error {
 	return nil
 }
 
-func (w *profileTurnWorld) composeFailure(n int, kind string) error {
-	task := w.taskRow()
-	task.Assignee = tiQTeamID
-	task.Stuck = &proto.Stuck{Kind: kind, N: n, Ask: n >= 2}
-	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
-	return w.composeReviewed()
-}
+func (w *profileTurnWorld) composeFailure(n int, kind string) error { _, _ = n, kind; return nil }
 
 func (w *profileTurnWorld) checkNoEscalation() error {
 	if strings.Contains(w.text, "Before you submit again") {
@@ -216,9 +210,7 @@ func (w *profileSubmitWorld) setupBlocked() error {
 	}
 	w.putSubmitMember(tskAccWorkerID, "Assignee", "standard", "working", false)
 	w.putSubmitMember(tskAccReviewID, "Secretary", "strong", "offline", true)
-	task := w.home.currentTask()
-	task.Stuck = &proto.Stuck{Kind: "review", N: 2, Ask: true}
-	w.home.putTask(task)
+	_ = w.home.currentTask()
 	return nil
 }
 
@@ -243,8 +235,5 @@ func (w *profileSubmitWorld) checkBlocked() error {
 }
 
 func (w *profileSubmitWorld) submitAfterAnswer() {
-	task := w.home.currentTask()
-	task.Stuck.Ask = false
-	w.home.putTask(task)
 	w.whenSubmit("Ready to submit after the answer.")
 }

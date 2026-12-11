@@ -17,15 +17,6 @@ Feature: A task role needs its owner's word
     When the first owner pauses and resumes the role task
     Then the role delivery is ""
 
-  Scenario: A reviewer is asked at role creation but waits only when review is reached
-    When the first owner confirms a brief naming the other AI as reviewer
-    Then the active role has no confirmation wait
-    When the assignee submits its report
-    Then the active role waits for confirmation
-    And the first owner cannot confirm the role card
-    When the other owner confirms the role card
-    Then the role delivery is "review"
-
   Scenario: An admin's reassignment to another owner's AI asks that owner
     When the first owner assigns the existing task to the other AI
     Then the active role waits for confirmation

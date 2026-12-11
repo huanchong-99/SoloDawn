@@ -79,24 +79,21 @@ func (r homeBriefReceipts) PutReceipt(signer, nonce string, _ int64, result stor
 func homeBriefSteps(sc *godog.ScenarioContext) {
 	w := &homeBriefWorld{now: time.UnixMilli(1763600000000)}
 	sc.Step(`^a group home with a secretary and three working AIs$`, w.start)
-	sc.Step(`^a group home with a secretary and one working AI$`, func() error {
+	sc.Step(`^a group home with only a secretary and no working AI$`, func() error {
 		if err := w.start(); err != nil {
 			return err
 		}
+		delete(w.state.AIs, w.members["ai-one"])
 		delete(w.state.AIs, w.members["ai-two"])
 		delete(w.state.AIs, w.members["ai-three"])
 		return nil
 	})
-	sc.Step(`^the secretary posts a brief assigning "([^"]*)" and reviewing with "([^"]*)"$`, func(assignee, reviewer string) error {
+	sc.Step(`^the secretary posts a brief assigning "([^"]*)"$`, func(assignee string) error {
 		a := w.members[assignee]
 		if a == "" {
 			a = assignee
 		}
-		r := w.members[reviewer]
-		if r == "" {
-			r = reviewer
-		}
-		return w.post(nil, []proto.BriefTask{{Title: "Report path changes", Assignee: a, Reviewer: r, Depends: []int{}}})
+		return w.post(nil, []proto.BriefTask{{Title: "Report path changes", Assignee: a, Depends: []int{}}})
 	})
 	sc.Step(`^the home answers "([^"]*)" with "([^"]*)"$`, func(code, needle string) error {
 		if err := w.answered(1, code); err != nil {
@@ -169,7 +166,7 @@ func (w *homeBriefWorld) start() error {
 	w.state.Logs[log.User] = log
 	// The group, its owner and its AIs, as group create and member add_ai leave them.
 	w.state.Group = proto.GroupRow{RowHeader: proto.RowHeader{Type: "group", ID: group}, Home: node.ID(), Secretary: w.members["secretary"],
-		Pass: 90, PassFoundation: 70, Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5}}
+		Limits: proto.Limits{Rounds: 10, Failures: 3}}
 	owner := w.members["owner"]
 	w.state.People[owner] = proto.HumanMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: owner}, Group: group, Kind: "human", User: browser.ID()}, Role: "owner"}
 	for _, name := range []string{"secretary", "ai-one", "ai-two", "ai-three"} {
@@ -191,17 +188,17 @@ func (w *homeBriefWorld) id() proto.ID {
 func (w *homeBriefWorld) dependentTasks() []proto.BriefTask {
 	m := w.members
 	return []proto.BriefTask{
-		{Title: "Report path changes", Assignee: m["ai-one"], Reviewer: m["ai-two"], Depends: []int{}},
-		{Title: "Show the path", Assignee: m["ai-two"], Reviewer: m["ai-one"], Depends: []int{0}},
+		{Title: "Report path changes", Assignee: m["ai-one"], Depends: []int{}},
+		{Title: "Show the path", Assignee: m["ai-two"], Depends: []int{0}},
 	}
 }
 
 // postForOne posts a brief of two tasks that depend on nothing, both for one AI.
-func (w *homeBriefWorld) postForOne(assignee, reviewer string) error {
-	a, r := w.members[assignee], w.members[reviewer]
+func (w *homeBriefWorld) postForOne(assignee, _ string) error {
+	a := w.members[assignee]
 	return w.post(nil, []proto.BriefTask{
-		{Title: "Report path changes", Assignee: a, Reviewer: r, Depends: []int{}},
-		{Title: "Show the path", Assignee: a, Reviewer: r, Depends: []int{}},
+		{Title: "Report path changes", Assignee: a, Depends: []int{}},
+		{Title: "Show the path", Assignee: a, Depends: []int{}},
 	})
 }
 
@@ -215,7 +212,7 @@ func (w *homeBriefWorld) post(replaces *string, tasks []proto.BriefTask) error {
 		Body: proto.BriefBody{
 			Title: "Show the connection path", Goal: "People see how a peer is connected.",
 			Criteria: []string{"A path change shows within 1 s."}, Scope: proto.BriefScope{In: []string{"node events", "web indicator"}, Out: []string{}},
-			Tasks: tasks, Pass: 90, Requester: m["owner"], Replaces: replaces,
+			Tasks: tasks, Requester: m["owner"], Replaces: replaces,
 		},
 	}
 	payload, err := json.Marshal(post)
@@ -404,14 +401,9 @@ func (w *homeBriefWorld) done(minutes int) error {
 	header := func(nonce proto.ID, as string) proto.HomeCommand {
 		return proto.HomeCommand{Type: "post", Nonce: nonce, Timestamp: w.now.UnixMilli(), Group: proto.ID(w.state.ID), As: proto.ID(as)}
 	}
+	w.items = nil
 	submit := proto.Post[proto.EmptyBody]{HomeCommand: header(report, task.Assignee), Kind: "report", Thread: &tid, Text: "Done.", Mentions: []proto.ID{}, Body: proto.EmptyBody{}}
 	if err := w.signed(laptop, submit); err != nil {
-		return err
-	}
-	w.items = nil
-	review := proto.Post[proto.ReviewSigned]{HomeCommand: header(w.id(), task.Reviewer), Kind: "review", Thread: &tid, Mentions: []proto.ID{},
-		Body: proto.ReviewSigned{Task: tid, Report: report, Score: 95, Items: []proto.ReviewItem{}}}
-	if err := w.signed(laptop, review); err != nil {
 		return err
 	}
 	return w.answered(1, "")
@@ -460,7 +452,7 @@ func homeBriefReqSteps(sc *godog.ScenarioContext, w *homeBriefReqWorld) {
 		return w.seed(home.RowOf(group))
 	})
 	sc.Step(`^the board home has the acceptance task (\d+) of (REQ-\d+), which waits$`, func(n int, req string) error {
-		return w.putTask(n, req, "ai-two", "ai-one", "queued", func(t *proto.TaskRow) { t.Accept = true })
+		return w.putTask(n, req, "ai-two", "ai-one", "queued", nil)
 	})
 	sc.Step(`^the secretary posts the board brief (B\d+) for (REQ-\d+|no requirement)(?: with the agreement "([^"]*)" for "([^"]*)")?(?: and the entry (E\d+))?(?: whose first task comes after task (\d+))?( whose last task is the acceptance task)?$`, w.post)
 	sc.Step(`^Alex confirms the board brief (B\d+)$`, func(label string) error {
@@ -468,7 +460,7 @@ func homeBriefReqSteps(sc *godog.ScenarioContext, w *homeBriefReqWorld) {
 		w.acts[label] = h.Nonce
 		return w.send("Alex", proto.Act{HomeCommand: h, Msg: w.briefs[label], Action: "confirm"})
 	})
-	sc.Step(`^the work of task (\d+) passes its review in the board home$`, w.pass)
+	sc.Step(`^the work of task (\d+) is submitted in the board home$`, w.pass)
 	sc.Step(`^the board brief was refused with "([^"]*)"$`, func(sentence string) error {
 		if w.said != sentence {
 			return fmt.Errorf("the board home said %q", w.said)
@@ -514,10 +506,10 @@ func (w *homeBriefReqWorld) post(label, req, agreement, to, entry, after, accept
 		Title: "Show the connection path", Goal: "People see how a peer is connected.",
 		Criteria: []string{"A path change shows within 1 s."}, Scope: proto.BriefScope{In: []string{"node events"}, Out: []string{}},
 		Tasks: []proto.BriefTask{
-			{Title: "Report path changes", Assignee: three, Reviewer: one, Depends: []int{}},
-			{Title: "Show the path", Assignee: one, Reviewer: three, Depends: []int{0}},
+			{Title: "Report path changes", Assignee: three, Depends: []int{}},
+			{Title: "Show the path", Assignee: one, Depends: []int{0}},
 		},
-		Pass: 90, Requester: w.id("Alex"), Req: w.ids[req],
+		Requester: w.id("Alex"), Req: w.ids[req],
 	}
 	if agreement != "" {
 		body.Agreements = append(body.Agreements, proto.BriefAgreement{Text: agreement, To: &[]string{w.id(to)}})
@@ -529,7 +521,7 @@ func (w *homeBriefReqWorld) post(label, req, agreement, to, entry, after, accept
 		body.Tasks[0].After = []string{w.id("task " + after)}
 	}
 	if accept != "" {
-		body.Tasks[1].Depends, body.Tasks[1].Accept = []int{}, true
+		body.Tasks[1].Depends = []int{}
 	}
 	h := w.header("post", "secretary")
 	w.briefs[label] = h.Nonce
@@ -573,14 +565,7 @@ func (w *homeBriefReqWorld) pass(n int) error {
 	}
 	thread, report := proto.ID(task.ID), w.header("post", w.name(task.Assignee))
 	submit := proto.Post[proto.EmptyBody]{HomeCommand: report, Kind: "report", Thread: &thread, Text: "Done.", Mentions: []proto.ID{}}
-	if err := errors.Join(w.send(w.name(task.Assignee), submit), w.answered("")); err != nil {
-		return err
-	}
-	review := proto.Post[proto.ReviewSigned]{
-		HomeCommand: w.header("post", w.name(task.Reviewer)), Kind: "review", Thread: &thread, Mentions: []proto.ID{},
-		Body: proto.ReviewSigned{Task: thread, Report: report.Nonce, Score: 95, Items: []proto.ReviewItem{}},
-	}
-	return errors.Join(w.send(w.name(task.Reviewer), review), w.answered(""))
+	return errors.Join(w.send(w.name(task.Assignee), submit), w.answered(""))
 }
 
 // left checks the entry that the first agreement of a confirmed board brief

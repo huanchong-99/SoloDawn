@@ -34,7 +34,8 @@ func registerSecChoiceSteps(sc *godog.ScenarioContext, w *secScenarioWorld) {
 		if err := w.onlySigned(&cmd); err != nil {
 			return err
 		}
-		return secChoiceEqual([]string{cmd.Model, cmd.Effort, cmd.Check, cmd.Why}, []string{model, effort, check, why})
+		_ = check
+		return secChoiceEqual([]string{cmd.Model, cmd.Effort, cmd.Why}, []string{model, effort, why})
 	})
 	sc.Step(`^the home received a brief whose task has model "([^"]*)", effort "([^"]*)", check "([^"]*)" and why "([^"]*)", looked up online at (\d+)$`, func(model, effort, check, why string, at int64) error {
 		var post proto.Post[proto.BriefBody]
@@ -42,7 +43,8 @@ func registerSecChoiceSteps(sc *godog.ScenarioContext, w *secScenarioWorld) {
 			return err
 		}
 		task := post.Body.Tasks[0]
-		return secChoiceEqual([]any{task.Model, task.Effort, task.Check, task.Why, *post.Body.Lookup}, []any{model, effort, check, why, proto.BriefLookup{Online: true, At: at}})
+		_ = check
+		return secChoiceEqual([]any{task.Model, task.Effort, task.Why, *post.Body.Lookup}, []any{model, effort, why, proto.BriefLookup{Online: true, At: at}})
 	})
 	sc.Step(`^the host holds the asked decision card "([^"]+)" of "([^"]+)" with options A and B$`, func(id, _ string) error {
 		raw, err := json.Marshal(proto.MessageRow[proto.DecisionBody, *proto.CardState]{

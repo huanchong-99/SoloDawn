@@ -381,7 +381,6 @@ func (w *homeRetWorld) postOldReview(reviewText string) error {
 			},
 			Op: "assign", ID: tid,
 		},
-		Reviewer: proto.ID(w.aiTwo),
 	}
 	if err := w.sendCmd(w.hostConn, w.laptop, assign); err != nil {
 		return err
@@ -396,20 +395,9 @@ func (w *homeRetWorld) submitAndReview(tid proto.ID, reviewText string) error {
 			Type: "post", Nonce: report, Timestamp: w.now.UnixMilli(),
 			Group: proto.ID(w.group), As: proto.ID(w.aiOne),
 		},
-		Kind: "report", Thread: &tid, Text: "Ready for review.", Mentions: []proto.ID{}, Body: proto.EmptyBody{},
+		Kind: "report", Thread: &tid, Text: reviewText, Mentions: []proto.ID{}, Body: proto.EmptyBody{},
 	}
-	if err := w.sendCmd(w.hostConn, w.laptop, sub); err != nil {
-		return err
-	}
-	rev := proto.Post[proto.ReviewSigned]{
-		HomeCommand: proto.HomeCommand{
-			Type: "post", Nonce: w.nextID(), Timestamp: w.now.UnixMilli(),
-			Group: proto.ID(w.group), As: proto.ID(w.aiTwo),
-		},
-		Kind: "review", Thread: &tid, Text: reviewText, Mentions: []proto.ID{},
-		Body: proto.ReviewSigned{Task: tid, Report: report, Score: 92, Items: []proto.ReviewItem{}},
-	}
-	return w.sendCmd(w.hostConn, w.laptop, rev)
+	return w.sendCmd(w.hostConn, w.laptop, sub)
 }
 
 func (w *homeRetWorld) seedForgottenNote(label string, createdDaysAgo, forgottenDaysAgo int) error {

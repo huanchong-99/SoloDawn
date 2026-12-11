@@ -135,7 +135,7 @@ func (w *homePostWorld) writeInitialRows(tx *store.Tx, b1, node, host, guest ide
 	rows := []home.Row{
 		home.RowOf(proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: w.group}, Name: "Website",
-			Home: node.ID(), Secretary: w.members["secretary"], Pass: 90, PassFoundation: 70,
+			Home: node.ID(), Secretary: w.members["secretary"],
 			Limits: proto.Limits{Rounds: 10}, Created: ms,
 		}),
 		home.RowOf(proto.HumanMemberRow{
@@ -161,8 +161,8 @@ func (w *homePostWorld) writeInitialRows(tx *store.Tx, b1, node, host, guest ide
 	rows = append(rows, home.RowOf(proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: w.task}, Group: w.group, Num: 1, Title: "Show path",
 		Origin: "brief", Brief: string(exampleID("post brief")),
-		State: "active", Step: "work", Assignee: w.members["ai-one"], Reviewer: w.members["ai-two"],
-		Pass: 90, Depends: []string{}, Stats: proto.TaskStats{Started: ms}, Created: ms,
+		State: "active", Assignee: w.members["ai-one"],
+		Depends: []string{}, Stats: proto.TaskStats{Started: ms}, Created: ms,
 	}))
 	return w.putSeeded(tx, rows, ms)
 }

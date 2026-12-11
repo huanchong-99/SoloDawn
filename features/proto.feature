@@ -10,7 +10,7 @@ Feature: Protocol wire compatibility
 
   Scenario: A client reads different row types in one update
     When a client decodes the mixed group update
-    Then it sees task 12 at step "review"
+    Then it sees task 12 in state "active"
     And the decision created at position 790 is now "decided" at sequence 814
     And the note at sequence 815 is a deletion marker
 

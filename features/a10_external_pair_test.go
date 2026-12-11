@@ -142,9 +142,7 @@ func (p *externalPair) confirm() error {
 
 func (p *externalPair) writeScripts() error {
 	work := m5CodexScript("external-pair-task", m5WorkerCalls("Managed task complete"))
-	review := m5CodexScript("external-pair-review", m5PassingReview(95))
 	return s3Run(func() error { return os.WriteFile(filepath.Join(p.dir, "task.json"), []byte(work), 0o600) },
-		func() error { return os.WriteFile(filepath.Join(p.dir, "review.json"), []byte(review), 0o600) },
 		func() error {
 			return writeM6Script(p.homeNode, "claude", map[string]any{"steps": externalPairSecretary()})
 		})
@@ -157,8 +155,8 @@ func externalPairSecretary() []map[string]any {
 		"title": "External pair", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
 		"scope_in": []string{"project"}, "scope_out": []string{},
 		"tasks": []map[string]string{
-			{"title": "External work", "assignee": "X", "reviewer": "M"},
-			{"title": "Managed work", "assignee": "M", "reviewer": "X"},
+			{"title": "External work", "assignee": "X"},
+			{"title": "Managed work", "assignee": "M"},
 		},
 	}
 	ok := map[string]any{"isError": false}
@@ -171,17 +169,14 @@ func externalPairSecretary() []map[string]any {
 		[]map[string]any{{"dir": "eof"}})
 }
 
-// twoRuns: the managed AI submits its task first, so that its review of X's
-// task is its second session.
 func (p *externalPair) twoRuns() error {
 	return s3Run(func() error { return p.take(1, "task", "External work") },
-		func() error { return p.waitTask(2, func(t proto.TaskRow) bool { return t.Step == "review" }) },
-		func() error { return p.inbox(1) }, func() error { return p.look(3) },
+		func() error { return p.waitTask(2, func(t proto.TaskRow) bool { return t.State == "done" }) },
+		func() error { return p.look(3) },
 		p.workInFolder,
 		func() error { return p.tool("submit_task", `{"summary":"External task complete"}`, "ok") },
 		func() error { return p.end(p.run.Run) },
 		func() error { return p.awaitSummary(1) },
-		func() error { return p.take(2, "review", "Managed work") }, p.reviewElsewhere,
 		func() error { return p.awaitSummary(2) })
 }
 
@@ -255,8 +250,8 @@ func (p *externalPair) cleaned() error {
 	}
 	managed := strings.Split(string(bytes.TrimSpace(raw)), "\n")
 	x, m := p.aiByName["X"].Workspace, p.aiByName["M"].Workspace
-	if !slices.Equal(p.folders, []string{x, x}) || !slices.Equal(managed, []string{m, m}) {
-		return fmt.Errorf("folders of X's runs %q and of the managed AI's sessions %q, want X's %q twice and the managed AI's %q twice", p.folders, managed, x, m)
+	if !slices.Equal(p.folders, []string{x}) || !slices.Equal(managed, []string{m}) {
+		return fmt.Errorf("folders of X's runs %q and of the managed AI's sessions %q, want X's %q and the managed AI's %q", p.folders, managed, x, m)
 	}
 	err = waitUntil(5*time.Second, "the task sessions to go", func() error {
 		sessions, err := p.taskSessions()

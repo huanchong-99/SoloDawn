@@ -171,13 +171,12 @@ func (w *askStepWorld) setup(cleanup func(func()), waitSec int) error {
 
 func (w *askStepWorld) seedRows(waitSec int) {
 	w.h.Rows.Put(w.groupID, "group", w.groupID, json.RawMessage(accJSON(proto.GroupRow{
-		RowHeader:      proto.RowHeader{Type: "group", ID: w.groupID, Seq: 1},
-		Name:           "Website",
-		Home:           "home-device",
-		Pass:           90,
-		PassFoundation: 70,
-		Limits:         proto.Limits{AskDepth: 4, AskWaitS: waitSec},
-		Created:        1_763_600_000_000,
+		RowHeader: proto.RowHeader{Type: "group", ID: w.groupID, Seq: 1},
+		Name:      "Website",
+		Home:      "home-device",
+
+		Limits:  proto.Limits{AskDepth: 4, AskWaitS: waitSec},
+		Created: 1_763_600_000_000,
 	})))
 	for name, id := range w.members {
 		w.h.Rows.Put(w.groupID, "member", id, json.RawMessage(accJSON(proto.AIMemberRow{

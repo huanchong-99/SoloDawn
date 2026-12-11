@@ -246,7 +246,7 @@ func (w *homeInboxWorld) configureCap(capPerHour int) error {
 	if capPerHour != 20 {
 		err := w.cmd(w.browser, w.browserK, map[string]any{
 			"t": "group", "op": "set",
-			"limits": proto.Limits{Rounds: 10, WakesPerHour: capPerHour, TurnMinutes: 60, Failures: 3, ReviewRounds: 5, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
+			"limits": proto.Limits{Rounds: 10, WakesPerHour: capPerHour, TurnMinutes: 60, Failures: 3, AskDepth: 4, AskWaitS: 45, ApprovalWaitS: 600, IdleNoticeMinutes: 30},
 		})
 		if err != nil {
 			return err
@@ -261,9 +261,9 @@ func (w *homeInboxWorld) postAndConfirmBrief() error {
 	briefNonce := w.id()
 	body := proto.BriefBody{
 		Title: "Path indicator", Goal: "Show connection path.", Criteria: []string{"Updates within 1 s."},
-		Scope: proto.BriefScope{In: []string{"ui"}, Out: []string{}},
-		Tasks: []proto.BriefTask{{Title: "Show path", Assignee: w.workerID, Reviewer: w.reviewID, Depends: []int{}}},
-		Pass:  90, Requester: w.ownerID,
+		Scope:     proto.BriefScope{In: []string{"ui"}, Out: []string{}},
+		Tasks:     []proto.BriefTask{{Title: "Show path", Assignee: w.workerID, Depends: []int{}}},
+		Requester: w.ownerID,
 	}
 	err := w.cmd(w.laptop, w.laptopK, map[string]any{
 		"t": "post", "n": briefNonce, "as": w.secID, "kind": "brief", "text": "Plan",

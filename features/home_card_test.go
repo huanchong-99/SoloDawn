@@ -147,8 +147,8 @@ func (w *homeCardWorld) setup(assignee string) error {
 	w.state.Logs[guestLog.User] = guestLog
 	w.state.Group = proto.GroupRow{
 		RowHeader: proto.RowHeader{Type: "group", ID: group}, Home: node.ID(),
-		Secretary: w.members["secretary"], Pass: 90, PassFoundation: 70,
-		Limits: proto.Limits{Rounds: 10, Failures: 3, ReviewRounds: 5, ApprovalWaitS: 600},
+		Secretary: w.members["secretary"],
+		Limits:    proto.Limits{Rounds: 10, Failures: 3, ApprovalWaitS: 600},
 	}
 	w.state.People[w.members["owner"]] = proto.HumanMemberRow{
 		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: w.members["owner"]}, Group: group, Kind: "human", User: b1.ID(), Name: "owner"},
@@ -169,8 +169,8 @@ func (w *homeCardWorld) setup(assignee string) error {
 	w.state.Tasks[w.taskID] = proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: w.taskID, Seq: 7}, Group: group, Num: 1,
 		Title: "Install browser tests", Origin: "brief",
-		State: "active", Step: "work", Assignee: w.members[assignee], Reviewer: w.members["ai-two"],
-		Pass: 90, Depends: []string{}, Created: w.now.UnixMilli() - 5000, Stats: proto.TaskStats{Started: w.now.UnixMilli() - 5000},
+		State: "active", Assignee: w.members[assignee],
+		Depends: []string{}, Created: w.now.UnixMilli() - 5000, Stats: proto.TaskStats{Started: w.now.UnixMilli() - 5000},
 	}
 	w.state.Seq, w.state.Num = 7, 1
 	w.disk, w.receipts, w.answers, w.queued = homeCardDisk{}, homeCardReceipts{}, nil, nil

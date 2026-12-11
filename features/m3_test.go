@@ -783,7 +783,6 @@ func (w *m3World) whenListAllSessionTools() error {
 	}{
 		{"secretary", host.GroupSession, true, "", lists.Secretary},
 		{"group", host.GroupSession, false, "", lists.Group},
-		{"review", host.ReviewSession, false, "t-rev", lists.Review},
 		{"task_level_3", host.TaskSession, false, "t-3", lists.Task},
 	}
 	for _, sp := range specs {

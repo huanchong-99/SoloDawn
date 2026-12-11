@@ -98,7 +98,7 @@ func (w *homePauseWorld) seedStore(ownerDev, nodeDev, laptopDev, adminDev identi
 		home.RowOf(proto.GroupRow{
 			RowHeader: proto.RowHeader{Type: "group", ID: w.group}, Name: "Project",
 			Home: nodeDev.ID(), Secretary: w.members["secretary"],
-			Pass: 90, PassFoundation: 70, Limits: proto.Limits{Rounds: 10, WakesPerHour: 20}, Created: ms,
+			Limits: proto.Limits{Rounds: 10, WakesPerHour: 20}, Created: ms,
 		}),
 		w.humanRow("owner", ownerDev, "owner"),
 		w.humanRow("admin", adminDev, "admin"),
@@ -186,8 +186,8 @@ func (w *homePauseWorld) putTask(name, step, ai string, wait *proto.TaskWait) er
 	w.tasks[name] = id
 	w.loop.Event("seed", proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id}, Group: w.group, Num: len(w.tasks),
-		Title: name, Origin: "brief", State: "active", Step: step,
-		Assignee: w.members[ai], Wait: wait, Pass: 90, Depends: []string{}, Created: w.now.UnixMilli(),
+		Title: name, Origin: "brief", State: "active",
+		Assignee: w.members[ai], Wait: wait, Depends: []string{}, Created: w.now.UnixMilli(),
 	})
 	_, err := w.readRows(1)
 	return err
