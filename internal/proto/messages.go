@@ -8,6 +8,7 @@ type EmptyBody struct{}
 
 type BriefBody struct {
 	Title      string           `json:"title"`
+	Reason     string           `json:"reason,omitempty"`
 	Goal       string           `json:"goal"`
 	Criteria   []string         `json:"criteria"`
 	Scope      BriefScope       `json:"scope"`
@@ -133,6 +134,7 @@ type MeetingBody struct {
 	Requester string   `json:"requester"`
 	Recommend string   `json:"recommend,omitempty"`
 	Reason    string   `json:"reason,omitempty"`
+	Start     True     `json:"start,omitempty"`
 }
 
 // ReportBody carries the optional Git branch and commit of a task submission.
@@ -310,11 +312,11 @@ type CallAnsweredState struct {
 
 // MeetingStartedState is the state of a running design meeting card.
 type MeetingStartedState struct {
-	Status    string   `json:"status"`
-	By        string   `json:"by"`
-	At        int64    `json:"at"`
-	Act       Envelope `json:"act"`
-	Attendees []string `json:"attendees"`
+	Status    string    `json:"status"`
+	By        string    `json:"by"`
+	At        int64     `json:"at"`
+	Act       *Envelope `json:"act,omitempty"`
+	Attendees []string  `json:"attendees"`
 }
 
 // MeetingEndedState is the state of a finished design meeting card.

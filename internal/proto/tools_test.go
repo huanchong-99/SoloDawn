@@ -129,13 +129,13 @@ func hsTools() (offerMeeting, addTask, archiveReq Tool) {
 	strList := ToolArg{Type: "array", Items: new(text()), Default: []any{}}
 	offerMeeting = tool("offer_meeting", map[string]ToolArg{
 		"title": text(), "topic": text(), "attendees": texts(), "requester": text(), "req": text(),
-		"recommend": choice("start", "skip"), "reason": text(),
-	}, "topic", "attendees", "recommend", "reason")
+		"start": {Type: "boolean"}, "recommend": choice("start", "skip"), "reason": text(),
+	}, "topic", "attendees")
 	addTask = tool("add_task", choiceArgs(map[string]ToolArg{
 		"req": text(), "title": text(), "plan": text(), "assignee": text(),
 		"after": strList,
 	}), "req", "title", "plan", "assignee", "why")
-	archiveReq = tool("archive_requirement", map[string]ToolArg{"req": text(), "keep": texts()}, "req", "keep")
+	archiveReq = tool("archive_requirement", map[string]ToolArg{"req": text()}, "req")
 	return
 }
 
@@ -147,7 +147,7 @@ func toolLists() ToolLists {
 	task := session{taken, false}
 	depends := ToolArg{Type: "array", Items: new(integer(0)), Default: []any{}}
 	brief := tool("propose_brief", map[string]ToolArg{
-		"title": text(), "goal": text(), "criteria": texts(), "scope_in": texts(), "scope_out": texts(),
+		"title": text(), "reason": text(), "goal": text(), "criteria": texts(), "scope_in": texts(), "scope_out": texts(),
 		"tasks": list(choiceArgs(map[string]ToolArg{
 			"title": text(), "assignee": text(),
 			"depends": depends, "after": texts(),
@@ -159,7 +159,7 @@ func toolLists() ToolLists {
 		"agreements": list(map[string]ToolArg{"text": text(), "to": texts(), "entry": text()}),
 		"lookup": {Type: "object", Properties: map[string]ToolArg{"date": text(), "online": {Type: "boolean"}},
 			Required: []string{"online"}, AdditionalProperties: new(false)},
-	}, "title", "goal", "criteria", "scope_in", "scope_out", "tasks")
+	}, "title", "reason", "goal", "criteria", "scope_in", "scope_out", "tasks")
 	answerDecision := tool("answer_decision", map[string]ToolArg{"choice": text(), "decision": text(), "opinion": text()}, "decision", "opinion")
 	setTask := tool("set_task", map[string]ToolArg{
 		"task": text(), "assignee": text(), "action": choice("pause", "resume", "cancel"),

@@ -14,6 +14,7 @@
   "re": null,
   "body": {
     "title": "Show connection paths",
+    "reason": "Two independent parts on different modules.",
     "goal": "People can see how a peer is connected.",
     "criteria": [
       "Show a path change within 1 s."
@@ -64,8 +65,8 @@
     }
   },
   "env": {
-    "p": "{\"t\":\"post\",\"n\":\"Vffsjx_pVLtl6QhE2FZZLQ\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show connection paths\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Show a path change within 1 s.\"],\"scope\":{\"in\":[\"node events\",\"web indicator\"],\"out\":[\"relay service\"]},\"tasks\":[{\"title\":\"Report path changes\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"depends\":[],\"model\":\"gpt-5.4\",\"effort\":\"high\",\"why\":\"Protocol work: the strong model.\"},{\"title\":\"Show the path\",\"assignee\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"depends\":[0],\"model\":\"gpt-5.4-mini\",\"why\":\"A small view.\"}],\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"replaces\":null,\"lookup\":{\"online\":true,\"at\":1763513600000}}}",
+    "p": "{\"t\":\"post\",\"n\":\"Vffsjx_pVLtl6QhE2FZZLQ\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"brief\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[],\"re\":null,\"body\":{\"title\":\"Show connection paths\",\"reason\":\"Two independent parts on different modules.\",\"goal\":\"People can see how a peer is connected.\",\"criteria\":[\"Show a path change within 1 s.\"],\"scope\":{\"in\":[\"node events\",\"web indicator\"],\"out\":[\"relay service\"]},\"tasks\":[{\"title\":\"Report path changes\",\"assignee\":\"1PC8WineBrUQ-apCjx7tug\",\"depends\":[],\"model\":\"gpt-5.4\",\"effort\":\"high\",\"why\":\"Protocol work: the strong model.\"},{\"title\":\"Show the path\",\"assignee\":\"LXCZmuGAXkvO-bSrOkuCfw\",\"depends\":[0],\"model\":\"gpt-5.4-mini\",\"why\":\"A small view.\"}],\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"replaces\":null,\"lookup\":{\"online\":true,\"at\":1763513600000}}}",
     "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
-    "s": "1s4RqbHMpc1wAi1TQqFZmZ5gJYQ1m30ZxFhB-s_ZWcvPbus7NQ_79RbRrytwuim62CramWS6bGL4N8KCFFlnBA"
+    "s": "M-DO7lOXPpjdh9BEYqpydVVScuPZ7QCa_eTlOmGeKLLdNVGhSDPQZIwLve-IKhN-oZ_qr171xjVerwZP31gnAg"
   }
 }

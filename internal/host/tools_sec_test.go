@@ -229,6 +229,7 @@ func TestProposeBriefBuildsSignedPostWithMentions(t *testing.T) {
 	// Explicit requester, replaces (home id, not scanned as free text), depends [0]/default.
 	rawArgs := json.RawMessage(`{
 		"title": "Connection indicator",
+		"reason": "Split across host and web.",
 		"goal": "Show path state.",
 		"criteria": ["Updates within 1 s"],
 		"scope_in": ["host", "web"],
@@ -243,7 +244,7 @@ func TestProposeBriefBuildsSignedPostWithMentions(t *testing.T) {
 	}`)
 	out, err := Tools["propose_brief"].Call(t.Context(), h, c, rawArgs)
 	secMustEq(t, err, nil)
-	reply := out.(secIDReply)
+	reply := out.(secCardReply)
 	secMustEq(t, len(reply.ID), 22)
 	secMustEq(t, len(home.requests), 1)
 
@@ -256,6 +257,7 @@ func TestProposeBriefBuildsSignedPostWithMentions(t *testing.T) {
 		Mentions: []proto.ID{secAliceMID},
 		Body: proto.BriefBody{
 			Title:    "Connection indicator",
+			Reason:   "Split across host and web.",
 			Goal:     "Show path state.",
 			Criteria: []string{"Updates within 1 s"},
 			Scope:    proto.BriefScope{In: []string{"host", "web"}, Out: []string{"relay"}},
@@ -274,6 +276,7 @@ func TestProposeBriefBuildsSignedPostWithMentions(t *testing.T) {
 	home.requests = nil
 	out2, err := Tools["propose_brief"].Call(t.Context(), h, c, json.RawMessage(`{
 		"title": "Second brief",
+		"reason": "One task only.",
 		"goal": "Keep defaults.",
 		"criteria": ["Clean"],
 		"scope_in": [],
@@ -287,7 +290,7 @@ func TestProposeBriefBuildsSignedPostWithMentions(t *testing.T) {
 	secMustTrue(t, strings.Contains(cmd2.Env.Payload, `"depends":[]`), cmd2.Env.Payload)
 	secMustTrue(t, !strings.Contains(cmd2.Env.Payload, `"preset"`), cmd2.Env.Payload)
 	post2 := secOpenCmd[proto.Post[proto.BriefBody]](t, h, cmd2)
-	secMustTrue(t, out2.(secIDReply).ID != reply.ID, "expected distinct nonces")
+	secMustTrue(t, out2.(secCardReply).ID != reply.ID, "expected distinct nonces")
 	secMustEq(t, post2.Body.Replaces, (*string)(nil))
 	secMustEq(t, post2.Body.Preset, "")
 	secMustEq(t, post2.Body.Requester, secOwnerMID)
@@ -295,7 +298,7 @@ func TestProposeBriefBuildsSignedPostWithMentions(t *testing.T) {
 	// A secret in preset is refused locally without sending cmd.
 	home.requests = nil
 	_, err = Tools["propose_brief"].Call(t.Context(), h, c, json.RawMessage(`{
-		"title": "Secret preset", "goal": "Goal", "criteria": ["Done"], "scope_in": [], "scope_out": [],
+		"title": "Secret preset", "reason": "One task only.", "goal": "Goal", "criteria": ["Done"], "scope_in": [], "scope_out": [],
 		"tasks": [{"title": "Only task", "assignee": "Claude Code"}],
 		"requester": "owner", "preset": "`+secTestToken+`"
 	}`))
@@ -306,6 +309,7 @@ func TestProposeBriefBuildsSignedPostWithMentions(t *testing.T) {
 func TestProposeBriefDefaultRequesterSingleMultiAndZeroPeople(t *testing.T) {
 	const minimalBrief = `{
 		"title": "Brief",
+		"reason": "One task.",
 		"goal": "Goal",
 		"criteria": ["Done"],
 		"scope_in": [],
@@ -339,6 +343,7 @@ func TestProposeBriefDefaultRequesterSingleMultiAndZeroPeople(t *testing.T) {
 func secBaseBriefMap() map[string]any {
 	return map[string]any{
 		"title":     "Clean title",
+		"reason":    "Clean reason",
 		"goal":      "Clean goal",
 		"criteria":  []string{"Clean criterion"},
 		"scope_in":  []string{"in"},
@@ -357,6 +362,7 @@ func TestProposeBriefSecretGuard(t *testing.T) {
 
 	mutations := []func(map[string]any){
 		func(m map[string]any) { m["title"] = secTestToken },
+		func(m map[string]any) { m["reason"] = secTestToken },
 		func(m map[string]any) { m["goal"] = secTestToken },
 		func(m map[string]any) { m["criteria"] = []string{"ok", secTestToken} },
 		func(m map[string]any) { m["scope_in"] = []string{secTestToken} },
@@ -382,7 +388,11 @@ func TestProposeBriefRefusals(t *testing.T) {
 	for _, raw := range []string{
 		`{`,
 		`{"title":"T"}`,
-		`{"title":"T","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"tasks":[{"title":"X","assignee":"Claude Code","depends":null}]}`,
+		`{"title":"T","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"tasks":[{"title":"X","assignee":"Claude Code"}]}`,
+		`{"title":"T","reason":"","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"tasks":[{"title":"X","assignee":"Claude Code"}]}`,
+		`{"title":"T","reason":"two\nlines","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"tasks":[{"title":"X","assignee":"Claude Code"}]}`,
+		fmt.Sprintf(`{"title":"T","reason":%q,"goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"tasks":[{"title":"X","assignee":"Claude Code"}]}`, strings.Repeat("é", 201)),
+		`{"title":"T","reason":"R","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"tasks":[{"title":"X","assignee":"Claude Code","depends":null}]}`,
 	} {
 		_, err := Tools["propose_brief"].Call(t.Context(), h, c, json.RawMessage(raw))
 		seamCode(t, err, "bad_request")
@@ -808,7 +818,7 @@ func TestOfferMeetingBuildsPostAndReadsNewReqRow(t *testing.T) {
 		"requester": "Alice"
 	}`))
 	secMustEq(t, err, nil)
-	reply := out.(offerMeetingReply)
+	reply := out.(secCardReply)
 	secMustEq(t, len(reply.ID), 22)
 	secMustEq(t, reply.Req, "REQ-4")
 	cmd := home.requests[0].(proto.Cmd)
@@ -843,7 +853,7 @@ func TestOfferMeetingBuildsPostAndReadsNewReqRow(t *testing.T) {
 		"req": "REQ-3"
 	}`))
 	secMustEq(t, err, nil)
-	reply2 := out2.(offerMeetingReply)
+	reply2 := out2.(secCardReply)
 	secMustEq(t, reply2.Req, "REQ-3")
 	got2 := secOpenCmd[proto.Post[proto.MeetingSigned]](t, h, home.requests[0])
 	secMustEq(t, got2.Body.Title, "Existing req title")
@@ -862,7 +872,7 @@ func TestOfferMeetingBuildsPostAndReadsNewReqRow(t *testing.T) {
 		"req": "REQ-3"
 	}`))
 	secMustEq(t, err, nil)
-	secMustEq(t, out3.(offerMeetingReply).Req, "REQ-3")
+	secMustEq(t, out3.(secCardReply).Req, "REQ-3")
 	got3 := secOpenCmd[proto.Post[proto.MeetingSigned]](t, h, home.requests[0])
 	secMustEq(t, got3.Body.Title, "Existing req title")
 
@@ -874,7 +884,35 @@ func TestOfferMeetingBuildsPostAndReadsNewReqRow(t *testing.T) {
 		"attendees": ["Codex"]
 	}`))
 	secMustEq(t, err, nil)
-	secMustEq(t, out4.(offerMeetingReply).Req, "")
+	secMustEq(t, out4.(secCardReply).Req, "")
+
+	// 4. Direct start: true omits recommend and reason, sets Body.Start true.
+	home.requests = nil
+	out5, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
+		"title": "Direct meeting",
+		"topic": "Settle details",
+		"attendees": ["Codex"],
+		"start": true
+	}`))
+	secMustEq(t, err, nil)
+	secMustEq(t, len(out5.(secCardReply).ID), 22)
+	got5 := secOpenCmd[proto.Post[proto.MeetingSigned]](t, h, home.requests[0])
+	secMustEq(t, got5.Body.Start, proto.True(true))
+	secMustEq(t, got5.Body.Recommend, "")
+	secMustEq(t, got5.Body.Reason, "")
+
+	// 5. start: false requires recommend and reason and omits start on wire.
+	home.requests = nil
+	_, err = Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
+		"title": "Explicit false start",
+		"topic": "Details",
+		"attendees": ["Codex"],
+		"start": false,
+		"recommend": "skip",
+		"reason": "Small."
+	}`))
+	secMustEq(t, err, nil)
+	secMustTrue(t, !strings.Contains(home.requests[0].(proto.Cmd).Env.Payload, `"start"`), home.requests[0].(proto.Cmd).Env.Payload)
 
 	_, err = Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(`{
 		"topic": "General cannot be targeted",
@@ -899,17 +937,24 @@ func TestOfferMeetingValidationSecretsAndErrors(t *testing.T) {
 	for _, raw := range []string{
 		fmt.Sprintf(`{"title":%q,"topic":"t","recommend":"skip","reason":"Small.","attendees":["Claude Code"]}`, secTestToken),
 		fmt.Sprintf(`{"title":"Title","topic":%q,"recommend":"skip","reason":"Small.","attendees":["Claude Code"]}`, secTestToken),
+		fmt.Sprintf(`{"title":"Title","topic":"t","recommend":"skip","reason":%q,"attendees":["Claude Code"]}`, secTestToken),
 	} {
 		_, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(raw))
 		seamCode(t, err, "secret")
 	}
 
-	// Bad requests: invalid JSON, missing title without req, secretary in attendees, omitted requester with multiple people.
+	// Bad requests: invalid JSON, missing title without req, secretary in attendees, omitted requester with multiple people, start/recommend/reason rules.
 	for _, raw := range []string{
 		`{`,
 		`{"topic":"T","recommend":"skip","reason":"Small.","attendees":["Claude Code"]}`,
 		`{"topic":"T","recommend":"skip","reason":"Small.","title":"T","attendees":["Claude Code","Secretary"]}`,
 		`{"topic":"T","recommend":"skip","reason":"Small.","title":"T","attendees":["Claude Code"]}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code"],"requester":"owner"}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code"],"requester":"owner","recommend":"skip"}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code"],"requester":"owner","recommend":"other","reason":"R."}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code"],"requester":"owner","start":false,"reason":"R."}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code"],"requester":"owner","start":true,"recommend":"start"}`,
+		`{"topic":"T","title":"T","attendees":["Claude Code"],"requester":"owner","start":true,"reason":"Why."}`,
 	} {
 		_, err := Tools["offer_meeting"].Call(t.Context(), h, c, json.RawMessage(raw))
 		seamCode(t, err, "bad_request")
@@ -962,6 +1007,7 @@ func TestProposeBriefReqAgreementsAfterAndErrors(t *testing.T) {
 
 	out, err := Tools["propose_brief"].Call(t.Context(), h, c, json.RawMessage(`{
 		"title": "Connection paths",
+		"reason": "Two independent parts.",
 		"goal": "Show paths.",
 		"criteria": ["Within 1 s"],
 		"scope_in": ["node"],
@@ -979,7 +1025,8 @@ func TestProposeBriefReqAgreementsAfterAndErrors(t *testing.T) {
 		]
 	}`))
 	secMustEq(t, err, nil)
-	secMustEq(t, len(out.(secIDReply).ID), 22)
+	secMustEq(t, len(out.(secCardReply).ID), 22)
+	secMustEq(t, out.(secCardReply).Req, "REQ-3")
 	cmd := home.requests[0].(proto.Cmd)
 	secMustTrue(t, strings.Contains(cmd.Env.Payload, `"to":[]`), cmd.Env.Payload)
 	post := secOpenCmd[proto.Post[proto.BriefBody]](t, h, cmd)
@@ -1092,36 +1139,25 @@ func TestArchiveRequirementToolAndRefusals(t *testing.T) {
 	h, home := newSecFixture(t)
 	c := secSecretaryCaller("")
 	const req3ID = "w_e99TfEZyQ5LEQo5H4EwQ"
-	const entry825ID = "4YuzcPL24dPeYI3-P46eQA"
 	secPutReqRow(h, req3ID, 3, "Connection path", "ready", []string{})
-	secPutBoardRow(h, entry825ID, 825, req3ID, "agreement", "Keep me")
 
-	out, err := Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3","keep":["E-825"]}`))
+	out, err := Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3"}`))
 	secMustEq(t, err, nil)
 	secMustEq(t, out, secOKReply{OK: true})
 	arch1 := secOpenCmd[proto.ReqArchive](t, h, home.requests[0])
 	secMustEq(t, arch1.Op, "archive")
 	secMustEq(t, arch1.ID, proto.ID(req3ID))
-	secMustEq(t, arch1.Keep, []proto.ID{entry825ID})
-
-	// Empty keep list sends "keep":[] and succeeds.
-	home.requests = nil
-	out2, err := Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3","keep":[]}`))
-	secMustEq(t, err, nil)
-	secMustEq(t, out2, secOKReply{OK: true})
+	secMustEq(t, arch1.Keep, []proto.ID{})
 	secMustTrue(t, strings.Contains(home.requests[0].(proto.Cmd).Env.Payload, `"keep":[]`), home.requests[0].(proto.Cmd).Env.Payload)
 
-	// Refusals: bad_request, unknown req, unknown keep entry, home error.
+	// Refusals: bad_request, unknown req, home error.
 	home.requests = nil
 	for _, tc := range []struct {
 		raw  string
 		code string
 	}{
 		{`{`, "bad_request"},
-		{`{"req":"REQ-3"}`, "bad_request"},
-		{`{"req":"REQ-3","keep":null}`, "bad_request"},
-		{`{"req":"REQ-99","keep":[]}`, "not_found"},
-		{`{"req":"REQ-3","keep":["E-999"]}`, "not_found"},
+		{`{"req":"REQ-99"}`, "not_found"},
 	} {
 		_, err := Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(tc.raw))
 		seamCode(t, err, tc.code)
@@ -1131,7 +1167,7 @@ func TestArchiveRequirementToolAndRefusals(t *testing.T) {
 	home.onReq = func(id int64, _ any) (json.RawMessage, error) {
 		return json.RawMessage(fmt.Sprintf(`{"re":%d,"err":{"code":"conflict","msg":"open task"}}`, id)), nil
 	}
-	_, err = Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3","keep":[]}`))
+	_, err = Tools["archive_requirement"].Call(t.Context(), h, c, json.RawMessage(`{"req":"REQ-3"}`))
 	seamCode(t, err, "conflict")
 }
 
@@ -1193,7 +1229,7 @@ func TestProposeBriefChoiceAndLookup(t *testing.T) {
 	h, home := newSecFixture(t)
 	c := secSecretaryCaller("")
 	call := func(lookup string) (proto.Post[proto.BriefBody], error) {
-		raw := `{"title":"B","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"requester":"owner",
+		raw := `{"title":"B","reason":"R","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"requester":"owner",
 			"tasks":[{"title":"T","assignee":"Claude Code","model":"gpt-5.4","effort":"high","why":"A view."}]` + lookup + `}`
 		home.requests = nil
 		_, err := Tools["propose_brief"].Call(t.Context(), h, c, json.RawMessage(raw))
@@ -1233,7 +1269,7 @@ func TestProposeBriefChoiceAndLookup(t *testing.T) {
 
 func TestProposeBriefWhyIsCheckedForSecrets(t *testing.T) {
 	h, home := newSecFixture(t)
-	raw := fmt.Sprintf(`{"title":"B","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"requester":"owner","tasks":[{"title":"T","assignee":"Claude Code","why":%q}]}`, secTestToken)
+	raw := fmt.Sprintf(`{"title":"B","reason":"R","goal":"G","criteria":["C"],"scope_in":[],"scope_out":[],"requester":"owner","tasks":[{"title":"T","assignee":"Claude Code","why":%q}]}`, secTestToken)
 	_, err := Tools["propose_brief"].Call(t.Context(), h, secSecretaryCaller(""), json.RawMessage(raw))
 	seamCode(t, err, "secret")
 	secMustEq(t, len(home.requests), 0)

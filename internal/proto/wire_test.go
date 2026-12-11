@@ -128,6 +128,8 @@ func wireCases() []wireCase {
 	add("login.done ok that is false", "rv-login-done", true, false, "ok")
 	add("replace that is true", "acct-bind", true, true, "replace")
 	add("settled that is false", "row-msg-decision-settled", false, false, "body", "settled")
+	add("start that is false", "post-meeting-start", false, false, "body", "start")
+	add("start that is false on row", "row-msg-meeting-started-self", false, false, "body", "start")
 	add("online that is false", "row-msg-brief-choice", true, false, "body", "lookup", "online")
 
 	for _, c := range []struct {
