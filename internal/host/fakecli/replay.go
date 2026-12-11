@@ -32,6 +32,7 @@ type process struct {
 	stdout, stderr io.Writer
 	session, id    json.RawMessage
 	mcp            *mcp
+	mcpServer      server
 	http           *openCode
 	log            *os.File
 }
@@ -125,9 +126,23 @@ func (p *process) request(want []byte) error {
 	if err != nil {
 		return err
 	}
-	var request struct{ ID json.RawMessage }
+	var request struct {
+		ID     json.RawMessage
+		Params struct {
+			MCPServers []struct {
+				Name    string
+				Command string
+				Args    []string
+			}
+		}
+	}
 	err = json.Unmarshal(line, &request)
 	p.id = request.ID
+	for _, srv := range request.Params.MCPServers {
+		if srv.Name == "solodawn" {
+			p.mcpServer = server{srv.Command, srv.Args}
+		}
+	}
 	return err
 }
 

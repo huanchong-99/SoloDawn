@@ -17,6 +17,10 @@
   let leaving = $state(false);
   const busy = new Busy();
 
+  $effect(() => {
+    if (accounts.takeLinkFailed()) busy.failed = 'account.settings.link_failed';
+  });
+
   const link = (provider: (typeof providers)[number]) => busy.run(() => accounts.link(provider));
 </script>
 

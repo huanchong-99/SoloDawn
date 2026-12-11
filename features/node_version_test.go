@@ -145,10 +145,11 @@ func (w *nodeVersionWorld) startNode(rvURL string) error {
 	cmd := exec.Command(w.f.bin, "node")
 	cmd.Env = append(os.Environ(), "HOME="+root, "XDG_DATA_HOME="+root, "XDG_CONFIG_HOME="+root, "LocalAppData="+root)
 	cmd.Stdout, cmd.Stderr = &w.output, &w.output
-	if _, err := startNodeCmd(w.f.t, w.cleanup, cmd, "node", w.data, &w.output); err != nil {
+	proc, err := startNodeCmd(w.f.t, w.cleanup, cmd, "node", w.data, &w.output)
+	if err != nil {
 		return err
 	}
-	return waitAcceptanceSocket(filepath.Join(w.data, "sock"), 10*time.Second)
+	return proc.waitUnix(filepath.Join(w.data, "sock"))
 }
 
 func (w *nodeVersionWorld) seed(rvURL string) error {

@@ -2,7 +2,9 @@ package node
 
 import (
 	"embed"
+	"errors"
 	"io/fs"
+	"os"
 
 	"github.com/huanchong-99/SoloDawn/internal/rendezvous"
 	"github.com/huanchong-99/SoloDawn/internal/store"
@@ -29,7 +31,18 @@ func Rendezvous(opts RendezvousOptions) error {
 // is closed when the service has ended.
 type accountDB struct{ accounts *store.Accounts }
 
+func openPrivate(file string) error {
+	f, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Close(), ownerOnly(file))
+}
+
 func (d *accountDB) open(file string) (rendezvous.AccountStore, error) {
+	if err := openPrivate(file); err != nil {
+		return nil, err
+	}
 	accounts, err := store.OpenAccounts(file)
 	if err != nil {
 		return nil, err
