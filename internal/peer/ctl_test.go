@@ -24,7 +24,7 @@ import (
 // are dropped; responses go to their request once via Read; Read ends with its
 // context or the connection.
 func TestFramingBoundaries(t *testing.T) {
-	c := &Connection{ctx: t.Context(), incoming: make(chan json.RawMessage, 4), waiting: make(map[int64]chan json.RawMessage)}
+	c := &Connection{ctx: t.Context(), incoming: make(chan json.RawMessage, 4), waiting: make(map[int64]chan json.RawMessage), arrived: make(map[int64]bool)}
 	push := func(n int) string { return `{"t":"` + strings.Repeat("a", n-8) + `"}` }
 	// A response without a valid result does not reach the request waiting for it.
 	id, waiting := c.reserve()
@@ -166,6 +166,65 @@ func TestPushesDeliveredBeforeAnswer(t *testing.T) {
 	stop := readReplies(t.Context(), n.client)
 	defer stop()
 	eq(t, string(recv(t, reply)), fmt.Sprintf(`{"re":%d,"ok":true}`, q.ID))
+}
+
+// A response that arrived before the connection ended is returned by its
+// Request, also when Read hands it over only after the end, as when a home
+// answers hello and closes at once; a request without a response ends with
+// io.EOF at the end, before any Read.
+func TestAnswerQueuedBeforeTheEnd(t *testing.T) {
+	f := newPair(t)
+	n := f.open(t, 0)
+	answered, unanswered := make(chan string, 1), make(chan error, 1) // single reader each: TestAnswerQueuedBeforeTheEnd
+	go func() {
+		ans, err := n.client.Request(t.Context(), func(id int64) any { return proto.Request{Type: "hello", ID: id} })
+		answered <- fmt.Sprint(string(ans), err)
+	}()
+	q := readRequest(t, n.server)
+	go func() {
+		_, err := n.client.Request(t.Context(), func(id int64) any { return proto.Request{Type: "other", ID: id} })
+		unanswered <- err
+	}()
+	readRequest(t, n.server)
+	check(t, n.server.Send(proto.Success{Re: q.ID, OK: true}))
+	waitQueued(t, n.client, 1)
+	n.server.Finish()
+	recv(t, n.client.Done())
+	eq(t, recv(t, unanswered), io.EOF)
+	stop := readReplies(t.Context(), n.client)
+	defer stop()
+	eq(t, recv(t, answered), fmt.Sprintf(`{"re":%d,"ok":true}<nil>`, q.ID))
+}
+
+// At the end of a connection a response queued for Read is still due to its
+// request; a response that finds the connection ended before it could be
+// queued goes to its request at once, and a request or push is dropped.
+func TestAnswersAtTheEnd(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	c := &Connection{ctx: ctx, incoming: make(chan json.RawMessage, 1), waiting: make(map[int64]chan json.RawMessage), arrived: make(map[int64]bool)}
+	queued, queuedCh := c.reserve()
+	c.deliver([]byte(fmt.Sprintf(`{"re":%d,"ok":true}`, queued)))
+	cancel()
+	id, ch := c.reserve()
+	other, otherCh := c.reserve()
+	c.deliver([]byte(`{"t":"push"}`))
+	data := fmt.Sprintf(`{"re":%d,"ok":true}`, id)
+	c.deliver([]byte(data))
+	eq(t, len(c.incoming), 1)
+	eq(t, c.arrived, map[int64]bool{queued: true})
+	eq(t, c.replyDue(queued, queuedCh), true)
+	eq(t, c.replyDue(id, ch), true)
+	eq(t, c.replyDue(other, otherCh), false)
+	eq(t, string(recv(t, ch)), data)
+}
+
+func readRequest(t *testing.T, c *Connection) proto.Request {
+	t.Helper()
+	raw, err := c.Read(t.Context())
+	check(t, err)
+	var q proto.Request
+	check(t, proto.Decode(raw, &q))
+	return q
 }
 
 // Finish lets everything sent arrive before the connection ends on both sides,
