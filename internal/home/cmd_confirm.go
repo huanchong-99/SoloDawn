@@ -90,11 +90,18 @@ func (s *State) cfmMeetCards(c Command, meeting proto.MsgRow, attendees []string
 // passed over. A card of the same result is not on d yet and counts as not
 // confirmed, which it is.
 func (s *State) cfmMeetAllowed(d Disk, meeting proto.MsgRow, ai string) bool {
-	if ai == s.Group.Secretary || (meeting.State != nil && meeting.State.By != nil && cfmEnough(s.People[*meeting.State.By].User, s.AIs[ai])) {
+	if ai == s.Group.Secretary || (meeting.State != nil && meeting.State.By != nil && cfmEnough(s.cfmStarterUser(*meeting.State.By), s.AIs[ai])) {
 		return true
 	}
 	card, _ := d.Msg(cfmCardID(proto.ID(meeting.ID), ai))
 	return briefStatus(card) == briefConfirmed
+}
+
+func (s *State) cfmStarterUser(by string) string {
+	if p, ok := s.People[by]; ok {
+		return p.User
+	}
+	return s.AIs[by].User
 }
 
 // cfmMeetOver reports whether a request is the card of a meeting that has

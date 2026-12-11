@@ -12,6 +12,7 @@
   "re": null,
   "body": {
     "title": "Show connection paths",
+    "reason": "Two independent parts on different modules.",
     "goal": "People can see how a peer is connected.",
     "criteria": [
       "Show a path change within 1 s."

@@ -867,6 +867,7 @@ describe('AI status and path projections', () => {
     group.apply([
       ai,
       task(8, 'failed', 'other'),
+      task(7, 'active', 'ai-o'),
       task(3, 'queued', 'ai-o'),
       task(5, 'paused', 'ai-o'),
       task(4, 'active', 'other'),
@@ -875,7 +876,7 @@ describe('AI status and path projections', () => {
       task(6, 'active', 'other'),
       gone,
     ]);
-    expect(openTasks(group, ai).map((each) => each.num)).toEqual([3, 5]);
+    expect(openTasks(group, ai).map((each) => each.num)).toEqual([3, 5, 7]);
   });
 
   it('computes terminalDisabledReason across offline host/AI, relay, linking and direct', () => {

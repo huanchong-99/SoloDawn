@@ -37,14 +37,10 @@ func (w *s2ConfirmWorld) proposeTask(title, assignee string) error {
 }
 
 func (w *s2ConfirmWorld) propose(title, assignee, name string) error {
-	reviewer := s2PWorkName
-	if assignee == s2PWorkName {
-		reviewer = "P-review"
-	}
 	args := map[string]any{
-		"title": title, "goal": "Check the project path", "criteria": []string{"Path visible"},
+		"title": title, "reason": "Check the path.", "goal": "Check the project path", "criteria": []string{"Path visible"},
 		"scope_in": []string{"path"}, "scope_out": []string{}, "requester": "P",
-		"tasks": []map[string]string{{"title": title, "assignee": assignee, "reviewer": reviewer}},
+		"tasks": []map[string]string{{"title": title, "assignee": assignee}},
 	}
 	script := m5ClaudeScript([]m5ToolCallSpec{{Name: "propose_brief", Args: args}}, nil)
 	if err := w.cast.WriteScript(w.cast.P1, s2SecretaryCLI, script); err != nil {
@@ -95,9 +91,9 @@ func (w *s2ConfirmWorld) anotherTask(title string) error {
 
 func (w *s2ConfirmWorld) qOnlyBrief(assigner string) error {
 	args := map[string]any{
-		"title": "Q-only path", "goal": "Check the path", "criteria": []string{"Path visible"},
+		"title": "Q-only path", "reason": "Check the path.", "goal": "Check the path", "criteria": []string{"Path visible"},
 		"scope_in": []string{"path"}, "scope_out": []string{}, "requester": "P",
-		"tasks": []map[string]string{{"title": "Q-only path", "assignee": s2QTeamName, "reviewer": s2QPersonalName}},
+		"tasks": []map[string]string{{"title": "Q-only path", "assignee": s2QTeamName}},
 	}
 	var assign []m5ToolCallSpec
 	if assigner == s2SecretaryName {

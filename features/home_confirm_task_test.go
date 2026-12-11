@@ -49,7 +49,7 @@ func homeRoleSteps(sc *godog.ScenarioContext) {
 		if reviewer {
 			a = w.members["ai-two"]
 		}
-		body := proto.BriefBody{Title: "Check ports", Goal: "Find the port", Criteria: []string{"Port is documented"},
+		body := proto.BriefBody{Title: "Check ports", Reason: "Focused check.", Goal: "Find the port", Criteria: []string{"Port is documented"},
 			Scope: proto.BriefScope{In: []string{"socket"}, Out: []string{}}, Requester: w.members["owner"],
 			Tasks: []proto.BriefTask{{Title: "Read ports", Assignee: a, Depends: []int{}}, {Title: "Write ports", Assignee: a, Depends: []int{0}}},
 		}

@@ -112,6 +112,62 @@ func OpenCode(get func(path string) ([]byte, error)) iter.Seq[Folder] {
 	})
 }
 
+// DSH lists every session of DSH 0.2.2-rc.5 through call, which sends a
+// JSON-RPC request to `dsh --profile acp` and returns the answer's `result`:
+// `session/list` pages by `nextCursor` and returns sessions newest first
+// (`packages/acp/acp/src/index.ts`). If an entry carries an RFC3339
+// `updatedAt`, it is parsed as Folder.Used; otherwise Folder.Used is zero.
+func DSH(call func(method string, params any) ([]byte, error)) iter.Seq[Folder] {
+	var folders []Folder
+	for cursor := ""; ; {
+		page, next := dshSessionPage(call, cursor)
+		folders = append(folders, page...)
+		if next == "" {
+			return uniqueInOrder(folders)
+		}
+		cursor = next
+	}
+}
+
+func dshSessionPage(call func(method string, params any) ([]byte, error), cursor string) ([]Folder, string) {
+	params := map[string]any{}
+	if cursor != "" {
+		params["cursor"] = cursor
+	}
+	var page struct {
+		Sessions []struct {
+			Cwd       string
+			UpdatedAt string
+		}
+		NextCursor string
+	}
+	data, err := call("session/list", params)
+	if err != nil || json.Unmarshal(data, &page) != nil || len(page.Sessions) == 0 {
+		return nil, ""
+	}
+	out := make([]Folder, 0, len(page.Sessions))
+	for _, s := range page.Sessions {
+		t, _ := time.Parse(time.RFC3339, s.UpdatedAt)
+		out = append(out, Folder{Path: s.Cwd, Used: t})
+	}
+	return out, page.NextCursor
+}
+
+func uniqueInOrder(folders []Folder) iter.Seq[Folder] {
+	return func(yield func(Folder) bool) {
+		seen := map[string]bool{}
+		for _, f := range folders {
+			if f.Path == "" || seen[f.Path] {
+				continue
+			}
+			seen[f.Path] = true
+			if !yield(f) {
+				return
+			}
+		}
+	}
+}
+
 // session is a session file, or a session's folder for the CLIs listed by
 // their servers, and the time it was last written.
 type session struct {

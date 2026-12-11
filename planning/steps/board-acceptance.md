@@ -132,14 +132,15 @@ Additions to `features/home_brief.feature`.
   the brief is in `cards`; the stage is `working`; no `board` item is
   queued.
 - **A12.27** A brief for a requirement at stage `offered` or `meeting` is
-  `conflict`; a brief without `req` creates tasks without `req` and no
-  requirement; `agreements` or `accept` without `req` is `bad_request`.
+  `conflict`; a brief without `req` opens a new requirement at stage
+  `planning` and writes its id into `body.req`; an `entry` agreement without
+  `req` is `bad_request`, while text agreements are allowed.
 - **A12.28** A task `after` a task of another brief is queued with wait
   `depends` and starts when that one is done; `after` a cancelled task is
   `conflict`.
-- **A12.29** A requirement whose assignees and reviewers are on two
-  computers is `conflict` without `repo`, at the post and at the
-  confirmation, and accepted with it; a brief without `req` is not checked.
+- **A12.29** A requirement whose assignees are on two computers is `conflict`
+  without `repo`, at the post and at the confirmation, and accepted with it,
+  including a brief without `req` that opens a new requirement.
 
 ## The task machine in a requirement (unit R2; `contracts/board.md` 7.2 to 7.7)
 
@@ -297,20 +298,18 @@ and `host_tools_talk.feature`.
 `features/m9.feature`: two working AIs and a secretary driven by scripted
 CLIs on real nodes.
 
-- **A12.63** One requirement on one computer, with a meeting, two parts and
-  an acceptance: the offer, the meeting in turn order, the brief with an
-  agreement, claims and a blocked entry that is woken, both parts passed
-  with branch and commit, the acceptance started by itself and passed, the
-  archive that keeps the agreement as a note, and the cost of the three
-  AIs.
+- **A12.63** One requirement on one computer, with a meeting and two parts:
+  the offer, the meeting in turn order, the brief with an agreement, claims
+  and a blocked entry that is woken, both parts done with branch and commit,
+  the requirement `ready` with the notice `req_ready`, the secretary's
+  archive keeping no entries (leaving no context notes), and the cost of the
+  three AIs.
 - **A12.64** Two computers: the brief is refused with `conflict` until a
   shared repository is declared; after the confirmation `submit_task`
-  without a branch is `bad_request`, and with branch and commit the task
-  goes to review.
-- **A12.65** A failed acceptance reworks one part and a second acceptance
-  passes: the first acceptance task is cancelled as "not passed", the
-  rework task's first turn lists the remark that names its part, the new
-  acceptance task waits for it, and the requirement is `accepted`.
+  without a branch is `bad_request`, and with branch and commit the task is
+  done.
+- **A12.65** Removed with the built-in review (decision of 2026-12-10,
+  "Simpler task flow"): there is no acceptance task and no rework after it.
 
 ## Web: cards (unit W2)
 

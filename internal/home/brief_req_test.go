@@ -117,7 +117,7 @@ func TestBreqConfirmWritesTheAgreementsAndJoinsTheCards(t *testing.T) {
 	card, act, res := breqConfirm(t, s, body)
 	equal(t, res.Answer, store.Outcome{OK: true})
 
-	want := briefConfirmedRows(t, card, act, ownerID, 50, 12)
+	want := briefConfirmedRows(t, card, act, ownerID, 50, 13)
 	for i, row := range want {
 		if task, ok := row.(proto.TaskRow); ok {
 			task.Req = breqReq
@@ -126,22 +126,22 @@ func TestBreqConfirmWritesTheAgreementsAndJoinsTheCards(t *testing.T) {
 	}
 	ok := &proto.BoardApproval{By: ownerID, At: clock}
 	made := proto.BoardRow{
-		RowHeader: proto.RowHeader{Type: "board", ID: breqEntryID(50, 0), Seq: 17}, Pos: 17, Group: groupID, Req: breqReq,
+		RowHeader: proto.RowHeader{Type: "board", ID: breqEntryID(50, 0), Seq: 18}, Pos: 18, Group: groupID, Req: breqReq,
 		Kind: "agreement", Status: "open", Rev: 1, Text: breqText, By: aiID, Timestamp: clock, Ed: aiID, At: clock,
 		Refs: []string{}, To: []string{briefA}, OK: ok,
 	}
 	madeVersion := proto.RevRow{
-		RowHeader: proto.RowHeader{Type: "rev", ID: made.ID + ":1", Seq: 18}, Pos: 18, Group: groupID, Entry: made.ID, Req: breqReq,
+		RowHeader: proto.RowHeader{Type: "rev", ID: made.ID + ":1", Seq: 19}, Pos: 19, Group: groupID, Entry: made.ID, Req: breqReq,
 		N: 1, Kind: "agreement", Status: "open", Text: breqText, By: aiID, Timestamp: clock, Refs: []string{}, To: []string{briefA}, OK: ok,
 	}
 	approved := held
-	approved.Seq, approved.Rev, approved.Ed, approved.At, approved.OK = 19, 3, ownerID, clock, ok
+	approved.Seq, approved.Rev, approved.Ed, approved.At, approved.OK = 20, 3, ownerID, clock, ok
 	approvedVersion := proto.RevRow{
-		RowHeader: proto.RowHeader{Type: "rev", ID: breqHeld + ":3", Seq: 20}, Pos: 20, Group: groupID, Entry: breqHeld, Req: breqReq,
+		RowHeader: proto.RowHeader{Type: "rev", ID: breqHeld + ":3", Seq: 21}, Pos: 21, Group: groupID, Entry: breqHeld, Req: breqReq,
 		N: 3, Kind: "agreement", Status: "open", Text: held.Text, By: ownerID, Timestamp: clock, Refs: []string{}, To: []string{briefA}, OK: ok,
 	}
 	req := breqRow(breqReq, 1, "working")
-	req.Seq, req.Cards = 21, []string{breqMeeting, card.ID}
+	req.Seq, req.Cards = 22, []string{breqMeeting, card.ID}
 	req.Cost = []proto.ReqCost{{AI: briefA, Work: 1}, {AI: aiID, Work: 1}} // the foundation task assigned to briefA, and the secretary told of its brief
 	equal(t, briefRows(res), append(want, made, madeVersion, approved, approvedVersion, req))
 
@@ -150,8 +150,7 @@ func TestBreqConfirmWritesTheAgreementsAndJoinsTheCards(t *testing.T) {
 		{AI: briefA, Why: "assign", Task: one, Msg: one},
 		{AI: aiID, Why: "confirmed", Msg: card.ID},
 	})
-	// The function wrote nothing into the state: the list of cards it holds has room for one more.
-	equal(t, s.Reqs[breqReq].Cards[:2], []string{breqMeeting, ""})
+	equal(t, s.Reqs[breqReq].Cards, []string{breqMeeting, card.ID})
 }
 
 // A decision is approved as an agreement is, and an agreement that binds
@@ -180,9 +179,12 @@ func TestBreqABriefWithoutReqWritesNoRowOfTheBoard(t *testing.T) {
 	s.AIs[briefB] = far
 	body := briefBody()
 	body.Tasks[0].After = []string{breqEarlier}
-	card, act, res := breqConfirm(t, s, body)
+	env := briefSign(laptop, briefPost(40, body))
+	card := briefCardRow(t, 40, body, env, 11)
+	act := briefAct(browser, 50, "confirm", card.ID, "")
+	res := briefApply(t, s, disk{card.ID: card}, receipts{}, browser, act)
 	equal(t, res.Answer, store.Outcome{OK: true})
-	want := briefConfirmedRows(t, card, act, ownerID, 50, 12)
+	want := briefConfirmedRows(t, card, act, ownerID, 50, 11)
 	first := want[1].(proto.TaskRow)
 	first.Depends = []string{breqEarlier}
 	want[1] = first
@@ -265,7 +267,7 @@ func TestBreqPostTakesABriefOfARequirement(t *testing.T) {
 			if !res.Answer.OK {
 				t.Fatalf("answered %+v (%s)", res.Answer, res.Msg)
 			}
-			equal(t, len(res.Rows), 1)
+			equal(t, len(res.Rows), 2)
 		})
 	}
 }
@@ -305,8 +307,8 @@ func breqApart(s *home.State) {
 func breqShapes() map[string]breqCase {
 	text := []string{breqText}
 	return map[string]breqCase{
-		"with agreements and no req": {body: func(b *proto.BriefBody) {
-			b.Req, b.Agreements = "", []proto.BriefAgreement{breqAgreement(breqText)}
+		"with an entry agreement and no req": {body: func(b *proto.BriefBody) {
+			b.Req, b.Agreements = "", []proto.BriefAgreement{{Entry: breqHeld}}
 		}},
 		"with an agreement that has a text and no to": {body: breqAgreements(proto.BriefAgreement{Text: breqText})},
 		"with an agreement that has no text":          {body: breqAgreements(breqAgreement(""))},

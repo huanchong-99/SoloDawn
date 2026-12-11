@@ -282,13 +282,14 @@ func (w *m6World) startNodeProc(np *m6NodeProc) error {
 	cmd := exec.Command(w.f.bin, "node")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = &np.out, &np.out
-	if _, err := startNodeCmd(w.f.t, w.cleanup, cmd, np.name, np.data, &np.out); err != nil {
+	proc, err := startNodeCmd(w.f.t, w.cleanup, cmd, np.name, np.data, &np.out)
+	if err != nil {
 		return err
 	}
 	np.cmd = cmd
 	sock := filepath.Join(np.data, "sock")
-	if err := waitAcceptanceSocket(sock, 10*time.Second); err != nil {
-		return fmt.Errorf("%s socket %s: %w (%s)", np.name, sock, err, np.out.String())
+	if err := proc.waitUnix(sock); err != nil {
+		return fmt.Errorf("%s socket %s: %w", np.name, sock, err)
 	}
 	return nil
 }
@@ -826,7 +827,6 @@ func (w *m6World) formatM6TaskAssignTurn(caller string) (string, error) {
 		fmt.Sprintf("Task T-2 %q", m6TaskTitle),
 		fmt.Sprintf("Folder: %s (your workspace in this group)", folder),
 		"Plan: " + m6TaskPlan,
-		"Reviewer: none   Pass score: 90",
 	}, "\n"), err
 }
 

@@ -107,3 +107,16 @@ Feature: The design meeting in the home
     Then it is the turn of "ai-two" and the board home has queued "meet ai-two"
     When the meeting ends and the timers run
     Then no confirm card of that meeting is pending
+
+  Scenario: Secretary starts a meeting directly with start true
+    Given a board home
+    When the secretary posts a direct-start meeting card "Show the connection path" with topic "Where the path is read" and attendees "ai-one, ai-two"
+    Then the board home answers ok
+    And the card is "started" by secretary with attendees "ai-one, ai-two"
+    And REQ-1 is at stage "meeting", round 1, and it is the turn of "ai-one"
+    And the board home has queued "meet ai-one"
+    When "ai-one" passes with ready true
+    And "ai-two" passes with ready true
+    And the secretary passes with ready true
+    Then the card is "ended" with end "ready" and rounds 1 without an act
+    And REQ-1 has no meeting and is at stage "planning"

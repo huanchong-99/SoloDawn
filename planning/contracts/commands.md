@@ -111,8 +111,9 @@ that led to the task, or `null`; in `note`, `task` is a task id or `null`.
    It writes the user ids of all its people, the owner among them, under `g`
    into the setting `deleted` (`contracts/storage.md` section 2). Their
    device logs stay, so that a device that is away now can still connect to
-   learn of the deletion. Receipts stay: they name no group, and a repeated
-   `group delete` is answered `ok` from its own.
+   learn of the deletion. Receipts stay: they name no group. A repeated
+   `group delete` is answered `deleted`, not from its receipt: `deleted`
+   comes before the receipt (`contracts/datachannel.md` section 5).
 3. **Immediate cleanup and pushes (after commit, in this order).**
    - End hosted rendezvous rooms for `g`'s code and invitations and close
      open joining connections for `g`; stop in-memory timers for `g`.
@@ -136,9 +137,11 @@ that led to the task, or `null`; in `note`, `task` is a task id or `null`.
    it knows no other group. A group it does not know changes nothing: the id
    is named at every later `welcome` too.
 5. **Later requests.** A `cmd`, `sync` or `fetch` for `g` is answered
-   `deleted` to the people named under it and `not_found` to everyone else,
-   as for a group that never was (`contracts/datachannel.md` sections 4 and
-   9). A person named there who is in no other group of this home may say
+   `deleted` to the people named under it. To everyone else a `sync` or
+   `fetch` is answered `not_found`, and a `cmd` gets the envelope checks
+   first, as for a group that never was: the home knows no device for `g`,
+   so it is answered `unknown_device` (`contracts/datachannel.md` sections
+   4, 5 and 9). A person named there who is in no other group of this home may say
    `hello` and nothing more (section 8 there): they are no member, and the
    home sends them no row, no device log and no item. Being named there is no
    membership for `member add_person` and `invite` either
@@ -230,7 +233,7 @@ Rules for every `post` by an AI:
 
 | Card | `action` | By | Effect |
 | --- | --- | --- | --- |
-| `brief` | `confirm` | its requester, or an admin | the checks of a `brief` post (1.3) are made again, and a brief that fails one is answered `conflict` (including a `superseded` brief). Then `state.status = confirmed`; one task row and one `task` message per entry of `body.tasks`, each with the `model` and `effort` of its entry, or of `arg` when it is there (below the table); task-machine row 1 |
+| `brief` | `confirm` | its requester, or an admin | the checks of a `brief` post (1.3) are made again, except `body.reason` (checked at post only), and a brief that fails one is answered `conflict` (including a `superseded` brief). Then `state.status = confirmed`; one task row and one `task` message per entry of `body.tasks`, each with the `model` and `effort` of its entry, or of `arg` when it is there (below the table); task-machine row 1 |
 | `brief` | `revise` | same | `state.status = revise`, `state.note = text`; item `confirmed` for the secretary |
 | `approval` | `approve`, `deny` | a person in `body.approvers` | `state` updated; task-machine row 18 |
 | `decision` | `choose` | a person in `body.to`, or an admin; on a card that is `pending` or `asked` | `state.status = decided` with `choice = arg` and `text`; task-machine row 20 |

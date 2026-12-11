@@ -89,8 +89,10 @@ the limits and the rules of `req`, `agreements` and `after` are in
 
 - The first line is computed by the client from `tasks`, never written by an
   AI: for one task, `Not split: goes straight to <AI>` (没拆，直接交给 <AI>);
-  for several, `Split into N tasks, M AIs work on it` (拆成 N 个任务，M 个 AI
-  一起干), where M counts the distinct assignees.
+  for several tasks assigned to one AI (`M = 1`), `Split into N tasks, 1 AI
+  works on it` (拆成 N 个任务，1 个 AI 干); for several AIs (`M > 1`),
+  `Split into N tasks, M AIs work on it` (拆成 N 个任务，M 个 AI 一起干),
+  where M counts the distinct assignees.
 - The second line is `reason`; a brief from before `reason` has none.
 - Goal, criteria, scope and the task list are collapsed at first.
 - Buttons of a pending card: confirm (`act confirm`); "Don't split" (不用拆)

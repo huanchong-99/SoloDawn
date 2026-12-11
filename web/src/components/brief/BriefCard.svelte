@@ -49,6 +49,17 @@
   const revisionNote = $derived('note' in msg.state ? msg.state.note : undefined);
 
   const nameOf = (id: string) => group.nameOf(id);
+  const taskCount = $derived(msg.body.tasks.length);
+  const assigneeCount = $derived(new Set(msg.body.tasks.map((task) => task.assignee)).size);
+  const summaryLine = $derived(
+    taskCount === 1
+      ? t('brief.summary.one').replace('{name}', () => nameOf(msg.body.tasks[0].assignee))
+      : assigneeCount === 1
+        ? t('brief.summary.many_one').replace('{n}', String(taskCount))
+        : t('brief.summary.many')
+            .replace('{n}', String(taskCount))
+            .replace('{m}', String(assigneeCount)),
+  );
 
   /** Whether the secretary read the models' notes online: only with the time it did. The words,
    *  the glyph and the tone all follow this one value. */
@@ -150,8 +161,8 @@
   }
 </script>
 
-{#snippet details(folded: boolean)}
-  <dl class="kv wide" class:fold-body={folded}>
+{#snippet details(settled: boolean)}
+  <dl class="kv wide fold-body">
     <dt>{t('brief.goal')}</dt>
     <dd>{msg.body.goal}</dd>
     <dt>{t('brief.criteria')}</dt>
@@ -208,9 +219,9 @@
                 why={item.why}
                 choice={decided[i]}
                 bind:draft={drafts[keyOf(i)]}
-                editing={!folded && open === keyOf(i)}
+                editing={!settled && open === keyOf(i)}
                 disabled={readonly || busy}
-                ontoggle={!folded && canAct ? () => toggle(i) : undefined}
+                ontoggle={!settled && canAct ? () => toggle(i) : undefined}
               />
             {/if}
           </li>
@@ -303,9 +314,16 @@
   </header>
 
   <h3>{msg.body.title}</h3>
+  <p>{summaryLine}</p>
+  {#if msg.body.reason}<p class="muted">{msg.body.reason}</p>{/if}
+
+  {#if !pending && revisionNote}<p class="revise-note">{revisionNote}</p>{/if}
+  <details class="fold">
+    <summary><Icon name="down" sm /><b>{t('brief.details')}</b></summary>
+    {@render details(!pending)}
+  </details>
 
   {#if pending}
-    {@render details(false)}
     {#if failed}<Failure code={failed} />{/if}
     {#if revising && canAct}
       <form
@@ -352,6 +370,18 @@
           <Icon name="check" sm />{t('brief.confirm')}
         </button>
         <button
+          type="button"
+          class="btn"
+          disabled={!canAct || readonly || busy}
+          onclick={() =>
+            void act({
+              action: 'revise',
+              text: taskCount === 1 ? t('brief.split_it.note') : t('brief.no_split.note'),
+            })}
+        >
+          {taskCount === 1 ? t('brief.split_it') : t('brief.no_split')}
+        </button>
+        <button
           use:takeChangeFocus
           type="button"
           class="btn"
@@ -365,12 +395,6 @@
         </span>
       </footer>
     {/if}
-  {:else}
-    {#if revisionNote}<p class="revise-note">{revisionNote}</p>{/if}
-    <details class="fold">
-      <summary><Icon name="down" sm /><b>{t('brief.details')}</b></summary>
-      {@render details(true)}
-    </details>
   {/if}
 </section>
 

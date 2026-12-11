@@ -239,6 +239,7 @@ type MeetingSigned struct {
 	Req       ID     `json:"req,omitempty"`
 	Recommend string `json:"recommend,omitempty"`
 	Reason    string `json:"reason,omitempty"`
+	Start     True   `json:"start,omitempty"`
 }
 
 // SummarySigned is what the secretary signs for a summary post: empty for a

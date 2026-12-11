@@ -4,6 +4,7 @@
   "meeting.waiting_on": "等 {name} 决定",
   "meeting.round": "第 {n} 轮，共 3 轮",
   "meeting.started": "进行中",
+  "meeting.started_self": "由 {name} 直接开始",
   "meeting.ended.one": "{n} 轮 · 随后给出方案",
   "meeting.ended.many": "{n} 轮 · 随后给出方案",
   "meeting.skipped": "未召开",

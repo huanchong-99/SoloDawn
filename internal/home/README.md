@@ -296,8 +296,8 @@ store deletes its entries of `invites` and `invited` in the move's transaction, 
 neither. In the import's transaction the home writes the `device` rows that the group
 lacks of its people's logs in `device_log` (`importDevices`): this node may have accepted entries that
 the file does not hold.
-The submissions (`cmd_review.go`) take the names that start with `rev`, their tests too,
-and their test functions start with `TestReviewCmd`. The summaries (`cmd_summary.go`) take the
+The reports (`cmd_report.go`) take the names that start with `rep`, and their test functions
+start with `TestReport`. The summaries (`cmd_summary.go`) take the
 names that start with `sum`, their tests too, and their test functions start with `TestSummary`.
 Host events (`cmd_hostev.go`) take the names that start with `hev`, their tests too, and their test
 functions start with `TestHostEv`; the file exports `HostOfflineEvent`.
@@ -657,16 +657,22 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
 
 - **Post.** Only the secretary posts a brief, else `forbidden`; a group without one has nobody who
   can. What the payload says by itself is `bad_request`: a `thread` that is not `null`, no
-  criterion, no task, a dependency that is not an earlier entry or that is named twice, and a
-  member named twice in `mentions`
+  criterion, no task, an empty or multi-line `reason` (or one over 200 code points — checked at
+  post only, left out of confirm-time `briefStill` so pre-upgrade briefs still confirm), a dependency
+  that is not an earlier entry or that is named twice, and a member named twice in `mentions`
   ([commands](../../planning/contracts/commands.md) 1.3, shared with `cmd_post.go`).
-  What the group says is `conflict`: a mentioned id or requester who is no member,
-  an assignee who is no working AI (an AI member other than the secretary), and a
-  `replaces` that names no brief that is `pending` or `revise`.
-  The row is a main-line card with `main` false, `ts` as signed, `state` `pending`, and a body
-  encoded again from the checked fields; an optional `preset` is validated with `presetBriefCheck`
-  (`cmd_brief.go`, `preset.go`). A post creates no task and queues no item (A5.2). The replaced
-  brief keeps its state with `status` `superseded`.
+  What the group says is `conflict`: a mentioned id or requester who is no member (a person is
+  required when opening a new requirement), an assignee who is no working AI (an AI member other
+  than the secretary), a `replaces` that names no brief that is `pending` or `revise`, or a
+  `replaces` from another requirement.
+  Without `body.req`, a brief replacing one of a requirement inherits its `req`; otherwise it opens a
+  new requirement at stage `planning` and writes its id into `body.req`. Any `pending` or `revise`
+  brief of that requirement is marked `superseded` in the same transaction (whether or not `replaces`
+  names it), and the new brief joins `req.cards` on post. The row is a main-line card with `main`
+  false, `ts` as signed, `state` `pending`, and a body encoded again from the checked fields; an
+  optional `preset` is validated with `presetBriefCheck` (`cmd_brief.go`, `preset.go`). A post
+  creates no task and queues no item (A5.2). A superseded brief keeps its state with `status`
+  `superseded`.
 - **Act.** `confirm` has no `text` (optional `arg` holds task choices), `revise` no `arg` and at most a `text` that is
   not empty and is at most 1,024 bytes as a JSON string, its quotes included; else `bad_request`.
   Then an act names no message: `not_found`; a message that is no brief: `bad_request`; a signer
@@ -717,7 +723,7 @@ since it was created.
 [task-machine](../../planning/contracts/task-machine.md) rows 2 and 10 to 16), under the keys
 `task/start`, `task/assign`, `task/pause`, `task/resume`, `task/cancel`, `task/fail`
 and `task/preempted`, and the rule that one folder takes one task at a time (section 2 of the task
-machine). Submissions live in `cmd_review.go`, and `task add` in `cmd_taskadd.go`
+machine). Reports live in `cmd_report.go`, and `task add` in `cmd_taskadd.go`
 ("The group board" below). Where the contracts are silent, it does this:
 
 - **Start.** Only a working AI starts a task, else `forbidden`. An `origin` other than `direct`
@@ -732,7 +738,7 @@ machine). Submissions live in `cmd_review.go`, and `task add` in `cmd_taskadd.go
   and one path on two hosts is two folders. Rows 1 and 2 read it for the task they create, and
   row 11 for the assignee it is to set.
 - **Starting queued tasks.** `tskRelease` runs after every row that may let a queued task start: a
-  report submission (`cmd_review.go`), a cancel and every `task assign`. It takes the group's tasks as
+  report (`cmd_report.go`), a cancel and every `task assign`. It takes the group's tasks as
   the result leaves them, goes through the queued ones in the order of `num` and steps each with
   `OnReleased`, `Blocked` and `Busy` judged against the tasks as the ones before it left them. So
   a task it starts holds its folder against the ones after it, and of two tasks behind one folder
@@ -884,7 +890,7 @@ device's access (`State.Serves`) changes between served and unserved.
 
 ## Submissions
 
-`cmd_review.go` holds `post` of kind `report`
+`cmd_report.go` holds `post` of kind `report`
 ([commands](../../planning/contracts/commands.md) 1.3;
 [messages](../../planning/contracts/messages.md) 2.7 and 2.11;
 [task-machine](../../planning/contracts/task-machine.md) row 5), under the key `post/report`.
@@ -1138,7 +1144,7 @@ its file's name; `homeBoard…` and the step set `home_board_fixture` are the fi
 | `req_cost.go` | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost` |
 | `cmd_req.go` | `rcmd` | `TestRcmd…` | the same file | `req set` and `req archive` |
 
-What the other files of the package do for a requirement (`cmd_review.go`, `cmd_summary.go`,
+What the other files of the package do for a requirement (`cmd_report.go`, `cmd_summary.go`,
 `cmd_task.go`, `machine.go`, `rounds.go`) keeps their own prefixes and is told with them
 ("Submissions", "Summaries", "Task commands" and "Rounds, jumps and quiet tasks"
 above).
@@ -1214,17 +1220,22 @@ entry in that list (`""` is no value); one without gives each the values of its 
 requirement (`req`, `agreements`, and `after` of a task) and what a confirmed brief
 writes beside its tasks.
 
-- **By itself.** A brief without `req` has no `agreements`; an agreement is an `entry` and nothing
-  else, or a text (the limits of an agreement) with the AIs it binds in `to`.
+- **By itself.** A brief that opens a new requirement has a title of 1 to 120 code points and no
+  `entry` agreement (`breqNewReqFault`, checked in `breqShape` and after resolving `replaces`); an
+  agreement is an `entry` and nothing else, or a text (the limits of an agreement) with the AIs it
+  binds in `to`.
 - **In the group as it is**, checked at the post and again at the confirm: the requirement exists
   and is not at stage `offered`, `meeting`, `archived` or General; `after` names tasks that exist
   and are not cancelled; an agreement names an open agreement or decision of the
-  requirement, or binds members that are AIs; and the shared repository (`repoOK`).
+  requirement, or binds members that are AIs; and the shared repository (`repoOK`, using the
+  derived requirement id when opening one).
 - **On confirm** each agreement becomes an entry written by the author of the brief and approved
   by who confirmed, or the entry it names is approved as it stands in a version by who confirmed;
-  the brief joins `cards` of the requirement. No `board` item is queued for these entries, and the
-  limits of the section are not checked. The tasks have `req` and `depends` made of the
-  entries of the brief and `after`; a task that waits (`tskHeld`) is queued.
+  if the brief is not yet in `req.cards` (for a brief pending at upgrade time), `breqRows` appends
+  it and emits the updated requirement row.
+  No `board` item is queued for these entries, and the limits of the section are not checked. The
+  tasks have `req` and `depends` made of the entries of the brief and `after`; a task that waits
+  (`tskHeld`) is queued.
 
 **Tasks of a requirement** (`cmd_taskadd.go`). `task add` is the secretary's, and row 2b of the
 task machine (`OnAdd`). It is checked in this order: the
@@ -1242,10 +1253,10 @@ the answer carries its `num`.
 
 **The meeting** (`cmd_meeting.go`, `meeting_timer.go`). `post` kind `meeting` is the secretary's.
 It names 1 to 4 working AIs once each and a requester who is a person. Without a requirement it
-makes the requirement with `reqNew` (stage `offered`) and writes the card, the row and the group
+makes the requirement with `reqNew` (stage `offered`, or `meeting` when `start` is `true`) and writes the card, the row and the group
 row; with one, only for a requirement that is not General, not archived, has no meeting running and
-no meeting card pending. The card is `pending`. `recommend` is `start`, `skip` or absent, and
-`reason` one line of at most 200 code points that only a `recommend` may have (`meetAdviceOK`);
+no meeting card pending. The card is `pending`, or `started` when `start` is `true` (direct start by the secretary without `act`, queuing the first `meet` item, colleague-AI `confirm` cards and no web-push reminder since `wpushReminds` reminds only on `pending` meeting cards). `recommend` is `start`, `skip` or absent, and
+`reason` one line of at most 200 code points that only a `recommend` may have (`meetAdviceOK`, which refuses both when `start` is `true`);
 both are kept on the card as signed.
 
 - **`act start`**, by the requester or an admin: the card is `started` with the attendees of `arg`
@@ -1292,9 +1303,11 @@ counted too. Nothing stops.
 **Requirement commands** (`cmd_req.go`). `req set` changes the title (one line, 1 to 120
 characters), the cap (not negative), or both, of a requirement that is not archived and is not
 General. It is by the requester or an admin, and a person only. A cap of 0, or above what is spent,
-clears `over`. `req archive` is by the secretary, the requester or an admin: it is refused while a
-task of the requirement is not final or a meeting card is pending. It sets the stage
-`archived` and `archived`, and writes a `note` row `REQ-<num>: <text>` for each entry of `keep`,
+clears `over`. `req archive` is by the secretary, the requester or an admin: a non-empty `keep` from the
+secretary is refused with `forbidden`, and archive is refused while a task of the requirement is
+not final or a meeting card is pending. It sets the stage `archived` and `archived`, marks any
+`pending` or `revise` brief of the requirement `superseded` (`briefSupersedePending`), and writes a
+`note` row `REQ-<num>: <text>` for each entry of `keep`,
 which must be an entry of the requirement, skipping any whose text is already in the group's live
 context notes or duplicated in `keep`. The entries leave the state with the archive
 ("What the seam does by itself").
@@ -1442,11 +1455,12 @@ holds the same flow on the running home, and the report of an added task in its 
 types, empty, human-member and unknown-user slices, version boundaries and online/offline
 `GroupsChanged` transitions.
 
-`cmd_review_test.go` sends `post/report` through
+`cmd_report_test.go` sends `post/report` through
 `Commands.Apply` with fakes of `Receipts` and `Disk`, pinning every refusal, boundary, retirement,
 branch/commit check, and the rows of a completed submission with the tasks it starts, and checking
-`proto.UnexpectedNulls` on the rows written. `features/home_review.feature` holds the home half
-of report submission.
+`proto.UnexpectedNulls` on the rows written. The scenario "Completion reports complete the task and update the task
+thread" of `features/home_post.feature` and the report scenarios of `features/home_machine.feature`
+hold the home half of a report.
 
 `cmd_hostev_test.go` checks `member/status` against the wire golden files, state and `since`
 transitions, the four host event codes, the owner's mention of `login_invalid`, `login_invalid` and `rate_limited` secretary notices, refusals, and
@@ -1536,7 +1550,7 @@ The files of the board have a test file each, through `Commands.Apply`, the time
 finishers: `cmd_board_test.go` and `board_wake_test.go` (every check of a put in its order, the
 approvals, the six wake-ups, the claims that wait, the rounds), `brief_req_test.go`,
 `cmd_taskadd_test.go` (the checks of `task add`), `cmd_meeting_test.go` and `meeting_timer_test.go`, `board_timers_test.go`,
-`req_cost_test.go` and `cmd_req_test.go`; `cmd_review_test.go` and `cmd_summary_test.go` cover the
+`req_cost_test.go` and `cmd_req_test.go`; `cmd_report_test.go` and `cmd_summary_test.go` cover the
 branch and commit of a report and the summary of a requirement. The acceptance tests of the board
 are in [board acceptance](../../planning/steps/board-acceptance.md): `features/home_board.feature`
 holds A12.4 to A12.15, `home_meeting.feature` A12.16 to A12.25, `home_brief.feature` A12.26 to

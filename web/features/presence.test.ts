@@ -39,8 +39,8 @@ describe('the work in flight in Chromium', () => {
           home.write(g, example('row-member-ai', { id, name, cli, task: undefined, since: Date.now(), ...changes }));
         const task = (id, num, title, state, wait = null) =>
           home.write(g, {
-            ...example('row-task'), id, num, title, state, step: 'work', wait,
-            assignee: 'codex', reviewer: 'claude', review: undefined, report: undefined,
+            ...example('row-task'), id, num, title, state, wait,
+            assignee: 'codex', report: undefined,
             thread: { count: 0, rounds: 0 },
           });
         ai('sec', 'Secretary', 'claude', { secretary: true, state: 'working' });

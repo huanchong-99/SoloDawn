@@ -66,8 +66,18 @@ Feature: Cost and archive of a requirement in the home
     And the board home's state holds no entry of REQ-1
     And an archive that keeps an entry of another requirement is refused with "not_found"
     Given requirement REQ-3 with one task that is done
+    And "ai-one" wrote an open agreement E9 "Keep UTC." on REQ-3
+    Then an archive of REQ-3 by the secretary keeping E9 is refused with "forbidden"
     When the secretary archives REQ-3 keeping nothing
     Then REQ-3 is at stage "archived"
     Given requirement REQ-4 with two done tasks and a done acceptance task
     When the secretary archives REQ-4 keeping nothing
     Then REQ-4 is at stage "archived"
+
+  Scenario: Archive supersedes pending and revise briefs of the requirement
+    Given a board home with requirement REQ-1 whose task 1 and task 2 are done
+    And REQ-1 has a pending brief B1 and a revise brief B2
+    When Alex archives REQ-1 keeping nothing
+    Then REQ-1 is at stage "archived" with its archived time
+    And brief B1 and brief B2 are "superseded"
+    And confirming brief B1 by Alex is refused with "conflict"

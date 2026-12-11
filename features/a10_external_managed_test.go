@@ -237,14 +237,11 @@ func externalRosterMatches(line, prefix, usage string) bool {
 	return line == want+" · "+externalRosterSkills
 }
 
-func (w *externalWorld) runBrief(role string) error {
-	return s3Run(func() error { return w.startBrief(role) }, func() error { return w.handleBriefRun(role) })
+func (w *externalWorld) runBrief() error {
+	return s3Run(w.startBrief, w.handleBriefRun)
 }
 
-func (w *externalWorld) handleBriefRun(role string) error {
-	if role == "reviewer" {
-		return s3Run(w.awaitBriefHandout, func() error { return w.handout("review", "External work") }, w.reviewElsewhere)
-	}
+func (w *externalWorld) handleBriefRun() error {
 	return s3Run(w.awaitBriefHandout, func() error { return w.handout("task", "External work") }, w.workInFolder,
 		func() error { return w.tool("submit_task", `{"summary":"External task complete"}`, "ok") },
 		func() error { return w.end(w.run.Run) })
@@ -259,29 +256,16 @@ func (w *externalWorld) workInFolder() error {
 	return os.WriteFile(filepath.Join(w.run.Folder, "external.txt"), []byte("External result\n"), 0o600)
 }
 
-// reviewElsewhere checks that X's review run is in X's own folder and says
-// where the managed AI's work is, then posts a passing review.
-func (w *externalWorld) reviewElsewhere() error {
-	m := w.aiByName["M"]
-	where := fmt.Sprintf("Work: by %q on %s, in %s\nThe work is in another folder on this computer.", m.Name, m.HostName, m.Workspace)
-	if w.run.Folder != w.aiByName["X"].Workspace || !strings.Contains(w.run.Text, where) {
-		return fmt.Errorf("review run in %q with text %q, want X's folder %q and %q", w.run.Folder, w.run.Text, w.aiByName["X"].Workspace, where)
-	}
-	return s3Run(func() error { return w.tool("submit_review", `{"score":100,"items":[]}`, "ok") },
-		func() error { return w.end(w.run.Run) })
-}
-
 func (w *externalWorld) taskDone() error {
 	return w.waitExternalPush("the external task to be done", func() bool { return w.currentTask().State == "done" })
 }
 
-func (w *externalWorld) startBrief(role string) error {
-	return s3Run(w.joinSecretary, func() error { return w.joinManaged("M", false) },
-		func() error { return w.prepareBrief(role) })
+func (w *externalWorld) startBrief() error {
+	return s3Run(w.joinSecretary, func() error { return w.joinManaged("M", false) }, w.prepareBrief)
 }
 
 func (w *externalWorld) takeBrief() error {
-	return s3Run(func() error { return w.startBrief("assignee") }, w.awaitBriefHandout,
+	return s3Run(w.startBrief, w.awaitBriefHandout,
 		func() error { return w.handout("task", "External work") })
 }
 
@@ -296,24 +280,19 @@ func (w *externalWorld) inTaskThread(kind, text string) error {
 	})
 }
 
-func (w *externalWorld) prepareBrief(role string) error {
-	assignee, reviewer := "X", "M"
-	if role == "reviewer" {
-		assignee, reviewer = reviewer, assignee
-	}
-	if err := w.scriptManagedBriefWork(role); err != nil {
-		return err
-	}
-	return s3Run(func() error { return w.scriptBrief(assignee, reviewer) },
+// prepareBrief has the secretary propose a brief of one task for X, and
+// confirms it. The managed AI M is a member without a task.
+func (w *externalWorld) prepareBrief() error {
+	return s3Run(w.scriptBrief,
 		func() error { return w.whenOwnerMentionsAI("Secretary", "Propose the external brief") },
 		w.confirmBrief)
 }
 
-func (w *externalWorld) scriptBrief(assignee, reviewer string) error {
+func (w *externalWorld) scriptBrief() error {
 	args := map[string]any{
-		"title": "External brief", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
+		"title": "External brief", "reason": "Single external task.", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
 		"scope_in": []string{"project"}, "scope_out": []string{},
-		"tasks": []map[string]string{{"title": "External work", "assignee": assignee, "reviewer": reviewer}},
+		"tasks": []map[string]string{{"title": "External work", "assignee": "X"}},
 	}
 	return w.scriptClaude(mcpCallSteps(1, "propose_brief", args, map[string]any{"isError": false}))
 }
@@ -340,11 +319,6 @@ func (w *externalWorld) confirmBrief() error {
 		w.taskID = task.ID
 		return task.ID != ""
 	})
-}
-
-func (w *externalWorld) scriptManagedBriefWork(role string) error {
-	script := m5CodexScript("external-managed-task", m5WorkerCalls("Managed task complete"))
-	return os.WriteFile(w.homeNode.scriptPath("codex"), []byte(script), 0o600)
 }
 
 func (w *externalWorld) awaitBriefHandout() error {

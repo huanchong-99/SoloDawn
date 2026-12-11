@@ -507,3 +507,12 @@ func byEntryID(entries []boardEntry) map[string]boardEntry {
 	}
 	return out
 }
+
+func TestTaskWaitKindOfATaskWithoutWaitIsEmpty(t *testing.T) {
+	if got := taskWaitKind(proto.TaskRow{}); got != "" {
+		t.Fatalf("taskWaitKind without wait = %q, want empty", got)
+	}
+	if got := taskWaitKind(proto.TaskRow{Wait: &proto.TaskWait{Kind: "busy"}}); got != "busy" {
+		t.Fatalf("taskWaitKind = %q, want busy", got)
+	}
+}

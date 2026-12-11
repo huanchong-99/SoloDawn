@@ -399,6 +399,7 @@ func (w *s3PresetWorld) proposeBriefViaTool(preset string, twoTasks bool) (strin
 	}
 	input := map[string]any{
 		"title":     "Dashboard polish",
+		"reason":    "Keep the dashboard calm.",
 		"goal":      "Keep the dashboard calm.",
 		"criteria":  []string{"Uses one accent colour"},
 		"scope_in":  []string{"web"},
@@ -462,23 +463,25 @@ func (w *s3PresetWorld) checkTwoTaskTurns(preset string) error {
 	if len(briefTasks) != 2 {
 		return fmt.Errorf("expected 2 tasks for brief %s, got %d", w.lastBrief, len(briefTasks))
 	}
-	wantBlock := fmt.Sprintf("Style preset %q:\nPrinciples: one accent colour; no motion longer than 200 ms.\nNotes of this group:\n- Keep routes flat.", preset)
+	wantPreset := fmt.Sprintf("Style preset %q:\nPrinciples: one accent colour; no motion longer than 200 ms.", preset)
+	wantNotes := "Notes of this group:\n- Keep routes flat."
 	for _, t := range briefTasks {
-		if err := w.checkTaskTurns(t, preset, wantBlock); err != nil {
+		if err := w.checkTaskTurns(t, wantPreset, wantNotes); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// checkTaskTurns checks that a task's assign turn holds the preset's block.
-func (w *s3PresetWorld) checkTaskTurns(t proto.TaskRow, preset, wantBlock string) error {
+// checkTaskTurns checks that a task's assign turn holds the preset's block before group notes.
+func (w *s3PresetWorld) checkTaskTurns(t proto.TaskRow, wantPreset, wantNotes string) error {
 	turnText, err := w.composeTaskAssign(t)
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(turnText, wantBlock) {
-		return fmt.Errorf("task T-%d assign turn missing preset block:\n%s", t.Num, turnText)
+	pi, ni := strings.Index(turnText, wantPreset), strings.Index(turnText, wantNotes)
+	if pi < 0 || ni < 0 || pi >= ni {
+		return fmt.Errorf("task T-%d assign turn missing preset block before notes:\n%s", t.Num, turnText)
 	}
 	return nil
 }

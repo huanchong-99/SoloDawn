@@ -1293,7 +1293,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
 
-      Then('the hint "A working group needs 3 AIs" is not shown', () => {
+      Then('the hint "A working group needs 2 AIs" is not shown', () => {
         expect(all('dialog .three-ais')).toEqual([]);
       });
 

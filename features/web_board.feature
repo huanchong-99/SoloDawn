@@ -4,22 +4,22 @@ Feature: The board of a group
   Background:
     Given a group "Website" open in a browser of Alex, its owner, in English, at the address of its board
     And the home holds REQ-3 "Show the connection path" at stage "working" with a confirmed brief of 4 agreements and 6 criteria, cap 200 and cost "Atlas work 20, Birch work 17"
-    And tasks T-11 (done, 94 of 90, branch "t11-proto", commit "9f2c1ab", "Atlas"), T-12 (active, work, sent back 62 of 90 round 2, "Atlas", review "Birch"), T-13 (queued, depends on T-12, "Birch") and T-14 (active, wait approval for Bob, "Cedar")
+    And tasks T-11 (done, branch "t11-proto", commit "9f2c1ab", "Atlas"), T-12 (active, "Atlas"), T-13 (queued, depends on T-12, "Birch") and T-14 (active, wait approval for Bob, "Cedar")
     And entries E-812 (claim of "Atlas" on "internal/conn/switch.go"), E-820 (blocked, "Birch", refs E-812), E-822 (question, "Birch" to "Atlas"), E-825 (agreement approved by Alex, 3 versions) and E-830 (decision by "Secretary", no person)
 
   Scenario: One section shows tasks and entries in the owner's groups (A12.71)
     Then the section "REQ-3 Show the connection path" is open with the pill "Working" and "37 wake-ups"
     And its groups are, in this order, "Blocked 3", "Questions 1", "Decisions 1", "Claims 2", "Agreements 1" and "Done 1"
     And "Blocked" lists "T-13 … waits for T-12", 'T-14 … waits for "Bob" (approval)' and E-820 with the chip "E-812"
-    And "Claims" lists "T-12 … sent back · 62 of 90 · round 2 of 5" and E-812 with the chip "internal/conn/switch.go"
-    And "Done" lists "T-11 … passed 94 of 90" with the chip "t11-proto · 9f2c1ab"
+    And "Claims" lists "T-12 … working" and E-812 with the chip "internal/conn/switch.go"
+    And "Done" lists "T-11 … done · branch t11-proto, commit 9f2c1ab" with the chip "t11-proto · 9f2c1ab"
     And "Decisions" says "1 without a person"
     When the home writes T-13 active at work
     Then "T-13" stands under "Claims" as "working" and "Blocked" counts 2
 
   Scenario: A task is opened and moved on the board (A12.72)
     When Alex presses the row of T-12
-    Then the task card of T-12 is shown under the row with its steps, "Sent back · round 2", its menu "Actions on T-12" and its thread
+    Then the task card of T-12 is shown under the row with its steps, "In progress", its menu "Actions on T-12" and its thread
     And the row's button has aria-expanded "true"
     When Alex chooses "Pause" in the menu
     Then the home receives a signed "task" "pause" for T-12

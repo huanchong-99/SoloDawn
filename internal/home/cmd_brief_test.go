@@ -39,8 +39,9 @@ func briefState(t *testing.T) *home.State {
 // briefBody is a brief of two tasks, the second depending on the first.
 func briefBody() proto.BriefBody {
 	return proto.BriefBody{
-		Title: "Show <paths> & relays", Goal: "People see the path.", Criteria: []string{"A change shows within 1 s."},
-		Scope: proto.BriefScope{In: []string{"node events"}, Out: []string{}},
+		Title: "Show <paths> & relays", Goal: "People see the path.", Reason: "Probe and UI are distinct steps.",
+		Criteria: []string{"A change shows within 1 s."},
+		Scope:    proto.BriefScope{In: []string{"node events"}, Out: []string{}},
 		Tasks: []proto.BriefTask{
 			{Title: "Report path changes", Assignee: briefA, Depends: []int{}},
 			{Title: "Show the path", Assignee: briefB, Depends: []int{0}},
@@ -107,6 +108,11 @@ func briefTaskID(act byte, entry int) string {
 	return base64.RawURLEncoding.EncodeToString(h[:16])
 }
 
+func briefReqID(n byte) string {
+	h := sha256.Sum256([]byte("SoloDawn req " + id(n)))
+	return base64.RawURLEncoding.EncodeToString(h[:16])
+}
+
 func briefRefused(t *testing.T, res home.Result, code string) {
 	t.Helper()
 	if res.Answer.Code != code || res.Msg == "" || len(res.Rows) != 0 || len(res.Items) != 0 {
@@ -139,16 +145,27 @@ func TestBriefPostWritesAPendingCard(t *testing.T) {
 	post.Text, post.Mentions, post.Re = "Here is the plan.", []proto.ID{proto.ID(briefA)}, (*proto.ID)(&ownerID)
 	env := briefSign(laptop, post)
 	res := briefApply(t, s, disk{}, receipts{}, laptop, env)
-	card := briefCardRow(t, 40, briefBody(), env, 11)
+	cardBody := briefBody()
+	cardBody.Req = briefReqID(40)
+	card := briefCardRow(t, 40, cardBody, env, 11)
 	card.Text, card.Mentions, card.Re = "Here is the plan.", []string{briefA}, &ownerID
+	req := proto.ReqRow{
+		RowHeader: proto.RowHeader{Type: "req", ID: cardBody.Req, Seq: 12}, Pos: 12, Group: groupID, Num: 1, Title: cardBody.Title,
+		Stage: "planning", Requester: ownerID, Cards: []string{card.ID}, Cost: []proto.ReqCost{}, Cap: 200, Created: clock,
+	}
+	grp := s.Group
+	grp.Seq, grp.Reqs = 13, 1
 	equal(t, res, home.Result{Rows: res.Rows, Answer: store.Outcome{OK: true}})
-	equal(t, briefRows(res), []any{card})
+	equal(t, briefRows(res), []any{card, req, grp})
 }
 
 // A brief may be asked for by an AI member, and depend on several earlier entries.
 func TestBriefPostTakesAnAIRequesterAndSeveralDependencies(t *testing.T) {
 	s := briefState(t)
+	reqID := id(70)
+	s.Reqs[reqID] = proto.ReqRow{RowHeader: proto.RowHeader{Type: "req", ID: reqID}, Group: groupID, Num: 1, Title: "Path", Stage: "planning", Requester: ownerID, Cards: []string{}, Cost: []proto.ReqCost{}, Cap: 200}
 	body := briefBody()
+	body.Req = reqID
 	body.Requester = briefC
 	body.Tasks = append(body.Tasks, proto.BriefTask{Title: "Third", Assignee: briefC, Depends: []int{0, 1}})
 	res := briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(40, body)))
@@ -166,7 +183,12 @@ func TestBriefPostSupersedesTheBriefItReplaces(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := briefState(t)
-			old := briefCardRow(t, 39, briefBody(), proto.Envelope{}, 7)
+			reqID := id(70)
+			req := proto.ReqRow{RowHeader: proto.RowHeader{Type: "req", ID: reqID, Seq: 8}, Pos: 8, Group: groupID, Num: 1, Title: "Path", Stage: "planning", Requester: ownerID, Cards: []string{id(39)}, Cost: []proto.ReqCost{}, Cap: 200}
+			s.Reqs[reqID] = req
+			oldBody := briefBody()
+			oldBody.Req = reqID
+			old := briefCardRow(t, 39, oldBody, proto.Envelope{}, 7)
 			old.State = &state
 			body := briefBody()
 			replaces := id(39)
@@ -176,8 +198,10 @@ func TestBriefPostSupersedesTheBriefItReplaces(t *testing.T) {
 			equal(t, res.Answer, store.Outcome{OK: true})
 			superseded := state
 			superseded.Status = "superseded"
-			old.Seq, old.State = 12, &superseded
-			equal(t, briefRows(res), []any{briefCardRow(t, 40, body, env, 11), old})
+			old.Seq, old.State = 13, &superseded
+			body.Req = reqID
+			req.Seq, req.Cards = 12, []string{id(39), id(40)}
+			equal(t, briefRows(res), []any{briefCardRow(t, 40, body, env, 11), req, old})
 		})
 	}
 }
@@ -306,7 +330,9 @@ func TestBriefChoiceGoesToTheTaskRows(t *testing.T) {
 		t.Helper()
 		s := briefState(t)
 		card, d := briefPosted(t, s, briefChoiceBody())
-		equal(t, card.Body, briefRaw(t, briefChoiceBody()))
+		wantBody := briefChoiceBody()
+		wantBody.Req = briefReqID(40)
+		equal(t, card.Body, briefRaw(t, wantBody))
 		res := briefApply(t, s, d, receipts{}, browser, briefAct(browser, 50, "confirm", card.ID, more))
 		equal(t, res.Answer, store.Outcome{OK: true})
 		one, two := res.Rows[1].Value().(proto.TaskRow), res.Rows[3].Value().(proto.TaskRow)
@@ -325,6 +351,7 @@ func TestBriefChoiceGoesToTheTaskRows(t *testing.T) {
 		body := briefBody()
 		body.Lookup = &proto.BriefLookup{}
 		card, _ := briefPosted(t, briefState(t), body)
+		body.Req = briefReqID(40)
 		equal(t, string(card.Body), string(briefRaw(t, body)))
 	})
 }
@@ -338,7 +365,20 @@ func TestBriefConfirmCreatesTheTasks(t *testing.T) {
 	act := briefAct(browser, 50, "confirm", card.ID, "")
 	res := briefApply(t, s, d, receipts{}, browser, act)
 	equal(t, res.Answer, store.Outcome{OK: true})
-	equal(t, briefRows(res), briefConfirmedRows(t, card, act, ownerID, 50, 12))
+	want := briefConfirmedRows(t, card, act, ownerID, 50, 14)
+	reqID := briefReqID(40)
+	for i, row := range want {
+		if task, ok := row.(proto.TaskRow); ok {
+			task.Req = reqID
+			want[i] = task
+		}
+	}
+	req := proto.ReqRow{
+		RowHeader: proto.RowHeader{Type: "req", ID: reqID, Seq: 19}, Pos: 12, Group: groupID, Num: 1, Title: briefBody().Title,
+		Stage: "working", Requester: ownerID, Cards: []string{card.ID},
+		Cost: []proto.ReqCost{{AI: briefA, Work: 1}, {AI: aiID, Work: 1}}, Cap: 200, Created: clock,
+	}
+	equal(t, briefRows(res), append(want, req))
 	one := briefTaskID(50, 0)
 	equal(t, res.Items, []home.Item{
 		{AI: briefA, Why: "assign", Task: one, Msg: one},
@@ -534,8 +574,13 @@ func TestBriefReviseSendsTheBriefBack(t *testing.T) {
 			res := briefApply(t, s, d, receipts{}, browser, act)
 			equal(t, res.Answer, store.Outcome{OK: true})
 			by, at := ownerID, int64(clock)
-			card.Seq, card.State = 12, &proto.CardState{Status: "revise", By: &by, At: &at, Note: c.note, Act: &act}
-			equal(t, briefRows(res), []any{card})
+			card.Seq, card.State = 14, &proto.CardState{Status: "revise", By: &by, At: &at, Note: c.note, Act: &act}
+			req := proto.ReqRow{
+				RowHeader: proto.RowHeader{Type: "req", ID: briefReqID(40), Seq: 15}, Pos: 12, Group: groupID, Num: 1, Title: briefBody().Title,
+				Stage: "planning", Requester: ownerID, Cards: []string{card.ID},
+				Cost: []proto.ReqCost{{AI: aiID, Work: 1}}, Cap: 200, Created: clock,
+			}
+			equal(t, briefRows(res), []any{card, req})
 			equal(t, res.Items, []home.Item{{AI: aiID, Why: "confirmed", Msg: card.ID}})
 		})
 	}
@@ -622,4 +667,182 @@ func TestBriefDuplicateMsgIDRefused(t *testing.T) {
 	replaces := card.ID
 	body.Replaces = &replaces
 	briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(52, body))), "conflict")
+}
+
+func TestBriefReasonAndAutoReqBehaviors(t *testing.T) {
+	t.Run("reason bounds on post only", func(t *testing.T) {
+		s := briefState(t)
+		okBody := briefBody()
+		okBody.Reason = strings.Repeat("é", 200)
+		res := briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(60, okBody)))
+		equal(t, res.Answer, store.Outcome{OK: true})
+
+		for _, bad := range []string{"", strings.Repeat("é", 201), "line1\nline2", "line1\rline2"} {
+			b := briefBody()
+			b.Reason = bad
+			briefRefused(t, briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(61, b))), "bad_request")
+		}
+	})
+
+	t.Run("pre-upgrade pending brief without reason and missing from req.Cards confirms and supports task add", func(t *testing.T) {
+		for _, stage := range []string{"planning", "working"} {
+			t.Run(stage, func(t *testing.T) {
+				s := briefState(t)
+				reqID, meetID, cardID := id(72), id(73), id(74)
+				s.Reqs[reqID] = proto.ReqRow{
+					RowHeader: proto.RowHeader{Type: "req", ID: reqID}, Group: groupID, Num: 1,
+					Title: "Pre-upgrade req", Stage: stage, Requester: ownerID, Cards: []string{meetID}, Cost: []proto.ReqCost{},
+				}
+				legacy := briefBody()
+				legacy.Req = reqID
+				legacy.Reason = ""
+				card := briefCardRow(t, 74, legacy, proto.Envelope{}, 5)
+				d := disk{cardID: card}
+
+				res := briefApply(t, s, d, receipts{}, browser, briefAct(browser, 75, "confirm", cardID, ""))
+				equal(t, res.Answer, store.Outcome{OK: true})
+
+				var reqRows []proto.ReqRow
+				for _, r := range briefRows(res) {
+					if req, ok := r.(proto.ReqRow); ok {
+						reqRows = append(reqRows, req)
+					}
+				}
+				equal(t, len(reqRows), 1)
+				equal(t, reqRows[0].Cards, []string{meetID, cardID})
+				equal(t, reqRows[0].Stage, "working")
+
+				s.Commit(res)
+				for _, r := range res.Rows {
+					if m, ok := r.Value().(proto.MsgRow); ok {
+						d[m.ID] = m
+					}
+				}
+				addCmd := proto.TaskAdd{
+					TaskCommand: proto.TaskCommand{
+						HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(76)), Timestamp: clock + 1, Group: proto.ID(groupID), As: proto.ID(aiID)},
+						Op:          "add", ID: proto.ID(id(77)),
+					},
+					Req: proto.ID(reqID), Title: "Follow-up", Plan: "Add detail.", Assignee: proto.ID(briefA), After: []proto.ID{}, Why: "Fits the brief.",
+				}
+				addRes := briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, addCmd))
+				equal(t, addRes.Answer, store.Outcome{OK: true, Num: 7})
+			})
+		}
+	})
+
+	t.Run("req-less brief title, requester, repo, and agreements", func(t *testing.T) {
+		for _, badTitle := range []string{"", strings.Repeat("é", 121), "a\nb", "a\rb"} {
+			s := briefState(t)
+			b := briefBody()
+			b.Title = badTitle
+			briefRefused(t, briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(63, b))), "bad_request")
+		}
+
+		s := briefState(t)
+		aiReq := briefBody()
+		aiReq.Requester = briefC
+		briefRefused(t, briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(64, aiReq))), "conflict")
+
+		far := s.AIs[briefB]
+		far.Host = node.ID()
+		s.AIs[briefB] = far
+		briefRefused(t, briefApply(t, s, disk{}, receipts{}, laptop, briefSign(laptop, briefPost(65, briefBody()))), "conflict")
+
+		s.Group.Repo = "git@example.com:team/website.git"
+		withAgree := briefBody()
+		to := []string{briefA}
+		withAgree.Agreements = []proto.BriefAgreement{{Text: "Use JSON.", To: &to}}
+		card, d := briefPosted(t, s, withAgree)
+		res := briefApply(t, s, d, receipts{}, browser, briefAct(browser, 66, "confirm", card.ID, ""))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		var gotBoard bool
+		for _, row := range briefRows(res) {
+			if br, ok := row.(proto.BoardRow); ok && br.Text == "Use JSON." {
+				gotBoard = true
+			}
+		}
+		equal(t, gotBoard, true)
+	})
+
+	t.Run("cross-req replaces refused and unreferenced briefs auto-superseded", func(t *testing.T) {
+		s := briefState(t)
+		req1, req2 := id(70), id(71)
+		s.Reqs[req1] = proto.ReqRow{RowHeader: proto.RowHeader{Type: "req", ID: req1}, Group: groupID, Num: 1, Title: "One", Stage: "planning", Requester: ownerID, Cards: []string{id(80), id(81), id(82)}}
+		s.Reqs[req2] = proto.ReqRow{RowHeader: proto.RowHeader{Type: "req", ID: req2}, Group: groupID, Num: 2, Title: "Two", Stage: "planning", Requester: ownerID, Cards: []string{}}
+
+		b1 := briefBody()
+		b1.Req = req1
+		cPending := briefCardRow(t, 80, b1, proto.Envelope{}, 5)
+		cRevise := briefCardRow(t, 81, b1, proto.Envelope{}, 6)
+		cRevise.State = &proto.CardState{Status: "revise"}
+		cConfirmed := briefCardRow(t, 82, b1, proto.Envelope{}, 7)
+		cConfirmed.State = &proto.CardState{Status: "confirmed"}
+		d := disk{id(80): cPending, id(81): cRevise, id(82): cConfirmed}
+
+		cross := briefBody()
+		cross.Req = req2
+		rep := id(80)
+		cross.Replaces = &rep
+		briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(83, cross))), "conflict")
+
+		// Posting a new brief on req1 with Replaces=&id(80) supersedes both id(80) and unreferenced id(81), once each.
+		next := briefBody()
+		next.Req = req1
+		next.Replaces = &rep
+		res := briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(84, next)))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		superseded := map[string]int{}
+		for _, row := range briefRows(res) {
+			if m, ok := row.(proto.MsgRow); ok && m.State.Status == "superseded" {
+				superseded[m.ID]++
+			}
+		}
+		equal(t, superseded, map[string]int{id(80): 1, id(81): 1})
+
+		// Superseded brief cannot be confirmed or revised.
+		s.Commit(res)
+		for _, r := range res.Rows {
+			if m, ok := r.Value().(proto.MsgRow); ok {
+				d[m.ID] = m
+			}
+		}
+		briefRefused(t, briefApply(t, s, d, receipts{}, browser, briefAct(browser, 85, "confirm", id(80), "")), "conflict")
+		briefRefused(t, briefApply(t, s, d, receipts{}, browser, briefAct(browser, 86, "revise", id(81), "")), "conflict")
+	})
+
+	t.Run("replacing a req-less brief validates new-req title and agreements", func(t *testing.T) {
+		s := briefState(t)
+		old := briefCardRow(t, 90, briefBody(), proto.Envelope{}, 5)
+		d := disk{id(90): old}
+		rep := id(90)
+
+		for _, badTitle := range []string{"", "line1\nline2"} {
+			b := briefBody()
+			b.Title = badTitle
+			b.Replaces = &rep
+			briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(91, b))), "bad_request")
+		}
+
+		withEntry := briefBody()
+		withEntry.Replaces = &rep
+		withEntry.Agreements = []proto.BriefAgreement{{Entry: id(99)}}
+		briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(92, withEntry))), "bad_request")
+
+		okBody := briefBody()
+		okBody.Replaces = &rep
+		res := briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(93, okBody)))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		var openedReq, supersededOld bool
+		for _, row := range briefRows(res) {
+			if req, ok := row.(proto.ReqRow); ok && req.ID == briefReqID(93) && req.Stage == "planning" {
+				openedReq = true
+			}
+			if m, ok := row.(proto.MsgRow); ok && m.ID == id(90) && m.State.Status == "superseded" {
+				supersededOld = true
+			}
+		}
+		equal(t, openedReq, true)
+		equal(t, supersededOld, true)
+	})
 }

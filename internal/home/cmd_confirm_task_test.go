@@ -63,7 +63,7 @@ func TestRoleBriefCardsAndDecisions(t *testing.T) {
 			queued := s.Tasks[queuedID]
 			res = cardApply(t, s, d, receipts{}, guest, act)
 			equal(t, res.Answer, store.Outcome{OK: true})
-			equal(t, len(res.Rows), 2)
+			equal(t, len(res.Rows), 3)
 			cardCommit(s, d, res)
 			equal(t, s.Tasks[queuedID], queued)
 			if action == "confirm" {
@@ -71,7 +71,7 @@ func TestRoleBriefCardsAndDecisions(t *testing.T) {
 				equal(t, s.Tasks[taskID].Wait, (*proto.TaskWait)(nil))
 				_, mention = postSend(t, s, d, browser, postMake(184, "", "text", &taskID, []string{briefA}, nil, "Context", proto.EmptyBody{}))
 				equal(t, mention.Items, []home.Item{{AI: briefA, Why: "mention", Task: taskID, Msg: id(184)}})
-				equal(t, len(mention.Rows), 2)
+				equal(t, len(mention.Rows), 3)
 			} else {
 				equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Msg: card.ID, Code: "confirm_denied"}})
 				equal(t, s.Tasks[taskID].Wait, (*proto.TaskWait)(nil))
@@ -110,6 +110,7 @@ func TestRoleReassignmentWait(t *testing.T) {
 func TestRoleDeniedThenGivenByTheOwner(t *testing.T) {
 	s, d, _ := cftBrief(t)
 	s.People[briefGuest] = person(briefGuest, guest, "admin")
+	s.Group.Repo = "git@example.com:team/website.git"
 	s.Group.Limits.Failures = 3
 	first, second := briefTaskID(181, 0), briefTaskID(181, 1)
 	equal(t, s.Tasks[first].Asked, []string{briefA})

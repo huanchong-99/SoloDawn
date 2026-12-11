@@ -1,0 +1,44 @@
+{
+  "r": "msg",
+  "id": "wYrJjO5z7SufhRUpIT2swQ",
+  "seq": 966,
+  "pos": 966,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "thread": null,
+  "main": false,
+  "by": "qBSFMsr2hHYKOMblEA_kdA",
+  "kind": "meeting",
+  "ts": 1763700250000,
+  "text": "",
+  "mentions": [
+    "4xq2Q8RPeg7IJLWdEZTWDQ"
+  ],
+  "re": null,
+  "body": {
+    "req": "kPU732GUjZ710T7aQ6PQ_g",
+    "title": "Export as CSV",
+    "topic": "Which columns, which encoding, where the button goes.",
+    "attendees": [
+      "1PC8WineBrUQ-apCjx7tug",
+      "LXCZmuGAXkvO-bSrOkuCfw"
+    ],
+    "requester": "4xq2Q8RPeg7IJLWdEZTWDQ",
+    "start": true
+  },
+  "state": {
+    "status": "ended",
+    "by": "qBSFMsr2hHYKOMblEA_kdA",
+    "at": 1763700250000,
+    "attendees": [
+      "1PC8WineBrUQ-apCjx7tug",
+      "LXCZmuGAXkvO-bSrOkuCfw"
+    ],
+    "end": "ready",
+    "rounds": 1
+  },
+  "env": {
+    "p": "{\"t\":\"post\",\"n\":\"wYrJjO5z7SufhRUpIT2swQ\",\"ts\":1763700250000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"as\":\"qBSFMsr2hHYKOMblEA_kdA\",\"kind\":\"meeting\",\"thread\":null,\"main\":false,\"text\":\"\",\"mentions\":[\"4xq2Q8RPeg7IJLWdEZTWDQ\"],\"re\":null,\"body\":{\"title\":\"Export as CSV\",\"topic\":\"Which columns, which encoding, where the button goes.\",\"attendees\":[\"1PC8WineBrUQ-apCjx7tug\",\"LXCZmuGAXkvO-bSrOkuCfw\"],\"requester\":\"4xq2Q8RPeg7IJLWdEZTWDQ\",\"start\":true}}",
+    "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+    "s": "N9uGCBawE1HYGYolk-CW0q7NIPq09Py9QguAp-4qT8rjb_F76uFoN-fBmSQf0hOEHTNke30jCcuC5V0SBlyhBA"
+  }
+}

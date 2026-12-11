@@ -100,7 +100,7 @@ async function attachAccounts(browser: Browser, providers: Provider[]) {
   const marker = sessionStorage.getItem(signInReturnKey);
   sessionStorage.removeItem(signInReturnKey);
   const returnTo = marker === 'settings' ? 'settings' : marker === 'groups' ? 'groups' : undefined;
-  const heard = accounts.provide(service, await service.start(failed));
+  const heard = accounts.provide(service, await service.start(failed, returnTo === 'settings'));
   if (returnTo && !maybeLeaveOnboarding(returnTo)) {
     const onState = heard.state;
     heard.state = (patch) => {

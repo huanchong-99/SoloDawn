@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
@@ -41,6 +42,43 @@ func TestGroupDeletedPushStopsBusyAIFreesFolderAndKeepsFiles(t *testing.T) {
 	joinAssertEqual(t, "read homes", err, nil)
 	joinAssertEqual(t, "homes emptied", len(homes), 0)
 	joinAssertEqual(t, "rows reset", len(r.h.Rows.Of(testGroup1, "member")), 0)
+}
+
+// The turn that a group deletion ends fires a Deliver when its CLI exits
+// (finishTurnProcessExit). leaveGroup forgets what delivery holds of the
+// group before it ends the sessions, so that Deliver finds nothing; an item
+// held during the turn would otherwise start the CLI again in a group that
+// no longer exists.
+func TestGroupDeletedTurnExitDeliversNothingHeld(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		task := r.work(1, runTask1, "work")
+		r.push(proto.Item{Item: 2, Why: "mention", Msg: testMsg1})
+		r.wantHeld(2)
+
+		// Each close waits until the exit's Deliver has run, the widest window
+		// of the race.
+		prev := Runner
+		Runner = settleAfterClose{prev}
+		leaveGroup(r.h, deliv(r.h), runGroup1)
+		Runner = prev
+		synctest.Wait()
+
+		r.wantTurns(task, "items 1")
+		if n := r.drv.count(); n != 1 {
+			t.Fatalf("%d CLIs started, want 1: the held item started a CLI in the deleted group", n)
+		}
+		joinAssertEqual(t, "no session of the deleted group", len(r.h.Sessions.All()), 0)
+		r.wantSettled()
+	})
+}
+
+// settleAfterClose is a session runtime whose Close returns only when every
+// goroutine of the synctest bubble that it woke has run.
+type settleAfterClose struct{ Runtime }
+
+func (r settleAfterClose) Close(h *Host, key SessionKey) {
+	r.Runtime.Close(h, key)
+	synctest.Wait()
 }
 
 func TestGroupsDeletedHandlesOfflineReconnectAndSyncRefusal(t *testing.T) {

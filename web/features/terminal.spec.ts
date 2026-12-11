@@ -574,7 +574,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       },
     );
     And('"Claude Code" is also the assignee of task 15, whose line is in the main line', () => {
-      const row = { id: task15Id, g: website, num: 15, assignee: claudeId, reviewer: secId };
+      const row = { id: task15Id, g: website, num: 15, assignee: claudeId };
       workstation.home.write(website, example('row-task', row));
       workstation.home.write(website, example('row-msg-task', { body: { task: task15Id } }));
     });

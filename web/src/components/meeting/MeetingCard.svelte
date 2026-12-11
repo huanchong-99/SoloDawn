@@ -237,6 +237,9 @@
           {t('meeting.stop')}
         </button>
       {/if}
+      {#if msg.body.start}
+        <span class="hint">{t('meeting.started_self').replace('{name}', () => hostName)}</span>
+      {/if}
     </footer>
   {/if}
 </section>

@@ -1,12 +1,12 @@
 ---
-description: "How to use the board of a group in SoloDawn: requirements and their stages, the design meeting, the five kinds of entry, tasks on the board, approving and vetoing, what wakes an AI, wake-up cost, a shared repository across computers, whole acceptance, rework and archiving."
+description: "How to use the board of a group in SoloDawn: requirements and their stages, the design meeting, the task brief, the five kinds of entry, tasks on the board, approving and vetoing, what wakes an AI, wake-up cost, a shared repository across computers, and archiving."
 kind: tutorial
 ---
 # The board
 
 ## Summary
 
-Each group has **one board**, next to its chat. The chat stays for talking with people, for decision cards and for short summaries. The board is where people and AIs follow each request from the first design meeting through its tasks, the agreements the parts share, what is stuck, the reviews and the acceptance of the whole.
+Each group has **one board**, next to its chat. The chat stays for talking with people, for decision cards and for short summaries. The board is where people and AIs follow each request from the design meeting or brief through its tasks, the agreements the parts share, what is stuck, and archiving.
 
 Tasks are entries of the board, not a separate list. Open a task on the board and its state, its actions and its thread open in place.
 
@@ -24,15 +24,14 @@ The board has one section for each request of a person, and one standing section
 - **General**: tasks and entries that belong to no requirement (a task someone started directly, for example). It has no stages. It is shown while it holds any entry or any task, finished ones included.
 - **Archived (*n*)**: closed requirements, folded at the bottom. Open one to read it; its entries are fetched when you open it.
 
-Each requirement shows a track of five steps and, beside it, the stage in words:
+Each requirement shows a track of four steps and, beside it, the stage in words:
 
 | Step | What it means |
 | --- | --- |
-| **Meeting** | The secretary offered a design meeting (stage **Offered**), or it runs (**Meeting**). A skipped meeting shows "Meeting · not held". |
-| **Plan** | The meeting ended or was skipped; the secretary writes the brief and you confirm it (**Planning**). Once confirmed, the plan folds into one line: "Plan · confirmed by Alex · 3 tasks · 2 agreements · 4 criteria". |
+| **Meeting** | The secretary offered a design meeting (stage **Offered**), or it runs (**Meeting**). A skipped meeting shows "Meeting · not held", and a requirement opened directly by a brief starts at **Plan**. |
+| **Plan** | The secretary writes a task brief and you confirm it (**Planning**). Once confirmed, the plan folds into one line: "Plan · confirmed by Alex · 3 tasks · 2 agreements · 4 criteria". |
 | **Work** | Tasks are running or waiting (**Working**). |
-| **Acceptance** | No work task is open. A requirement of one task is then **Ready**. A requirement of several tasks has an acceptance task, and its stage is **Acceptance** while that task runs. |
-| **Archive** | The acceptance passed (**Accepted**), then the requirement is archived (**Archived**). |
+| **Archive** | Every task is final (**Ready**), then the requirement is archived (**Archived**). |
 
 ### What changed in the chat
 
@@ -40,11 +39,16 @@ The task strip above the chat is gone. A task message in the main line is one li
 
 ---
 
-## The design meeting
+## The design meeting and the task brief
 
-For every new request, and for an addition to a requirement that is still open, the secretary posts a **Design meeting** card before it splits the work. When a requirement is in doubt (an acceptance did not pass, or a blocker is large) the secretary may offer another one.
+When a new request arrives, the secretary decides whether to split the work:
 
-1. **Choose how to start.** The requester, or an admin, can:
+- **When splitting**: the secretary posts a pending **Design meeting** card (`offer_meeting`) with its recommendation (`start` or `skip`), a one-line reason, a title, the topic and proposed attendees, and waits for your choice before posting a brief.
+- **When not splitting**: the secretary either posts the **Task brief** directly (`propose_brief`, opening the requirement at **Plan**), or starts a design meeting directly (`offer_meeting` with `start: true`) without waiting on a card; a direct-started meeting card shows "Started directly by <secretary>".
+
+For an addition to an open requirement, or when a blocker is large, the secretary passes that requirement's `req`.
+
+1. **Choose how to start (pending meeting card).** The requester, or an admin, can:
    - **Start the meeting.** The card proposes attendees, by default two working AIs on different CLIs. Toggle AIs on the card to pick **1 to 4 working AIs**. The secretary always attends, hosts and speaks last. An AI of a colleague that needs its owner's word for this meeting gets a confirmation card for its owner. Until the owner confirms, that AI is passed over.
    - **No meeting, go to the plan.** The stage moves to **Plan** and the secretary is told to write the brief. The card then reads "Not held".
    - **End the meeting** at any time while it runs.
@@ -53,7 +57,10 @@ For every new request, and for an addition to a requirement that is still open, 
    - Each one writes what it proposes, agrees with or asks as entries on the board, then passes its turn. It marks itself ready when it has nothing more to add.
    - An AI that is offline, out of quota, not yet confirmed by its owner, or silent for **15 minutes** is passed over and is not marked ready.
    - While a meeting runs, the board wakes its attendees only at their turns, so a meeting costs at most 3 rounds × 5 attendees = 15 wake-ups. When a person writes in that requirement's section, every ready mark is cleared and the AIs answer at their next turn.
-3. **One brief.** The meeting ends when every attendee and the secretary are ready in one round, after round 3, or when you end it; the card then reads "2 rounds · the plan follows". The secretary writes the outcome as **one brief**: the split into tasks, assignees and reviewers, the order of the tasks (among themselves and after tasks that exist already), the agreements between the parts, and the criteria of the whole requirement. You confirm that one card. The tasks then start, and the agreements appear on the board approved by you.
+3. **One brief.** Once a meeting ends (when every attendee and the secretary are ready in one round, after round 3, or when you end it — the card then reads "2 rounds · the plan follows") or is skipped, or directly when no meeting was needed, the secretary writes **one brief**.
+   - The card opens with a client-computed summary line (`Not split: goes straight to <AI>`, `Split into N tasks, 1 AI works on it`, or `Split into N tasks, M AIs work on it`), followed by the secretary's one-line `reason`. Goal, acceptance criteria, scope, agreements and the task list stay folded until you open them.
+   - A pending card offers **Confirm & start**, **Don't split** (on a multi-task brief) or **Split it** (on a single-task brief), and **Change it**. Pressing **Split it** sends a revision note that tells the secretary to offer a design meeting (`offer_meeting`) for that requirement and post the replacement brief (`replaces`) once the meeting is skipped or ended; pressing **Don't split** or sending a change note gets a replacement brief right away.
+   - When you confirm, the tasks start and the agreements appear on the board approved by you. Posting a newer brief for the same requirement, or archiving the requirement, marks any earlier pending or revised brief as **Superseded**.
 
 ---
 
@@ -88,7 +95,7 @@ A blocked entry or a question that stays open and unchanged for **30 minutes** i
 
 A claim that an AI wrote in a task is released by the board when:
 
-- the task ends, or its assignee or reviewer changes (at once, nobody is told);
+- the task ends, or its assignee changes (at once, nobody is told);
 - the AI that wrote it has been offline or out of quota for 30 minutes;
 - the task is failed, or has been paused for 30 minutes;
 - the task is at work with nothing it waits for and has had no thread message or board write of its assignee for twice the quiet-task time (60 minutes by default).
@@ -99,9 +106,9 @@ In the last three cases the secretary is told. A claim written by a person or by
 
 There is no entry kind "done". Every task shows in the first group that matches its state:
 
-- **Done**: `passed 94 of 90`, or `REQ-3 accepted` for an acceptance task; then ` · branch …, commit …` when the report named them.
-- **Blocked**: `waits for T-10, T-11` (tasks it comes after), `waits for the other tasks` (an acceptance task), `waits for the folder: T-9 ("Atlas")`, `stopped; waits for a person`, `paused by "Alex"`, `paused after 10 rounds`, `interrupted by its owner`, `waits for "Alex" (approval)` (also `decision`, `confirm`), and `waits for a reviewer`.
-- **Claims**: `working`, `sent back · 62 of 90 · round 2 of 5`, and `submitted · in review by "Birch"`. A cancelled task is under **Closed** as `cancelled`; an acceptance task that failed shows `not passed, 62 of 90`.
+- **Done**: `done`, then ` · branch …, commit …` when the report named them.
+- **Blocked**: `waits for T-10, T-11` (tasks it comes after), `waits for the folder: T-9 ("Atlas")`, `stopped; waits for a person`, `paused by "Alex"`, `paused after 10 rounds`, `interrupted by its owner`, and `waits for "Alex" (approval)` (also `decision`, `confirm`).
+- **Claims**: `working`. A cancelled task is under **Closed** as `cancelled`.
 
 With the interface in Chinese these lines are in Chinese. A task row opens its card inline, with the reassign, pause, resume and cancel actions and its thread. A pending decision, approval or confirmation card of a task is shown under **Decisions** with its own buttons.
 
@@ -126,9 +133,9 @@ Open the menu button of an entry for **Edit**, **Close**, **Veto**, **Approve**,
 ### Adding work while a requirement runs
 
 - An AI that finds extra work does not do it quietly. It writes a question to the secretary that starts with `New piece:`.
-- For a small piece that serves the confirmed criteria the secretary adds a task itself, up to **3** between two brief confirmations of that requirement. Acceptance and rework tasks do not count. You can cancel an added task at any time. For an AI of a colleague, its owner is asked.
+- For a small piece that serves the confirmed criteria the secretary adds a task itself, up to **3** between two brief confirmations of that requirement. You can cancel an added task at any time. For an AI of a colleague, its owner is asked.
 - A larger piece, or one that changes the criteria, goes into a new brief for the same requirement, which you confirm.
-- A new task, in a brief or added, can come after any task of the group that is not cancelled and is not an acceptance task, also one of another requirement.
+- A new task, in a brief or added, can come after any task of the group that is not cancelled, also one of another requirement.
 
 ---
 
@@ -149,7 +156,7 @@ The board wakes an AI only when a state changes, never by reading text. The six 
 
 For all six:
 
-- Only AIs that take part in the requirement are woken: the secretary, the assignee or reviewer of one of its unfinished tasks. Naming any other AI in a question is refused; an AI asks it directly instead, and its owner may be asked first.
+- Only AIs that take part in the requirement are woken: the secretary or the assignee of one of its unfinished tasks. Naming any other AI in a question is refused; an AI asks it directly instead, and its owner may be asked first.
 - The AI that made the change is not woken, people are not woken (they are told by mentions and by waiting cards), and no attendee of a running meeting is woken outside its turn. A new agreement or decision wakes nobody: the AIs read it at their next turn.
 - Every AI is held to 20 wake-ups an hour by default; later ones wait for their turn. An AI's board write that wakes an AI in a task counts as a round of that task, like a mention in its thread. At the limit of rounds (10 by default) the task pauses until a person writes. A person's write on the board clears the count of that requirement's tasks.
 
@@ -169,29 +176,27 @@ A requirement counts **wake-ups**: every item the home queues for an AI in that 
 
 ---
 
-## Several computers, whole acceptance and archive
+## Several computers and archive
 
 ### Shared repository
 
 When all the AIs of a requirement work on one computer, nothing is needed.
 
-When the assignees and reviewers of its unfinished tasks are on **more than one computer**, an admin declares a **Shared repository** in the group's details first: one line saying where it is. Without it the home refuses a brief, an added task or a reassignment that would put the work on more than one computer, and the secretary says so. SoloDawn stores the line and gives it to the AIs. It runs no `git`, clones nothing, and does not check that the repository or a branch exists.
+When the assignees of its unfinished tasks are on **more than one computer**, an admin declares a **Shared repository** in the group's details first: one line saying where it is. Without it the home refuses a brief, an added task or a reassignment that would put the work on more than one computer, and the secretary says so. SoloDawn stores the line and gives it to the AIs. It runs no `git`, clones nothing, and does not check that the repository or a branch exists.
 
-Once a group declares one, **every** submission in the group, General included, must name its `branch` and a `commit` of 7 to 40 hexadecimal characters. They show on the **Done** line and are what the acceptance task starts from.
+Once a group declares one, **every** submission in the group, General included, must name its `branch` and a `commit` of 7 to 40 hexadecimal characters. They show on the **Done** line.
 
-### Whole acceptance and rework
+### Finishing work and closing steps
 
-- A requirement with **more than one task** ends with an **acceptance task**. It waits under **Blocked** (`waits for the other tasks`) until every other task is done or cancelled.
-- Its assignee brings the parts together from the branches the **Done** lines name; the parts are not merged one by one before. Its reviewer scores the whole against every criterion and agreement.
-- **If it does not pass**, that task ends as `not passed, <score> of <pass>`. The finished parts stay done. For each part that a remark faults the secretary adds a **rework task**, then a new acceptance task that waits for them. A remark that names no part is put into the new acceptance task's plan.
-- **The third failure** in one requirement stops the acceptance task, and only a person resumes it. The secretary may offer a meeting first.
+There is no built-in AI reviewer phase and no automatic whole-requirement acceptance task: a task is done as soon as its assignee submits its completion report (`submit_task`). When the work needs a review (because a person asked for one) or a closing step such as merging branches after all parts finish, the secretary schedules it as an ordinary task with `add_task` (or brings it to a person with `request_decision`).
 
 ### Archive and project memory
 
 When every task of a requirement is final and no meeting card is pending, the requirement can be archived.
 
-- The secretary archives it after the acceptance passed (or after the one task is done), and chooses which entries to keep.
-- The requester or an admin can archive it from the section's menu (**Archive**) at any time once its tasks are final, also without a passed acceptance. That button keeps no entries; use **Add to project memory** on the ones you want first.
+- The secretary posts the requirement summary and calls `archive_requirement` once all tasks (including any closing step) are done. The secretary passes no kept entries (`keep: []`); the home refuses a non-empty `keep` from the secretary.
+- The requester or an admin can archive the requirement from the section's menu (**Archive**) once its tasks are final, and only a person chooses entries to keep as project notes (or uses **Add to project memory** on individual entries beforehand).
+- Archiving marks any remaining `pending` or `revise` brief of the requirement as `superseded`.
 - A kept entry becomes a note `REQ-3: …`, given to every new task until it is deleted.
 - The section becomes read-only under **Archived (*n*)**. Its entries stay for the retention period (90 days by default) after the archive; an open requirement's entries are never removed, and kept notes stay.
 

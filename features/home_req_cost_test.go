@@ -71,12 +71,17 @@ func homeRcostSetSteps(sc *godog.ScenarioContext, w *homeRcostWorld) {
 func homeRcostArchiveSteps(sc *godog.ScenarioContext, w *homeRcostWorld) {
 	sc.Step(`^a board home with requirement (REQ-\d+) whose task (\d+) and task (\d+) are done$`, w.openDoneReq)
 	sc.Step(`^"([^"]*)" wrote an open agreement (E\d+) "([^"]*)" and an open decision (E\d+)$`, w.seedTwoEntries)
+	sc.Step(`^"([^"]*)" wrote an open agreement (E\d+) "([^"]*)" on (REQ-\d+)$`, w.seedEntryOnReq)
 	sc.Step(`^requirement (REQ-\d+) at stage "offered" with a pending meeting card$`, w.seedOfferedWithCard)
 	sc.Step(`^requirement (REQ-\d+) with one task that is done$`, w.seedSingleDoneReq)
 	sc.Step(`^requirement (REQ-\d+) with two done tasks and a done acceptance task$`, w.seedAcceptedReq)
+	sc.Step(`^(REQ-\d+) has a pending brief (B\d+) and a revise brief (B\d+)$`, w.seedOpenBriefs)
 	sc.Step(`^an archive of (REQ-\d+) by (?:"([^"]*)"|the (secretary)|(\S+)) is refused with "([^"]*)"$`, w.refuseArchive)
+	sc.Step(`^an archive of (REQ-\d+) by the secretary keeping (E\d+) is refused with "([^"]*)"$`, w.refuseSecretaryKeep)
 	sc.Step(`^(?:the (secretary)|(\S+)) archives (REQ-\d+) keeping (nothing|E\d+)$`, w.archiveReq)
 	sc.Step(`^(REQ-\d+) is at stage "archived" with its archived time$`, w.checkArchivedWithTime)
+	sc.Step(`^brief (B\d+) and brief (B\d+) are "([^"]*)"$`, w.checkBriefStatuses)
+	sc.Step(`^confirming brief (B\d+) by (\S+) is refused with "([^"]*)"$`, w.refuseConfirmBrief)
 	sc.Step(`^the board home holds a context note "([^"]*)" by (\S+)$`, w.checkContextNote)
 	sc.Step(`^no row of (E\d+) or (E\d+) was written by the archive$`, w.checkEntriesUnchanged)
 	sc.Step(`^the board home's state holds no entry of (REQ-\d+)$`, w.checkStateHasNoEntry)
@@ -388,6 +393,71 @@ func (w *homeRcostWorld) seedTwoEntries(by, e1, text, e2 string) error {
 		return err
 	}
 	return w.b.putEntry(e2, by, "decision", "open", nil)
+}
+
+func (w *homeRcostWorld) seedEntryOnReq(by, entry, text, label string) error {
+	return w.b.putEntry(entry, by, "agreement", "open", func(e *proto.BoardRow) {
+		e.Req = w.b.id(label)
+		e.Text = text
+	})
+}
+
+func (w *homeRcostWorld) seedOpenBriefs(label, b1, b2 string) error {
+	req, err := w.b.req(label)
+	if err != nil {
+		return err
+	}
+	ms := w.b.clock.Load()
+	body, err := marshalNoEscape(proto.BriefBody{
+		Title: "Follow-up", Goal: "Finish.", Criteria: []string{"Works"},
+		Scope: proto.BriefScope{In: []string{}, Out: []string{}},
+		Tasks: []proto.BriefTask{{Title: "Do it", Assignee: w.b.id("ai-one"), Depends: []int{}}},
+		Req:   req.ID, Requester: w.b.id("Alex"), Reason: "Single focused task.",
+	})
+	if err != nil {
+		return err
+	}
+	revBy, revText := w.b.id("Alex"), "Split this into separate tasks."
+	m1 := proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: w.b.id(b1)}, Group: w.b.group,
+		By: w.b.id("secretary"), Kind: "brief", Timestamp: ms, Mentions: []string{w.b.id("Alex")},
+		Body: body, State: &proto.CardState{Status: "pending"},
+	}
+	m2 := proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: w.b.id(b2)}, Group: w.b.group,
+		By: w.b.id("secretary"), Kind: "brief", Timestamp: ms, Mentions: []string{w.b.id("Alex")},
+		Body: body, State: &proto.CardState{Status: "revise", By: &revBy, At: &ms, Text: &revText},
+	}
+	req.Cards = append(slices.Clone(req.Cards), m1.ID, m2.ID)
+	return w.b.seed(home.RowOf(m1), home.RowOf(m2), home.RowOf(req))
+}
+
+func (w *homeRcostWorld) refuseSecretaryKeep(label, entry, code string) error {
+	if err := w.sendArchive("secretary", label, entry); err != nil {
+		return err
+	}
+	return w.b.answered(code)
+}
+
+func (w *homeRcostWorld) checkBriefStatuses(b1, b2, status string) error {
+	for _, label := range []string{b1, b2} {
+		msg, err := w.b.msg(w.b.id(label))
+		if err != nil {
+			return err
+		}
+		if msg.State == nil || msg.State.Status != status {
+			return fmt.Errorf("brief %s state = %+v; want status %q", label, msg.State, status)
+		}
+	}
+	return nil
+}
+
+func (w *homeRcostWorld) refuseConfirmBrief(label, who, code string) error {
+	cmd := proto.Act{HomeCommand: w.b.header("act", who), Msg: proto.ID(w.b.id(label)), Action: "confirm"}
+	if err := w.b.send(who, cmd); err != nil {
+		return err
+	}
+	return w.b.answered(code)
 }
 
 func (w *homeRcostWorld) seedOfferedWithCard(label string) error {

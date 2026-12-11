@@ -163,11 +163,11 @@ in case count as two folders (`risks.md` K-35).
 
 **The folders a CLI was used in.** `host.workspaces`
 (`contracts/datachannel.md` section 7) lists, for one CLI, the folders it
-was used in on this computer, so that the person can choose one. The four
+was used in on this computer, so that the person can choose one. The five
 finders are the package `internal/host/workspaces`, which imports nothing
-from `host`; each takes the user's home folder (for Codex and OpenCode, a
+from `host`; each takes the user's home folder (for Codex, OpenCode and DSH, a
 function that asks the CLI's server) and returns folders with the time of
-the newest session in each.
+the newest session in each (zero when the CLI gives no timestamp).
 
 | CLI | Source | Status |
 | --- | --- | --- |
@@ -175,6 +175,7 @@ the newest session in each.
 | Codex | the app-server request `thread/list` with `sortKey` `updated_at` and an empty `modelProviders` (every provider; omitted, it lists only the configured one), through the host's app-server connection (as `model/list` is probed), paged by `nextCursor` until it is null: each thread's `cwd` is the folder and `updatedAt` (seconds) its time. `sourceKinds` is left out, so the threads of interactive sources (`cli`, `vscode`) are listed, not those of `codex exec`. Its own interface: it lists the compressed rollouts (`.jsonl.zst`) too, and does not depend on the file layout | `[verified]` in the generated schema of Codex CLI 0.164.0 and by a run on one macOS computer: 40 threads, 27 folders, newest first, the same with and without `modelProviders` there (one provider); `[source]` the provider filter, `app-server/src/request_processors/thread_processor.rs:5919-5929` of `rust-v0.164.0` |
 | OpenCode | `GET /api/session?order=desc&limit=1000` (newest created first) of `opencode serve`, then `&cursor=` with `cursor.next` until a page is empty, through the server the driver already starts to list models; the finder gets the fetch as a function. Each session's `location.directory` is the folder and `time.updated` (milliseconds) its time. Version 1.19.6 has no `/api/project` | `[source]` OpenCode v1.19.6: the route in `packages/protocol/src/groups/session.ts`, the fields in `packages/schema/src/session.ts`, the listing of every session without `directory` or `project` in `packages/core/src/session.ts` (`list`) |
 | Qwen Code | the session files `projects/<sanitized-cwd>/chats/*.jsonl` under `QWEN_RUNTIME_DIR`, else `QWEN_HOME`, else `~/.qwen`, read as for Claude Code: every record has `cwd` | `[documented]` the path ([headless documentation](https://qwenlm.github.io/qwen-code-docs/en/users/features/headless/)); `[source]` Qwen Code v0.28.6, not run: `cwd: string` in `ChatRecord`, `packages/core/src/services/chatRecordingService.ts:549`; the directory in `Storage.getRuntimeBaseDir` and `getGlobalQwenDir`, `packages/core/src/config/storage.ts:172-203`. A runtime directory set in Qwen Code's settings is not followed, since the node does not open that file |
+| DSH | `session/list` over `dsh --profile acp` stdio JSON-RPC, paged by `nextCursor`, already newest first; each entry's `cwd` is the folder, and `updatedAt` (RFC3339, if present) its time — DSH 0.2.2-rc.5 omits `updatedAt`, so `used` is `0` | `[verified on macOS]` and `[source]` `@deepseek-ai/dsh@0.2.2-rc.5` (`packages/acp/acp/src/index.ts`: `listSessions` returns `{sessionId, cwd}` sorted by `createdAt` desc, including desktop app sessions) |
 
 - Claude Code and Qwen Code: the finder walks the projects newest first and
   opens a session file only when the request asks for the next folder, so

@@ -14,19 +14,19 @@ import (
 )
 
 var (
-	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"agreements":{"type":"array","items":{"type":"object","properties":{"entry":{"type":"string"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}},"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"lookup":{"type":"object","properties":{"date":{"type":"string"},"online":{"type":"boolean"}},"required":["online"],"additionalProperties":false},"preset":{"type":"string"},"replaces":{"type":"string"},"req":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"after":{"type":"array","items":{"type":"string"}},"assignee":{"type":"string"},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"effort":{"type":"string"},"model":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["title","assignee"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
+	proposeBriefSchema = stdjson.RawMessage(`{"type":"object","properties":{"agreements":{"type":"array","items":{"type":"object","properties":{"entry":{"type":"string"},"text":{"type":"string"},"to":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}},"criteria":{"type":"array","items":{"type":"string"}},"goal":{"type":"string"},"lookup":{"type":"object","properties":{"date":{"type":"string"},"online":{"type":"boolean"}},"required":["online"],"additionalProperties":false},"preset":{"type":"string"},"reason":{"type":"string"},"replaces":{"type":"string"},"req":{"type":"string"},"requester":{"type":"string"},"scope_in":{"type":"array","items":{"type":"string"}},"scope_out":{"type":"array","items":{"type":"string"}},"tasks":{"type":"array","items":{"type":"object","properties":{"after":{"type":"array","items":{"type":"string"}},"assignee":{"type":"string"},"depends":{"type":"array","default":[],"items":{"type":"integer","minimum":0}},"effort":{"type":"string"},"model":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["title","assignee"],"additionalProperties":false}},"title":{"type":"string"}},"required":["title","reason","goal","criteria","scope_in","scope_out","tasks"],"additionalProperties":false}`)
 
 	setTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["pause","resume","cancel"]},"assignee":{"type":"string"},"task":{"type":"string"}},"required":["task"],"additionalProperties":false}`)
 
 	requestDecisionSchema = stdjson.RawMessage(`{"type":"object","properties":{"context":{"type":"string"},"options":{"type":"array","items":{"type":"object","properties":{"effect":{"type":"string"},"label":{"type":"string"}},"required":["label","effect"],"additionalProperties":false}},"question":{"type":"string"},"recommended":{"type":"integer","minimum":0},"to":{"type":"array","items":{"type":"string"}}},"required":["question","options","to"],"additionalProperties":false}`)
 
-	offerMeetingSchema = stdjson.RawMessage(`{"type":"object","properties":{"attendees":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"},"recommend":{"type":"string","enum":["start","skip"]},"req":{"type":"string"},"requester":{"type":"string"},"title":{"type":"string"},"topic":{"type":"string"}},"required":["topic","attendees","recommend","reason"],"additionalProperties":false}`)
+	offerMeetingSchema = stdjson.RawMessage(`{"type":"object","properties":{"attendees":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"},"recommend":{"type":"string","enum":["start","skip"]},"req":{"type":"string"},"requester":{"type":"string"},"start":{"type":"boolean"},"title":{"type":"string"},"topic":{"type":"string"}},"required":["topic","attendees"],"additionalProperties":false}`)
 
 	addTaskSchema = stdjson.RawMessage(`{"type":"object","properties":{"after":{"type":"array","default":[],"items":{"type":"string"}},"assignee":{"type":"string"},"effort":{"type":"string"},"model":{"type":"string"},"plan":{"type":"string"},"req":{"type":"string"},"title":{"type":"string"},"why":{"type":"string"}},"required":["req","title","plan","assignee","why"],"additionalProperties":false}`)
 
 	answerDecisionSchema = stdjson.RawMessage(`{"type":"object","properties":{"choice":{"type":"string"},"decision":{"type":"string"},"opinion":{"type":"string"}},"required":["decision","opinion"],"additionalProperties":false}`)
 
-	archiveReqSchema = stdjson.RawMessage(`{"type":"object","properties":{"keep":{"type":"array","items":{"type":"string"}},"req":{"type":"string"}},"required":["req","keep"],"additionalProperties":false}`)
+	archiveReqSchema = stdjson.RawMessage(`{"type":"object","properties":{"req":{"type":"string"}},"required":["req"],"additionalProperties":false}`)
 )
 
 func init() {
@@ -54,7 +54,7 @@ func init() {
 		Call:        callRequestDecision,
 	})
 	Register(Tools, "offer_meeting", Tool{
-		Description: "Open a requirement or propose a design meeting for an open requirement, asking the requester whether to hold the meeting, with your recommendation (start or skip) and its reason in one line.",
+		Description: "Open a requirement or propose a design meeting for an open requirement, asking the requester whether to hold the meeting with your recommendation (start or skip) and reason in one line, or start immediately with start: true when not splitting.",
 		Schema:      offerMeetingSchema,
 		For:         onlySecretary,
 		Call:        callOfferMeeting,
@@ -66,7 +66,7 @@ func init() {
 		Call:        callAddTask,
 	})
 	Register(Tools, "archive_requirement", Tool{
-		Description: "Archive a finished requirement and keep selected board entries as project notes.",
+		Description: "Archive a finished requirement.",
 		Schema:      archiveReqSchema,
 		For:         onlySecretary,
 		Call:        callArchiveRequirement,
@@ -83,7 +83,7 @@ type secOKReply struct {
 	OK bool `json:"ok"`
 }
 
-type offerMeetingReply struct {
+type secCardReply struct {
 	ID  string `json:"id"`
 	Req string `json:"req,omitempty"`
 }
@@ -121,6 +121,7 @@ type briefLookupInput struct {
 
 type proposeBriefInput struct {
 	Title      string                 `json:"title"`
+	Reason     string                 `json:"reason"`
 	Goal       string                 `json:"goal"`
 	Criteria   []string               `json:"criteria"`
 	ScopeIn    []string               `json:"scope_in"`
@@ -140,8 +141,9 @@ type offerMeetingInput struct {
 	Attendees []string `json:"attendees"`
 	Requester *string  `json:"requester,omitempty"`
 	Req       *string  `json:"req,omitempty"`
-	Recommend string   `json:"recommend"`
-	Reason    string   `json:"reason"`
+	Start     *bool    `json:"start,omitempty"`
+	Recommend *string  `json:"recommend,omitempty"`
+	Reason    *string  `json:"reason,omitempty"`
 }
 
 type addTaskInput struct {
@@ -164,8 +166,7 @@ type answerDecisionReply struct {
 }
 
 type archiveReqInput struct {
-	Req  string   `json:"req"`
-	Keep []string `json:"keep"`
+	Req string `json:"req"`
 }
 
 type setTaskInput struct {
@@ -284,7 +285,7 @@ func callProposeBrief(ctx context.Context, h *Host, c Caller, raw stdjson.RawMes
 	if err != nil {
 		return nil, err
 	}
-	if err := checkBriefSecrets(in); err != nil {
+	if err := checkBriefInput(in); err != nil {
 		return nil, err
 	}
 	hdr := secHomeHeader(h, c, "post")
@@ -301,11 +302,24 @@ func callProposeBrief(ctx context.Context, h *Host, c Caller, raw stdjson.RawMes
 	if _, err := h.Command(ctx, c.Home, marshalWire(post)); err != nil {
 		return nil, err
 	}
-	return secIDReply{ID: string(hdr.Nonce)}, nil
+	return secCardReply{
+		ID:  string(hdr.Nonce),
+		Req: secOfferedReqLabel(h, c.Group, in.Req, string(hdr.Nonce)),
+	}, nil
+}
+
+func checkBriefInput(in proposeBriefInput) error {
+	if err := checkBriefSecrets(in); err != nil {
+		return err
+	}
+	if in.Reason == "" {
+		return &Error{Code: "bad_request", Message: "propose_brief requires reason"}
+	}
+	return checkOneLine("reason", in.Reason)
 }
 
 func checkBriefSecrets(in proposeBriefInput) error {
-	texts := slices.Concat([]string{in.Title, in.Goal, in.Preset}, in.Criteria, in.ScopeIn, in.ScopeOut)
+	texts := slices.Concat([]string{in.Title, in.Reason, in.Goal, in.Preset}, in.Criteria, in.ScopeIn, in.ScopeOut)
 	for _, t := range in.Tasks {
 		texts = append(texts, t.Title, t.Why)
 	}
@@ -381,7 +395,7 @@ func assembleBriefBody(h *Host, group string, dir secDirectory, in proposeBriefI
 		return proto.BriefBody{}, "", err
 	}
 	return proto.BriefBody{
-		Title: in.Title, Goal: in.Goal, Criteria: in.Criteria,
+		Title: in.Title, Reason: in.Reason, Goal: in.Goal, Criteria: in.Criteria,
 		Scope: proto.BriefScope{In: in.ScopeIn, Out: in.ScopeOut}, Tasks: tasks,
 		Requester: string(requester), Replaces: in.Replaces,
 		Preset: in.Preset, Req: string(reqID), Agreements: agreements,
@@ -752,22 +766,60 @@ func callOfferMeeting(ctx context.Context, h *Host, c Caller, raw stdjson.RawMes
 	if _, err := h.Command(ctx, c.Home, marshalWire(post)); err != nil {
 		return nil, err
 	}
-	return offerMeetingReply{
+	return secCardReply{
 		ID:  string(hdr.Nonce),
 		Req: secOfferedReqLabel(h, c.Group, in.Req, string(hdr.Nonce)),
 	}, nil
 }
 
 func checkMeetingSecrets(in offerMeetingInput) error {
+	if err := checkMeetingTextSecrets(in); err != nil {
+		return err
+	}
+	return checkMeetingMode(in)
+}
+
+func checkMeetingTextSecrets(in offerMeetingInput) error {
 	if in.Title != nil {
 		if err := CheckOutboundSecret(*in.Title); err != nil {
 			return err
 		}
 	}
-	if err := checkSecSecrets(in.Topic, in.Reason); err != nil {
+	if err := CheckOutboundSecret(in.Topic); err != nil {
 		return err
 	}
-	return checkOneLine("reason", in.Reason)
+	if in.Reason != nil {
+		return CheckOutboundSecret(*in.Reason)
+	}
+	return nil
+}
+
+func checkMeetingMode(in offerMeetingInput) error {
+	if in.Start != nil && *in.Start {
+		return checkMeetingStartMode(in)
+	}
+	return checkMeetingOfferMode(in)
+}
+
+func checkMeetingStartMode(in offerMeetingInput) error {
+	if in.Recommend != nil || in.Reason != nil {
+		return &Error{Code: "bad_request", Message: "offer_meeting with start true must not include recommend or reason"}
+	}
+	return nil
+}
+
+func checkMeetingOfferMode(in offerMeetingInput) error {
+	if !validMeetingRecommend(in.Recommend) {
+		return &Error{Code: "bad_request", Message: "offer_meeting requires recommend (start or skip) when start is not true"}
+	}
+	if in.Reason == nil || *in.Reason == "" {
+		return &Error{Code: "bad_request", Message: "offer_meeting requires reason when start is not true"}
+	}
+	return checkOneLine("reason", *in.Reason)
+}
+
+func validMeetingRecommend(rec *string) bool {
+	return rec != nil && (*rec == "start" || *rec == "skip")
 }
 
 // checkOneLine refuses a reason or a why of more than one line or of more
@@ -795,7 +847,9 @@ func prepareMeetingBody(h *Host, c Caller, in offerMeetingInput) (proto.MeetingS
 	}
 	return proto.MeetingSigned{
 		Title: title, Topic: in.Topic, Attendees: attendees, Requester: requester, Req: reqID,
-		Recommend: in.Recommend, Reason: in.Reason,
+		Start:     proto.True(in.Start != nil && *in.Start),
+		Recommend: derefStr(in.Recommend),
+		Reason:    derefStr(in.Reason),
 	}, requester, nil
 }
 
@@ -970,32 +1024,16 @@ func callArchiveRequirement(ctx context.Context, h *Host, c Caller, raw stdjson.
 	if err != nil {
 		return nil, err
 	}
-	keep, err := resolveEntryIDs(h, c.Group, in.Keep)
-	if err != nil {
-		return nil, err
-	}
 	cmd := proto.ReqArchive{
 		ReqCommand: proto.ReqCommand{
 			HomeCommand: secHomeHeader(h, c, "req"),
 			Op:          "archive",
 			ID:          proto.ID(reqRow.ID),
 		},
-		Keep: keep,
+		Keep: []proto.ID{},
 	}
 	if _, err := h.Command(ctx, c.Home, marshalWire(cmd)); err != nil {
 		return nil, err
 	}
 	return secOKReply{OK: true}, nil
-}
-
-func resolveEntryIDs(h *Host, group string, refs []string) ([]proto.ID, error) {
-	ids := make([]proto.ID, len(refs))
-	for i, ref := range refs {
-		row, err := resolveBoardEntry(h, group, ref)
-		if err != nil {
-			return nil, err
-		}
-		ids[i] = proto.ID(row.ID)
-	}
-	return ids, nil
 }

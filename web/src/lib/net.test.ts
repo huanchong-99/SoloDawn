@@ -2174,6 +2174,151 @@ describe('start (live)', () => {
       expect(pc.closes).toBe(1);
       expect(rv.known(foreign.id)).toBe(false);
     });
+    expect(net.path(foreignHome)).toBeUndefined();
     expect(await loadJoined(() => idb)).toEqual({});
+
+    // Re-learning the same foreign home later via host.info (reach) re-adds a fresh Home and dials a new peer.
+    const { re: _re, ok: _ok, ...hostInfo } = p.decode(p.HostInfo, goldens['host-info-answer']);
+    const pageRv = clients[0];
+    pageRv.ready();
+    const ownPc = await answerNode(pageRv, own, browser.id, undefined);
+    ownPc.ctl.deliver(welcomeFrame(1, own.id, 'Own', []));
+    await vi.waitFor(() => expect(net.homes.find((h) => h.device === own.id)?.ctl).toBeDefined());
+    const offersBefore = rv.offersFor(foreign.id).length;
+    ownPc.ctl.deliver({
+      ...hostInfo,
+      t: 'host.info',
+      homes: [{ g: 'DDDDDDDDDDDDDDDDDDDDDA', home: foreign.id, name: 'Again' }],
+    });
+    await vi.waitFor(() => {
+      expect(net.homes.some((h) => h.device === foreign.id)).toBe(true);
+      expect(rv.offersFor(foreign.id).length).toBeGreaterThan(offersBefore);
+    });
+    expect(net.homes.find((h) => h.device === foreign.id)).not.toBe(foreignHome);
+  });
+
+  it('keeps own home, non-empty foreign homes, unjoined watched homes, and homes with active watches or invites on delete', async () => {
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const own = await newDevice();
+    const foreign = await newDevice();
+    const watchedOnly = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+    );
+    await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own'));
+    await saveOwner(() => idb, log, {});
+    const rvUrl = 'wss://del-guards-rv.example/rv';
+    await saveJoined(() => idb, {
+      [own.id]: { name: 'OwnJoined', url: rvUrl },
+      [foreign.id]: { name: 'Foreign', url: rvUrl },
+    });
+
+    const { net } = startTracked('live');
+    await vi.waitFor(() => expect(clients.some((way) => way.url === rvUrl)).toBe(true));
+    const rv = clients.find((way) => way.url === rvUrl)!;
+    rv.ready();
+    const ownGroup = 'AAAAAAAAAAAAAAAAAAAAAA';
+    const foreignG2 = 'BBBBBBBBBBBBBBBBBBBBBA';
+    const ownPc = await answerNode(rv, own, browser.id, undefined);
+    ownPc.ctl.deliver(welcomeFrame(1, own.id, 'Own', [{ g: ownGroup, name: 'OwnG', seq: 1 }]));
+    const foreignPc = await answerNode(rv, foreign, browser.id, undefined);
+    foreignPc.ctl.deliver({
+      ...welcomeFrame(1, foreign.id, 'Foreign', [
+        { g: websiteId, name: 'Shared1', seq: 1 },
+        { g: foreignG2, name: 'Shared2', seq: 1 },
+      ]),
+      owner: false,
+    });
+    const ownHome = net.homes.find((h) => h.device === own.id)!;
+    const foreignHome = net.homes.find((h) => h.device === foreign.id)!;
+    await vi.waitFor(() => {
+      expect(ownHome.groups.map((g) => g.g)).toEqual([ownGroup]);
+      expect(foreignHome.groups.map((g) => g.g)).toEqual([websiteId, foreignG2]);
+    });
+
+    // 1. Own node is never forgotten even when present in joined and its last group is deleted.
+    ownPc.ctl.deliver({ t: 'groups', groups: [], deleted: [ownGroup] });
+    await vi.waitFor(() => expect(ownHome.groups).toEqual([]));
+    expect(net.homes.some((h) => h.device === own.id)).toBe(true);
+    expect(ownPc.closes).toBe(0);
+    expect((await loadJoined(() => idb))[own.id]).toBeDefined();
+
+    // 2. Foreign home with another live group stays joined and connected.
+    foreignPc.ctl.deliver({
+      t: 'groups',
+      groups: [{ g: foreignG2, name: 'Shared2', seq: 1 }],
+      deleted: [websiteId],
+    });
+    await vi.waitFor(() => expect(foreignHome.groups.map((g) => g.g)).toEqual([foreignG2]));
+    expect(net.homes.some((h) => h.device === foreign.id)).toBe(true);
+    expect(foreignPc.closes).toBe(0);
+    expect((await loadJoined(() => idb))[foreign.id]).toBeDefined();
+
+    // 3. Unjoined watched-only home does not rewrite joined storage on deleted push.
+    const stopWatchedOnly = net.watchHost!(watchedOnly.id);
+    const watchedPc = await answerNode(rv, watchedOnly, browser.id, undefined);
+    watchedPc.ctl.deliver({ ...welcomeFrame(1, watchedOnly.id, 'Watched', []), owner: false });
+    await vi.waitFor(() =>
+      expect(net.homes.find((h) => h.device === watchedOnly.id)?.ctl).toBeDefined(),
+    );
+    const txSpy = vi.spyOn(idb, 'open');
+    watchedPc.ctl.deliver({ t: 'groups', groups: [], deleted: [websiteId] });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(txSpy).not.toHaveBeenCalled();
+    txSpy.mockRestore();
+    stopWatchedOnly();
+
+    // 4. Active watch on foreign keeps its connection open while forgetting joined[foreign.id].
+    const stopWatch = net.watchHost!(foreign.id);
+    foreignPc.ctl.deliver({ t: 'groups', groups: [], deleted: [foreignG2] });
+    await vi.waitFor(async () => expect((await loadJoined(() => idb))[foreign.id]).toBeUndefined());
+    expect(foreignPc.closes).toBe(0);
+    expect(net.homes.some((h) => h.device === foreign.id)).toBe(true);
+    stopWatch();
+    expect(foreignPc.closes).toBe(1);
+    expect(net.homes.some((h) => h.device === foreign.id)).toBe(false);
+  });
+
+  it('keeps foreign home alive when welcome.deleted arrives while an invitation to it is in flight', async () => {
+    const browser = await loadDevice({ crypto, idb: () => idb });
+    const own = await newDevice();
+    const foreign = await newDevice();
+    const log = new DeviceLog(crypto, browser.id);
+    await log.apply(
+      await signDeviceEntry(browser, browser.id, 1, 'add', browser.id, 'browser', 'Web'),
+    );
+    await log.apply(await signDeviceEntry(browser, browser.id, 2, 'add', own.id, 'node', 'Own'));
+    await saveOwner(() => idb, log, {});
+
+    const { net } = startTracked('live');
+    await vi.waitFor(() => expect(clients.length).toBeGreaterThanOrEqual(1));
+    const rv = clients[0];
+    rv.ready();
+
+    // Start an invitation to foreign whose welcome lists groups: [] and deleted: [websiteId],
+    // so home.ondeleted fires during joinGroup while invited.has(foreign.id) is true.
+    const invGroup = 'CCCCCCCCCCCCCCCCCCCCCA';
+    const joining = net.join!(
+      { g: invGroup, home: foreign.id, url: rv.url },
+      'Q',
+      new AbortController().signal,
+    );
+    const joinPc = await answerNode(rv, foreign, browser.id, undefined);
+    joinPc.ctl.deliver({
+      ...welcomeFrame(1, foreign.id, 'Foreign', []),
+      deleted: [websiteId],
+      owner: false,
+      v: wireVersion,
+    });
+    await vi.waitFor(() => expect(joinPc.ctl.frames().at(-1)?.t).toBe('cmd'));
+    joinPc.ctl.deliver({ t: 'cmd', re: joinPc.ctl.frames().at(-1)!.id, ok: true });
+    joinPc.ctl.deliver({ t: 'groups', groups: [{ g: invGroup, name: 'NewG', seq: 1 }] });
+
+    await joining;
+    const foreignHome = net.homes.find((h) => h.device === foreign.id);
+    expect(foreignHome).toBeDefined();
+    expect(foreignHome?.groups.map((g) => g.g)).toEqual([invGroup]);
+    expect(joinPc.closes).toBe(0);
   });
 });

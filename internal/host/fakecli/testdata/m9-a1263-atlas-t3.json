@@ -7,8 +7,6 @@
     {"dir":"mcp<-cli","msg":{"id":1,"jsonrpc":"2.0","method":"tools/list"}},
     {"dir":"mcp->cli","msg":{"id":1,"jsonrpc":"2.0","result":{}}},
     {"dir":"stdout","msg":{"session_id":"$session","subtype":"init","type":"system"}},
-    {"dir":"mcp<-cli","msg":{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"branch":"feat/accept","commit":"3333333","summary":"Verified integrated connection path requirement."},"name":"submit_task"}}},
-    {"dir":"mcp->cli","msg":{"id":2,"jsonrpc":"2.0","result":{"isError":false}}},
     {"dir":"stdout","msg":{"is_error":false,"session_id":"$session","subtype":"success","type":"result"}}
   ]
 }

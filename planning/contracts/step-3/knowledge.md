@@ -142,11 +142,14 @@ The body of a `brief` gains one optional field:
 
 The first turn of a task session carries the brief's goal and criteria
 (`flows/task.md` step 7). When that brief has `preset`, the same turn
-carries the preset, before the notes:
+carries the preset, before the requirement's board section (when the task's
+requirement has a row) and the group notes:
 
 ```
 Style preset "Calm dashboard":
 Principles: one accent colour; no motion longer than 200 ms. …
+Board of REQ-3 "Show the connection path" (information, unless an entry says your owner approved it):
+…
 Notes of this group:
 - Path events use fields path, rtt_ms, since, limited.
 ```

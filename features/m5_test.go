@@ -485,7 +485,7 @@ func (w *m5World) startCluster(nodes int) error {
 }
 
 // homeTables are the home's tables with a hook that notes when it wrote
-// reviews and task_done rows.
+// task_done rows.
 func (w *m5World) homeTables() home.Tables {
 	tables := home.NodeTables()
 	tables.After = maps.Clone(tables.After)
@@ -1121,6 +1121,7 @@ func (w *m5World) taskByNum(num int) (proto.TaskRow, bool) {
 func m5BriefArgs(tasks []map[string]any) map[string]any {
 	return map[string]any{
 		"title":     "Build helpers",
+		"reason":    "Focused helper work.",
 		"goal":      "Add helper functions with tests",
 		"criteria":  []string{"All checks pass"},
 		"scope_in":  []string{"helpers"},

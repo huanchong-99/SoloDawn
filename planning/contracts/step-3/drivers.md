@@ -244,41 +244,67 @@ The step 3 drivers:
 | --- | --- | --- | --- | --- | --- |
 | `opencode` (T3-2) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 | `qwen` (T3-3) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
+| `dsh` | `api_key` | `1` (`DSH_PERMISSION_MODE=read-only`) `[verified in VM]`; `2`, `3` `[unverified]` (no mode turns off permission prompts) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
 
 **The fifth driver: DSH** (owner, 2026-12-10; R-1, R-166), repository
-`deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. The node starts
-`dsh --profile acp` and talks to it over standard input and output. This is
-DSH's own interface, not general ACP support: no other agent is connected
-that way. `[documented]` in `packages/acp/acp/README.md` of that repository,
-not run: new and resumed sessions, MCP servers given per session, the
-choice of model and thinking level, cancelling, permission requests, and
-context usage.
+`deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. Tested with pinned
+`@deepseek-ai/dsh@0.2.2-rc.5` (source `0.2.3-alpha.4`). The node starts
+`dsh --profile acp` and talks to it over newline-delimited JSON-RPC 2.0 on
+standard input and output (logs on stderr). This is DSH's own interface,
+not general ACP support: no other agent is connected that way.
 
-What the driver must offer, beside section 3:
+Findings (2026-12-11):
 
-- the node finds DSH by itself and lists it with the other four; the owner
-  pastes no prompt, writes no script or scheduled task and edits no file of
-  DSH;
-- model and thinking level are chosen when the AI is added, and one DSH can
-  be added several times with different models;
-- it starts as soon as work arrives, continues the same conversation, and
-  can be paused and interrupted;
-- its permission requests become cards for its owner;
-- it can be the secretary;
-- `takeover` is `none` in the first version, as for OpenCode and Qwen Code.
-
-`[unverified]`, to be checked on a real machine before the driver is
-written; what is found is written here and into the tables of this section
-and of section 10, in the pull request that builds the driver:
-
-- whether the models set up in DSH's desktop app are visible through this
-  interface. If not, the page tells the owner where to set them up once;
-- whether DSH asks for permission at each call of the node's own tools,
-  which section 3 does not allow;
-- which version of Node.js `dsh --profile acp` needs;
-- whether DeepSeek's terms let another program start DSH under an account
-  sign-in. Until that is known, `accounts` is `["api_key"]` (section 2);
-- on Windows, that Chinese text arrives intact and no window flashes.
+- **Discovery:** `[verified on macOS]` when only the DSH desktop app is
+  installed, `dsh` is not on `PATH`; the CLI is at
+  `/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`,
+  a shell wrapper running the app's embedded Electron Node (`v24.21.0`).
+  Discovery checks `PATH` first, then that macOS app-bundle path. Windows
+  desktop-app location: `[unverified]`.
+- **Node.js requirement:** `[verified in VM]` published `@deepseek-ai/dsh@0.2.2-rc.5`
+  declares `node >=24.9.0` (source `package.json`: `^24.22.3 || >=26.13.1`);
+  verified running under Node 24.22.3 (`[verified in VM]`) and embedded Node
+  24.21.0 (`[verified on macOS]`).
+- **Desktop models:** `[verified on macOS]` models configured in DSH's desktop
+  app (e.g. "DeepSeek Account": `DeepSeek-V4.1-Flash`, `DeepSeek-V4-Pro`,
+  alongside "DeepSeek" `deepseek-official`: `deepseek-v4-flash`) are visible
+  through `session/new`'s `configOptions` (`model` select values are JSON-string
+  pairs such as `["deepseek-account","deepseek-flash"]`; `reasoning_effort`
+  options `off`, `low`, `high`, `max`). Because `accounts` is `["api_key"]`
+  only, the driver skips options whose provider (first element of the pair) is
+  `"deepseek-account"` when listing models.
+- **MCP and permissions:** `[verified on macOS]` a stdio MCP server passed per
+  session in `session/new.mcpServers` as `[{name, command, args, env:[]}]` mounts
+  its tools as `mcp__<name>__<tool>` and produces no `session/request_permission`
+  on calls to the node's own tools. Sensitive built-in actions (e.g. bash write
+  outside workspace) produce one `session/request_permission` (`allow-once` /
+  `reject-once`), answered with `{outcome:{outcome:"selected",optionId:"allow-once"}}`
+  or `"reject-once"`. No mode turns these off (`modes` unsupported); the driver
+  routes them to the owner's approval card.
+- **Session lifecycle, cancel, resume, UTF-8:** `[verified on macOS]`
+  `session/cancel` makes an in-flight `session/prompt` return
+  `{stopReason:"cancelled"}` at once and leaves the session usable;
+  `session/close` returns `{}`; `session/load` returns `-32601` (unsupported);
+  `session/resume` restores the session and its model across process restarts
+  without history replay; `session/list` returns persisted sessions newest first
+  (including desktop app sessions); UTF-8 Chinese text survives both ways.
+  `[verified in VM]` keyless `session/prompt` fails with
+  `llm-deepseek: no API key for provider route "deepseek-official"` (mapped to
+  `login_invalid`); `--patch` disabling `agent-instructions` keeps repository
+  configuration out of group sessions; `--patch` redirecting
+  `session-persistence-jsonl.config.root` keeps model probes out of
+  `~/.dsh/sessions`.
+- **Terms (`accounts`):** DeepSeek Terms of Use (updated 2026-03-27, section
+  3.5) prohibit automated setups without explicit permission for third-party
+  programs to launch DSH under account sign-in; `accounts` stays `["api_key"]`
+  until terms clearly allow account sign-in (`[unverified]` for account types).
+- **Side effects:** `[verified on macOS]` any `dsh --profile acp` run creates
+  `~/.dsh/profiles/acp` (four small files). Under a sandboxed shell without
+  network, model streaming fails with `turn failed: DeepSeek Messages stream
+  ended before message_stop` and the next prompt hangs.
+- **Still `[unverified]`:** Windows app-bundle path, Windows Chinese UTF-8 over
+  stdio and no console window flash; behaviour with an expired login; MCP over
+  HTTP; live `usage_update` token counts (`[documented]` in `updates.ts`).
 
 ## 9. Open points and what is not verified
 
@@ -318,6 +344,7 @@ new model appears without a release of SoloDawn.
 | `codex` | `model/list` on `codex app-server`, after `initialize` `[verified]` (8 models); asked again with `cursor` = the answer's `nextCursor` until there is none; hidden entries are not asked for `[documented]` | `model` (not `id`, the name of the catalog entry), `displayName` | `supportedReasoningEfforts[].reasoningEffort`, in the order given | `serviceTiers` is not empty. `[unverified]` that every such tier is a faster one |
 | `opencode` | `GET /api/model` of `opencode serve`; the same list as `opencode models --verbose` `[documented]`; the fields are `[unverified]` | `provider/model`, its name | the model's variants | — |
 | `qwen` | not read. No listing is documented for headless mode, and its settings file can hold a credential, which the node never reads (`contracts/drivers.md` 1.4, R-50) | — | — | — |
+| `dsh` | start `dsh --profile acp --patch <tmp>` (redirecting `session-persistence-jsonl.config.root` to a temp dir), send `initialize` and `session/new`, read `configOptions` (`model` and `reasoning_effort`, skipping `deepseek-account` options while `accounts` is `["api_key"]` only, and querying additional models with `session/set_config_option`), then `session/close` and close stdin `[verified in VM]` `[verified on macOS]` | `options[].value` (JSON-string `[provider,model]` pair), `options[].name` | `reasoning_effort` option values (`off`, `low`, `high`, `max`) | — |
 
 - **A CLI without a listing**, a listing that fails, and a list in a shape
   the driver does not know all give the empty list. The host guesses
@@ -386,6 +413,7 @@ and `effort`; an empty value passes nothing, as in step 1.
 | `codex` | `model` of `thread/start` and `thread/resume` `[verified]` against the generated schema of 0.164.0 | `config.model_reasoning_effort` of the same `[documented]` | `-m <model>` and `-c model_reasoning_effort="<effort>"` on `codex resume` `[documented]` |
 | `opencode` | `POST /api/session/{id}/model` before the first prompt of a process `[documented]` | `variant` in the structured selection body `[documented]` | no takeover (section 8) |
 | `qwen` | `startupConfig.modelServiceId` of `POST /session`, behind the capability `session_startup_config`; `--model` in stream-json mode `[documented]` | `startupConfig.reasoningEffort` `[documented]` | no takeover (section 8) |
+| `dsh` | `session/set_config_option` with `configId: "model"` before the first prompt of a process `[verified in VM]` `[verified on macOS]` | `session/set_config_option` with `configId: "reasoning_effort"` `[verified in VM]` `[verified on macOS]` | no takeover (section 8) |
 
 - **A changed model or level applies at the member's next turn**
   (2026-11-29; before, at the next start, so an open CLI kept the old

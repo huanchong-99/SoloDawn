@@ -23,10 +23,30 @@ var breqNoBrief = []string{reqOffered, reqMeeting, reqArchived, reqOpen}
 // breqShape returns what is wrong with what the body of a brief says of a
 // requirement by itself, or "".
 func breqShape(b proto.BriefBody) string {
-	if b.Req == "" && len(b.Agreements) > 0 {
-		return "a brief without req has no agreements"
+	if b.Req == "" && b.Replaces == nil {
+		if fault := breqNewReqFault(b); fault != "" {
+			return fault
+		}
 	}
-	for i, a := range b.Agreements {
+	return breqAgreementsFormed(b.Agreements)
+}
+
+// breqNewReqFault checks what a brief that opens a new requirement must satisfy:
+// a requirement title of 1 to 120 code points and no entry-approval agreements.
+func breqNewReqFault(b proto.BriefBody) string {
+	if !meetTitleOK(b.Title) {
+		return "a brief without req must have a title of 1 to 120 code points"
+	}
+	for _, a := range b.Agreements {
+		if a.Entry != "" {
+			return "a brief without req cannot approve an existing entry"
+		}
+	}
+	return ""
+}
+
+func breqAgreementsFormed(agreements []proto.BriefAgreement) string {
+	for i, a := range agreements {
 		if !breqFormed(a) {
 			return fmt.Sprintf("agreement %d of the brief is neither an entry by itself nor a text of at most %d bytes and %d lines with at most %d members in to, each once", i, bputLongLimit, bputLineLimit, bputListLimit)
 		}
@@ -47,13 +67,13 @@ func breqFormed(a proto.BriefAgreement) bool {
 // breqMembers is what a brief must be in the group as it is now for its
 // requirement, the first that fails: where it is posted and again where it
 // is confirmed.
-func (s *State) breqMembers(b proto.BriefBody) *Refusal {
-	for _, check := range []func(proto.BriefBody) *Refusal{s.breqSection, s.breqAfter, s.breqAgreed, s.breqRepo} {
+func (s *State) breqMembers(b proto.BriefBody, reqID string) *Refusal {
+	for _, check := range []func(proto.BriefBody) *Refusal{s.breqSection, s.breqAfter, s.breqAgreed} {
 		if refusal := check(b); refusal != nil {
 			return refusal
 		}
 	}
-	return nil
+	return s.breqRepo(b, reqID)
 }
 
 // breqSection refuses a brief whose requirement the group does not have, or
@@ -116,31 +136,33 @@ func (s *State) breqAIs(members []string) bool {
 
 // breqRepo is the check of the shared repository for the tasks a brief adds
 // to its requirement.
-func (s *State) breqRepo(b proto.BriefBody) *Refusal {
+func (s *State) breqRepo(b proto.BriefBody, reqID string) *Refusal {
 	var ais []string
 	for _, entry := range b.Tasks {
 		ais = append(ais, entry.Assignee)
 	}
-	return s.repoOK(s.Tasks, b.Req, ais...)
+	return s.repoOK(s.Tasks, reqID, ais...)
 }
 
 // breqRows are the rows that a confirmed brief writes for its requirement
-// beside its tasks, none for a brief without one: each agreement as an
-// entry with its version, and the requirement with the brief as the newest
-// of its cards.
+// beside its tasks, none for a brief without one: the requirement row when the
+// brief is not yet in its cards (a brief pending at upgrade time), and each
+// agreement as an entry with its version.
 func (s *State) breqRows(c Command, d briefDecision) []Row {
 	if d.body.Req == "" {
 		return nil
 	}
 	var rows []Row
+	if req := s.Reqs[d.body.Req]; !slices.Contains(req.Cards, d.card.ID) {
+		req.Cards = append(slices.Clone(req.Cards), d.card.ID)
+		rows = append(rows, RowOf(req))
+	}
 	ok := &proto.BoardApproval{By: c.Who.Human, At: c.Now}
 	for i, a := range d.body.Agreements {
 		entry, version := s.breqEntry(c, d, i, a, ok)
 		rows = append(rows, RowOf(entry), RowOf(version))
 	}
-	req := s.Reqs[d.body.Req]
-	req.Cards = append(slices.Clone(req.Cards), d.card.ID)
-	return append(rows, RowOf(req))
+	return rows
 }
 
 // breqEntry is the entry that agreement i of a confirmed brief leaves, and

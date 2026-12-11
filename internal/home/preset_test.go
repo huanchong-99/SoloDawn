@@ -252,5 +252,5 @@ func TestPresetBriefPostAndConfirmAfterForget(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, resConfirm.Answer, store.Outcome{OK: true})
-	equal(t, len(resConfirm.Rows), 5)
+	equal(t, len(resConfirm.Rows), 6)
 }

@@ -415,6 +415,7 @@ const BriefTask = v.object({
 
 const BriefBody = v.object({
   title: str,
+  reason: optionalText,
   goal: str,
   criteria: strs,
   scope: v.object({ in: strs, out: strs }),
@@ -460,6 +461,7 @@ const MeetingBody = v.object({
   attendees: strs,
   requester: str,
   ...Recommendation,
+  start: v.optional(v.literal(true)),
 });
 
 const ReportBody = record({ branch: optionalText, commit: optionalText });
@@ -547,11 +549,12 @@ const ConfirmState = v.variant('status', [
   v.object({ status: v.picklist(['confirmed', 'denied']), ...acted }),
   v.object({ status: v.literal('expired'), at: int }),
 ]);
+const meetingStarted = { by: str, at: int, act: v.optional(Envelope), attendees: strs };
 const MeetingState = v.variant('status', [
   Pending,
-  v.object({ status: v.literal('started'), ...acted, attendees: strs }),
+  v.object({ status: v.literal('started'), ...meetingStarted }),
   v.object({ status: v.literal('skipped'), ...acted }),
-  v.object({ status: v.literal('ended'), ...acted, attendees: strs, end: str, rounds: int }),
+  v.object({ status: v.literal('ended'), ...meetingStarted, end: str, rounds: int }),
 ]);
 
 const MsgFields = {
@@ -1013,6 +1016,7 @@ const MeetingSigned = v.object({
   requester: Id,
   req: v.optional(Id),
   ...Recommendation,
+  start: v.optional(v.literal(true)),
 });
 
 /** What the secretary signs for a summary: empty for a task summary, or `req` for a requirement. */

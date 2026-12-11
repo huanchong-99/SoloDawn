@@ -172,7 +172,6 @@ describe('step 2 in the browser', () => {
           wakes_per_hour: 40,
           turn_minutes: 60,
           failures: 3,
-          review_rounds: 5,
           ask_depth: 4,
           ask_wait_s: 45,
           approval_wait_s: 600,

@@ -287,7 +287,7 @@ Use real CLIs in `Alpha`. `Q` owns `Q1` and configures two AIs on it: `Q-persona
   - Adding `P` to `Q-api`'s **Allow list** skips confirmation cards; removing `P` brings them back. On `Q-personal` (or a **Team plan** AI), **Edit access** states **The allow list is saved but has no effect on a personal or team-plan account.**
   - As **Approval delegate**, `P`'s **Approve** runs the command; after removal, `P` is refused.
   - Under **Secretary**, the warning appears only with two or more people and a personal-subscription or team-plan secretary.
-  - **Remove** is refused while `Q`'s AI holds an unfinished task (**A person cannot leave or be removed while one of their AIs is assigned to or reviewing an unfinished task.**) and succeeds once the task finishes, removing `Alpha` from `Q`'s **Chats**.
+  - **Remove** is refused while `Q`'s AI holds an unfinished task (**A person cannot leave or be removed while one of their AIs is assigned to an unfinished task.**) and succeeds once the task finishes, removing `Alpha` from `Q`'s **Chats**.
 - **Write:** `A9.3` to `A9.5`, `A9.8`, `A9.9`, `A9.11`, `A9.13`, `A9.14`, `A9.18`, `A9.19`, `A9.39`, `A9.43`, `A9.44`, `A12.25`, `A12.30`, `A12.61`.
 
 ### 15. Watching a terminal and switching to the relay (`A7.5`, `A7.9`, `A9.20`, `A9.21`)
