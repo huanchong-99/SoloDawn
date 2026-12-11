@@ -485,7 +485,7 @@ func (w *m5World) startCluster(nodes int) error {
 }
 
 // homeTables are the home's tables with a hook that notes when it wrote
-// reviews and task_done rows.
+// task_done rows.
 func (w *m5World) homeTables() home.Tables {
 	tables := home.NodeTables()
 	tables.After = maps.Clone(tables.After)

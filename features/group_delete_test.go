@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -422,26 +421,16 @@ func (w *groupDeleteWorld) qReconnects() error {
 			break
 		}
 	}
-	// The home closes the connection right after this welcome, and peer.Connection.Request may then
-	// report the end of the connection although the welcome is queued (issues.md, 2026-12-11): the
-	// browser connects again, as a node does, and says hello again.
-	return waitUntilCtx(c.Ctx, 50*time.Millisecond, "the welcome of P1 to a former member", func() error {
-		bc, err := c.Q.Browser.openCtl(c.Ctx, c.addUndo, c.P1.ID())
-		if err != nil {
-			return err
-		}
-		welcome, err := requestBrowserHello(c.Ctx, bc.conn)
-		if errors.Is(err, io.EOF) {
-			return err
-		}
-		if err != nil {
-			return abort(err)
-		}
-		if w.answer, err = marshalNoEscape(welcome); err != nil {
-			return abort(err)
-		}
-		return nil
-	})
+	bc, err := c.Q.Browser.openCtl(c.Ctx, c.addUndo, c.P1.ID())
+	if err != nil {
+		return err
+	}
+	welcome, err := requestBrowserHello(c.Ctx, bc.conn)
+	if err != nil {
+		return err
+	}
+	w.answer, err = marshalNoEscape(welcome)
+	return err
 }
 
 func (w *groupDeleteWorld) welcomeNamesDeleted(name string) error {

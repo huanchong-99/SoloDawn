@@ -94,7 +94,6 @@ Feature: External agents take and finish one item without a CLI driver
     And X's search for "memory" returns document "external-note" with "X's memory" by X
     And X asks the managed member and gets its scripted answer
     And external MCP calls "submit_task" with {"summary":"Nothing to submit"} and gets "conflict"
-    And external MCP calls "submit_review" with {"score":100,"items":[]} and gets "conflict"
     And an external post with a test secret is refused
     And external MCP next_item returns none
     When the external owner mentions X with "Pick this up manually"
@@ -104,22 +103,17 @@ Feature: External agents take and finish one item without a CLI driver
     Then external member "X" has state "waiting"
     And external MCP rejects an unknown member
 
-  Scenario Outline: External task and review runs are in the folder X was added with (A10.22)
+  Scenario: An external task run is in the folder X was added with (A10.22)
     Given a project with external X
     And a scripted stdio MCP client connects as X
-    When the external brief runs with X as "<role>"
+    When the external brief runs with X as its assignee
     Then the external task is done
 
-    Examples:
-      | role     |
-      | assignee |
-      | reviewer |
-
   Scenario: Two tasks run from brief to done with X as one of the two AIs (A10.22, A5.1)
-    Given a project with external X and a managed AI that works and reviews
+    Given a project with external X and a managed AI that works
     And a scripted stdio MCP client connects as X
-    When the owner confirms a brief of two tasks that X and the managed AI do and review for each other
-    Then X works on its task while the review of the other waits, and X's next run is that review
+    When the owner confirms a brief of two tasks, one for X and one for the managed AI
+    Then X works on its task while the managed AI finishes the other, and the secretary sums up each task when it is done
     And both external tasks are done with two summary cards, each assignee's work is in its own folder, and the owner saw no card but the brief
     And every session ran in the folder of its AI, the task sessions are gone and the node's data directory holds no project folder
 

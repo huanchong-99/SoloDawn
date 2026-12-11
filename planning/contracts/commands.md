@@ -111,8 +111,9 @@ that led to the task, or `null`; in `note`, `task` is a task id or `null`.
    It writes the user ids of all its people, the owner among them, under `g`
    into the setting `deleted` (`contracts/storage.md` section 2). Their
    device logs stay, so that a device that is away now can still connect to
-   learn of the deletion. Receipts stay: they name no group, and a repeated
-   `group delete` is answered `ok` from its own.
+   learn of the deletion. Receipts stay: they name no group. A repeated
+   `group delete` is answered `deleted`, not from its receipt: `deleted`
+   comes before the receipt (`contracts/datachannel.md` section 5).
 3. **Immediate cleanup and pushes (after commit, in this order).**
    - End hosted rendezvous rooms for `g`'s code and invitations and close
      open joining connections for `g`; stop in-memory timers for `g`.
@@ -136,9 +137,11 @@ that led to the task, or `null`; in `note`, `task` is a task id or `null`.
    it knows no other group. A group it does not know changes nothing: the id
    is named at every later `welcome` too.
 5. **Later requests.** A `cmd`, `sync` or `fetch` for `g` is answered
-   `deleted` to the people named under it and `not_found` to everyone else,
-   as for a group that never was (`contracts/datachannel.md` sections 4 and
-   9). A person named there who is in no other group of this home may say
+   `deleted` to the people named under it. To everyone else a `sync` or
+   `fetch` is answered `not_found`, and a `cmd` gets the envelope checks
+   first, as for a group that never was: the home knows no device for `g`,
+   so it is answered `unknown_device` (`contracts/datachannel.md` sections
+   4, 5 and 9). A person named there who is in no other group of this home may say
    `hello` and nothing more (section 8 there): they are no member, and the
    home sends them no row, no device log and no item. Being named there is no
    membership for `member add_person` and `invite` either

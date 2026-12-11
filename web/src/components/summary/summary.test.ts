@@ -61,7 +61,7 @@ it.each<{ lang: Lang; minutes: number; expected: string }>([
     show(SummaryCard, { group: makeGroup(), msg });
     expect(all('.card .card-head .mono')[0].textContent).toBe('REQ-3');
     expect(all('.card .card-head .badge')[0].textContent?.trim()).toBe(
-      lang === 'zh-CN' ? 'REQ-3 已验收' : 'REQ-3 accepted',
+      lang === 'zh-CN' ? 'REQ-3 已完成' : 'REQ-3 done',
     );
     expect(all('.card .stats li b').map((el) => el.textContent)).toEqual(['4', '57', expected]);
   },

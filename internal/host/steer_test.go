@@ -7,12 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 	"github.com/huanchong-99/SoloDawn/internal/store"
@@ -68,116 +66,15 @@ func (d *steerableDriver) last() *steerableProc {
 	return d.procs[len(d.procs)-1]
 }
 
-// Reproduces fault 2: a decided inbox item arriving while a steerable CLI
-// (Claude Code) is mid-turn is delivered into the running turn instead of
-// waiting in the held queue until TurnEnded.
-func TestDecidedItemDeliveredMidTurnToClaude(t *testing.T) {
-	saveRuntimeGlobals(t)
-	buildFakeClaudeBinary(t)
-	t.Setenv("SOLODAWN_FAKECLI_LOG", filepath.Join(t.TempDir(), "log"))
-	t.Setenv("SOLODAWN_FAKE_CLAUDE_SCRIPT", writeClaudeScript(t, `[
-		{"dir":"stdin","msg":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"items 1"}]}}},
-		{"dir":"stdout","msg":{"type":"system","subtype":"init","session_id":"$session"}},
-		{"dir":"stdin","msg":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"items 2"}]}}},
-		{"dir":"stdout","msg":{"type":"result","subtype":"success","session_id":"$session"}},
-		{"dir":"eof"}
-	]`, 0))
-
-	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "node.db"))
-	if err != nil {
-		t.Fatal(err)
+// Claude Code takes no mid-turn input: it has no turn correlation, every
+// result line ends a turn, and a user line it reads after its last tool call
+// can run as a turn of its own with a result the host does not expect. A
+// decided item for a running Claude session waits for the turn's end.
+func TestClaudeProcessIsNotSteerable(t *testing.T) {
+	var proc Process = &claudeProcess{}
+	if _, ok := proc.(Steerer); ok {
+		t.Fatal("claudeProcess implements Steerer; drivers.md 1.1 allows it only with a capture of the real CLI's result lines")
 	}
-	t.Cleanup(func() { db.Close() })
-
-	Drivers = map[string]Driver{"claude": claudeDriver{}}
-	Listeners = map[string]func(*Host, SessionKey, Event){}
-	Holds = map[string]func(*Host, SessionKey) (string, bool){}
-	Deliver = deliverNow
-	Instructions = func(Session) string { return "" }
-	Compose = jumpCompose
-
-	h, _, err := New(db, seamKey(), time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.Shim = []string{"solodawn", "mcp"}
-	home := newFakeDeliverHome()
-	t.Cleanup(func() {
-		home.closeConn()
-		h.Settle()
-	})
-	h.Attach(jumpHome, home)
-	setSavedHomes(t, db, proto.Home{Group: runGroup1, Home: jumpHome, Name: "Website"})
-	h.Rows.Put(runGroup1, "group", runGroup1, jumpGroupRow(false, 1))
-	member := proto.AIMemberRow{
-		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: runAI1, Seq: 2}, Group: runGroup1, Kind: "ai", Name: "Claude Code"},
-		CLI:       "claude", Host: h.Key.ID(), Allow: []string{}, Approvers: []string{},
-	}
-	h.Rows.Put(runGroup1, "member", runAI1, json.RawMessage(marshalWire(member)))
-	h.Sessions.Create(Session{SessionKey: SessionKey{Group: runGroup1, Member: runAI1}, Kind: GroupSession, Folder: dir, Agent: "claude", Home: jumpHome, Name: "Claude Code"})
-	task := proto.TaskRow{
-		RowHeader: proto.RowHeader{Type: "task", ID: runTask1, Seq: 3}, Group: runGroup1, Num: 1, Title: "Fix it",
-		Origin: "direct", Assignee: runAI1, State: "active", Depends: []string{},
-	}
-	h.Rows.Put(runGroup1, "task", runTask1, json.RawMessage(marshalWire(task)))
-
-	pushItem := func(it proto.Item) {
-		it.AI = runAI1
-		frame := proto.Inbox{Type: "inbox", Group: runGroup1, Items: []proto.InboxItem{{Item: it}}}
-		h.Push(jumpHome, json.RawMessage(marshalWire(frame)))
-	}
-
-	taskKey := SessionKey{Group: runGroup1, Member: runAI1, Task: runTask1}
-	pushItem(proto.Item{Item: 1, Why: "assign", Task: runTask1})
-	waitForState(t, h, taskKey, Working)
-
-	// Push decided item while the task session is still Working.
-	// The fake Claude script only emits result after receiving "items 2" mid-turn.
-	pushItem(proto.Item{Item: 2, Why: "decided", Msg: testMsg1, Task: runTask1})
-	waitForState(t, h, taskKey, Waiting)
-
-	if home.ackCountFor(2) != 1 {
-		t.Fatalf("decided item ack count = %d, want 1", home.ackCountFor(2))
-	}
-	if n := h.QueuedCount(runGroup1, runAI1); n != 0 {
-		t.Fatalf("queued count = %d, want 0", n)
-	}
-}
-
-func TestClaudeSteerPreservesInterruptedAndFailsClosed(t *testing.T) {
-	buildFakeClaudeBinary(t)
-	t.Setenv("SOLODAWN_FAKECLI_LOG", filepath.Join(t.TempDir(), "log"))
-	t.Setenv("SOLODAWN_FAKE_CLAUDE_SCRIPT", writeClaudeScript(t, `[
-		{"dir":"stdin","msg":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"turn 1"}]}}},
-		{"dir":"stdout","msg":{"type":"system","subtype":"init","session_id":"$session"}},
-		{"dir":"stdin","msg":{"type":"control_request","request_id":"req-1","request":{"subtype":"interrupt"}}},
-		{"dir":"stdin","msg":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"mid-turn"}]}}},
-		{"dir":"stdout","msg":{"type":"result","subtype":"error_during_execution","is_error":true}},
-		{"dir":"eof"}
-	]`, 0))
-
-	proc, err := Drivers["claude"].Start(t.Context(), Launch{
-		Folder: t.TempDir(),
-		Level:  1,
-		Shim:   []string{"solodawn", "mcp"},
-	})
-	claudeNoErr(t, err)
-	cleanupProcess(t, proc)
-
-	steerer, ok := proc.(Steerer)
-	claudeTrue(t, ok, "claudeProcess does not implement Steerer")
-	claudeNoErr(t, proc.Turn("turn 1"))
-	claudeEqual(t, "ready", (<-proc.Events()).Kind, Ready)
-	claudeNoErr(t, proc.Interrupt())
-	claudeNoErr(t, steerer.Steer("mid-turn"))
-	evs := drainUntilTurnEnded(t, proc.Events())
-	claudeEqual(t, "interrupted status preserved", evs[len(evs)-1].Status, "interrupted")
-
-	claudeNoErr(t, proc.Close())
-	for range proc.Events() {
-	}
-	claudeTrue(t, errors.Is(steerer.Steer("after close"), os.ErrClosed), "expected os.ErrClosed after Close")
 }
 
 func startPipeCodex(t *testing.T) (*codexProcess, *bufio.Reader, *os.File) {
@@ -292,6 +189,8 @@ func TestCodexSteerBranches(t *testing.T) {
 	codexCheck(t, errors.Is(p2.Steer("closed"), errCodexClosed), "expected errCodexClosed on closed send")
 }
 
+// The jump rig's AI runs under the agent name "claude"; a steerableDriver
+// registered there stands for any CLI that takes mid-turn input (Codex).
 func TestDecidedItemMidTurnDeliveryBranches(t *testing.T) {
 	t.Run("steerable running session receives decided mid-turn", func(t *testing.T) {
 		jumpTest(t, func(t *testing.T, r *jumpRig) {

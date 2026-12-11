@@ -137,7 +137,7 @@ func (x *m5Failures) stepSecretaryTries() error {
 	w.resetTools()
 	w.writeScriptFile("claude", m5ClaudeScript([]m5ToolCallSpec{
 		{Name: "set_task", Args: map[string]any{"task": "T-1", "action": "resume"}, WantErr: true},
-		{Name: "set_task", Args: map[string]any{"task": "T-1", "assignee": "Codex", "reviewer": "Claude"}, WantErr: true},
+		{Name: "set_task", Args: map[string]any{"task": "T-1", "assignee": "Codex"}, WantErr: true},
 	}))
 	x.w.release(w.secID)
 	return w.waitFor("the secretary's two set_task calls", func() bool { return w.toolCallCount() >= 2 })
@@ -180,7 +180,7 @@ func (x *m5Failures) stepOwnerResumes() error {
 func (x *m5Failures) stepOwnerReassigns() error {
 	w := x.w
 	w.writeScriptFile("codex", m5CodexScript("codex-takes-over", m5PostCall(m5TakenUp)))
-	if err := x.ownerTaskCmd(map[string]any{"op": "assign", "assignee": w.codexM, "reviewer": w.claudeM}); err != nil {
+	if err := x.ownerTaskCmd(map[string]any{"op": "assign", "assignee": w.codexM}); err != nil {
 		return err
 	}
 	x.w.release(w.codexM)

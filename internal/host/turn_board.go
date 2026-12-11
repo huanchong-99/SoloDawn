@@ -136,11 +136,6 @@ func (v boardView) row(e boardEntry) proto.BoardRow {
 	return r
 }
 
-func (v boardView) taskRow(e boardEntry) proto.TaskRow {
-	r, _ := lookupTaskRow(v.h, v.group, e.RawID)
-	return r
-}
-
 // approver is the member who approved a written entry, or "".
 func (v boardView) approver(e boardEntry) string {
 	if ok := v.row(e).OK; ok != nil {

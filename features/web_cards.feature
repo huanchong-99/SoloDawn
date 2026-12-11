@@ -104,7 +104,7 @@ Feature: Brief, decision and summary cards of the web client
 
   Scenario: The summary of a requirement, the cost reminder and the shared repository (A12.68)
     Given a summary message of REQ-3 with tasks 4, wakes 57 and minutes 212
-    Then its card reads "REQ-3 accepted" with the figures "4", "57" and "3 h 32 min"
+    Then its card reads "REQ-3 done" with the figures "4", "57" and "3 h 32 min"
     Given a system row "req_over" for REQ-3 with n 200 and cap 200 that mentions Alex
     Then it shows "@Alex" and reads "REQ-3 has used 200 of 200 wake-ups" with a link to the board section of REQ-3
     When Alex, an admin, opens the group's details

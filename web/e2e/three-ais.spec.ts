@@ -31,7 +31,7 @@ function secretaryMainLineReplyScript() {
             name: 'post',
             arguments: {
               kind: 'text',
-              text: 'I need at least 2 working AIs besides the secretary before proposing a brief, so assignee and reviewer are different AIs. Click Add AI to add another CLI or add the same CLI twice with a new name and folder.',
+              text: 'I need at least 1 working AI besides the secretary before proposing a brief. Click Add AI to add one; the same CLI can be added twice with a new name and folder.',
             },
           },
         },
@@ -52,7 +52,7 @@ function secretaryMainLineReplyScript() {
   };
 }
 
-describe('V3: Three AIs requirement', () => {
+describe('V3: Two AIs requirement', () => {
   let browser: Browser;
   let net: Net | undefined;
   let surface: DirectSurface | undefined;
@@ -70,7 +70,7 @@ describe('V3: Three AIs requirement', () => {
   afterEach(() => net?.stop());
 
   test(
-    'shows the 3-AI hint in CreateGroup and Chat, secretary replies plainly in main line, and warning clears at 3 AIs',
+    'shows the 2-AI hint in CreateGroup and Chat, secretary replies plainly in main line, and warning clears at 2 AIs',
     { timeout: 120_000 },
     async () => {
       const scriptDir = join(inject('e2e').root, `three-ais-${Date.now()}`);
@@ -88,7 +88,6 @@ describe('V3: Three AIs requirement', () => {
       const [node] = active.nodes;
 
       const secFolder = await makeFolder(active.dir, 'sec-ws');
-      const codexFolder = await makeFolder(active.dir, 'codex-ws');
       const workerFolder = await makeFolder(active.dir, 'worker-ws');
 
       const context = await openDirectContext(browser, contexts, direct);
@@ -115,12 +114,12 @@ describe('V3: Three AIs requirement', () => {
       await finishOnboarding(page, true);
       await poll(() => page.locator('.bar a.conn').getAttribute('data-st')).toBe('ok');
 
-      // FinishOnboarding opens CreateGroup automatically; verify 3-AI hint shows while < 2 working AIs are ticked.
+      // FinishOnboarding opens CreateGroup automatically; the 2-AI hint shows while no working AI is ticked.
       const dialog = page.getByRole('dialog', { name: 'New group' });
-      await dialog.getByLabel('Group name').fill('Three AIs Group');
+      await dialog.getByLabel('Group name').fill('Two AIs Group');
       await dialog.getByLabel('Your name in the group').fill('Alex');
       await poll(() => dialog.locator('.three-ais').textContent()).toContain(
-        '3 AIs: 1 secretary + at least 2 working AIs',
+        '2 AIs: 1 secretary + at least 1 working AI',
       );
 
       const claudeRow = dialog
@@ -132,15 +131,7 @@ describe('V3: Three AIs requirement', () => {
       await chooseFolder(claudeRow, secFolder);
       await claudeRow.getByRole('radio', { name: 'Make Secretary the secretary' }).check();
 
-      const codexRow = dialog
-        .locator('.ai')
-        .filter({ hasText: 'Codex' })
-        .filter({ hasText: 'studio' });
-      await codexRow.getByRole('checkbox').check();
-      await codexRow.getByLabel('Name of Codex in the group').fill('Codex');
-      await chooseFolder(codexRow, codexFolder);
-
-      // 1 secretary + 1 working AI => workingCount is 1 < 2: hint stays visible, submit stays enabled.
+      // The secretary alone is no working AI: the hint stays, and submit stays enabled.
       // The hint points at the dialog's own way to another one of a CLI: "+ Add" beside it.
       expect(await dialog.locator('.three-ais').textContent()).toContain(
         'press “+ Add” beside a CLI',
@@ -151,17 +142,17 @@ describe('V3: Three AIs requirement', () => {
       await submitBtn.click();
       await poll(() => page.url()).toMatch(/#\/groups\/[^/]+$/);
 
-      // Group has 1 secretary + 1 working AI: inline need-ais warning is shown in Chat.
+      // The group has the secretary only: the inline need-ais warning is shown in Chat.
       const members = page.locator('#chat-side .members');
-      await poll(() => members.locator('.member').count()).toBe(2);
+      await poll(() => members.locator('.member').count()).toBe(1);
       await poll(() => page.locator('.line .need-ais').textContent()).toContain(
-        'Before tasks can start, add 2 working AIs besides the secretary',
+        'Before tasks can start, add a working AI besides the secretary',
       );
 
       // Request triggers secretary, which posts a plain message in main line (not a tool error).
       await sendChatMessage(page, 'Build the onboarding checklist');
       await poll(() => page.locator('.line .msg .text').allTextContents()).toContain(
-        'I need at least 2 working AIs besides the secretary before proposing a brief, so assignee and reviewer are different AIs. Click Add AI to add another CLI or add the same CLI twice with a new name and folder.',
+        'I need at least 1 working AI besides the secretary before proposing a brief. Click Add AI to add one; the same CLI can be added twice with a new name and folder.',
       );
       expect(await page.locator('.line section.card', { hasText: 'Task brief' }).count()).toBe(0);
 
@@ -174,7 +165,7 @@ describe('V3: Three AIs requirement', () => {
       await addDlg.locator('button.btn-primary', { hasText: 'Add AI' }).click();
       await poll(() => addDlg.count()).toBe(0);
 
-      await poll(() => members.locator('.member').count()).toBe(3);
+      await poll(() => members.locator('.member').count()).toBe(2);
       await poll(() => page.locator('.line .need-ais').count()).toBe(0);
     },
   );

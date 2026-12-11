@@ -97,7 +97,7 @@
       <span class="kind">{t('summary.kind')}</span>
       <span class="mono">REQ-{reqBody.num}</span>
       <span class="badge" data-tone="ok">
-        {t('summary.req.accepted').replace('{num}', String(reqBody.num))}
+        {t('summary.req.done').replace('{num}', String(reqBody.num))}
       </span>
     </header>
     <h3>{reqBody.title}</h3>

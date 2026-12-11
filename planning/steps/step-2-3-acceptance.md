@@ -132,9 +132,10 @@ The four kinds of test of `steps/step-1-acceptance.md` apply unchanged, and
   defence in code; members of a group trust each other): a host takes the
   items of its home and checks no owner's signature on them (D-2).
 - **A9.11** P confirms a brief that makes Q-personal assignee of one task and
-  reviewer of another. Both wait for Q, the second from step `review`; until Q
-  confirms, no `assign` or `review` item reaches `Q1` and no session of
-  those tasks exists there. In the browser: the card, its actions for Q only, each end state.
+  P-work assignee of another. The first waits for Q, the second starts and
+  can be done meanwhile; until Q confirms, no `assign` item reaches `Q1` and
+  no session of those tasks exists there. In the browser: the card, its
+  actions for Q only, each end state.
 
 ### After a task started (D-9; `contracts/step-2/labels.md`)
 
@@ -145,9 +146,7 @@ The four kinds of test of `steps/step-1-acceptance.md` apply unchanged, and
 - **A9.13** P cancels the task and confirms a new brief with the changed task.
   A new `confirm` card for Q appears; until Q confirms it, no turn labelled
   `instruction` from that brief reaches Q-personal.
-- **A9.42** Two labels. In a task of Q-team on `Q1`, a `reviewed` item reads
-  `instruction` in its header and `information` on the line of the review,
-  which P's AI wrote. On a decision that Q-team posted to Q, a choice by P as
+- **A9.42** Two labels. On a decision that Q-team posted to Q, a choice by P as
   admin reads `information` on its line and a choice by Q `instruction`; the
   header reads `instruction` both times. The secretary's `confirmed` for a
   brief that Q confirmed reads `information` on its line unless the secretary
