@@ -1955,4 +1955,59 @@ describe('deleted groups', () => {
     expect(ondeleted).toHaveBeenCalledExactlyOnceWith([website]);
     expect(location.hash).toBe('#/groups');
   });
+
+  it('keeps other routes, skips empty deleted lists, tolerates unset ondeleted/unknown ids, and clears unlisted state', async () => {
+    const { home, group, asked, link } = await read(815);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    route.page = 'chat';
+    route.params = { g: 'other-group' };
+    lastChat.g = 'other-group';
+    location.hash = '#/groups/other-group';
+
+    // Empty or omitted deleted lists do not fire ondeleted.
+    link.push({ t: 'groups', groups: [{ g: website, name: 'Website', seq: 815 }], deleted: [] });
+    link.push({ t: 'groups', groups: [{ g: website, name: 'Website', seq: 815 }] });
+    expect(ondeleted).not.toHaveBeenCalled();
+
+    // Unknown deleted ids and unset ondeleted callback do not throw or disturb other routes.
+    home.ondeleted = undefined;
+    link.push({
+      t: 'groups',
+      groups: [{ g: website, name: 'Website', seq: 815 }],
+      deleted: ['unknown-group'],
+    });
+    expect(home.groups).toEqual([group]);
+    expect(lastChat.g).toBe('other-group');
+    expect(location.hash).toBe('#/groups/other-group');
+
+    // Deleting website leaves unrelated route/lastChat untouched even with ondeleted unset.
+    link.push({ t: 'groups', groups: [], deleted: [website] });
+    expect(home.groups).toEqual([]);
+    expect(lastChat.g).toBe('other-group');
+    expect(location.hash).toBe('#/groups/other-group');
+
+    // Reconnecting with welcome.deleted and follow('deleted') also work when ondeleted is unset.
+    const r2 = await read(815);
+    r2.link.offline();
+    connect(r2.home, [], { deleted: [website] });
+    expect(r2.home.groups).toEqual([]);
+
+    const r3 = await read(815);
+    r3.home.follow(website, { code: 'deleted', msg: 'gone' });
+    expect(r3.home.groups).toEqual([]);
+
+    // Deleting a group that was marked unlisted ('arrives' via move) clears #unlisted so a later
+    // offline expect + unlisted reconnect triggers sync.
+    const r4 = await read(815);
+    const dest = new Home(r4.home.me);
+    r4.home.move(website, dest);
+    const destOnline = connect(dest, [], { deleted: [website] });
+    expect(dest.groups).toEqual([]);
+    destOnline.link.offline();
+    dest.expect(website, 'Restored');
+    const destAgain = connect(dest, []);
+    expect(destAgain.asked.map((item) => item.req.t)).toEqual(['sync']);
+    expect(asked).toHaveLength(1);
+  });
 });
