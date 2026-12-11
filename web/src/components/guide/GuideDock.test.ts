@@ -134,7 +134,7 @@ it('shows the external-AI note on step 2 when AIs are found or none are found, a
     nodes.infos.set(home, { ...base, name: 'Studio Mac', agents: [] });
     flushSync();
     expect(all('.guide-dock .step.cur .body p').map((el) => el.textContent)).toEqual([
-      'No AI that can be the secretary was found. The secretary needs Claude Code, Codex, OpenCode or Qwen Code: install and sign in to one of them on this computer, then check again.',
+      'No AI that can be the secretary was found. The secretary needs Claude Code, Codex, OpenCode, Qwen Code or DSH: install and sign in to one of them on this computer, then check again.',
       'Any other AI, such as Antigravity or Cursor, can join later as a working AI.',
     ]);
     expect(one('.guide-dock .step.cur .body p.other').textContent).toBe(

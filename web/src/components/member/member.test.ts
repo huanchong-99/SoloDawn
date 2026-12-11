@@ -63,7 +63,7 @@ afterEach(async () => {
   await closePage();
 });
 
-it.each(['claude', 'codex', 'opencode', 'qwen', 'external'])(
+it.each(['claude', 'codex', 'opencode', 'qwen', 'dsh', 'external'])(
   'removes a %s AI after a second press by its owner',
   async (cli) => {
     const { group, ai, request } = setup({ cli });

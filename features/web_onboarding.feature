@@ -50,7 +50,7 @@ Feature: Onboarding and pairing in the web client
   Scenario: The onboarding page says which AIs can join
     Given a fresh browser
     When it opens "#/onboarding"
-    Then the section "Which AIs can join" names Claude Code, Codex, OpenCode and Qwen Code as found by itself, and says the secretary is one of these
+    Then the section "Which AIs can join" names Claude Code, Codex, OpenCode, Qwen Code and DSH as found by itself, and says the secretary is one of these
     And it says any other AI that can use MCP tools, such as Antigravity or Cursor, joins as a working AI
     When the node connects and lists no CLI
-    Then the status says "No Claude Code, Codex, OpenCode or Qwen Code found yet"
+    Then the status says "No Claude Code, Codex, OpenCode, Qwen Code or DSH found yet"

@@ -590,11 +590,11 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     });
 
     Then(
-      'step 2 says "No AI that can be the secretary was found" and names Claude Code, Codex, OpenCode and Qwen Code',
+      'step 2 says "No AI that can be the secretary was found" and names Claude Code, Codex, OpenCode, Qwen Code and DSH',
       () => {
         const text = one('.guide-dock .step.cur .body p').textContent ?? '';
         expect(text).toContain('No AI that can be the secretary was found');
-        for (const cli of ['Claude Code', 'Codex', 'OpenCode', 'Qwen Code']) {
+        for (const cli of ['Claude Code', 'Codex', 'OpenCode', 'Qwen Code', 'DSH']) {
           expect(text).toContain(cli);
         }
       },

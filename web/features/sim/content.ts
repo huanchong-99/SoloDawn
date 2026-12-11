@@ -21,11 +21,25 @@ const openModels = [
   { model: 'deepseek/deepseek-chat', name: 'DeepSeek Chat', efforts: [], tier: 'standard' },
   { model: 'qwen/qwen3-coder', name: 'Qwen3 Coder', efforts: [], tier: 'standard' },
 ];
+const dshModels = [
+  {
+    model: '["deepseek-official","deepseek-v4-flash"]',
+    name: 'deepseek-v4-flash',
+    efforts: ['off', 'low', 'high', 'max'],
+    tier: 'light',
+  },
+  {
+    model: '["deepseek-account","deepseek-pro"]',
+    name: 'DeepSeek-V4-Pro',
+    efforts: ['low', 'high', 'max'],
+    tier: 'standard',
+  },
+];
 
 const anyAccount = { accounts: ['personal', 'team', 'api_key'] };
 const keyOnly = { accounts: ['api_key'], takeover: 'none' };
 
-/** The four CLIs found on a computer, with the account types declared there so far. */
+/** The five CLIs found on a computer, with the account types declared there so far. */
 export function agents(accounts: Record<string, string | null>): Agent[] {
   const found = (agent: string, cli_version: string, driver: Agent['driver'], models = []) => ({
     agent,
@@ -41,6 +55,7 @@ export function agents(accounts: Record<string, string | null>): Agent[] {
     found('codex', '0.51.0', { ...anyAccount, takeover: 'resume' }, codexModels as never),
     found('opencode', '1.19.6', keyOnly, openModels as never),
     found('qwen', '0.28.0', keyOnly),
+    found('dsh', '0.2.2-rc.5', keyOnly, dshModels as never),
   ];
 }
 

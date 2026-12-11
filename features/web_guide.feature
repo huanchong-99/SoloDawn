@@ -37,7 +37,7 @@ Feature: The first-run guide
 
   Scenario: No AI found, and a computer that is offline (G.4)
     Given the guide is open and the computer "workstation" lists no CLI
-    Then step 2 says "No AI that can be the secretary was found" and names Claude Code, Codex, OpenCode and Qwen Code
+    Then step 2 says "No AI that can be the secretary was found" and names Claude Code, Codex, OpenCode, Qwen Code and DSH
     And step 2 says "Any other AI, such as Antigravity or Cursor, can join later as a working AI."
     And the collapsed pill says "No secretary AI found yet"
     And step 2 offers "Check again"
