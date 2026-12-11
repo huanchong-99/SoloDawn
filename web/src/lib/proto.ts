@@ -243,7 +243,6 @@ const Limits = v.object({
   wakes_per_hour: int,
   turn_minutes: int,
   failures: int,
-  review_rounds: int,
   ask_depth: int,
   ask_wait_s: int,
   approval_wait_s: int,
@@ -258,8 +257,6 @@ export const GroupRow = v.object({
   name: str,
   home: str,
   secretary: v.optional(str),
-  pass: int,
-  pass_foundation: int,
   limits: Limits,
   paused: v.nullable(v.object({ by: str, at: int })),
   created: int,
@@ -364,32 +361,22 @@ export const TaskRow = v.object({
   brief: v.optional(str),
   plan: v.optional(str),
   state: str,
-  step: str,
-  /** The report message under review, from the first submission. */
+  /** The report message submitted when the task finished. */
   report: v.optional(str),
   assignee: str,
-  reviewer: v.optional(str),
   asked: v.optional(strs),
-  foundation: bool,
-  pass: int,
   depends: strs,
-  review: v.optional(
-    v.object({ round: int, failed: int, score: int, ok: bool, by: str, report: str, at: int }),
-  ),
   wait: v.nullable(
     v.object({
       kind: str,
       msg: v.optional(str),
       who: v.optional(strs),
       since: int,
-      kept: v.optional(str),
       /** On a wait of kind `manual`: the member who paused the task. */
       by: v.optional(str),
     }),
   ),
   failures: int,
-  /** Failures of one kind in a row; `ask` while a submission is refused (profiles.md section 4). */
-  stuck: v.optional(v.object({ kind: str, n: int, ask: bool })),
   thread: v.object({
     count: int,
     rounds: int,
@@ -398,15 +385,12 @@ export const TaskRow = v.object({
   stats: v.object({ started: int, ended: v.nullable(int) }),
   created: int,
   req: optionalText,
-  accept: v.optional(v.literal(true)),
-  fixes: optionalText,
   branch: optionalText,
   commit: optionalText,
-  /** What the task's session of its assignee starts with in place of the member's own, and how
-   *  its reviewer checks the work (rows.md section 4). */
+  /** What the task's session of its assignee starts with in place of the member's own
+   *  (rows.md section 4). */
   model: optionalText,
   effort: optionalText,
-  check: optionalText,
 });
 export type TaskRow = v.InferOutput<typeof TaskRow>;
 
@@ -421,16 +405,11 @@ const BriefAgreement = record({
 const BriefTask = v.object({
   title: str,
   assignee: str,
-  reviewer: str,
-  foundation: bool,
   depends: v.array(int),
   after: v.optional(strs),
-  accept: v.optional(v.literal(true)),
   // The secretary's choice for this task, and why (messages.md 2.1).
   model: optionalText,
   effort: optionalText,
-  /** How the reviewer checks the work (secretary.ts `checks`). */
-  check: optionalText,
   why: optionalText,
 });
 
@@ -440,7 +419,6 @@ const BriefBody = v.object({
   criteria: strs,
   scope: v.object({ in: strs, out: strs }),
   tasks: v.array(BriefTask),
-  pass: int,
   requester: str,
   replaces: v.nullable(str),
   preset: optionalText,
@@ -450,7 +428,7 @@ const BriefBody = v.object({
   lookup: v.optional(v.object({ online: bool, at: optionalInt })),
 });
 
-const TaskSummaryBody = v.object({ task: str, score: int, rounds: int, minutes: int });
+const TaskSummaryBody = v.object({ task: str, minutes: int });
 const ReqSummaryBody = v.object({
   req: str,
   num: int,
@@ -512,13 +490,6 @@ const DecisionBody = v.object({
 
 const CallBody = v.object({ to: str, depth: int, wait: bool });
 const ConfirmBody = v.object({ what: str, ai: str, to: strs });
-const ReviewItem = v.object({
-  text: str,
-  veto: bool,
-  file: optionalText,
-  line: optionalInt,
-  task: optionalText,
-});
 
 const SystemBody = v.variant('code', [
   v.object({ code: v.literal('rounds_limit'), task: str, n: int }),
@@ -631,21 +602,8 @@ export const MsgRow = v.variant('kind', [
   ),
   // The text of a hand-back is the account; a report may carry a branch and commit in its body.
   message('report', ReportBody, noCard),
-  message(
-    'review',
-    v.object({
-      task: str,
-      num: int,
-      title: str,
-      report: str,
-      round: int,
-      score: int,
-      pass: int,
-      ok: bool,
-      items: v.array(ReviewItem),
-    }),
-    noCard,
-  ),
+  // Historical review rows from before the built-in review flow was removed (storage.md section 7).
+  message('review', v.looseObject({}), noCard),
   message('handback', EmptyBody, noCard),
   message('system', SystemBody, noCard),
 ]);
@@ -800,9 +758,8 @@ const FetchPage = { t: v.literal('fetch'), id: int, g: str, before: int, limit: 
 export const FetchThread = v.object({ ...FetchPage, thread: v.nullable(str) });
 export type FetchThread = v.InferOutput<typeof FetchThread>;
 
-/** A page of the review messages, context notes, presets, board entries, revisions or
- *  knowledge-base documents, or a knowledge-base search when `q` is set
- *  (contracts/step-3/knowledge.md section 3). */
+/** A page of context notes, presets, board entries, revisions or knowledge-base documents, or a
+ *  knowledge-base search when `q` is set (contracts/step-3/knowledge.md section 3). */
 export const FetchKind = v.object({
   ...FetchPage,
   kind: str,
@@ -843,8 +800,6 @@ export type PersonInvite = v.InferOutput<typeof PersonInvite>;
 export const CmdResult = v.object({
   ...Success,
   num: v.optional(int),
-  passed: v.optional(bool),
-  round: v.optional(int),
   link: v.optional(str),
   code: v.optional(str),
   expires: v.optional(int),
@@ -882,8 +837,6 @@ export const GroupSet = v.object({
   ...group,
   op: v.literal('set'),
   name: optionalText,
-  pass: optionalInt,
-  pass_foundation: optionalInt,
   limits: v.optional(Limits),
   secretary: v.optional(Id),
   repo: optionalText,
@@ -1048,10 +1001,6 @@ export const Code = v.object({
 });
 export type Code = v.InferOutput<typeof Code>;
 
-/** What the reviewer signs of a review body, `report` being the report under review; the home adds
- *  the rest and answers `passed` and `round` (commands.md 1.8). */
-const ReviewSigned = v.object({ task: Id, report: Id, score: int, items: v.array(ReviewItem) });
-
 /** What a person signs to ask to watch an AI's terminal; the home adds `to`
  *  (contracts/step-2/confirm.md section 3). */
 const ConfirmSigned = v.object({ what: str, ai: Id });
@@ -1098,7 +1047,6 @@ export const Post = v.variant('kind', [
   post('decision', DecisionBody),
   post('call', CallBody),
   post('report', ReportBody),
-  post('review', ReviewSigned),
   post('handback', EmptyBody),
 ]);
 export type Post = v.InferOutput<typeof Post>;
@@ -1138,12 +1086,10 @@ export type TaskFail = v.InferOutput<typeof TaskFail>;
 export const TaskPreempted = v.object({ ...task, op: v.literal('preempted'), msg: Id });
 export type TaskPreempted = v.InferOutput<typeof TaskPreempted>;
 
-/** At least one of the two. */
 export const TaskAssign = v.object({
   ...task,
   op: v.literal('assign'),
-  assignee: v.optional(Id),
-  reviewer: v.optional(Id),
+  assignee: Id,
 });
 export type TaskAssign = v.InferOutput<typeof TaskAssign>;
 
@@ -1157,15 +1103,10 @@ export const TaskAdd = v.object({
   title: str,
   plan: str,
   assignee: Id,
-  reviewer: Id,
   after: v.array(Id),
-  foundation: bool,
-  accept: v.optional(v.literal(true)),
-  fixes: v.optional(Id),
   /** The secretary's choice for the task, and why it added it (commands.md 1.5). */
   model: optionalText,
   effort: optionalText,
-  check: optionalText,
   why: optionalText,
 });
 export type TaskAdd = v.InferOutput<typeof TaskAdd>;
@@ -1663,7 +1604,6 @@ const ToolList = v.strictObject({
 export const ToolLists = v.strictObject({
   secretary: ToolList,
   group: ToolList,
-  review: ToolList,
   task: ToolList,
   external: ToolList,
 });

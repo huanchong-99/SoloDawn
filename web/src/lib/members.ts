@@ -199,14 +199,13 @@ function stateOf(group: Group, ai: AIMemberRow): { st: string; text: string } {
 }
 
 /** Whether an active task waits for `ai` because its turn there failed and nothing came after it:
- *  the AI is the assignee or the reviewer and is idle, and the notice of the failed turn is the
- *  last message of the task's thread that is by this AI, about it, or mentions it. No failed turn
- *  is tried again by itself (planning/flows/agent-turn.md E), so the step stands still until
- *  someone mentions the AI there: that asks for the turn again, and a turn that fails again
- *  writes a new notice. */
+ *  the AI is the assignee and is idle, and the notice of the failed turn is the last message of
+ *  the task's thread that is by this AI, about it, or mentions it. No failed turn is tried again
+ *  by itself (planning/flows/agent-turn.md E), so the step stands still until someone mentions the
+ *  AI there: that asks for the turn again, and a turn that fails again writes a new notice. */
 export function stalled(group: Group, task: TaskRow, ai: AIMemberRow): boolean {
   if (task.state !== 'active' || !['waiting', 'dormant'].includes(ai.state)) return false;
-  if (![task.assignee, task.reviewer].includes(ai.id)) return false;
+  if (task.assignee !== ai.id) return false;
   const last = group
     .thread(task.id)
     .findLast((msg) => cardOfAI(msg, ai) || msg.mentions.includes(ai.id));
@@ -307,11 +306,11 @@ export function watchDisabledReason(net: Net, ai: AIMemberRow): string | undefin
   return host && net.path(host)?.kind === 'relay' ? t('watch.relay') : undefined;
 }
 
-/** The tasks that keep an AI in the group: those that are not final and have it as assignee or
- *  reviewer (contracts/commands.md 1.2 `remove`), by number. No other row has either. */
+/** The tasks that keep an AI in the group: those that are not final and have it as assignee
+ *  (contracts/commands.md 1.2 `remove`), by number. */
 export const openTasks = (group: Group, ai: AIMemberRow): TaskRow[] =>
   ([...group.rows.values()] as TaskRow[])
-    .filter((task) => [task.assignee, task.reviewer].includes(ai.id))
+    .filter((task) => task.assignee === ai.id)
     .filter((task) => !['done', 'cancelled'].includes(task.state))
     .sort((a, b) => a.num - b.num);
 

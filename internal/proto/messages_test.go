@@ -439,7 +439,7 @@ func TestNonCardGoldens(t *testing.T) {
 	golden(t, "row-msg-summary-added", MessageRow[AddedSummaryBody, NoCard]{
 		RowHeader: RowHeader{"msg", id("summary added"), 986}, Pos: 986, Group: group, Main: true,
 		By: "system", Kind: "summary", Timestamp: boardTS + 950000, Mentions: []string{},
-		Body: AddedSummaryBody{Added: task20ID, Model: "gpt-5.4-mini", Why: "A page of text: the small model is enough, and reading it is the review."},
+		Body: AddedSummaryBody{Added: task20ID, Model: "gpt-5.4-mini", Why: "A page of text: the small model is enough."},
 	})
 	// A report always says why, also when the secretary gave no reason.
 	if got := string(wireJSON(t, AddedSummaryBody{Added: task20ID})); got != `{"added":"`+task20ID+`","why":""}` {

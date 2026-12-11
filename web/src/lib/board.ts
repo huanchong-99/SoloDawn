@@ -210,16 +210,6 @@ const fallbackTask = (
   fallback: true,
 });
 
-function acceptBase(group: Group, task: p.TaskRow): string | undefined {
-  const row = task.req ? reqRow(group, task.req) : undefined;
-  return row && row.num > 0 ? `REQ-${row.num} accepted` : undefined;
-}
-
-function doneBase(group: Group, task: p.TaskRow): string | undefined {
-  if (task.accept) return acceptBase(group, task);
-  return task.review ? `passed ${task.review.score} of ${task.pass}` : undefined;
-}
-
 function doneRefs(task: p.TaskRow): string {
   const refs: string[] = [];
   if (task.branch) refs.push(`branch ${task.branch}`);
@@ -227,28 +217,21 @@ function doneRefs(task: p.TaskRow): string {
   return refs.join(', ');
 }
 
-function doneTask(group: Group, task: p.TaskRow): TaskStateMapping {
-  const base = doneBase(group, task);
-  if (!base) return fallbackTask('done', task, 'ok');
+function doneTask(task: p.TaskRow): TaskStateMapping {
   const refs = doneRefs(task);
   return {
     group: 'done',
     status: 'open',
-    words: refs ? `${base} · ${refs}` : base,
+    words: refs ? `done · ${refs}` : 'done',
     tone: 'ok',
   };
 }
 
-function cancelledTask(task: p.TaskRow): TaskStateMapping {
-  const words =
-    task.accept && task.review?.ok === false
-      ? `not passed, ${task.review.score} of ${task.pass}`
-      : 'cancelled';
-  return { group: 'claims', status: 'closed', words, tone: 'neutral' };
+function cancelledTask(): TaskStateMapping {
+  return { group: 'claims', status: 'closed', words: 'cancelled', tone: 'neutral' };
 }
 
 function dependsWords(group: Group, task: p.TaskRow): string | undefined {
-  if (task.accept) return 'waits for the other tasks';
   const pending = task.depends
     .flatMap((id) => group.task(id) ?? [])
     .filter((dep) => dep.state !== 'done')
@@ -312,30 +295,8 @@ function activeWait(
   group: Group,
   wait: NonNullable<p.TaskRow['wait']>,
 ): ActiveWaitView | undefined {
-  if (wait.kind === 'reviewer') return { words: 'waits for a reviewer', tone: 'neutral' };
   if (!cardWaits.has(wait.kind)) return undefined;
   return cardWaitView(group, wait.kind, wait.who ?? []);
-}
-
-function workWords(group: Group, task: p.TaskRow): string {
-  if (task.review?.ok !== false) return 'working';
-  const limit = group.info?.limits.review_rounds ?? 5;
-  return `sent back · ${task.review.score} of ${task.pass} · round ${task.review.failed} of ${limit}`;
-}
-
-function activeClaims(group: Group, task: p.TaskRow): TaskStateMapping {
-  if (task.step === 'review' && task.reviewer) {
-    return {
-      group: 'claims',
-      status: 'open',
-      words: `submitted · in review by "${memberName(group, task.reviewer)}"`,
-      tone: 'neutral',
-    };
-  }
-  if (task.step === 'work') {
-    return { group: 'claims', status: 'open', words: workWords(group, task), tone: 'neutral' };
-  }
-  return fallbackTask('claims', task);
 }
 
 function activeTask(group: Group, task: p.TaskRow): TaskStateMapping {
@@ -343,12 +304,12 @@ function activeTask(group: Group, task: p.TaskRow): TaskStateMapping {
     const wait = activeWait(group, task.wait);
     return wait ? { group: 'blocked', status: 'open', ...wait } : fallbackTask('blocked', task);
   }
-  return activeClaims(group, task);
+  return { group: 'claims', status: 'open', words: 'working', tone: 'neutral' };
 }
 
 const taskMappers: Record<string, (group: Group, task: p.TaskRow) => TaskStateMapping> = {
-  done: doneTask,
-  cancelled: (_group, task) => cancelledTask(task),
+  done: (_group, task) => doneTask(task),
+  cancelled: () => cancelledTask(),
   queued: queuedTask,
   failed: () => ({
     group: 'blocked',
@@ -383,8 +344,7 @@ export function taskLine(group: Group, task: p.TaskRow): TaskLine {
     return buildTaskLine(mapped, `T-${task.num} ${task.title}`);
   }
   const assignee = memberName(group, task.assignee);
-  const reviewer = task.reviewer ? `, review "${memberName(group, task.reviewer)}"` : '';
-  return buildTaskLine(mapped, `T-${task.num} "${task.title}" · "${assignee}"${reviewer}`);
+  return buildTaskLine(mapped, `T-${task.num} "${task.title}" · "${assignee}"`);
 }
 
 const isReqCardMsg = (id: string) => (msg: p.MsgRow) =>

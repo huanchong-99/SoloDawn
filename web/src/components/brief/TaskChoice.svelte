@@ -1,26 +1,25 @@
 <script lang="ts" module>
   import type { Draft } from '../../lib/members';
-  import type { Choice } from '../../lib/secretary';
 
-  /** A task's choice while the person changes it: the model picker's draft and the review method. */
-  export type TaskDraft = Draft & Pick<Choice, 'check'>;
+  /** A task's choice while the person changes it: the model picker's draft. */
+  export type TaskDraft = Draft;
 </script>
 
 <script lang="ts">
   import { homes, type Group } from '../../lib/groups.svelte';
   import { t } from '../../lib/prefs.svelte';
-  import { checks, needsConsent, sameChoice } from '../../lib/secretary';
+  import { sameChoice, type Choice } from '../../lib/secretary';
   import { hostHomeOf } from '../../lib/terminal.svelte';
   import Icon from '../Icon.svelte';
   import ModelFields from '../model/ModelFields.svelte';
   import { listedModels } from '../model/model';
 
-  /** The model, thinking level and review method the secretary chose for one task of a brief, and
-   *  why; `draft`, once the person has changed them. While `editing`, the person changes them
-   *  here, in the places the values stood, choosing from what the CLI of the task's AI lists on
-   *  its computer, or typing them when nothing is listed. An empty value is "not set", and means
-   *  what contracts/step-3/profiles.md section 9 says: the AI's own setting, or for a level
-   *  under a chosen model, that CLI's default. */
+  /** The model and thinking level the secretary chose for one task of a brief, and why; `draft`,
+   *  once the person has changed them. While `editing`, the person changes them here, in the
+   *  places the values stood, choosing from what the CLI of the task's AI lists on its computer,
+   *  or typing them when nothing is listed. An empty value is "not set", and means what
+   *  contracts/step-3/profiles.md section 9 says: the AI's own setting, or for a level under a
+   *  chosen model, that CLI's default. */
   let {
     group,
     title,
@@ -54,10 +53,6 @@
     const listed = listedModels(hostHomeOf(homes, ai.host), ai.cli);
     return listed?.length ? listed : ai.offers?.map((offer) => ({ ...offer, tier: '' }));
   });
-  const known = (check: string): check is (typeof checks)[number] =>
-    (checks as readonly string[]).includes(check);
-  const checkName = (check: string) =>
-    known(check) ? t(`brief.check.${check}`) : check || t('brief.check.none');
   const shown = $derived(draft ?? choice);
   const open = $derived(editing && draft !== undefined);
   const changed = $derived(draft !== undefined && !sameChoice(draft, choice));
@@ -72,12 +67,7 @@
     effort: t(`${levelMeans(draft?.model ?? '')}.option`),
   });
   /** The secretary's own choice, in one line, for a task the person changed. */
-  const was = $derived(
-    [nameOf(choice.model), choice.effort || t('brief.choice.unset'), checkName(choice.check)].join(
-      ' · ',
-    ),
-  );
-  const glyphs = { read: 'eye', test: 'play', browser: 'compass' } as const;
+  const was = $derived([nameOf(choice.model), choice.effort || t('brief.choice.unset')].join(' · '));
 
   /** The editor opens where the person asked for it: on its first field, so that the keyboard
    *  goes through the fields and then to the button that closes them. */
@@ -109,26 +99,10 @@
         {#if !shown.effort}{@render means(levelMeans(shown.model))}{/if}
       </dd>
     </div>
-    <div>
-      <dt>{t('brief.check')}</dt>
-      <dd class="check" class:consent={needsConsent(shown.check)} class:muted={!shown.check}>
-        {#if known(shown.check)}<Icon name={glyphs[shown.check]} sm />{/if}
-        <span>{checkName(shown.check)}</span>
-      </dd>
-    </div>
   </dl>
   {#if open && draft}
     <div class="edit" id={`${uid}-edit`} use:takeFocus>
       <ModelFields bind:draft models={models ?? []} {unset} {disabled} />
-      <label class="field">
-        <span id={`${uid}-check`}>{t('brief.check')}</span>
-        <select class="input" aria-labelledby={`${uid}-check`} bind:value={draft.check} {disabled}>
-          {#if !known(draft.check)}
-            <option value={draft.check}>{checkName(draft.check)}</option>
-          {/if}
-          {#each checks as check (check)}<option value={check}>{checkName(check)}</option>{/each}
-        </select>
-      </label>
       {#if !models?.length}<p class="typed">{t('brief.choice.blank')}</p>{/if}
     </div>
   {/if}
@@ -154,18 +128,15 @@
       <span>{t('brief.choice.was').replace('{choice}', () => was)}</span>
     </p>
   {/if}
-  {#if needsConsent(shown.check)}
-    <p class="consent-note"><Icon name="shield" sm />{t('brief.check.consent')}</p>
-  {/if}
   {#if why}<p class="why">{why}</p>{/if}
 </div>
 
 <style>
-  /* The three settings of a task in three columns of one width in every task, so that the
+  /* The two settings of a task in two columns of one width in every task, so that the
      tasks of a brief read down as a table: models under models, levels under levels. A label
      is small and quiet above its value; the editor puts its fields in the same columns. */
   .choice {
-    --cols: minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1.25fr);
+    --cols: minmax(0, 1.15fr) minmax(0, 0.85fr);
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px var(--sp-3);
@@ -205,38 +176,6 @@
       line-height: 1.4;
     }
   }
-  .check {
-    display: flex;
-    align-items: flex-start;
-    gap: 5px;
-
-    :global(.i) {
-      flex: none;
-      margin-top: 2px;
-      color: var(--text-3);
-    }
-  }
-  /* A method that uses the person's own browser or screen needs their consent: dawn, the colour
-     of "a person is needed", on its glyph and on the line that says so. */
-  .check.consent :global(.i),
-  .consent-note :global(.i) {
-    color: var(--dawn-text);
-  }
-  .consent-note {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    color: var(--dawn-text);
-    font-size: var(--fs-xs);
-    font-weight: 500;
-    line-height: 1.45;
-
-    :global(.i) {
-      flex: none;
-      margin-top: 1px;
-    }
-  }
   .why {
     grid-column: 1 / -1;
     color: var(--text-2);
@@ -257,7 +196,7 @@
   .open {
     .edit {
       grid-column: 1 / -1;
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr);
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     }
     .act {
       grid-column: 1 / -1;

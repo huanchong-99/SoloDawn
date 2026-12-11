@@ -24,7 +24,6 @@ export const limitFields: LimitField[] = [
   { key: 'wakes_per_hour', per: 1 },
   { key: 'turn_minutes', unit: 'min', per: 1 },
   { key: 'failures', per: 1 },
-  { key: 'review_rounds', per: 1, min: 0 },
   { key: 'idle_notice_minutes', unit: 'min', per: 1 },
   { key: 'approval_wait_s', unit: 'min', per: 60, max: 10 },
   { key: 'ask_wait_s', unit: 's', per: 1, max: 55 },
@@ -37,8 +36,6 @@ const scaled = (limits: Limits, by: (value: number, per: number) => number) =>
 /** The settings of a group as its dialog edits them. */
 export const draftOf = (info: GroupRow) => ({
   name: info.name,
-  pass: info.pass,
-  pass_foundation: info.pass_foundation,
   limits: scaled(info.limits, (value, per) => value / per),
   secretary: info.secretary ?? '',
   repo: info.repo ?? '',
