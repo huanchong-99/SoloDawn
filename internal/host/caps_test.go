@@ -126,6 +126,13 @@ func TestStep1DriverDeclarationsMatchContract(t *testing.T) {
 		Takeover:  "none",
 		Usage:     []string{},
 	})
+	agtEqual(t, DriverCaps["dsh"], Capabilities{
+		Accounts:  []string{"api_key"},
+		Levels:    []int{1, 2, 3},
+		Approvals: "conn",
+		Takeover:  "none",
+		Usage:     []string{"tokens"},
+	})
 }
 
 func TestSyntheticDriverAccountSwitch(t *testing.T) {

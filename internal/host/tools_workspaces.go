@@ -23,6 +23,7 @@ var workspaceFinders = map[string]func(context.Context) iter.Seq[workspaces.Fold
 	"qwen":        func(context.Context) iter.Seq[workspaces.Folder] { return workspaces.Qwen(userHome()) },
 	"codex":       codexWorkspaces,
 	"opencode":    openCodeWorkspaces,
+	"dsh":         dshWorkspaces,
 	externalAgent: func(context.Context) iter.Seq[workspaces.Folder] { return slices.Values([]workspaces.Folder{}) },
 }
 

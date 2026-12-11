@@ -112,6 +112,57 @@ func OpenCode(get func(path string) ([]byte, error)) iter.Seq[Folder] {
 	})
 }
 
+// DSH lists every session of DSH 0.2.2-rc.5 through call, which sends a
+// JSON-RPC request to `dsh --profile acp` and returns the answer's `result`:
+// `session/list` pages by `nextCursor` and already returns sessions newest
+// first without timestamps (`packages/acp/acp/src/index.ts`).
+func DSH(call func(method string, params any) ([]byte, error)) iter.Seq[Folder] {
+	var dirs []string
+	for cursor := ""; ; {
+		page, next := dshSessionPage(call, cursor)
+		dirs = append(dirs, page...)
+		if next == "" {
+			return uniqueInOrder(dirs)
+		}
+		cursor = next
+	}
+}
+
+func dshSessionPage(call func(method string, params any) ([]byte, error), cursor string) ([]string, string) {
+	params := map[string]any{}
+	if cursor != "" {
+		params["cursor"] = cursor
+	}
+	var page struct {
+		Sessions   []struct{ Cwd string }
+		NextCursor string
+	}
+	data, err := call("session/list", params)
+	if err != nil || json.Unmarshal(data, &page) != nil || len(page.Sessions) == 0 {
+		return nil, ""
+	}
+	dirs := make([]string, 0, len(page.Sessions))
+	for _, s := range page.Sessions {
+		dirs = append(dirs, s.Cwd)
+	}
+	return dirs, page.NextCursor
+}
+
+func uniqueInOrder(dirs []string) iter.Seq[Folder] {
+	return func(yield func(Folder) bool) {
+		seen := map[string]bool{}
+		for _, dir := range dirs {
+			if dir == "" || seen[dir] {
+				continue
+			}
+			seen[dir] = true
+			if !yield(Folder{dir, time.Unix(0, 0)}) {
+				return
+			}
+		}
+	}
+}
+
 // session is a session file, or a session's folder for the CLIs listed by
 // their servers, and the time it was last written.
 type session struct {

@@ -37,10 +37,7 @@ func (p *process) mcpStep(dir string, msg []byte) error {
 }
 
 func (p *process) startMCP() error {
-	srv, err := p.server()
-	if p.vendor == "opencode" {
-		srv, err = openCodeServer(os.Getenv("OPENCODE_CONFIG_CONTENT"))
-	}
+	srv, err := p.mcpConfig()
 	if err != nil {
 		return err
 	}
@@ -53,6 +50,16 @@ func (p *process) startMCP() error {
 	}
 	p.mcp = &mcp{cmd, in, bufio.NewReader(out)}
 	return nil
+}
+
+func (p *process) mcpConfig() (server, error) {
+	if p.mcpServer.Command != "" {
+		return p.mcpServer, nil
+	}
+	if p.vendor == "opencode" {
+		return openCodeServer(os.Getenv("OPENCODE_CONFIG_CONTENT"))
+	}
+	return p.server()
 }
 
 func (p *process) stopMCP() {

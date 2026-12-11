@@ -257,3 +257,31 @@ func TestCodexServerFails(t *testing.T) {
 		t.Run(name, func(t *testing.T) { same(t, folders(Codex(call)), []Folder{{"/a", at(1)}}) })
 	}
 }
+
+func TestDSHSessionsAcrossPagesAndStopEarly(t *testing.T) {
+	pages := map[string]string{
+		"":   `{"sessions":[{"sessionId":"s3","cwd":"/work/site"},{"sessionId":"s2","cwd":""},{"sessionId":"s1","cwd":"/work/api"}],"nextCursor":"c1"}`,
+		"c1": `{"sessions":[{"sessionId":"s0","cwd":"/work/site"},{"sessionId":"s4","cwd":"/work/old"}]}`,
+	}
+	call := func(method string, params any) ([]byte, error) {
+		if method != "session/list" {
+			t.Fatalf("method %q", method)
+		}
+		cursor, _ := params.(map[string]any)["cursor"].(string)
+		return []byte(pages[cursor]), nil
+	}
+	zero := time.Unix(0, 0)
+	same(t, folders(DSH(call)), []Folder{{"/work/site", zero}, {"/work/api", zero}, {"/work/old", zero}})
+	var first []Folder
+	for f := range DSH(call) {
+		first = append(first, f)
+		break
+	}
+	same(t, first, []Folder{{"/work/site", zero}})
+	t.Run("error", func(t *testing.T) {
+		same(t, folders(DSH(func(string, any) ([]byte, error) { return nil, errors.New("eof") })), nil)
+	})
+	t.Run("not json", func(t *testing.T) {
+		same(t, folders(DSH(func(string, any) ([]byte, error) { return []byte("{"), nil })), nil)
+	})
+}
