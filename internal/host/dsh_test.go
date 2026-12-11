@@ -58,7 +58,7 @@ func dshEvents(t *testing.T, ch <-chan Event) []Event {
 			}
 			got = append(got, e)
 		case <-deadline:
-			t.Fatalf("timed out waiting for dsh events, got %+v", got)
+			t.Fatalf("timed out waiting for dsh events; saw %+v", got)
 		}
 	}
 }
