@@ -284,18 +284,18 @@ var (
 // startNodeCmd starts a node as a child process that logs at debug level; a
 // scenario that fails leaves the node's logs folder and what it wrote to
 // standard error.
-func startNodeCmd(t testing.TB, cleanup func(func()), cmd *exec.Cmd, name, data string, stderr fmt.Stringer) (func(), error) {
+func startNodeCmd(t testing.TB, cleanup func(func()), cmd *exec.Cmd, name, data string, stderr fmt.Stringer) (*managedProc, error) {
 	logs := filepath.Join(data, "logs")
 	if err := errors.Join(os.MkdirAll(logs, 0o700), os.WriteFile(filepath.Join(logs, "level"), []byte("debug"), 0o600)); err != nil {
 		return nil, err
 	}
-	stop, err := startManagedCmd(t, cleanup, cmd)
+	proc, err := startManagedProc(t, cleanup, cmd)
 	if err == nil {
 		diagKidsM.Lock()
-		diagKids = append(diagKids, diagChild{name, data, cmd, stop, stderr})
+		diagKids = append(diagKids, diagChild{name, data, cmd, proc.stop, stderr})
 		diagKidsM.Unlock()
 	}
-	return stop, err
+	return proc, err
 }
 
 // pionLog writes pion's errors, and the debug lines of the TURN server

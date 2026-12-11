@@ -195,11 +195,12 @@ func (w *rvWorld) command(flag, accounts string) error {
 		args = append(args, "--accounts", filepath.Join(w.dir, "accounts.db"), "--oauth", filepath.Join(w.dir, "oauth.json"))
 	}
 	cmd := exec.Command(w.bin, args...)
-	if err := killManagedCmd(w.t, w.addCleanup, cmd, nil); err != nil {
+	proc, err := killManagedProc(w.t, w.addCleanup, cmd, nil)
+	if err != nil {
 		return err
 	}
 	w.http, w.ws = "http://"+addr, "ws://"+addr+"/rv"
-	return rvListening(addr)
+	return proc.waitTCP(addr, "solodawn rendezvous")
 }
 
 // noProviders writes the provider configuration an operator starts from:
@@ -245,17 +246,6 @@ func (w *rvWorld) noDatabase() error {
 		return fmt.Errorf("the folder of the account service holds %v, %v; want oauth.json alone", entries, err)
 	}
 	return nil
-}
-
-// The command has no way to say that it is listening.
-func rvListening(addr string) error {
-	return waitUntilEvery(50*time.Millisecond, 5*time.Second, "solodawn rendezvous to listen on "+addr, func() error {
-		c, err := net.Dial("tcp", addr)
-		if err != nil {
-			return err
-		}
-		return c.Close()
-	})
 }
 
 func (w *rvWorld) get(path, file string) error {
