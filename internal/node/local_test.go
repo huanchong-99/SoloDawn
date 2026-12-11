@@ -688,6 +688,38 @@ func TestLocalLinkCancellationAndClose(t *testing.T) {
 	checkClosedLink(t, rig, link)
 }
 
+// An answer that reached the link before it closed is returned by Request,
+// not io.EOF. The answer and the close both come while Send encodes the
+// frame, so both are there when Request starts to wait; with a random choice
+// between them, 64 links leave no chance to pass by luck.
+func TestLocalLinkAnswerBeforeClose(t *testing.T) {
+	rig := newLocalRig(t, nil)
+	for range 64 {
+		link := AttachLocal(rig.host, rig.loop)
+		var want string
+		build := func(id int64) any {
+			return encodeHook(func() {
+				want = fmt.Sprintf(`{"re":%d,"ok":true}`, id)
+				link.deliver(id, json.RawMessage(want))
+				mustNoErr(t, link.Close())
+			})
+		}
+		ans, err := link.Request(context.Background(), build)
+		mustNoErr(t, err)
+		mustEqual(t, string(ans), want)
+	}
+}
+
+// encodeHook runs its function when it is encoded, as the frame of a
+// request after Send has found the link open; the home then drops it, a
+// frame without an id.
+type encodeHook func()
+
+func (f encodeHook) MarshalJSON() ([]byte, error) {
+	f()
+	return []byte(`{"t":"pad"}`), nil
+}
+
 // A caller that closes the link and then settles the host needs Close to be
 // the end of the pushes. The loop hands a frame to the host on its own
 // goroutine, and Detach does not wait for it.
