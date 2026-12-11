@@ -377,7 +377,7 @@ func m9RegisterA1263Steps(sc *godog.ScenarioContext, w *m9World) {
 	sc.Step(`^the board of REQ-1 holds the agreement approved by the owner, and T-1 and T-2 under Claims in board_read$`, w.stepVerifyBoardAfterConfirmA1263)
 	sc.Step(`^"Atlas" claims "path\.go", "Birch" writes a blocked entry that waits for that claim, and "Birch" gets a turn marked "board" with "unblocked" when "Atlas" closes it$`, w.stepClaimBlockUnblockA1263)
 	sc.Step(`^both submit with branch and commit$`, w.stepSubmitAndFinishBothA1263)
-	sc.Step(`^REQ-1 is at stage "done" and the secretary's turn carries the notice "req_done"$`, w.stepVerifyReqDoneA1263)
+	sc.Step(`^REQ-1 is at stage "ready" and the secretary's turn carries the notice "req_ready"$`, w.stepVerifyReqReadyA1263)
 	sc.Step(`^the secretary's turn calls archive_requirement keeping the agreement$`, w.stepSecretaryArchivesA1263)
 	sc.Step(`^REQ-1 is archived, the group has a note that starts with "REQ-1:", and the first turn of the next task of that group carries that note$`, w.stepVerifyArchivedAndNoteA1263)
 	sc.Step(`^the cost of REQ-1 names "Atlas", "Birch" and the secretary, each with "meet" 1$`, m5FinalStep(w.m5World, w.stepVerifyReqCostA1263))
@@ -658,11 +658,11 @@ func (w *m9World) stepSubmitAndFinishBothA1263() error {
 	})
 }
 
-func (w *m9World) stepVerifyReqDoneA1263() error {
-	if err := w.waitFor("REQ-1 done and req_done notice", func() bool {
+func (w *m9World) stepVerifyReqReadyA1263() error {
+	if err := w.waitFor("REQ-1 ready and req_ready notice", func() bool {
 		req, ok := w.reqByNum(1)
-		_, noticeOK := w.findTurn(m9HasNotice(w.secID, "req_done"))
-		return ok && req.Stage == "done" && noticeOK
+		_, noticeOK := w.findTurn(m9HasNotice(w.secID, "req_ready"))
+		return ok && req.Stage == "ready" && noticeOK
 	}); err != nil {
 		return err
 	}
@@ -708,27 +708,27 @@ func (w *m9World) stepVerifyArchivedAndNoteA1263() error {
 }
 
 func (w *m9World) runNextGroupTaskWithNoteA1263(note string) error {
-	if err := w.setScript("claude", "m9-a1263-atlas-t4.json"); err != nil {
+	if err := w.setScript("claude", "m9-a1263-atlas-t3.json"); err != nil {
 		return err
 	}
 	if err := w.ownerPostMain("@Atlas please start the next task.", []string{w.atlasID}); err != nil {
 		return err
 	}
-	// The secretary's last turn takes the notice of T-4's start.
-	var t4Turn m5TurnTrace
-	if err := w.waitFor("T-4 first turn ended and the secretary settled", func() bool {
-		t4, ok := w.taskByNum(4)
+	// The secretary's last turn takes the notice of T-3's start.
+	var t3Turn m5TurnTrace
+	if err := w.waitFor("T-3 first turn ended and the secretary settled", func() bool {
+		t3, ok := w.taskByNum(3)
 		if !ok {
 			return false
 		}
-		tr, has := w.firstTaskTurn(t4.ID)
-		t4Turn = tr
-		return has && w.sessionDormantOrGone(w.cluster.Nodes[0], host.TaskSession, t4.ID) && w.secretarySettled()
+		tr, has := w.firstTaskTurn(t3.ID)
+		t3Turn = tr
+		return has && w.sessionDormantOrGone(w.cluster.Nodes[0], host.TaskSession, t3.ID) && w.secretarySettled()
 	}); err != nil {
 		return err
 	}
-	if !strings.Contains(t4Turn.Text, note) {
-		return fmt.Errorf("T-4 first turn missing note %q:\n%s", note, t4Turn.Text)
+	if !strings.Contains(t3Turn.Text, note) {
+		return fmt.Errorf("T-3 first turn missing note %q:\n%s", note, t3Turn.Text)
 	}
 	return nil
 }

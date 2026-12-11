@@ -153,7 +153,7 @@ Feature: Group list and group cache of the web client
     Then a new entry "External AI" on "workstation" is shown with the folder, name, account and program fields, and no secretary choice
     And "Create group" is disabled with "Choose an account type for External AI first"
     When the person names it "Scout", types the folder "/home/dev/website", chooses "Personal subscription" and the program "Cursor"
-    Then the hint "A working group needs 3 AIs" is not shown
+    Then the hint "A working group needs 2 AIs" is not shown
     When the person presses "Create group"
     Then "workstation" receives "host.join" for "claude" with secretary true, for "codex" with secretary false, and for "external" with account "personal", tool "Cursor", secretary false and no follow
     And the chat of "Website" opens with the dialog "External AI setup · Scout"

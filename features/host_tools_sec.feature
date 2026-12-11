@@ -2,9 +2,9 @@ Feature: Secretary coordination and decision MCP tools
   Scenario: Secretary proposes a brief and updates a task while working sessions cannot see secretary tools
     Given a host group with secretary "Secretary", AIs "Claude Code" and "Codex", owner "owner", and task "T-12"
     Then only "request_decision" of the HS-11 tools is listed to working AI "Claude Code"
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Claude Code","reviewer":"Codex"}]}'
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Claude Code"}]}'
     Then the secretary tool call returns a random id
-    And the home received a signed "brief" post from "Secretary" mentioning "owner" with pass 90
+    And the home received a signed "brief" post from "Secretary" mentioning "owner"
     When secretary "Secretary" invokes "set_task" with '{"task":"T-12","assignee":"Codex","action":"pause"}'
     Then the secretary tool call returns ok
     And the home received "task" commands "assign, pause" for task "T-12"
@@ -36,26 +36,26 @@ Feature: Secretary coordination and decision MCP tools
 
   Scenario: propose_brief, add_task and archive_requirement name requirements, tasks and entries by label (A12.54)
     Given the secretary's host holds REQ-3, its task T-12 and the entries E-640 and E-825
-    When the secretary calls propose_brief with req "REQ-3", agreements [{"text":"Path events use fields path, rtt_ms.","to":["Atlas"]},{"entry":"E-640"}], a task with after ["T-12"] and a last task with accept true
-    Then the brief's body has the id of REQ-3 as req, the first agreement with to [the member id of "Atlas"], the second with the id of E-640 as entry, the id of T-12 in after of that task, and accept true on the last task
-    When the secretary calls add_task with req "REQ-3", title "Fix the event order", plan "Order by since.", assignee "Atlas", reviewer "Birch" and fixes "T-12"
-    Then the home receives "task add" with those ids, after [] and foundation false, and when the home answers num 19 the tool answers {"task":"T-19"}
+    When the secretary calls propose_brief with req "REQ-3", agreements [{"text":"Path events use fields path, rtt_ms.","to":["Atlas"]},{"entry":"E-640"}], a task with after ["T-12"] and a second task
+    Then the brief's body has the id of REQ-3 as req, the first agreement with to [the member id of "Atlas"], the second with the id of E-640 as entry, and the id of T-12 in after of that task
+    When the secretary calls add_task with req "REQ-3", title "Fix the event order", plan "Order by since." and assignee "Atlas"
+    Then the home receives "task add" with those ids and after [], and when the home answers num 19 the tool answers {"task":"T-19"}
     When the secretary calls archive_requirement with req "REQ-3" and keep ["E-825"]
     Then the home receives "req archive" with the id of REQ-3 and keep [the id of E-825], and the tool answers {"ok":true}
     And a working AI is listed none of the three tools
 
   Scenario: The secretary's choice for a task travels as given, and its reason is one line (rc.16)
     Given the secretary of a group with the person "Alex" and working AIs "Atlas" and "Birch"
-    When secretary "Secretary" invokes "add_task" with '{"req":"REQ-3","title":"Order events","plan":"Order by since.","assignee":"Atlas","reviewer":"Birch","model":"gpt-5.4","effort":"high","check":"test","why":"Protocol work: its tests decide."}'
-    Then the home received "task add" with model "gpt-5.4", effort "high", check "test" and why "Protocol work: its tests decide."
-    When secretary "Secretary" invokes "add_task" with '{"req":"REQ-3","title":"Fix a label","plan":"Rename it.","assignee":"Atlas","reviewer":"Birch","model":"","why":"Small."}'
-    Then the home received "task add" with model "", effort "", check "" and why "Small."
-    When secretary "Secretary" invokes "add_task" with '{"req":"REQ-3","title":"T","plan":"P","assignee":"Atlas","reviewer":"Birch","why":"one\ntwo"}'
+    When secretary "Secretary" invokes "add_task" with '{"req":"REQ-3","title":"Order events","plan":"Order by since.","assignee":"Atlas","model":"gpt-5.4","effort":"high","why":"Protocol work: its tests decide."}'
+    Then the home received "task add" with model "gpt-5.4", effort "high" and why "Protocol work: its tests decide."
+    When secretary "Secretary" invokes "add_task" with '{"req":"REQ-3","title":"Fix a label","plan":"Rename it.","assignee":"Atlas","model":"","why":"Small."}'
+    Then the home received "task add" with model "", effort "" and why "Small."
+    When secretary "Secretary" invokes "add_task" with '{"req":"REQ-3","title":"T","plan":"P","assignee":"Atlas","why":"one\ntwo"}'
     Then the secretary tool call fails with "bad_request: why must be one line of at most 200 characters (it has 7)"
     And the home received no commands
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas","reviewer":"Birch","model":"gpt-5.4-mini","check":"browser","why":"A small view."}],"lookup":{"online":true,"date":"2026-12-03"}}'
-    Then the home received a brief whose task has model "gpt-5.4-mini", effort "", check "browser" and why "A small view.", looked up online at 1796256000000
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas","reviewer":"Birch"}],"lookup":{"online":false,"date":"2026-12-03"}}'
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas","model":"gpt-5.4-mini","why":"A small view."}],"lookup":{"online":true,"date":"2026-12-03"}}'
+    Then the home received a brief whose task has model "gpt-5.4-mini", effort "" and why "A small view.", looked up online at 1796256000000
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas"}],"lookup":{"online":false,"date":"2026-12-03"}}'
     Then the secretary tool call fails with "bad_request: lookup.date is given only with online true"
     And the home received no commands
 

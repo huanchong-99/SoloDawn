@@ -10,7 +10,7 @@
   "summary.tasks.many": "Tasks",
   "summary.wakes.one": "Wake-up",
   "summary.wakes.many": "Wake-ups",
-  "summary.req.accepted": "REQ-{num} accepted",
+  "summary.req.done": "REQ-{num} done",
   "summary.req.minutes": "{m} min",
   "summary.req.hours": "{h} h",
   "summary.req.hours_minutes": "{h} h {m} min",

@@ -350,18 +350,18 @@ describe('E-M3: AI member panel, add-AI dialog, mentions, dormancy, and resume',
       await poll(() => offlineBanner.count()).toBe(0);
       await poll(() => claudeCard.locator('header .st').textContent()).toContain('Sleeping');
 
-      // Correct what was set at creation: the name and the pass score; a group has no check
-      // commands (R-103).
+      // Correct what was set at creation: the name. A group has no check commands (R-103), and
+      // no pass score since the built-in review was removed.
       await page.getByRole('button', { name: 'Edit group settings' }).click();
       const settings = page.getByRole('dialog', { name: 'Edit group settings' });
       expect(await settings.getByLabel('Check commands').count()).toBe(0);
+      expect(await settings.getByLabel('Pass score').count()).toBe(0);
       await settings.getByLabel('Group name').fill('Website two');
-      await settings.getByLabel('Pass score').fill('85');
       await settings.getByRole('button', { name: 'Save' }).click();
       await poll(() => settings.count()).toBe(0);
       await poll(() => page.locator('.chat-head h2').textContent()).toBe('Website two');
       await page.getByRole('button', { name: 'Edit group settings' }).click();
-      expect(await settings.getByLabel('Pass score').inputValue()).toBe('85');
+      expect(await settings.getByLabel('Group name').inputValue()).toBe('Website two');
       await settings.getByRole('button', { name: 'Cancel' }).click();
 
       // Correct an account type on the computers page; the member in the group follows (R-50).

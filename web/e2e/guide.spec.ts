@@ -142,14 +142,13 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       expect(await page.locator('.guide-dock').count()).toBe(0);
       await page.locator('.guide-pill').waitFor();
 
-      // Create a group with 1 secretary + 1 working AI, verify step 4 points to Add AI, then add
-      // a 2nd working AI so step 5 becomes current on chat and test the 768-1279 px pill rule.
+      // Create a group with the secretary only, verify step 4 points to Add AI, then add a
+      // working AI so step 5 becomes current on chat and test the 768-1279 px pill rule.
       await page.locator('.guide-more').click();
       await page.locator('.guide-dock').waitFor();
       await page.locator('.guide-dock .step.cur button', { hasText: 'Create a group' }).click();
       await poll(() => page.url()).toContain('#/groups');
       const secFolder = await makeFolder(net.dir, 'work-sec');
-      const codexFolder = await makeFolder(net.dir, 'work-codex');
       const workerFolder = await makeFolder(net.dir, 'work-worker');
       await createGroup(page, {
         name: 'GuideCheck',
@@ -162,7 +161,6 @@ describe('First-run guide overlap auto-collapse E2E', () => {
             folder: secFolder,
             secretary: true,
           },
-          { cli: 'Codex', computer: 'studio', name: 'Codex', folder: codexFolder },
         ],
       });
       await page.locator('#chat-side .members button', { hasText: 'Add AI' }).waitFor();
@@ -209,7 +207,7 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       if (width === 1440) {
         const pill = page.locator('.guide-pill.over-chat');
         await pill.waitFor();
-        await poll(() => page.locator('#chat-side .member').count()).toBeGreaterThanOrEqual(3);
+        await poll(() => page.locator('#chat-side .member').count()).toBeGreaterThanOrEqual(2);
         const padBottom = await page.locator('#chat-side').evaluate((el) => {
           const bottom = parseFloat(getComputedStyle(el).paddingBottom);
           el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });

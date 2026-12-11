@@ -1084,9 +1084,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         );
         flushSync();
       });
-      Then('its card reads "REQ-3 accepted" with the figures "4", "57" and "3 h 32 min"', () => {
+      Then('its card reads "REQ-3 done" with the figures "4", "57" and "3 h 32 min"', () => {
         const el = one('#m-reqSummaryCard0000000A .card');
-        expect(read(el.querySelector('.card-head .badge')!)).toBe('REQ-3 accepted');
+        expect(read(el.querySelector('.card-head .badge')!)).toBe('REQ-3 done');
         expect(texts('#m-reqSummaryCard0000000A .card .stats li b')).toEqual([
           '4',
           '57',

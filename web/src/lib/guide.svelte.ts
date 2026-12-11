@@ -607,7 +607,7 @@ function hasOwnSecretaryGroup(group: Group): boolean {
 
 const requiredWorkingAis = 1;
 
-function hasTwoWorkingAis(group: Group): boolean {
+function hasWorkingAi(group: Group): boolean {
   return workingAis(group).length >= requiredWorkingAis;
 }
 
@@ -682,7 +682,7 @@ export function guideSteps(computers: readonly Computer[], groups: readonly Grou
   const step2 = aisStep(agents, infos.length, reachState(computers), step1.name);
   const step3 = defaultsStep(step2.done, agents);
   const ownGroups = groups.filter(hasOwnSecretaryGroup);
-  const readyGroups = ownGroups.filter(hasTwoWorkingAis);
+  const readyGroups = ownGroups.filter(hasWorkingAi);
   return [step1, step2, step3, groupStep(readyGroups, ownGroups[0]), askStep(readyGroups)];
 }
 

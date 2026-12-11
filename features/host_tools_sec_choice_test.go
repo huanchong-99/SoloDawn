@@ -29,21 +29,19 @@ func registerSecChoiceSteps(sc *godog.ScenarioContext, w *secScenarioWorld) {
 		}
 		return w.checkJSON(v)
 	})
-	sc.Step(`^the home received "task add" with model "([^"]*)", effort "([^"]*)", check "([^"]*)" and why "([^"]*)"$`, func(model, effort, check, why string) error {
+	sc.Step(`^the home received "task add" with model "([^"]*)", effort "([^"]*)" and why "([^"]*)"$`, func(model, effort, why string) error {
 		var cmd proto.TaskAdd
 		if err := w.onlySigned(&cmd); err != nil {
 			return err
 		}
-		_ = check
 		return secChoiceEqual([]string{cmd.Model, cmd.Effort, cmd.Why}, []string{model, effort, why})
 	})
-	sc.Step(`^the home received a brief whose task has model "([^"]*)", effort "([^"]*)", check "([^"]*)" and why "([^"]*)", looked up online at (\d+)$`, func(model, effort, check, why string, at int64) error {
+	sc.Step(`^the home received a brief whose task has model "([^"]*)", effort "([^"]*)" and why "([^"]*)", looked up online at (\d+)$`, func(model, effort, why string, at int64) error {
 		var post proto.Post[proto.BriefBody]
 		if err := w.onlySigned(&post); err != nil {
 			return err
 		}
 		task := post.Body.Tasks[0]
-		_ = check
 		return secChoiceEqual([]any{task.Model, task.Effort, task.Why, *post.Body.Lookup}, []any{model, effort, why, proto.BriefLookup{Online: true, At: at}})
 	})
 	sc.Step(`^the host holds the asked decision card "([^"]+)" of "([^"]+)" with options A and B$`, func(id, _ string) error {

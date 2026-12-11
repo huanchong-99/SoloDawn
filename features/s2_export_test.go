@@ -158,7 +158,7 @@ func (w *s2ExportWorld) waitInitialTurns(worker string) error {
 
 func s2ExportSecretaryScript() string {
 	brief := func(title string) []m5ToolCallSpec {
-		args := m5BriefArgs([]map[string]any{{"title": title, "assignee": s2PWorkName, "reviewer": s2QTeamName}})
+		args := m5BriefArgs([]map[string]any{{"title": title, "assignee": s2PWorkName}})
 		args["title"] = title
 		args["requester"] = s2PName
 		return []m5ToolCallSpec{{Name: "propose_brief", Args: args}}

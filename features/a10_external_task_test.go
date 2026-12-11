@@ -27,7 +27,7 @@ const externalCriteria = "External criteria"
 func externalTaskSteps(sc *godog.ScenarioContext, w *externalWorld) {
 	sc.Step(`^the external home rejects a non-owner tool edit$`, w.nonOwnerEdit)
 	sc.Step(`^a project with external X$`, w.setupX)
-	sc.Step(`^the external brief runs with X as "([^"]+)"$`, w.runBrief)
+	sc.Step(`^the external brief runs with X as its assignee$`, w.runBrief)
 	sc.Step(`^X takes the task of an external brief$`, w.takeBrief)
 	sc.Step(`^X's "([^"]+)" post "([^"]+)" appears in the external task's thread$`, w.inTaskThread)
 	sc.Step(`^the external task is done$`, w.taskDone)

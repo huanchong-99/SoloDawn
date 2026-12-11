@@ -296,8 +296,8 @@ store deletes its entries of `invites` and `invited` in the move's transaction, 
 neither. In the import's transaction the home writes the `device` rows that the group
 lacks of its people's logs in `device_log` (`importDevices`): this node may have accepted entries that
 the file does not hold.
-The submissions (`cmd_review.go`) take the names that start with `rev`, their tests too,
-and their test functions start with `TestReviewCmd`. The summaries (`cmd_summary.go`) take the
+The reports (`cmd_report.go`) take the names that start with `rep`, and their test functions
+start with `TestReport`. The summaries (`cmd_summary.go`) take the
 names that start with `sum`, their tests too, and their test functions start with `TestSummary`.
 Host events (`cmd_hostev.go`) take the names that start with `hev`, their tests too, and their test
 functions start with `TestHostEv`; the file exports `HostOfflineEvent`.
@@ -717,7 +717,7 @@ since it was created.
 [task-machine](../../planning/contracts/task-machine.md) rows 2 and 10 to 16), under the keys
 `task/start`, `task/assign`, `task/pause`, `task/resume`, `task/cancel`, `task/fail`
 and `task/preempted`, and the rule that one folder takes one task at a time (section 2 of the task
-machine). Submissions live in `cmd_review.go`, and `task add` in `cmd_taskadd.go`
+machine). Reports live in `cmd_report.go`, and `task add` in `cmd_taskadd.go`
 ("The group board" below). Where the contracts are silent, it does this:
 
 - **Start.** Only a working AI starts a task, else `forbidden`. An `origin` other than `direct`
@@ -732,7 +732,7 @@ machine). Submissions live in `cmd_review.go`, and `task add` in `cmd_taskadd.go
   and one path on two hosts is two folders. Rows 1 and 2 read it for the task they create, and
   row 11 for the assignee it is to set.
 - **Starting queued tasks.** `tskRelease` runs after every row that may let a queued task start: a
-  report submission (`cmd_review.go`), a cancel and every `task assign`. It takes the group's tasks as
+  report (`cmd_report.go`), a cancel and every `task assign`. It takes the group's tasks as
   the result leaves them, goes through the queued ones in the order of `num` and steps each with
   `OnReleased`, `Blocked` and `Busy` judged against the tasks as the ones before it left them. So
   a task it starts holds its folder against the ones after it, and of two tasks behind one folder
@@ -884,7 +884,7 @@ device's access (`State.Serves`) changes between served and unserved.
 
 ## Submissions
 
-`cmd_review.go` holds `post` of kind `report`
+`cmd_report.go` holds `post` of kind `report`
 ([commands](../../planning/contracts/commands.md) 1.3;
 [messages](../../planning/contracts/messages.md) 2.7 and 2.11;
 [task-machine](../../planning/contracts/task-machine.md) row 5), under the key `post/report`.
@@ -1138,7 +1138,7 @@ its file's name; `homeBoard…` and the step set `home_board_fixture` are the fi
 | `req_cost.go` | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost` |
 | `cmd_req.go` | `rcmd` | `TestRcmd…` | the same file | `req set` and `req archive` |
 
-What the other files of the package do for a requirement (`cmd_review.go`, `cmd_summary.go`,
+What the other files of the package do for a requirement (`cmd_report.go`, `cmd_summary.go`,
 `cmd_task.go`, `machine.go`, `rounds.go`) keeps their own prefixes and is told with them
 ("Submissions", "Summaries", "Task commands" and "Rounds, jumps and quiet tasks"
 above).
@@ -1442,11 +1442,12 @@ holds the same flow on the running home, and the report of an added task in its 
 types, empty, human-member and unknown-user slices, version boundaries and online/offline
 `GroupsChanged` transitions.
 
-`cmd_review_test.go` sends `post/report` through
+`cmd_report_test.go` sends `post/report` through
 `Commands.Apply` with fakes of `Receipts` and `Disk`, pinning every refusal, boundary, retirement,
 branch/commit check, and the rows of a completed submission with the tasks it starts, and checking
-`proto.UnexpectedNulls` on the rows written. `features/home_review.feature` holds the home half
-of report submission.
+`proto.UnexpectedNulls` on the rows written. The scenario "Completion reports complete the task and update the task
+thread" of `features/home_post.feature` and the report scenarios of `features/home_machine.feature`
+hold the home half of a report.
 
 `cmd_hostev_test.go` checks `member/status` against the wire golden files, state and `since`
 transitions, the four host event codes, the owner's mention of `login_invalid`, `login_invalid` and `rate_limited` secretary notices, refusals, and
@@ -1536,7 +1537,7 @@ The files of the board have a test file each, through `Commands.Apply`, the time
 finishers: `cmd_board_test.go` and `board_wake_test.go` (every check of a put in its order, the
 approvals, the six wake-ups, the claims that wait, the rounds), `brief_req_test.go`,
 `cmd_taskadd_test.go` (the checks of `task add`), `cmd_meeting_test.go` and `meeting_timer_test.go`, `board_timers_test.go`,
-`req_cost_test.go` and `cmd_req_test.go`; `cmd_review_test.go` and `cmd_summary_test.go` cover the
+`req_cost_test.go` and `cmd_req_test.go`; `cmd_report_test.go` and `cmd_summary_test.go` cover the
 branch and commit of a report and the summary of a requirement. The acceptance tests of the board
 are in [board acceptance](../../planning/steps/board-acceptance.md): `features/home_board.feature`
 holds A12.4 to A12.15, `home_meeting.feature` A12.16 to A12.25, `home_brief.feature` A12.26 to

@@ -83,9 +83,10 @@ const held = (group: Group, task: TaskRow) =>
 
 /**
  * The words of a task line (board.md 3.1) in the reader's language. In English they are the data
- * layer's, which are the contract's (`passed 94 of 90`, `paused by "Alex"`), so the host and the
- * browser say one thing. Where the table has no line (the data layer then says the bare state) and
- * in Chinese, they are this view's own; and so is the line of a task that the group's pause holds.
+ * layer's, which are the contract's (`done · branch t11-proto, commit 9f2c1ab`, `paused by
+ * "Alex"`), so the host and the browser say one thing. Where the table has no line (the data layer
+ * then says the bare state) and in Chinese, they are this view's own; and so is the line of a task
+ * that the group's pause holds.
  */
 export function taskWords(group: Group, item: TaskItem): string {
   return held(group, item.task) ? t('board.task.group_paused') : lineWords(group, item);

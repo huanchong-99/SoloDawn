@@ -143,8 +143,8 @@ func hostToolsSecSteps(sc *godog.ScenarioContext, _ fixtures) {
 		}
 		return nil
 	})
-	sc.Step(`^the home received a signed "brief" post from "([^"]+)" mentioning "([^"]+)" with pass (\d+)$`, func(_, _ string, pass int) error {
-		return w.checkBriefPost(pass)
+	sc.Step(`^the home received a signed "brief" post from "([^"]+)" mentioning "([^"]+)"$`, func(_, _ string) error {
+		return w.checkBriefPost()
 	})
 	sc.Step(`^the home received "task" commands "([^"]+)" for task "T-12"$`, w.checkTaskCommands)
 	sc.Step(`^the home received a "decision" post on "T-12" recommending "([^"]+)" to "([^"]+)"$`, func(rec, _ string) error {
@@ -269,7 +269,7 @@ func (w *secScenarioWorld) checkOK() error {
 	return nil
 }
 
-func (w *secScenarioWorld) checkBriefPost(wantPass int) error {
+func (w *secScenarioWorld) checkBriefPost() error {
 	if len(w.home.cmds) != 1 {
 		return fmt.Errorf("got %d cmds, want 1", len(w.home.cmds))
 	}
@@ -281,10 +281,10 @@ func (w *secScenarioWorld) checkBriefPost(wantPass int) error {
 	if err := proto.Decode([]byte(w.home.cmds[0].Env.Payload), &p); err != nil {
 		return err
 	}
-	return w.verifyBriefFields(p, wantPass)
+	return w.verifyBriefFields(p)
 }
 
-func (w *secScenarioWorld) verifyBriefFields(p proto.Post[proto.BriefBody], _ int) error {
+func (w *secScenarioWorld) verifyBriefFields(p proto.Post[proto.BriefBody]) error {
 	if string(p.As) != w.home.secMID {
 		return fmt.Errorf("unexpected brief header: %+v", p)
 	}
@@ -380,12 +380,12 @@ func registerSecBoardStepsPart2(sc *godog.ScenarioContext, cleanup func(func()),
 	sc.Step(`^the secretary's host holds REQ-3, its task T-12 and the entries E-640 and E-825$`, func() error {
 		return w.setupBoard(cleanup, "Alex", "Atlas", "Birch")
 	})
-	sc.Step(`^the secretary calls propose_brief with req "([^"]+)", agreements (\[\{.*\}\]), a task with after \["([^"]+)"\] and a last task with accept true$`, w.whenProposeReqBrief)
-	sc.Step(`^the brief's body has the id of REQ-3 as req, the first agreement with to \[the member id of "Atlas"\], the second with the id of E-640 as entry, the id of T-12 in after of that task, and accept true on the last task$`, func() error {
+	sc.Step(`^the secretary calls propose_brief with req "([^"]+)", agreements (\[\{.*\}\]), a task with after \["([^"]+)"\] and a second task$`, w.whenProposeReqBrief)
+	sc.Step(`^the brief's body has the id of REQ-3 as req, the first agreement with to \[the member id of "Atlas"\], the second with the id of E-640 as entry, and the id of T-12 in after of that task$`, func() error {
 		return w.checkReqBriefBody()
 	})
-	sc.Step(`^the secretary calls add_task with req "([^"]+)", title "([^"]+)", plan "([^"]+)", assignee "([^"]+)", reviewer "([^"]+)" and fixes "([^"]+)"$`, w.whenAddTask)
-	sc.Step(`^the home receives "task add" with those ids, after \[\] and foundation false, and when the home answers num (\d+) the tool answers (\{.*\})$`, w.checkTaskAddAndResult)
+	sc.Step(`^the secretary calls add_task with req "([^"]+)", title "([^"]+)", plan "([^"]+)" and assignee "([^"]+)"$`, w.whenAddTask)
+	sc.Step(`^the home receives "task add" with those ids and after \[\], and when the home answers num (\d+) the tool answers (\{.*\})$`, w.checkTaskAddAndResult)
 	sc.Step(`^the secretary calls archive_requirement with req "([^"]+)" and keep \[([^\]]+)\]$`, func(req, rawKeep string) error {
 		return w.callSecTool("archive_requirement", map[string]any{"req": req, "keep": parseSecCSV(rawKeep)})
 	})
@@ -572,8 +572,8 @@ func (w *secScenarioWorld) whenProposeReqBrief(req, rawAg, afterTask string) err
 		"scope_in": []string{"node"}, "scope_out": []string{"relay"},
 		"req": req, "agreements": ags,
 		"tasks": []map[string]any{
-			{"title": "Part 1", "assignee": "Atlas", "reviewer": "Birch", "after": []string{afterTask}},
-			{"title": "Accept", "assignee": "Birch", "reviewer": "Atlas", "accept": true},
+			{"title": "Part 1", "assignee": "Atlas", "after": []string{afterTask}},
+			{"title": "Part 2", "assignee": "Birch"},
 		},
 	})
 }
@@ -605,10 +605,9 @@ func (w *secScenarioWorld) verifyReqBriefDetails(body proto.BriefBody) error {
 	return nil
 }
 
-func (w *secScenarioWorld) whenAddTask(req, title, plan, assignee, reviewer, fixes string) error {
+func (w *secScenarioWorld) whenAddTask(req, title, plan, assignee string) error {
 	return w.callSecTool("add_task", map[string]any{
-		"req": req, "title": title, "plan": plan,
-		"assignee": assignee, "reviewer": reviewer, "fixes": fixes, "why": "Rework the failed part.",
+		"req": req, "title": title, "plan": plan, "assignee": assignee, "why": "Fix the order.",
 	})
 }
 

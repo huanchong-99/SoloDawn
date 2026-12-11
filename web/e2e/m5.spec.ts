@@ -1,6 +1,6 @@
 // End-to-end milestone 5 (E-M5): full main-line flow from owner request through brief card,
-// confirmation, two tasks with 3-step progress bars, each in its assignee's folder, cross-AI review,
-// done at the passed review, task threads, and secretary summary cards (U-4, U-7, U-8, U-9, A5.1),
+// confirmation, two tasks with 2-step progress bars, each in its assignee's folder, done when its
+// report is submitted, task threads, and secretary summary cards (U-4, U-7, U-8, U-9, A5.1),
 // plus approval card and decision card round-trip in the browser (Owner override 1).
 import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
@@ -59,23 +59,13 @@ function secretaryM5Script() {
             arguments: {
               title: 'Add release checklist and changelog generator',
               goal: 'Ship deterministic release notes and preflight verification.',
-              criteria: ['Both tasks pass cross-review at 90 or above'],
+              criteria: ['Both tasks are done, each in its own folder'],
               scope_in: ['Release notes builder', 'Preflight checklist'],
               scope_out: ['External deployment hooks'],
-              // T-2 waits for T-1, so the secretary is woken for T-1's end before T-2's. Every
-              // reviewer's CLI starts once: each start replays its computer's script from the top.
+              // T-2 waits for T-1, so the secretary is woken for T-1's end before T-2's.
               tasks: [
-                {
-                  title: 'Build release checklist',
-                  assignee: 'Claude Code',
-                  reviewer: 'Reviewer',
-                },
-                {
-                  title: 'Build changelog generator',
-                  assignee: 'Codex',
-                  reviewer: 'Checker',
-                  depends: [0],
-                },
+                { title: 'Build release checklist', assignee: 'Claude Code' },
+                { title: 'Build changelog generator', assignee: 'Codex', depends: [0] },
               ],
             },
           },
@@ -266,79 +256,6 @@ function codexTaskScript() {
   };
 }
 
-function claudeReviewScript() {
-  return {
-    steps: [
-      ...claudeInitSteps(),
-      {
-        dir: 'mcp<-cli',
-        msg: {
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: {
-            name: 'submit_review',
-            arguments: {
-              score: 94,
-              items: [{ file: 'README.md', line: 1, text: 'Clear changelog output structure.' }],
-            },
-          },
-        },
-      },
-      { dir: 'mcp->cli', msg: { jsonrpc: '2.0', id: 1, result: { isError: false } } },
-      {
-        dir: 'stdout',
-        msg: {
-          type: 'result',
-          subtype: 'success',
-          is_error: false,
-          result: 'reviewed-2',
-          session_id: '$session',
-        },
-      },
-      { dir: 'eof' },
-    ],
-  };
-}
-
-function codexReviewScript() {
-  return {
-    session: '01a1f63f-701c-78c1-bbf3-f1ac61c56b61',
-    steps: [
-      ...codexInitSteps(),
-      {
-        dir: 'mcp<-cli',
-        msg: {
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: {
-            name: 'submit_review',
-            arguments: {
-              score: 96,
-              items: [
-                { file: 'README.md', line: 1, text: 'Checklist assertions cover edge cases.' },
-              ],
-            },
-          },
-        },
-      },
-      { dir: 'mcp->cli', msg: { jsonrpc: '2.0', id: 1, result: { isError: false } } },
-      {
-        dir: 'stdout',
-        msg: {
-          method: 'turn/completed',
-          params: {
-            threadId: '$session',
-            turn: { id: 'turn-1', status: 'completed', error: null },
-          },
-        },
-      },
-      { dir: 'eof' },
-    ],
-  };
-}
-
 function approvalAndDecisionScript() {
   return {
     steps: [
@@ -510,7 +427,7 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
   afterEach(() => net?.stop());
 
   test(
-    'runs owner request -> brief confirm -> two cross-reviewed tasks done in their folders -> summary cards',
+    'runs owner request -> brief confirm -> two tasks done in their folders -> summary cards',
     { timeout: 120_000 },
     async () => {
       const scriptDir = join(inject('e2e').root, `m5-main-${Date.now()}`);
@@ -525,15 +442,11 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       };
       const coordinator = {
         SOLODAWN_FAKE_CLAUDE_SCRIPT: await script('coordinator-claude', secretaryM5Script()),
-        SOLODAWN_FAKE_CODEX_SCRIPT: await script('coordinator-codex', codexReviewScript()),
-      };
-      const laptop = {
-        SOLODAWN_FAKE_CLAUDE_SCRIPT: await script('laptop-claude', claudeReviewScript()),
       };
 
       const active = await startNet({
-        nodes: 3,
-        env: (index) => [workstation, coordinator, laptop][index],
+        nodes: 2,
+        env: (index) => [workstation, coordinator][index],
       });
       net = active;
       const direct = await startDirectSurface(active.rendezvous, inject('browser'));
@@ -543,14 +456,12 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
         checklist: await folder('release-checklist'),
         changelog: await folder('changelog'),
         secretary: await folder('release-notes'),
-        reviewer: await folder('release-review'),
-        checker: await folder('release-check'),
       };
 
       const context = await openDirectContext(browser, contexts, direct);
       const page = await context.newPage();
 
-      const names = ['workstation', 'coordinator', 'laptop'];
+      const names = ['workstation', 'coordinator'];
       for (const [i, node] of active.nodes.entries()) await pairNode(page, direct, node, names[i]);
 
       // The group is created with its AIs, each in its own folder on its computer.
@@ -574,12 +485,10 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
             folder: folders.secretary,
             secretary: true,
           },
-          { cli: 'Codex', computer: 'coordinator', name: 'Reviewer', folder: folders.reviewer },
-          { cli: 'Claude Code', computer: 'laptop', name: 'Checker', folder: folders.checker },
         ],
       });
       const members = page.locator('#chat-side .members');
-      await poll(() => members.locator('.member').count()).toBe(5);
+      await poll(() => members.locator('.member').count()).toBe(3);
 
       // Owner sends plain request in chat -> Secretary posts BriefCard.
       await sendChatMessage(page, 'Build the release checklist and changelog');
@@ -602,11 +511,11 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
 
       const task1Row = page.locator('.line .task-row', { hasText: 'T-1' }).first();
       const task2Row = page.locator('.line .task-row', { hasText: 'T-2' }).first();
-      const summaryCards = page.locator('.line section.card', { hasText: 'Review score' });
+      const summaryCards = page.locator('.line section.card', { hasText: 'Time spent' });
 
-      // T-1 is done at Reviewer's passed review; T-2, which waits for it, at Checker's.
-      await poll(() => task1Row.textContent(), 30_000).toContain('passed 96 of 90');
-      await poll(() => task2Row.textContent(), 30_000).toContain('passed 94 of 90');
+      // Each task is done when its assignee submits its report; T-2 waits for T-1.
+      await poll(() => task1Row.locator('.words').textContent(), 30_000).toBe('done');
+      await poll(() => task2Row.locator('.words').textContent(), 30_000).toBe('done');
       await poll(() => summaryCards.count(), 20_000).toBe(2);
       expect(await task1Row.locator('.steps i').count()).toBe(0);
       expect(await task2Row.locator('.steps i').count()).toBe(0);
@@ -618,12 +527,9 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
 
       const summaryText = (await summaryCards.allTextContents()).join('\n');
       expect(summaryText).toContain('T-1');
-      expect(summaryText).toContain('96');
       expect(summaryText).toContain('T-2');
-      expect(summaryText).toContain('94');
-      expect(summaryText).toContain('1 round');
 
-      // Follow T-1 onto the board to check its full card, folder, review verdict, and thread.
+      // Follow T-1 onto the board to check its full card, folder, and thread.
       await task1Row.getByRole('link', { name: 'Open board' }).click();
       await poll(() => page.url()).toMatch(/#\/groups\/[^/]+\/board/);
 
@@ -640,13 +546,11 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       };
 
       const task2Card = await openEntry('T-2');
-      expect(await task2Card.locator('.steps i').count()).toBe(3);
-      await poll(() => task2Card.textContent()).toContain('Round 1 · 94, passed');
+      expect(await task2Card.locator('.steps i').count()).toBe(2);
       expect(await task2Card.locator('.kv code').textContent()).toBe(folders.changelog);
 
       const task1Card = await openEntry('T-1');
-      expect(await task1Card.locator('.steps i').count()).toBe(3);
-      await poll(() => task1Card.textContent()).toContain('Round 1 · 96, passed');
+      expect(await task1Card.locator('.steps i').count()).toBe(2);
       // Each task ran in its assignee's folder.
       expect(await task1Card.locator('.kv code').textContent()).toBe(folders.checklist);
 
@@ -661,11 +565,8 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       await poll(() => thread1.textContent()).toContain(
         'Implemented release checklist verification.',
       );
-      await poll(() => thread1.locator('.review').textContent()).toContain(
-        'Checklist assertions cover edge cases.',
-      );
-      const done = thread1.locator('li.ti', { hasText: 'T-1 passed review and is done' });
-      await poll(() => done.textContent()).toContain('Secretary');
+      const done = thread1.locator('li.ti', { hasText: 'T-1 is done' });
+      await poll(() => done.count()).toBe(1);
 
       const summaryJump = thread1.locator('a.tcard').first();
       await poll(() => summaryJump.count()).toBe(1);

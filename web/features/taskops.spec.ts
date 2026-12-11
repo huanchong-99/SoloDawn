@@ -32,7 +32,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     });
   const wait = (kind: string) => ({ kind, since: Date.now() });
   const task = (changes: object = {}) => {
-    const row = { g, assignee: codex, reviewer: claude, review: undefined, ...changes };
+    const row = { g, assignee: codex, ...changes };
     home.write(g, example('row-task', row));
     flushSync();
   };
@@ -104,7 +104,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
 
   Background(({ Given }) => {
     Given(
-      'the chat of "Website" open in a browser of Alex, its owner, with Codex on T-12 and Claude Code as its reviewer, and T-12 followed from its line to its card on the board',
+      'the chat of "Website" open in a browser of Alex, its owner, with Codex on T-12 and Claude Code beside it, and T-12 followed from its line to its card on the board',
       async () => {
         answer = { ok: true };
         sent = [];
