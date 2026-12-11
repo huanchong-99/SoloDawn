@@ -72,6 +72,9 @@ func dshModelsFromConfig(from *bufio.Reader, to *json.Encoder, sid string, opts 
 	models := []proto.Model{}
 	id := int64(3)
 	for _, entry := range entries {
+		if dshAccountModel(entry.Value) {
+			continue
+		}
 		efforts := currentEfforts
 		if entry.Value != modelOpt.CurrentValue {
 			efforts = dshQueryEfforts(from, to, id, sid, entry.Value)
@@ -85,6 +88,11 @@ func dshModelsFromConfig(from *bufio.Reader, to *json.Encoder, sid string, opts 
 		})
 	}
 	return models, id, nil
+}
+
+func dshAccountModel(value string) bool {
+	var pair []string
+	return json.Unmarshal([]byte(value), &pair) == nil && len(pair) > 0 && pair[0] == "deepseek-account"
 }
 
 func dshQueryEfforts(from *bufio.Reader, to *json.Encoder, id int64, sid, model string) []string {

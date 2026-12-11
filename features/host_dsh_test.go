@@ -132,12 +132,12 @@ func (w *hostDSHWorld) givenModels() error {
 		{"dir":"stdin","msg":{"method":"session/new"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[
 			{"id":"model","currentValue":"[\"deepseek-official\",\"deepseek-v4-flash\"]","options":[
-				{"group":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"}]},
-				{"group":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-pro\"]","name":"DeepSeek-V4-Pro"}]}
+				{"group":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"},{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]","name":"DeepSeek-V4-Pro"}]},
+				{"group":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]}
 			]},
 			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"off"},{"value":"low"},{"value":"high"},{"value":"max"}]}
 		]}}},
-		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":"[\"deepseek-account\",\"deepseek-pro\"]"}}},
+		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":"[\"deepseek-official\",\"deepseek-v4-pro\"]"}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[
 			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"low"},{"value":"high"},{"value":"max"}]}
 		]}}},
@@ -218,18 +218,18 @@ func (w *hostDSHWorld) givenTwoMembers() error {
 func (w *hostDSHWorld) whenTwoMembersRun() error {
 	var err error
 	w.events, err = runOneDSHTurn(host.Launch{
-		Folder: w.dir, Level: 2, Shim: []string{"solodawn", "mcp"},
+		Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"},
 		Model: `["deepseek-official","deepseek-v4-flash"]`, Effort: "low",
 	}, "你好，请分析代码")
 	if err != nil {
 		return err
 	}
-	if err := w.setScript(dshSimpleTurnScript("dsh-m2", `["deepseek-account","deepseek-pro"]`, "max", "请复核方案")); err != nil {
+	if err := w.setScript(dshSimpleTurnScript("dsh-m2", `["deepseek-official","deepseek-v4-pro"]`, "max", "请复核方案")); err != nil {
 		return err
 	}
 	w.eventsB, err = runOneDSHTurn(host.Launch{
-		Folder: w.dir, Level: 2, Shim: []string{"solodawn", "mcp"},
-		Model: `["deepseek-account","deepseek-pro"]`, Effort: "max",
+		Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"},
+		Model: `["deepseek-official","deepseek-v4-pro"]`, Effort: "max",
 	}, "请复核方案")
 	return err
 }
@@ -254,7 +254,7 @@ func (w *hostDSHWorld) givenResume() error {
 }
 
 func (w *hostDSHWorld) whenResume() error {
-	first, err := runOneDSHTurn(host.Launch{Folder: w.dir, Level: 2, Shim: []string{"solodawn", "mcp"}}, "turn 1")
+	first, err := runOneDSHTurn(host.Launch{Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"}}, "turn 1")
 	if err != nil {
 		return err
 	}
@@ -274,7 +274,7 @@ func (w *hostDSHWorld) whenResume() error {
 	]}`); err != nil {
 		return err
 	}
-	w.events, err = runOneDSHTurn(host.Launch{Folder: w.dir, Session: w.sessionA, Level: 2, Shim: []string{"solodawn", "mcp"}}, "turn 2")
+	w.events, err = runOneDSHTurn(host.Launch{Folder: w.dir, Session: w.sessionA, Level: 1, Shim: []string{"solodawn", "mcp"}}, "turn 2")
 	return err
 }
 
@@ -299,7 +299,7 @@ func (w *hostDSHWorld) givenCancel() error {
 }
 
 func (w *hostDSHWorld) whenInterrupted() error {
-	proc, err := host.Drivers["dsh"].Start(context.Background(), host.Launch{Folder: w.dir, Level: 2, Shim: []string{"solodawn", "mcp"}})
+	proc, err := host.Drivers["dsh"].Start(context.Background(), host.Launch{Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"}})
 	if err != nil {
 		return err
 	}
@@ -341,7 +341,7 @@ func (w *hostDSHWorld) givenPermission() error {
 }
 
 func (w *hostDSHWorld) whenPermissionAllowed() error {
-	proc, err := host.Drivers["dsh"].Start(context.Background(), host.Launch{Folder: w.dir, Level: 2, Shim: []string{"solodawn", "mcp"}})
+	proc, err := host.Drivers["dsh"].Start(context.Background(), host.Launch{Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"}})
 	if err != nil {
 		return err
 	}

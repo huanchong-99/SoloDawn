@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/huanchong-99/SoloDawn/internal/host/workspaces"
 	"github.com/huanchong-99/SoloDawn/internal/proto"
@@ -56,7 +57,7 @@ func listWorkspaces(found iter.Seq[workspaces.Folder], data string) []proto.Work
 		if err != nil || seen[path] || within(data, path) {
 			continue
 		}
-		w := proto.Workspace{Path: path, Used: f.Used.UnixMilli()}
+		w := proto.Workspace{Path: path, Used: workspaceUsed(f.Used)}
 		if room -= len(marshalWire(w)) + min(len(list), 1); room < 0 {
 			break
 		}
@@ -64,6 +65,13 @@ func listWorkspaces(found iter.Seq[workspaces.Folder], data string) []proto.Work
 		list = append(list, w)
 	}
 	return list
+}
+
+func workspaceUsed(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 // dataDir is the node's data directory, the folder of its database file.

@@ -29,7 +29,7 @@ When probing or running `dsh --profile acp` (verified on macOS with `@deepseek-a
 ## Guidance
 
 1. Do not assume `dsh --profile acp` is filesystem-read-only: redirect `session-persistence-jsonl.config.root` via `--patch` during model probes so `~/.dsh/sessions/` stays clean, and expect `~/.dsh/profiles/acp` to be created.
-2. Never run live DSH model turns inside a network-blocked sandbox; if a stream aborts with `stream ended before message_stop`, close and restart the `dsh --profile acp` process rather than sending another `session/prompt` on the same process.
+2. Never run live DSH model turns inside a network-blocked sandbox. The driver does not restart DSH on `stream ended before message_stop`; if a follow-up `session/prompt` hangs on that connection, the host's turn watchdog is what recovers by killing and recycling the process.
 
 ## Why this matters
 

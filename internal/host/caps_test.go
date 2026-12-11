@@ -128,10 +128,10 @@ func TestStep1DriverDeclarationsMatchContract(t *testing.T) {
 	})
 	agtEqual(t, DriverCaps["dsh"], Capabilities{
 		Accounts:  []string{"api_key"},
-		Levels:    []int{1, 2, 3},
+		Levels:    []int{1},
 		Approvals: "conn",
 		Takeover:  "none",
-		Usage:     []string{"tokens"},
+		Usage:     []string{},
 	})
 }
 

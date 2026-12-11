@@ -259,8 +259,9 @@ func TestCodexServerFails(t *testing.T) {
 }
 
 func TestDSHSessionsAcrossPagesAndStopEarly(t *testing.T) {
+	ts := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
 	pages := map[string]string{
-		"":   `{"sessions":[{"sessionId":"s3","cwd":"/work/site"},{"sessionId":"s2","cwd":""},{"sessionId":"s1","cwd":"/work/api"}],"nextCursor":"c1"}`,
+		"":   `{"sessions":[{"sessionId":"s3","cwd":"/work/site","updatedAt":"2026-12-11T10:00:00Z"},{"sessionId":"s2","cwd":""},{"sessionId":"s1","cwd":"/work/api"}],"nextCursor":"c1"}`,
 		"c1": `{"sessions":[{"sessionId":"s0","cwd":"/work/site"},{"sessionId":"s4","cwd":"/work/old"}]}`,
 	}
 	call := func(method string, params any) ([]byte, error) {
@@ -270,14 +271,14 @@ func TestDSHSessionsAcrossPagesAndStopEarly(t *testing.T) {
 		cursor, _ := params.(map[string]any)["cursor"].(string)
 		return []byte(pages[cursor]), nil
 	}
-	zero := time.Unix(0, 0)
-	same(t, folders(DSH(call)), []Folder{{"/work/site", zero}, {"/work/api", zero}, {"/work/old", zero}})
+	var zero time.Time
+	same(t, folders(DSH(call)), []Folder{{"/work/site", ts}, {"/work/api", zero}, {"/work/old", zero}})
 	var first []Folder
 	for f := range DSH(call) {
 		first = append(first, f)
 		break
 	}
-	same(t, first, []Folder{{"/work/site", zero}})
+	same(t, first, []Folder{{"/work/site", ts}})
 	t.Run("error", func(t *testing.T) {
 		same(t, folders(DSH(func(string, any) ([]byte, error) { return nil, errors.New("eof") })), nil)
 	})

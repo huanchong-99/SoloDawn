@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,14 +87,21 @@ func TestDSHDriverBinaryAndInteractive(t *testing.T) {
 }
 
 func TestDSHStartValidationAndErrors(t *testing.T) {
-	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 99}); err == nil {
-		t.Fatal("expected invalid level error")
+	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 2}); err == nil {
+		t.Fatal("expected undeclared level 2 error")
 	}
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 1}); err == nil {
 		t.Fatal("expected patch temp dir error")
 	}
 	t.Setenv("TMPDIR", t.TempDir())
+	prevWrite := dshWriteFile
+	dshWriteFile = func(string, []byte, os.FileMode) error { return errors.New("disk full") }
+	_, _, writeErr := dshPatchFile("x")
+	dshWriteFile = prevWrite
+	if writeErr == nil {
+		t.Fatal("expected patch write error")
+	}
 	t.Setenv("PATH", t.TempDir())
 	prev := dshAppBundle
 	dshAppBundle = filepath.Join(t.TempDir(), "missing")
@@ -128,7 +136,7 @@ func TestDSHFullTurnPermissionUsageCancelAndUTF8(t *testing.T) {
 		{"dir":"eof"}
 	]}`
 	useFakeDSH(t, script)
-	l := dshLaunch(t, "", 2)
+	l := dshLaunch(t, "", 1)
 	l.Model = `["deepseek-account","deepseek-flash"]`
 	l.Effort = "high"
 	proc, err := (dshDriver{}).Start(t.Context(), l)
@@ -149,8 +157,7 @@ func TestDSHFullTurnPermissionUsageCancelAndUTF8(t *testing.T) {
 	codexNoErr(t, proc.Answer(asked.Ask.ID, true))
 	codexEqual(t, <-proc.Events(), Event{Kind: Active})
 	codexEqual(t, <-proc.Events(), Event{Kind: Active})
-	used := <-proc.Events()
-	codexEqual(t, used, Event{Kind: Used, Usage: Usage{Tokens: new(int64(420))}})
+	codexEqual(t, <-proc.Events(), Event{Kind: Active})
 	codexEqual(t, <-proc.Events(), Event{Kind: TurnEnded, Status: "completed"})
 
 	codexNoErr(t, proc.Turn("second"))
@@ -203,6 +210,23 @@ func TestDSHResumeNoSessionAndAuthError(t *testing.T) {
 		codexEqual(t, evs, []Event{{Kind: NoSession, Text: "session is not resumable"}})
 		if err := proc.Turn("never"); err == nil {
 			t.Fatal("expected start error on Turn")
+		}
+	})
+
+	t.Run("resume transient error does not emit NoSession", func(t *testing.T) {
+		script := `{"session":"dsh-busy","steps":[
+			{"dir":"stdin","msg":{"method":"initialize"}},
+			{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
+			{"dir":"stdin","msg":{"method":"session/resume","params":{"sessionId":"dsh-busy"}}},
+			{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","error":{"code":-32603,"message":"connection closed during session/resume"}}},
+			{"dir":"eof"}
+		]}`
+		useFakeDSH(t, script)
+		proc, err := (dshDriver{}).Start(t.Context(), dshLaunch(t, "dsh-busy", 1))
+		codexNoErr(t, err)
+		codexEqual(t, len(dshEvents(t, proc.Events())), 0)
+		if err := proc.Turn("never"); err == nil {
+			t.Fatal("expected transient start error on Turn")
 		}
 	})
 }
@@ -323,9 +347,11 @@ func TestDSHOpenErrorsAndHelpers(t *testing.T) {
 		codexEqual(t, string(ev.Ask.Input), `{"raw":1}`)
 		p.handleResponse(dshRPCFrame{ID: json.RawMessage(`"bad"`)})
 		p.handleResponse(dshRPCFrame{ID: json.RawMessage(`99`)})
+		p.tools["c1"] = dshTool{name: "bash"}
 		p.promptID = 5
 		p.handleResponse(dshRPCFrame{ID: json.RawMessage(`5`), Result: json.RawMessage(`{"stopReason":"max_tokens"}`)})
 		codexEqual(t, <-p.events, Event{Kind: TurnEnded, Status: "failed", Text: "max_tokens"})
+		codexEqual(t, len(p.tools), 0)
 	})
 }
 
@@ -337,12 +363,13 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[
 			{"id":"model","currentValue":"[\"deepseek-official\",\"deepseek-v4-flash\"]","options":[
 				{"group":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"},{"value":""}]},
-				{"value":"[\"deepseek-account\",\"deepseek-pro\"]","name":"DeepSeek-V4-Pro"},
+				{"group":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]},
+				{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]","name":"DeepSeek-V4-Pro"},
 				"bad-entry"
 			]},
 			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"off"},{"value":"low"},{"value":"high"},{"value":"max"}]}
 		]}}},
-		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":"[\"deepseek-account\",\"deepseek-pro\"]"}}},
+		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":"[\"deepseek-official\",\"deepseek-v4-pro\"]"}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[
 			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"low"},{"value":"max"}]}
 		]}}},
@@ -354,7 +381,7 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 	models := agtModels(t.Context(), "dsh")
 	codexEqual(t, models, []proto.Model{
 		{Model: `["deepseek-official","deepseek-v4-flash"]`, Name: "deepseek-v4-flash", Efforts: []string{"off", "low", "high", "max"}, Tier: modelTier(`["deepseek-official","deepseek-v4-flash"]`)},
-		{Model: `["deepseek-account","deepseek-pro"]`, Name: "DeepSeek-V4-Pro", Efforts: []string{"low", "max"}, Tier: modelTier(`["deepseek-account","deepseek-pro"]`)},
+		{Model: `["deepseek-official","deepseek-v4-pro"]`, Name: "DeepSeek-V4-Pro", Efforts: []string{"low", "max"}, Tier: modelTier(`["deepseek-official","deepseek-v4-pro"]`)},
 	})
 
 	// Models error paths: bad TMPDIR, missing model option, failed set_config_option, init/new errors.
@@ -403,6 +430,8 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 	got := slices.Collect(dshWorkspaces(t.Context()))
 	codexEqual(t, len(got), 1)
 	codexEqual(t, got[0].Path, wsDir)
+	codexEqual(t, got[0].Used.IsZero(), true)
+	codexEqual(t, workspaceUsed(got[0].Used), int64(0))
 	if _, err := readDSHSessions(bufio.NewReader(strings.NewReader("")), json.NewEncoder(&bytes.Buffer{})); err == nil {
 		t.Fatal("expected init error on readDSHSessions")
 	}

@@ -244,7 +244,7 @@ The step 3 drivers:
 | --- | --- | --- | --- | --- | --- |
 | `opencode` (T3-2) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 | `qwen` (T3-3) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
-| `dsh` | `api_key` | `1`, `2`, `3` (`DSH_PERMISSION_MODE` `read-only` / `workspace-write` / `danger-full-access`) `[verified in VM]` | `conn` `[verified on macOS]` | `none` | `tokens` (`usage_update.used`) `[documented]` |
+| `dsh` | `api_key` | `1` (`DSH_PERMISSION_MODE=read-only`) `[verified in VM]`; `2`, `3` `[unverified]` (no mode turns off permission prompts) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
 
 **The fifth driver: DSH** (owner, 2026-12-10; R-1, R-166), repository
 `deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. Tested with pinned
@@ -270,7 +270,9 @@ Findings (2026-12-11):
   alongside "DeepSeek" `deepseek-official`: `deepseek-v4-flash`) are visible
   through `session/new`'s `configOptions` (`model` select values are JSON-string
   pairs such as `["deepseek-account","deepseek-flash"]`; `reasoning_effort`
-  options `off`, `low`, `high`, `max`).
+  options `off`, `low`, `high`, `max`). Because `accounts` is `["api_key"]`
+  only, the driver skips options whose provider (first element of the pair) is
+  `"deepseek-account"` when listing models.
 - **MCP and permissions:** `[verified on macOS]` a stdio MCP server passed per
   session in `session/new.mcpServers` as `[{name, command, args, env:[]}]` mounts
   its tools as `mcp__<name>__<tool>` and produces no `session/request_permission`
@@ -342,7 +344,7 @@ new model appears without a release of SoloDawn.
 | `codex` | `model/list` on `codex app-server`, after `initialize` `[verified]` (8 models); asked again with `cursor` = the answer's `nextCursor` until there is none; hidden entries are not asked for `[documented]` | `model` (not `id`, the name of the catalog entry), `displayName` | `supportedReasoningEfforts[].reasoningEffort`, in the order given | `serviceTiers` is not empty. `[unverified]` that every such tier is a faster one |
 | `opencode` | `GET /api/model` of `opencode serve`; the same list as `opencode models --verbose` `[documented]`; the fields are `[unverified]` | `provider/model`, its name | the model's variants | — |
 | `qwen` | not read. No listing is documented for headless mode, and its settings file can hold a credential, which the node never reads (`contracts/drivers.md` 1.4, R-50) | — | — | — |
-| `dsh` | start `dsh --profile acp --patch <tmp>` (redirecting `session-persistence-jsonl.config.root` to a temp dir), send `initialize` and `session/new`, read `configOptions` (`model` and `reasoning_effort`, querying additional models with `session/set_config_option`), then `session/close` and close stdin `[verified in VM]` `[verified on macOS]` | `options[].value` (JSON-string `[provider,model]` pair), `options[].name` | `reasoning_effort` option values (`off`, `low`, `high`, `max`) | — |
+| `dsh` | start `dsh --profile acp --patch <tmp>` (redirecting `session-persistence-jsonl.config.root` to a temp dir), send `initialize` and `session/new`, read `configOptions` (`model` and `reasoning_effort`, skipping `deepseek-account` options while `accounts` is `["api_key"]` only, and querying additional models with `session/set_config_option`), then `session/close` and close stdin `[verified in VM]` `[verified on macOS]` | `options[].value` (JSON-string `[provider,model]` pair), `options[].name` | `reasoning_effort` option values (`off`, `low`, `high`, `max`) | — |
 
 - **A CLI without a listing**, a listing that fails, and a list in a shape
   the driver does not know all give the empty list. The host guesses

@@ -20,10 +20,10 @@ func init() {
 	Register[Driver](Drivers, "dsh", dshDriver{})
 	Register(DriverCaps, "dsh", Capabilities{
 		Accounts:  []string{AccountAPIKey},
-		Levels:    []int{1, 2, 3},
+		Levels:    []int{1},
 		Approvals: ApprovalConn,
 		Takeover:  TakeoverNone,
-		Usage:     []string{"tokens"},
+		Usage:     []string{},
 	})
 }
 
@@ -31,8 +31,6 @@ func init() {
 // verified from `dsh --profile acp --dump-config`.
 var dshLevels = map[int]string{
 	1: "read-only",
-	2: "workspace-write",
-	3: "danger-full-access",
 }
 
 type dshDriver struct{}
@@ -114,13 +112,18 @@ func dshLaunchArgs(l Launch) ([]string, func(), error) {
 	return append(args, "--patch", path), cleanup, nil
 }
 
+var dshWriteFile = os.WriteFile
+
 func dshPatchFile(content string) (string, func(), error) {
 	dir, err := os.MkdirTemp("", "solodawn-dsh-")
 	if err != nil {
 		return "", nil, err
 	}
 	path := filepath.Join(dir, "patch.yml")
-	os.WriteFile(path, []byte(content), 0o600)
+	if err := dshWriteFile(path, []byte(content), 0o600); err != nil {
+		os.RemoveAll(dir)
+		return "", nil, err
+	}
 	return path, func() { os.RemoveAll(dir) }, nil
 }
 
@@ -280,12 +283,7 @@ func (p *dshProcess) open(in *bufio.Reader) error {
 func (p *dshProcess) openSession(in *bufio.Reader) error {
 	mcp := dshMCPServers(p.launch.Shim)
 	if p.launch.Session != "" {
-		p.session = p.launch.Session
-		_, err := p.call(in, "session/resume", map[string]any{"sessionId": p.session, "cwd": p.launch.Folder, "mcpServers": mcp})
-		if err != nil {
-			p.events <- Event{Kind: NoSession, Text: err.Error()}
-		}
-		return err
+		return p.resumeSession(in, mcp)
 	}
 	res, err := p.call(in, "session/new", map[string]any{"cwd": p.launch.Folder, "mcpServers": mcp})
 	if err != nil {
@@ -297,6 +295,15 @@ func (p *dshProcess) openSession(in *bufio.Reader) error {
 	}
 	p.session = created.SessionID
 	return nil
+}
+
+func (p *dshProcess) resumeSession(in *bufio.Reader, mcp []map[string]any) error {
+	p.session = p.launch.Session
+	_, err := p.call(in, "session/resume", map[string]any{"sessionId": p.session, "cwd": p.launch.Folder, "mcpServers": mcp})
+	if err != nil && dshNoSessionError(err.Error()) {
+		p.events <- Event{Kind: NoSession, Text: err.Error()}
+	}
+	return err
 }
 
 func (p *dshProcess) configure(in *bufio.Reader) error {
@@ -388,7 +395,6 @@ func (p *dshProcess) handleUpdate(params json.RawMessage) {
 			ToolCallID string          `json:"toolCallId"`
 			Title      string          `json:"title"`
 			RawInput   json.RawMessage `json:"rawInput"`
-			Used       int64           `json:"used"`
 		} `json:"update"`
 	}
 	if json.Unmarshal(params, &note) != nil {
@@ -399,13 +405,8 @@ func (p *dshProcess) handleUpdate(params json.RawMessage) {
 	case "tool_call":
 		p.tools[u.ToolCallID] = dshTool{name: u.Title, input: u.RawInput}
 		p.events <- Event{Kind: Active}
-	case "agent_message_chunk", "agent_thought_chunk", "tool_call_update":
+	case "agent_message_chunk", "agent_thought_chunk", "tool_call_update", "usage_update":
 		p.events <- Event{Kind: Active}
-	case "usage_update":
-		if u.Used > 0 {
-			used := u.Used
-			p.events <- Event{Kind: Used, Usage: Usage{Tokens: &used}}
-		}
 	}
 }
 
@@ -455,6 +456,7 @@ func (p *dshProcess) handleResponse(frame dshRPCFrame) {
 }
 
 func (p *dshProcess) finishPrompt(frame dshRPCFrame) {
+	clear(p.tools)
 	if frame.Error != nil {
 		msg := frame.Error.Message
 		if dshAuthError(msg) {
@@ -480,6 +482,11 @@ func dshStopStatus(reason string) (string, string) {
 	default:
 		return "failed", reason
 	}
+}
+
+func dshNoSessionError(msg string) bool {
+	lower := strings.ToLower(msg)
+	return strings.Contains(lower, "not found") || strings.Contains(lower, "not resumable")
 }
 
 func dshAuthError(msg string) bool {
