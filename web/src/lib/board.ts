@@ -244,7 +244,7 @@ function busyWords(group: Group, task: p.TaskRow): string | undefined {
   const folder = folderOf(group, task);
   if (!folder) return undefined;
   const holder = allTasks(group).find(
-    (other) => other.id !== task.id && hasSession(other) && folderOf(group, other) === folder,
+    (other) => hasSession(other) && folderOf(group, other) === folder,
   );
   if (!holder) return undefined;
   return `waits for the folder: T-${holder.num} ("${memberName(group, holder.assignee)}")`;
@@ -355,7 +355,7 @@ function addTaskBriefs(ids: Set<string>, tasks: p.TaskRow[]) {
 }
 
 function reqCardIds(group: Group, id: string, msgs: p.MsgRow[], tasks: p.TaskRow[]): Set<string> {
-  const ids = new Set(reqRow(group, id)?.cards ?? []);
+  const ids = new Set(reqRow(group, id)?.cards);
   addTaskBriefs(ids, tasks);
   for (const msg of msgs.filter(isReqCardMsg(id))) ids.add(msg.id);
   return ids;
@@ -390,40 +390,50 @@ function confirmMatches(
   return Boolean(msg.re && reTargetsTask(group, msg.re, taskIds, cardIds));
 }
 
+type PlanCard = Extract<p.MsgRow, { kind: 'brief' | 'meeting' }>;
+type PendingCard = Extract<
+  p.MsgRow,
+  { kind: 'brief' | 'meeting' | 'approval' | 'decision' | 'confirm' }
+>;
+type TaskCard = Exclude<PendingCard, PlanCard>;
+
+const isPlanCard = (msg: p.MsgRow): msg is PlanCard =>
+  msg.kind === 'brief' || msg.kind === 'meeting';
+
+const isPendingCard = (msg: p.MsgRow): msg is PendingCard => msg.state?.status === 'pending';
+
 function taskCardMatches(
   group: Group,
-  msg: p.MsgRow,
+  msg: TaskCard,
   taskIds: Set<string>,
   cardIds: Set<string>,
 ): boolean {
   if (msg.kind === 'approval') return taskIds.has(msg.body.task);
   if (msg.kind === 'decision') return decisionMatches(msg, taskIds);
-  if (msg.kind === 'confirm') return confirmMatches(group, msg, taskIds, cardIds);
-  return false;
+  return confirmMatches(group, msg, taskIds, cardIds);
+}
+
+function pendingCardsOf(group: Group, id: string): PendingCard[] {
+  const msgs = allMsgs(group);
+  const tasks = tasksOf(group, id);
+  const taskIds = new Set(tasks.map((task) => task.id));
+  const cardIds = reqCardIds(group, id, msgs, tasks);
+  return msgs.filter(isPendingCard).filter((msg) => {
+    if (isPlanCard(msg)) return cardIds.has(msg.id);
+    return taskCardMatches(group, msg, taskIds, cardIds);
+  });
 }
 
 /** Pending cards of a requirement: its brief/meeting cards and its tasks' pending decision,
  *  approval and confirm cards, oldest first. */
 export function cardsOf(group: Group, req: string | p.ReqRow): p.MsgRow[] {
-  const id = reqId(req);
-  const msgs = allMsgs(group);
-  const tasks = tasksOf(group, id);
-  const taskIds = new Set(tasks.map((task) => task.id));
-  const cardIds = reqCardIds(group, id, msgs, tasks);
-  return msgs.filter((msg) => {
-    if (msg.state?.status !== 'pending') return false;
-    if (msg.kind === 'brief' || msg.kind === 'meeting') return cardIds.has(msg.id);
-    return taskCardMatches(group, msg, taskIds, cardIds);
-  });
+  return pendingCardsOf(group, reqId(req));
 }
 
-const isStartedMeeting = (row: p.ReqRow | undefined) => (msg: p.MsgRow) =>
-  msg.kind === 'meeting' &&
-  msg.state?.status === 'started' &&
-  (!row?.meeting || msg.id === row.meeting.card);
+const isStartedMeeting = (row: p.ReqRow | undefined) => (msg: PlanCard) =>
+  msg.state.status === 'started' && (!row?.meeting || msg.id === row.meeting.card);
 
-const isConfirmedBrief = (msg: p.MsgRow) =>
-  msg.kind === 'brief' && msg.state?.status === 'confirmed';
+const isConfirmedBrief = (msg: PlanCard) => msg.state.status === 'confirmed';
 
 /** Plan and meeting cards of a requirement section, split for the Plan block. */
 export function planCards(group: Group, req: string | p.ReqRow): PlanCards {
@@ -431,10 +441,8 @@ export function planCards(group: Group, req: string | p.ReqRow): PlanCards {
   const row = reqRow(group, id);
   const msgs = allMsgs(group);
   const cardIds = reqCardIds(group, id, msgs, tasksOf(group, id));
-  const cards = msgs.filter(
-    (msg) => (msg.kind === 'brief' || msg.kind === 'meeting') && cardIds.has(msg.id),
-  );
-  const waiting = cards.filter((msg) => msg.state?.status === 'pending');
+  const cards = msgs.filter((msg): msg is PlanCard => isPlanCard(msg) && cardIds.has(msg.id));
+  const waiting = cards.filter((msg) => msg.state.status === 'pending');
   const activeMeeting = cards.find(isStartedMeeting(row));
   const confirmedBrief = cards.findLast(isConfirmedBrief);
   const shownNow = new Set(waiting.map((msg) => msg.id));
@@ -459,30 +467,24 @@ export function needsYou(
 function addUserWait(seen: Map<string, string>, group: Group, userId: string) {
   if (userId === group.home.me.user) return;
   const name = group.personName(userId);
-  if (name && !seen.has(`u:${userId}`)) seen.set(`u:${userId}`, name);
+  if (name) seen.set(`u:${userId}`, name);
 }
 
 function addRequesterWait(seen: Map<string, string>, group: Group, memberId: string) {
   const member = group.member(memberId);
   if (!member) {
-    if (!seen.has(`m:${memberId}`)) seen.set(`m:${memberId}`, group.nameOf(memberId));
+    seen.set(`m:${memberId}`, group.nameOf(memberId));
     return;
   }
-  if (member.user !== group.home.me.user && !seen.has(`u:${member.user}`)) {
-    seen.set(`u:${member.user}`, member.name);
-  }
+  if (member.user !== group.home.me.user) seen.set(`u:${member.user}`, member.name);
 }
 
-function cardWaitUsers(card: p.MsgRow): string[] {
-  if (card.kind === 'approval') return card.body.approvers;
-  if (card.kind === 'decision' || card.kind === 'confirm') return card.body.to;
-  return [];
+function cardWaitUsers(card: TaskCard): string[] {
+  return card.kind === 'approval' ? card.body.approvers : card.body.to;
 }
 
-function addCardWait(seen: Map<string, string>, group: Group, card: p.MsgRow) {
-  if (card.kind === 'brief' || card.kind === 'meeting') {
-    return addRequesterWait(seen, group, card.body.requester);
-  }
+function addCardWait(seen: Map<string, string>, group: Group, card: PendingCard) {
+  if (isPlanCard(card)) return addRequesterWait(seen, group, card.body.requester);
   for (const user of cardWaitUsers(card)) addUserWait(seen, group, user);
 }
 
@@ -497,7 +499,7 @@ function addTaskWait(seen: Map<string, string>, group: Group, task: p.TaskRow) {
 export function waitsFor(group: Group, req: string | p.ReqRow): string[] {
   const id = reqId(req);
   const seen = new Map<string, string>();
-  for (const card of cardsOf(group, id)) addCardWait(seen, group, card);
+  for (const card of pendingCardsOf(group, id)) addCardWait(seen, group, card);
   for (const task of tasksOf(group, id)) addTaskWait(seen, group, task);
   return [...seen.values()];
 }
@@ -510,7 +512,7 @@ export function atWork(group: Group, req: string | p.ReqRow): p.AIMemberRow[] {
     const view = taskLine(group, task);
     if (view.group !== 'claims' || view.status !== 'open') continue;
     const member = group.member(task.assignee);
-    if (member?.kind === 'ai' && !seen.has(member.id)) seen.set(member.id, member);
+    if (member?.kind === 'ai') seen.set(member.id, member);
   }
   return [...seen.values()];
 }
