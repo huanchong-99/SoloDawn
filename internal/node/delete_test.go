@@ -4,12 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/huanchong-99/SoloDawn/internal/home"
 	"github.com/huanchong-99/SoloDawn/internal/host"
 	"github.com/huanchong-99/SoloDawn/internal/identity"
+	"github.com/huanchong-99/SoloDawn/internal/peer"
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 	"github.com/huanchong-99/SoloDawn/internal/store"
 )
@@ -229,13 +235,240 @@ func TestSessionClientWelcomeDeletedLeavesGroup(t *testing.T) {
 	}))
 	mustNoErr(t, h.RecordHome(proto.Home{Group: proto.ID(g1), Home: remoteHome.ID(), Name: "G1"}, nil))
 
+	rawEmptyWelcome := dvlMustEncode(proto.Welcome{
+		Type: "welcome", Success: proto.Success{Re: 1, OK: true}, V: wireVersion,
+		Device: remoteHome.ID(), Time: now.UnixMilli(), Addrs: []string{},
+		Groups: []proto.GroupSummary{},
+	})
+	emptyCtl := &fakeDeletedWelcomeCtl{fakeCtl: newFakeCtl(), welcome: rawEmptyWelcome}
+	mustEqual(t, s.cliHandshake(t.Context(), &sesConn{device: remoteHome.ID(), raw: emptyCtl}, emptyCtl), true)
+	mustEqual(t, len(h.Sessions.All()), 1)
+
 	rawWelcome := dvlMustEncode(proto.Welcome{
 		Type: "welcome", Success: proto.Success{Re: 1, OK: true}, V: wireVersion,
 		Device: remoteHome.ID(), Time: now.UnixMilli(), Addrs: []string{},
 		Groups: []proto.GroupSummary{}, Deleted: []string{g1},
 	})
+	sNilHost := NewSessions(SessionConfig{
+		ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop,
+		Now: func() time.Time { return now }, Known: logs.Known,
+	})
+	nilHostCtl := &fakeDeletedWelcomeCtl{fakeCtl: newFakeCtl(), welcome: rawWelcome}
+	mustEqual(t, sNilHost.cliHandshake(t.Context(), &sesConn{device: remoteHome.ID(), raw: nilHostCtl}, nilHostCtl), true)
+	mustEqual(t, len(h.Sessions.All()), 1)
+
 	ctl := &fakeDeletedWelcomeCtl{fakeCtl: newFakeCtl(), welcome: rawWelcome}
 	c := &sesConn{device: remoteHome.ID(), raw: ctl}
 	mustEqual(t, s.cliHandshake(t.Context(), c, ctl), true)
 	mustEqual(t, len(h.Sessions.All()), 0)
+}
+
+func TestEndGroupInvitesLeavesOnlyNonEmptyRoomsForTargetGroup(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, ownerKey := sesKey("end-inv-node"), sesKey("end-inv-owner")
+	logs := seedOwnedLogs(t, db, nodeKey, ownerKey)
+	now := time.UnixMilli(1763600000000)
+
+	var leaves []proto.RoomID
+	done := make(chan struct{})
+	rv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(done)
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		_ = c.Write(r.Context(), websocket.MessageText, dvlMustEncode(proto.Challenge{Type: "challenge", Nonce: "abc"}))
+		if _, _, err := c.Read(r.Context()); err != nil {
+			return
+		}
+		_ = c.Write(r.Context(), websocket.MessageText, dvlMustEncode(proto.ICEConfig{Type: "ready", ICE: []proto.ICEServer{}, TTL: 3600}))
+		for {
+			_, data, err := c.Read(r.Context())
+			if err != nil {
+				return
+			}
+			var room proto.RoomID
+			if proto.Decode(data, &room) == nil {
+				leaves = append(leaves, room)
+			}
+		}
+	}))
+	t.Cleanup(rv.Close)
+
+	wsURL := "ws" + strings.TrimPrefix(rv.URL, "http")
+	path, err := peer.Dial(t.Context(), wsURL, nodeKey)
+	mustNoErr(t, err)
+	t.Cleanup(func() { path.Close() })
+
+	pairer := newPairer(PairConfig{
+		Key: nodeKey, Store: db, Logs: logs,
+		Now:   func() time.Time { return now },
+		Paths: func() []*peer.Path { return []*peer.Path{path} },
+	})
+
+	g1, g2 := string(sesID("end-inv-g1")), string(sesID("end-inv-g2"))
+	const room1 = "11111111111111111111111111111111"
+	const room2 = "22222222222222222222222222222222"
+	addAttempt := func(group, key, room string) *fakeCtl {
+		ctl := newFakeCtl()
+		_, cancel := context.WithCancel(t.Context())
+		a := &pairAttempt{
+			invitation: invitation{group: group, key: key},
+			room:       room,
+			joining:    map[Ctl]bool{ctl: true},
+			cancel:     cancel,
+			outcome:    make(chan error, 1),
+		}
+		pairer.mu.Lock()
+		pairer.attempts[a] = true
+		pairer.links[key] = a
+		pairer.mu.Unlock()
+		return ctl
+	}
+
+	ctlWithRoom := addAttempt(g1, "inv-room", room1)
+	ctlNoRoom := addAttempt(g1, "inv-noroom", "")
+	ctlOther := addAttempt(g2, "inv-other", room2)
+
+	pairer.EndGroupInvites(g1)
+	path.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal(timedOut(5*time.Second, "the rendezvous reader to close after path.Close", nil))
+	}
+
+	mustEqual(t, ctlWithRoom.finished.Load(), true)
+	mustEqual(t, ctlNoRoom.finished.Load(), true)
+	mustEqual(t, ctlOther.finished.Load(), false)
+	mustEqual(t, leaves, []proto.RoomID{{Type: "leave", Room: room1}})
+}
+
+func TestSessionGroupDeleteKeepsWatchingGuestAndHandlesNilHost(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, ownerKey, guestKey := sesKey("watch-del-node"), sesKey("watch-del-owner"), sesKey("watch-del-guest")
+	logs := seedOwnedLogs(t, db, nodeKey, ownerKey)
+	guestEntry := sesAddEntry(guestKey, guestKey.ID(), 1, guestKey.ID(), "browser", "guest-browser")
+	guestLog, err := identity.Replay(guestKey.ID(), []proto.Envelope{guestEntry})
+	mustNoErr(t, err)
+	mustNoErr(t, logs.dvlKeep(guestLog, nil))
+
+	now := time.UnixMilli(1763600000000)
+	loop, err := home.StartLoop(home.LoopConfig{
+		Store: db, Home: nodeKey.ID(), Owner: logs.Owner(),
+		Logs: logs.Log, Tables: home.NodeTables(), Now: func() time.Time { return now },
+	})
+	mustNoErr(t, err)
+	t.Cleanup(loop.Close)
+	h, _, err := newTestHostOnly(db, nodeKey, now)
+	mustNoErr(t, err)
+	t.Cleanup(h.Settle)
+
+	s := NewSessions(SessionConfig{
+		ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop, Host: h,
+		Now: func() time.Time { return now }, Known: logs.Known,
+	})
+	pairer := newPairer(PairConfig{Key: nodeKey, Store: db, Logs: logs, Sessions: s, Now: func() time.Time { return now }})
+
+	ownerCtl := serveConn(t, s, ownerKey.ID(), false)
+	ownerCtl.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "owner", Addrs: []string{}})
+	ownerCtl.next(t) // welcome
+	ownerCtl.next(t) // devlog
+
+	g1 := string(sesID("watch-del-g1"))
+	createPayload := fmt.Sprintf(`{"t":"group","op":"create","n":%q,"ts":%d,"g":%q,"name":"G","member_name":"owner"}`, g1, now.UnixMilli(), g1)
+	ownerCtl.push(proto.Cmd{Request: proto.Request{Type: "cmd", ID: 2}, Env: ownerKey.Sign(createPayload)})
+	var ok proto.Success
+	mustNoErr(t, proto.Decode(ownerCtl.next(t), &ok))
+	ownerCtl.next(t) // groups push
+
+	guestJoin := newFakeCtl()
+	doneJoin := make(chan struct{})
+	go func() {
+		defer close(doneJoin)
+		c := &sesConn{device: guestKey.ID(), raw: guestJoin, joining: &joinConn{group: g1}}
+		s.serve(t.Context(), c, func() *home.Joining {
+			return &home.Joining{Group: g1, By: sesOwnerMember(t, db, g1), Open: true, Log: guestLog, Admit: func(bool) {
+				c.home.SetJoining(nil)
+				c.joining.mu.Lock()
+				c.joining.admitted = true
+				c.joining.mu.Unlock()
+			}}
+		})
+	}()
+	t.Cleanup(func() {
+		guestJoin.Close()
+		<-doneJoin
+	})
+	guestJoin.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "guest", Addrs: []string{}})
+	guestJoin.next(t) // welcome (joining)
+	joinPayload := fmt.Sprintf(`{"t":"join","n":%q,"ts":%d,"g":%q,"name":"guest"}`, sesID("watch-del-join"), now.UnixMilli(), g1)
+	guestJoin.push(proto.Cmd{Request: proto.Request{Type: "cmd", ID: 2}, Env: guestKey.Sign(joinPayload)})
+	mustNoErr(t, proto.Decode(guestJoin.next(t), &ok))
+	guestJoin.next(t) // groups push
+	ownerCtl.next(t)  // groups push
+
+	watchGroup, watchAI := string(sesID("watch-other-g")), string(sesID("watch-other-ai"))
+	seedWatchGrant(t, h, watchGroup, watchAI, guestKey.ID(), guestKey.ID(), 1)
+	mustEqual(t, h.Watching(guestKey.ID()), true)
+
+	delPayload := fmt.Sprintf(`{"t":"group","op":"delete","n":%q,"ts":%d,"g":%q}`, sesID("watch-del-cmd"), now.UnixMilli(), g1)
+	ownerCtl.push(proto.Cmd{Request: proto.Request{Type: "cmd", ID: 3}, Env: ownerKey.Sign(delPayload)})
+	mustNoErr(t, proto.Decode(ownerCtl.next(t), &ok))
+	ownerCtl.next(t) // groups push
+
+	var guestPush proto.Groups
+	mustNoErr(t, proto.Decode(guestJoin.next(t), &guestPush))
+	mustEqual(t, len(guestPush.Groups), 0)
+	mustEqual(t, guestPush.Deleted, []string{g1})
+	mustEqual(t, guestJoin.finished.Load(), false)
+	mustEqual(t, pairer.servedElsewhere(guestKey.ID()), true)
+
+	guestLater := serveConn(t, s, guestKey.ID(), false)
+	guestLater.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "guest", Addrs: []string{}})
+	var wLater proto.Welcome
+	mustNoErr(t, proto.Decode(guestLater.next(t), &wLater))
+	mustEqual(t, len(wLater.Groups), 0)
+	mustEqual(t, wLater.Deleted, []string{g1})
+	guestLater.push(proto.Sync{Request: proto.Request{Type: "sync", ID: 2}, Group: g1})
+	var syncErr proto.ErrorResponse
+	mustNoErr(t, proto.Decode(guestLater.next(t), &syncErr))
+	mustEqual(t, syncErr.Re, int64(2))
+	mustEqual(t, syncErr.Err.Code, "deleted")
+	mustEqual(t, guestLater.finished.Load(), false)
+
+	// Once the watch grant ends, a deleted-only reconnect closes without devlog.
+	endWatchGrant(t, h, watchGroup, watchAI, guestKey.ID())
+	mustEqual(t, h.Watching(guestKey.ID()), false)
+	guestAfterEnd := serveConn(t, s, guestKey.ID(), false)
+	guestAfterEnd.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "guest", Addrs: []string{}})
+	var wEnded proto.Welcome
+	mustNoErr(t, proto.Decode(guestAfterEnd.next(t), &wEnded))
+	mustEqual(t, wEnded.Deleted, []string{g1})
+	select {
+	case <-guestAfterEnd.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal(timedOut(5*time.Second, "the guest connection to close after watch grant ended", nil))
+	}
+	mustEqual(t, guestAfterEnd.finished.Load(), true)
+	guestAfterEnd.expectNone(t)
+
+	// Sessions configured without Host must handle deleted-only welcomes cleanly without panicking.
+	sNilHost := NewSessions(SessionConfig{
+		ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop,
+		Now: func() time.Time { return now }, Known: logs.Known,
+	})
+	guestNilHost := serveConn(t, sNilHost, guestKey.ID(), false)
+	guestNilHost.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "guest", Addrs: []string{}})
+	var wNil proto.Welcome
+	mustNoErr(t, proto.Decode(guestNilHost.next(t), &wNil))
+	mustEqual(t, wNil.Deleted, []string{g1})
+	select {
+	case <-guestNilHost.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal(timedOut(5*time.Second, "the nil-host deleted-only connection to close after welcome", nil))
+	}
+	mustEqual(t, guestNilHost.finished.Load(), true)
+	guestNilHost.expectNone(t)
 }
