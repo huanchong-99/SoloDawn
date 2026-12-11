@@ -20,7 +20,7 @@ Feature: A requirement from the request to the archive
 
   Scenario: A12.64 Two computers: the brief is refused until a shared repository is declared
     Given two nodes of one owner with a group on the first, the secretary and "Atlas" on the first and "Birch" on the second, and requirement REQ-1 at stage "planning"
-    When the secretary's turn calls propose_brief with req "REQ-1" and a task for "Atlas"
+    When the secretary's turn calls propose_brief with req "REQ-1" and tasks for "Atlas" on the first computer and "Birch" on the second
     Then the tool fails with "conflict" and its text says that an admin sets the shared repository in the group's details
     When the owner sets the group's shared repository to "git@example.com:team/site.git"
     And the secretary's turn calls propose_brief again

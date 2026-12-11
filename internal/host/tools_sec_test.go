@@ -1304,3 +1304,14 @@ func TestAnswerDecisionRefusals(t *testing.T) {
 	_, err := Tools["answer_decision"].Call(t.Context(), h, c, json.RawMessage(`{"decision":"`+secCardID+`","opinion":"`+at512+`"}`))
 	secMustEq(t, err, nil)
 }
+
+func TestReadSecGroupRefusesAMissingOrInvalidRow(t *testing.T) {
+	rows := &Rows{rows: map[rowKey]json.RawMessage{}}
+	if _, _, err := prepareBriefBody(&Host{Rows: rows}, secGroupID, proposeBriefInput{}, 0); err == nil || !strings.HasPrefix(err.Error(), "not_found") {
+		t.Fatalf("no group row: err = %v, want not_found", err)
+	}
+	rows.Put(secGroupID, "group", secGroupID, json.RawMessage(`{"t":"group","id":7}`))
+	if _, err := readSecGroup(rows, secGroupID); err == nil || !strings.HasPrefix(err.Error(), "bad_request") {
+		t.Fatalf("invalid group row: err = %v, want bad_request", err)
+	}
+}

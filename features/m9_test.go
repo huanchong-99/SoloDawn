@@ -385,7 +385,7 @@ func m9RegisterA1263Steps(sc *godog.ScenarioContext, w *m9World) {
 
 func m9RegisterA1264Steps(sc *godog.ScenarioContext, w *m9World) {
 	sc.Step(`^two nodes of one owner with a group on the first, the secretary and "Atlas" on the first and "Birch" on the second, and requirement REQ-1 at stage "planning"$`, w.stepGivenTwoNodesPlanningA1264)
-	sc.Step(`^the secretary's turn calls propose_brief with req "REQ-1" and a task for "Atlas"$`, w.stepProposeBriefRefusedA1264)
+	sc.Step(`^the secretary's turn calls propose_brief with req "REQ-1" and tasks for "Atlas" on the first computer and "Birch" on the second$`, w.stepProposeBriefRefusedA1264)
 	sc.Step(`^the tool fails with "conflict" and its text says that an admin sets the shared repository in the group's details$`, w.stepVerifyBriefRefusedA1264)
 	sc.Step(`^the owner sets the group's shared repository to "([^"]*)"$`, w.stepOwnerSetsRepoA1264)
 	sc.Step(`^the secretary's turn calls propose_brief again$`, w.stepProposeBriefAgainA1264)

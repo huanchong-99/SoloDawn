@@ -1032,13 +1032,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(text(`[data-part="claims"] #b-${e812Id} .chip`)).toBe('internal/conn/switch.go');
         },
       );
-      And('"Done" lists "T-11 … done · branch t11-proto, commit 9f2c1ab" with the chip "t11-proto · 9f2c1ab"', () => {
-        expect(text(`[data-part="done"] #b-${t11Id} .num`)).toBe('T-11');
-        expect(text(`[data-part="done"] #b-${t11Id} .pill`)).toBe(
-          'done · branch t11-proto, commit 9f2c1ab',
-        );
-        expect(text(`[data-part="done"] #b-${t11Id} .chip`)).toBe('t11-proto · 9f2c1ab');
-      });
+      And(
+        '"Done" lists "T-11 … done · branch t11-proto, commit 9f2c1ab" with the chip "t11-proto · 9f2c1ab"',
+        () => {
+          expect(text(`[data-part="done"] #b-${t11Id} .num`)).toBe('T-11');
+          expect(text(`[data-part="done"] #b-${t11Id} .pill`)).toBe(
+            'done · branch t11-proto, commit 9f2c1ab',
+          );
+          expect(text(`[data-part="done"] #b-${t11Id} .chip`)).toBe('t11-proto · 9f2c1ab');
+        },
+      );
       And('"Decisions" says "1 without a person"', () => {
         expect(text('[data-part="decisions"] .head .badge')).toBe('1 without a person');
       });
