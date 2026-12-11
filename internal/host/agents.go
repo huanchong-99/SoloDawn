@@ -211,10 +211,17 @@ func agtProbeAll(ctx context.Context) ([]agtFound, error) {
 	return found, ctx.Err()
 }
 
+func driverBinary(agent string) string {
+	if d, ok := Drivers[agent].(interface{ Binary() string }); ok {
+		return d.Binary()
+	}
+	return agent
+}
+
 func agtProbeOne(ctx context.Context, agent string) (string, bool, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, agtProbeSeconds*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(probeCtx, agent, "--version")
+	cmd := exec.CommandContext(probeCtx, driverBinary(agent), "--version")
 	detachTerminal(cmd)
 	cmd.WaitDelay = commandWaitDelay
 	out, err := cmd.Output()

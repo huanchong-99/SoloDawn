@@ -54,7 +54,10 @@ solodawn rendezvous --domain rv.example --turn-domain turn.rv.example \
 ```
 
 - `--accounts <file>` is the SQLite database of section 9, created when it
-  is missing. `--oauth <file>` is the provider configuration. One without
+  is missing. The service creates and keeps `<file>` owner-only (mode
+  `0600` on Unix, an owner-only DACL on Windows), regardless of the process
+  umask; SQLite copies that mode to `<file>-wal` and `<file>-shm` on Unix.
+  `--oauth <file>` is the provider configuration. One without
   the other is a usage error. A node's own handler has neither.
 - The provider configuration is read once, at start:
 

@@ -192,7 +192,7 @@ func (r *externalRunner) start(mode string, w *m6World) error {
 	if mode == "loop" {
 		cmd := exec.CommandContext(r.ctx, "sh", "-c", `while :; do sh "$1" || sleep 1; done`, "external-runner", script)
 		cmd.Env = r.env
-		_, err := startManagedCmd(w.f.t, w.cleanup, cmd)
+		_, err := startManagedProc(w.f.t, w.cleanup, cmd)
 		return err
 	}
 	r.looks = make(chan externalScheduledLook, 8)

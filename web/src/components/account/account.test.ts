@@ -431,6 +431,33 @@ describe('settings', () => {
     ]);
   });
 
+  it('shows a failed link once in English and Chinese and clears it on retry or revisit', async () => {
+    provide({ phase: 'in', account, devices, linkFailed: true });
+    show(AccountSettings, {});
+    await settle();
+    expect(text('.account-card .fail [role=alert]')).toBe('Linking failed. Try again.');
+    expect(accounts.state.linkFailed).toBe(false);
+
+    prefs.lang = 'zh-CN';
+    await settle();
+    expect(text('.account-card .fail [role=alert]')).toBe('绑定失败，请再试一次。');
+    prefs.lang = 'en';
+    await settle();
+
+    // Clicking "Add another" clears the shown alert while retrying.
+    one('[aria-label="Add GitHub"]').click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.account-card .fail [role=alert]')).toBeNull(),
+    );
+    expect(api.link).toHaveBeenCalledWith('github');
+
+    // Remounting Settings does not show the consumed failure again.
+    await closePage();
+    show(AccountSettings, {});
+    await settle();
+    expect(document.querySelector('.account-card .fail [role=alert]')).toBeNull();
+  });
+
   it('lists every device, marks this one, and removes another after a confirmation', async () => {
     provide({ phase: 'in', account, devices });
     show(DeviceSettings, {});

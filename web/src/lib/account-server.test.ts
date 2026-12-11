@@ -449,6 +449,17 @@ describe('signing in', () => {
     expect(await b.service.start(true)).toStrictEqual({ failed: true });
   });
 
+  it('sets linkFailed on a live session only when both failed and linkFailed are true', async () => {
+    const { a } = await person();
+    expect((await a.service.start(false)).linkFailed).toBe(false);
+    expect((await a.service.start(true)).linkFailed).toBe(false);
+    expect((await a.service.start(false, true)).linkFailed).toBe(false);
+    const failedLink = await a.service.start(true, true);
+    expect(failedLink.phase).toBe('in');
+    expect(failedLink.linkFailed).toBe(true);
+    expect(failedLink.failed).toBeUndefined();
+  });
+
   it('waits for /rv at real startup without claiming a fork, uploads the log, and settles to in', async () => {
     const { fake, a, log } = await person();
     const c = await browser(fake, undefined, { retryDelays: [10, 20, 40] });
