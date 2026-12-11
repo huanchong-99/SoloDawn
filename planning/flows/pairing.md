@@ -224,7 +224,9 @@ rendezvous; the owner's nodes. Contract: `contracts/account.md` section 6.
   marker, never when a `#pair=` link is waiting—a paired browser that is
   `in` (either at boot or once a `pending` log upload settles to `in`)
   goes straight to `/#/groups` after sign-in or `/#/settings` after
-  linking, without starting a new pairing. An ordinary reload of
+  linking, without starting a new pairing. When a link started from
+  Settings returns with `?auth=failed`, Settings shows once that linking
+  failed. An ordinary reload of
   `/#/onboarding` (such as adding another computer from "My computers")
   has no marker and stays on onboarding.
 - **First sign-in of a person who has devices**: step 3 answers `bind`,
