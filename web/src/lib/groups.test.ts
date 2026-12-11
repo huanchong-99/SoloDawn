@@ -2008,6 +2008,10 @@ describe('deleted groups', () => {
     dest.expect(website, 'Restored');
     const destAgain = connect(dest, []);
     expect(destAgain.asked.map((item) => item.req.t)).toEqual(['sync']);
+    destAgain.link.push({ t: 'groups', groups: [] });
+    expect(destAgain.asked).toHaveLength(2);
+    dest.refused(dest.groups[0], { code: 'not_found', msg: 'gone' });
+    expect(dest.groups).toEqual([]);
     expect(asked).toHaveLength(1);
   });
 });
