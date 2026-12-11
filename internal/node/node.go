@@ -247,7 +247,7 @@ func (n *nodeRuntime) stepServices() error {
 	loop, err := home.StartLoop(home.LoopConfig{
 		Store: n.db, Home: n.key.ID(), OwnerFn: logs.Owner,
 		Logs: logs.Log, Forget: logs.dvlForget, Tables: home.NodeTables(), Invite: n.pairer,
-		CodeChanged: n.pairer.CodeChanged, Every: time.Second,
+		CodeChanged: n.pairer.CodeChanged, GroupDeleted: n.pairer.EndGroupInvites, Every: time.Second,
 	})
 	if err != nil {
 		return err
@@ -271,7 +271,7 @@ func (n *nodeRuntime) wireServices() {
 	n.sessions = NewSessions(SessionConfig{
 		ID: n.key.ID(), Version: Version, Store: n.db, Logs: n.logs,
 		Home: n.loop, Host: n.host, Name: nameFn, Addrs: n.addrs, OnAdopt: n.onAdopt, OnLog: n.acctLog,
-		Spawn: func(fn func()) { n.spawn("host_cmd", fn) }, Known: n.knownPeer,
+		Spawn: func(fn func()) { n.spawn("host_cmd", fn) }, Known: n.knownPeer, RemembersHome: n.remembersHome,
 	})
 	var surface *Surface
 	var permitState func() *proto.Permissions

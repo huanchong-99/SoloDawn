@@ -3,14 +3,16 @@ package home
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
+	"github.com/huanchong-99/SoloDawn/internal/store"
 )
 
-// Group creation and settings: group create and group set
-// (planning/contracts/commands.md section 1.1; planning/contracts/rows.md
+// Group creation, settings, and deletion: group create, group set, and group
+// delete (planning/contracts/commands.md section 1.1; planning/contracts/rows.md
 // sections 1 and 2). group pause and resume live in cmd_pause.go. The group
 // row's reqs, the last requirement number given out, is written by reqNew
 // and kept by group set.
@@ -18,6 +20,7 @@ import (
 func init() {
 	Commands.Add("group/create", grpCreate)
 	Commands.Add("group/set", grpSet)
+	Commands.Add("group/delete", grpDelete)
 }
 
 const (
@@ -174,4 +177,34 @@ func (s *State) grpSecretary(id string) ([]Row, *Refusal) {
 		rows = append(rows, RowOf(next))
 	}
 	return rows, nil
+}
+
+// grpDelete permanently removes a group and all its data on this home,
+// recording every human member's user id under setting 'deleted'
+// (planning/contracts/commands.md section 1.1).
+func grpDelete(s *State, c Command) (Result, *Refusal) {
+	if c.Who.AI != "" || s.People[c.Who.Human].Role != "owner" {
+		return Result{}, &Refusal{"forbidden", "only the group's owner deletes the group"}
+	}
+	people := make([]string, 0, len(s.People))
+	for _, member := range s.People {
+		people = append(people, member.User)
+	}
+	slices.Sort(people)
+	people = slices.Compact(people)
+	return Result{
+		Writes:        []Write{grpDeleteWrite{group: s.ID, owner: s.Owner, people: people}},
+		DeletedPeople: people,
+		CodeChanged:   true,
+		GroupsChanged: true,
+	}, nil
+}
+
+type grpDeleteWrite struct {
+	group, owner string
+	people       []string
+}
+
+func (w grpDeleteWrite) Put(tx *store.Tx) error {
+	return tx.DeleteGroup(w.group, w.owner, w.people)
 }

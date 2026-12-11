@@ -308,7 +308,7 @@ func TestPeopleEnteringOrLeavingEndsInvitations(t *testing.T) {
 	res := peopleRun(t, s, "join", home.Command{Env: signed(device(7), "join", 181, `,"name":"Kai"`), Disk: disk{}, Joining: byCode, Code: code, Now: clock, Who: peopleJoiner(s, device(7), byCode)})
 	equal(t, []any{res.Answer, res.CodeChanged, invStored(t, res, open)}, []any{store.Outcome{OK: true}, true, []store.Invited{other}})
 
-	d := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): log.Entries}}
+	d := peopleDisk{other: true, logs: map[string][]proto.Envelope{nobody.ID(): log.Entries}}
 	res = peopleApply(t, grpState(t), d, browser, nil, "member", fmt.Sprintf(`,"op":"add_person","user":%q,"name":"Kai"`, nobody.ID()))
 	equal(t, []any{res.Answer, res.CodeChanged, invStored(t, res, open)}, []any{store.Outcome{OK: true}, true, []store.Invited{other}})
 
@@ -325,12 +325,16 @@ func TestPeopleEnteringOrLeavingEndsInvitations(t *testing.T) {
 	equal(t, again.Answer, store.Outcome{Code: "forbidden"})
 }
 
-// A person whose device log this home holds is a member of another group
-// homed here: they are added with member add_person, not invited by account
-// (people.md 2.7).
+// A person who is a member of another group homed here is added with member
+// add_person, not invited by account (people.md 2.7); one whose device log was
+// kept only because their group was deleted can still be invited.
 func TestPeopleInviteByPersonOfAnotherGroup(t *testing.T) {
-	d := peopleDisk{logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries}}
+	d := peopleDisk{other: true, logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries}}
 	s := grpState(t)
 	res := peopleRun(t, s, "invite", home.Command{Env: signed(browser, "invite", 40, invPerson(nobody, nobody)), Disk: d, Now: clock, Who: invWho(s, browser)})
 	equal(t, []any{res.Answer, len(res.Writes)}, []any{store.Outcome{Code: "conflict"}, 0})
+
+	deletedOnly := peopleDisk{other: false, logs: map[string][]proto.Envelope{nobody.ID(): logOf(t, nobody).Entries}}
+	okRes := peopleRun(t, s, "invite", home.Command{Env: signed(browser, "invite", 41, invPerson(nobody, nobody)), Disk: deletedOnly, Now: clock, Who: invWho(s, browser)})
+	equal(t, []any{okRes.Answer.OK, len(okRes.Writes)}, []any{true, 1})
 }

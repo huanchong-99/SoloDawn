@@ -17,6 +17,7 @@ import {
 } from './groups.svelte';
 import { goldens } from './mock';
 import * as p from './proto';
+import { lastChat, route } from './route.svelte';
 
 const user = 'akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs';
 const website = 'rZNvy-1jH6Z-BcPqA5U5BQ';
@@ -1901,5 +1902,116 @@ describe('blackboard rows, archiving and fetches', () => {
     expect(takeAddAI('g-1')).toBe(true);
     expect(addingAI.g).toBeUndefined();
     expect(takeAddAI('g-1')).toBe(false);
+  });
+});
+
+describe('deleted groups', () => {
+  it('drops groups listed in groups.deleted without syncing and leaves open routes', async () => {
+    const { home, group, asked, link } = await read(815);
+    group.apply([text('a', 816)]);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    route.page = 'chat';
+    route.params = { g: website };
+    lastChat.g = website;
+    location.hash = `#/groups/${website}`;
+
+    link.push({ t: 'groups', groups: [], deleted: [website] });
+    expect(home.groups).toEqual([]);
+    expect(group.rows.size).toBe(0);
+    expect(asked).toHaveLength(1);
+    expect(ondeleted).toHaveBeenCalledExactlyOnceWith([website]);
+    expect(lastChat.g).toBeUndefined();
+    expect(location.hash).toBe('#/groups');
+  });
+
+  it('drops groups listed in welcome.deleted on reconnect without syncing', async () => {
+    const { home, group, link } = await read(815);
+    group.apply([text('a', 816)]);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    link.offline();
+
+    const again = connect(home, [], { deleted: [website] });
+    expect(home.groups).toEqual([]);
+    expect(group.rows.size).toBe(0);
+    expect(again.asked).toEqual([]);
+    expect(ondeleted).toHaveBeenCalledExactlyOnceWith([website]);
+  });
+
+  it('drops a group immediately on a deleted error from a command', async () => {
+    const { home, group, asked } = await read(815);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    route.page = 'terminal';
+    route.params = { g: website, member: codex };
+    location.hash = `#/terminal/${website}/${codex}`;
+
+    const posting = group.post('late', []);
+    await settle();
+    asked[1].answer({ re: 2, err: { code: 'deleted', msg: 'group deleted' } });
+    await posting;
+    expect(home.groups).toEqual([]);
+    expect(ondeleted).toHaveBeenCalledExactlyOnceWith([website]);
+    expect(location.hash).toBe('#/groups');
+  });
+
+  it('keeps other routes, skips empty deleted lists, tolerates unset ondeleted/unknown ids, and clears unlisted state', async () => {
+    const { home, group, asked, link } = await read(815);
+    const ondeleted = vi.fn();
+    home.ondeleted = ondeleted;
+    route.page = 'chat';
+    route.params = { g: 'other-group' };
+    lastChat.g = 'other-group';
+    location.hash = '#/groups/other-group';
+
+    // Empty or omitted deleted lists do not fire ondeleted.
+    link.push({ t: 'groups', groups: [{ g: website, name: 'Website', seq: 815 }], deleted: [] });
+    link.push({ t: 'groups', groups: [{ g: website, name: 'Website', seq: 815 }] });
+    expect(ondeleted).not.toHaveBeenCalled();
+
+    // Unknown deleted ids and unset ondeleted callback do not throw or disturb other routes.
+    home.ondeleted = undefined;
+    link.push({
+      t: 'groups',
+      groups: [{ g: website, name: 'Website', seq: 815 }],
+      deleted: ['unknown-group'],
+    });
+    expect(home.groups).toEqual([group]);
+    expect(lastChat.g).toBe('other-group');
+    expect(location.hash).toBe('#/groups/other-group');
+
+    // Deleting website leaves unrelated route/lastChat untouched even with ondeleted unset.
+    link.push({ t: 'groups', groups: [], deleted: [website] });
+    expect(home.groups).toEqual([]);
+    expect(lastChat.g).toBe('other-group');
+    expect(location.hash).toBe('#/groups/other-group');
+
+    // Reconnecting with welcome.deleted and follow('deleted') also work when ondeleted is unset.
+    const r2 = await read(815);
+    r2.link.offline();
+    connect(r2.home, [], { deleted: [website] });
+    expect(r2.home.groups).toEqual([]);
+
+    const r3 = await read(815);
+    r3.home.follow(website, { code: 'deleted', msg: 'gone' });
+    expect(r3.home.groups).toEqual([]);
+
+    // Deleting a group that was marked unlisted ('arrives' via move) clears #unlisted so a later
+    // offline expect + unlisted reconnect triggers sync.
+    const r4 = await read(815);
+    const dest = new Home(r4.home.me);
+    r4.home.move(website, dest);
+    const destOnline = connect(dest, [], { deleted: [website] });
+    expect(dest.groups).toEqual([]);
+    destOnline.link.offline();
+    dest.expect(website, 'Restored');
+    const destAgain = connect(dest, []);
+    expect(destAgain.asked.map((item) => item.req.t)).toEqual(['sync']);
+    destAgain.link.push({ t: 'groups', groups: [] });
+    expect(destAgain.asked).toHaveLength(2);
+    dest.refused(dest.groups[0], { code: 'not_found', msg: 'gone' });
+    expect(dest.groups).toEqual([]);
+    expect(asked).toHaveLength(1);
   });
 });

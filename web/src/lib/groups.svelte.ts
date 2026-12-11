@@ -6,6 +6,7 @@ import { confirmSentence } from './confirm';
 import { encode } from './identity';
 import { t } from './prefs.svelte';
 import type * as p from './proto';
+import { leaveGroup } from './route.svelte';
 
 /** The person at this browser: their user id, and this device, which signs their commands. */
 export interface Me {
@@ -481,6 +482,8 @@ export class Home {
   // imported yet, and one that left the list, until the node has said where it went.
   #unlisted = new Map<string, 'arrives' | 'leaves'>();
   onmove?: (g: string, device: string) => void;
+  /** Called after one or more groups were permanently deleted on this home. */
+  ondeleted?: (ids: string[]) => void;
   /** Hears the groups whose home the node knows, from each `host.info` of it. */
   onhomes?: (known: p.HostInfoPush['homes']) => void;
 
@@ -502,8 +505,10 @@ export class Home {
         this.device = welcome.device;
         this.name = welcome.name;
         this.owner = welcome.owner;
+        this.#dropDeleted(welcome.deleted);
         this.#list(welcome.groups);
         this.#readAll(this.groups);
+        if (welcome.deleted?.length) this.ondeleted?.(welcome.deleted);
       },
       offline: () => {
         if (this.#link !== link) return;
@@ -518,7 +523,11 @@ export class Home {
    *  once; rows for a group that is not held are dropped. */
   #push(frame: p.Push) {
     this.#hostPush(frame);
-    if (frame.t === 'groups') this.#readAll(this.#list(frame.groups));
+    if (frame.t === 'groups') {
+      this.#dropDeleted(frame.deleted);
+      this.#readAll(this.#list(frame.groups));
+      if (frame.deleted?.length) this.ondeleted?.(frame.deleted);
+    }
     if (frame.t === 'rows') this.#find(frame.g)?.apply(frame.rows);
     if (frame.t === 'reset') this.#find(frame.g)?.reset();
   }
@@ -543,8 +552,26 @@ export class Home {
   }
 
   follow(g: string, error: p.ErrorResponse['err']) {
+    if (error.code === 'deleted') {
+      this.#dropDeleted([g]);
+      this.ondeleted?.([g]);
+      return;
+    }
     if (error.code === 'moved' && error.home && error.home !== this.device) {
       this.onmove?.(g, error.home);
+    }
+  }
+
+  #dropDeleted(ids?: string[]) {
+    if (!ids?.length) return;
+    for (const g of ids) {
+      this.#unlisted.delete(g);
+      const group = this.#find(g);
+      if (group) {
+        group.reset();
+        this.#drop(group);
+      }
+      leaveGroup(g);
     }
   }
 

@@ -76,7 +76,7 @@ func peopleInvitePerson(s *State, c Command) (Result, *Refusal) {
 	if s.human(p.User) != "" {
 		return Result{}, &Refusal{"conflict", "the person is a member of the group already"}
 	}
-	if len(c.Disk.DeviceLog(p.User)) > 0 {
+	if c.Disk.OtherMember(p.User) {
 		return Result{}, &Refusal{"conflict", "the person is in another group on this computer; add them with member add_person"}
 	}
 	others := peopleInvitedOthers(c.Invited, p.User)
@@ -229,12 +229,12 @@ func peopleAdd(s *State, c Command) (Result, *Refusal) {
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
-	log := c.Disk.DeviceLog(p.User)
-	if len(log) == 0 {
-		return Result{}, &Refusal{"not_found", "this home knows no such person; invite them by a code or a link"}
-	}
 	if s.human(p.User) != "" {
 		return Result{}, &Refusal{"conflict", "the person is a member of the group already"}
+	}
+	log := c.Disk.DeviceLog(p.User)
+	if !c.Disk.OtherMember(p.User) || len(log) == 0 {
+		return Result{}, &Refusal{"not_found", "this home knows no such person; invite them by a code or a link"}
 	}
 	return peopleEnter(s, c, p.User, p.Name, c.Who.Human, log)
 }

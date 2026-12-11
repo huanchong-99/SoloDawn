@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 	"github.com/huanchong-99/SoloDawn/internal/store"
@@ -16,6 +17,16 @@ func (l *Loop) loadMoved() error {
 			return err
 		}
 		return json.Unmarshal(raw, &l.moved)
+	})
+}
+
+func (l *Loop) loadDeleted() error {
+	return l.cfg.Store.Write(func(tx *store.Tx) error {
+		raw, err := tx.DeletedGroups()
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(raw, &l.deleted)
 	})
 }
 
@@ -32,9 +43,65 @@ func (l *Loop) replyMoved(c *Conn, re int64, group string) bool {
 	return true
 }
 
+func (l *Loop) replyDeleted(c *Conn, re int64, group string) bool {
+	l.mu.Lock()
+	users := l.deleted[group]
+	l.mu.Unlock()
+	if !l.deviceInUsers(c.device, users) {
+		return false
+	}
+	c.send(runErr(re, "deleted", "The group has been deleted."))
+	return true
+}
+
+func (l *Loop) deviceInUsers(device string, users []string) bool {
+	for _, u := range users {
+		if log := l.cfg.Logs(u); log != nil && log.User == u && log.Valid(device) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *Loop) deletedUser(device string) string {
+	for _, u := range l.deletedUsers() {
+		if log := l.cfg.Logs(u); log != nil && log.User == u && log.Valid(device) {
+			return u
+		}
+	}
+	return ""
+}
+
+func (l *Loop) deletedUsers() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	seen := map[string]bool{}
+	for _, users := range l.deleted {
+		for _, u := range users {
+			seen[u] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// deletedOf returns the sorted ids of deleted groups that user was a member of.
+// The caller holds l.mu.
+func (l *Loop) deletedOf(user string) []string {
+	if user == "" {
+		return nil
+	}
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(l.deleted)) {
+		if slices.Contains(l.deleted[id], user) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 func (l *Loop) askHome(c *Conn, re int64, group string, step func(*runGroup)) {
 	answer := func(g *runGroup) {
-		if l.replyMoved(c, re, group) {
+		if l.replyMoved(c, re, group) || l.replyDeleted(c, re, group) {
 			return
 		}
 		if g == nil {
@@ -104,6 +171,7 @@ func (g *runGroup) importGroup(file string, load func(*store.Tx) error, installe
 	g.publish()
 	l.mu.Lock()
 	delete(l.moved, group)
+	delete(l.deleted, group)
 	l.mu.Unlock()
 	l.announce()
 	g.deliver(l.cfg.Now())

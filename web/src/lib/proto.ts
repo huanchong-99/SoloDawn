@@ -208,6 +208,7 @@ export const Welcome = v.object({
   time: int,
   addrs: strs,
   groups: v.array(GroupSummary),
+  deleted: v.optional(strs),
   owner: bool,
   /** The id of the group of the peer's invitation or code, in the `welcome` to a joining peer alone
    *  (datachannel.md section 3). */
@@ -216,7 +217,11 @@ export const Welcome = v.object({
 export type Welcome = v.InferOutput<typeof Welcome>;
 
 /** The whole list of readable groups again, whenever it changes, entries as in `welcome`. */
-export const Groups = v.object({ t: v.literal('groups'), groups: v.array(GroupSummary) });
+export const Groups = v.object({
+  t: v.literal('groups'),
+  groups: v.array(GroupSummary),
+  deleted: v.optional(strs),
+});
 export type Groups = v.InferOutput<typeof Groups>;
 
 export const Devlog = v.object({
@@ -887,7 +892,7 @@ export const GroupSet = v.object({
 });
 export type GroupSet = v.InferOutput<typeof GroupSet>;
 
-export const GroupCommand = v.object({ ...group, op: v.picklist(['pause', 'resume']) });
+export const GroupCommand = v.object({ ...group, op: v.picklist(['pause', 'resume', 'delete']) });
 export type GroupCommand = v.InferOutput<typeof GroupCommand>;
 
 const member = { t: v.literal('member'), ...HomeCommand, id: Id };

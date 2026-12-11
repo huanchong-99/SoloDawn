@@ -226,6 +226,17 @@ function startLive(
       };
       const connectHome = (home: Home) => {
         home.onmove = (g, id) => home.move(g, reach(id));
+        home.ondeleted = () => {
+          const id = home.device;
+          if (log.valid(id) || !Object.hasOwn(joined, id) || home.groups.length > 0) return;
+          delete joined[id];
+          void saveJoined(() => indexedDB, joined);
+          if (watches.has(id) || invited.has(id)) return;
+          peers.get(id)!.close();
+          peers.delete(id);
+          added.delete(id);
+          homes.splice(homes.indexOf(home), 1);
+        };
         home.onhomes = (known) => {
           for (const { g, home: id, name } of known) reach(id).expect(g, name);
         };

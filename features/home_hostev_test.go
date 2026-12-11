@@ -430,7 +430,7 @@ func (w *homeHostEvWorld) closeLaptopConn() error {
 	w.loop.Detach(conn)
 	since := w.loop.Groups(w.watchConn)[0].Seq
 	w.loop.Sync(w.watchConn, proto.Sync{Request: proto.Request{Type: "sync", ID: 2}, Group: w.state.ID, Since: since, StateOnly: true})
-	w.loop.Welcome(w.watchConn, func([]proto.GroupSummary) any { return "sync" })
+	w.loop.Welcome(w.watchConn, func([]proto.GroupSummary, []string) any { return "sync" })
 	return w.drainWatchedAIs()
 }
 

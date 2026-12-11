@@ -194,6 +194,83 @@ func TestExportRejectsTransferWriteErrors(t *testing.T) {
 	}))
 }
 
+func TestDeleteGroupAndReimport(t *testing.T) {
+	db := openDB(t, ":memory:")
+	check(t, db.Write(seedExport))
+	check(t, db.Write(func(tx *Tx) error {
+		_, err := tx.Exec(`
+			INSERT INTO row(g,r,id,seq,pos,ts,mt,gone,data) VALUES
+			('a','member','m4',8,8,0,0,0,'{"kind":"human","role":"member","user":"shared"}'),
+			('b','member','m5',2,2,0,0,0,'{"kind":"human","role":"member","user":"shared"}');
+			INSERT INTO push_sub VALUES ('person-dev','person','{}','{}','[]'),('shared-dev','shared','{}','{}','[]');`)
+		if err != nil {
+			return err
+		}
+		return errors.Join(
+			tx.SetInvite("a", Invite{"7K2M9QXD4F8TWB3N", "m1", 9}, 0),
+			tx.SetInvite("b", Invite{"0123456789ABCDEF", "m3", 9}, 0),
+			tx.SetInvited("a", []Invited{{ID: "i1", Expires: 9}}, 0),
+			tx.SetInvited("b", []Invited{{ID: "i2", Expires: 9}}, 0),
+		)
+	}))
+	path := filepath.Join(t.TempDir(), "backup.sqlite")
+	check(t, db.ExportGroup("a", path, ""))
+
+	check(t, db.Write(func(tx *Tx) error {
+		return tx.DeleteGroup("a", "owner", []string{"owner", "person", "shared"})
+	}))
+	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM row WHERE g='a'"), 0)
+	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM grp WHERE g='a'"), 0)
+	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM inbox WHERE g='a'"), 0)
+	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM kb WHERE g='a'"), 0)
+	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM row WHERE g='b'"), 2)
+	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM receipt"), 1)
+	equal(t, scalar[string](t, db.db, "SELECT group_concat(user,',' ORDER BY user) FROM device_log"), "other,owner,person")
+	equal(t, scalar[string](t, db.db, "SELECT group_concat(user,',' ORDER BY user) FROM push_sub"), "other,owner,shared")
+	equal(t, scalar[string](t, db.db, "SELECT value FROM setting WHERE key='invites'"), `{"b":{"code":"0123456789ABCDEF","by":"m3","expires":9}}`)
+	equal(t, scalar[string](t, db.db, "SELECT value FROM setting WHERE key='invited'"),
+		`{"b":[{"id":"i2","user":"","devs":null,"name":"","acct":{"provider":""},"by":"","expires":9}]}`)
+	check(t, db.Write(func(tx *Tx) error {
+		raw, err := tx.DeletedGroups()
+		equal(t, string(raw), `{"a":["owner","person","shared"]}`)
+		return err
+	}))
+
+	// Deleting a second group patches 'deleted' without losing the first, and handles nil people.
+	check(t, db.Write(func(tx *Tx) error {
+		return tx.DeleteGroup("c", "owner", nil)
+	}))
+	check(t, db.Write(func(tx *Tx) error {
+		raw, err := tx.DeletedGroups()
+		equal(t, string(raw), `{"a":["owner","person","shared"],"c":[]}`)
+		return err
+	}))
+
+	// Re-importing a deleted group removes it from 'deleted'.
+	check(t, db.ImportGroup("a", path, "owner", "P1", func(*Tx) error { return nil }))
+	check(t, db.Write(func(tx *Tx) error {
+		raw, err := tx.DeletedGroups()
+		equal(t, string(raw), `{"c":[]}`)
+		return err
+	}))
+}
+
+func TestDeleteGroupErrors(t *testing.T) {
+	db := openDB(t, ":memory:")
+	check(t, db.Write(seedExport))
+	_, err := db.db.Exec("DROP TABLE push_sub")
+	check(t, err)
+	transferError(t, db.Write(func(tx *Tx) error {
+		return tx.DeleteGroup("a", "owner", []string{"owner", "person"})
+	}), "no such table: push_sub")
+
+	_, err = db.db.Exec("DROP TABLE kb")
+	check(t, err)
+	transferError(t, db.Write(func(tx *Tx) error {
+		return tx.DeleteGroup("a", "owner", []string{"owner"})
+	}), "no such table: kb")
+}
+
 func transferError(t *testing.T, got error, want string) {
 	t.Helper()
 	if got == nil || !strings.Contains(got.Error(), want) {

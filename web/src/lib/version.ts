@@ -2,7 +2,7 @@ import type { AnswerTo, ErrorResponse, Hello } from './proto';
 
 /** The one protocol version there is (contracts/board.md section 2.8): a node that answers
  *  `version`, or welcomes with another, must be updated together with this client. */
-export const wireVersion = 5;
+export const wireVersion = 6;
 
 /** Says `hello` with the protocol version: a node that answers `version` is never asked again with
  *  a lower one (contracts/datachannel.md section 3). */

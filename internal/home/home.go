@@ -262,6 +262,10 @@ type Result struct {
 	// groups again (planning/contracts/datachannel.md section 3).
 	GroupsChanged bool
 
+	// DeletedPeople is non-empty when group delete committed: the sorted user
+	// ids of all human members who were in the group (commands.md section 1.1).
+	DeletedPeople []string
+
 	byPerson bool // of a person's command: the wake-up cap lets its items through
 }
 

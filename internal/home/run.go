@@ -77,11 +77,14 @@ type LoopConfig struct {
 	// once the removal is committed and before anyone is pushed groups.
 	Forget func(user string)
 	// CodeChanged says that the invitation code of a group was made or may
-	// have ended: by code new or off, a removal by another, or a move. It is
-	// called after the commit, outside Store.Write, so the node reads the
-	// group's entry of the setting invites and hosts or leaves its room
-	// (planning/contracts/step-2/people.md 2.6).
+	// have ended: by code new or off, a removal by another, a move, or a
+	// delete. It is called after the commit, outside Store.Write, so the node
+	// reads the group's entry of the setting invites and hosts or leaves its
+	// room (planning/contracts/step-2/people.md 2.6).
 	CodeChanged func(group string)
+	// GroupDeleted is called after group delete commits, outside Store.Write,
+	// so the node ends open single-use invitations for that group.
+	GroupDeleted func(group string)
 	// Now is the home's clock; time.Now when nil.
 	Now func() time.Time
 	// Report takes every failure that is answered internal or that has no
@@ -102,13 +105,14 @@ type Loop struct {
 	stop chan struct{}
 	once sync.Once
 
-	mu     sync.Mutex
-	closed bool
-	groups map[string]*runGroup
-	conns  map[*Conn]bool
-	views  map[string]runView // what each group that exists shows in groups
-	moved  map[string]string
-	diag   *slog.Logger
+	mu      sync.Mutex
+	closed  bool
+	groups  map[string]*runGroup
+	conns   map[*Conn]bool
+	views   map[string]runView // what each group that exists shows in groups
+	moved   map[string]string
+	deleted map[string][]string
+	diag    *slog.Logger
 }
 
 // StartLoop loads every group and the persisted browser push subscriptions
@@ -116,15 +120,12 @@ type Loop struct {
 func StartLoop(cfg LoopConfig) (*Loop, error) {
 	l := &Loop{cfg: runDefaults(cfg), stop: make(chan struct{}),
 		groups: map[string]*runGroup{}, conns: map[*Conn]bool{}, views: map[string]runView{},
-		diag: slog.With("node", diagDevice(cfg.Home))}
+		deleted: map[string][]string{}, diag: slog.With("node", diagDevice(cfg.Home))}
 	states, err := l.load()
 	if err != nil {
 		return nil, err
 	}
-	if err := l.loadMoved(); err != nil {
-		return nil, err
-	}
-	if err := l.wpushLoad(); err != nil {
+	if err := l.loadMeta(); err != nil {
 		return nil, err
 	}
 	l.mu.Lock()
@@ -139,6 +140,15 @@ func StartLoop(cfg LoopConfig) (*Loop, error) {
 	return l, nil
 }
 
+func (l *Loop) loadMeta() error {
+	for _, load := range []func() error{l.loadMoved, l.loadDeleted, l.wpushLoad} {
+		if err := load(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func runDefaults(cfg LoopConfig) LoopConfig {
 	if cfg.OwnerFn == nil {
 		owner := cfg.Owner
@@ -150,13 +160,21 @@ func runDefaults(cfg LoopConfig) LoopConfig {
 	if cfg.Report == nil {
 		cfg.Report = func(err error) { log.Printf("home: %v", err) }
 	}
+	runHookDefaults(&cfg)
+	return cfg
+}
+
+func runHookDefaults(cfg *LoopConfig) {
+	noop := func(string) {}
 	if cfg.Forget == nil {
-		cfg.Forget = func(string) {}
+		cfg.Forget = noop
 	}
 	if cfg.CodeChanged == nil {
-		cfg.CodeChanged = func(string) {}
+		cfg.CodeChanged = noop
 	}
-	return cfg
+	if cfg.GroupDeleted == nil {
+		cfg.GroupDeleted = noop
+	}
 }
 
 // clock runs the timers of every group as the time goes.
@@ -360,14 +378,33 @@ func (l *Loop) hasTaker(device string) bool {
 // Welcome, such as time and addrs: it takes no lock, waits for nothing and
 // calls nothing, the loop least of all. A build that waits for a lock of the
 // node which another goroutine holds while it calls Cmd waits for ever.
-func (l *Loop) Welcome(c *Conn, build func(groups []proto.GroupSummary) any) {
+func (l *Loop) Welcome(c *Conn, build func(groups []proto.GroupSummary, deleted []string) any) {
+	user := l.deletedUser(c.device)
 	l.mu.Lock()
 	c.welcomed = true
-	fits := c.frames.push(build(l.listed(c.device)))
+	fits := c.frames.push(build(l.listed(c.device), l.deletedOf(user)))
 	l.mu.Unlock()
 	if !fits {
 		c.fail()
 	}
+}
+
+// ServesAny reports whether any live group homed here serves device.
+func (l *Loop) ServesAny(device string) bool {
+	users := map[string]bool{}
+	l.mu.Lock()
+	for _, v := range l.views {
+		for user := range v.users {
+			users[user] = true
+		}
+	}
+	l.mu.Unlock()
+	for user := range users {
+		if log := l.cfg.Logs(user); log != nil && log.Valid(device) {
+			return true
+		}
+	}
+	return false
 }
 
 // Cmd hands in the cmd request re that arrived on c with the envelope env
@@ -383,6 +420,10 @@ func (l *Loop) Cmd(c *Conn, re int64, env proto.Envelope) {
 	l.route(group, func(g *runGroup) {
 		if l.replyMoved(c, re, group) {
 			l.diagReply(c, group, re, env, "moved")
+			return
+		}
+		if l.replyDeleted(c, re, group) {
+			l.diagReply(c, group, re, env, "deleted")
 			return
 		}
 		g.command(c, re, env)

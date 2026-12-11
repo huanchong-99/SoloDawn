@@ -859,3 +859,42 @@ func TestWebPushDeliverDefaultClientBlocksLoopbackAndRedirect(t *testing.T) {
 			tlsHits.Load(), startHits.Load(), redirHits.Load())
 	}
 }
+
+func TestWebPushReloadSubsReportsStoreErrorAndKeepsLoadedSubs(t *testing.T) {
+	srv, got := wpushServer(t, nil)
+	db := runOpen(t)
+	homeDev := device(99)
+	w := wpushStartWorld(t, db, homeDev, nil)
+	grpHealthy, grpDrop := id(78), id(79)
+	wpushFoundGroup(t, w, wpushGroupTwo, "Keep", 10)
+	wpushFoundGroup(t, w, grpHealthy, "HealthyDel", 12)
+	wpushFoundGroup(t, w, grpDrop, "DropDel", 14)
+
+	k := wpushMakeKeys(83, wpushTestURL(srv.URL, "/reload"))
+	wpushCmdOK(t, w, wpushBrowserOne, wpushSignOn(wpushBrowserOne, 21, wpushGroupTwo, k, []string{"mention"}))
+
+	deleteGroup := func(grp string, nonce byte) {
+		del := proto.GroupCommand{
+			HomeCommand: proto.HomeCommand{Type: "group", Nonce: proto.ID(id(nonce)), Timestamp: clock, Group: proto.ID(grp)},
+			Op:          "delete",
+		}
+		wpushCmdOK(t, w, wpushBrowserOne, briefSign(wpushBrowserOne, del))
+	}
+
+	deleteGroup(grpHealthy, 22)
+	select {
+	case err := <-w.reports:
+		t.Fatalf("unexpected report on healthy delete: %v", err)
+	default:
+	}
+
+	runExec(t, db, "DROP TABLE push_sub")
+	deleteGroup(grpDrop, 23)
+	if rep := w.reported(); !strings.Contains(rep, "push_sub") {
+		t.Fatalf("reported = %q; want push_sub error", rep)
+	}
+
+	wpushPostGroupTwoMention(t, w, 24, "Still subscribed after failed reload")
+	caps := wpushRecv(t, got, 1)
+	equal(t, caps[0].path, "/reload")
+}

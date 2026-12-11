@@ -6,6 +6,18 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 ## Open
 
+### 2026-12-11 · deviation · A stranger's command for a deleted group is answered `unknown_device`, not `not_found`
+
+- Symptom: after a group is deleted, a `cmd` for it from a person who is a member of another group on the same home is answered `unknown_device`. `contracts/commands.md` 1.1 step 5 and `contracts/datachannel.md` section 4 say `not_found`. `sync` and `fetch` of the same person are answered `not_found` as written. The same holds for a command naming a group that never was.
+- Cause: `Loop.Cmd` hands the command to the state of the group (`internal/home/run.go:429`, `g.command`), which `route` made fresh (`internal/home/run.go:258`) with the owner's log alone. Check 2 of the envelope, `State.known` (`internal/home/check.go:74`, `:86`), therefore does not know the stranger's device. Only a person named in `deleted` is answered earlier (`replyDeleted`, `internal/home/run.go:425`).
+- Status: resolved on `slim/delete-group` (pull request 603) by changing the contract, not the code: the envelope checks come first for every group (`contracts/datachannel.md` section 5), and what the home answers is what a group that never was gets. `contracts/commands.md` 1.1 step 5 now says a stranger's `cmd` is answered `unknown_device`; the scenario "A command of a stranger for a deleted group gets the envelope checks of a group that never was" in `features/group_delete.feature` checks it.
+
+### 2026-12-11 · limitation · `Connection.Request` can end with EOF although the reply is queued
+
+- Symptom: when a home answers `hello` with a welcome and closes the connection at once (a former member of a deleted group who is in no other group, `contracts/datachannel.md` section 8), `Connection.Request` sometimes returns `io.EOF` instead of the welcome. A node that is in this case connects again and learns of the deletion on a later try; the acceptance scenario retries too.
+- Cause: `Request` selects between its reply channel and `c.Done()` (`internal/peer/ctl.go:282-289`). The reply is routed to that channel only by `Read` (`internal/peer/ctl.go:218-229`), which takes it from `incoming` after `Done` is closed (`dequeue`, `queued`). When the close wins the race, `Request` returns `io.EOF` first.
+- Status: resolved by pull request 604 (`e3b087be8`, entry `issues/pending/2026-12-11-request-eof-although-answer-queued.md`); the acceptance scenario no longer connects again on EOF (`features/group_delete_test.go`).
+
 ### 2026-12-05 · limitation · Before the main script runs, a forced theme is not applied yet
 
 - Symptom: with a theme forced against the system (light system, "Dark" chosen, or the reverse), the frame before the main script runs is the empty page in the system's scheme and its default theme colour (first light's `#f6f1e5` or daybreak's `#090e1b`), then the forced theme.

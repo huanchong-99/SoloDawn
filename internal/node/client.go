@@ -55,23 +55,30 @@ func (s *Sessions) cliHandshake(ctx context.Context, c *sesConn, raw clientCtl) 
 	helloCtx, cancel := context.WithTimeout(ctx, cliHelloTimeout)
 	defer cancel()
 	ans, err := s.cliHello(helloCtx, raw)
-	if err != nil || !s.cliWelcomeOK(c, ans) {
+	if err != nil {
 		return false
+	}
+	w, ok := s.cliWelcomeOK(c, ans)
+	if !ok {
+		return false
+	}
+	if s.cfg.Host != nil {
+		s.cfg.Host.GroupsDeleted(c.device, w.Deleted)
 	}
 	return s.cliSendLogs(c)
 }
 
 // cliWelcomeOK takes a welcome of wireVersion and nothing else (datachannel.md section 3).
-func (s *Sessions) cliWelcomeOK(c *sesConn, ans json.RawMessage) bool {
+func (s *Sessions) cliWelcomeOK(c *sesConn, ans json.RawMessage) (proto.Welcome, bool) {
 	var w proto.Welcome
 	err := proto.Decode(ans, &w)
 	if err == nil && w.V == wireVersion {
-		return true
+		return w, true
 	}
 	if err == nil || cliVersionRefusal(ans) {
 		s.cfg.Report(fmt.Errorf("the home %s speaks another protocol version: update this node and that computer together", c.device))
 	}
-	return false
+	return proto.Welcome{}, false
 }
 
 func (s *Sessions) cliSendLogs(c *sesConn) bool {

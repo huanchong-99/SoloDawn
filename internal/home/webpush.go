@@ -174,6 +174,18 @@ func (l *Loop) wpushLoad() error {
 	return nil
 }
 
+func (l *Loop) wpushReloadSubs() {
+	loaded := map[string]wpushSub{}
+	read := func(tx *store.Tx) error { return wpushReadSubs(tx, loaded) }
+	if err := l.cfg.Store.Write(read); err != nil {
+		l.cfg.Report(err)
+		return
+	}
+	wpushMu.Lock()
+	wpushFor(l.cfg.Home).subs = loaded
+	wpushMu.Unlock()
+}
+
 func (l *Loop) wpushClose() {
 	wpushMu.Lock()
 	if h := wpushFor(l.cfg.Home); h.loop == l {

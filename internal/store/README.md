@@ -4,8 +4,10 @@
 (including markers), counters, unacknowledged inbox and its people's device
 logs and push subscriptions; no `setting`, so no invitation code. A move removes the group's
 data, deletes its entries of the `invites` and `invited` settings (its invitation code and its
-invitations by person end) and records its new device in the `moved` setting. Import binds the group to the receiving node,
-rebuilds the knowledge-base index and assigns destination-local inbox IDs.
+invitations by person end) and records its new device in the `moved` setting. `DeleteGroup` removes
+a group's data and its `invites` and `invited` entries in one write transaction and records its
+human members' user ids under the `deleted` setting (leaving `receipt` untouched). Import binds the group to the receiving node,
+rebuilds the knowledge-base index, clears any `deleted` entry for the group, and assigns destination-local inbox IDs.
 Receipts and session rows are not copied. The file's `PRAGMA user_version` is the node's schema
 version; `ExportedGroup` and `ImportGroup` refuse a file of another version in one line (a file of
 `v3.0.0-rc.1` has 0).

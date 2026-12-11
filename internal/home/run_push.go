@@ -190,10 +190,11 @@ func (g *runGroup) publish() {
 // groups again. The lists are queued under the registry lock, as a welcome
 // is, so that of two lists the later one is also the later frame.
 func (l *Loop) announce() {
+	userByConn := l.announceUsers()
 	var full []*Conn
 	l.mu.Lock()
 	for c := range l.conns {
-		if c.welcomed && !c.frames.push(proto.Groups{Type: "groups", Groups: l.listed(c.device)}) {
+		if c.welcomed && !c.frames.push(proto.Groups{Type: "groups", Groups: l.listed(c.device), Deleted: l.deletedOf(userByConn[c])}) {
 			full = append(full, c)
 		}
 	}
@@ -201,6 +202,25 @@ func (l *Loop) announce() {
 	for _, c := range full {
 		c.fail()
 	}
+}
+
+func (l *Loop) announceUsers() map[*Conn]string {
+	if len(l.deletedUsers()) == 0 {
+		return nil
+	}
+	l.mu.Lock()
+	conns := make([]*Conn, 0, len(l.conns))
+	for c := range l.conns {
+		if c.welcomed {
+			conns = append(conns, c)
+		}
+	}
+	l.mu.Unlock()
+	out := make(map[*Conn]string, len(conns))
+	for _, c := range conns {
+		out[c] = l.deletedUser(c.device)
+	}
+	return out
 }
 
 // inbox makes a connection the taker of its device's items and sends it

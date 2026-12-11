@@ -56,6 +56,29 @@ func (p *Pairer) ReplayInvite(signer, nonce string) (home.InviteLink, bool) {
 	return home.InviteLink(a.link), true
 }
 
+// EndGroupInvites ends every open single-use invitation link for group,
+// leaves its rendezvous rooms on shared paths, and closes its unadmitted
+// joining connections.
+func (p *Pairer) EndGroupInvites(group string) {
+	p.mu.Lock()
+	var doomed []*pairAttempt
+	for a := range p.attempts {
+		if a.invitation.group == group {
+			doomed = append(doomed, a)
+		}
+	}
+	p.mu.Unlock()
+	paths := p.sharedPaths()
+	for _, a := range doomed {
+		if a.room != "" {
+			for _, path := range paths {
+				path.Write(context.Background(), proto.RoomID{Type: "leave", Room: a.room})
+			}
+		}
+		p.finish(a, errPairExpired)
+	}
+}
+
 type joinConn struct {
 	group    string
 	person   bool // an invitation by person admitted it: a join may name any group

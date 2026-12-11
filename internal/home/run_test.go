@@ -194,13 +194,13 @@ func (w *runWorld) attach(key identity.Key) *runPeer {
 	return p
 }
 
-// runWelcome is the welcome of the tests: its groups and nothing else.
-func runWelcome(groups []proto.GroupSummary) any {
-	return proto.Groups{Type: "welcome", Groups: groups}
+// runWelcome is the welcome of the tests: its groups and deleted list.
+func runWelcome(groups []proto.GroupSummary, deleted []string) any {
+	return proto.Groups{Type: "welcome", Groups: groups, Deleted: deleted}
 }
 
 func runWelcomeFrame(entries ...proto.GroupSummary) string {
-	return runFrame(runWelcome(append([]proto.GroupSummary{}, entries...)))
+	return runFrame(runWelcome(append([]proto.GroupSummary{}, entries...), nil))
 }
 
 func (w *runWorld) attachClient(key identity.Key, client home.Client, inner *runClient) *runPeer {
