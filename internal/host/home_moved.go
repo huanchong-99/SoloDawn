@@ -82,14 +82,17 @@ func ownerLeft(h *Host, group string) bool {
 
 // leaveGroup ends what this node has of a group its owner is no longer in: the
 // sessions of its AIs, as after host.leave, the rows and the remembered home.
+// Delivery forgets the group first: the exit of a turn that ending a session
+// stops runs Deliver, which must not find an item held during that turn and
+// start the CLI again in the group being left.
 func leaveGroup(h *Host, d *delivery, group string) {
+	d.forget(group)
 	for _, s := range h.Sessions.All() {
 		if s.Group == group {
 			leaveGoneMember(h, group, s.Member)
 		}
 	}
 	joinCommitLeft(h, group, "", "", "")
-	d.forget(group)
 	h.Rows.Reset(group)
 	joinSyncNow(h, joinStateOf(h))
 }

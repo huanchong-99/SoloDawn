@@ -109,7 +109,8 @@ func (l *LocalLink) Send(frame any) error {
 }
 
 // Request assigns a request id, sends the frame build returns, and waits for
-// the matching response, link closure or ctx cancellation.
+// the matching response, link closure or ctx cancellation. A response that
+// arrived before the closure is returned, not io.EOF.
 func (l *LocalLink) Request(ctx context.Context, build func(id int64) any) (json.RawMessage, error) {
 	id, reply := l.openWait()
 	defer l.dropWait(id)
@@ -120,9 +121,19 @@ func (l *LocalLink) Request(ctx context.Context, build func(id int64) any) (json
 	case answer := <-reply:
 		return answer, nil
 	case <-l.Done():
-		return nil, io.EOF
+		return arrived(reply)
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+}
+
+// arrived returns the response already in reply, and io.EOF when there is none.
+func arrived(reply chan json.RawMessage) (json.RawMessage, error) {
+	select {
+	case answer := <-reply:
+		return answer, nil
+	default:
+		return nil, io.EOF
 	}
 }
 

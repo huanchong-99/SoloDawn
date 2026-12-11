@@ -84,8 +84,15 @@ claude -p --verbose
   ignored.
 - A user turn is one line on stdin:
   `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"…"}]}}`.
-  Writing the same `user` line while a turn is running injects a mid-turn
-  `decided` answer into the active turn (`Steerer`) `[documented]`.
+  The driver writes no `user` line while a turn is running, and Claude Code
+  is not a `Steerer`: a `decided` item for its running session waits for
+  the turn's end. Every `result` line ends a turn and nothing ties a
+  `result` to the line that started it, so a line that Claude Code runs as
+  a turn of its own (for example one read after the turn's last tool call)
+  would end the host's next turn one `result` early `[unverified]`. Mid-turn
+  input comes back only with a capture of the real CLI that counts the
+  `result` lines after a line written between tool calls and after the
+  last one.
 - A turn ends with an event of `type` `result`; usage is read from it, and
   the rate-limit window from the `rate_limit_event` of each turn (mapping
   `rateLimitType` `"five_hour"` `[unverified]`, `"seven_day"`, and

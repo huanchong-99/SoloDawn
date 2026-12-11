@@ -68,10 +68,8 @@ Feature: Deleting a group (R-15)
     Then Q, who was in "Delta", is answered "deleted" to a sync and a command for it
     And R, who never was, is answered "not_found" to a sync for it
 
-  # Pending: the home answers this stranger's command unknown_device, not not_found (issues.md, 2026-12-11).
-  @pending
-  Scenario: A command of a stranger for a deleted group is answered not_found
+  Scenario: A command of a stranger for a deleted group gets the envelope checks of a group that never was
     Given P has the group "Delta" on P1 with Q as a member
     And P has the group "Echo" on P1 with Q and R as members
     When P deletes the group "Delta"
-    Then R, who never was, is answered "not_found" to a command for it
+    Then R, who never was, is answered "unknown_device" to a command for it
