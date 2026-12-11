@@ -43,7 +43,9 @@ var managedProcHelperModes = map[string]func(addr string){
 	},
 	"hang-output": func(string) {
 		fmt.Fprintln(os.Stderr, "still warming up")
-		select {}
+		// A bare select{} with no timer is a runtime deadlock (exit 2),
+		// not a hang; the pending timer keeps the child alive.
+		<-time.After(time.Hour)
 	},
 	"grandchild-hold": func(string) {
 		<-time.After(time.Hour)
@@ -246,7 +248,7 @@ func TestManagedProcStopReturnsWhenGrandchildHoldsOutput(t *testing.T) {
 			}
 		}
 	})
-	if err := waitUntil(5*time.Second, "grandchild pid file", func() error {
+	if err := proc.waitReady(25*time.Millisecond, childListenTimeout, "grandchild pid file", func() error {
 		raw, err := os.ReadFile(pidFile)
 		if err != nil {
 			return err
