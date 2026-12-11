@@ -665,7 +665,7 @@ describe('AI status and path projections', () => {
 
   it('says that an AI is stuck on a task where its failed turn is the last thing it has', () => {
     const { group } = makeGroup();
-    const mk = (state: string, id = 'rev') =>
+    const mk = (state: string, id = 'worker') =>
       row<p.AIMemberRow>('row-member-ai', { id, g: gid, name: 'Codex', state, task: undefined });
     const task = (num: number, changes: object = {}) =>
       row<p.TaskRow>('row-task', {
@@ -674,26 +674,25 @@ describe('AI status and path projections', () => {
         num,
         state: 'active',
         assignee: 'worker',
-        reviewer: 'rev',
         ...changes,
       });
     let pos = 0;
     const msg = (thread: string, name: string, changes: object) =>
       row<p.MsgRow>(name, { id: `m${(pos += 1)}`, g: gid, pos, thread, ...changes });
-    const failed = (thread: string, reason: string, ai = 'rev') =>
+    const failed = (thread: string, reason: string, ai = 'worker') =>
       msg(thread, 'row-msg-system', { body: { code: 'turn_interrupted', ai, reason } });
     const waiting = mk('waiting');
     group.apply([
       waiting,
       task(3),
       task(5),
-      msg('t3', 'row-msg-progress', { by: 'rev' }),
+      msg('t3', 'row-msg-progress', { by: 'worker' }),
       failed('t3', 'crash'),
-      msg('t3', 'row-msg-text', { by: 'worker' }),
+      msg('t3', 'row-msg-text', { by: 'other' }),
       failed('t5', 'timeout'),
     ]);
 
-    // The reviewer's turn failed, a message of another member came after it: still stuck.
+    // The assignee's turn failed, a message of another member came after it: still stuck.
     expect(stalled(group, group.task('t3')!, waiting)).toBe(true);
     expect(stalled(group, group.task('t5')!, mk('dormant'))).toBe(true);
     expect(stalledTask(group, waiting)?.num).toBe(3);
@@ -713,9 +712,6 @@ describe('AI status and path projections', () => {
     expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
     group.apply([failed('t3', 'crash', 'other')]);
     expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
-    group.apply([failed('t3', 'crash', 'worker')]);
-    expect(stalled(group, group.task('t3')!, mk('waiting', 'worker'))).toBe(true);
-    expect(stalled(group, group.task('t3')!, mk('waiting', 'other'))).toBe(false);
 
     // Only an active task stands still for it.
     for (const state of ['paused', 'failed', 'queued', 'done']) {
@@ -726,14 +722,14 @@ describe('AI status and path projections', () => {
     // also when that turn ends without a word of the AI in the thread. A mention of another
     // member changes nothing, and a turn that fails again is stuck again.
     const asked = mk('waiting', 'asked');
-    const t7 = task(7, { reviewer: 'asked' });
+    const t7 = task(7, { assignee: 'asked' });
     group.apply([
       t7,
       failed('t7', 'crash', 'asked'),
-      msg('t7', 'row-msg-text', { by: meMemberId, mentions: ['rev'] }),
+      msg('t7', 'row-msg-text', { by: meMemberId, mentions: ['worker'] }),
     ]);
     expect(stalled(group, t7, asked)).toBe(true);
-    group.apply([msg('t7', 'row-msg-text', { by: meMemberId, mentions: ['rev', 'asked'] })]);
+    group.apply([msg('t7', 'row-msg-text', { by: meMemberId, mentions: ['worker', 'asked'] })]);
     expect(stalled(group, t7, asked)).toBe(false);
     expect(stalledTask(group, asked)).toBeUndefined();
     group.apply([failed('t7', 'timeout', 'asked')]);
@@ -743,19 +739,19 @@ describe('AI status and path projections', () => {
     group.apply([failed('t5', 'stop')]);
     expect(stalled(group, group.task('t5')!, waiting)).toBe(false);
     expect(stalledTask(group, waiting)?.num).toBe(3);
-    group.apply([msg('t3', 'row-msg-progress', { by: 'rev' })]);
+    group.apply([msg('t3', 'row-msg-progress', { by: 'worker' })]);
     expect(stalled(group, group.task('t3')!, waiting)).toBe(false);
     expect(stalledTask(group, waiting)).toBeUndefined();
     expect(statusOf(group, waiting)).toEqual({ st: 'waiting', text: 'Waiting' });
     group.apply([
-      msg('t3', 'row-msg-system', { body: { code: 'session_replaced', ai: 'rev', task: 't3' } }),
+      msg('t3', 'row-msg-system', { body: { code: 'session_replaced', ai: 'worker', task: 't3' } }),
     ]);
     expect(stalled(group, group.task('t3')!, waiting)).toBe(false);
     // Other system notices mentioning the AI are not failed turns.
     group.apply([
       task(8),
       msg('t8', 'row-msg-system', {
-        mentions: ['rev'],
+        mentions: ['worker'],
         body: { code: 'task_failed', task: 't8', reason: 'crash' },
       }),
     ]);
@@ -862,24 +858,24 @@ describe('AI status and path projections', () => {
     expect(why([], relay)).toBeUndefined();
   });
 
-  it('lists the tasks that are not final and have the AI as assignee or reviewer, by number', () => {
+  it('lists the tasks that are not final and have the AI as assignee, by number', () => {
     const { group } = makeGroup();
     const ai = row<p.AIMemberRow>('row-member-ai', { id: 'ai-o', g: gid });
-    const task = (num: number, state: string, assignee: string, reviewer: string) =>
-      row('row-task', { id: `t${num}`, g: gid, num, state, assignee, reviewer });
+    const task = (num: number, state: string, assignee: string) =>
+      row('row-task', { id: `t${num}`, g: gid, num, state, assignee });
     const gone = { r: 'task', id: 't9', seq: nextSeq(), gone: true } as p.Row;
     group.apply([
       ai,
-      task(8, 'failed', 'other', 'ai-o'),
-      task(3, 'queued', 'ai-o', 'other'),
-      task(5, 'paused', 'ai-o', 'other'),
-      task(4, 'active', 'other', 'ai-o'),
-      task(1, 'done', 'ai-o', 'other'),
-      task(2, 'cancelled', 'ai-o', 'other'),
-      task(6, 'active', 'other', 'another'),
+      task(8, 'failed', 'other'),
+      task(3, 'queued', 'ai-o'),
+      task(5, 'paused', 'ai-o'),
+      task(4, 'active', 'other'),
+      task(1, 'done', 'ai-o'),
+      task(2, 'cancelled', 'ai-o'),
+      task(6, 'active', 'other'),
       gone,
     ]);
-    expect(openTasks(group, ai).map((each) => each.num)).toEqual([3, 4, 5, 8]);
+    expect(openTasks(group, ai).map((each) => each.num)).toEqual([3, 5]);
   });
 
   it('computes terminalDisabledReason across offline host/AI, relay, linking and direct', () => {

@@ -605,7 +605,7 @@ function hasOwnSecretaryGroup(group: Group): boolean {
   );
 }
 
-const requiredWorkingAis = 2;
+const requiredWorkingAis = 1;
 
 function hasTwoWorkingAis(group: Group): boolean {
   return workingAis(group).length >= requiredWorkingAis;

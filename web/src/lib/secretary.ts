@@ -16,8 +16,7 @@ const Choices = v.pipe(
   v.array(v.object({ model: v.string(), effort: v.string() })),
 );
 
-export const hasChoice = (task: BriefTask) =>
-  task.model !== undefined || task.effort !== undefined;
+export const hasChoice = (task: BriefTask) => task.model !== undefined || task.effort !== undefined;
 
 const orEmpty = (text: string | undefined) => text ?? '';
 

@@ -175,7 +175,7 @@ it('says on the card of an AI whose turn on a task failed that it is stuck, and 
   const task = p.decode(p.TaskRow, goldens['row-task']);
   const notice = p.decode(p.Row, goldens['row-msg-system']) as p.MsgRow;
   group.apply([
-    { ...task, num: 7, reviewer: ai.id, seq: 20000 },
+    { ...task, num: 7, assignee: ai.id, seq: 20000 },
     {
       ...notice,
       thread: task.id,

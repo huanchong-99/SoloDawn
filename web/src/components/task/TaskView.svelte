@@ -110,7 +110,6 @@
       <dt>{t('task.kv.wait')}</dt>
       <dd>{waitWords}</dd>
     {/if}
-
   </dl>
 
   <details class="fold thread-fold" bind:open>
@@ -138,7 +137,6 @@
     font-weight: 500;
     white-space: nowrap;
   }
-
 
   .badge {
     margin-left: auto;

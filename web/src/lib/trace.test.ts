@@ -24,9 +24,9 @@ function verifyCast(trace: p.TaskTrace, valid: Set<string>) {
   const brief = trace.steps
     .map((step) => JSON.parse(step.cmd.env.p))
     .find((cmd) => cmd.kind === 'brief');
-  const reviewer = ais.get(brief.body.tasks[0].reviewer)!;
-  expect(reviewer.secretary).toBe(false);
-  expect(reviewer.host).toBe(trace.group.home);
+  const assignee = ais.get(brief.body.tasks[0].assignee)!;
+  expect(assignee.secretary).toBe(false);
+  expect(assignee.host).toBe(trace.group.home);
   return ais;
 }
 
@@ -98,8 +98,6 @@ function verifyItemRows(entry: p.Inbox['items'][number], state: TraceState) {
   const task = state.tasks.get(entry.item.task ?? '');
   expect(entry.task).toStrictEqual(task);
   expect(entry.msg).toStrictEqual(state.msgs.get(entry.item.msg ?? ''));
-  // A review item carries the report under review (contracts/datachannel.md section 6).
-  if (entry.item.why === 'review') expect(entry.item.msg).toBe(task?.report);
 }
 
 function verifyStepInboxes(
@@ -123,20 +121,18 @@ function verifyStepInboxes(
 }
 
 function verifyFinalOutcome(trace: p.TaskTrace, state: TraceState) {
-  expect(state.whys).toEqual(['mention', 'assign', 'confirmed', 'review', 'notice']);
-  expect(trace.steps.length).toBe(7);
+  expect(state.whys).toEqual(['mention', 'assign', 'confirmed', 'notice']);
+  expect(trace.steps.length).toBe(6);
   expect(state.tasks.size).toBe(1);
   const [task] = [...state.tasks.values()];
-  expect([task.num, task.state, task.step]).toEqual([trace.num + 1, 'done', 'review']);
+  expect([task.num, task.state]).toEqual([trace.num + 1, 'done']);
   const msgs = [...state.msgs.values()];
   const report = msgs.find((m) => m.kind === 'report');
   expect(task.report).toBe(report?.id);
-  const review = msgs.find((m) => m.kind === 'review');
-  expect(review?.kind === 'review' && review.body.report).toBe(task.report);
   const done = msgs.find((m) => m.kind === 'system');
   expect(done?.body).toStrictEqual({ code: 'task_done', task: task.id });
   const summary = msgs.find((m) => m.kind === 'summary');
-  expect(summary?.body).toMatchObject({ task: task.id, score: task.review?.score });
+  expect(summary?.body).toMatchObject({ task: task.id, minutes: 2 });
 }
 
 describe('the signed task transcript', () => {

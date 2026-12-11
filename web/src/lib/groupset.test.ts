@@ -10,7 +10,6 @@ const limits = {
   wakes_per_hour: 20,
   turn_minutes: 60,
   failures: 3,
-  review_rounds: 5,
   ask_depth: 4,
   ask_wait_s: 45,
   approval_wait_s: 600,
@@ -31,7 +30,6 @@ it('shows every limit of the row once, the wait for an approval in minutes', () 
     { key: 'wakes_per_hour', per: 1 },
     { key: 'turn_minutes', unit: 'min', per: 1 },
     { key: 'failures', per: 1 },
-    { key: 'review_rounds', per: 1, min: 0 },
     { key: 'idle_notice_minutes', unit: 'min', per: 1 },
     { key: 'approval_wait_s', unit: 'min', per: 60, max: 10 },
     { key: 'ask_wait_s', unit: 's', per: 1, max: 55 },
@@ -44,8 +42,6 @@ it('drafts the row as it is, in a copy', () => {
   const draft = draftOf({ ...info, name: 'Website', secretary: 'm7', repo: 'git@example.com:a/b' });
   expect(draft).toStrictEqual({
     name: 'Website',
-    pass: info.pass,
-    pass_foundation: info.pass_foundation,
     limits: { ...info.limits, approval_wait_s: info.limits.approval_wait_s / 60 },
     secretary: 'm7',
     repo: 'git@example.com:a/b',
@@ -60,8 +56,6 @@ it('sends only what changed', () => {
   expect(after(() => {})).toStrictEqual({});
   expect(after((draft) => (draft.name = ` ${info.name} `))).toStrictEqual({});
   expect(after((draft) => (draft.name = ' Docs '))).toStrictEqual({ name: 'Docs' });
-  expect(after((draft) => (draft.pass = 80))).toStrictEqual({ pass: 80 });
-  expect(after((draft) => (draft.pass_foundation = 60))).toStrictEqual({ pass_foundation: 60 });
   expect(after((draft) => (draft.secretary = 'm8'))).toStrictEqual({ secretary: 'm8' });
 });
 

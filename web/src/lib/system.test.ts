@@ -40,10 +40,6 @@ describe('systemText', () => {
       'Task T-12 stopped after repeated failures.',
     ],
     [
-      { code: 'task_failed', task, reason: 'review_rounds' },
-      'Task T-12 stopped after repeated failed reviews.',
-    ],
-    [
       { code: 'task_failed', task: 'DrtCn6htSBw', reason: 'failures' },
       'Task DrtCn6h stopped after repeated failures.',
     ],
@@ -191,7 +187,7 @@ describe('systemText', () => {
     ],
     [{ code: 'member_removed', user: 'u', name: "$& $'" }, "$& $' left the group."],
     [{ code: 'no_secretary' }, 'This group has no secretary AI.'],
-    [{ code: 'task_done', task }, 'T-12 passed review and is done'],
+    [{ code: 'task_done', task }, 'T-12 is done'],
     [{ code: 'cap_reached', ai: codex, cap: 'day' }, 'cap_reached'],
   ])('words %j', (body, text) => expect(said(body)).toBe(text));
 

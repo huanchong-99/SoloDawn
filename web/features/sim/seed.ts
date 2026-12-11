@@ -156,12 +156,9 @@ function briefRow(world: World, day: number): Row {
       {
         title: '价格表在小屏上改成纵向卡片',
         assignee: ids.claude,
-        reviewer: ids.codex,
-        foundation: false,
         depends: [],
       },
     ],
-    pass: 90,
     requester: ids.me,
     replaces: null,
   };
@@ -175,7 +172,7 @@ function briefRow(world: World, day: number): Row {
   );
 }
 
-/** Yesterday's task: worked on, reported, passed its review, done, summed up. */
+/** Yesterday's task: worked on, reported, done, summed up. */
 function done(world: World, day: number, brief: string) {
   const g = ids.site;
   const made = task({
@@ -183,7 +180,6 @@ function done(world: World, day: number, brief: string) {
     num: 1,
     title: '价格表在小屏上改成纵向卡片',
     assignee: ids.claude,
-    reviewer: ids.codex,
     brief,
   });
   const id = made.id as string;
@@ -195,44 +191,19 @@ function done(world: World, day: number, brief: string) {
   );
   const report = msg('report', { ...thread(ids.claude, 21), text: words.report });
   world.write(g, report);
-  const review = {
-    task: id,
-    num: 1,
-    title: made.title,
-    report: report.id,
-    round: 1,
-    score: 94,
-    pass: 90,
-    ok: true,
-    items: [],
-  };
-  world.write(
-    g,
-    msg('review', { ...thread(ids.codex, 30), text: '改得干净，小屏和大屏都看过了。' }, review),
-  );
-  world.write(g, { ...system(g, { code: 'task_done', task: id }, id), ts: day + 30 * minute });
+  world.write(g, { ...system(g, { code: 'task_done', task: id }, id), ts: day + 21 * minute });
   world.write(g, finished(made, report.id, day));
-  const summary = { task: id, score: 94, rounds: 1, minutes: 26 };
-  world.write(g, msg('summary', { ...thread(ids.secretary, 31), main: true }, summary));
+  const summary = { task: id, minutes: 17 };
+  world.write(g, msg('summary', { ...thread(ids.secretary, 22), main: true }, summary));
 }
 
 function finished(made: Row, report: string, day: number): Row {
   return {
     ...made,
     state: 'done',
-    step: 'review',
     report,
-    review: {
-      round: 1,
-      failed: 0,
-      score: 94,
-      ok: true,
-      by: ids.codex,
-      report,
-      at: day + 30 * minute,
-    },
-    thread: { count: 5, rounds: 0 },
-    stats: { started: day + 4 * minute, ended: day + 30 * minute },
+    thread: { count: 4, rounds: 0 },
+    stats: { started: day + 4 * minute, ended: day + 21 * minute },
     created: day + 4 * minute,
   };
 }

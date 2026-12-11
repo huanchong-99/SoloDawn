@@ -841,9 +841,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           title: 'Show connection path',
           req: 'req-3',
           assignee: codexId,
-          reviewer: claudeId,
           wait: null,
-          review: undefined,
           report: undefined,
           branch: undefined,
           commit: undefined,
@@ -1106,7 +1104,6 @@ describe('TaskView wait words (M7-M13)', () => {
       ...example('row-task'),
       id: 't-test',
       num: 20,
-      review: undefined,
       report: undefined,
     } as p.TaskRow;
     grp.apply([example('row-group'), owner, example('row-member-ai'), holder, seedTask]);
@@ -1140,14 +1137,6 @@ describe('TaskView wait words (M7-M13)', () => {
     expect(
       waitText({ state: 'queued', depends: ['t-hold'], wait: { kind: 'depends', since: 1 } }),
     ).toEqual(['waits for T-12', '等 T-12']);
-    expect(
-      waitText({
-        state: 'queued',
-        accept: true,
-        depends: ['t-hold'],
-        wait: { kind: 'depends', since: 1 },
-      }),
-    ).toEqual(['waits for the other tasks', '等其他任务完成']);
     expect(waitText({ state: 'queued', wait: { kind: 'busy', since: 1 } })).toEqual([
       'waits for the folder: T-12 ("Codex")',
       '等文件夹：T-12 · Codex',

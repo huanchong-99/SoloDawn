@@ -581,11 +581,7 @@ describe('objects and errors as Go reads them', () => {
 describe('commands', () => {
   // The posts of the board's examples (contracts/board.md 4.2) and of a meeting card with the
   // secretary's recommendation, which no message row of their kind's other examples carries.
-  const boardPosts = [
-    'post-report-branch',
-    'post-summary-req',
-    'post-meeting-recommend',
-  ];
+  const boardPosts = ['post-report-branch', 'post-summary-req', 'post-meeting-recommend'];
   const posts = examples.filter((name) => name.startsWith('post-') && !boardPosts.includes(name));
   // The rows of the secretary's examples, each of which carries a post of its own.
   const secretaryRows = [
@@ -1391,13 +1387,7 @@ describe('MCP tool lists', () => {
       'recommend',
       'reason',
     ]);
-    expect(secretaryTools.add_task.required).toEqual([
-      'req',
-      'title',
-      'plan',
-      'assignee',
-      'why',
-    ]);
+    expect(secretaryTools.add_task.required).toEqual(['req', 'title', 'plan', 'assignee', 'why']);
     expect(secretaryTools.add_task.properties.after.default).toEqual([]);
     expect(secretaryTools.archive_requirement.required).toEqual(['req', 'keep']);
     expect(taskTools.submit_task.properties).toHaveProperty('branch');

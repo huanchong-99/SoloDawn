@@ -67,7 +67,9 @@
     effort: t(`${levelMeans(draft?.model ?? '')}.option`),
   });
   /** The secretary's own choice, in one line, for a task the person changed. */
-  const was = $derived([nameOf(choice.model), choice.effort || t('brief.choice.unset')].join(' · '));
+  const was = $derived(
+    [nameOf(choice.model), choice.effort || t('brief.choice.unset')].join(' · '),
+  );
 
   /** The editor opens where the person asked for it: on its first field, so that the keyboard
    *  goes through the fields and then to the button that closes them. */

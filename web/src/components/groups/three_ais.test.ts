@@ -64,17 +64,17 @@ function setupCreateGroupNodes(extraFirst: string[] = []) {
   return { home1, home2 };
 }
 
-it('shows the 3-AI hint in CreateGroup while workingCount < 2 without blocking creation', () => {
+it('shows the 2-AI hint in CreateGroup while workingCount < 1 without blocking creation', () => {
   setupCreateGroupNodes();
   show(CreateGroup, { open: true });
 
   const hint = () => document.querySelector('dialog .three-ais');
-  expect(hint()?.textContent).toContain('3 AIs: 1 secretary + at least 2 working AIs');
+  expect(hint()?.textContent).toContain('2 AIs: 1 secretary + at least 1 working AI');
   expect(hint()?.textContent).toContain('press “+ Add” beside a CLI');
 
   prefs.lang = 'zh-CN';
   flushSync();
-  expect(hint()?.textContent).toContain('3 个 AI：1 个秘书 + 至少 2 个工作 AI');
+  expect(hint()?.textContent).toContain('2 个 AI：1 个秘书 + 至少 1 个工作 AI');
   expect(hint()?.textContent).toContain('点 CLI 旁边的「+ 添加」');
   prefs.lang = 'en';
   flushSync();
@@ -96,18 +96,16 @@ it('shows the 3-AI hint in CreateGroup while workingCount < 2 without blocking c
   // Ticking an AI leaves its folder empty and disables Create group until a folder is chosen.
   flushSync();
   expect(submit().disabled).toBe(true);
-  ticks()[1].click();
-  flushSync();
-  // 1 secretary + 1 working AI => workingCount = 1 < 2, hint remains visible.
+  // 1 secretary + 0 working AIs => workingCount = 0 < 1, hint remains visible.
   expect(hint()).not.toBeNull();
 
-  // Ticking a 3rd AI gives 1 secretary + 2 working AIs => hint hides.
-  ticks()[2].click();
+  // Ticking a 2nd AI gives 1 secretary + 1 working AI => hint hides.
+  ticks()[1].click();
   flushSync();
   expect(hint()).toBeNull();
 });
 
-it('shows the 3-AI inline prompt in Chat only when a group with AIs has < 2 working AIs', () => {
+it('shows the 2-AI inline prompt in Chat only when a group with AIs has < 1 working AI', () => {
   const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
   const hostInfo = p.decode(p.HostInfoPush, goldens['host-info-push']);
   const home = new Home({
@@ -142,7 +140,7 @@ it('shows the 3-AI inline prompt in Chat only when a group with AIs has < 2 work
     { ...ai, id: ai.id, name: 'Secretary', secretary: true, seq: 11 },
   ]);
   flushSync();
-  expect(prompt()?.textContent).toContain('add 2 working AIs besides the secretary');
+  expect(prompt()?.textContent).toContain('add a working AI besides the secretary');
   const addBtn = () => prompt()?.querySelector<HTMLButtonElement>('button.btn-primary');
   expect(addBtn()?.textContent?.trim()).toBe('Add AI');
   expect(addBtn()?.disabled).toBe(false);
@@ -174,43 +172,38 @@ it('shows the 3-AI inline prompt in Chat only when a group with AIs has < 2 work
 
   prefs.lang = 'zh-CN';
   flushSync();
-  expect(prompt()?.textContent).toContain('除了秘书还要 2 个工作 AI');
+  expect(prompt()?.textContent).toContain('除了秘书还要至少 1 个工作 AI');
   expect(addBtn()?.textContent?.trim()).toBe('添加 AI');
   prefs.lang = 'en';
   flushSync();
 
-  // Add 1 working AI => workingCount = 1 < 2, still shown.
+  // Add 1 working AI => workingCount = 1, hint disappears.
   group.apply([{ ...ai, id: 'wrk-1', name: 'Claude Code', secretary: false, seq: 12 }]);
-  flushSync();
-  expect(prompt()).not.toBeNull();
-
-  // Add 2nd working AI => workingCount = 2, hint disappears.
-  group.apply([{ ...ai, id: 'wrk-2', name: 'Codex', secretary: false, seq: 13 }]);
   flushSync();
   expect(prompt()).toBeNull();
 });
 
-it('explains the 3-AI rule and shared-folder choice in guide step 4, CreateGroup, and Chat', () => {
+it('explains the 2-AI rule and shared-folder choice in guide step 4, CreateGroup, and Chat', () => {
   prefs.lang = 'en';
-  expect(t('guide.step.group.body')).toContain('3 AIs');
-  expect(t('guide.step.group.body')).toContain('1 secretary + at least 2 working AIs');
+  expect(t('guide.step.group.body')).toContain('2 AIs');
+  expect(t('guide.step.group.body')).toContain('1 secretary + at least 1 working AI');
   expect(t('guide.step.group.body')).toContain('same CLI twice');
   expect(t('guide.step.group.body')).toContain('share one folder');
   expect(t('guide.step.group.body')).toContain('take turns');
   expect(t('guide.step.group.body')).toContain('same time');
   expect(t('groups.create.ais.need')).toContain('share one folder');
   expect(t('groups.create.ais.need')).toContain('same time');
-  expect(t('chat.need_working_ais')).toContain('assignee and the reviewer must differ');
+  expect(t('chat.need_working_ais')).toContain('add a working AI besides the secretary');
   expect(t('chat.need_working_ais')).toContain('same CLI twice');
 
   prefs.lang = 'zh-CN';
-  expect(t('guide.step.group.body')).toContain('3 个 AI');
-  expect(t('guide.step.group.body')).toContain('1 个秘书 + 至少 2 个工作 AI');
+  expect(t('guide.step.group.body')).toContain('2 个 AI');
+  expect(t('guide.step.group.body')).toContain('1 个秘书 + 至少 1 个工作 AI');
   expect(t('guide.step.group.body')).toContain('再加一次');
   expect(t('guide.step.group.body')).toContain('共用一个，任务会排队');
   expect(t('guide.step.group.body')).toContain('同时干活');
   expect(t('groups.create.ais.need')).toContain('共用一个文件夹');
-  expect(t('chat.need_working_ais')).toContain('执行和复核不能是同一个');
+  expect(t('chat.need_working_ais')).toContain('除了秘书还要至少 1 个工作 AI');
   expect(t('chat.need_working_ais')).toContain('同一个 CLI 可以再加一次');
 });
 

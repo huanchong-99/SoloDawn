@@ -22,8 +22,6 @@
       : t('summary.kind');
   });
 
-
-
   function formatDuration(minutes: number, spaced: boolean) {
     if (minutes < 1) return t('summary.under_minute');
     const h = Math.floor(minutes / 60);

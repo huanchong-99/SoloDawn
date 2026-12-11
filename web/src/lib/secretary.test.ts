@@ -1,21 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { goldens } from './mock';
 import * as p from './proto';
-import {
-  checks,
-  choiceOf,
-  choicesArg,
-  confirmedChoices,
-  hasChoice,
-  needsConsent,
-} from './secretary';
+import { choiceOf, choicesArg, confirmedChoices, hasChoice } from './secretary';
 
 type Brief = Extract<p.MsgRow, { kind: 'brief' }>;
 
 const brief = (name: string) => p.decode(p.MsgRow, goldens[name]) as Brief;
 const pending = brief('row-msg-brief-pending');
 const [task] = pending.body.tasks;
-const chosen = { ...task, model: 'sonnet', effort: 'medium', check: 'browser' };
+const chosen = { ...task, model: 'sonnet', effort: 'medium' };
 
 const confirmed = (arg: unknown): Brief => {
   const base = brief('row-msg-brief-confirmed');
@@ -29,23 +22,11 @@ const confirmed = (arg: unknown): Brief => {
 };
 
 describe('secretary choices', () => {
-  it('names the review methods and marks only the browser as needing consent', () => {
-    expect(checks).toEqual(['read', 'test', 'browser']);
-    expect([...checks, undefined, ''].map(needsConsent)).toEqual([
-      false,
-      false,
-      true,
-      false,
-      false,
-    ]);
-  });
-
   it('reads a task choice, empty where the secretary gave none', () => {
     expect(hasChoice(task)).toBe(false);
-    expect(choiceOf(task)).toEqual({ model: '', effort: '', check: '' });
-    for (const field of ['model', 'effort', 'check'])
-      expect(hasChoice({ ...task, [field]: '' })).toBe(true);
-    expect(choiceOf(chosen)).toEqual({ model: 'sonnet', effort: 'medium', check: 'browser' });
+    expect(choiceOf(task)).toEqual({ model: '', effort: '' });
+    for (const field of ['model', 'effort']) expect(hasChoice({ ...task, [field]: '' })).toBe(true);
+    expect(choiceOf(chosen)).toEqual({ model: 'sonnet', effort: 'medium' });
   });
 
   it('sends every choice once any differs, and nothing when all are kept', () => {
@@ -54,12 +35,11 @@ describe('secretary choices', () => {
     expect(choicesArg([chosen, other], kept)).toBeUndefined();
     const changed = [kept[0], { ...kept[1], effort: 'high' }];
     expect(choicesArg([chosen, other], changed)).toBe(JSON.stringify(changed));
-    for (const field of ['model', 'check'])
-      expect(choicesArg([chosen], [{ ...kept[0], [field]: 'x' }])).toBeDefined();
+    expect(choicesArg([chosen], [{ ...kept[0], model: 'x' }])).toBeDefined();
   });
 
   it('shows the signed choices of a confirmed brief, else the secretary ones', () => {
-    const signed = [{ model: 'opus', effort: 'high', check: 'test' }];
+    const signed = [{ model: 'opus', effort: 'high' }];
     expect(confirmedChoices(confirmed(JSON.stringify(signed)))).toEqual(signed);
     const secretary = [choiceOf(chosen)];
     expect(confirmedChoices(confirmed(undefined))).toEqual(secretary);

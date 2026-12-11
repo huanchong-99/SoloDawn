@@ -951,7 +951,7 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
       done: false,
       name: undefined,
       g: 'g5a',
-      need: 2,
+      need: 1,
     });
 
     const oneWorker = group('g5b', {
@@ -964,10 +964,10 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
     });
     expect(guideSteps([readyComp], [noSecretary, oneWorker, secOnly])[3]).toEqual({
       id: 'group',
-      done: false,
-      name: undefined,
+      done: true,
+      name: 'One Worker',
       g: 'g5b',
-      need: 1,
+      need: 0,
     });
 
     const starterOne = group('g5', {
@@ -981,7 +981,7 @@ describe('guideSteps (B.3 matrix, operand flips, and boundaries)', () => {
     });
     const starterTwo = group('g6', { name: 'Older Team' });
 
-    expect(guideSteps([readyComp], [noSecretary, oneWorker, starterOne, starterTwo])[3]).toEqual({
+    expect(guideSteps([readyComp], [noSecretary, secOnly, starterOne, starterTwo])[3]).toEqual({
       id: 'group',
       done: true,
       name: 'First Team',

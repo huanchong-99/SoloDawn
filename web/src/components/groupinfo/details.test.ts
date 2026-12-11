@@ -349,7 +349,7 @@ it('warns for a prospective secretary and reports refusals', async () => {
   await vi.waitFor(() => expect(one<HTMLDialogElement>('dialog').open).toBe(false));
 });
 
-it('corrects the name and the scores, and sends nothing else', async () => {
+it('corrects the name, and sends nothing else', async () => {
   const { group, ai, info, request } = setup();
   info.secretary = ai.id;
   show(EditGroup, { group, info, onclose: vi.fn() });
@@ -359,12 +359,6 @@ it('corrects the name and the scores, and sends nothing else', async () => {
   flushSync();
   expect(one<HTMLSelectElement>('dialog select').selectedOptions[0].textContent).toBe('Renamed AI');
   fill(input('Group name'), ' Docs ');
-  fill(input('Pass score'), '85');
-  fill(input('Foundation tasks'), '60');
-  expect([input('Pass score'), input('Foundation tasks')].map((el) => [el.min, el.max])).toEqual([
-    ['1', '100'],
-    ['1', '100'],
-  ]);
   submit();
   await vi.waitFor(() => expect(one<HTMLDialogElement>('dialog').open).toBe(false));
   expect(sent(request)).toEqual({
@@ -372,8 +366,6 @@ it('corrects the name and the scores, and sends nothing else', async () => {
     g: group.g,
     op: 'set',
     name: 'Docs',
-    pass: 85,
-    pass_foundation: 60,
   });
 });
 
@@ -387,7 +379,6 @@ it('sends all limits when one changes, and opens the fold of a field the browser
     'Wake-ups per hour',
     'Longest turn',
     'Failures in a row',
-    'Failed reviews',
     'Quiet task',
     'Wait for an approval',
     'Wait for another AI',
@@ -398,7 +389,6 @@ it('sends all limits when one changes, and opens the fold of a field the browser
   expect([approval.value, approval.max, approval.step]).toEqual(['10', '10', 'any']);
   const depth = limit('Chain of questions');
   expect([depth.value, depth.min, depth.max, depth.step]).toEqual(['4', '0', '4', '1']);
-  expect(limit('Failed reviews').min).toBe('0');
   expect(limit('Failures in a row').min).toBe('1');
   fill(limit('Wake-ups per hour'), '40');
   fill(approval, '5');
@@ -608,15 +598,11 @@ it('ignores Escape while a save is in flight, so its answer settles this edit', 
   expect(field.value).toBe('Docs');
 });
 
-it('groups note actions, preserves note and review delete dialogs, and adds no placeholder to other editors', async () => {
+it('groups note actions, preserves note delete dialog, and adds no placeholder to other editors', async () => {
   const { group, request } = setup();
   request.mockResolvedValue({ re: 1, ok: true, rows: [], more: false });
   const note = p.decode(p.NoteRow, goldens['row-note']);
-  const review = p.decode(p.MsgRow, goldens['row-msg-review']) as Extract<
-    p.MsgRow,
-    { kind: 'review' }
-  >;
-  group.apply([note, review]);
+  group.apply([note]);
 
   show(GroupDetails, { group });
   edit('Change group name').click();
@@ -639,14 +625,11 @@ it('groups note actions, preserves note and review delete dialogs, and adds no p
   });
 
   const noteLabel = previewText(note.text);
-  const reviewLabel = previewText(`T-${review.body.num} ${review.body.title}`);
   const editBtn = one<HTMLButtonElement>('.groupinfo .mem-meta .edit');
-  const [noteDelBtn, reviewDelBtn] = all<HTMLButtonElement>('.groupinfo .mem-meta .del');
+  const [noteDelBtn] = all<HTMLButtonElement>('.groupinfo .mem-meta .del');
   expect(editBtn.parentElement).toBe(noteDelBtn.parentElement);
   expect(editBtn.parentElement?.classList.contains('mem-acts')).toBe(true);
-  expect(reviewDelBtn.parentElement?.classList.contains('mem-meta')).toBe(true);
   expect(noteDelBtn.getAttribute('aria-label')).toBe(`Delete note: ${noteLabel}`);
-  expect(reviewDelBtn.getAttribute('aria-label')).toBe(`Delete review: ${reviewLabel}`);
 
   one<HTMLButtonElement>('.groupinfo .add').click();
   flushSync();
@@ -666,13 +649,6 @@ it('groups note actions, preserves note and review delete dialogs, and adds no p
   one<HTMLButtonElement>('dialog .btn-ghost').click();
   await tick();
   flushSync();
-
-  reviewDelBtn.click();
-  flushSync();
-  expect(texts('dialog h2')).toEqual(['Delete this review from the ledger?']);
-  expect(texts('dialog .lead')).toEqual([
-    'This removes it permanently from the project memory on every connected device.',
-  ]);
 });
 
 it('changes the secretary thinking level from what its CLI lists, or typed when it lists none', async () => {

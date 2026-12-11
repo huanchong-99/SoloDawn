@@ -67,28 +67,13 @@ const task = (changes: Partial<p.TaskRow> = {}) =>
     num: 12,
     req: req3,
     assignee: 'atlas',
-    reviewer: 'birch',
-    pass: 90,
     state: 'active',
-    step: 'work',
     wait: null,
-    review: undefined,
     depends: [],
-    accept: undefined,
     branch: undefined,
     commit: undefined,
     ...changes,
   });
-
-const review = (score: number, ok: boolean, failed = 0) => ({
-  round: 1,
-  failed,
-  score,
-  ok,
-  by: 'birch',
-  report: 'r',
-  at: 1,
-});
 
 const words = (group: Group, id = 't12') => {
   const held = group.task(id)!;
@@ -101,13 +86,12 @@ beforeEach(() => {
 
 describe('taskWords: the line of 3.1 in the reader’s words', () => {
   it.each([
+    ['done', { state: 'done' }, 'done'],
     [
-      'passed, with the score over the pass mark',
-      { state: 'done', review: review(94, true) },
-      'passed 94 of 90',
+      'done with branch and commit',
+      { state: 'done', branch: 't11-proto', commit: '9f2c1ab' },
+      'done · branch t11-proto, commit 9f2c1ab',
     ],
-    ['an acceptance task done', { state: 'done', accept: true }, 'REQ-3 accepted'],
-    ['done without a review', { state: 'done' }, 'passed'],
     [
       'waiting for a card nobody is named on',
       { wait: { kind: 'approval', since: 1 } },
@@ -119,27 +103,7 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
       'waits for a person',
     ],
     ['cancelled', { state: 'cancelled' }, 'cancelled'],
-    [
-      'a failed acceptance',
-      { state: 'cancelled', accept: true, review: review(62, false) },
-      'not passed, 62 of 90',
-    ],
-    [
-      'a cancelled acceptance that passed',
-      { state: 'cancelled', accept: true, review: review(95, true) },
-      'cancelled',
-    ],
-    [
-      'a cancelled task with a failed review',
-      { state: 'cancelled', review: review(62, false) },
-      'cancelled',
-    ],
     ['stopped', { state: 'failed' }, 'stopped; waits for a person'],
-    [
-      'an acceptance task behind the others',
-      { state: 'queued', accept: true, wait: { kind: 'depends', since: 1 } },
-      'waits for the other tasks',
-    ],
     [
       'paused by a person',
       { state: 'paused', wait: { kind: 'manual', since: 1, by: bob.id } },
@@ -156,7 +120,6 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
       'interrupted by its owner',
     ],
     ['paused without a wait', { state: 'paused', wait: null }, 'paused'],
-    ['waiting for a reviewer', { wait: { kind: 'reviewer', since: 1 } }, 'waits for a reviewer'],
     [
       'waiting for another person',
       { wait: { kind: 'approval', since: 1, who: [bob.user] } },
@@ -172,9 +135,6 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
       { wait: { kind: 'confirm', since: 1, who: ['gone-user'] } },
       'waits for "gone-user" (confirm)',
     ],
-    ['in review', { step: 'review' }, 'submitted · in review by "Birch"'],
-    ['sent back', { review: review(62, false, 2) }, 'sent back · 62 of 90 · round 2 of 5'],
-    ['working after a passed review', { review: review(95, true) }, 'working'],
     ['working', {}, 'working'],
     ['a state the table has no line for', { state: 'odd' }, 'odd'],
   ] as const)('%s', (_name, changes, expected) => {
@@ -190,8 +150,6 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
       return group;
     };
     expect(words(pause([task()]))).toBe('group paused');
-    expect(words(pause([task({ step: 'review' })]))).toBe('group paused');
-    expect(words(pause([task({ review: review(62, false, 2) })]))).toBe('group paused');
     const approval = { kind: 'approval', since: 1, who: [bob.user] };
     expect(words(pause([task({ wait: approval })]))).toBe('waits for "Bob" (approval)');
     expect(words(pause([task({ state: 'failed' })]))).toBe('stopped; waits for a person');
@@ -242,45 +200,29 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
     const group = makeGroup([task({ state: 'paused', wait: { kind: 'rounds', since: 1 } })]);
     group.rows.delete(`group ${g}`);
     expect(words(group)).toBe('paused after 10 rounds');
-    const sent = makeGroup([task({ review: review(62, false, 2) })]);
-    sent.rows.delete(`group ${g}`);
-    expect(words(sent)).toBe('sent back · 62 of 90 · round 2 of 5');
   });
 
   it('speaks Chinese to a Chinese reader', () => {
     prefs.lang = 'zh-CN';
-    expect(words(makeGroup([task({ review: review(62, false, 2) })]))).toBe(
-      '打回 · 62 / 90 · 第 2 / 5 轮',
-    );
     const asks = { kind: 'decision', since: 1, who: [bob.user, alex.user] };
     expect(words(makeGroup([task({ wait: asks })]))).toBe('等你');
     const others = { kind: 'approval', since: 1, who: [bob.user, 'gone-user'] };
     expect(words(makeGroup([task({ wait: others })]))).toBe('等 Bob, gone-user');
-    expect(words(makeGroup([task({ state: 'done', review: review(94, true) })]))).toBe(
-      '通过 94 / 90',
-    );
+    expect(words(makeGroup([task({ state: 'done' })]))).toBe('已完成');
   });
 
   // board.md 3.1 "Cases": the host and the browser run the same table, so an English line says
-  // the contract's words exactly. T-12 of REQ-3, Atlas on it, Birch reviewing, pass 90.
+  // the contract's words exactly. T-12 of REQ-3, Atlas on it.
   const atlasHolder = { id: 't9', num: 9, state: 'active', assignee: 'atlas' } as const;
   it.each([
-    ['M1', { state: 'done', review: review(94, true) }, [], 'passed 94 of 90'],
+    ['M1', { state: 'done' }, [], 'done'],
     [
       'M2',
-      { state: 'done', review: review(94, true), branch: 't11-proto', commit: '9f2c1ab' },
+      { state: 'done', branch: 't11-proto', commit: '9f2c1ab' },
       [],
-      'passed 94 of 90 · branch t11-proto, commit 9f2c1ab',
+      'done · branch t11-proto, commit 9f2c1ab',
     ],
-    ['M3', { state: 'done', accept: true }, [], 'REQ-3 accepted'],
     ['M4', { state: 'cancelled' }, [], 'cancelled'],
-    [
-      'M5',
-      { state: 'cancelled', accept: true, review: review(62, false) },
-      [],
-      'not passed, 62 of 90',
-    ],
-    ['M6', { state: 'cancelled', review: review(62, false) }, [], 'cancelled'],
     [
       'M7',
       { state: 'queued', depends: ['t9', 't11', 't10'], wait: { kind: 'depends', since: 1 } },
@@ -290,12 +232,6 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
         { id: 't10', num: 10, state: 'queued' },
       ],
       'waits for T-10, T-11',
-    ],
-    [
-      'M8',
-      { state: 'queued', accept: true, wait: { kind: 'depends', since: 1 } },
-      [],
-      'waits for the other tasks',
     ],
     [
       'M9',
@@ -335,23 +271,8 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
       [],
       'waits for "Bob" (confirm)',
     ],
-    [
-      'M17',
-      { step: 'review', reviewer: undefined, wait: { kind: 'reviewer', since: 1 } },
-      [],
-      'waits for a reviewer',
-    ],
-    ['M18', { step: 'review' }, [], 'submitted · in review by "Birch"'],
-    ['M19', { review: review(62, false, 2) }, [], 'sent back · 62 of 90 · round 2 of 5'],
     ['M20', {}, [], 'working'],
-    [
-      'M21',
-      { review: review(62, false, 1), wait: { kind: 'approval', since: 1, who: [alex.user] } },
-      [],
-      'waits for "Alex" (approval)',
-    ],
     ['M22', { req: undefined }, [], 'working'],
-    ['M23', { reviewer: undefined }, [], 'working'],
   ] as const)('says the words of case %s in English', (_case, changes, others, expected) => {
     const group = makeGroup([
       ...others.map((other) => task(other as Partial<p.TaskRow>)),
@@ -367,17 +288,17 @@ describe('the stage track', () => {
       .map((step) => step.mark ?? '-')
       .join(' ');
 
-  it('marks the steps before the stage done and the stage current', () => {
+  it('marks the steps before the stage done and the stage current, normalizing legacy stages', () => {
     const group = makeGroup();
-    expect(marks(group, 'offered')).toBe('now - - - -');
-    expect(marks(group, 'meeting')).toBe('now - - - -');
-    expect(marks(group, 'planning')).toBe('done now - - -');
-    expect(marks(group, 'working')).toBe('done done now - -');
-    expect(marks(group, 'ready')).toBe('done done done now -');
-    expect(marks(group, 'accepting')).toBe('done done done now -');
-    expect(marks(group, 'accepted')).toBe('done done done done now');
-    expect(marks(group, 'archived')).toBe('done done done done done');
-    expect(marks(group, 'open')).toBe('now - - - -');
+    expect(marks(group, 'offered')).toBe('now - - -');
+    expect(marks(group, 'meeting')).toBe('now - - -');
+    expect(marks(group, 'planning')).toBe('done now - -');
+    expect(marks(group, 'working')).toBe('done done now -');
+    expect(marks(group, 'accepting')).toBe('done done now -');
+    expect(marks(group, 'ready')).toBe('done done done now');
+    expect(marks(group, 'accepted')).toBe('done done done now');
+    expect(marks(group, 'archived')).toBe('done done done done');
+    expect(marks(group, 'open')).toBe('now - - -');
   });
 
   it('draws a skipped meeting hollow once the stage has passed it', () => {
@@ -390,11 +311,14 @@ describe('the stage track', () => {
     expect(stageTrack(held, { ...req, stage: 'planning' })[0].mark).toBe('done');
   });
 
-  it('gives the accent to what runs, ok to what is accepted, and words to every stage', () => {
+  it('gives the accent to what runs, ok to ready, and words to every stage including legacy ones', () => {
     expect(['meeting', 'working', 'accepting'].map(stageTone)).toEqual(['sky', 'sky', 'sky']);
+    expect(stageTone('ready')).toBe('ok');
     expect(stageTone('accepted')).toBe('ok');
     expect(stageTone('planning')).toBeUndefined();
     expect(stageWord('working')).toBe('Working');
+    expect(stageWord('accepting')).toBe('Working');
+    expect(stageWord('accepted')).toBe('Ready');
     expect(stageWord('open')).toBe('');
   });
 });
@@ -548,14 +472,14 @@ describe('small helpers', () => {
 
   it('names the secretary and the AIs that take part, else every working AI', () => {
     const group = makeGroup([
-      task({ assignee: 'atlas', reviewer: 'birch' }),
+      task({ assignee: 'atlas' }),
       task({ id: 'other', num: 13, req: 'req-9', assignee: 'cedar' }),
     ]);
     const names = (req: string, of = group) => partAis(of, req).map((each) => each.name);
-    expect(names(req3)).toEqual(['Secretary', 'Atlas', 'Birch']);
+    expect(names(req3)).toEqual(['Secretary', 'Atlas']);
     expect(names('req-5')).toEqual(['Secretary', 'Atlas', 'Birch', 'Cedar']);
-    const general = makeGroup([task({ req: undefined, assignee: 'cedar', reviewer: 'atlas' })]);
-    expect(names(g, general)).toEqual(['Secretary', 'Atlas', 'Cedar']);
+    const general = makeGroup([task({ req: undefined, assignee: 'cedar' })]);
+    expect(names(g, general)).toEqual(['Secretary', 'Cedar']);
     const met = makeGroup([
       row('row-req', {
         id: 'req-6',

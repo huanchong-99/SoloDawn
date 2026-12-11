@@ -167,11 +167,9 @@ it('creates, renames and deletes a preset, and refuses a second of one name', as
   expect(document.activeElement).toBe(one('.preset summary'));
 });
 
-it('shows a brief foundation pass fallback and closes revision with Escape', async () => {
+it('closes brief revision with Escape', async () => {
   const msg = decode(Row, goldens['row-msg-brief-preset']) as Extract<MsgRow, { kind: 'brief' }>;
-  group.apply([row('row-group', { seq: 1000, pass_foundation: undefined })]);
   show(BriefCard, { group, msg });
-  expect(texts('.split .muted')).toContain('Pass score 90');
   const change = all<HTMLButtonElement>('button').find(
     (el) => el.textContent?.trim() === 'Change it',
   )!;

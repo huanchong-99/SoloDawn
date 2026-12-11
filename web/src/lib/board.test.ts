@@ -102,36 +102,21 @@ const taskRow = (changes: Partial<p.TaskRow> = {}): p.TaskRow =>
     num: 12,
     title: 'Node: report path changes',
     assignee: atlasId,
-    reviewer: birchId,
-    pass: 90,
     req: req3Id,
     branch: undefined,
     commit: undefined,
-    review: undefined,
     wait: null,
     state: 'active',
-    step: 'work',
     depends: [],
     ...changes,
   });
-
-const reviewObj = (changes: Partial<NonNullable<p.TaskRow['review']>> = {}) => ({
-  round: 1,
-  failed: 0,
-  score: 94,
-  ok: true,
-  by: birchId,
-  report: 'rep-1',
-  at: 1763600600000,
-  ...changes,
-});
 
 beforeEach(() => {
   sent.length = 0;
 });
 
-describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
-  const defaultHeader = 'T-12 "Node: report path changes" · "Atlas", review "Birch"';
+describe('taskLine mapping (board.md section 3.1)', () => {
+  const defaultHeader = 'T-12 "Node: report path changes" · "Atlas"';
 
   interface MappingCase {
     id: string;
@@ -147,52 +132,27 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
   const mappingCases: MappingCase[] = [
     {
       id: 'M1',
-      patch: { state: 'done', review: reviewObj({ score: 94, ok: true }) },
+      patch: { state: 'done' },
       group: 'done',
       status: 'open',
-      words: 'passed 94 of 90',
+      words: 'done',
       tone: 'ok',
     },
     {
       id: 'M2',
       patch: {
         state: 'done',
-        review: reviewObj({ score: 94, ok: true }),
         branch: 't11-proto',
         commit: '9f2c1ab',
       },
       group: 'done',
       status: 'open',
-      words: 'passed 94 of 90 · branch t11-proto, commit 9f2c1ab',
-      tone: 'ok',
-    },
-    {
-      id: 'M3',
-      patch: { state: 'done', accept: true, review: reviewObj({ score: 94, ok: true }) },
-      group: 'done',
-      status: 'open',
-      words: 'REQ-3 accepted',
+      words: 'done · branch t11-proto, commit 9f2c1ab',
       tone: 'ok',
     },
     {
       id: 'M4',
-      patch: { state: 'cancelled', review: undefined },
-      group: 'claims',
-      status: 'closed',
-      words: 'cancelled',
-      tone: 'neutral',
-    },
-    {
-      id: 'M5',
-      patch: { state: 'cancelled', accept: true, review: reviewObj({ score: 62, ok: false }) },
-      group: 'claims',
-      status: 'closed',
-      words: 'not passed, 62 of 90',
-      tone: 'neutral',
-    },
-    {
-      id: 'M6',
-      patch: { state: 'cancelled', review: reviewObj({ score: 62, ok: false }) },
+      patch: { state: 'cancelled' },
       group: 'claims',
       status: 'closed',
       words: 'cancelled',
@@ -206,21 +166,13 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
         depends: ['t-9', 't-11', 't-10'],
       },
       extra: () => [
-        taskRow({ id: 't-9', num: 9, state: 'done', assignee: atlasId, review: reviewObj() }),
+        taskRow({ id: 't-9', num: 9, state: 'done', assignee: atlasId }),
         taskRow({ id: 't-10', num: 10, state: 'queued', assignee: cedarId }),
         taskRow({ id: 't-11', num: 11, state: 'active', assignee: cedarId }),
       ],
       group: 'blocked',
       status: 'open',
       words: 'waits for T-10, T-11',
-      tone: 'neutral',
-    },
-    {
-      id: 'M8',
-      patch: { state: 'queued', wait: { kind: 'depends', since: 1 }, accept: true },
-      group: 'blocked',
-      status: 'open',
-      words: 'waits for the other tasks',
       tone: 'neutral',
     },
     {
@@ -289,76 +241,20 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
       tone: 'neutral',
     },
     {
-      id: 'M17',
-      patch: {
-        state: 'active',
-        step: 'review',
-        reviewer: undefined,
-        wait: { kind: 'reviewer', since: 1 },
-      },
-      group: 'blocked',
-      status: 'open',
-      words: 'waits for a reviewer',
-      tone: 'neutral',
-      header: 'T-12 "Node: report path changes" · "Atlas"',
-    },
-    {
-      id: 'M18',
-      patch: { state: 'active', step: 'review', wait: null },
-      group: 'claims',
-      status: 'open',
-      words: 'submitted · in review by "Birch"',
-      tone: 'neutral',
-    },
-    {
-      id: 'M19',
-      patch: {
-        state: 'active',
-        step: 'work',
-        review: reviewObj({ score: 62, ok: false, failed: 2 }),
-      },
-      group: 'claims',
-      status: 'open',
-      words: 'sent back · 62 of 90 · round 2 of 5',
-      tone: 'neutral',
-    },
-    {
       id: 'M20',
-      patch: { state: 'active', step: 'work', review: undefined },
+      patch: { state: 'active' },
       group: 'claims',
       status: 'open',
       words: 'working',
       tone: 'neutral',
-    },
-    {
-      id: 'M21',
-      patch: {
-        state: 'active',
-        step: 'work',
-        review: reviewObj({ score: 62, ok: false, failed: 1 }),
-        wait: { kind: 'approval', who: [alexUser], since: 1 },
-      },
-      group: 'blocked',
-      status: 'open',
-      words: 'waits for "Alex" (approval)',
-      tone: 'dawn',
     },
     {
       id: 'M22',
-      patch: { state: 'active', step: 'work', req: undefined },
+      patch: { state: 'active', req: undefined },
       group: 'claims',
       status: 'open',
       words: 'working',
       tone: 'neutral',
-    },
-    {
-      id: 'M23',
-      patch: { state: 'active', step: 'work', reviewer: undefined },
-      group: 'claims',
-      status: 'open',
-      words: 'working',
-      tone: 'neutral',
-      header: 'T-12 "Node: report path changes" · "Atlas"',
     },
   ];
 
@@ -391,9 +287,8 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
         state: 'queued',
         wait: { kind: 'depends', since: 1 },
         depends: ['t-9'],
-        accept: undefined,
       },
-      extra: () => [taskRow({ id: 't-9', num: 9, state: 'done', review: reviewObj() })],
+      extra: () => [taskRow({ id: 't-9', num: 9, state: 'done' })],
       group: 'blocked',
       tone: 'neutral',
     },
@@ -403,35 +298,9 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
         state: 'queued',
         wait: { kind: 'depends', since: 1 },
         depends: [],
-        accept: undefined,
       },
       group: 'blocked',
       tone: 'neutral',
-    },
-    {
-      label: 'done without review',
-      patch: { state: 'done', accept: undefined, review: undefined },
-      group: 'done',
-      tone: 'ok',
-    },
-    {
-      label: 'done+accept with missing req row',
-      patch: { state: 'done', accept: true, req: 'missing-req' },
-      group: 'done',
-      tone: 'ok',
-    },
-    {
-      label: 'done+accept with General req (num 0)',
-      patch: { state: 'done', accept: true, req: g },
-      extra: () => [row('row-req', { id: g, num: 0, title: 'General', requester: '' })],
-      group: 'done',
-      tone: 'ok',
-    },
-    {
-      label: 'done+accept without req',
-      patch: { state: 'done', accept: true, req: undefined },
-      group: 'done',
-      tone: 'ok',
     },
     {
       label: 'paused with null wait',
@@ -494,18 +363,6 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
       tone: 'neutral',
     },
     {
-      label: 'active+review without reviewer',
-      patch: { state: 'active', step: 'review', reviewer: undefined, wait: null },
-      group: 'claims',
-      tone: 'neutral',
-    },
-    {
-      label: 'active with unknown step',
-      patch: { state: 'active', step: 'other', wait: null },
-      group: 'claims',
-      tone: 'neutral',
-    },
-    {
       label: 'unknown task state',
       patch: { state: 'stalled' },
       group: 'blocked',
@@ -538,33 +395,19 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
       {
         ...info,
         seq: info.seq + 10,
-        limits: { ...info.limits, rounds: 15, review_rounds: 3 },
+        limits: { ...info.limits, rounds: 15 },
       },
     ]);
 
-    expect(
-      taskLine(group, taskRow({ state: 'done', review: reviewObj({ score: 91 }), branch: 'b1' }))
-        .words,
-    ).toBe('passed 91 of 90 · branch b1');
-    expect(
-      taskLine(
-        group,
-        taskRow({ state: 'done', review: reviewObj({ score: 91 }), commit: 'abc1234' }),
-      ).words,
-    ).toBe('passed 91 of 90 · commit abc1234');
+    expect(taskLine(group, taskRow({ state: 'done', branch: 'b1' })).words).toBe(
+      'done · branch b1',
+    );
+    expect(taskLine(group, taskRow({ state: 'done', commit: 'abc1234' })).words).toBe(
+      'done · commit abc1234',
+    );
     expect(
       taskLine(group, taskRow({ state: 'paused', wait: { kind: 'rounds', since: 1 } })).words,
     ).toBe('paused after 15 rounds');
-    expect(
-      taskLine(
-        group,
-        taskRow({
-          state: 'active',
-          step: 'work',
-          review: reviewObj({ score: 70, ok: false, failed: 2 }),
-        }),
-      ).words,
-    ).toBe('sent back · 70 of 90 · round 2 of 3');
 
     // Departed members use raw memberId (never "Former member") and raw quotes are not escaped.
     expect(
@@ -573,20 +416,15 @@ describe('taskLine mapping (board.md section 3.1, M1–M23)', () => {
         taskRow({
           title: 'Fix "main" view',
           assignee: 'quoted-ai',
-          reviewer: 'gone-rev',
           state: 'active',
-          step: 'review',
         }),
       ).line,
-    ).toBe(
-      'T-12 "Fix "main" view" · "Atlas "1"", review "gone-rev" · submitted · in review by "gone-rev"',
-    );
+    ).toBe('T-12 "Fix "main" view" · "Atlas "1"" · working');
     expect(
       taskLine(
         group,
         taskRow({
           assignee: 'gone-assignee',
-          reviewer: undefined,
           state: 'paused',
           wait: { kind: 'manual', by: 'gone-human', since: 1 },
         }),
@@ -904,7 +742,7 @@ describe('sections, groupsOf, cardsOf, needsYou, waitsFor, atWork, label, find',
 
     // A finished task alone keeps General, so its card, report and thread stay reachable.
     const { group: doneOnly } = makeGroup(alexUser, [
-      taskRow({ id: 'g-done', num: 20, req: undefined, state: 'done', review: reviewObj() }),
+      taskRow({ id: 'g-done', num: 20, req: undefined, state: 'done' }),
     ]);
     expect(sections(doneOnly).general).toMatchObject({ id: g, num: 0, title: 'General' });
     const { group: cancelledOnly } = makeGroup(alexUser, [
@@ -992,16 +830,12 @@ describe('sections, groupsOf, cardsOf, needsYou, waitsFor, atWork, label, find',
         state: 'done',
         branch: 't11-proto',
         commit: '9f2c1ab',
-        review: reviewObj({ score: 94 }),
       }),
       taskRow({
         id: 't12',
         num: 12,
         state: 'active',
-        step: 'work',
         assignee: atlasId,
-        reviewer: birchId,
-        review: reviewObj({ score: 62, ok: false, failed: 2 }),
       }),
       taskRow({
         id: 't13',
