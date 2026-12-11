@@ -80,6 +80,7 @@
   "account.settings.logins": "Ways to log in",
   "account.settings.link": "Add another",
   "account.settings.link_to": "Add {provider}",
+  "account.settings.link_failed": "Linking failed. Try again.",
   "account.settings.logout": "Log out",
   "account.logout.title": "Log out",
   "account.logout.keep": "Log out of the account only",
