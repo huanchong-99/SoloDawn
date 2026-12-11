@@ -121,7 +121,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'A task sent back by review shows its three-step bar, folder, review verdict and thread preview',
+    'An active task shows its two-step bar, folder and thread preview',
     ({ When, Then, And }) => {
       When('the home writes the wire examples "row-task" and "row-msg-task"', () => {
         home.write(website, example('row-task'));
@@ -129,37 +129,28 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         showTask(task12);
       });
       Then(
-        'the task card shows "T-12", "Show connection path" and the danger badge "Sent back · round 1"',
+        'the task card shows "T-12", "Show connection path" and the working badge "In progress"',
         () => {
           expect(texts('.card-head .mono')).toEqual(['T-12']);
           expect(texts('.card-head h3')).toEqual(['Show connection path']);
           const badge = one('.card-head .badge');
-          expect(badge.textContent?.trim()).toBe('Sent back · round 1');
-          expect(badge.getAttribute('data-tone')).toBe('danger');
-          expect(badge.classList.contains('solid')).toBe(false);
+          expect(badge.textContent?.trim()).toBe('In progress');
+          expect(badge.getAttribute('data-tone')).toBe('sky');
+          expect(badge.querySelector('.st')?.getAttribute('data-st')).toBe('working');
         },
       );
-      And('the three-step bar marks "done, now, -" and reads "Review · 2 / 3"', () => {
-        expect(stepMarks()).toBe('done, now, -');
-        expect(texts('.card .steps span')).toEqual(['Review · 2 / 3']);
+      And('the two-step bar marks "now, -" and reads "Work · 1 / 2"', () => {
+        expect(stepMarks()).toBe('now, -');
+        expect(texts('.card .steps span')).toEqual(['Work · 1 / 2']);
         expect(one('.card .steps').getAttribute('aria-label')).toBe(
-          'Progress: step 2 of 3, Review (Sent back · round 1)',
+          'Progress: step 1 of 2, Work (In progress)',
         );
       });
       And('the metadata shows owner "Codex · workstation" and folder "/home/dev/website"', () => {
         expect(kv('Owner')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Codex · workstation');
         expect(kv('Folder')?.textContent).toBe('/home/dev/website');
         const dts = one('.card .steps').closest('.card')!.querySelectorAll('.kv dt');
-        expect([...dts].map((dt) => dt.textContent)).toEqual(['Owner', 'Folder', 'Review']);
-      });
-      And('the review line shows "Round 1 · 86, sent back" and "Claude Code · pass 90"', () => {
-        expect(kv('Review')?.querySelector('.res')?.getAttribute('data-tone')).toBe('danger');
-        expect(kv('Review')?.querySelector('.res')?.textContent?.trim()).toBe(
-          'Round 1 · 86, sent back',
-        );
-        expect(kv('Review')?.querySelector('.muted')?.textContent?.trim()).toBe(
-          'Claude Code · pass 90',
-        );
+        expect([...dts].map((dt) => dt.textContent)).toEqual(['Owner', 'Folder']);
       });
       And(
         'the folded thread summary shows "Thread · 7" and "Latest: Codex · Added the path indicator."',
@@ -177,25 +168,18 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         one<HTMLDetailsElement>('.card details.fold').open = true;
         flushSync();
       });
-      Then(
-        'the task card shows "打回 · 第 1 轮", "评审 · 2 / 3", "第 1 轮 86 分，打回" and an open thread fold',
-        () => {
-          expect(texts('.card-head .badge')).toEqual(['打回 · 第 1 轮']);
-          expect(texts('.card .steps span')).toEqual(['评审 · 2 / 3']);
-          expect(kv('评审')?.querySelector('.res')?.textContent?.trim()).toBe(
-            '第 1 轮 86 分，打回',
-          );
-          expect(texts('.card .fold summary b')).toEqual(['话题 · 7 条']);
-          expect(one<HTMLDetailsElement>('.card details.fold').open).toBe(true);
-        },
-      );
+      Then('the task card shows "进行中", "开工 · 1 / 2" and an open thread fold', () => {
+        expect(texts('.card-head .badge')).toEqual(['进行中']);
+        expect(texts('.card .steps span')).toEqual(['开工 · 1 / 2']);
+        expect(texts('.card .fold summary b')).toEqual(['话题 · 7 条']);
+        expect(one<HTMLDetailsElement>('.card details.fold').open).toBe(true);
+      });
     },
   );
 
-  Scenario('A task moves from queued through work and review to done', ({ When, Then }) => {
+  Scenario('A task moves from queued through work to done', ({ When, Then }) => {
     const baseTask = (changes: Record<string, unknown> = {}) => {
       const raw = { ...example('row-task'), id: task15, num: 15, title: 'Add path badge' };
-      delete (raw as Record<string, unknown>).review;
       delete (raw as Record<string, unknown>).report;
       return {
         ...raw,
@@ -216,18 +200,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       showTask(task15);
     });
     Then(
-      'the task card shows badge "Queued", steps "-, -, -" with "Queued · 0 / 3", "Waits for T-12 to be done." and "Not started · Claude Code to review · pass 90"',
+      'the task card shows badge "Queued", steps "-, -" with "Queued · 0 / 2" and "Waits for T-12 to be done."',
       () => {
         expect(texts('.card-head .badge')).toEqual(['Queued']);
-        expect(stepMarks()).toBe('-, -, -');
-        expect(texts('.card .steps span')).toEqual(['Queued · 0 / 3']);
+        expect(stepMarks()).toBe('-, -');
+        expect(texts('.card .steps span')).toEqual(['Queued · 0 / 2']);
         expect(one('.card .steps').getAttribute('aria-label')).toBe(
-          'Progress: 0 of 3 steps, Queued',
+          'Progress: 0 of 2 steps, Queued',
         );
         expect(holds()).toEqual(['Waits for T-12 to be done.']);
-        expect(kv('Review')?.textContent?.trim()).toBe(
-          'Not started · Claude Code to review · pass 90',
-        );
       },
     );
     When('the task becomes active at step "work"', () => {
@@ -235,63 +216,36 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       flushSync();
     });
     Then(
-      'the task card shows working badge "In progress" and steps "now, -, -" with "Work · 1 / 3"',
+      'the task card shows working badge "In progress" and steps "now, -" with "Work · 1 / 2"',
       () => {
         const badge = one('.card-head .badge');
         expect(badge.textContent?.trim()).toBe('In progress');
         expect(badge.getAttribute('data-tone')).toBe('sky');
         expect(badge.querySelector('.st')?.getAttribute('data-st')).toBe('working');
-        expect(stepMarks()).toBe('now, -, -');
-        expect(texts('.card .steps span')).toEqual(['Work · 1 / 3']);
+        expect(stepMarks()).toBe('now, -');
+        expect(texts('.card .steps span')).toEqual(['Work · 1 / 2']);
         expect(holds()).toEqual([]);
       },
     );
-    When('the assignee submits its report and the task is at step "review"', () => {
-      home.write(
-        website,
-        baseTask({ state: 'active', step: 'review', wait: null, report: 'report-t15' }),
-      );
-      flushSync();
-    });
-    Then('the three-step bar marks "done, now, -" with "Review · 2 / 3"', () => {
-      expect(stepMarks()).toBe('done, now, -');
-      expect(texts('.card .steps span')).toEqual(['Review · 2 / 3']);
-    });
-    When('the review passes with score 94 in round 2, and the task is done', () => {
+    When('the assignee submits its report and the task is done', () => {
       home.write(
         website,
         baseTask({
           state: 'done',
-          step: 'review',
+          step: 'done',
           wait: null,
           report: 'report-t15',
-          review: {
-            round: 2,
-            failed: 1,
-            score: 94,
-            ok: true,
-            by: claudeId,
-            report: 'report-t15',
-            at: 1763600005000,
-          },
         }),
       );
       flushSync();
     });
-    Then(
-      'the task card shows ok badge "Done · 94", steps "done, done, done" with "Done · 3 / 3" and the review line "Round 2 · 94, passed"',
-      () => {
-        const badge = one('.card-head .badge');
-        expect(badge.textContent?.trim()).toBe('Done · 94');
-        expect(badge.getAttribute('data-tone')).toBe('ok');
-        expect(stepMarks()).toBe('done, done, done');
-        expect(texts('.card .steps span')).toEqual(['Done · 3 / 3']);
-        expect(kv('Review')?.querySelector('.res')?.getAttribute('data-tone')).toBe('ok');
-        expect(kv('Review')?.querySelector('.res')?.textContent?.trim()).toBe(
-          'Round 2 · 94, passed',
-        );
-      },
-    );
+    Then('the task card shows ok badge "Done" and steps "done, done" with "Done · 2 / 2"', () => {
+      const badge = one('.card-head .badge');
+      expect(badge.textContent?.trim()).toBe('Done');
+      expect(badge.getAttribute('data-tone')).toBe('ok');
+      expect(stepMarks()).toBe('done, done');
+      expect(texts('.card .steps span')).toEqual(['Done · 2 / 2']);
+    });
   });
 
   Scenario(
@@ -308,7 +262,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           state: 'queued',
           step: 'work',
           wait: { kind: 'busy', since: 1763600000000 },
-          review: undefined,
           report: undefined,
           thread: { count: 0, rounds: 0 },
           ...changes,
@@ -340,13 +293,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       When('T-12 is done and the home starts T-15', () => {
-        home.write(website, example('row-task', { state: 'done', step: 'review' }));
+        home.write(website, example('row-task', { state: 'done', step: 'done' }));
         home.write(website, t15({ state: 'active', wait: null }));
         flushSync();
       });
-      Then('the card of T-15 shows "In progress" with "Work · 1 / 3" and no longer waits', () => {
+      Then('the card of T-15 shows "In progress" with "Work · 1 / 2" and no longer waits', () => {
         expect(card().querySelector('.card-head .badge')?.textContent?.trim()).toBe('In progress');
-        expect(card().querySelector('.steps span')?.textContent).toBe('Work · 1 / 3');
+        expect(card().querySelector('.steps span')?.textContent).toBe('Work · 1 / 2');
         expect(card().querySelectorAll('.hold')).toHaveLength(0);
       });
     },
@@ -415,7 +368,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'Waiting tasks distinguish waits on the reader from waits on another person or a reviewer',
+    'Waiting tasks distinguish waits on the reader from waits on another person',
     ({ When, Then }) => {
       const seen: Array<[string, string | null, boolean, string]> = [];
       let windowClicks = 0;
@@ -426,19 +379,18 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         showTask(task13);
       });
       Then(
-        'the task card shows solid dawn badge "Waiting for your decision", steps "wait, -, -" with "Work · 1 / 3", and a link to "#m-TDRDfXwvOO-iOegSUoyidg"',
+        'the task card shows solid dawn badge "Waiting for your decision", steps "wait, -" with "Work · 1 / 2", and a link to "#m-TDRDfXwvOO-iOegSUoyidg"',
         () => {
           const badge = one('.card-head .badge');
           expect(badge.textContent?.trim()).toBe('Waiting for your decision');
           expect(badge.getAttribute('data-tone')).toBe('dawn');
           expect(badge.classList.contains('solid')).toBe(true);
-          expect(stepMarks()).toBe('wait, -, -');
-          expect(texts('.card .steps span')).toEqual(['Work · 1 / 3']);
+          expect(stepMarks()).toBe('wait, -');
+          expect(texts('.card .steps span')).toEqual(['Work · 1 / 2']);
           expect(kv('Waiting')?.textContent?.trim()).toBe('Waiting for your decision');
           expect(kv('Waiting')?.querySelector('a')?.getAttribute('href')).toBe(
             '#m-TDRDfXwvOO-iOegSUoyidg',
           );
-          expect(kv('Review')?.textContent?.trim()).toBe('Not started · pass 70');
           expect(texts('.card .fold summary .grow')).toEqual(['No messages yet']);
         },
       );
@@ -522,104 +474,54 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(windowClicks).toBe(0);
         },
       );
-      When('the task waits for a reviewer', () => {
-        home.write(
-          website,
-          example('row-task-waiting', {
-            step: 'review',
-            report: 'report-t13',
-            wait: { kind: 'reviewer', since: 1763600000000 },
-          }),
-        );
-        flushSync();
-      });
-      Then('the task card shows "Waiting for a reviewer" at step "review"', () => {
-        expect(one('body > section.card .card-head .badge').textContent?.trim()).toBe(
-          'Waiting for a reviewer',
-        );
-        expect(texts('body > section.card .steps span')).toEqual(['Review · 2 / 3']);
-      });
     },
   );
 
   Scenario('Paused, stopped and cancelled tasks show their state', ({ When, Then }) => {
-    let crashBadge = '';
-    let crashSteps = '';
-
     When('the home writes "row-task-paused" and a task message for it', () => {
       home.write(website, example('row-task-paused'));
       home.write(website, taskMsg('msg-t14', task14));
       showTask(task14);
     });
+    Then('the task card shows paused badge "Paused" and steps "-, -" with "Work · 1 / 2"', () => {
+      const badge = one('.card-head .badge');
+      expect(badge.textContent?.trim()).toBe('Paused');
+      expect(badge.querySelector('.st')?.getAttribute('data-st')).toBe('paused');
+      expect(stepMarks()).toBe('-, -');
+      expect(texts('.card .steps span')).toEqual(['Work · 1 / 2']);
+    });
+    When('the task stops in state "failed" after 3 consecutive failures', () => {
+      home.write(
+        website,
+        example('row-task-paused', {
+          state: 'failed',
+          step: 'work',
+          wait: null,
+          failures: 3,
+        }),
+      );
+      flushSync();
+    });
     Then(
-      'the task card shows paused badge "Paused" and steps "done, -, -" with "Review · 2 / 3"',
+      'the task card shows solid danger badge "Stopped after 3 failures" with step "fail"',
       () => {
         const badge = one('.card-head .badge');
-        expect(badge.textContent?.trim()).toBe('Paused');
-        expect(badge.querySelector('.st')?.getAttribute('data-st')).toBe('paused');
-        expect(stepMarks()).toBe('done, -, -');
-        expect(texts('.card .steps span')).toEqual(['Review · 2 / 3']);
-      },
-    );
-    When(
-      'the task stops in state "failed" after 3 consecutive failures, and then after 6 failed reviews',
-      () => {
-        home.write(
-          website,
-          example('row-task-paused', {
-            state: 'failed',
-            step: 'work',
-            wait: null,
-            failures: 3,
-          }),
-        );
-        flushSync();
-        crashBadge = one('.card-head .badge').textContent?.trim() ?? '';
-        crashSteps = stepMarks();
-
-        home.write(
-          website,
-          example('row-task-paused', {
-            state: 'failed',
-            step: 'review',
-            wait: null,
-            failures: 0,
-            review: {
-              round: 6,
-              failed: 6,
-              score: 82,
-              ok: false,
-              by: claudeId,
-              report: 'report-t14',
-              at: 1763600001000,
-            },
-          }),
-        );
-        flushSync();
-      },
-    );
-    Then(
-      'the task card shows solid danger badge "Stopped after 3 failures" with step "fail", and then "Stopped after 6 failed reviews"',
-      () => {
-        expect(crashBadge).toBe('Stopped after 3 failures');
-        expect(crashSteps).toBe('fail, -, -');
-        const badge = one('.card-head .badge');
-        expect(badge.textContent?.trim()).toBe('Stopped after 6 failed reviews');
+        expect(badge.textContent?.trim()).toBe('Stopped after 3 failures');
         expect(badge.getAttribute('data-tone')).toBe('danger');
         expect(badge.classList.contains('solid')).toBe(true);
-        expect(stepMarks()).toBe('done, fail, -');
+        expect(stepMarks()).toBe('fail, -');
       },
     );
     When('the task becomes "cancelled"', () => {
       home.write(
         website,
-        example('row-task-paused', { state: 'cancelled', step: 'review', wait: null }),
+        example('row-task-paused', { state: 'cancelled', step: 'work', wait: null }),
       );
       flushSync();
     });
     Then('the task card shows "Cancelled" with no active step marker', () => {
       expect(texts('.card-head .badge')).toEqual(['Cancelled']);
-      expect(stepMarks()).toBe('done, -, -');
+      expect(stepMarks()).toBe('-, -');
     });
   });
 
@@ -642,7 +544,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           state: 'active',
           step: 'work',
           wait: null,
-          review: undefined,
           report: undefined,
           thread: {
             count: 1,
@@ -661,7 +562,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           step: 'work',
           wait: { kind: 'depends', since: 1763600000000 },
           depends: [task12],
-          review: undefined,
           report: undefined,
           thread: { count: 0, rounds: 0 },
         }) as p.Row & Record<string, unknown>;
@@ -704,52 +604,38 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
       });
       Then(
-        'the card of T-12 shows paused badge "Group paused", steps "-, -, -" with "Work · 1 / 3", and preview "Latest: System · Codex joined, invited by Mina"',
+        'the card of T-12 shows paused badge "Group paused", steps "-, -" with "Work · 1 / 2", and preview "Latest: System · Codex joined, invited by Mina"',
         () => {
           const badge = card('msg-t12').querySelector('.card-head .badge')!;
           expect(badge.textContent?.trim()).toBe('Group paused');
           expect(badge.querySelector('.st')?.getAttribute('data-st')).toBe('paused');
-          expect(cardMarks('msg-t12')).toBe('-, -, -');
-          expect(card('msg-t12').querySelector('.steps span')?.textContent).toBe('Work · 1 / 3');
+          expect(cardMarks('msg-t12')).toBe('-, -');
+          expect(card('msg-t12').querySelector('.steps span')?.textContent).toBe('Work · 1 / 2');
           expect(card('msg-t12').querySelector('.fold summary .grow')?.textContent?.trim()).toBe(
             'Latest: System · Codex joined, invited by Mina',
           );
         },
       );
-      And('the card of T-15 still shows "Queued" and steps "-, -, -"', () => {
+      And('the card of T-15 still shows "Queued" and steps "-, -"', () => {
         expect(card('msg-t15').querySelector('.card-head .badge')?.textContent?.trim()).toBe(
           'Queued',
         );
-        expect(cardMarks('msg-t15')).toBe('-, -, -');
+        expect(cardMarks('msg-t15')).toBe('-, -');
       });
-      When('T-12 moves to step "review" while the group is paused', () => {
-        home.write(website, t12({ step: 'review', report: 'report-t12' }));
-        flushSync();
-      });
-      Then(
-        'the card of T-12 shows paused badge "Group paused" and steps "done, -, -" with "Review · 2 / 3"',
-        () => {
-          const badge = card('msg-t12').querySelector('.card-head .badge')!;
-          expect(badge.textContent?.trim()).toBe('Group paused');
-          expect(badge.querySelector('.st')?.getAttribute('data-st')).toBe('paused');
-          expect(cardMarks('msg-t12')).toBe('done, -, -');
-          expect(card('msg-t12').querySelector('.steps span')?.textContent).toBe('Review · 2 / 3');
-        },
-      );
       When('the home resumes the group', () => {
         const current = home.groups.get(website)!.rows.get(`group ${website}`)!;
         home.write(website, { ...current, paused: null });
         flushSync();
       });
       Then(
-        'the card of T-12 shows working badge "In progress" and steps "done, now, -" with "Review · 2 / 3"',
+        'the card of T-12 shows working badge "In progress" and steps "now, -" with "Work · 1 / 2"',
         () => {
           const badge = card('msg-t12').querySelector('.card-head .badge')!;
           expect(badge.textContent?.trim()).toBe('In progress');
           expect(badge.getAttribute('data-tone')).toBe('sky');
           expect(badge.querySelector('.st')?.getAttribute('data-st')).toBe('working');
-          expect(cardMarks('msg-t12')).toBe('done, now, -');
-          expect(card('msg-t12').querySelector('.steps span')?.textContent).toBe('Review · 2 / 3');
+          expect(cardMarks('msg-t12')).toBe('now, -');
+          expect(card('msg-t12').querySelector('.steps span')?.textContent).toBe('Work · 1 / 2');
         },
       );
     },
@@ -760,15 +646,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     ({ When, Then, And }) => {
       const badge = () => one('.card-head .badge');
       const member = () =>
-        all('.member').find((card) => card.querySelector('h3')?.textContent?.includes('Claude'))!;
-      const claude = (state: string) =>
-        example('row-member-ai', { id: claudeId, name: 'Claude Code', cli: 'claude', state });
+        all('.member').find((card) => card.querySelector('h3')?.textContent?.includes('Codex'))!;
+      const codex = (state: string) =>
+        example('row-member-ai', { id: codexId, name: 'Codex', cli: 'codex', state });
       // A detail in the shape of the failed turn of 2026-11-29: the answer of a provider, as JSON.
       const detail =
         '{"type":"error","status":400,"error":{"message":"The \'gpt-6-luna\' model is not supported with this account.","code":"model_not_found"}}';
 
       When(
-        'the home writes T-12 in review by "Claude Code", idle after its turn there failed because its account cannot use the model "gpt-6-luna"',
+        'the home writes T-12 in work by "Codex", idle after its turn there failed because its account cannot use the model "gpt-6-luna"',
         () => {
           const ts = 1763599999900;
           home.write(
@@ -785,28 +671,28 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
               ts,
               body: {
                 code: 'turn_interrupted',
-                ai: claudeId,
+                ai: codexId,
                 reason: 'crash',
                 task: task12,
                 detail,
               },
             }),
           );
-          home.write(website, claude('waiting'));
+          home.write(website, codex('waiting'));
           showTask(task12);
         },
       );
-      Then('the card of T-12 shows the danger badge "Stuck · Claude Code\'s turn failed"', () => {
-        expect(badge().textContent?.trim()).toBe("Stuck · Claude Code's turn failed");
+      Then('the card of T-12 shows the danger badge "Stuck · Codex\'s turn failed"', () => {
+        expect(badge().textContent?.trim()).toBe("Stuck · Codex's turn failed");
         expect(badge().dataset.tone).toBe('danger');
       });
       And("its thread preview names the model and what to do, without the provider's JSON", () => {
         expect(texts('.card .fold summary .grow')).toEqual([
-          'Latest: System · Claude Code cannot use the model gpt-6-luna, so this turn did not run. Choose another model on its member card, then @ it again. · T-12',
+          'Latest: System · Codex cannot use the model gpt-6-luna, so this turn did not run. Choose another model on its member card, then @ it again. · T-12',
         ]);
       });
       And(
-        'the member card of "Claude Code" says "Stuck · its turn on T-12 failed" and that nothing tries the turn again',
+        'the member card of "Codex" says "Stuck · its turn on T-12 failed" and that nothing tries the turn again',
         () => {
           expect(member().querySelector('p.st')?.textContent?.trim()).toBe(
             'Stuck · its turn on T-12 failed',
@@ -816,14 +702,14 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           );
         },
       );
-      When('"Claude Code" works again', () => {
-        home.write(website, claude('working'));
+      When('"Codex" works again', () => {
+        home.write(website, codex('working'));
         flushSync();
       });
       Then(
-        'the card of T-12 shows the danger badge "Sent back · round 1" and the member card has no such note',
+        'the card of T-12 shows the working badge "In progress" and the member card has no such note',
         () => {
-          expect(badge().textContent?.trim()).toBe('Sent back · round 1');
+          expect(badge().textContent?.trim()).toBe('In progress');
           expect(member().querySelector('.note')).toBeNull();
         },
       );
@@ -894,7 +780,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And(
-        "the row has no menu and no thread, and the task's three steps stand under it as a track",
+        "the row has no menu and no thread, and the task's two steps stand under it as a track",
         () => {
           const row = one('#m-msg-t12 .task-row');
           expect([
@@ -903,7 +789,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           const track = one('#m-msg-t12 .task-row + .task-steps');
           expect([...track.children].map((step) => step.getAttribute('data-s'))).toEqual([
             'now',
-            null,
             null,
           ]);
         },
@@ -915,48 +800,22 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           `#/groups/${website}/board?task=${encodeURIComponent(task12)}`,
         );
       });
-      When('the home writes T-12 at review', () => {
-        home.write(
-          website,
-          example('row-member-ai', {
-            id: codexId,
-            name: 'Atlas',
-            state: 'waiting',
-            task: undefined,
-          }),
-        );
-        home.write(website, taskRow({ state: 'active', step: 'review' }));
-        flushSync();
-      });
-      Then('the row reads \'submitted · in review by "Birch"\'', () => {
-        const row = one('#m-msg-t12 .task-row');
-        expect(row.querySelector('.words')?.textContent?.trim()).toBe(
-          'submitted · in review by "Birch"',
-        );
-        prefs.lang = 'zh-CN';
-        flushSync();
-        expect(row.querySelector('.words')?.textContent?.trim()).toBe('已提交 · Birch 评审中');
-        prefs.lang = 'en';
-        flushSync();
-      });
-      When('the home writes T-12 done with score 94 of 90', () => {
+      When('the home writes T-12 done', () => {
         home.write(
           website,
           taskRow({
             state: 'done',
             step: 'done',
-            pass: 90,
-            review: { round: 2, ok: true, score: 94, summary: 'good' },
           }),
         );
         flushSync();
       });
-      Then('the row reads "passed 94 of 90"', () => {
+      Then('the row reads "done"', () => {
         const row = one('#m-msg-t12 .task-row');
-        expect(row.querySelector('.words')?.textContent?.trim()).toBe('passed 94 of 90');
+        expect(row.querySelector('.words')?.textContent?.trim()).toBe('done');
         prefs.lang = 'zh-CN';
         flushSync();
-        expect(row.querySelector('.words')?.textContent?.trim()).toBe('通过 94 / 90');
+        expect(row.querySelector('.words')?.textContent?.trim()).toBe('已完成');
         prefs.lang = 'en';
         flushSync();
       });
@@ -1043,46 +902,19 @@ describe('TaskView role badges', () => {
     const owner = example('row-member-human') as p.HumanMemberRow;
     const home = new Home({ user: owner.user, sign: () => new Promise(() => {}) });
     const grp = new Group(home, owner.g);
-    const parentTask = example('row-task', { id: 't-parent', num: 12 }) as p.TaskRow;
-    const acceptTask = example('row-task', {
-      id: 't-acc',
-      num: 13,
-      accept: true,
-      origin: 'added',
-    }) as p.TaskRow;
-    const reworkTask = example('row-task', {
-      id: 't-fix',
-      num: 14,
-      fixes: 't-parent',
-      origin: 'added',
-    }) as p.TaskRow;
     const addedTask = example('row-task', {
       id: 't-add',
       num: 15,
       origin: 'added',
     }) as p.TaskRow;
-    grp.apply([
-      example('row-group'),
-      owner,
-      example('row-member-ai'),
-      parentTask,
-      acceptTask,
-      reworkTask,
-      addedTask,
-    ]);
+    grp.apply([example('row-group'), owner, example('row-member-ai'), addedTask]);
 
-    show(TaskView, { group: grp, task: acceptTask });
-    show(TaskView, { group: grp, task: reworkTask });
     show(TaskView, { group: grp, task: addedTask });
 
     const cards = all('.card');
-    expect(cards).toHaveLength(3);
-    expect(cards.map((c) => c.querySelectorAll('.card-head .badge').length)).toEqual([1, 1, 1]);
-    expect(texts('.card-head .role-badge')).toEqual([
-      'Acceptance',
-      'Rework of T-12',
-      'Added by the secretary',
-    ]);
+    expect(cards).toHaveLength(1);
+    expect(cards.map((c) => c.querySelectorAll('.card-head .badge').length)).toEqual([1]);
+    expect(texts('.card-head .role-badge')).toEqual(['Added by the secretary']);
     await closePage();
   });
 });

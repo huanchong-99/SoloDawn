@@ -8,4 +8,4 @@ Feature: Group trust (U2-4)
   Scenario: Group settings name no command that runs on a computer
     Given a group of the owner
     When the owner opens group settings
-    Then the settings offer its name, its secretary, the pass score and the foundation tasks, and no command
+    Then the settings offer its name and its secretary, and no command

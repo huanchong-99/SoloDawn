@@ -14,7 +14,6 @@ const secId = 'qBSFMsr2hHYKOMblEA_kdA';
 const claudeId = 'LXCZmuGAXkvO-bSrOkuCfw';
 const note1Id = '7bRlYkKR5AU8bF6kt-syDQ';
 const note2Id = 'AcVx2WScEL_cTdsBkR_uUA';
-const reviewId = 'yXrOTI_vLO6PoPPJ9SqrGA';
 
 const sign = async (payload: string) => ({ p: payload, k: 'this-browser', s: 'signature' });
 
@@ -22,8 +21,7 @@ type StoredRow = p.Row & Record<string, unknown>;
 
 function matchesKind(row: StoredRow, kind: string): boolean {
   if ('gone' in row) return false;
-  if (kind === 'note') return row.r === 'note';
-  return row.r === 'msg' && row.kind === 'review';
+  return kind === 'note' && row.r === 'note';
 }
 
 function belowPos(row: StoredRow, before: number): boolean {
@@ -159,7 +157,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     fold.open = true;
     fold.dispatchEvent(new Event('toggle'));
     flushSync();
-    await vi.waitFor(() => expect(rig.fetches.length).toBeGreaterThanOrEqual(beforeCount + 2));
+    await vi.waitFor(() => expect(rig.fetches.length).toBeGreaterThanOrEqual(beforeCount + 1));
     await new Promise((applied) => setTimeout(applied, 5));
     flushSync();
   }
@@ -204,40 +202,36 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario(
-    'Project memory lists notes and the review ledger, and forgetting removes an entry within 1 second',
+    'Project memory lists notes, and forgetting removes an entry within 1 second',
     ({ Given, When, Then, And }) => {
-      Given(
-        'the home holds two notes and a scored review whose task was removed by retention',
-        async () => {
-          await closePage();
-          rig.freshBrowser();
-          rig.home.write(website, example('row-task', { id: taskId, g: website, num: 12 }));
-          rig.home.write(
-            website,
-            example('row-note', {
-              id: note1Id,
-              g: website,
-              task: taskId,
-              by: owner,
-              text: 'Keep `rtt_ms` empty on relay.',
-            }),
-          );
-          rig.home.write(
-            website,
-            example('row-note', {
-              id: note2Id,
-              g: website,
-              task: null,
-              by: secId,
-              text: 'Path events include the connection id.',
-            }),
-          );
-          rig.home.write(website, example('row-msg-review', { id: reviewId, g: website }));
-          homes.push(rig.store);
-          await syncRig();
-          openPage(`#/groups/${website}`, 1440);
-        },
-      );
+      Given('the home holds two notes', async () => {
+        await closePage();
+        rig.freshBrowser();
+        rig.home.write(website, example('row-task', { id: taskId, g: website, num: 12 }));
+        rig.home.write(
+          website,
+          example('row-note', {
+            id: note1Id,
+            g: website,
+            task: taskId,
+            by: owner,
+            text: 'Keep `rtt_ms` empty on relay.',
+          }),
+        );
+        rig.home.write(
+          website,
+          example('row-note', {
+            id: note2Id,
+            g: website,
+            task: null,
+            by: secId,
+            text: 'Path events include the connection id.',
+          }),
+        );
+        homes.push(rig.store);
+        await syncRig();
+        openPage(`#/groups/${website}`, 1440);
+      });
       Then(
         'no memory fetch has been sent and the group info panel folds "Project memory" with "Kept past retention"',
         () => {
@@ -249,10 +243,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       When('the owner opens "Project memory"', openMemory);
-      Then('the browser fetches kind "note" and kind "review" from 0 with limit 50', () => {
+      Then('the browser fetches kind "note" from 0 with limit 50', () => {
         expect(rig.fetches).toEqual([
           { t: 'fetch', g: website, kind: 'note', before: 0, limit: 50 },
-          { t: 'fetch', g: website, kind: 'review', before: 0, limit: 50 },
         ]);
       });
       And(
@@ -268,24 +261,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(items[1].querySelector('.mem-meta')!.textContent).toContain('Secretary');
           expect(items[1].querySelector('.mem-text')!.textContent!.trim()).toBe(
             'Path events include the connection id.',
-          );
-        },
-      );
-      And(
-        'the review ledger shows "T-12", "86 / 90", "Show connection paths", "Claude Code · Round 1" and remark "Missing relay path" at "path.go:88"',
-        () => {
-          rig.home.remove(website, 'task', taskId);
-          flushSync();
-          const ledgerSec = all('.groupinfo .mem-sec')[1];
-          expect(ledgerSec.querySelector('h3')!.textContent!.trim()).toBe('Review ledger');
-          const entry = ledgerSec.querySelector('.mem-item')!;
-          expect(entry.querySelector('.mem-meta')!.textContent).toContain('T-12');
-          expect(entry.querySelector('.badge')!.textContent!.trim()).toBe('86 / 90');
-          expect(entry.querySelector('.mem-sub')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-            'Show connection paths · Claude Code · Round 1',
-          );
-          expect(entry.querySelector('.bul li')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-            'Missing relay path path.go:88',
           );
         },
       );
@@ -333,27 +308,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           });
           expect(texts('.groupinfo .mem-text')).toEqual(['Path events include the connection id.']);
           expect(document.activeElement?.textContent?.trim()).toBe('Notes');
-        },
-      );
-      When(
-        'the owner presses "Delete review: T-12 Show connection paths" and confirms "Delete"',
-        async () => {
-          buttonByLabel('Delete review: T-12 Show connection paths').click();
-          flushSync();
-          expect(texts('#chat-side dialog h2')).toEqual(['Delete this review from the ledger?']);
-          one('#chat-side dialog form').dispatchEvent(
-            new Event('submit', { bubbles: true, cancelable: true }),
-          );
-          await vi.waitFor(() => expect(rig.forgets).toHaveLength(2));
-          await tick();
-          flushSync();
-        },
-      );
-      Then(
-        'the home receives a signed "forget" for "msg" and the review ledger reads "No scored reviews yet."',
-        () => {
-          expect(rig.forgets[1]).toMatchObject({ t: 'forget', g: website, r: 'msg', id: reviewId });
-          expect(all('.groupinfo .mem-sec')[1].textContent).toContain('No scored reviews yet.');
         },
       );
       When('another device forgets the remaining note', () => {
@@ -407,33 +361,29 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario(
     'Offline read-only, non-admin member, refusal and narrow-screen Escape states',
     ({ Given, When, Then, And }) => {
-      Given(
-        'the home holds one note and one scored review and the owner has opened "Project memory"',
-        async () => {
-          rig.home.write(
-            website,
-            example('row-note', {
-              id: note1Id,
-              g: website,
-              by: owner,
-              text: 'Keep sockets short.',
-            }),
-          );
-          rig.home.write(website, example('row-msg-review', { id: reviewId, g: website }));
-          flushSync();
-          await openMemory();
-        },
-      );
+      Given('the home holds one note and the owner has opened "Project memory"', async () => {
+        rig.home.write(
+          website,
+          example('row-note', {
+            id: note1Id,
+            g: website,
+            by: owner,
+            text: 'Keep sockets short.',
+          }),
+        );
+        flushSync();
+        await openMemory();
+      });
       When('the home disconnects', () => {
         rig.drop();
         flushSync();
       });
       Then(
-        'the delete buttons are disabled with reason "Cannot reach the group home." while the note and review stay readable',
+        'the delete button is disabled with reason "Cannot reach the group home." while the note stays readable',
         () => {
           const dels = all<HTMLButtonElement>('.groupinfo .del');
-          expect(dels).toHaveLength(2);
-          expect(dels.map((b) => b.disabled)).toEqual([true, true]);
+          expect(dels).toHaveLength(1);
+          expect(dels.map((b) => b.disabled)).toEqual([true]);
           const whyId = dels[0].getAttribute('aria-describedby')!;
           expect(document.getElementById(whyId)?.textContent?.trim()).toBe(
             'Cannot reach the group home.',
@@ -457,10 +407,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
       });
       Then(
-        'the delete buttons are disabled with reason "Only an admin can delete project memory."',
+        'the delete button is disabled with reason "Only an admin can delete project memory."',
         () => {
           const dels = all<HTMLButtonElement>('.groupinfo .del');
-          expect(dels.map((b) => b.disabled)).toEqual([true, true]);
+          expect(dels.map((b) => b.disabled)).toEqual([true]);
           const whyId = dels[0].getAttribute('aria-describedby')!;
           expect(document.getElementById(whyId)?.textContent?.trim()).toBe(
             'Only an admin can delete project memory.',

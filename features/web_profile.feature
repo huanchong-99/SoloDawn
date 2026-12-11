@@ -1,7 +1,7 @@
 @web
-Feature: AI profiles and stronger-AI escalation
-  A10.8, A10.10 and A10.16 as seen in the client: profiles belong to their owners,
-  model suggestions are choices, and a stuck task asks for a stronger AI.
+Feature: AI profiles
+  A10.8 and A10.10 as seen in the client: profiles belong to their owners,
+  and model suggestions are choices.
 
   Background:
     Given the Website group open in its owner's browser in English
@@ -43,12 +43,6 @@ Feature: AI profiles and stronger-AI escalation
   Scenario: Profile skills count Unicode code points at the limit
     When the owner opens the profile editor
     Then 200 astral characters allow Save and 201 mark skills invalid and disable Save
-
-  Scenario: A stuck task asks for a stronger AI
-    When a task card arrives with stuck ask true and is opened on the board from its line
-    Then its badge is Must ask a stronger AI
-    When the task's stuck ask becomes false
-    Then its badge is In progress
 
   Scenario: Adding an AI sends the chosen profile with CLI defaults
     When the owner opens Add AI and chooses Light with skills Documentation
