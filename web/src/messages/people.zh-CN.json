@@ -40,7 +40,7 @@
   "people.leave": "退出",
   "people.remove.confirm": "确认移除",
   "people.leave.confirm": "确认退出",
-  "people.conflict": "如果成员的 AI 仍在负责或评审未完成的任务，该成员不能退出，也不能被移除。",
+  "people.conflict": "如果成员的 AI 仍在负责未完成的任务，该成员不能退出，也不能被移除。",
   "people.remove.code": "移除后，群里开着的邀请码会一并作废。",
   "people.join.badge": "群聊邀请",
   "people.join.body": "请选择你在此群聊中显示的名字。",

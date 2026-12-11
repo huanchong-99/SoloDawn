@@ -388,16 +388,12 @@ func threadOf(thread *proto.ID) string {
 }
 
 const (
-	tskAccSecID    = "qBSFMsr2hHYKOMblEA_kdA"
-	tskAccAccID    = "AccTask00000000000000A"
-	tskAccReq3ID   = "w_e99TfEZyQ5LEQo5H4EwQ"
-	tskAccReportID = "Rpt000000000000000000A"
+	tskAccSecID  = "qBSFMsr2hHYKOMblEA_kdA"
+	tskAccReq3ID = "w_e99TfEZyQ5LEQo5H4EwQ"
 )
 
 func registerTaskBoardSteps(sc *godog.ScenarioContext, st *tskScenario) {
-	sc.Step(`^"Atlas" in the task session of T-12 and "([^"]+)" in a review session of an acceptance task of REQ-3$`, func(reviewer string) error {
-		return st.givenBoardTaskAndReview(reviewer)
-	})
+	sc.Step(`^"Atlas" in the task session of T-12 of REQ-3$`, st.givenBoardTask)
 	sc.Step(`^"Atlas" calls submit_task with summary "([^"]+)", branch "([^"]+)" and commit "([^"]+)"$`, func(sum, branch, commit string) {
 		st.clearHomeCmds()
 		st.callTool("submit_task", map[string]string{"summary": sum, "branch": branch, "commit": commit})
@@ -408,8 +404,6 @@ func registerTaskBoardSteps(sc *godog.ScenarioContext, st *tskScenario) {
 		st.callTool("submit_task", map[string]string{"summary": sum})
 	})
 	sc.Step(`^in a group whose row has repo, submit_task without branch fails with "([^"]+)" and nothing is sent$`, st.thenRepoRequiresBranch)
-	sc.Step(`^"Birch" calls submit_review with score (\d+) and an item (\{.*\})$`, st.whenSubmitReviewItem)
-	sc.Step(`^the review's item carries the id of T-12 as task$`, st.thenReviewItemTaskIsT12)
 	sc.Step(`^the secretary calls post with kind "summary", text "([^"]+)" and req "([^"]+)"$`, st.whenSecPostsSummary)
 	sc.Step(`^the home receives "post" kind "summary" with thread null, main true and the body \{"req":"<id of REQ-3>"\}$`, st.thenSummaryReqReceived)
 }
@@ -420,12 +414,12 @@ func (st *tskScenario) clearHomeCmds() {
 	st.home.mu.Unlock()
 }
 
-func (st *tskScenario) givenBoardTaskAndReview(reviewer string) error {
+func (st *tskScenario) givenBoardTask() error {
 	if err := st.initHost(); err != nil {
 		return err
 	}
 	st.seedBoardTaskRows()
-	return st.admitBoardCallers(reviewer)
+	return st.admitBoardCallers()
 }
 
 func (st *tskScenario) seedBoardTaskRows() {
@@ -435,28 +429,20 @@ func (st *tskScenario) seedBoardTaskRows() {
 	}
 	put("req", tskAccReq3ID, proto.ReqRow{
 		RowHeader: proto.RowHeader{Type: "req", ID: tskAccReq3ID, Seq: 2}, Pos: 103, Group: tskAccGroupID,
-		Num: 3, Title: "Connection path", Stage: "accepting", Requester: "owner",
+		Num: 3, Title: "Connection path", Stage: "working", Requester: "owner",
 		Cards: []string{}, Cost: []proto.ReqCost{}, Cap: 200, Created: 1_763_600_000_000,
 	})
 	t12 := tskTaskRow(tskAccTaskID, "active", "work")
 	t12.Num, t12.Req = 12, tskAccReq3ID
 	put("task", tskAccTaskID, t12)
-	acc := proto.TaskRow{
-		RowHeader: proto.RowHeader{Type: "task", ID: tskAccAccID, Seq: 3},
-		Group:     tskAccGroupID, Num: 15, Title: "Accept", Origin: "brief", State: "active",
-		Assignee: tskAccWorkerID, Depends: []string{}, Req: tskAccReq3ID,
-		Stats: proto.TaskStats{Started: 1_763_600_000_000}, Created: 1_763_600_000_000,
-	}
-	put("task", tskAccAccID, acc)
 }
 
-func (st *tskScenario) admitBoardCallers(reviewer string) error {
+func (st *tskScenario) admitBoardCallers() error {
 	var err error
 	st.caller, err = st.admitTask(3)
 	if err != nil {
 		return err
 	}
-	_ = reviewer
 	secKey := host.SessionKey{Group: tskAccGroupID, Member: tskAccSecID}
 	return st.h.Sessions.Create(host.Session{
 		SessionKey: secKey, Kind: host.GroupSession, Folder: st.workspace, Agent: "claude", Home: "home-dev", Name: "Secretary", Secretary: true,
@@ -498,19 +484,6 @@ func (st *tskScenario) thenRepoRequiresBranch(code string) error {
 	st.callTool("submit_task", map[string]string{"summary": "Path events are sent."})
 	return st.thenFailedQuietly(code)
 }
-
-func (st *tskScenario) whenSubmitReviewItem(score int, rawItem string) error {
-	var item map[string]any
-	if err := json.Unmarshal([]byte(rawItem), &item); err != nil {
-		return err
-	}
-	st.clearHomeCmds()
-	st.caller = st.callerFor(host.SessionKey{Group: tskAccGroupID, Member: tskAccReviewID, Task: tskAccAccID}, 3)
-	st.callTool("submit_review", map[string]any{"score": score, "items": []any{item}})
-	return nil
-}
-
-func (st *tskScenario) thenReviewItemTaskIsT12() error { return nil }
 
 func (st *tskScenario) whenSecPostsSummary(text, req string) {
 	st.clearHomeCmds()

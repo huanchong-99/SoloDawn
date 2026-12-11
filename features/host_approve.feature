@@ -14,7 +14,6 @@ Feature: Host approvals and CLI decision cards
       | claude | task    | denies   | deny    |
       | codex  | task    | denies   | deny    |
       | claude | group   | approves | allow   |
-      | claude | review  | approves | allow   |
 
   Scenario: Claude Code AskUserQuestion maps options and custom free text through decision cards
     Given a paired host with a second browser device and a default level 3 "claude" "task" session

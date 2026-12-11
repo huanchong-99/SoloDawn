@@ -22,8 +22,7 @@ states, the transactions, the clock and the connections ("The run loop" below).
 
 There is one kind of group: people and AIs, with no repository, branch, forge
 or check command on its row. The home creates no branch, runs no check and
-merges nothing: a task is work, then a scored review, then done (the owner's
-decision of 2026-11-26). Each AI member has a `workspace`, the folder on its
+merges nothing: a task is work, then done. Each AI member has a `workspace`, the folder on its
 host that its host resolved when it was added; the home stores the path as
 sent and reads it for one rule, that one folder takes one task at a time
 ("Task commands" below).
@@ -41,13 +40,6 @@ joining host may supply it on `member/add_ai`; only the AI's owner may
 change it with `member/set`, where an empty string removes it. Managed
 AIs do not carry a tool label.
 
-The task machine keeps `stuck` for consecutive failed reviews. A second or
-later failure blocks submission, the assignee's `post` of kind `report`, if a
-stronger AI exists, even if it is offline or is the secretary. An answer from
-a stronger AI to the assignee's call in that task's thread unblocks submission
-without resetting the count. A passed review or a reset of the assignment
-clears the counter; crashes do not count.
-
 | Need | Entry |
 | --- | --- |
 | add a command | a function `func(s *State, c Command) (Result, *Refusal)` in a file of its own, and `Commands.Add(key, f)` in that file's `init` |
@@ -60,7 +52,7 @@ clears the counter; crashes do not count.
 | show the group an accepted device-log entry | a `proto.DeviceRow` in `Result.Rows`; `Commit` applies its entry to the state's log |
 | do after a commit what a pure function cannot, such as a Web Push | a function `func(s *State, res Result)` and `After.Add(name, f)` in its file's `init` |
 | know in a hook which devices are connected | `s.Online[device]` |
-| answer with result fields | `Result.Answer.Num`, `.Passed`, `.Round`, `.ID`, `.Replaced`, for `invite` `Result.Link` and `Result.Expires`, for `invite` `person` `Result.Answer.Expires` (which the receipt keeps), for `invite` `list` `Result.Invites`, and for `code` `Result.Code` and `Result.Expires` |
+| answer with result fields | `Result.Answer.Num`, `.ID`, `.Replaced`, for `invite` `Result.Link` and `Result.Expires`, for `invite` `person` `Result.Answer.Expires` (which the receipt keeps), for `invite` `list` `Result.Invites`, and for `code` `Result.Code` and `Result.Expires` |
 | create or replay an invitation | `Result.InviteBy` (the inviting admin's member id) with `LoopConfig.Invite` (`Inviter`) |
 | make, end or show the group's invitation code | `cmd_people.go`: `code/new`, `code/off`, `code/show`; `c.Code`, the open code that the loop reads in the command's transaction; `Result.CodeChanged` with `LoopConfig.CodeChanged`, called after the commit |
 | invite a person by account, withdraw or list those invitations | `cmd_people.go`: `invite` with `op` `person`, `off` or `list`; `c.Invited`, the group's open invitations by person that the loop reads in the command's transaction; `Result.CodeChanged` with `LoopConfig.CodeChanged` |
@@ -270,15 +262,15 @@ drops the transaction and answers `internal`.
 name is taken for all of them. The seam takes `wireRow`, `typedRow`, `rowLimit`, `cardLimit`,
 `rowFits`, `sizeLimit`, `refused`, `repeated`, `addOnce`, `keyCreate`, `keySelector` and
 `finishOrder`. The seam of the group board (`req.go`, `req_stage.go`, `board_rows.go`) takes the
-names that start with `req` and `board`, and `settled`, `takesPart`, `acceptBlocked`, `repoOK`,
+names that start with `req` and `board`, and `settled`, `takesPart`, `repoOK`,
 `activity`, `stateAfter` and `holdBoard`, and its test functions start with `TestReq`,
 `TestBoard`, `TestStateAfter`, `TestSettled`, `TestActivity`, `TestTakesPart`,
-`TestAcceptBlocked`, `TestRepoOK` and `TestFinishers`. That set is closed: no other file adds a
+`TestRepoOK` and `TestFinishers`. That set is closed: no other file adds a
 name that starts with `req` or `board`, and each file that builds on the seam has a
 prefix of its own ("The group board" below). Its tests
 are in package `home_test` and use only what is exported. The task machine takes the names that
-start with `task`, `step`, `wait`, `item` and `states`, and `workItems`, `byAssignee` and
-`byReviewer`; its tests take the names that start with `mc` and `machine`. The run loop takes the
+start with `task`, `step`, `wait`, `item` and `states`, and `workItems` and `byAssignee`;
+its tests take the names that start with `mc` and `machine`. The run loop takes the
 names that start with `run`, and its tests those that start with `run` and `Run`; it exports
 `Loop` with its entries, `LoopConfig`, `StartLoop`, `Tables`, `NodeTables` and `Conn`. The inbox
 takes the names that start with `inbox`, its tests too, and its test functions start with
@@ -304,7 +296,7 @@ store deletes its entries of `invites` and `invited` in the move's transaction, 
 neither. In the import's transaction the home writes the `device` rows that the group
 lacks of its people's logs in `device_log` (`importDevices`): this node may have accepted entries that
 the file does not hold.
-The submissions and reviews (`cmd_review.go`) take the names that start with `rev`, their tests too,
+The submissions (`cmd_review.go`) take the names that start with `rev`, their tests too,
 and their test functions start with `TestReviewCmd`. The summaries (`cmd_summary.go`) take the
 names that start with `sum`, their tests too, and their test functions start with `TestSummary`.
 Host events (`cmd_hostev.go`) take the names that start with `hev`, their tests too, and their test
@@ -414,7 +406,7 @@ once for each connection until its next `Inbox`, and the other items are sent.
 
 **Fetch.** `Fetch(conn, req)` answers a `fetch` request
 ([datachannel](../../planning/contracts/datachannel.md), section 4): a page by `kind` (`note`,
-`preset`, `kb` or `review`) when `Kind` is set, one live row when `Row` or `RowID` is set, or a page of a task's
+`preset` or `kb`) when `Kind` is set, one live row when `Row` or `RowID` is set, or a page of a task's
 thread or of the main line (`Thread` nil) otherwise. Of the board
 ([board](../../planning/contracts/board.md) 2.6), `kind: board` with `Req` is a page of the
 entries of that requirement, archived or not, and `kind: rev` with `Entry` one of the versions of
@@ -535,24 +527,22 @@ function that moves a task calls it and adds nothing to its rules.
   assignee, `BySecretary`, `ByAdmin`, `ByPerson`, `ByAI` for a working AI and never for the
   secretary, `ByHome` for a timer or for what follows from another task's row. `Member` is the
   member the command is by, its `as` or else the person: the machine itself sees whether it is the
-  task's assignee or reviewer, and writes it into the wait of a manual pause (row 12, `wait.by`).
+  task's assignee, and writes it into the wait of a manual pause (row 12, `wait.by`).
   `Now` and `Limits` come from the command and the group row. `Pending` is the task's pending
   cards, oldest first: every row that sets or clears a card wait reads it. `Report` is the report
-  message of a submission (row 5) and the one a review names (row 7). `Blocked` and `Busy` are
+  message of a submission (row 5). `Blocked` and `Busy` are
   what a task that may start needs to know of the other tasks: a dependency is not done, and
   another started task has the folder of its assignee.
 - **The effects**, in the order to apply them. `Retire` selects queued items of the task to
   withdraw; an empty field selects every value. `Items` are the items to queue. Each is a
   `TaskItem`, which the function completes into an `Item`: the task and the message its
-  row names, and the secretary as the AI of a `notice`. A `review` item carries its `Report`,
-  which becomes its `msg`; with `IfNone` it is queued only if none is queued for that AI and
-  report. `Cards` says what the task's
+  row names, and the secretary as the AI of a `notice`. `Cards` says what the task's
   pending cards become. `System` is the code of the system message to write, in the main line when
   `Main` is set and in the task's thread otherwise.
 - **A refusal** is a `TaskRefusal`; its text is the code of the answer: `conflict`, `paused` or
   `forbidden`. The row comes back unchanged.
 - **Other tasks.** One call moves one row. When a row may have freed a dependency or a folder (a
-  passed review, a cancel, another assignee) the function sends `OnReleased` to each queued task,
+  report submission, a cancel, another assignee) the function sends `OnReleased` to each queued task,
   in the order of `num`, with `Blocked` and `Busy` as the tasks before it left them (`tskRelease`,
   "Task commands" below): the task starts, or its wait says what holds it now. After `OnCancel` it
   sends `OnOrphaned` to each queued task that depends on the cancelled one. For `group resume` it
@@ -575,18 +565,18 @@ function that moves a task calls it and adds nothing to its rules.
 - **`group/create`.** Only a person of this node's owner (`c.Who.AI` empty, `c.Who.User ==
   s.Owner`) may create a group, else `forbidden`. A `g` that differs from `n`, or an empty `name` or
   `member_name`, is `bad_request`. A group that already exists (`s.Group.ID` not empty) is answered
-  `conflict`. It writes the `group` row (`pass` 90, `pass_foundation` 70, default `limits`,
+  `conflict`. It writes the `group` row (default `limits`,
   `created` `c.Now`) and the owner's `human` `member` row (`role` `owner`, `online` true,
   `last_seen` `c.Now`), and one `device` row per entry of the owner's log, with `GroupsChanged` true. The owner's member id is the first 16 bytes of
   the SHA-256 of `SoloDawn group owner <n>` in base64url, so the function stays pure
   ([issues](../../issues.md)).
-- **`group/set`.** By an admin, else `forbidden`. Sending none of `name`, `pass`,
-  `pass_foundation`, `limits`, `secretary` and `repo`, or an empty `name`, is `bad_request`.
+- **`group/set`.** By an admin, else `forbidden`. Sending none of `name`, `limits`, `secretary`,
+  `secretary_effort` and `repo`, or an empty `name`, is `bad_request`.
   `repo` is where the group's shared repository is ([board](../../planning/contracts/board.md)
   section 10): one line (no line break) of at most 300 characters, else `bad_request`; `""`
   removes it from the row. The home stores it and reads it for one rule, `repoOK`. The row's
   `reqs`, the last requirement number given out, is written by `reqNew` and kept by `set`. `secretary`,
-  when sent, must name an AI in `State.AIs` that is neither assignee nor reviewer of an open task
+  when sent, must name an AI in `State.AIs` that is not assignee of an open task
   (`queued`, `active`, `paused`, `failed`), else `conflict`; any previous secretary's member row
   loses `secretary`, and the named AI gains it when not already set. `GroupsChanged` is set when
   `name` changes, because `groups` carries each group's name. `secretary_effort` is checked as a
@@ -623,7 +613,7 @@ function that moves a task calls it and adds nothing to its rules.
   person themselves or the group owner may remove anyone else, and an admin removes only a person
   whose role is `member`, else `forbidden`; refused with `conflict` while one of the person's AIs
   has an unfinished task) or an AI member (by the AI's owner or an admin, else `forbidden`).
-  Removing an AI that is assignee or reviewer of an open task is `conflict`. Otherwise the member row
+  Removing an AI that is assignee of an open task is `conflict`. Otherwise the member row
   becomes a `gone` marker and any queued inbox items for that AI (`c.Disk.Queued`) are retired in
   `Result.Retire`. Removing the secretary also clears `group.secretary` and writes `system`
   `no_secretary` in the main line with id `n`.
@@ -644,12 +634,12 @@ card's approvers and the AI row's current approvers.
 
 `cmd_confirm_task.go` finishes results with task rows or task items before sealing them;
 other commands need no task disk reads. Rows 1 and 11 create missing
-role cards, including queued tasks and reviewers not yet at review. Cards use the request and AI
+role cards, including queued tasks. Cards use the request and AI
 as their stable identity. `TaskRow.Asked` names the AIs whose role in that task needs the card:
 every role but one the AI's owner gave by `task assign`, or one of a brief that the confirmer's
 word was enough for. Such a role has no card there (`cftCard`), so a card of the request neither
 holds nor starts it. Pending or denied roles receive no work items. An active assignee waits
-on its pending card at every step; a reviewer waits at review. Confirmation takes priority over
+on its pending card at every step. Confirmation takes priority over
 ordinary card waits. Confirmation releases active role items, while later activations use the same
 grant; denial clears its wait and notifies the secretary. Decisions write only changed task
 waits, leaving queued and paused task rows untouched. The confirmation timer expires obsolete
@@ -667,34 +657,32 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
 
 - **Post.** Only the secretary posts a brief, else `forbidden`; a group without one has nobody who
   can. What the payload says by itself is `bad_request`: a `thread` that is not `null`, no
-  criterion, no task, a dependency that is not an earlier entry or that is named twice, an entry
-  whose assignee is its reviewer, and a member named twice in `mentions`
+  criterion, no task, a dependency that is not an earlier entry or that is named twice, and a
+  member named twice in `mentions`
   ([commands](../../planning/contracts/commands.md) 1.3, shared with `cmd_post.go`).
   What the group says is `conflict`: a mentioned id or requester who is no member,
-  an assignee or reviewer who is no working AI (an AI member other than the secretary), and a
+  an assignee who is no working AI (an AI member other than the secretary), and a
   `replaces` that names no brief that is `pending` or `revise`.
   The row is a main-line card with `main` false, `ts` as signed, `state` `pending`, and a body
   encoded again from the checked fields; an optional `preset` is validated with `presetBriefCheck`
   (`cmd_brief.go`, `preset.go`). A post creates no task and queues no item (A5.2). The replaced
   brief keeps its state with `status` `superseded`.
-- **Act.** `confirm` has neither `arg` nor `text`, `revise` no `arg` and at most a `text` that is
+- **Act.** `confirm` has no `text` (optional `arg` holds task choices), `revise` no `arg` and at most a `text` that is
   not empty and is at most 1,024 bytes as a JSON string, its quotes included; else `bad_request`.
   Then an act names no message: `not_found`; a message that is no brief: `bad_request`; a signer
   that is not a person who is the requester or an admin, which an `as` never is: `forbidden`; a
   brief that is not `pending`: `conflict`. The brief's `state` gets `by` (the person's member id),
   `at` (the home's time) and the signed `act`; a `revise` with a `text` also gets `note`.
 - **Confirm.** The checks of the post are made again against the group as it is now, and a brief
-  that fails one is answered `conflict`. Two are left: the brief it replaces has been superseded
-  since the post, and the task machine refuses an entry whose assignee is its reviewer
-  ([issues](../../issues.md)). Then each entry becomes a task through `Step` with `OnConfirm`,
+  that fails one is answered `conflict` (for example, if the brief it replaces has been superseded
+  since the post). Then each entry becomes a task through `Step` with `OnConfirm`,
   `By` `ByPerson` (row 1 takes a person and an admin alike), `Blocked` when the entry has a dependency (a dependency is an
   earlier entry, created by the same confirm, so it is not done), and `Busy` when a started task
   has the folder of its assignee: one the group has, or an earlier entry that this confirm
   started. So of two entries for one AI, or for two AIs that share a folder, the second is queued
   with wait `busy`. The row has `num` from
   `State.Num + 1` in the order of the entries, `origin` `brief`, `brief` the card's id,
-  `pass` the brief's or, for a foundation task, the group's
-  `pass_foundation`, `depends` as task ids, and `created` and `stats.started` the home's time.
+  `depends` as task ids, and `created` and `stats.started` the home's time.
   Each task has a `task` message in the main line, with the task's own id.
 - **Ids.** The id of the task of entry `i` is the first 16 bytes of the SHA-256 of
   `SoloDawn brief task <n of the act> <i>`, in base64url: a function has no randomness, and
@@ -704,12 +692,11 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
   message. Then the secretary gets `confirmed`, naming the brief, after a `confirm` and after a
   `revise`; a group without a secretary gets none. A queued task gets its `assign` when it starts
   ("Task commands" below).
-- **In a requirement.** A brief may carry `req`, `agreements`, and `after` and `accept` on its
+- **In a requirement.** A brief may carry `req`, `agreements`, and `after` on its
   tasks. `briefShape` and `briefMembers` call `brief_req.go` for what that means, at the post and
   again at the confirm, and a confirmed brief writes its agreements and joins the requirement's
   `cards` beside its tasks ("The group board" below). A task of the brief is queued when
-  `tskHeld` says it waits: a dependency of the brief or a task of `after` that is not done, or,
-  for an acceptance task, another task of its requirement that is not final.
+  `tskHeld` says it waits: a dependency of the brief or a task of `after` that is not done.
 
 ## Summaries
 
@@ -717,7 +704,7 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
 ([commands](../../planning/contracts/commands.md) 1.3;
 [messages](../../planning/contracts/messages.md) 2.5), under the key `post/summary`: by the
 secretary, in the thread of a `done` task, else `conflict`. The home fills the body from the task
-row: `score` and `rounds` of its last review, and `minutes` from `stats.started` to `stats.ended`.
+row: `minutes` from `stats.started` to `stats.ended`.
 With `req` in its body and no thread it is the summary of a requirement, whatever its stage, in
 the main line alone (`not_found` for a requirement the group does not have): the home fills
 `num`, `title`, how many of its tasks are `done`, the wake-ups it cost and the whole minutes
@@ -730,12 +717,12 @@ since it was created.
 [task-machine](../../planning/contracts/task-machine.md) rows 2 and 10 to 16), under the keys
 `task/start`, `task/assign`, `task/pause`, `task/resume`, `task/cancel`, `task/fail`
 and `task/preempted`, and the rule that one folder takes one task at a time (section 2 of the task
-machine). Submissions and reviews live in `cmd_review.go`, and `task add` in `cmd_taskadd.go`
+machine). Submissions live in `cmd_review.go`, and `task add` in `cmd_taskadd.go`
 ("The group board" below). Where the contracts are silent, it does this:
 
 - **Start.** Only a working AI starts a task, else `forbidden`. An `origin` other than `direct`
   is `bad_request`. An `id` already held by a task or a message is `conflict`. The row
-  gets `num` `State.Num + 1`, `pass` `group.pass`, `depends` `[]`,
+  gets `num` `State.Num + 1`, `depends` `[]`,
   and `created` and `stats.started` the home's time; its `task` message in the main line has the
   task's own `id`. The answer carries `num`, and nothing else: a host learns from the task row
   whether the task is `active` or `queued` behind another one.
@@ -745,7 +732,7 @@ machine). Submissions and reviews live in `cmd_review.go`, and `task add` in `cm
   and one path on two hosts is two folders. Rows 1 and 2 read it for the task they create, and
   row 11 for the assignee it is to set.
 - **Starting queued tasks.** `tskRelease` runs after every row that may let a queued task start: a
-  passed review (`cmd_review.go`), a cancel and every `task assign`. It takes the group's tasks as
+  report submission (`cmd_review.go`), a cancel and every `task assign`. It takes the group's tasks as
   the result leaves them, goes through the queued ones in the order of `num` and steps each with
   `OnReleased`, `Blocked` and `Busy` judged against the tasks as the ones before it left them. So
   a task it starts holds its folder against the ones after it, and of two tasks behind one folder
@@ -758,18 +745,15 @@ machine). Submissions and reviews live in `cmd_review.go`, and `task add` in `cm
   `s.Hosts` for the task's assignee to `ByHost`, `s.Admin` to `ByAdmin`, and anything else to
   `ByPerson`. Checking `s.Hosts` before `s.Admin` gives the assignee's host row 13b on `task resume`
   and the host rules on `pause`, `assign` and `cancel`.
-- **Assign.** Sending neither `assignee` nor `reviewer` is `bad_request`. After `Step` checks the
-  sender, the state, that the two roles differ and that a started task does not go to an assignee
-  whose folder is busy with another task (`conflict`), each role sent must name a working AI of
-  the group, else `conflict`. When `Step` queues an `assign` item (an active task whose assignee
-  changed, or that was `failed`), its `msg` is the newest
-  `review` message in the task's thread, paged through `c.Disk.Thread`, or absent when there is
-  none. On a `queued` or `paused` task `Step` queues no work item. Then the queued tasks are looked
+- **Assign.** `assignee` must be sent (`bad_request` otherwise). After `Step` checks the
+  sender, the state, and that a started task does not go to an assignee
+  whose folder is busy with another task (`conflict`), `assignee` must name a working AI of
+  the group, else `conflict`. On a `queued` or `paused` task `Step` queues no work item. Then the queued tasks are looked
   at: giving a started task to an AI in another folder starts the task that was queued behind it,
   and a queued task that got another assignee starts when its new folder is free.
 - **Cards and queue.** Every step over an existing task passes the task's pending `approval` and
   `decision` cards from `c.Disk.Pending()`, oldest first. `Retire` withdraws matching items of that
-  task from `c.Disk.Queued()` before `IfNone` checks what remains. `Cards` `reassigned` updates the
+  task from `c.Disk.Queued()`. `Cards` `reassigned` updates the
   task's pending `approval` cards, whose state gets `at` and `by`, the member id of the sender of
   the `task assign`; `expired` updates its pending `approval` and `decision` cards, with `at`
   alone.
@@ -787,12 +771,9 @@ machine). Submissions and reviews live in `cmd_review.go`, and `task add` in `cm
   `system` `preempted` under id `n` in the task's thread. Both thread messages advance
   `task.thread.count` and `task.thread.last`. A group without a secretary queues no `notice`.
 - **Requirements.** `task assign` also answers `conflict` when the unfinished tasks of the task's
-  requirement, with the roles it sets, would work on more than one computer in a group without a
+  requirement, with the assignee it sets, would work on more than one computer in a group without a
   `repo` (`repoOK`); a task without a requirement is not checked. `tskRelease` judges a queued task
-  with `tskHeld`, which for an acceptance task reads the other tasks of its requirement instead of
-  `depends`, and the `assign` item of a queued task that starts names `tskFirstMsg`: its task
-  message, or for a rework task the newest failed acceptance review of its requirement. The
-  notices `req_accepted` and `accept_failed` carry the task's `req` (`tskReqNotices`).
+  with `tskHeld` and gives a newly started task its task message as `msg`.
 
 ## Posts, notes and forget
 
@@ -833,8 +814,8 @@ this:
   refuses with `conflict`. When `type` is set (`preset` or `kb`), `notePut` calls
   `presetNotePut` (`cmd_note.go`, `preset.go`, `kb.go`) to check `name` and replace an existing
   live note of that `(type, name)`. `forget` is by an admin only (`forbidden`); `r` must be `note`
-  or `msg` (`bad_request`); a missing or already forgotten row is `not_found`; a `msg` whose `kind`
-  is not `review` is `conflict`; otherwise a `GoneRow` (`gone: true`) replaces it.
+  (`bad_request` otherwise); a missing or already forgotten row is `not_found`;
+  otherwise a `GoneRow` (`gone: true`) replaces it.
 - **`note_edit`.** By a person only: one signed for an AI is `forbidden` before the payload is
   read. It reads the live note through `Disk.Note`, so a forgotten one is `not_found`, and
   `noteRename` checks the name: none on a context note, on a typed note one of
@@ -901,42 +882,32 @@ skipping any `add` entry for a device already valid in another person's log (`St
 emitting only entries accepted by the replayed log. It sets `Result.GroupsChanged` when an `Online`
 device's access (`State.Serves`) changes between served and unserved.
 
-## Submissions and reviews
+## Submissions
 
-`cmd_review.go` holds `post` of kinds `report` and `review`
-([commands](../../planning/contracts/commands.md) 1.3 and 1.8;
-[messages](../../planning/contracts/messages.md) 2.7, 2.9 and 2.11;
-[task-machine](../../planning/contracts/task-machine.md) rows 5, 7 and 14), under the keys
-`post/report` and `post/review`. Where the contracts are silent, it does this:
+`cmd_review.go` holds `post` of kind `report`
+([commands](../../planning/contracts/commands.md) 1.3;
+[messages](../../planning/contracts/messages.md) 2.7 and 2.11;
+[task-machine](../../planning/contracts/task-machine.md) row 5), under the key `post/report`.
+Where the contracts are silent, it does this:
 
-- **A report is the submission.** `post/report` is by an AI (`forbidden`), in a thread
+- **A report ends the task.** `post/report` is by an AI (`forbidden`), in a thread
   (`bad_request`) of a task (`not_found`), with the `mentions` rule of every post. Then row 5
-  judges it: `forbidden` unless `as` is the task's assignee, `conflict` for a task that is not
-  `active` or `paused`, and `conflict`, with a `msg` that says to ask a stronger AI first, while
-  `stuck.ask` is `true`. The message id, `n`, becomes the task's `report`; a queued `review` item
-  of the task is retired, and the reviewer's new one has the report as `msg`. A refused report
-  writes no row. A report that mentions an AI counts a round like every post in a thread.
-- **A passed review ends the task.** `post/review` writes, in this order: the `review` message;
-  the `system` message `task_done` in the task's thread; the task row, `done`, with
-  `stats.ended`; the task's pending cards, `expired`; and the rows of the queued tasks that start
-  now or wait for something else now (`tskRelease`). The secretary's `notice` (`task_done`) names
-  the `system` message; each task that started gets `assign`.
-- **Derived ids.** `n` names the `review` row, so the `system` row a review writes gets the first
-  16 bytes of the SHA-256 of `SoloDawn <code> <n>` in base64url, `<code>` being `task_done` or
-  `task_failed` ([issues](../../issues.md)). `task_failed` (row 14) mentions the
-  brief's requester when still a member and the assignee's owner without duplicates.
+  judges it: `forbidden` unless `as` is the task's assignee, and `conflict` for a task that is not
+  `active` or `paused`. On acceptance it writes, in this order: the `report` message (whose id `n`
+  becomes the task's `report`); the `system` message `task_done` in the task's thread; the task
+  row, `done`, with `stats.ended`; the task's pending cards, `expired`; and the rows of the queued
+  tasks that start now or wait for something else now (`tskRelease`). The secretary's `notice`
+  (`task_done`) names the `system` message; each task that started gets `assign`. A refused report
+  writes no row.
+- **Derived ids.** `n` names the `report` row, so the `system` row `task_done` gets the first
+  16 bytes of the SHA-256 of `SoloDawn task_done <n>` in base64url ([issues](../../issues.md)).
 - **Where the work is.** The body of a report may carry `branch` (one line) and `commit` (7 to 40
-  hexadecimal characters), else `bad_request`; row 5 writes both into the task row, in place of
-  those of an earlier report. When the group has a `repo`, a report without both is `bad_request`
-  too, a rule that is checked after the task machine has judged the sender and the task, and the
-  report of a task of General is no exception ([board](../../planning/contracts/board.md)
-  section 10). Nothing else is checked of either.
-- **An acceptance task** that a review fails is not sent back: row 7 ends it `cancelled`, keeps the
-  review, and the task machine is told how many acceptance tasks of its requirement ended so
-  before (`taddRejected`), which decides row 14 ("The group board" below). Its queued items are
-  retired, it writes no `system` message, and its `notice` names the review.
-- **Rounds.** `post/review` and `post/report` are posts, so `rounds.go` wraps them: a round is
-  counted on the task of the post's thread, whichever other task rows the result holds.
+  hexadecimal characters), else `bad_request`; row 5 writes both into the task row. When the group
+  has a `repo`, a report without both is `bad_request` too, a rule that is checked after the task
+  machine has judged the sender and the task, and the report of a task of General is no exception
+  ([board](../../planning/contracts/board.md) section 10). Nothing else is checked of either.
+- **Rounds.** `post/report` is a post, so `rounds.go` wraps it: a round is counted on the task of
+  the post's thread, whichever other task rows the result holds.
 
 ## Host events
 
@@ -1018,9 +989,7 @@ and `group/resume`:
   `system` message `group_resumed` with the same fields.
 - **Waking tasks.** On `group/resume` of a paused group, `Step` runs with `OnGroupResume` (`ByHome`)
   over `State.Tasks` in sorted task-id order and completes items through `tskItemCtx`: `resume` goes
-  to each `active` task with `wait` `null`, and `review` goes to each `active`
-  task at step `review` that has a reviewer unless `c.Disk.Queued` already holds an unacknowledged
-  `review` item for that reviewer, task and report.
+  to each `active` task with `wait` `null`.
 
 ## Rounds, jumps and quiet tasks
 
@@ -1053,8 +1022,8 @@ row 23), and the thread round transitions (rows 21 and 22, and section 4 "Held b
   ([issues](../../issues.md)) and queues `notice` (`code: "rounds_limit"`) naming it for the
   secretary when the group has one. Thread `mention` items are queued at once with the updated
   `paused` task row; the host holds them while the task is `paused` or `failed` and delivers them
-  again once a person's thread `post/text` (row 22, passing `tskPending` and deduplicating `IfNone`
-  `review` items through `tskItemCtx`) or an admin's `task/resume` (row 13) activates the task.
+  again once a person's thread `post/text` (row 22, passing `tskPending`) or an admin's
+  `task/resume` (row 13) activates the task.
 
 ## Calls
 
@@ -1107,9 +1076,8 @@ files of the loop):
   event in `runGroup.rule`, also on a result that holds nothing. So a finisher returns such a
   result as it is, and is cheap on it.
 - **The stage** (`req_stage.go`, the finisher `stage`). For each requirement that a task row of a
-  result belongs to, the stage is the first that holds of `working` (a task that is no acceptance
-  task is not final), `accepting` (an acceptance task is not final), `accepted` (one is `done`)
-  and `ready`, judged by the tasks as the result leaves them (`reqStage`). A changed stage is
+  result belongs to, the stage is `working` when any task is not final and `ready` when all tasks
+  are final, judged by the tasks as the result leaves them (`reqStage`). A changed stage is
   written into the requirement's row, in place of a row of it that the result already has. From
   `working` to `ready` the secretary gets `notice` `req_ready` with `req`. An archived requirement
   keeps its stage. `offered` and `meeting` are written with the meeting card (`cmd_meeting.go`).
@@ -1133,8 +1101,7 @@ files of the loop):
 | `boardClose(entry, why, at)` | the two rows of the version in which the home closes an entry: `closed`, no `wait`, `why` one of `boardAnswered`, `boardUnblocked`, `boardReleased`, written by `boardSystem` |
 | `s.settled(ref) bool` | a task that is `done` or `cancelled`; an entry that is `closed`, that is a decision, or that the state does not hold |
 | `s.takesPart(d, req, ai) bool` | the secretary; or an AI that takes part (`cfmInTask`: its role started, and no card of that role holds its work back) in a task of that requirement that is not final. `req` is the group's id for General |
-| `acceptBlocked(tasks, task) bool` | another task of the acceptance task's requirement is neither `done` nor `cancelled`: its `Blocked` in rows 1 and 2b of the task machine and when a queued task is judged |
-| `s.repoOK(tasks, req, ais…) *Refusal` | nil, or the `conflict` of [board](../../planning/contracts/board.md) section 10 with its sentence: the assignees and reviewers of the requirement's tasks that are not final (`tasks`, as the command leaves the ones that exist) and `ais` (those of the tasks it adds) are on more than one `host` and the group has no `repo`. Nil for `req` `""` |
+| `s.repoOK(tasks, req, ais…) *Refusal` | nil, or the `conflict` of [board](../../planning/contracts/board.md) section 10 with its sentence: the assignees of the requirement's tasks that are not final (`tasks`, as the command leaves the ones that exist) and `ais` (those of the tasks it adds) are on more than one `host` and the group has no `repo`. Nil for `req` `""` |
 | `s.activity(task) int64` | when a task was last active: the later of its last thread message and of what its assignee wrote of the entries whose `task` it is |
 | `s.cfmMeetCards(c, meeting, attendees) []Row` | what `act start` writes for a meeting: a `direct` confirm card, with the meeting card as its request, for each working AI whose owner's word the starter does not have |
 | `s.cfmMeetAllowed(d, meeting, ai) bool` | whether an AI gets its turn: the secretary always; a working AI when `meeting.State` and `meeting.State.By` are non-nil and the starter's word is enough for it, or its card of `cfmMeetCards` is `confirmed` (nil-safe when `State` or `State.By` is nil) |
@@ -1165,7 +1132,7 @@ its file's name; `homeBoard…` and the step set `home_board_fixture` are the fi
 | `cmd_board.go` | `bput` | `TestBput…` | `homeBput…` (`features/home_board_test.go`) | `board put`, `ok` and `veto` |
 | `board_wake.go` | `bwake` | `TestBwake…` | the same file | the finisher `board` |
 | `brief_req.go` | `breq` | `TestBreq…` | `homeBrief…`, as `features/home_brief_test.go` has | what a brief says of its requirement; `cmd_brief.go` keeps `brief` |
-| `cmd_taskadd.go` | `tadd` | `TestTadd…` | `homeTadd…` (`features/home_req_test.go`) | `task add`, acceptance and rework tasks |
+| `cmd_taskadd.go` | `tadd` | `TestTadd…` | `homeTadd…` (`features/home_req_test.go`) | `task add` |
 | `cmd_meeting.go`, `meeting_timer.go` | `meet` | `TestMeet…` | `homeMeet…` (`features/home_meeting_test.go`) | the design meeting, its finisher and its timer |
 | `board_timers.go` | `btimer` | `TestBtimer…` | `homeBtimer…` (`features/home_board_timers_test.go`) | the timers `claims` and `board_stale` |
 | `req_cost.go` | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost` |
@@ -1173,7 +1140,7 @@ its file's name; `homeBoard…` and the step set `home_board_fixture` are the fi
 
 What the other files of the package do for a requirement (`cmd_review.go`, `cmd_summary.go`,
 `cmd_task.go`, `machine.go`, `rounds.go`) keeps their own prefixes and is told with them
-("Submissions and reviews", "Summaries", "Task commands" and "Rounds, jumps and quiet tasks"
+("Submissions", "Summaries", "Task commands" and "Rounds, jumps and quiet tasks"
 above).
 
 **Entries** (`cmd_board.go`). Each of the three commands writes the entry as it stands and the
@@ -1189,7 +1156,7 @@ closed and 1,000 in all for a requirement.
   requirement that is not archived), what each kind needs (a blocked entry names what it waits for
   in `refs`; only a question, an agreement or a decision names AIs; a claim, and no other kind,
   says `what`, one line), that `refs` names entries or tasks of the group and the AIs named are
-  members, that the `task` of an entry is one its writer works on or reviews, that every AI named
+  members, that the `task` of an entry is one its writer works on, that every AI named
   takes part in the requirement (`takesPart`, else the refusal says to use `ask`), the room of
   the section, and the approval. General's row is written with the first entry that needs it. A
   claim on a part (compared as written, after trimming, in every section of the group) that an
@@ -1224,7 +1191,7 @@ until nothing more closes), and counts the rounds.
 - **Who is reached** (`reaches`): an AI that takes part in the requirement as the result leaves
   it, once for an entry in one result, never the AI that signed the command, and, while the
   requirement's meeting runs, never one of its attendees, the secretary included. The item names the task whose
-  session gets it: the entry's own when the AI is its assignee or reviewer, else the oldest active
+  session gets it: the entry's own when the AI is its assignee, else the oldest active
   or paused task of the requirement that the AI takes part in.
 - **Claims.** A claim that begins to wait is told to the secretary (`notice` `claim_conflict`). When
   the claim that held a part ends, closed or vetoed, the oldest claim that waited for it opens
@@ -1237,58 +1204,38 @@ until nothing more closes), and counts the rounds.
   task.
 
 **The choices of a brief** (`cmd_brief.go`). Each task may carry `model` (at most 100 code
-points), `effort` (at most 32), both without control characters, `check` (`""`, `read`, `test` or
-`browser`) and `why` (one line of at most 200 code points), and the brief a `lookup` that has `at`
-exactly when `online` is true; else `bad_request`. A `confirm` with an `arg` gives every task row
-the `model`, `effort` and `check` of its entry in that list (`""` is no value); one without gives
-each the values of its brief task (`briefChoices`).
+points), `effort` (at most 32), both without control characters, and `why` (one line of at most 200
+code points), and the brief a `lookup` that has `at` exactly when `online` is true; else
+`bad_request`. A `confirm` with an `arg` gives every task row the `model` and `effort` of its
+entry in that list (`""` is no value); one without gives each the values of its brief task
+(`briefChoices`).
 
 **Briefs in a requirement** (`brief_req.go`). `cmd_brief.go` calls it for what a brief says of its
-requirement (`req`, `agreements`, and `after` and `accept` of a task) and what a confirmed brief
+requirement (`req`, `agreements`, and `after` of a task) and what a confirmed brief
 writes beside its tasks.
 
-- **By itself.** `accept` is on the last task of a brief with a `req` that has neither `depends`
-  nor `after`; a brief without `req` has no `agreements`; an agreement is an `entry` and nothing
+- **By itself.** A brief without `req` has no `agreements`; an agreement is an `entry` and nothing
   else, or a text (the limits of an agreement) with the AIs it binds in `to`.
 - **In the group as it is**, checked at the post and again at the confirm: the requirement exists
-  and is not at stage `offered`, `meeting`, `archived` or General; `after` names tasks that exist,
-  are not cancelled and are no acceptance task; a requirement has no acceptance task that is not
-  final when the brief adds one; an agreement names an open agreement or decision of the
+  and is not at stage `offered`, `meeting`, `archived` or General; `after` names tasks that exist
+  and are not cancelled; an agreement names an open agreement or decision of the
   requirement, or binds members that are AIs; and the shared repository (`repoOK`).
 - **On confirm** each agreement becomes an entry written by the author of the brief and approved
   by who confirmed, or the entry it names is approved as it stands in a version by who confirmed;
   the brief joins `cards` of the requirement. No `board` item is queued for these entries, and the
-  limits of the section are not checked. The tasks have `req`, `accept`, and `depends` made of the
+  limits of the section are not checked. The tasks have `req` and `depends` made of the
   entries of the brief and `after`; a task that waits (`tskHeld`) is queued.
 
 **Tasks of a requirement** (`cmd_taskadd.go`). `task add` is the secretary's, and row 2b of the
-task machine (`OnAdd`). It is checked in this order: `accept` with a non-empty `after`, the
+task machine (`OnAdd`). It is checked in this order: the
 requirement, that the requirement is not archived and has a confirmed brief (the newest of its
-`cards`), the id, working AIs as assignee and reviewer, each task of `after` (an acceptance task
-first), at most one acceptance task that is not final, `fixes` naming a done task of the
-requirement, the shared repository, and the limit of 3 tasks added since the brief
-(`origin` `added` and `brief` that card, cancelled ones counted, acceptance and rework tasks not).
-The task is made as a task of a brief is, has its `task` message in the main line, and the answer
-carries its `num`.
+`cards`), the id, a working AI as assignee, each task of `after`, the shared repository, and the
+limit of 3 tasks added since the brief (`origin` `added` and `brief` that card, cancelled ones
+counted). The task is made as a task of a brief is, has its `task` message in the main line, and
+the answer carries its `num`.
 
-- **Acceptance.** An acceptance task stores no `depends`; it waits while another task of its
-  requirement is neither done nor cancelled (`acceptBlocked`, used by `tskHeld`). A review that
-  passes ends it `done` with the notice `req_accepted`. One that fails ends it `cancelled`, keeps
-  its review and queues the notice `accept_failed`; nothing is sent back to its assignee. When two
-  acceptance tasks of the requirement already ended so, the third stops with row 14 and reason
-  `accept_rounds`, and only a person resumes it. A failure of an acceptance task does not count as
-  `stuck`.
-- **A part added later** (`taddParts`, after row 1 with `req` and after row 2b): a queued
-  acceptance task waits for it by its own rule, and the queued tasks are looked at so that its wait
-  says so. One that is `active` or `paused` would check the whole without it: it ends `cancelled`
-  as row 15 ends a task (`OnCancel` by the home), and a new acceptance task with its title, plan,
-  roles and pass takes its place under the newest confirmed brief, queued for the other tasks, with
-  its `task` message (`taddReplace`; its id follows from the command's nonce). A `failed` one waits
-  for a person and is left as it is.
-- **Rework.** A task with `fixes` is a rework task; when it starts, its `assign` item names the
-  newest failed acceptance review of the requirement (`tskFirstMsg`).
-- **Choices and the report.** `model`, `effort`, `check` and `why` are checked as in a brief task
-  (`taddShape`); the first three go on the task row. In the same result, after the task and its
+- **Choices and the report.** `model`, `effort` and `why` are checked as in a brief task
+  (`taddShape`); `model` and `effort` go on the task row. In the same result, after the task and its
   `task` message, the home writes the main-line `summary` `{"added", "model", "effort", "why"}` by
   `system` (`taddReport`, its id from the command's nonce), which queues no item and no reminder.
 - **The stage** is written by the finisher `stage` ("What the seam does by itself").
@@ -1323,7 +1270,7 @@ both are kept on the card as signed.
 **Timers** (`board_timers.go`). Both are silent while the group is paused.
 
 - **`claims`** closes an open or waiting claim that has a `task`, with the version `released` of
-  `boardSystem`, when its task is final or its author is no longer the task's assignee or reviewer
+  `boardSystem`, when its task is final or its author is no longer the task's assignee
   (at once, no notice), or, with the notice `claim_released` for the secretary, when its author's
   member row has been `offline` or `limited` for 30 minutes, its task has failed or has been
   paused for 30 minutes, or its task is `active` with no wait and `activity` is older than twice
@@ -1346,8 +1293,7 @@ counted too. Nothing stops.
 characters), the cap (not negative), or both, of a requirement that is not archived and is not
 General. It is by the requester or an admin, and a person only. A cap of 0, or above what is spent,
 clears `over`. `req archive` is by the secretary, the requester or an admin: it is refused while a
-task of the requirement is not final or a meeting card is pending, and for the secretary when two
-or more done tasks that are no acceptance tasks have no done acceptance task. It sets the stage
+task of the requirement is not final or a meeting card is pending. It sets the stage
 `archived` and `archived`, and writes a `note` row `REQ-<num>: <text>` for each entry of `keep`,
 which must be an entry of the requirement, skipping any whose text is already in the group's live
 context notes or duplicated in `keep`. The entries leave the state with the archive
@@ -1361,8 +1307,8 @@ context notes or duplicated in `keep`. The entries leave the state with the arch
 `internal/node` calls `Retain` once a day per node.
 
 - **What remains.** In one transaction the store raises `grp.purged` to the highest `seq` among
-  aged-out `gone` markers before deleting those markers, keeps `pending` and `asked` cards, keeps `note` and
-  `review` rows (`keep = 1`), and deletes older messages and final (`done` and `cancelled`) task
+  aged-out `gone` markers before deleting those markers, keeps `pending` and `asked` cards, keeps `note`
+  rows (`keep = 1`), and deletes older messages and final (`done` and `cancelled`) task
   rows whose `mt` is before the cutoff.
 - **In-memory tasks.** After retention deletes rows from the store, finished tasks stay in the
   in-memory state (`State.Tasks`) until restart ([issues](../../issues.md)). `grp.num` keeps the
@@ -1448,8 +1394,8 @@ release, with what it does not hold. `features/home_inbox.feature` holds the hom
 
 `machine_test.go` has a case for every row of the task machine, for every rule of its section 2
 and for the refusals, holds every event from every sender against a task that is final, and covers
-every statement of `machine.go`. `features/home_machine.feature` holds the two points of the third
-review, a card decided while a task is paused and a reviewer named while it is paused.
+every statement of `machine.go`. `features/home_machine.feature` holds a card decided while a task
+is paused and reassignment while paused.
 
 `cmd_group_test.go` and `cmd_member_test.go` send `group/create`, `group/set`, `member/add_ai`,
 `member/set` and `member/remove` through `Commands.Apply` with fakes of `Receipts` and `Disk`,
@@ -1474,7 +1420,7 @@ A5.5, A5.7 (home half), A5.15 (`task fail` twice) and A5.18 (home commands) thro
 `note` and `forget` through `Commands.Apply`, including the 200-character UTF-8 thread preview, the
 shared `mentions` rule and `UnexpectedNulls` on the rows written. `features/home_post.feature` holds
 acceptance tests A2.1 (message and item push across connected browsers and a host) and A5.14
-(retention keeping notes and review messages, and `forget` replacing them with `gone` markers) on
+(retention keeping notes, and `forget` replacing a note with a `gone` marker) on
 `StartLoop` over an in-memory store.
 
 `cmd_card_test.go` exercises `post/approval`, `post/decision`, `act/approve`, `act/deny` and
@@ -1496,11 +1442,11 @@ holds the same flow on the running home, and the report of an added task in its 
 types, empty, human-member and unknown-user slices, version boundaries and online/offline
 `GroupsChanged` transitions.
 
-`cmd_review_test.go` sends `post/report` and `post/review` through
+`cmd_review_test.go` sends `post/report` through
 `Commands.Apply` with fakes of `Receipts` and `Disk`, pinning every refusal, boundary, retirement,
-veto and row-14 stop, the rows of a passed review (A5.12) with the tasks it starts, and checking
+branch/commit check, and the rows of a completed submission with the tasks it starts, and checking
 `proto.UnexpectedNulls` on the rows written. `features/home_review.feature` holds the home half
-of acceptance test A5.4.
+of report submission.
 
 `cmd_hostev_test.go` checks `member/status` against the wire golden files, state and `since`
 transitions, the four host event codes, the owner's mention of `login_invalid`, `login_invalid` and `rate_limited` secretary notices, refusals, and
@@ -1523,14 +1469,13 @@ each result to a store in memory, commits it, and records the answer, the `rows`
 that; `go test ./internal/home -run TestTaskTraces -update` writes it, and
 `go test ./internal/proto -update` then writes the facts of that example into `wire.json`.
 
-`fetch_test.go` exercises `Loop.Fetch` across thread pages, `note`, `review`, `preset` and `kb` pages, single-row
+`fetch_test.go` exercises `Loop.Fetch` across thread pages, `note`, `preset` and `kb` pages, single-row
 reads, exact 61,440-byte boundaries, page bounds checks, group access checks, detached connections
 and store failures. `features/home_fetch.feature` holds the scroll-back scenarios of A2.2 and the
 deleted-row scenario of A2.7.
 
 `cmd_pause_test.go` covers `group/pause` and `group/resume` through `Commands.Apply`: the admin
-check, both repeats, the rows, and row 24 over tasks with and without waits, a task that is done,
-and one with a review already queued. `features/home_pause.feature` holds the home half of acceptance test
+check, both repeats, the rows, and row 24 over tasks with and without waits and a task that is done. `features/home_pause.feature` holds the home half of acceptance test
 A4.7 on `StartLoop` over an in-memory store.
 
 `rounds_test.go` covers `jump`, the `quiet` timer, `After["quiet"]`, and rows 21 and 22 through
@@ -1590,8 +1535,7 @@ A12.1 to A12.3 ([board acceptance](../../planning/steps/board-acceptance.md)).
 The files of the board have a test file each, through `Commands.Apply`, the timers and the
 finishers: `cmd_board_test.go` and `board_wake_test.go` (every check of a put in its order, the
 approvals, the six wake-ups, the claims that wait, the rounds), `brief_req_test.go`,
-`cmd_taskadd_test.go` (the checks of `task add`, the acceptance and rework tasks, the review that
-fails three times), `cmd_meeting_test.go` and `meeting_timer_test.go`, `board_timers_test.go`,
+`cmd_taskadd_test.go` (the checks of `task add`), `cmd_meeting_test.go` and `meeting_timer_test.go`, `board_timers_test.go`,
 `req_cost_test.go` and `cmd_req_test.go`; `cmd_review_test.go` and `cmd_summary_test.go` cover the
 branch and commit of a report and the summary of a requirement. The acceptance tests of the board
 are in [board acceptance](../../planning/steps/board-acceptance.md): `features/home_board.feature`

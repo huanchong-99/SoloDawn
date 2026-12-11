@@ -40,7 +40,7 @@
   "people.leave": "Leave",
   "people.remove.confirm": "Confirm removal",
   "people.leave.confirm": "Confirm leaving",
-  "people.conflict": "A person cannot leave or be removed while one of their AIs is assigned to or reviewing an unfinished task.",
+  "people.conflict": "A person cannot leave or be removed while one of their AIs is assigned to an unfinished task.",
   "people.remove.code": "If the group has an invitation code open, it is ended as well.",
   "people.join.badge": "Group invitation",
   "people.join.body": "Choose the name people in this group will see.",
