@@ -45,6 +45,7 @@ const cliLabels: Record<string, string> = {
   codex: 'Codex',
   opencode: 'OpenCode',
   qwen: 'Qwen Code',
+  dsh: 'DSH',
 };
 
 /** Display label of an AI CLI identifier. */

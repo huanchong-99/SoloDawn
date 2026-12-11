@@ -30,4 +30,5 @@ test('offersTerminal is false when a connected host declares no takeover for the
   expect(offersTerminal(home, info.agents[0].agent)).toBe(false);
   expect(offersTerminal(home, info.agents[1].agent)).toBe(true);
   expect(offersTerminal(home, 'opencode')).toBe(false);
+  expect(offersTerminal(home, 'dsh')).toBe(false);
 });

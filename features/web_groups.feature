@@ -162,7 +162,7 @@ Feature: Group list and group cache of the web client
   Scenario: An external AI is never the secretary
     Given an owned computer "workstation" whose Claude Code has an account type
     When the person opens "New group" and presses "External AI"
-    Then no AI is the secretary and the dialog says "The secretary must be Claude Code, Codex, OpenCode or Qwen Code"
+    Then no AI is the secretary and the dialog says "The secretary must be Claude Code, Codex, OpenCode, Qwen Code or DSH"
     When the person ticks "Claude Code"
     Then "Claude Code" is the secretary
     When the person removes the external AI and presses "External AI" again

@@ -224,6 +224,7 @@ describe('labels, URLs, prompts and #pair= capture', () => {
     expect(cliName('codex')).toBe('Codex');
     expect(cliName('opencode')).toBe('OpenCode');
     expect(cliName('qwen')).toBe('Qwen Code');
+    expect(cliName('dsh')).toBe('DSH');
     expect(cliName('custom')).toBe('custom');
 
     choose('lang', 'en');

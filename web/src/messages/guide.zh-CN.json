@@ -30,7 +30,7 @@
   "guide.step.ais.body": "看看这台电脑上找到了哪些 AI，为每个选好账号类型：个人订阅、团队方案或 API key。",
   "guide.step.ais.other": "其他 AI，比如 Antigravity 或 Cursor，之后也能作为工作 AI 进群：给它一段提示词，它自己接入。",
   "guide.step.ais.go": "去确认",
-  "guide.step.ais.none": "还没找到能当秘书的 AI。秘书必须是 Claude Code、Codex、OpenCode 或 Qwen Code 之一：先在这台电脑上装好并登录其中一个，再重新检测。",
+  "guide.step.ais.none": "还没找到能当秘书的 AI。秘书必须是 Claude Code、Codex、OpenCode、Qwen Code 或 DSH 之一：先在这台电脑上装好并登录其中一个，再重新检测。",
   "guide.step.ais.none.other": "其他 AI（比如 Antigravity、Cursor）之后可以作为工作 AI 进群。",
   "guide.step.ais.again": "重新检测",
   "guide.step.ais.connecting": "「{name}」连接中",

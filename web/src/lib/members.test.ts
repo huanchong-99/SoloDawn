@@ -1135,6 +1135,7 @@ describe('add-AI candidates, suggested names, errors and host commands', () => {
     expect(suggestedName(group, undefined, false)).toBe('');
     expect(suggestedName(group, 'claude', false)).toBe('Claude Code');
     expect(suggestedName(group, 'qwen', false)).toBe('Qwen Code');
+    expect(suggestedName(group, 'dsh', false)).toBe('DSH');
     expect(suggestedName(group, 'claude', true)).toBe('Secretary');
 
     const { group: noInfo } = makeGroup({ withInfo: false });
