@@ -231,6 +231,7 @@ export const schemaOf: Record<string, GenericSchema> = {
   'row-msg-decision-settled': p.MsgRow,
   'row-msg-handback': p.MsgRow,
   'row-msg-meeting-ended': p.MsgRow,
+  'row-msg-meeting-ended-self': p.MsgRow,
   'row-msg-meeting-pending': p.MsgRow,
   'row-msg-meeting-recommend': p.MsgRow,
   'row-msg-meeting-skipped': p.MsgRow,

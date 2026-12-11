@@ -454,6 +454,8 @@ func homeBriefReqSteps(sc *godog.ScenarioContext, w *homeBriefReqWorld) {
 	sc.Step(`^the board home has the acceptance task (\d+) of (REQ-\d+), which waits$`, func(n int, req string) error {
 		return w.putTask(n, req, "ai-two", "ai-one", "queued", nil)
 	})
+	sc.Step(`^(REQ-\d+) has a pre-upgrade pending brief (B\d+) without reason or card entry$`, w.seedPreUpgradeBrief)
+	sc.Step(`^the secretary adds a task "([^"]*)" to (REQ-\d+)$`, w.addTaskToReq)
 	sc.Step(`^the secretary posts the board brief (B\d+) for (REQ-\d+|no requirement)(?: with the agreement "([^"]*)" for "([^"]*)")?(?: (?:and|with) the entry (E\d+))?(?: whose first task comes after task (\d+))?( whose last task is the acceptance task)?$`, w.post)
 	sc.Step(`^the secretary posts the board brief (B\d+) replacing (B\d+)$`, w.postReplacing)
 	sc.Step(`^Alex confirms the board brief (B\d+)$`, func(label string) error {
@@ -564,6 +566,47 @@ func (w *homeBriefReqWorld) postReplacing(label, oldLabel string) error {
 	h := w.header("post", "secretary")
 	w.briefs[label] = h.Nonce
 	return w.send("secretary", proto.Post[proto.BriefBody]{HomeCommand: h, Kind: "brief", Mentions: []proto.ID{}, Body: body})
+}
+
+func (w *homeBriefReqWorld) seedPreUpgradeBrief(reqLabel, label string) error {
+	req, err := w.req(reqLabel)
+	if err != nil {
+		return err
+	}
+	three, one := w.id("ai-three"), w.id("ai-one")
+	body, err := marshalNoEscape(proto.BriefBody{
+		Title: "Show the connection path", Goal: "People see how a peer is connected.",
+		Criteria: []string{"A path change shows within 1 s."}, Scope: proto.BriefScope{In: []string{"node events"}, Out: []string{}},
+		Tasks: []proto.BriefTask{
+			{Title: "Report path changes", Assignee: three, Depends: []int{}},
+			{Title: "Show the path", Assignee: one, Depends: []int{0}},
+		},
+		Requester: w.id("Alex"), Req: req.ID,
+	})
+	if err != nil {
+		return err
+	}
+	cardID := w.id("legacy " + label)
+	w.briefs[label] = proto.ID(cardID)
+	msg := proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: cardID}, Group: w.group,
+		By: w.id("secretary"), Kind: "brief", Timestamp: w.clock.Load(), Mentions: []string{w.id("Alex")},
+		Body: body, State: &proto.CardState{Status: "pending"},
+	}
+	return w.seed(home.RowOf(msg))
+}
+
+func (w *homeBriefReqWorld) addTaskToReq(title, reqLabel string) error {
+	cmd := proto.TaskAdd{
+		TaskCommand: proto.TaskCommand{HomeCommand: w.header("task", "secretary"), Op: "add", ID: proto.ID(w.id("added " + title))},
+		Req:         proto.ID(w.ids[reqLabel]),
+		Title:       title,
+		Plan:        "Handle follow-up detail.",
+		Assignee:    proto.ID(w.id("ai-one")),
+		After:       []proto.ID{},
+		Why:         "Routine follow-up.",
+	}
+	return w.send("secretary", cmd)
 }
 
 func (w *homeBriefReqWorld) recordOpenedReq(cardID string) error {

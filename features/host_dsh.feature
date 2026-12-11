@@ -1,0 +1,31 @@
+Feature: DSH fifth built-in driver
+
+  Scenario: DSH is discovered automatically with its version, capabilities and models
+    Given a fake DSH binary on PATH advertising its models
+    When the host probes its agents
+    Then DSH is discovered with version "0.2.2-rc.5", api_key only, takeover none, and 2 models
+
+  Scenario: Two DSH members in one group run with different models and preserve Chinese text
+    Given a fake DSH binary on PATH for two members in one group
+    When the two DSH members run turns with different models and Chinese text
+    Then both DSH turns complete with their own model, thinking level and intact UTF-8 text
+
+  Scenario: A DSH session resumes the same conversation by session id
+    Given a fake DSH binary on PATH for a first start and a resume
+    When the DSH session runs a turn, closes, and starts again
+    Then the second start resumes the same DSH session id and completes
+
+  Scenario: A running DSH turn can be cancelled and stays usable
+    Given a fake DSH binary on PATH that accepts cancellation
+    When a DSH turn is interrupted
+    Then the DSH turn ends with status "interrupted"
+
+  Scenario: A DSH permission request becomes an approval card answered by the owner
+    Given a fake DSH binary on PATH that asks permission for a bash command
+    When the DSH turn triggers a permission request and the owner allows it
+    Then the owner received a command approval card and the DSH turn completes
+
+  Scenario: DSH can run as the group secretary
+    Given a fake DSH binary on PATH expecting secretary instructions
+    When a DSH secretary session runs its first turn
+    Then the DSH secretary receives the secretary instructions and completes

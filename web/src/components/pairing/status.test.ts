@@ -197,7 +197,7 @@ it('shows node name, fingerprint and Trust this computer action in confirm stage
   expect(btn[0].textContent?.trim()).toBe('信任这台电脑');
 });
 
-it('lists the four managed CLIs in ai_none and shows Which AIs can join only for owner pairing', async () => {
+it('lists the five managed CLIs in ai_none and shows Which AIs can join only for owner pairing', async () => {
   prefs.lang = 'en';
   show(StatusPanel, {
     session: {
@@ -208,12 +208,12 @@ it('lists the four managed CLIs in ai_none and shows Which AIs can join only for
     } as unknown as PairingSession,
   });
   expect(all('.link-steps li').at(-1)!.textContent).toContain(
-    'No Claude Code, Codex, OpenCode or Qwen Code found yet',
+    'No Claude Code, Codex, OpenCode, Qwen Code or DSH found yet',
   );
   prefs.lang = 'zh-CN';
   flushSync();
   expect(all('.link-steps li').at(-1)!.textContent).toContain(
-    '还没发现 Claude Code、Codex、OpenCode 或 Qwen Code',
+    '还没发现 Claude Code、Codex、OpenCode、Qwen Code 或 DSH',
   );
   await closePage();
 
@@ -227,7 +227,7 @@ it('lists the four managed CLIs in ai_none and shows Which AIs can join only for
   expect(all('section.which')).toHaveLength(1);
   expect(text('section.which h2#which-h')).toBe('Which AIs can join');
   expect(texts('section.which li b')).toEqual([
-    'Found by itself: Claude Code, Codex, OpenCode and Qwen Code.',
+    'Found by itself: Claude Code, Codex, OpenCode, Qwen Code and DSH.',
     'Any other AI that can use MCP tools, such as Antigravity, Cursor or a desktop agent.',
   ]);
   expect(texts('section.which li > div > span')).toEqual([

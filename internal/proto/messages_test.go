@@ -278,7 +278,7 @@ func TestMeetingGoldens(t *testing.T) {
 		Status: "skipped", By: person, At: boardTS + 300000, Act: actExampleAt(t, "meeting", "skip", "", "", boardTS+300000),
 	}, 962))
 	golden(t, "row-msg-meeting-ended", exampleRow(t, m, body, MeetingEndedState{
-		Status: "ended", By: person, At: boardTS + 300000, Act: startAct, Attendees: []string{agent, reviewer},
+		Status: "ended", By: person, At: boardTS + 300000, Act: &startAct, Attendees: []string{agent, reviewer},
 		End: "ready", Rounds: 2,
 	}, 963))
 	actExampleAt(t, "meeting", "stop", "", "", boardTS+800000)
@@ -297,6 +297,15 @@ func TestMeetingGoldens(t *testing.T) {
 		RowHeader: RowHeader{"msg", selfID, 965}, Pos: 965, Group: group,
 		By: secretary, Kind: "meeting", Timestamp: boardTS + 250000, Mentions: []string{person},
 		Body: selfBody, State: MeetingStartedState{Status: "started", By: secretary, At: boardTS + 250000, Attendees: []string{agent, reviewer}},
+		Env: new(signed(node, string(wireJSON(t, selfPost)))),
+	})
+	golden(t, "row-msg-meeting-ended-self", MessageRow[MeetingBody, MeetingEndedState]{
+		RowHeader: RowHeader{"msg", selfID, 966}, Pos: 966, Group: group,
+		By: secretary, Kind: "meeting", Timestamp: boardTS + 250000, Mentions: []string{person},
+		Body: selfBody, State: MeetingEndedState{
+			Status: "ended", By: secretary, At: boardTS + 250000, Attendees: []string{agent, reviewer},
+			End: "ready", Rounds: 1,
+		},
 		Env: new(signed(node, string(wireJSON(t, selfPost)))),
 	})
 

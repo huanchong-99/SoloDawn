@@ -227,6 +227,7 @@ var shapes = map[string]reflect.Type{
 	"row-msg-decision-settled":       card[DecisionBody, DecisionDecidedState](),
 	"row-msg-handback":               plain[EmptyBody](),
 	"row-msg-meeting-ended":          card[MeetingBody, MeetingEndedState](),
+	"row-msg-meeting-ended-self":     card[MeetingBody, MeetingEndedState](),
 	"row-msg-meeting-pending":        card[MeetingBody, StatusOnly](),
 	"row-msg-meeting-recommend":      card[MeetingBody, StatusOnly](),
 	"row-msg-meeting-skipped":        card[MeetingBody, ActedState](),

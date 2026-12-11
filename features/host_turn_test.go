@@ -83,7 +83,7 @@ func hostTurnSteps(sc *godog.ScenarioContext, _ fixtures) {
 	cleanup := afterScenario(sc)
 	sc.Step(`^a host turn fixture$`, func() error { return w.setup(cleanup) })
 	sc.Step(`^I read the instructions for a "([^"]+)" session$`, w.readInstructions)
-	sc.Step(`^the instructions are under 60 lines and include "([^"]+)"$`, w.checkInstructions)
+	sc.Step(`^the instructions are under 60 lines and include "(.+)"$`, w.checkInstructions)
 	sc.Step(`^the host composes the first assign turn of task 12$`, w.composeFirstAssign)
 	sc.Step(`^the composed turn text is:$`, w.checkTurnText)
 	sc.Step(`^the host composes a mention turn from an AI claiming owner authority in text$`, w.composeAIMention)

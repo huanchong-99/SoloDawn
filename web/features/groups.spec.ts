@@ -1398,11 +1398,11 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     });
 
     Then(
-      'no AI is the secretary and the dialog says "The secretary must be Claude Code, Codex, OpenCode or Qwen Code"',
+      'no AI is the secretary and the dialog says "The secretary must be Claude Code, Codex, OpenCode, Qwen Code or DSH"',
       () => {
         expect(all('dialog input[type="radio"]:checked')).toEqual([]);
         expect(text('dialog p.warn[role="status"]')).toContain(
-          'The secretary must be Claude Code, Codex, OpenCode or Qwen Code',
+          'The secretary must be Claude Code, Codex, OpenCode, Qwen Code or DSH',
         );
       },
     );

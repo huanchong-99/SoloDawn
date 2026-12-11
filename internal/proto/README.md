@@ -198,8 +198,9 @@ the type does not name, not with `Decode`.
   carry `v` 6 (`group delete` adds `op: "delete"` on `GroupCommand`, `deleted` on `Welcome` and
   `Groups`, and error code `deleted`). The simpler task flow (`messages.md` 2.1, `board.md` 4.2,
   `mcp-tools.md` section 2) adds optional `reason` on `BriefBody`, optional `start` (`True`) on
-  `MeetingBody` and `MeetingSigned`, and makes `MeetingStartedState.Act` optional (`*Envelope`,
-  omitted when started directly by the secretary); `testdata/tools.json` requires `reason` on
+  `MeetingBody` and `MeetingSigned`, and makes `MeetingStartedState.Act` and `MeetingEndedState.Act`
+  optional (`*Envelope`, omitted when started directly by the secretary, covered by
+  `row-msg-meeting-started-self` and `row-msg-meeting-ended-self`); `testdata/tools.json` requires `reason` on
   `propose_brief`, makes `recommend`/`reason` optional alongside `start` on `offer_meeting`, and
   removes `keep` from `archive_requirement`. `testdata/tools.json` stays synchronized with the host's
   live tool schemas (`TestToolListsMatchGoldenSchemas`, [mcp-tools.md](../../planning/contracts/mcp-tools.md), section 7).

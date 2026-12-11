@@ -41,6 +41,13 @@ func TestRendezvousWithAccounts(t *testing.T) {
 	if err := run(on, filepath.Join(oauth, "accounts.db")); err == nil || err.Error() == listen {
 		t.Fatalf("with a database under a file: %v", err)
 	}
+	bad := filepath.Join(dir, "bad.db")
+	if err := os.WriteFile(bad, []byte("not sqlite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(on, bad); err == nil || err.Error() == listen {
+		t.Fatalf("with a corrupt database: %v", err)
+	}
 	if err := run(on, db); err == nil || err.Error() != listen {
 		t.Fatalf("with a provider on: %v", err)
 	}

@@ -1,6 +1,6 @@
 # SoloDawn
 
-SoloDawn runs a small program — the **node** — on each of your computers. It keeps official AI coding CLIs (Claude Code, Codex, OpenCode, and Qwen Code, plus external AIs over MCP) alive as long-lived sessions, lets them work together and with people in **groups**, each AI working in a folder you choose on your machine, and enforces what each AI may do.
+SoloDawn runs a small program — the **node** — on each of your computers. It keeps official AI coding CLIs (Claude Code, Codex, OpenCode, Qwen Code, and DSH, plus external AIs over MCP) alive as long-lived sessions, lets them work together and with people in **groups**, each AI working in a folder you choose on your machine, and enforces what each AI may do.
 
 People use a **web client**. Nodes and browsers connect peer-to-peer over end-to-end encrypted WebRTC data channels. A small **rendezvous** service helps peers find each other and relays ciphertext only when no direct path exists. All group data, messages, tasks, notes, and code stay on your own machines.
 

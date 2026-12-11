@@ -646,13 +646,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     });
 
     Then(
-      'the section "Which AIs can join" names Claude Code, Codex, OpenCode and Qwen Code as found by itself, and says the secretary is one of these',
+      'the section "Which AIs can join" names Claude Code, Codex, OpenCode, Qwen Code and DSH as found by itself, and says the secretary is one of these',
       () => {
         const section = one('section.which');
         expect(section.querySelector('h2#which-h')?.textContent).toBe('Which AIs can join');
         expect(section.getAttribute('aria-labelledby')).toBe('which-h');
         const auto = section.querySelectorAll('li')[0].textContent!;
-        expect(auto).toContain('Found by itself: Claude Code, Codex, OpenCode and Qwen Code.');
+        expect(auto).toContain('Found by itself: Claude Code, Codex, OpenCode, Qwen Code and DSH.');
         expect(auto).toContain('The secretary is one of these.');
       },
     );
@@ -700,9 +700,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
     });
 
-    Then('the status says "No Claude Code, Codex, OpenCode or Qwen Code found yet"', () => {
+    Then('the status says "No Claude Code, Codex, OpenCode, Qwen Code or DSH found yet"', () => {
       expect(one('.link-steps').textContent).toContain(
-        'No Claude Code, Codex, OpenCode or Qwen Code found yet',
+        'No Claude Code, Codex, OpenCode, Qwen Code or DSH found yet',
       );
     });
   });

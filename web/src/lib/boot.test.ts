@@ -118,6 +118,7 @@ describe('boot', () => {
     accounts.clear();
     sessionStorage.clear();
     takeLinkSecret();
+    history.replaceState(null, '', '/');
   });
 
   /** A browser with the test runtime's WebCrypto and a fresh, empty IndexedDB. */
@@ -435,5 +436,67 @@ describe('boot', () => {
     } finally {
       loan.detach();
     }
+  });
+
+  it('returns to #/settings and shows the link failure after a failed link callback', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    history.replaceState(null, '', '/?auth=failed#/onboarding');
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'settings');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(sessionStorage.getItem(signInReturnKey)).toBeNull();
+    expect(location.hash).toBe('#/settings');
+    expect(route.page).toBe('settings');
+    await vi.waitFor(() => {
+      const alert = document.querySelector('.account-card .fail [role=alert]');
+      expect(alert?.textContent?.trim()).toBe('Linking failed. Try again.');
+    });
+    expect(accounts.state.linkFailed).toBe(false);
+  });
+
+  it('carries a Settings link failure through pending log upload without showing a login failure on onboarding', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    history.replaceState(null, '', '/?auth=failed#/onboarding');
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'settings');
+
+    const fetch = makeFetch((call) => (call === 1 ? 'pending' : 'in'));
+    app = await boot(document.body, browser({ idb: () => idb, fetch }));
+    expect(accounts.state.phase).toBe('login');
+    expect(accounts.state.failed).toBeFalsy();
+    expect(location.hash).toBe('#/onboarding');
+
+    const send = vi.fn();
+    const loan = wire.lend('wss://rv.test/rv', () => ({ send, close: vi.fn() }) as never);
+    try {
+      loan.heard('wss://rv.test/rv', { t: 'ready', ice: [], ttl: 3600, acct: true });
+      await vi.waitFor(() => {
+        expect(accounts.state.phase).toBe('in');
+        expect(location.hash).toBe('#/settings');
+        expect(route.page).toBe('settings');
+        const alert = document.querySelector('.account-card .fail [role=alert]');
+        expect(alert?.textContent?.trim()).toBe('Linking failed. Try again.');
+      });
+    } finally {
+      loan.detach();
+    }
+  });
+
+  it('does not set linkFailed when auth=failed returns with the groups sign-in marker', async () => {
+    const { idb, makeFetch } = await pairedFixture(true);
+    history.replaceState(null, '', '/?auth=failed#/onboarding');
+    route.page = 'onboarding';
+    route.params = {};
+    sessionStorage.setItem(signInReturnKey, 'groups');
+
+    app = await boot(document.body, browser({ idb: () => idb, fetch: makeFetch() }));
+    expect(accounts.state.phase).toBe('in');
+    expect(location.hash).toBe('#/groups');
+    expect(route.page).toBe('groups');
+    expect(accounts.state.linkFailed).toBe(false);
   });
 });

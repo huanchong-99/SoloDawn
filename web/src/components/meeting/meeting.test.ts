@@ -445,4 +445,17 @@ describe('MeetingCard recommendation', () => {
     expect(read(one('.card-foot .hint'))).toBe('由 Secretary 直接开始');
     prefs.lang = 'en';
   });
+
+  it('renders direct-started meeting once ended (body.start: true, no state.act)', () => {
+    const { group } = setup();
+    const selfEnded = row<MeetingMsg>('row-msg-meeting-ended-self');
+    expect(selfEnded.state.status).toBe('ended');
+    if (selfEnded.state.status === 'ended') {
+      expect(selfEnded.state.act).toBeUndefined();
+    }
+    show(MeetingCard, { group, msg: selfEnded });
+    expect(one('.card').classList.contains('settled')).toBe(true);
+    expect(texts('.card-head .badge')).toEqual(['1 round · the plan follows']);
+    expect(document.querySelector('.card-foot')).toBeNull();
+  });
 });

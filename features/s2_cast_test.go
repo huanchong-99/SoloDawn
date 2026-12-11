@@ -544,14 +544,14 @@ func (c *s2Cast) startNode(t testing.TB, n *s2Node) error {
 	cmd := exec.Command(c.F.bin, "node")
 	cmd.Env = n.Env
 	cmd.Stdout, cmd.Stderr = &n.Out, &n.Out
-	stop, err := startNodeCmd(t, c.addUndo, cmd, n.Name, n.Data, &n.Out)
+	proc, err := startNodeCmd(t, c.addUndo, cmd, n.Name, n.Data, &n.Out)
 	if err != nil {
 		return err
 	}
-	n.Cmd, n.Stop = cmd, stop
+	n.Cmd, n.Stop = cmd, proc.stop
 	sock := filepath.Join(n.Data, "sock")
-	if err := waitAcceptanceSocket(sock, 10*time.Second); err != nil {
-		return fmt.Errorf("%s socket %s: %w (%s)", n.Name, sock, err, n.Out.String())
+	if err := proc.waitUnix(sock); err != nil {
+		return fmt.Errorf("%s socket %s: %w", n.Name, sock, err)
 	}
 	return nil
 }

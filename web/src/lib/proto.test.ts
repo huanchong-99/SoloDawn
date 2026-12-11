@@ -270,7 +270,14 @@ const variants: [string, (row: p.MsgRow) => boolean][] = [
   ['req', (row) => row.kind === 'summary' && 'req' in row.body],
   ['added', (row) => row.kind === 'summary' && 'added' in row.body],
   ['recommend', (row) => row.kind === 'meeting' && row.body.recommend !== undefined],
-  ['started-self', (row) => row.kind === 'meeting' && row.body.start === true],
+  [
+    'started-self',
+    (row) => row.kind === 'meeting' && row.body.start === true && row.state.status === 'started',
+  ],
+  [
+    'ended-self',
+    (row) => row.kind === 'meeting' && row.body.start === true && row.state.status === 'ended',
+  ],
   ['settled', (row) => row.kind === 'decision' && row.body.settled === true],
   ['opinion', (row) => row.kind === 'decision' && row.body.opinion !== undefined],
   ['req_over', (row) => row.kind === 'system' && row.body.code === 'req_over'],
@@ -644,6 +651,33 @@ describe('commands', () => {
       row.kind === 'meeting' && row.body.start,
     );
     expectCarries(row, post);
+
+    const ended = p.decode(p.MsgRow, goldens['row-msg-meeting-ended-self']);
+    expectCarries(ended, post);
+    expect(
+      ended.kind === 'meeting' &&
+        ended.state.status === 'ended' && [
+          ended.body.start,
+          ended.state.act,
+          ended.state.end,
+          ended.state.rounds,
+        ],
+    ).toEqual([true, undefined, 'ready', 1]);
+    const push = p.decode(
+      p.Frame,
+      JSON.stringify({
+        t: 'rows',
+        g: ended.g,
+        rows: [JSON.parse(goldens['row-msg-meeting-ended-self'])],
+      }),
+    );
+    expect('t' in push && push.t === 'rows' && push.rows).toStrictEqual([ended]);
+    expect(
+      accepts(
+        'row-msg-meeting-ended-self',
+        variant('row-msg-meeting-ended-self', ['state'], (o) => (o.act = 'bad')),
+      ),
+    ).toBe(false);
   });
 
   it('keeps the post of a decision as its AI signed it, whatever the home wrote into the body', () => {

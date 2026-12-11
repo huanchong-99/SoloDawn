@@ -549,17 +549,12 @@ const ConfirmState = v.variant('status', [
   v.object({ status: v.picklist(['confirmed', 'denied']), ...acted }),
   v.object({ status: v.literal('expired'), at: int }),
 ]);
+const meetingStarted = { by: str, at: int, act: v.optional(Envelope), attendees: strs };
 const MeetingState = v.variant('status', [
   Pending,
-  v.object({
-    status: v.literal('started'),
-    by: str,
-    at: int,
-    act: v.optional(Envelope),
-    attendees: strs,
-  }),
+  v.object({ status: v.literal('started'), ...meetingStarted }),
   v.object({ status: v.literal('skipped'), ...acted }),
-  v.object({ status: v.literal('ended'), ...acted, attendees: strs, end: str, rounds: int }),
+  v.object({ status: v.literal('ended'), ...meetingStarted, end: str, rounds: int }),
 ]);
 
 const MsgFields = {

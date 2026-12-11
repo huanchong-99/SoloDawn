@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -452,24 +451,15 @@ func startAcceptanceNode(t testing.TB, bin string, cleanup func(func())) (*runni
 	cmd := exec.Command(bin, "node")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = &np.output, &np.output
-	if _, err := startNodeCmd(t, cleanup, cmd, "node", filepath.Dir(sock), &np.output); err != nil {
+	proc, err := startNodeCmd(t, cleanup, cmd, "node", filepath.Dir(sock), &np.output)
+	if err != nil {
 		return nil, err
 	}
 	np.cmd = cmd
-	if err := waitAcceptanceSocket(sock, 10*time.Second); err != nil {
-		return nil, fmt.Errorf("node did not bind %s: %w (%s)", sock, err, np.output.String())
+	if err := proc.waitUnix(sock); err != nil {
+		return nil, fmt.Errorf("node did not bind %s: %w", sock, err)
 	}
 	return np, nil
-}
-
-func waitAcceptanceSocket(sock string, wait time.Duration) error {
-	return waitUntilEvery(25*time.Millisecond, wait, "the node socket to accept", func() error {
-		conn, err := net.Dial("unix", sock)
-		if err == nil {
-			conn.Close()
-		}
-		return err
-	})
 }
 
 func extractFingerprintLine(out string) string {
