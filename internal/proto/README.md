@@ -196,9 +196,14 @@ the type does not name, not with `Decode`.
   for the secretary has the state `{"status":"asked"}`, a `StatusOnly`; its task waits with the kind
   `secretary`. The secretary's `settle` and `refer` are an `Act` with `as`; `refer` has no `arg`. `hello` and `welcome`
   carry `v` 6 (`group delete` adds `op: "delete"` on `GroupCommand`, `deleted` on `Welcome` and
-  `Groups`, and error code `deleted`). `testdata/tools.json` does not hold the new tool arguments yet: the host's tests hold
-  its live lists to that file, so it changes with the host
-  ([mcp-tools.md](../../planning/contracts/mcp-tools.md), section 7).
+  `Groups`, and error code `deleted`). The simpler task flow (`messages.md` 2.1, `board.md` 4.2,
+  `mcp-tools.md` section 2) adds optional `reason` on `BriefBody`, optional `start` (`True`) on
+  `MeetingBody` and `MeetingSigned`, and makes `MeetingStartedState.Act` and `MeetingEndedState.Act`
+  optional (`*Envelope`, omitted when started directly by the secretary, covered by
+  `row-msg-meeting-started-self` and `row-msg-meeting-ended-self`); `testdata/tools.json` requires `reason` on
+  `propose_brief`, makes `recommend`/`reason` optional alongside `start` on `offer_meeting`, and
+  removes `keep` from `archive_requirement`. `testdata/tools.json` stays synchronized with the host's
+  live tool schemas (`TestToolListsMatchGoldenSchemas`, [mcp-tools.md](../../planning/contracts/mcp-tools.md), section 7).
 - Presets and knowledge-base documents (`step-3/knowledge.md`) add optional `type`
   (the field `NoteType`, JSON `type`) and `name` on `NoteRow` and `Note` (answered with `id` and `replaced`
   in `CmdResult`), `preset` on `BriefBody`, and `q` on `FetchKind`. The tool lists in

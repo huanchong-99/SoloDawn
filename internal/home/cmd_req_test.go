@@ -274,7 +274,9 @@ func TestRcmdArchiveWritesNotesAndDropsStateEntries(t *testing.T) {
 		cmd := rcmdArchiveCmd(227, rcmdReq1, rcmdEntry1, rcmdEntry2)
 		res := rcmdApply(t, s, d, r, rcmdMemKey, cmd)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, len(res.Rows), 3)
+		equal(t, len(res.Rows), 4)
+		sup := res.Rows[3].Value().(proto.MsgRow)
+		equal(t, []any{sup.ID, sup.State.Status}, []any{rcmdCardBrf, "superseded"})
 
 		archived := res.Rows[0].Value().(proto.ReqRow)
 		at := int64(clock)
@@ -352,6 +354,14 @@ func TestRcmdArchiveRefusals(t *testing.T) {
 		"by non-admin non-requester": {
 			by: rcmdMemKey, cmd: func(p *proto.ReqArchive) { p.ID = proto.ID(rcmdReq2) }, code: "forbidden",
 		},
+		"secretary with non-empty keep": {
+			by: laptop,
+			cmd: func(p *proto.ReqArchive) {
+				p.As = proto.ID(aiID)
+				p.Keep = []proto.ID{proto.ID(rcmdEntry1)}
+			},
+			code: "forbidden",
+		},
 		"already archived": {
 			by:    browser,
 			setup: func(s *home.State, _ rcmdDisk) { r := s.Reqs[rcmdReq2]; r.Stage = "archived"; s.Reqs[rcmdReq2] = r },
@@ -416,7 +426,9 @@ func TestRcmdArchiveSkipsExistingAndDuplicateKeepNotes(t *testing.T) {
 		cmd := rcmdArchiveCmd(242, rcmdReq1, rcmdEntry1, rcmdEntry2, rcmdEntry2)
 		res := rcmdApply(t, s, d, receipts{}, rcmdMemKey, cmd)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, len(res.Rows), 2)
+		equal(t, len(res.Rows), 3)
+		sup := res.Rows[2].Value().(proto.MsgRow)
+		equal(t, []any{sup.ID, sup.State.Status}, []any{rcmdCardBrf, "superseded"})
 
 		archived := res.Rows[0].Value().(proto.ReqRow)
 		equal(t, archived.Stage, "archived")
@@ -441,4 +453,48 @@ func TestRcmdArchiveSkipsExistingAndDuplicateKeepNotes(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestRcmdArchiveSupersedesOpenBriefs(t *testing.T) {
+	s, d := rcmdState(t)
+	pendingID, reviseID, confirmedID := id(245), id(246), id(247)
+	revText := "Split this into separate tasks."
+	revBy := rcmdMemberID
+	revAt := int64(clock - 10)
+	d.disk[pendingID] = proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: pendingID}, Group: groupID, Kind: "brief",
+		Body:  briefRaw(t, proto.BriefBody{Requester: rcmdMemberID}),
+		State: &proto.CardState{Status: "pending"},
+	}
+	d.disk[reviseID] = proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: reviseID}, Group: groupID, Kind: "brief",
+		State: &proto.CardState{Status: "revise", By: &revBy, At: &revAt, Text: &revText},
+	}
+	d.disk[confirmedID] = proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: confirmedID}, Group: groupID, Kind: "brief",
+		State: &proto.CardState{Status: "confirmed"},
+	}
+	req := s.Reqs[rcmdReq1]
+	req.Cards = []string{rcmdCardMeet, pendingID, reviseID, confirmedID}
+	s.Reqs[rcmdReq1] = req
+
+	res := rcmdApply(t, s, d, receipts{}, rcmdMemKey, rcmdArchiveCmd(248, rcmdReq1))
+	equal(t, res.Answer, store.Outcome{OK: true})
+	equal(t, len(res.Rows), 3)
+	equal(t, res.Rows[0].Value().(proto.ReqRow).Stage, "archived")
+
+	supPending := res.Rows[1].Value().(proto.MsgRow)
+	equal(t, []any{supPending.ID, supPending.State.Status}, []any{pendingID, "superseded"})
+	supRevise := res.Rows[2].Value().(proto.MsgRow)
+	equal(t, []any{supRevise.ID, supRevise.State.Status, *supRevise.State.By, *supRevise.State.At, *supRevise.State.Text},
+		[]any{reviseID, "superseded", revBy, revAt, revText})
+
+	// Commit and verify confirming the superseded brief is refused with conflict.
+	s.Commit(res)
+	d.disk[pendingID] = supPending
+	confirm := proto.Act{
+		HomeCommand: proto.HomeCommand{Type: "act", Nonce: proto.ID(id(249)), Timestamp: clock + 1, Group: proto.ID(groupID)},
+		Msg:         proto.ID(pendingID), Action: "confirm",
+	}
+	briefRefused(t, rcmdApply(t, s, d, receipts{}, rcmdMemKey, confirm), "conflict")
 }

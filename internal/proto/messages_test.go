@@ -164,7 +164,7 @@ func TestADecisionBodyHoldsTheSecretarysWordOnlyOnceGiven(t *testing.T) {
 func TestBriefGoldens(t *testing.T) {
 	m := messageExample{kind: "brief", author: secretary}
 	body := BriefBody{
-		Title: "Show connection paths", Goal: "People can see how a peer is connected.", Criteria: []string{"Show a path change within 1 s."},
+		Title: "Show connection paths", Reason: "Two independent parts on different modules.", Goal: "People can see how a peer is connected.", Criteria: []string{"Show a path change within 1 s."},
 		Scope: BriefScope{[]string{"node events", "web indicator"}, []string{"relay service"}},
 		Tasks: []BriefTask{
 			{Title: "Report path changes", Assignee: agent, Depends: []int{}},
@@ -195,7 +195,7 @@ func TestBriefGoldens(t *testing.T) {
 	})
 
 	reqBrief := BriefBody{
-		Title: "Show the connection path; warn when relayed", Goal: "People can see how a peer is connected.", Criteria: []string{"Indicator follows a path change within 1 s"},
+		Title: "Show the connection path; warn when relayed", Reason: "Two independent parts on different modules.", Goal: "People can see how a peer is connected.", Criteria: []string{"Indicator follows a path change within 1 s"},
 		Scope: BriefScope{[]string{"node events", "web indicator"}, []string{"the relay itself"}},
 		Tasks: []BriefTask{
 			{Title: "Node: report path changes", Assignee: agent, Depends: []int{}, After: []string{taskID}},
@@ -272,16 +272,42 @@ func TestMeetingGoldens(t *testing.T) {
 	golden(t, "row-msg-meeting-pending", exampleRow(t, m, body, StatusOnly{"pending"}, 960))
 	startAct := actExampleAt(t, "meeting", "start", agent+","+reviewer, "", boardTS+300000)
 	golden(t, "row-msg-meeting-started", exampleRow(t, m, body, MeetingStartedState{
-		Status: "started", By: person, At: boardTS + 300000, Act: startAct, Attendees: []string{agent, reviewer},
+		Status: "started", By: person, At: boardTS + 300000, Act: &startAct, Attendees: []string{agent, reviewer},
 	}, 961))
 	golden(t, "row-msg-meeting-skipped", exampleRow(t, m, body, ActedState{
 		Status: "skipped", By: person, At: boardTS + 300000, Act: actExampleAt(t, "meeting", "skip", "", "", boardTS+300000),
 	}, 962))
 	golden(t, "row-msg-meeting-ended", exampleRow(t, m, body, MeetingEndedState{
-		Status: "ended", By: person, At: boardTS + 300000, Act: startAct, Attendees: []string{agent, reviewer},
+		Status: "ended", By: person, At: boardTS + 300000, Act: &startAct, Attendees: []string{agent, reviewer},
 		End: "ready", Rounds: 2,
 	}, 963))
 	actExampleAt(t, "meeting", "stop", "", "", boardTS+800000)
+
+	// The secretary started the meeting itself without asking (contracts/board.md 6.2).
+	selfBody := body
+	selfBody.Start = true
+	selfID := id("meeting start")
+	selfPost := Post[MeetingSigned]{
+		HomeCommand{"post", ID(selfID), boardTS + 250000, ID(group), ID(secretary)},
+		"meeting", nil, false, "", []ID{ID(person)}, nil,
+		MeetingSigned{Title: body.Title, Topic: body.Topic, Attendees: []ID{ID(agent), ID(reviewer)}, Requester: ID(person), Start: true},
+	}
+	golden(t, "post-meeting-start", selfPost)
+	golden(t, "row-msg-meeting-started-self", MessageRow[MeetingBody, MeetingStartedState]{
+		RowHeader: RowHeader{"msg", selfID, 965}, Pos: 965, Group: group,
+		By: secretary, Kind: "meeting", Timestamp: boardTS + 250000, Mentions: []string{person},
+		Body: selfBody, State: MeetingStartedState{Status: "started", By: secretary, At: boardTS + 250000, Attendees: []string{agent, reviewer}},
+		Env: new(signed(node, string(wireJSON(t, selfPost)))),
+	})
+	golden(t, "row-msg-meeting-ended-self", MessageRow[MeetingBody, MeetingEndedState]{
+		RowHeader: RowHeader{"msg", selfID, 966}, Pos: 966, Group: group,
+		By: secretary, Kind: "meeting", Timestamp: boardTS + 250000, Mentions: []string{person},
+		Body: selfBody, State: MeetingEndedState{
+			Status: "ended", By: secretary, At: boardTS + 250000, Attendees: []string{agent, reviewer},
+			End: "ready", Rounds: 1,
+		},
+		Env: new(signed(node, string(wireJSON(t, selfPost)))),
+	})
 
 	// The secretary recommends one of the two and says why; the card has no default (contracts/board.md 6.1).
 	advised := body

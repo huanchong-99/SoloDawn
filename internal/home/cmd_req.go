@@ -98,8 +98,9 @@ func rcmdApplySet(req proto.ReqRow, p proto.ReqSet) proto.ReqRow {
 	return req
 }
 
-// rcmdArchive sets a requirement's stage to archived and writes each kept
-// entry as a context note prefixed by the requirement label.
+// rcmdArchive sets a requirement's stage to archived, supersedes any pending or
+// revise brief of the requirement, and writes each kept entry as a context note
+// prefixed by the requirement label. Only a person may pass a non-empty keep.
 func rcmdArchive(s *State, c Command) (Result, *Refusal) {
 	var p proto.ReqArchive
 	if refusal := c.Decode(&p); refusal != nil {
@@ -109,8 +110,8 @@ func rcmdArchive(s *State, c Command) (Result, *Refusal) {
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	if !s.rcmdMayArchive(c.Who, req.Requester) {
-		return Result{}, &Refusal{"forbidden", "only the secretary, the requester or an admin archives a requirement"}
+	if refusal := s.rcmdArchiveAuth(c.Who, req.Requester, p.Keep); refusal != nil {
+		return Result{}, refusal
 	}
 	if refusal := s.rcmdArchiveReady(c, req); refusal != nil {
 		return Result{}, refusal
@@ -121,7 +122,19 @@ func rcmdArchive(s *State, c Command) (Result, *Refusal) {
 	}
 	at := c.Now
 	req.Stage, req.Archived = reqArchived, &at
-	return Result{Rows: append([]Row{RowOf(req)}, notes...)}, nil
+	rows := append([]Row{RowOf(req)}, notes...)
+	rows = append(rows, briefSupersedePending(c.Disk, req.Cards, nil)...)
+	return Result{Rows: rows}, nil
+}
+
+func (s *State) rcmdArchiveAuth(w Who, requester string, keep []proto.ID) *Refusal {
+	if !s.rcmdMayArchive(w, requester) {
+		return &Refusal{"forbidden", "only the secretary, the requester or an admin archives a requirement"}
+	}
+	if s.Secretary(w) && len(keep) > 0 {
+		return &Refusal{"forbidden", "only a person chooses entries to keep when archiving"}
+	}
+	return nil
 }
 
 func (s *State) rcmdMayArchive(w Who, requester string) bool {

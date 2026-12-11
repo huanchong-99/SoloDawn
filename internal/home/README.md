@@ -657,16 +657,22 @@ Watch admission checks `body.what`, target ownership and empty `mentions`, not `
 
 - **Post.** Only the secretary posts a brief, else `forbidden`; a group without one has nobody who
   can. What the payload says by itself is `bad_request`: a `thread` that is not `null`, no
-  criterion, no task, a dependency that is not an earlier entry or that is named twice, and a
-  member named twice in `mentions`
+  criterion, no task, an empty or multi-line `reason` (or one over 200 code points — checked at
+  post only, left out of confirm-time `briefStill` so pre-upgrade briefs still confirm), a dependency
+  that is not an earlier entry or that is named twice, and a member named twice in `mentions`
   ([commands](../../planning/contracts/commands.md) 1.3, shared with `cmd_post.go`).
-  What the group says is `conflict`: a mentioned id or requester who is no member,
-  an assignee who is no working AI (an AI member other than the secretary), and a
-  `replaces` that names no brief that is `pending` or `revise`.
-  The row is a main-line card with `main` false, `ts` as signed, `state` `pending`, and a body
-  encoded again from the checked fields; an optional `preset` is validated with `presetBriefCheck`
-  (`cmd_brief.go`, `preset.go`). A post creates no task and queues no item (A5.2). The replaced
-  brief keeps its state with `status` `superseded`.
+  What the group says is `conflict`: a mentioned id or requester who is no member (a person is
+  required when opening a new requirement), an assignee who is no working AI (an AI member other
+  than the secretary), a `replaces` that names no brief that is `pending` or `revise`, or a
+  `replaces` from another requirement.
+  Without `body.req`, a brief replacing one of a requirement inherits its `req`; otherwise it opens a
+  new requirement at stage `planning` and writes its id into `body.req`. Any `pending` or `revise`
+  brief of that requirement is marked `superseded` in the same transaction (whether or not `replaces`
+  names it), and the new brief joins `req.cards` on post. The row is a main-line card with `main`
+  false, `ts` as signed, `state` `pending`, and a body encoded again from the checked fields; an
+  optional `preset` is validated with `presetBriefCheck` (`cmd_brief.go`, `preset.go`). A post
+  creates no task and queues no item (A5.2). A superseded brief keeps its state with `status`
+  `superseded`.
 - **Act.** `confirm` has no `text` (optional `arg` holds task choices), `revise` no `arg` and at most a `text` that is
   not empty and is at most 1,024 bytes as a JSON string, its quotes included; else `bad_request`.
   Then an act names no message: `not_found`; a message that is no brief: `bad_request`; a signer
@@ -1214,17 +1220,22 @@ entry in that list (`""` is no value); one without gives each the values of its 
 requirement (`req`, `agreements`, and `after` of a task) and what a confirmed brief
 writes beside its tasks.
 
-- **By itself.** A brief without `req` has no `agreements`; an agreement is an `entry` and nothing
-  else, or a text (the limits of an agreement) with the AIs it binds in `to`.
+- **By itself.** A brief that opens a new requirement has a title of 1 to 120 code points and no
+  `entry` agreement (`breqNewReqFault`, checked in `breqShape` and after resolving `replaces`); an
+  agreement is an `entry` and nothing else, or a text (the limits of an agreement) with the AIs it
+  binds in `to`.
 - **In the group as it is**, checked at the post and again at the confirm: the requirement exists
   and is not at stage `offered`, `meeting`, `archived` or General; `after` names tasks that exist
   and are not cancelled; an agreement names an open agreement or decision of the
-  requirement, or binds members that are AIs; and the shared repository (`repoOK`).
+  requirement, or binds members that are AIs; and the shared repository (`repoOK`, using the
+  derived requirement id when opening one).
 - **On confirm** each agreement becomes an entry written by the author of the brief and approved
   by who confirmed, or the entry it names is approved as it stands in a version by who confirmed;
-  the brief joins `cards` of the requirement. No `board` item is queued for these entries, and the
-  limits of the section are not checked. The tasks have `req` and `depends` made of the
-  entries of the brief and `after`; a task that waits (`tskHeld`) is queued.
+  if the brief is not yet in `req.cards` (for a brief pending at upgrade time), `breqRows` appends
+  it and emits the updated requirement row.
+  No `board` item is queued for these entries, and the limits of the section are not checked. The
+  tasks have `req` and `depends` made of the entries of the brief and `after`; a task that waits
+  (`tskHeld`) is queued.
 
 **Tasks of a requirement** (`cmd_taskadd.go`). `task add` is the secretary's, and row 2b of the
 task machine (`OnAdd`). It is checked in this order: the
@@ -1242,10 +1253,10 @@ the answer carries its `num`.
 
 **The meeting** (`cmd_meeting.go`, `meeting_timer.go`). `post` kind `meeting` is the secretary's.
 It names 1 to 4 working AIs once each and a requester who is a person. Without a requirement it
-makes the requirement with `reqNew` (stage `offered`) and writes the card, the row and the group
+makes the requirement with `reqNew` (stage `offered`, or `meeting` when `start` is `true`) and writes the card, the row and the group
 row; with one, only for a requirement that is not General, not archived, has no meeting running and
-no meeting card pending. The card is `pending`. `recommend` is `start`, `skip` or absent, and
-`reason` one line of at most 200 code points that only a `recommend` may have (`meetAdviceOK`);
+no meeting card pending. The card is `pending`, or `started` when `start` is `true` (direct start by the secretary without `act`, queuing the first `meet` item, colleague-AI `confirm` cards and no web-push reminder since `wpushReminds` reminds only on `pending` meeting cards). `recommend` is `start`, `skip` or absent, and
+`reason` one line of at most 200 code points that only a `recommend` may have (`meetAdviceOK`, which refuses both when `start` is `true`);
 both are kept on the card as signed.
 
 - **`act start`**, by the requester or an admin: the card is `started` with the attendees of `arg`
@@ -1292,9 +1303,11 @@ counted too. Nothing stops.
 **Requirement commands** (`cmd_req.go`). `req set` changes the title (one line, 1 to 120
 characters), the cap (not negative), or both, of a requirement that is not archived and is not
 General. It is by the requester or an admin, and a person only. A cap of 0, or above what is spent,
-clears `over`. `req archive` is by the secretary, the requester or an admin: it is refused while a
-task of the requirement is not final or a meeting card is pending. It sets the stage
-`archived` and `archived`, and writes a `note` row `REQ-<num>: <text>` for each entry of `keep`,
+clears `over`. `req archive` is by the secretary, the requester or an admin: a non-empty `keep` from the
+secretary is refused with `forbidden`, and archive is refused while a task of the requirement is
+not final or a meeting card is pending. It sets the stage `archived` and `archived`, marks any
+`pending` or `revise` brief of the requirement `superseded` (`briefSupersedePending`), and writes a
+`note` row `REQ-<num>: <text>` for each entry of `keep`,
 which must be an entry of the requirement, skipping any whose text is already in the group's live
 context notes or duplicated in `keep`. The entries leave the state with the archive
 ("What the seam does by itself").

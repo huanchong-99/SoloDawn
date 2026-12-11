@@ -58,6 +58,7 @@ function secretaryM5Script() {
             name: 'propose_brief',
             arguments: {
               title: 'Add release checklist and changelog generator',
+              reason: 'Checklist and changelog are independent steps.',
               goal: 'Ship deterministic release notes and preflight verification.',
               criteria: ['Both tasks are done, each in its own folder'],
               scope_in: ['Release notes builder', 'Preflight checklist'],

@@ -327,6 +327,9 @@
             "preset": {
               "type": "string"
             },
+            "reason": {
+              "type": "string"
+            },
             "replaces": {
               "type": "string"
             },
@@ -396,6 +399,7 @@
           },
           "required": [
             "title",
+            "reason",
             "goal",
             "criteria",
             "scope_in",
@@ -579,6 +583,9 @@
             "requester": {
               "type": "string"
             },
+            "start": {
+              "type": "boolean"
+            },
             "title": {
               "type": "string"
             },
@@ -588,9 +595,7 @@
           },
           "required": [
             "topic",
-            "attendees",
-            "recommend",
-            "reason"
+            "attendees"
           ],
           "additionalProperties": false
         }
@@ -644,19 +649,12 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "keep": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
             "req": {
               "type": "string"
             }
           },
           "required": [
-            "req",
-            "keep"
+            "req"
           ],
           "additionalProperties": false
         }

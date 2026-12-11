@@ -260,17 +260,28 @@ func (w *homeInboxWorld) configureCap(capPerHour int) error {
 func (w *homeInboxWorld) postAndConfirmBrief() error {
 	briefNonce := w.id()
 	body := proto.BriefBody{
-		Title: "Path indicator", Goal: "Show connection path.", Criteria: []string{"Updates within 1 s."},
+		Title: "Path indicator", Reason: "Single UI task.", Goal: "Show connection path.", Criteria: []string{"Updates within 1 s."},
 		Scope:     proto.BriefScope{In: []string{"ui"}, Out: []string{}},
 		Tasks:     []proto.BriefTask{{Title: "Show path", Assignee: w.workerID, Depends: []int{}}},
 		Requester: w.ownerID,
 	}
-	err := w.cmd(w.laptop, w.laptopK, map[string]any{
+	w.laptop.re++
+	fields := map[string]any{
 		"t": "post", "n": briefNonce, "as": w.secID, "kind": "brief", "text": "Plan",
 		"thread": nil, "main": false, "mentions": []string{}, "re": nil, "body": body,
-	})
+		"ts": w.clock.Load(), "g": w.group,
+	}
+	raw, err := json.Marshal(fields)
 	if err != nil {
 		return err
+	}
+	w.loop.Cmd(w.laptop.conn, w.laptop.re, w.laptopK.Sign(string(raw)))
+	if err := w.expectStateRows(2); err != nil {
+		return err
+	}
+	got, err := w.laptop.next()
+	if want := fmt.Sprintf(`{"re":%d,"ok":true}`, w.laptop.re); err != nil || got != want {
+		return fmt.Errorf("cmd got %s (%v), want %s", got, err, want)
 	}
 	return w.cmd(w.browser, w.browserK, map[string]any{"t": "act", "msg": briefNonce, "action": "confirm"})
 }
@@ -281,7 +292,7 @@ func (w *homeInboxWorld) decodeInbox(raw string) (proto.Inbox, error) {
 }
 
 func (w *homeInboxWorld) checkBriefInbox() error {
-	if err := w.expectStateRows(1); err != nil {
+	if err := w.expectStateRows(2); err != nil {
 		return err
 	}
 	inboxRaw, err := w.laptop.next()

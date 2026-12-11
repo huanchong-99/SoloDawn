@@ -11,7 +11,7 @@ Feature: Brief, decision and summary cards of the web client
 
   Scenario: Confirming a pending brief sends act confirm and folds the confirmed brief
     Given the secretary has posted a pending brief
-    Then the brief card stands expanded, marked "Needs you", with its goal, criteria, scope and split
+    Then the brief card stands folded, marked "Needs you", with its goal, criteria, scope and split inside
     When the owner presses "Confirm & start" on the brief card
     Then the home receives a signed "confirm" act on the brief with no extra fields
     And the brief card shows "Alex confirmed" and folds its details
@@ -113,3 +113,15 @@ Feature: Brief, decision and summary cards of the web client
     Then the home receives a signed "group set" with repo "git@example.com:team/site.git"
     And a member who is no admin sees the line without "Change"
     And the notification settings list "Design meeting" among the kinds
+
+  Scenario: Brief summary line, split toggle buttons, and direct-started meeting card
+    Given the secretary has posted a pending brief with 3 tasks for "Codex" and "Claude Code"
+    Then the brief card shows "Split into 3 tasks, 2 AIs work on it", its reason, and keeps details folded
+    When the owner presses "Don't split" on the brief card
+    Then the home receives a signed "revise" act with text "Don't split; make it one task."
+    When the secretary replaces it with a single-task pending brief for "Codex"
+    Then the first brief card is "Superseded" with no action buttons and the replacement shows "Not split: goes straight to Codex"
+    When the owner presses "Split it" on the replacement brief card
+    Then the home receives a signed "revise" act with text "Split this into separate tasks."
+    Given a direct-started meeting card for REQ-3 "Show the connection path"
+    Then the meeting card shows "Started directly by Secretary" and "End the meeting"

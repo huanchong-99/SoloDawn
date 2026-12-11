@@ -121,7 +121,7 @@ function verifyStepInboxes(
 }
 
 function verifyFinalOutcome(trace: p.TaskTrace, state: TraceState) {
-  expect(state.whys).toEqual(['mention', 'assign', 'confirmed', 'notice']);
+  expect(state.whys).toEqual(['mention', 'assign', 'confirmed', 'notice', 'notice']);
   expect(trace.steps.length).toBe(6);
   expect(state.tasks.size).toBe(1);
   const [task] = [...state.tasks.values()];

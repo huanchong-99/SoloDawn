@@ -2,7 +2,7 @@ Feature: Secretary coordination and decision MCP tools
   Scenario: Secretary proposes a brief and updates a task while working sessions cannot see secretary tools
     Given a host group with secretary "Secretary", AIs "Claude Code" and "Codex", owner "owner", and task "T-12"
     Then only "request_decision" of the HS-11 tools is listed to working AI "Claude Code"
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Claude Code"}]}'
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","reason":"Single focused change.","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Claude Code"}]}'
     Then the secretary tool call returns a random id
     And the home received a signed "brief" post from "Secretary" mentioning "owner"
     When secretary "Secretary" invokes "set_task" with '{"task":"T-12","assignee":"Codex","action":"pause"}'
@@ -19,7 +19,7 @@ Feature: Secretary coordination and decision MCP tools
 
   Scenario: Proposing a brief with no working AI beside the secretary refuses without forwarding or accepting invented names
     Given a host group with secretary "Secretary", no working AI, owner "owner"
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Ghost"}]}'
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path notice","reason":"Single focused change.","goal":"Show path changes.","criteria":["Updates within 1 s"],"scope_in":["host"],"scope_out":["relay"],"tasks":[{"title":"Emit path event","assignee":"Ghost"}]}'
     Then the secretary tool call fails with "conflict: cannot propose brief: a group needs at least 1 working AI besides the secretary; do not invent AI names — tell the person in the main line to add a working AI via Add AI"
     And the home received no commands
 
@@ -30,6 +30,8 @@ Feature: Secretary coordination and decision MCP tools
     And when the requirement row with that card in its cards has num 4 the tool answers {"id":"<the post's n>","req":"REQ-4"}
     When the secretary calls offer_meeting with topic "Why the acceptance failed", attendees ["Atlas"] and req "REQ-3"
     Then the body carries the id of REQ-3 and the tool answers with "req":"REQ-3"
+    And offer_meeting with start true sends start true without recommend or reason
+    And offer_meeting with start true and recommend "start" fails with "bad_request" and nothing is sent
     And offer_meeting with attendees ["Atlas","Secretary"] fails with "bad_request" and nothing is sent
     And offer_meeting without title and without req fails with "bad_request" and nothing is sent
     And a text argument that holds a secret pattern fails with "secret" and nothing is sent
@@ -40,8 +42,8 @@ Feature: Secretary coordination and decision MCP tools
     Then the brief's body has the id of REQ-3 as req, the first agreement with to [the member id of "Atlas"], the second with the id of E-640 as entry, and the id of T-12 in after of that task
     When the secretary calls add_task with req "REQ-3", title "Fix the event order", plan "Order by since." and assignee "Atlas"
     Then the home receives "task add" with those ids and after [], and when the home answers num 19 the tool answers {"task":"T-19"}
-    When the secretary calls archive_requirement with req "REQ-3" and keep ["E-825"]
-    Then the home receives "req archive" with the id of REQ-3 and keep [the id of E-825], and the tool answers {"ok":true}
+    When the secretary calls archive_requirement with req "REQ-3"
+    Then the home receives "req archive" with the id of REQ-3 and keep [], and the tool answers {"ok":true}
     And a working AI is listed none of the three tools
 
   Scenario: The secretary's choice for a task travels as given, and its reason is one line (rc.16)
@@ -53,9 +55,9 @@ Feature: Secretary coordination and decision MCP tools
     When secretary "Secretary" invokes "add_task" with '{"req":"REQ-3","title":"T","plan":"P","assignee":"Atlas","why":"one\ntwo"}'
     Then the secretary tool call fails with "bad_request: why must be one line of at most 200 characters (it has 7)"
     And the home received no commands
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas","model":"gpt-5.4-mini","why":"A small view."}],"lookup":{"online":true,"date":"2026-12-03"}}'
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","reason":"One view task.","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas","model":"gpt-5.4-mini","why":"A small view."}],"lookup":{"online":true,"date":"2026-12-03"}}'
     Then the home received a brief whose task has model "gpt-5.4-mini", effort "" and why "A small view.", looked up online at 1796256000000
-    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas"}],"lookup":{"online":false,"date":"2026-12-03"}}'
+    When secretary "Secretary" invokes "propose_brief" with '{"title":"Path","reason":"One view task.","goal":"Show it.","criteria":["Works"],"scope_in":[],"scope_out":[],"requester":"Alex","tasks":[{"title":"Show the path","assignee":"Atlas"}],"lookup":{"online":false,"date":"2026-12-03"}}'
     Then the secretary tool call fails with "bad_request: lookup.date is given only with online true"
     And the home received no commands
 

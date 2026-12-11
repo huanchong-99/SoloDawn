@@ -276,7 +276,7 @@ func wpushNotify(s *State, msg proto.MsgRow) {
 // created or handed on from asked, and never the report of an added task
 // (planning/contracts/commands.md 1.7).
 func wpushReminds(msg proto.MsgRow) bool {
-	if msg.Kind == cardKindDecision {
+	if msg.Kind == cardKindDecision || msg.Kind == cfmMeeting {
 		return briefStatus(msg) == cardStatusPending
 	}
 	var added proto.AddedSummaryBody

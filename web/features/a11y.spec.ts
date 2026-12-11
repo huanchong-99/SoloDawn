@@ -808,7 +808,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           const confirm = buttonNamed(briefCard, 'Confirm & start');
           confirm.focus();
           confirm.click();
-          await vi.waitFor(() => expect(briefCard.querySelector('summary')).not.toBeNull());
+          await vi.waitFor(() => expect(briefCard.classList.contains('settled')).toBe(true));
           await tick();
           await tick();
           flushSync();

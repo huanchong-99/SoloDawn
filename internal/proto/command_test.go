@@ -288,7 +288,13 @@ func wantCommandName(name string, fields map[string]any) (string, bool) {
 	case "group", "member", "task", "code", "board", "req":
 		return opCommandName(kind, fields), true
 	case "post", "act":
-		return kind + "-" + fields[selectorOf[kind]].(string), true
+		want := kind + "-" + fields[selectorOf[kind]].(string)
+		if body, _ := fields["body"].(map[string]any); want == "post-meeting" && body != nil {
+			if _, there := body["start"]; there {
+				return "post-meeting-start", true
+			}
+		}
+		return want, true
 	case "note":
 		return noteCommandName(kind, fields), true
 	case "jump", "note_edit", "forget", "ack", "inbox":

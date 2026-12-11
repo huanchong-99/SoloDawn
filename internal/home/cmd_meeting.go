@@ -69,6 +69,9 @@ func (s *State) meetPostShape(p proto.Post[proto.MeetingSigned], attendees []str
 // meetAdviceOK is the form of the secretary's recommendation: none, or start
 // or skip with a reason of one line or none (planning/contracts/board.md 4.2).
 func meetAdviceOK(b proto.MeetingSigned) bool {
+	if b.Start {
+		return b.Recommend == "" && b.Reason == ""
+	}
 	if b.Recommend == "" {
 		return b.Reason == ""
 	}
@@ -103,12 +106,7 @@ func meetIDs(ids []proto.ID) []string {
 
 func (s *State) meetWritePost(c Command, p proto.Post[proto.MeetingSigned], attendees, mentions []string) (Result, *Refusal) {
 	if p.Body.Req == "" {
-		if refusal := tskNonceFree(c); refusal != nil {
-			return Result{}, refusal
-		}
-		req, grp := reqNew(s, c, p.Body.Title, string(p.Body.Requester), string(c.Nonce))
-		card := meetCardRow(s, c, p, req.ID, attendees, mentions)
-		return Result{Rows: []Row{RowOf(card), RowOf(req), RowOf(grp)}}, nil
+		return s.meetWriteNew(c, p, attendees, mentions)
 	}
 	req, ok := s.Reqs[string(p.Body.Req)]
 	if !ok {
@@ -122,7 +120,24 @@ func (s *State) meetWritePost(c Command, p proto.Post[proto.MeetingSigned], atte
 	}
 	req.Cards = append(slices.Clone(req.Cards), string(c.Nonce))
 	card := meetCardRow(s, c, p, req.ID, attendees, mentions)
+	if p.Body.Start {
+		return s.meetLaunch(c, card, req, attendees, true), nil
+	}
 	return Result{Rows: []Row{RowOf(card), RowOf(req)}}, nil
+}
+
+func (s *State) meetWriteNew(c Command, p proto.Post[proto.MeetingSigned], attendees, mentions []string) (Result, *Refusal) {
+	if refusal := tskNonceFree(c); refusal != nil {
+		return Result{}, refusal
+	}
+	req, grp := reqNew(s, c, p.Body.Title, string(p.Body.Requester), string(c.Nonce))
+	card := meetCardRow(s, c, p, req.ID, attendees, mentions)
+	if p.Body.Start {
+		res := s.meetLaunch(c, card, req, attendees, true)
+		res.Rows = append(res.Rows, RowOf(grp))
+		return res, nil
+	}
+	return Result{Rows: []Row{RowOf(card), RowOf(req), RowOf(grp)}}, nil
 }
 
 func (s *State) meetReqBusy(d Disk, req proto.ReqRow) bool {
@@ -141,7 +156,7 @@ func meetHasPending(d Disk, req proto.ReqRow) bool {
 func meetCardRow(s *State, c Command, p proto.Post[proto.MeetingSigned], reqID string, attendees, mentions []string) proto.MsgRow {
 	body := proto.MeetingBody{
 		Req: reqID, Title: p.Body.Title, Topic: p.Body.Topic,
-		Attendees: attendees, Requester: string(p.Body.Requester), Recommend: p.Body.Recommend, Reason: p.Body.Reason,
+		Attendees: attendees, Requester: string(p.Body.Requester), Recommend: p.Body.Recommend, Reason: p.Body.Reason, Start: p.Body.Start,
 	}
 	return proto.MsgRow{
 		RowHeader: proto.RowHeader{Type: "msg", ID: string(c.Nonce)}, Group: s.ID, By: c.Who.Member(), Kind: cfmMeeting,
@@ -190,13 +205,20 @@ func (s *State) meetBegin(c Command, card proto.MsgRow, attendees []string) (Res
 	if attendees == nil {
 		attendees = body.Attendees
 	}
-	return s.meetLaunch(c, card, s.Reqs[body.Req], attendees), nil
+	return s.meetLaunch(c, card, s.Reqs[body.Req], attendees, false), nil
 }
 
-func (s *State) meetLaunch(c Command, card proto.MsgRow, req proto.ReqRow, attendees []string) Result {
-	by, at, env := c.Who.Human, c.Now, c.Env
+func (s *State) meetLaunch(c Command, card proto.MsgRow, req proto.ReqRow, attendees []string, self bool) Result {
+	by, at := c.Who.Human, c.Now
+	var act *proto.Envelope
+	if self {
+		by = c.Who.Member()
+	} else {
+		env := c.Env
+		act = &env
+	}
 	att := slices.Clone(attendees)
-	card.State = &proto.CardState{Status: meetStarted, By: &by, At: &at, Act: &env, Attendees: &att}
+	card.State = &proto.CardState{Status: meetStarted, By: &by, At: &at, Act: act, Attendees: &att}
 	rows := s.cfmMeetCards(c, card, attendees)
 	if req.Stage == reqOffered {
 		req.Stage = reqMeeting

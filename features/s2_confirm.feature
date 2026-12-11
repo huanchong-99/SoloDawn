@@ -67,13 +67,18 @@ Feature: A request for another person's AI needs its owner's word
 
   Scenario: A9.11 — A brief waits for Q before handing out work to Q's AI
     Given the confirmation cast with Q
+    When confirmation browser P sends as "repo":
+      """
+      {"t":"group","op":"set","repo":"git@example.com:team/site.git"}
+      """
+    Then the confirmation command answers "ok"
     And "Secretary" is scripted for confirmation tools:
       """
-      [[{"name":"propose_brief","args":{"title":"Two roles","requester":"P","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"tasks":[{"title":"Implement","assignee":"Q-personal"},{"title":"Inspect","assignee":"P-work"}]}}],[]]
+      [[{"name":"propose_brief","args":{"title":"Two roles","reason":"Check the path.","requester":"P","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"tasks":[{"title":"Implement","assignee":"Q-personal"},{"title":"Inspect","assignee":"P-work"}]}}],[]]
       """
     And "P-work" is scripted for confirmation tools:
       """
-      [[],[{"name":"submit_task","args":{"summary":"Inspected"}}]]
+      [[],[{"name":"submit_task","args":{"summary":"Inspected","branch":"work/inspect","commit":"1234567"}}]]
       """
     When P asks "Secretary" in "main" with "Plan the two roles" as "plan" for confirmation
     Then a confirmation "msg" row is seen as "brief":
@@ -399,7 +404,7 @@ Feature: A request for another person's AI needs its owner's word
     Then the confirmation command answers "ok"
     Given "Secretary" is scripted for confirmation tools:
       """
-      [[{"name":"propose_brief","args":{"title":"Q's brief","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"requester":"Q","tasks":[{"title":"Path","assignee":"Q-team"}]}}],[]]
+      [[{"name":"propose_brief","args":{"title":"Q's brief","reason":"Check the path.","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"requester":"Q","tasks":[{"title":"Path","assignee":"Q-team"}]}}],[]]
       """
     When P asks "Secretary" in "main" with "Plan Q's work" as "plan" for confirmation
     Then a confirmation "msg" row is seen as "brief":
@@ -419,7 +424,7 @@ Feature: A request for another person's AI needs its owner's word
     Given the confirmation cast without Q
     And "Secretary" is scripted for confirmation tools:
       """
-      [[{"name":"propose_brief","args":{"title":"Owner's brief","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"tasks":[{"title":"Path","assignee":"P-work"}]}}],[]]
+      [[{"name":"propose_brief","args":{"title":"Owner's brief","reason":"Check the path.","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"tasks":[{"title":"Path","assignee":"P-work"}]}}],[]]
       """
     And "P-work" is scripted for confirmation tools:
       """
@@ -497,7 +502,7 @@ Feature: A request for another person's AI needs its owner's word
       """
     Given "Q-team" is scripted for confirmation tools:
       """
-      [[{"name":"propose_brief","args":{"title":"Secretary on Q1","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"requester":"P","tasks":[{"title":"Path","assignee":"Q-personal"}]}}]]
+      [[{"name":"propose_brief","args":{"title":"Secretary on Q1","reason":"Check the path.","goal":"Check the path","criteria":["Path visible"],"scope_in":["path"],"scope_out":[],"requester":"P","tasks":[{"title":"Path","assignee":"Q-personal"}]}}]]
       """
     When Q asks "Q-team" in "main" with "Make a brief as secretary" as "plan" for confirmation
     Then a confirmation "msg" row is seen as "brief":

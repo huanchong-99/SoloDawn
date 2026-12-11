@@ -142,7 +142,7 @@ func (p *externalPair) writeScripts() error {
 // while X still works on T-1.
 func externalPairSecretary() []map[string]any {
 	args := map[string]any{
-		"title": "External pair", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
+		"title": "External pair", "reason": "Split across external and managed AIs.", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
 		"scope_in": []string{"project"}, "scope_out": []string{},
 		"tasks": []map[string]string{
 			{"title": "External work", "assignee": "X"},

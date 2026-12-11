@@ -290,7 +290,7 @@ func (w *externalWorld) prepareBrief() error {
 
 func (w *externalWorld) scriptBrief() error {
 	args := map[string]any{
-		"title": "External brief", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
+		"title": "External brief", "reason": "Single external task.", "goal": "Exercise external task work", "criteria": []string{externalCriteria},
 		"scope_in": []string{"project"}, "scope_out": []string{},
 		"tasks": []map[string]string{{"title": "External work", "assignee": "X"}},
 	}
