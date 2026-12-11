@@ -148,6 +148,7 @@ func TestDSHFullTurnPermissionUsageCancelAndUTF8(t *testing.T) {
 	codexEqual(t, <-proc.Events(), Event{Kind: Active})
 	asked := <-proc.Events()
 	codexEqual(t, asked.Kind, Asked)
+	codexEqual(t, asked.Ask.ID, "dsh-1")
 	codexEqual(t, asked.Ask.Tool, "bash")
 	codexEqual(t, asked.Ask.Category, "command")
 	codexEqual(t, asked.Ask.Command, "ls -la")
@@ -318,7 +319,8 @@ func TestDSHOpenErrorsAndHelpers(t *testing.T) {
 		codexEqual(t, dshCommand(json.RawMessage(`{"other":1}`)), `{"other":1}`)
 		codexEqual(t, dshCommand(json.RawMessage(`raw text`)), "raw text")
 		codexEqual(t, len(dshMCPServers(nil)), 0)
-		codexEqual(t, len(dshMCPServers([]string{"solodawn"})), 1)
+		codexEqual(t, dshMCPServers([]string{"solodawn"}), []map[string]any{{"name": "solodawn", "command": "solodawn", "args": []string{}, "env": []any{}}})
+		codexEqual(t, dshMCPServers([]string{"solodawn", "mcp"}), []map[string]any{{"name": "solodawn", "command": "solodawn", "args": []string{"mcp"}, "env": []any{}}})
 		s, txt := dshStopStatus("max_tokens")
 		codexEqual(t, [2]string{s, txt}, [2]string{"failed", "max_tokens"})
 
@@ -365,23 +367,30 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 				{"group":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"},{"value":""}]},
 				{"group":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]},
 				{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]","name":"DeepSeek-V4-Pro"},
+				{"value":"[\"deepseek-official\",\"deepseek-v4-reasoner\"]","name":"DeepSeek-V4-Reasoner"},
 				"bad-entry"
 			]},
 			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"off"},{"value":"low"},{"value":"high"},{"value":"max"}]}
 		]}}},
 		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":"[\"deepseek-official\",\"deepseek-v4-pro\"]"}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":3,"result":{"configOptions":[
 			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"low"},{"value":"max"}]}
 		]}}},
+		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":"[\"deepseek-official\",\"deepseek-v4-reasoner\"]"}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":4,"result":{"configOptions":[
+			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"high"},{"value":"max"}]}
+		]}}},
 		{"dir":"stdin","msg":{"method":"session/close","params":{"sessionId":"$session"}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":5,"result":{}}},
 		{"dir":"eof"}
 	]}`
 	useFakeDSH(t, script)
 	models := agtModels(t.Context(), "dsh")
+	codexEqual(t, dshAccountModel("[]"), false)
 	codexEqual(t, models, []proto.Model{
 		{Model: `["deepseek-official","deepseek-v4-flash"]`, Name: "deepseek-v4-flash", Efforts: []string{"off", "low", "high", "max"}, Tier: modelTier(`["deepseek-official","deepseek-v4-flash"]`)},
 		{Model: `["deepseek-official","deepseek-v4-pro"]`, Name: "DeepSeek-V4-Pro", Efforts: []string{"low", "max"}, Tier: modelTier(`["deepseek-official","deepseek-v4-pro"]`)},
+		{Model: `["deepseek-official","deepseek-v4-reasoner"]`, Name: "DeepSeek-V4-Reasoner", Efforts: []string{"high", "max"}, Tier: modelTier(`["deepseek-official","deepseek-v4-reasoner"]`)},
 	})
 
 	// Models error paths: bad TMPDIR, missing model option, failed set_config_option, init/new errors.
@@ -423,7 +432,7 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 		{"dir":"stdin","msg":{"method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/list"}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessions":[{"sessionId":"s1","cwd":` + marshalWire(wsDir) + `}]}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":2,"result":{"sessions":[{"sessionId":"s1","cwd":` + marshalWire(wsDir) + `}]}}},
 		{"dir":"eof"}
 	]}`
 	useFakeDSH(t, wsScript)

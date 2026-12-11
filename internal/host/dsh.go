@@ -540,14 +540,10 @@ func dshMCPServers(shim []string) []map[string]any {
 	if len(shim) == 0 {
 		return []map[string]any{}
 	}
-	args := []string{}
-	if len(shim) > 1 {
-		args = shim[1:]
-	}
 	return []map[string]any{{
 		"name":    "solodawn",
 		"command": shim[0],
-		"args":    args,
+		"args":    shim[1:],
 		"env":     []any{},
 	}}
 }
