@@ -378,8 +378,8 @@ func m9RegisterA1263Steps(sc *godog.ScenarioContext, w *m9World) {
 	sc.Step(`^"Atlas" claims "path\.go", "Birch" writes a blocked entry that waits for that claim, and "Birch" gets a turn marked "board" with "unblocked" when "Atlas" closes it$`, w.stepClaimBlockUnblockA1263)
 	sc.Step(`^both submit with branch and commit$`, w.stepSubmitAndFinishBothA1263)
 	sc.Step(`^REQ-1 is at stage "ready" and the secretary's turn carries the notice "req_ready"$`, w.stepVerifyReqReadyA1263)
-	sc.Step(`^the secretary's turn calls archive_requirement keeping the agreement$`, w.stepSecretaryArchivesA1263)
-	sc.Step(`^REQ-1 is archived, the group has a note that starts with "REQ-1:", and the first turn of the next task of that group carries that note$`, w.stepVerifyArchivedAndNoteA1263)
+	sc.Step(`^the secretary's turn calls archive_requirement$`, w.stepSecretaryArchivesA1263)
+	sc.Step(`^REQ-1 is archived, the group has no notes, and the first turn of the next task of that group carries no note$`, w.stepVerifyArchivedNoNoteA1263)
 	sc.Step(`^the cost of REQ-1 names "Atlas", "Birch" and the secretary, each with "meet" 1$`, m5FinalStep(w.m5World, w.stepVerifyReqCostA1263))
 }
 
@@ -689,25 +689,18 @@ func (w *m9World) stepSecretaryArchivesA1263() error {
 	})
 }
 
-func (w *m9World) stepVerifyArchivedAndNoteA1263() error {
+func (w *m9World) stepVerifyArchivedNoNoteA1263() error {
 	req, ok := w.reqByNum(1)
 	if !ok || req.Stage != "archived" {
 		return fmt.Errorf("REQ-1 stage = %q, want archived", req.Stage)
 	}
-	var matchingNote string
-	for _, n := range w.browserNotes() {
-		if strings.HasPrefix(n.Text, "REQ-1:") {
-			matchingNote = n.Text
-			break
-		}
+	if notes := w.browserNotes(); len(notes) != 0 {
+		return fmt.Errorf("expected no notes after task completion and archive, got %+v", notes)
 	}
-	if matchingNote == "" {
-		return fmt.Errorf("expected note starting with REQ-1:, got %+v", w.browserNotes())
-	}
-	return w.runNextGroupTaskWithNoteA1263(matchingNote)
+	return w.runNextGroupTaskWithNoNoteA1263()
 }
 
-func (w *m9World) runNextGroupTaskWithNoteA1263(note string) error {
+func (w *m9World) runNextGroupTaskWithNoNoteA1263() error {
 	if err := w.setScript("claude", "m9-a1263-atlas-t3.json"); err != nil {
 		return err
 	}
@@ -727,8 +720,8 @@ func (w *m9World) runNextGroupTaskWithNoteA1263(note string) error {
 	}); err != nil {
 		return err
 	}
-	if !strings.Contains(t3Turn.Text, note) {
-		return fmt.Errorf("T-3 first turn missing note %q:\n%s", note, t3Turn.Text)
+	if strings.Contains(t3Turn.Text, "Notes of this group:") {
+		return fmt.Errorf("T-3 first turn unexpectedly carried notes:\n%s", t3Turn.Text)
 	}
 	return nil
 }

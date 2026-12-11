@@ -105,15 +105,18 @@ Feature: Briefs and their confirmation in the home
       | offered |
       | meeting |
 
-  Scenario: A brief without a requirement is the brief it was (A12.27)
+  Scenario: A brief without a requirement opens a new requirement at planning (A12.27)
     Given a board home
-    When the secretary posts the board brief B1 for no requirement with the agreement "Path events use fields path and since." for "ai-one"
+    When the secretary posts the board brief B1 for no requirement with the entry E1
     Then the board home answers "bad_request"
-    When the secretary posts the board brief B3 for no requirement
-    And Alex confirms the board brief B3
+    When the secretary posts the board brief B2 for no requirement with the agreement "Path events use fields path and since." for "ai-one"
     Then the board home answers ok
-    And the tasks of the board brief B3 belong to no requirement
-    And the board home holds no requirement
+    And REQ-1 is at stage "planning"
+    When Alex confirms the board brief B2
+    Then the board home answers ok
+    And the board brief B2 left the agreement "Path events use fields path and since." of the secretary for "ai-one", approved by Alex
+    And the tasks of the board brief B2 belong to REQ-1
+    And REQ-1 is at stage "working"
 
   Scenario: A task of a brief comes after a task of another brief (A12.28)
     Given a board home with requirement REQ-1 in work
@@ -136,7 +139,7 @@ Feature: Briefs and their confirmation in the home
     Then the board home answers "conflict"
     And the board brief was refused with "this requirement would work on more than one computer and the group has no shared repository: an admin sets it in the group's details"
     When the secretary posts the board brief B2 for no requirement
-    Then the board home answers ok
+    Then the board home answers "conflict"
     Given the group of the board home declares the repository "git@example.com:team/website.git"
     When the secretary posts the board brief B3 for REQ-1
     Then the board home answers ok
@@ -147,3 +150,27 @@ Feature: Briefs and their confirmation in the home
     When Alex confirms the board brief B3
     Then the board home answers ok
     And REQ-1 is at stage "working"
+
+  Scenario: A newer brief of the same requirement supersedes the pending one, and "Don't split" leads to a replacement brief
+    Given a board home
+    And the board home has the requirement REQ-1 at stage "planning"
+    When the secretary posts the board brief B1 for REQ-1
+    Then the board home answers ok
+    When the secretary posts the board brief B2 for REQ-1
+    Then the board home answers ok
+    And the board brief B1 is "superseded"
+    When Alex confirms the board brief B1
+    Then the board home answers "conflict"
+    When Alex sends the board brief B2 back with the note "Don't split; make it one task."
+    Then the board home answers ok
+    And the board brief B2 is "revise"
+    And the board home has queued "confirmed secretary"
+    When the secretary posts the board brief B3 replacing B2
+    Then the board home answers ok
+    And the board brief B2 is "superseded"
+    When Alex confirms the board brief B3
+    Then the board home answers ok
+    And the tasks of the board brief B3 belong to REQ-1
+    And REQ-1 is at stage "working"
+    When the secretary posts the board brief B4 for REQ-1
+    Then the board home answers ok

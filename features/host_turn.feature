@@ -34,7 +34,9 @@ Feature: A host composes session instructions and turn text
       | secretary | look at the tasks you paused (`list_tasks`)                                                                    |
       | secretary | never invent AI names and do not call `propose_brief`                                                          |
       | secretary | until a person deletes them                                                                                    |
-      | secretary | recommend: `recommend` `start` or `skip`, with a one-line `reason`                                             |
+      | secretary | Write a note (`note_put`) only when a person asks to remember something                                        |
+      | secretary | `recommend` (`start` or `skip`), a one-line `reason`                                                           |
+      | secretary | post the brief at once (`propose_brief` opens the requirement), or start a meeting directly with `offer_meeting` (`start: true`) |
       | secretary | only from the `models:` line of its assignee                                                                   |
       | secretary | answer it with `answer_decision`                                                                               |
       | task      | Choices inside your brief you make yourself and write as a `decision`                                          |

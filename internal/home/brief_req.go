@@ -23,23 +23,33 @@ var breqNoBrief = []string{reqOffered, reqMeeting, reqArchived, reqOpen}
 // breqShape returns what is wrong with what the body of a brief says of a
 // requirement by itself, or "".
 func breqShape(b proto.BriefBody) string {
-	if b.Req == "" && b.Replaces == nil && !meetTitleOK(b.Title) {
+	if b.Req == "" && b.Replaces == nil {
+		if fault := breqNewReqFault(b); fault != "" {
+			return fault
+		}
+	}
+	return breqAgreementsFormed(b.Agreements)
+}
+
+// breqNewReqFault checks what a brief that opens a new requirement must satisfy:
+// a requirement title of 1 to 120 code points and no entry-approval agreements.
+func breqNewReqFault(b proto.BriefBody) string {
+	if !meetTitleOK(b.Title) {
 		return "a brief without req must have a title of 1 to 120 code points"
 	}
-	for i, a := range b.Agreements {
-		if fault := breqAgreementFault(b, i, a); fault != "" {
-			return fault
+	for _, a := range b.Agreements {
+		if a.Entry != "" {
+			return "a brief without req cannot approve an existing entry"
 		}
 	}
 	return ""
 }
 
-func breqAgreementFault(b proto.BriefBody, i int, a proto.BriefAgreement) string {
-	if b.Req == "" && b.Replaces == nil && a.Entry != "" {
-		return "a brief without req cannot approve an existing entry"
-	}
-	if !breqFormed(a) {
-		return fmt.Sprintf("agreement %d of the brief is neither an entry by itself nor a text of at most %d bytes and %d lines with at most %d members in to, each once", i, bputLongLimit, bputLineLimit, bputListLimit)
+func breqAgreementsFormed(agreements []proto.BriefAgreement) string {
+	for i, a := range agreements {
+		if !breqFormed(a) {
+			return fmt.Sprintf("agreement %d of the brief is neither an entry by itself nor a text of at most %d bytes and %d lines with at most %d members in to, each once", i, bputLongLimit, bputLineLimit, bputListLimit)
+		}
 	}
 	return ""
 }

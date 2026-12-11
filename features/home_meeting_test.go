@@ -33,6 +33,7 @@ type homeMeetWorld struct {
 
 func homeMeetSteps(sc *godog.ScenarioContext, w *homeMeetWorld) {
 	sc.Step(`^the secretary posts a meeting card "([^"]*)" with topic "([^"]*)" and attendees "([^"]*)"$`, w.homeMeetPost)
+	sc.Step(`^the secretary posts a direct-start meeting card "([^"]*)" with topic "([^"]*)" and attendees "([^"]*)"$`, w.homeMeetPostDirect)
 	sc.Step(`^the board home holds requirement (REQ-\d+) "([^"]*)" at stage "([^"]*)" with requester (\w+), cap (\d+) and the card in its cards$`, w.homeMeetCheckReq)
 	sc.Step(`^the meeting card is "([^"]*)" in the main line and mentions (\w+)$`, w.homeMeetCheckCard)
 	sc.Step(`^a meeting card posted by "([^"]*)" is refused with "([^"]*)"$`, w.homeMeetPostByRefused)
@@ -114,11 +115,11 @@ func (w *homeMeetWorld) homeMeetIDs(names []string) []proto.ID {
 	return out
 }
 
-func (w *homeMeetWorld) homeMeetPostAs(by, title, topic string, attendees []proto.ID, reqID string) error {
+func (w *homeMeetWorld) homeMeetPostAs(by, title, topic string, attendees []proto.ID, reqID string, start bool) error {
 	h := w.b.header("post", by)
 	w.card = string(h.Nonce)
 	body := proto.MeetingSigned{
-		Title: title, Topic: topic, Attendees: attendees, Requester: proto.ID(w.b.id("Alex")), Req: proto.ID(reqID),
+		Title: title, Topic: topic, Attendees: attendees, Requester: proto.ID(w.b.id("Alex")), Req: proto.ID(reqID), Start: proto.True(start),
 	}
 	return w.b.send(by, proto.Post[proto.MeetingSigned]{
 		HomeCommand: h, Kind: "meeting", Mentions: []proto.ID{proto.ID(w.b.id("Alex"))}, Body: body,
@@ -126,7 +127,15 @@ func (w *homeMeetWorld) homeMeetPostAs(by, title, topic string, attendees []prot
 }
 
 func (w *homeMeetWorld) homeMeetPost(title, topic, attendees string) error {
-	if err := w.homeMeetPostAs("secretary", title, topic, w.homeMeetIDs(homeMeetList(attendees)), ""); err != nil {
+	return w.homeMeetPostWithStart(title, topic, attendees, false)
+}
+
+func (w *homeMeetWorld) homeMeetPostDirect(title, topic, attendees string) error {
+	return w.homeMeetPostWithStart(title, topic, attendees, true)
+}
+
+func (w *homeMeetWorld) homeMeetPostWithStart(title, topic, attendees string, start bool) error {
+	if err := w.homeMeetPostAs("secretary", title, topic, w.homeMeetIDs(homeMeetList(attendees)), "", start); err != nil {
 		return err
 	}
 	if err := w.b.answered(""); err != nil {
@@ -183,14 +192,14 @@ func (w *homeMeetWorld) homeMeetCheckCard(status, mention string) error {
 }
 
 func (w *homeMeetWorld) homeMeetPostByRefused(who, code string) error {
-	if err := w.homeMeetPostAs(who, "Topic", "t", w.homeMeetIDs([]string{"ai-one"}), ""); err != nil {
+	if err := w.homeMeetPostAs(who, "Topic", "t", w.homeMeetIDs([]string{"ai-one"}), "", false); err != nil {
 		return err
 	}
 	return w.b.answered(code)
 }
 
 func (w *homeMeetWorld) homeMeetPostEmptyAtt(code string) error {
-	if err := w.homeMeetPostAs("secretary", "Topic", "t", []proto.ID{}, ""); err != nil {
+	if err := w.homeMeetPostAs("secretary", "Topic", "t", []proto.ID{}, "", false); err != nil {
 		return err
 	}
 	return w.b.answered(code)
@@ -209,35 +218,35 @@ func (w *homeMeetWorld) homeMeetPostFiveAtt(code string) error {
 	if err := w.b.seed(extras...); err != nil {
 		return err
 	}
-	if err := w.homeMeetPostAs("secretary", "Topic", "t", w.homeMeetIDs([]string{"ai-one", "ai-two", "ai-three", "ai-four", "ai-five"}), ""); err != nil {
+	if err := w.homeMeetPostAs("secretary", "Topic", "t", w.homeMeetIDs([]string{"ai-one", "ai-two", "ai-three", "ai-four", "ai-five"}), "", false); err != nil {
 		return err
 	}
 	return w.b.answered(code)
 }
 
 func (w *homeMeetWorld) homeMeetPostSecAtt(code string) error {
-	if err := w.homeMeetPostAs("secretary", "Topic", "t", w.homeMeetIDs([]string{"secretary"}), ""); err != nil {
+	if err := w.homeMeetPostAs("secretary", "Topic", "t", w.homeMeetIDs([]string{"secretary"}), "", false); err != nil {
 		return err
 	}
 	return w.b.answered(code)
 }
 
 func (w *homeMeetWorld) homeMeetPostDupAtt(who, code string) error {
-	if err := w.homeMeetPostAs("secretary", "Topic", "t", w.homeMeetIDs([]string{who, who}), ""); err != nil {
+	if err := w.homeMeetPostAs("secretary", "Topic", "t", w.homeMeetIDs([]string{who, who}), "", false); err != nil {
 		return err
 	}
 	return w.b.answered(code)
 }
 
 func (w *homeMeetWorld) homeMeetPostSecond(label, code string) error {
-	if err := w.homeMeetPostAs("secretary", "Second", "t", w.homeMeetIDs([]string{"ai-one"}), w.b.id(label)); err != nil {
+	if err := w.homeMeetPostAs("secretary", "Second", "t", w.homeMeetIDs([]string{"ai-one"}), w.b.id(label), false); err != nil {
 		return err
 	}
 	return w.b.answered(code)
 }
 
 func (w *homeMeetWorld) homeMeetPostMissingReq(code string) error {
-	if err := w.homeMeetPostAs("secretary", "Missing", "t", w.homeMeetIDs([]string{"ai-one"}), string(exampleID("missing req"))); err != nil {
+	if err := w.homeMeetPostAs("secretary", "Missing", "t", w.homeMeetIDs([]string{"ai-one"}), string(exampleID("missing req")), false); err != nil {
 		return err
 	}
 	return w.b.answered(code)
@@ -334,6 +343,15 @@ func (w *homeMeetWorld) homeMeetCheckStartedCard(status, by, attCSV string) erro
 	want := homeMeetList(attCSV)
 	if card.State.Status != status || card.State.By == nil || *card.State.By != w.b.id(by) || !slices.Equal(got, want) {
 		return fmt.Errorf("card state = %+v (attendees %v); want status=%q by=%s attendees=%v", card.State, got, status, by, want)
+	}
+	if by == "secretary" {
+		var body proto.MeetingBody
+		if err := json.Unmarshal(card.Body, &body); err != nil {
+			return err
+		}
+		if card.State.Act != nil || !body.Start {
+			return fmt.Errorf("direct-start meeting card has act=%v start=%v; want act=nil start=true", card.State.Act, body.Start)
+		}
 	}
 	return nil
 }

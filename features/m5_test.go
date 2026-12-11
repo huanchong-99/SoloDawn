@@ -1121,6 +1121,7 @@ func (w *m5World) taskByNum(num int) (proto.TaskRow, bool) {
 func m5BriefArgs(tasks []map[string]any) map[string]any {
 	return map[string]any{
 		"title":     "Build helpers",
+		"reason":    "Focused helper work.",
 		"goal":      "Add helper functions with tests",
 		"criteria":  []string{"All checks pass"},
 		"scope_in":  []string{"helpers"},

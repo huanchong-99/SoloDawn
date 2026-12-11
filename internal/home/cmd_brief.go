@@ -63,18 +63,30 @@ func (s *State) briefCheck(c Command, p *proto.Post[proto.BriefBody]) ([]string,
 	if refusal != nil {
 		return nil, nil, refusal
 	}
-	replaced, refusal := briefResolveReplaces(c.Disk, &p.Body)
+	reqID, replaced, refusal := briefReqForPost(c, &p.Body)
 	if refusal != nil {
 		return nil, nil, refusal
-	}
-	reqID := p.Body.Req
-	if reqID == "" {
-		reqID = reqIDForBrief(c.Nonce)
 	}
 	if refusal := s.briefMembers(p.Body, reqID); refusal != nil {
 		return nil, nil, refusal
 	}
 	return mentions, replaced, nil
+}
+
+func briefReqForPost(c Command, b *proto.BriefBody) (string, *proto.MsgRow, *Refusal) {
+	replaced, refusal := briefResolveReplaces(c.Disk, b)
+	if refusal != nil {
+		return "", nil, refusal
+	}
+	if b.Req != "" {
+		return b.Req, replaced, nil
+	}
+	if replaced != nil {
+		if fault := breqNewReqFault(*b); fault != "" {
+			return "", nil, &Refusal{"bad_request", fault}
+		}
+	}
+	return reqIDForBrief(c.Nonce), replaced, nil
 }
 
 // briefStructure is the group-independent shape of a brief post: a main-line

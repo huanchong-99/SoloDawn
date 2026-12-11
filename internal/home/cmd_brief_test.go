@@ -768,4 +768,39 @@ func TestBriefReasonAndAutoReqBehaviors(t *testing.T) {
 		briefRefused(t, briefApply(t, s, d, receipts{}, browser, briefAct(browser, 85, "confirm", id(80), "")), "conflict")
 		briefRefused(t, briefApply(t, s, d, receipts{}, browser, briefAct(browser, 86, "revise", id(81), "")), "conflict")
 	})
+
+	t.Run("replacing a req-less brief validates new-req title and agreements", func(t *testing.T) {
+		s := briefState(t)
+		old := briefCardRow(t, 90, briefBody(), proto.Envelope{}, 5)
+		d := disk{id(90): old}
+		rep := id(90)
+
+		for _, badTitle := range []string{"", "line1\nline2"} {
+			b := briefBody()
+			b.Title = badTitle
+			b.Replaces = &rep
+			briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(91, b))), "bad_request")
+		}
+
+		withEntry := briefBody()
+		withEntry.Replaces = &rep
+		withEntry.Agreements = []proto.BriefAgreement{{Entry: id(99)}}
+		briefRefused(t, briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(92, withEntry))), "bad_request")
+
+		okBody := briefBody()
+		okBody.Replaces = &rep
+		res := briefApply(t, s, d, receipts{}, laptop, briefSign(laptop, briefPost(93, okBody)))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		var openedReq, supersededOld bool
+		for _, row := range briefRows(res) {
+			if req, ok := row.(proto.ReqRow); ok && req.ID == briefReqID(93) && req.Stage == "planning" {
+				openedReq = true
+			}
+			if m, ok := row.(proto.MsgRow); ok && m.ID == id(90) && m.State.Status == "superseded" {
+				supersededOld = true
+			}
+		}
+		equal(t, openedReq, true)
+		equal(t, supersededOld, true)
+	})
 }

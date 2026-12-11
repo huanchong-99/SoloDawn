@@ -355,6 +355,13 @@ func registerSecBoardSteps(sc *godog.ScenarioContext, cleanup func(func()), w *s
 	sc.Step(`^the body carries the id of REQ-3 and the tool answers with "req":"([^"]+)"$`, func(wantReq string) error {
 		return w.checkExistingReqMeeting(wantReq)
 	})
+	sc.Step(`^offer_meeting with start true sends start true without recommend or reason$`, w.checkDirectStartMeeting)
+	sc.Step(`^offer_meeting with start true and recommend "([^"]+)" fails with "([^"]+)" and nothing is sent$`, func(rec, code string) error {
+		if err := w.callSecTool("offer_meeting", map[string]any{"title": "T", "topic": "T", "attendees": []string{"Atlas"}, "start": true, "recommend": rec}); err != nil {
+			return err
+		}
+		return w.expectSecErr(code)
+	})
 	sc.Step(`^offer_meeting with attendees \[([^\]]+)\] fails with "([^"]+)" and nothing is sent$`, func(rawAtt, code string) error {
 		if err := w.callSecTool("offer_meeting", map[string]any{"title": "T", "topic": "T", "attendees": parseSecCSV(rawAtt), "recommend": "skip", "reason": "A small matter."}); err != nil {
 			return err
@@ -386,10 +393,10 @@ func registerSecBoardStepsPart2(sc *godog.ScenarioContext, cleanup func(func()),
 	})
 	sc.Step(`^the secretary calls add_task with req "([^"]+)", title "([^"]+)", plan "([^"]+)" and assignee "([^"]+)"$`, w.whenAddTask)
 	sc.Step(`^the home receives "task add" with those ids and after \[\], and when the home answers num (\d+) the tool answers (\{.*\})$`, w.checkTaskAddAndResult)
-	sc.Step(`^the secretary calls archive_requirement with req "([^"]+)" and keep \[([^\]]+)\]$`, func(req, rawKeep string) error {
-		return w.callSecTool("archive_requirement", map[string]any{"req": req, "keep": parseSecCSV(rawKeep)})
+	sc.Step(`^the secretary calls archive_requirement with req "([^"]+)"$`, func(req string) error {
+		return w.callSecTool("archive_requirement", map[string]any{"req": req})
 	})
-	sc.Step(`^the home receives "req archive" with the id of (REQ-\d+) and keep \[the id of (E-\d+)\], and the tool answers (\{.*\})$`, w.checkArchiveAndResult)
+	sc.Step(`^the home receives "req archive" with the id of (REQ-\d+) and keep \[\], and the tool answers (\{.*\})$`, w.checkArchiveAndResult)
 	sc.Step(`^a working AI is listed none of the three tools$`, w.checkWorkingAINoBoardSecTools)
 }
 
@@ -568,7 +575,7 @@ func (w *secScenarioWorld) whenProposeReqBrief(req, rawAg, afterTask string) err
 		return err
 	}
 	return w.callSecTool("propose_brief", map[string]any{
-		"title": "Connection paths", "goal": "Show paths.", "criteria": []string{"Works"},
+		"title": "Connection paths", "reason": "Two parts share the path event.", "goal": "Show paths.", "criteria": []string{"Works"},
 		"scope_in": []string{"node"}, "scope_out": []string{"relay"},
 		"req": req, "agreements": ags,
 		"tasks": []map[string]any{
@@ -644,7 +651,27 @@ func verifyTaskAddRoles(cmd proto.TaskAdd, wantAssignee string) error {
 	return nil
 }
 
-func (w *secScenarioWorld) checkArchiveAndResult(_, _, wantJSON string) error {
+func (w *secScenarioWorld) checkDirectStartMeeting() error {
+	if err := w.callSecTool("offer_meeting", map[string]any{"title": "Quick align", "topic": "Confirm shape", "attendees": []string{"Atlas"}, "start": true}); err != nil {
+		return err
+	}
+	if w.err != nil {
+		return fmt.Errorf("unexpected error: %v", w.err)
+	}
+	if len(w.home.cmds) != 1 {
+		return fmt.Errorf("got %d cmds, want 1", len(w.home.cmds))
+	}
+	var p proto.Post[proto.MeetingSigned]
+	if err := proto.Decode([]byte(w.home.cmds[0].Env.Payload), &p); err != nil {
+		return err
+	}
+	if !p.Body.Start || p.Body.Recommend != "" || p.Body.Reason != "" {
+		return fmt.Errorf("unexpected direct-start meeting body: %+v", p.Body)
+	}
+	return nil
+}
+
+func (w *secScenarioWorld) checkArchiveAndResult(_, wantJSON string) error {
 	if len(w.home.cmds) != 1 {
 		return fmt.Errorf("got %d cmds, want 1", len(w.home.cmds))
 	}
@@ -652,7 +679,7 @@ func (w *secScenarioWorld) checkArchiveAndResult(_, _, wantJSON string) error {
 	if err := proto.Decode([]byte(w.home.cmds[0].Env.Payload), &cmd); err != nil {
 		return err
 	}
-	if cmd.Op != "archive" || string(cmd.ID) != w.home.req3ID || !slices.Equal(cmd.Keep, []proto.ID{proto.ID(w.home.entry825)}) {
+	if cmd.Op != "archive" || string(cmd.ID) != w.home.req3ID || len(cmd.Keep) != 0 {
 		return fmt.Errorf("unexpected ReqArchive: %+v", cmd)
 	}
 	var want any

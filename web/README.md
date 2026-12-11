@@ -881,7 +881,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
     people waited on, cards needing the reader and wake-up total; clicking a row opens and scrolls
     to its section. Each `Section.svelte` has a sticky head from 768 px (scrolling normally on a
     phone, wrapped to two lines), a four-step `StageTrack.svelte` (meeting, plan, work, archive), and `Plan.svelte` mounting
-    pending `BriefCard` and `MeetingCard` (`src/components/meeting/`) cards, an active meeting card,
+    pending `BriefCard` (`src/components/brief/`, which computes the first summary line from
+    `body.tasks`, shows the optional `body.reason` below it, folds goal/criteria/scope/tasks by
+    default, and offers Confirm, `"Don't split"` / `"Split it"` fixed-text `act revise`, and Change)
+    and `MeetingCard` (`src/components/meeting/`, which shows `"Started directly by <secretary>"`
+    when `body.start` is `true`) cards, an active meeting card,
     the latest confirmed brief folded to one line and earlier cards folded below. Pending task
     cards (approvals, decisions, confirmations) mount under `Decisions`, and each
     `EntryGroup.svelte` is a `<div role="group">` named by its `<h4>` (not a section landmark).

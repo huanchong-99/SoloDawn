@@ -1178,4 +1178,159 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
     },
   );
+
+  Scenario(
+    'Brief summary line, split toggle buttons, and direct-started meeting card',
+    ({ Given, Then, When }) => {
+      const multiId = 'briefMulti00000000000A';
+      const singleId = 'briefSingle0000000000A';
+
+      Given(
+        'the secretary has posted a pending brief with 3 tasks for "Codex" and "Claude Code"',
+        () => {
+          const base = example('row-msg-brief-pending');
+          home.write(
+            website,
+            example('row-msg-brief-pending', {
+              id: multiId,
+              body: {
+                ...(base.body as Record<string, unknown>),
+                reason: 'Split across backend events and web view.',
+                tasks: [
+                  { title: 'Report path changes', assignee: codex, depends: [] },
+                  { title: 'Add relay notice', assignee: codex, depends: [0] },
+                  { title: 'Show the path', assignee: claude, depends: [0] },
+                ],
+              },
+            }),
+          );
+          flushSync();
+        },
+      );
+      Then(
+        'the brief card shows "Split into 3 tasks, 2 AIs work on it", its reason, and keeps details folded',
+        () => {
+          const card = one(`#m-${multiId} .card`);
+          expect(texts(`#m-${multiId} .card > p`)).toEqual([
+            'Split into 3 tasks, 2 AIs work on it',
+            'Split across backend events and web view.',
+          ]);
+          expect(card.querySelector<HTMLDetailsElement>('details.fold')!.open).toBe(false);
+        },
+      );
+      When('the owner presses "Don\'t split" on the brief card', async () => {
+        buttonNamed(one(`#m-${multiId} .card`), "Don't split").click();
+        flushSync();
+        await settled(1);
+      });
+      Then(
+        'the home receives a signed "revise" act with text "Don\'t split; make it one task."',
+        () => {
+          expect(acts()[0]).toMatchObject({
+            t: 'act',
+            msg: multiId,
+            action: 'revise',
+            text: "Don't split; make it one task.",
+          });
+        },
+      );
+      When('the secretary replaces it with a single-task pending brief for "Codex"', () => {
+        const base = example('row-msg-brief-pending');
+        home.write(
+          website,
+          example('row-msg-brief-superseded', {
+            id: multiId,
+            body: {
+              ...(base.body as Record<string, unknown>),
+              reason: 'Split across backend events and web view.',
+              tasks: [
+                { title: 'Report path changes', assignee: codex, depends: [] },
+                { title: 'Add relay notice', assignee: codex, depends: [0] },
+                { title: 'Show the path', assignee: claude, depends: [0] },
+              ],
+            },
+          }),
+        );
+        home.write(
+          website,
+          example('row-msg-brief-pending', {
+            id: singleId,
+            body: {
+              ...(base.body as Record<string, unknown>),
+              reason: 'Small enough for one AI.',
+              replaces: multiId,
+              tasks: [{ title: 'Emit path event', assignee: codex, depends: [] }],
+            },
+          }),
+        );
+        flushSync();
+      });
+      Then(
+        'the first brief card is "Superseded" with no action buttons and the replacement shows "Not split: goes straight to Codex"',
+        () => {
+          const first = one(`#m-${multiId} .card`);
+          expect(texts(`#m-${multiId} .card .card-head .badge`)).toEqual(['Superseded']);
+          expect(first.querySelectorAll('footer.card-foot button')).toHaveLength(0);
+          expect(texts(`#m-${singleId} .card > p`)[0]).toBe('Not split: goes straight to Codex');
+        },
+      );
+      When('the owner presses "Split it" on the replacement brief card', async () => {
+        buttonNamed(one(`#m-${singleId} .card`), 'Split it').click();
+        flushSync();
+        await settled(2);
+      });
+      Then(
+        'the home receives a signed "revise" act with text "Split this into separate tasks."',
+        () => {
+          expect(acts()[1]).toMatchObject({
+            t: 'act',
+            msg: singleId,
+            action: 'revise',
+            text: 'Split this into separate tasks.',
+          });
+        },
+      );
+      Given('a direct-started meeting card for REQ-3 "Show the connection path"', () => {
+        home.write(
+          website,
+          example('row-req-meeting', {
+            id: req3Id,
+            num: 3,
+            title: 'Show the connection path',
+            stage: 'meeting',
+            cards: ['directMeet00000000000A'],
+            meeting: {
+              card: 'directMeet00000000000A',
+              attendees: [atlasId, birchId],
+              round: 1,
+              at: atlasId,
+              ready: [],
+              since: 1763700300000,
+            },
+          }),
+        );
+        home.write(
+          website,
+          example('row-msg-meeting-started-self', {
+            id: 'directMeet00000000000A',
+            by: secretary,
+            body: {
+              req: req3Id,
+              title: 'Show the connection path',
+              topic: 'Where the path is read',
+              attendees: [atlasId, birchId],
+              requester: '4xq2Q8RPeg7IJLWdEZTWDQ',
+              start: true,
+            },
+          }),
+        );
+        flushSync();
+      });
+      Then('the meeting card shows "Started directly by Secretary" and "End the meeting"', () => {
+        const el = one('#m-directMeet00000000000A .card');
+        expect(read(el.querySelector('.card-foot .hint')!)).toBe('Started directly by Secretary');
+        expect(buttonNamed(el, 'End the meeting')).toBeDefined();
+      });
+    },
+  );
 });

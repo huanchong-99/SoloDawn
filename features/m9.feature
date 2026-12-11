@@ -14,8 +14,8 @@ Feature: A requirement from the request to the archive
     And "Atlas" claims "path.go", "Birch" writes a blocked entry that waits for that claim, and "Birch" gets a turn marked "board" with "unblocked" when "Atlas" closes it
     And both submit with branch and commit
     Then REQ-1 is at stage "ready" and the secretary's turn carries the notice "req_ready"
-    When the secretary's turn calls archive_requirement keeping the agreement
-    Then REQ-1 is archived, the group has a note that starts with "REQ-1:", and the first turn of the next task of that group carries that note
+    When the secretary's turn calls archive_requirement
+    Then REQ-1 is archived, the group has no notes, and the first turn of the next task of that group carries no note
     And the cost of REQ-1 names "Atlas", "Birch" and the secretary, each with "meet" 1
 
   Scenario: A12.64 Two computers: the brief is refused until a shared repository is declared
