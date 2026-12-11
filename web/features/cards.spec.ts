@@ -84,12 +84,16 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         flushSync();
       });
       Then(
-        'the brief card stands expanded, marked "Needs you", with its goal, criteria, scope and split',
+        'the brief card stands folded, marked "Needs you", with its goal, criteria, scope and split inside',
         () => {
           const card = one('.msg-body .card.need');
           expect(texts('.msg-body .card .card-head .badge')).toEqual(['Needs you']);
           expect(card.querySelector('h3')!.textContent).toBe('Show connection paths');
-          expect(card.querySelector('details.fold')).toBeNull();
+          const fold = card.querySelector<HTMLDetailsElement>('details.fold')!;
+          expect(fold.open).toBe(false);
+          expect(fold.querySelector('summary b')!.textContent).toBe(
+            'Goal, acceptance, scope, split',
+          );
           expect(texts('.msg-body .card .num li')).toEqual(['Show a path change within 1 s.']);
           expect(texts('.msg-body .card .pill-do')).toEqual(['In']);
           expect(texts('.msg-body .card .pill-dont')).toEqual(['Out']);

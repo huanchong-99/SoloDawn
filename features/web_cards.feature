@@ -11,7 +11,7 @@ Feature: Brief, decision and summary cards of the web client
 
   Scenario: Confirming a pending brief sends act confirm and folds the confirmed brief
     Given the secretary has posted a pending brief
-    Then the brief card stands expanded, marked "Needs you", with its goal, criteria, scope and split
+    Then the brief card stands folded, marked "Needs you", with its goal, criteria, scope and split inside
     When the owner presses "Confirm & start" on the brief card
     Then the home receives a signed "confirm" act on the brief with no extra fields
     And the brief card shows "Alex confirmed" and folds its details

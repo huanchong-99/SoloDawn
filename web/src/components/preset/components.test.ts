@@ -217,7 +217,11 @@ it('returns focus to the brief when membership disappears during an act', async 
   confirm.click();
   await vi.waitFor(() => {
     flushSync();
-    expect(all<HTMLButtonElement>('button').map((button) => button.disabled)).toEqual([true, true]);
+    expect(all<HTMLButtonElement>('button').map((button) => button.disabled)).toEqual([
+      true,
+      true,
+      true,
+    ]);
     expect(document.activeElement).toBe(one('.card'));
   });
 });

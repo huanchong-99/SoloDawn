@@ -4,6 +4,7 @@
   "meeting.waiting_on": "Waiting for {name}",
   "meeting.round": "Round {n} of 3",
   "meeting.started": "In progress",
+  "meeting.started_self": "Started directly by {name}",
   "meeting.ended.one": "{n} round · the plan follows",
   "meeting.ended.many": "{n} rounds · the plan follows",
   "meeting.skipped": "Not held",

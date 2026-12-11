@@ -363,3 +363,107 @@ describe('BriefCard task choices', () => {
     done();
   });
 });
+
+describe('BriefCard summary line, reason, folding, and split toggle', () => {
+  function setupBrief() {
+    const human = row<p.HumanMemberRow>('row-member-human');
+    const request = vi.fn().mockResolvedValue({ re: 1, ok: true });
+    const home = new Home({
+      user: human.user,
+      sign: async (payload) => ({ p: payload, k: 'k', s: 's' }),
+    });
+    home.ctl = { request: request as p.Ctl['request'] };
+    const group = new Group(home, g);
+    group.apply([
+      human,
+      row('row-member-ai', { id: atlasId, name: 'Atlas', cli: 'codex' }),
+      row('row-member-ai', { id: birchId, name: 'Birch', cli: 'claude' }),
+    ]);
+    return { group, request };
+  }
+
+  it('computes line 1 for 1 task vs N tasks across M distinct AIs and renders optional reason', () => {
+    const { group } = setupBrief();
+    const base = row<BriefMsg>('row-msg-brief-pending');
+    const single = {
+      ...base,
+      body: {
+        ...base.body,
+        reason: 'One small module.',
+        tasks: [{ title: 'Fix path', assignee: atlasId, depends: [] }],
+      },
+    };
+    show(BriefCard, { group, msg: single });
+    expect(texts('.card > p')).toEqual(['Not split: goes straight to Atlas', 'One small module.']);
+    expect(one<HTMLDetailsElement>('details.fold').open).toBe(false);
+
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(texts('.card > p')).toEqual(['没拆，直接交给 Atlas', 'One small module.']);
+
+    prefs.lang = 'en';
+    const multi = {
+      ...base,
+      id: 'brief-multi',
+      body: {
+        ...base.body,
+        reason: undefined,
+        tasks: [
+          { title: 'Task 1', assignee: atlasId, depends: [] },
+          { title: 'Task 2', assignee: birchId, depends: [0] },
+          { title: 'Task 3', assignee: atlasId, depends: [1] },
+        ],
+      },
+    };
+    show(BriefCard, { group, msg: multi });
+    expect(texts('.card:last-of-type > p')).toEqual(['Split into 3 tasks, 2 AIs work on it']);
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(texts('.card:last-of-type > p')).toEqual(['拆成 3 个任务，2 个 AI 一起干']);
+    prefs.lang = 'en';
+  });
+
+  it('sends fixed revise text for "Don\'t split" / "Split it" and hides buttons when superseded', async () => {
+    const { group, request } = setupBrief();
+    const base = row<BriefMsg>('row-msg-brief-pending');
+    show(BriefCard, { group, msg: base });
+    const noSplit = all<HTMLButtonElement>('.card-foot button').find(
+      (b) => b.textContent?.trim() === "Don't split",
+    )!;
+    noSplit.click();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(request.mock.calls[0][0].env.p)).toMatchObject({
+      t: 'act',
+      action: 'revise',
+      text: "Don't split; make it one task.",
+    });
+
+    await closePage();
+    const single = {
+      ...base,
+      body: {
+        ...base.body,
+        tasks: [{ title: 'Fix path', assignee: atlasId, depends: [] }],
+      },
+    };
+    show(BriefCard, { group, msg: single });
+    prefs.lang = 'zh-CN';
+    flushSync();
+    const splitIt = all<HTMLButtonElement>('.card-foot button').find(
+      (b) => b.textContent?.trim() === '拆开做',
+    )!;
+    splitIt.click();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(request.mock.calls[1][0].env.p)).toMatchObject({
+      t: 'act',
+      action: 'revise',
+      text: '拆成几个任务来做。',
+    });
+
+    await closePage();
+    prefs.lang = 'en';
+    show(BriefCard, { group, msg: row<BriefMsg>('row-msg-brief-superseded') });
+    expect(texts('.card-head .badge')).toEqual(['Superseded']);
+    expect(all('button')).toEqual([]);
+  });
+});

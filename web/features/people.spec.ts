@@ -430,7 +430,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
     Then('a task conflict is shown without removing their row', async () => {
       await vi.waitFor(() =>
         expect(text('.person [role=alert]')).toBe(
-          'A person cannot leave or be removed while one of their AIs is assigned to or reviewing an unfinished task.',
+          'A person cannot leave or be removed while one of their AIs is assigned to an unfinished task.',
         ),
       );
       expect(actions('Member')).toEqual(['Make member', 'Remove']);

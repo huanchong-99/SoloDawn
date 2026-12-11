@@ -415,4 +415,34 @@ describe('MeetingCard recommendation', () => {
     show(MeetingCard, { group, msg: skipped });
     expect(document.querySelector('.advice')).toBeNull();
   });
+
+  it('renders direct-started meeting (body.start: true, no state.act) in English and Chinese', () => {
+    const { group, req } = setup();
+    group.apply([
+      {
+        ...req,
+        seq: req.seq + 1,
+        stage: 'meeting',
+        meeting: {
+          card: 'D9kkNiEX0DZi8OhuWAqwHA',
+          attendees: [atlasId, birchId],
+          round: 1,
+          at: atlasId,
+          ready: [],
+          since: 1763700300000,
+        },
+      },
+    ]);
+    const selfStarted = row<MeetingMsg>('row-msg-meeting-started-self');
+    show(MeetingCard, { group, msg: selfStarted });
+    expect(texts('.card-head .badge')).toEqual(['Round 1 of 3']);
+    expect(read(one('.card-foot .hint'))).toBe('Started directly by Secretary');
+    expect(read(one('.card-foot a'))).toBe('Open board');
+    expect(texts('.card-foot button')).toEqual(['End the meeting']);
+
+    prefs.lang = 'zh-CN';
+    flushSync();
+    expect(read(one('.card-foot .hint'))).toBe('由 Secretary 直接开始');
+    prefs.lang = 'en';
+  });
 });
