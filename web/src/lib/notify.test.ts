@@ -284,6 +284,14 @@ describe('classify, whoOf, titleOf and targetIdOf', () => {
       text: '',
     });
     expect(titleOf(group, reqSummary)).toBe('REQ-3 Show the connection path; warn when relayed');
+    const addedSummary = row<p.MsgRow>('row-msg-summary', {
+      id: 'sum-added',
+      seq: 11,
+      pos: 11,
+      text: 'Added follow-up task\nDetails',
+      body: { added: 't-added', why: 'split' },
+    });
+    expect(titleOf(group, addedSummary)).toBe('Added follow-up task');
     expect(titleOf(group, row<p.MsgRow>('row-msg-task'))).toBe('T-12 Show connection path');
 
     const leadText = row<p.MsgRow>('row-msg-text', { id: 'lead-txt', seq: 8, pos: 8 });

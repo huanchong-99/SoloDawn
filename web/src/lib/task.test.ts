@@ -732,6 +732,7 @@ describe('task helpers', () => {
     prefs.lang = 'zh-CN';
     expect(taskKindBadges(group, addedTask)).toEqual([{ kind: 'added', text: '秘书加单' }]);
     prefs.lang = 'en';
+    expect(taskKindBadges(group, base)).toEqual([]);
 
     const doneReq = row<TaskRow>('row-task-req');
     expect(taskArtifact(doneReq)).toEqual({

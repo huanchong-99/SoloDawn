@@ -228,18 +228,14 @@ function startLive(
         home.onmove = (g, id) => home.move(g, reach(id));
         home.ondeleted = () => {
           const id = home.device;
-          if (!id || log.valid(id) || !Object.hasOwn(joined, id) || home.groups.length > 0) return;
+          if (log.valid(id) || !Object.hasOwn(joined, id) || home.groups.length > 0) return;
           delete joined[id];
           void saveJoined(() => indexedDB, joined);
           if (watches.has(id) || invited.has(id)) return;
-          peers.get(id)?.close();
+          peers.get(id)!.close();
           peers.delete(id);
-          clearTimeout(reachTimers.get(home));
-          home.reaching = false;
-          paths.delete(home);
           added.delete(id);
-          const index = homes.indexOf(home);
-          if (index !== -1) homes.splice(index, 1);
+          homes.splice(homes.indexOf(home), 1);
         };
         home.onhomes = (known) => {
           for (const { g, home: id, name } of known) reach(id).expect(g, name);

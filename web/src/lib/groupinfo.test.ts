@@ -207,7 +207,8 @@ describe('MemoryView paging', () => {
     expect(group.cursor).toBe(600);
     expect(groupNotes(group).map((n) => n.id)).toEqual(['n-1', 'n-2', 'n-3']);
 
-    await view.older('note');
+    await view.older();
+    expect(asked.at(-1)).toEqual({ t: 'fetch', g: gid, kind: 'note', before: 60, limit: 50 });
     expect(groupNotes(group).map((n) => n.id)).toEqual(['n-0', 'n-1', 'n-2', 'n-3']);
     expect(view.note.more).toBe(true);
     expect(view.note.before).toBe(40);
