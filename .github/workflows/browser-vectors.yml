@@ -3,12 +3,12 @@ name: Browser vectors
 on:
   pull_request:
   push:
-    branches: [rebuild]
+    branches: [main]
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it supersedes. A run on rebuild is never cancelled:
+# A new push to a pull request cancels the run it supersedes. A run on main is never cancelled:
 # a newer push waits for it, and takes the place of an older push that is still waiting, so what
 # starts finishes and the newest commit is always next. A pull request and a push never share a
 # group: the group is the pull request's number or the pushed ref.

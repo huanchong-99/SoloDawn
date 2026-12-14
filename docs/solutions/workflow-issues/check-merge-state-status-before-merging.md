@@ -7,7 +7,7 @@ problem_type: "workflow_issue"
 component: "development_workflow"
 severity: "low"
 applies_when:
-  - "Merging a pull request after waiting for CI checks to finish while other PRs are landing on `rebuild`"
+  - "Merging a pull request after waiting for CI checks to finish while other PRs are landing on `main`"
 tags:
   - "github"
   - "merge"
@@ -19,7 +19,7 @@ tags:
 
 ## Context
 
-When several units land onto `rebuild` in parallel, the base branch can advance while a pull request is waiting for CI. Even if all checks on the PR's head commit turn green, the PR's merge state can flip to `DIRTY` (conflicting with the moved base) before the merge command runs.
+When several units land onto `main` in parallel, the base branch can advance while a pull request is waiting for CI. Even if all checks on the PR's head commit turn green, the PR's merge state can flip to `DIRTY` (conflicting with the moved base) before the merge command runs.
 
 ## Guidance
 
@@ -29,7 +29,7 @@ Right before merging a pull request, query its current `mergeStateStatus` (and `
 gh pr view <number> --json mergeStateStatus,mergeable,headRefOid
 ```
 
-If `mergeStateStatus` is `DIRTY`, merge the current `origin/rebuild` into the PR branch, resolve conflicts, and let checks re-run before merging.
+If `mergeStateStatus` is `DIRTY`, merge the current `origin/main` into the PR branch, resolve conflicts, and let checks re-run before merging.
 
 ## Why this matters
 
@@ -37,7 +37,7 @@ Attempting to merge a `DIRTY` PR fails at the last step, and merging against a s
 
 ## When to apply
 
-- Immediately before merging any pull request into a moving base branch (`rebuild`).
+- Immediately before merging any pull request into a moving base branch (`main`).
 
 ## Examples
 

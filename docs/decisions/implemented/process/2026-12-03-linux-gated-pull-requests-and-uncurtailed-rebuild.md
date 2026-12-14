@@ -48,3 +48,7 @@ Decided by the coordinator and reviewers on 2026-12-03; implemented on `rebuild`
 - Three temporary draft probe pull requests (Go file only, `web/src/components/` file, and `web/e2e/` file) verify `changes.yml` routing (`apple=false` skips `Apple WebKit`, `apple=true` runs it) and are closed with their branches deleted.
 - Three rapid pushes to a temporary scratch branch with push concurrency verify that run 1 finishes, run 2 is cancelled before starting, and run 3 runs after run 1 completes.
 - `python3 .project-standard/scripts/check.py` reports `0 violation(s)` and `gate.py --stage merge` passes.
+
+## Related
+
+- [The integration branch is named `main`](2026-12-14-integration-branch-named-main.md): since 2026-12-14 the branch this record calls `rebuild` is named `main`; read it so here.

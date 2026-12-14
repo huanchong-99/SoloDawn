@@ -1,10 +1,10 @@
 #!/bin/sh
-# Says whether a commit of rebuild is verified: each workflow listed below finished its newest run
-# on rebuild for that commit with success (push, rerun, or --ref rebuild dispatch; pull-request
+# Says whether a commit of main is verified: each workflow listed below finished its newest run
+# on main for that commit with success (push, rerun, or --ref main dispatch; pull-request
 # runs do not count). It only reads. The release workflow runs it on the tagged commit; whoever
 # merges or tags runs it by hand.
 #
-#   verified.sh [--wait] [<commit>]      the default commit is the head of rebuild
+#   verified.sh [--wait] [<commit>]      the default commit is the head of main
 #
 # Exit status: 0 verified. 1 a job ran and failed. 2 not verified yet: a run is missing, is still
 # going, or holds jobs that did not finish (no runner came, or the run was cancelled); the line
@@ -40,11 +40,11 @@ gh_api() {
 
 wait=false
 if [ "${1:-}" = --wait ]; then wait=true; shift; fi
-sha=$(gh_api "repos/$repo/commits/${1:-rebuild}" --jq .sha)
+sha=$(gh_api "repos/$repo/commits/${1:-main}" --jq .sha)
 minutes=0
 
 verdict() {
-  runs=$(gh_api "repos/$repo/actions/runs?branch=rebuild&head_sha=$sha&per_page=100" \
+  runs=$(gh_api "repos/$repo/actions/runs?branch=main&head_sha=$sha&per_page=100" \
     --jq '[.workflow_runs[] | {id, name, status, conclusion, created_at, html_url}]')
   failed=false going=false unrun=false
   while IFS= read -r wf; do

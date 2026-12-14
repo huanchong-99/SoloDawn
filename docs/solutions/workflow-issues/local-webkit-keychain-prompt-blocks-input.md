@@ -44,7 +44,7 @@ While a macOS `SecurityAgent` password prompt is open, macOS secure input blocks
 
 ## Examples
 
-Do not run Playwright browser suites locally on an agent-driven macOS host; let the GitHub Actions browser workflows run on the pull request and on `rebuild`:
+Do not run Playwright browser suites locally on an agent-driven macOS host; let the GitHub Actions browser workflows run on the pull request and on `main`:
 
 - `.github/workflows/e2e.yml`
 - `.github/workflows/browser-vectors.yml`

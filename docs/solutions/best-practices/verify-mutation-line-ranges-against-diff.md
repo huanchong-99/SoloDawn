@@ -37,7 +37,7 @@ A 100% mutation score over lines that do not include the changed logic proves no
 
 ## Examples
 
-- Re-check `git diff --unified=0 origin/rebuild -- <file>` to confirm the exact line numbers of the changed hunks before running Stryker or accepting a PR's mutation report.
+- Re-check `git diff --unified=0 origin/main -- <file>` to confirm the exact line numbers of the changed hunks before running Stryker or accepting a PR's mutation report.
 
 ## Related
 
