@@ -61,3 +61,7 @@ One read-only POSIX shell script, [`.github/scripts/verified.sh`](../../../../.g
   - `ceebfa2f4` (`v3.0.0-rc.12`): `Service smoke not run` (`smoke (macos-latest)`) with rerun command, exits `2`.
   - `4f5af28c2`: `not run` on macOS jobs across `Backend`, `Browser end-to-end`, `Browser vectors`, and `Service smoke` with rerun commands, `macOS app ok`, exits `2`.
   - `a978e14c1` (a merged pull-request head commit not on `rebuild`): all five workflows `missing` on `rebuild`, prints `not verified yet`, exits `2`.
+
+## Related
+
+- [The integration branch is named `main`](2026-12-14-integration-branch-named-main.md): since 2026-12-14 the branch this record calls `rebuild` is named `main`; read it so here.

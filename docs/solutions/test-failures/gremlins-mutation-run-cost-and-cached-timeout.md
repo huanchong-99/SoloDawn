@@ -61,7 +61,7 @@ Running `gremlins unleash -i` directly for every Go mutation check either fails 
 
    ```sh
    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.context GIT_CONFIG_VALUE_0=0 GOFLAGS=-count=1 \
-     gremlins unleash --diff "$(git merge-base HEAD origin/rebuild)" --workers 2 \
+     gremlins unleash --diff "$(git merge-base HEAD origin/main)" --workers 2 \
      --exclude-files '^(features/|internal/host/fakecli/|(.*/)?testdata/)' .
    ```
 

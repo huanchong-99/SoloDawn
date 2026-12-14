@@ -3,12 +3,12 @@ name: Backend
 on:
   pull_request:
   push:
-    branches: [rebuild]
+    branches: [main]
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it supersedes. A run on rebuild is never cancelled:
+# A new push to a pull request cancels the run it supersedes. A run on main is never cancelled:
 # a newer push waits for it, and takes the place of an older push that is still waiting, so what
 # starts finishes and the newest commit is always next. A pull request and a push never share a
 # group: the group is the pull request's number or the pushed ref.
@@ -17,12 +17,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Which parts of the tree a pull request touches decides which jobs run (see changes.yml); a push
-# to rebuild runs all of them. conflict-markers has no condition: it also checks documentation.
+# to main runs all of them. conflict-markers has no condition: it also checks documentation.
 # Every job builds with the newest Go 1.27 release (check-latest), as development does;
 # go.mod keeps go 1.26.0 as the minimum.
 #
 # Longest-pole acceptance jobs appear first so GitHub's 20-job concurrency cap does not queue them
-# behind short cross-compile jobs. Pull requests run the Linux jobs only; pushes to rebuild also
+# behind short cross-compile jobs. Pull requests run the Linux jobs only; pushes to main also
 # run the macOS and Windows Go suites.
 jobs:
   changes:

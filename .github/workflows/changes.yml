@@ -4,7 +4,7 @@ name: Changes
 # of the caller can say with a job-level "if" whether its files can affect it. A job skipped that
 # way is reported as skipped, not as missing, so a required check on it would still be satisfied.
 #
-# Every event other than a pull request (a push to rebuild, a manual run) reports true for
+# Every event other than a pull request (a push to main, a manual run) reports true for
 # everything: what is merged is always checked in full. So does a change under .github/, a file
 # this list does not know, and a listing that cannot be read.
 #
@@ -27,7 +27,7 @@ name: Changes
 #           web/src/lib/vectors.test.ts, web/features/browser-crypto.ts,
 #           internal/proto/testdata/crypto.json) and the packages that bring its browser
 #           (web/package.json, web/pnpm-lock.yaml). Every other change meets Apple WebKit on the
-#           push to rebuild.
+#           push to main.
 #
 # Documentation changes (*.md, planning/, docs/, issues.md) touch none of them, except the *.md
 # files that are built into the binary (internal/host/instructions/) and install.md.

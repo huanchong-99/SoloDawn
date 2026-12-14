@@ -7,8 +7,8 @@ problem_type: workflow_issue
 component: "development_workflow"
 severity: medium
 applies_when:
-  - "Waiting for required workflows on rebuild before cutting a release or release candidate"
-  - "A required workflow run on the target rebuild commit finishes as cancelled or failed"
+  - "Waiting for required workflows on main before cutting a release or release candidate"
+  - "A required workflow run on the target main commit finishes as cancelled or failed"
   - "Writing a script or shell wait around .github/scripts/verified.sh or GitHub Actions runs"
 tags:
   - "release"
@@ -22,24 +22,24 @@ tags:
 
 ## Context
 
-On 2026-12-03, the initial `v3.0.0-rc.15` target commit `f280a5889` on `rebuild` had `Browser end-to-end / Edge 137 end-to-end` (run `47032129649`, job `143999320314`) cancelled at the 30-minute job timeout. Because [`.github/scripts/verified.sh`](../../../.github/scripts/verified.sh) requires every listed workflow's newest run on `rebuild` for `<commit>` to finish with `conclusion == "success"`, a commit with a completed `cancelled` run can never pass `verified.sh` on its own. An outer wait loop written to exit only on success spun for an hour waiting on `f280a5889` while the next commit on `rebuild` (`55b8b4a62`, docs-only) had already finished all required workflows green.
+On 2026-12-03, the initial `v3.0.0-rc.15` target commit `f280a5889` on `rebuild` (the mainline branch was named `rebuild` until 2026-12-14; it is `main` now) had `Browser end-to-end / Edge 137 end-to-end` (run `47032129649`, job `143999320314`) cancelled at the 30-minute job timeout. Because [`.github/scripts/verified.sh`](../../../.github/scripts/verified.sh) requires every listed workflow's newest run on `rebuild` for `<commit>` to finish with `conclusion == "success"`, a commit with a completed `cancelled` run can never pass `verified.sh` on its own. An outer wait loop written to exit only on success spun for an hour waiting on `f280a5889` while the next commit on `rebuild` (`55b8b4a62`, docs-only) had already finished all required workflows green.
 
 ## Guidance
 
 Follow the release verification rules in [`docs/cookbook/release.md`](../../cookbook/release.md):
 
 1. Write every release or CI wait so it exits on any terminal state — `success`, `failure`, or `cancellation`. Invoke `sh .github/scripts/verified.sh --wait <commit>` directly instead of wrapping `verified.sh` or `gh run` checks in an outer loop that retries until exit `0`.
-2. When a target commit has a cancelled run and `rebuild` has moved on, release the newest commit on `rebuild` whose required workflows are all green (on 2026-12-03, `55b8b4a62` rather than `f280a5889`).
-3. Never rerun an older commit on `rebuild` once a newer commit exists. The `rebuild` workflows share a per-workflow concurrency group (`${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`) with `cancel-in-progress: false`; rerunning an older commit can occupy the single waiting slot and displace the newest commit's queued run.
+2. When a target commit has a cancelled run and `main` has moved on, release the newest commit on `main` whose required workflows are all green (on 2026-12-03, `55b8b4a62` rather than `f280a5889`).
+3. Never rerun an older commit on `main` once a newer commit exists. The `main` workflows share a per-workflow concurrency group (`${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`) with `cancel-in-progress: false`; rerunning an older commit can occupy the single waiting slot and displace the newest commit's queued run.
 
 ## Why this matters
 
 - Once all workflow runs on a commit have completed, a `cancelled` or `failure` verdict never becomes `success` without a new run. A wait that exits only on `success` burns wall-clock time and GitHub API calls without ever terminating.
-- Rerunning an older commit instead of advancing to a newer green commit contends with the newest `rebuild` commit in GitHub Actions' single waiting concurrency slot and delays verification of head.
+- Rerunning an older commit instead of advancing to a newer green commit contends with the newest `main` commit in GitHub Actions' single waiting concurrency slot and delays verification of head.
 
 ## When to apply
 
-- Before tagging any release or release candidate on `rebuild`.
+- Before tagging any release or release candidate on `main`.
 - Whenever automating or scripting a wait over `.github/scripts/verified.sh` or GitHub Actions workflow runs.
 
 ## Examples
@@ -53,13 +53,13 @@ until sh .github/scripts/verified.sh "$commit"; do
 done
 ```
 
-Run `verified.sh --wait` once so it exits as soon as no run is still in progress (exit `0` on `verified`, `1` on `FAILED`, `2` on completed `not run`), and if `rebuild` has moved on, select the newest verified commit:
+Run `verified.sh --wait` once so it exits as soon as no run is still in progress (exit `0` on `verified`, `1` on `FAILED`, `2` on completed `not run`), and if `main` has moved on, select the newest verified commit:
 
 ```sh
 sh .github/scripts/verified.sh --wait "$commit"
 
-# Or find the newest already-verified commit on rebuild:
-for c in $(git rev-list -n 20 origin/rebuild); do
+# Or find the newest already-verified commit on main:
+for c in $(git rev-list -n 20 origin/main); do
   sh .github/scripts/verified.sh "$c" >/dev/null 2>&1 && { echo "$c"; break; }
 done
 ```

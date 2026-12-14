@@ -67,7 +67,7 @@ WebKit is available only on macOS. CI pins Chrome for Testing and Edge 137 (`CHR
 and Playwright Firefox 136 (`FIREFOX136_PATH`) on Linux (`.github/workflows/browser-vectors.yml`
 and `.github/workflows/e2e.yml`); on macOS it uses Playwright's bundled WebKit, not a
 version-matched Safari release, running both suites together in `.github/workflows/apple-webkit.yml`
-(on every push to `rebuild`, and on pull requests that touch its tests, crypto vectors, browser
+(on every push to `main`, and on pull requests that touch its tests, crypto vectors, browser
 packages, or `.github/`). Firefox 136 needs a separate Playwright driver:
 the current driver's viewport and WebSocket protocol differs from that build's.
 
@@ -1289,7 +1289,7 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   the ones the client makes itself. `vitest.vectors.ts` runs only `src/lib/vectors.test.ts` and
   `features/browser-crypto.ts` in Chromium (Chrome 137 and Edge 137 in CI) and Firefox 136
   (`.github/workflows/browser-vectors.yml`), and (on macOS) WebKit
-  (`.github/workflows/apple-webkit.yml`, on every push to `rebuild` and on pull requests that
+  (`.github/workflows/apple-webkit.yml`, on every push to `main` and on pull requests that
   change its tests, vectors, browser packages, or `.github/`); neither file touches IndexedDB. The
   other identity tests, and IndexedDB, run in Node only (`fake-indexeddb`).
 - Importing `decode` and `Frame` adds about 7.6 KiB to the bundle, 2.6 KiB gzipped (measured

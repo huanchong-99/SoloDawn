@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 jobs:
-  # Nothing is built from a commit on which the checks of rebuild have not all passed.
+  # Nothing is built from a commit on which the checks of main have not all passed.
   verified:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest

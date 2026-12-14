@@ -7,7 +7,7 @@ problem_type: workflow_issue
 component: "development_workflow"
 severity: medium
 applies_when:
-  - "Advancing a checked-out mainline branch (such as rebuild) in a checkout with an active .project-standard session"
+  - "Advancing a checked-out mainline branch (such as main) in a checkout with an active .project-standard session"
   - "The Stop hook or gate.py measures hundreds of upstream files that the current session did not edit"
 tags:
   - "git"
@@ -21,15 +21,15 @@ tags:
 
 ## Context
 
-In `.project-standard` 1.6, a long-lived session on the main checkout (such as a coordinator session on `rebuild`) relies on `absorb_fast_forward` in `.project-standard/scripts/changes.py` (lines 17 and 27–60) to fold fast-forwarded upstream commits into the session's `base_commit` and snapshot so upstream changes are not measured as the session's own edits. On 2026-12-03, the checked-out `rebuild` branch was moved by ref updates that did not leave a matching `pull` or `merge` fast-forward reflog subject; as a result, a later fast-forward merge was not absorbed and the `Stop` hook's merge stage measured 236 upstream files as the session's own changes.
+In `.project-standard` 1.6, a long-lived session on the main checkout (such as a coordinator session on `rebuild`) relies on `absorb_fast_forward` in `.project-standard/scripts/changes.py` (lines 17 and 27–60) to fold fast-forwarded upstream commits into the session's `base_commit` and snapshot so upstream changes are not measured as the session's own edits. On 2026-12-03, the checked-out `rebuild` branch (the mainline branch was named `rebuild` until 2026-12-14; it is `main` now) was moved by ref updates that did not leave a matching `pull` or `merge` fast-forward reflog subject; as a result, a later fast-forward merge was not absorbed and the `Stop` hook's merge stage measured 236 upstream files as the session's own changes.
 
 ## Guidance
 
 Advance a checked-out branch in any checkout with an active `.project-standard` session **only** with:
 
 ```sh
-git fetch origin rebuild
-git merge --ff-only origin/rebuild
+git fetch origin main
+git merge --ff-only origin/main
 ```
 
 or:
@@ -38,19 +38,19 @@ or:
 git pull --ff-only
 ```
 
-Do **not** move the checked-out branch with `git update-ref`, `git reset --hard`, or `git fetch -u origin rebuild:rebuild` (plain `git fetch origin rebuild:rebuild` is refused by Git while `rebuild` is checked out, and `-u` writes a `fetch` reflog subject that does not match).
+Do **not** move the checked-out branch with `git update-ref`, `git reset --hard`, or `git fetch -u origin main:main` (plain `git fetch origin main:main` is refused by Git while `main` is checked out, and `-u` writes a `fetch` reflog subject that does not match).
 
 ## Why this matters
 
 `absorb_fast_forward` (`.project-standard/scripts/changes.py:27-60`) updates `state["base_commit"]` and the session snapshot only when `HEAD` is an ancestor of `@{upstream}` and **every** `HEAD` move in `git reflog --format="%H %gs" HEAD` since the oldest reflog entry pointing at `base_commit` (`reversed(log[:at[-1]])`, lines 45–53) has a `%gs` subject matching `FAST_FORWARD = re.compile(r"(?:pull|merge)\b[^:]*: Fast-forward")` in full (`FAST_FORWARD.fullmatch(why)`):
 
-- `git merge --ff-only origin/rebuild` writes `merge origin/rebuild: Fast-forward`, which matches.
-- `git update-ref refs/heads/rebuild <sha>` writes an empty `%gs` subject; `git reset --hard origin/rebuild` writes `reset: moving to origin/rebuild`; `git fetch -u origin rebuild:rebuild` writes a `fetch ...` subject. None of these matches `FAST_FORWARD.fullmatch`.
+- `git merge --ff-only origin/main` writes `merge origin/main: Fast-forward`, which matches.
+- `git update-ref refs/heads/main <sha>` writes an empty `%gs` subject; `git reset --hard origin/main` writes `reset: moving to origin/main`; `git fetch -u origin main:main` writes a `fetch ...` subject. None of these matches `FAST_FORWARD.fullmatch`.
 - Once a single non-matching `HEAD` move enters the reflog after `base_commit`, `absorb_fast_forward` returns early without advancing `state["base_commit"]`. Because every later invocation rescans from `at[-1]` (the oldest entry at that unchanged `base_commit`), **every subsequent fast-forward is blocked from being absorbed for the rest of the session**, even if later updates use `git merge --ff-only` or `git pull --ff-only`.
 
 ## When to apply
 
-- Whenever updating the checked-out `rebuild` branch in a checkout managed by `.project-standard`.
+- Whenever updating the checked-out `main` branch in a checkout managed by `.project-standard`.
 - When diagnosing why the `Stop` hook, `gate.py`, or `finish.py` suddenly reports hundreds of upstream files as changed in a session that edited none of them.
 
 ## Examples
@@ -59,11 +59,11 @@ Reflog subjects that `absorb_fast_forward` accepts versus rejects:
 
 ```text
 # Accepted (matches FAST_FORWARD.fullmatch):
-a855365... merge origin/rebuild: Fast-forward
+a855365... merge origin/main: Fast-forward
 
 # Rejected (stops absorption for this move and every later fast-forward since base_commit):
-00252c0...                                      # git update-ref refs/heads/rebuild <sha> (empty %gs)
-c36377d... reset: moving to origin/rebuild      # git reset --hard origin/rebuild
+00252c0...                                      # git update-ref refs/heads/main <sha> (empty %gs)
+c36377d... reset: moving to origin/main      # git reset --hard origin/main
 ```
 
 ## Related

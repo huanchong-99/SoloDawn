@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [rebuild]
+    branches: [main]
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run it supersedes. A run on rebuild is never cancelled:
+# A new push to a pull request cancels the run it supersedes. A run on main is never cancelled:
 # a newer push waits for it, and takes the place of an older push that is still waiting, so what
 # starts finishes and the newest commit is always next. A pull request and a push never share a
 # group: the group is the pull request's number or the pushed ref.
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # A pull request runs the smoke tests only when it changes internal/node/service*, cmd/solodawn/ or
-# anything under .github/ (see changes.yml); a push to rebuild always runs them. The job-level
+# anything under .github/ (see changes.yml); a push to main always runs them. The job-level
 # condition, not a "paths" filter, so that a skipped job is reported as skipped, not as missing.
 
 # Builds the assembled solodawn binary, installs it as a login service, starts
