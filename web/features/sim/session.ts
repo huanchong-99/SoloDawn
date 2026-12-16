@@ -180,6 +180,8 @@ class FakeSession {
   #rooms = new Set<{ url: string; id: string; heard: Hear }>();
   /** The homes that answered a room of an invitation or a code, with its group. */
   #joining = new Map<string, string>();
+  /** The signalling paths that said `ready`, which is signed in. */
+  #signed = new Set<string>();
   #closed = false;
 
   get roomWait() {
@@ -196,6 +198,7 @@ class FakeSession {
 
   #hear = (url: string, frame: Heard) => {
     if (this.#closed) return;
+    if (frame.t === 'ready') this.#signed.add(url);
     this.options.heard?.(url, frame);
     for (const each of this.#rooms) if (each.url === url) each.heard(url, frame);
   };
@@ -234,6 +237,10 @@ class FakeSession {
       this.#joining.set(home.device, g);
       return later(600, () => void answerRoom(home, secret, 'a'));
     }
+  }
+
+  signedIn(url: string) {
+    return this.#signed.has(url);
   }
 
   watchRoom(url: string, id: string, heard: Hear) {
