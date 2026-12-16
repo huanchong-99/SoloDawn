@@ -187,11 +187,10 @@ jobs:
       - run: go vet ./...
       - run: go vet -tags acceptance ./features/...
       - run: go test -race -covermode=atomic -coverprofile=cover.out ./...
-      # The statement coverage gate, on the files this system builds. Not blocking yet: today's tree
-      # has an uncovered statement (func main of cmd/solodawn, which only the acceptance tests run).
-      # The step shows as failed and lists the statements in the run summary until it is made blocking.
+      # The statement coverage gate, on the files this system builds: it blocks, as on macOS and Windows,
+      # and lists the statements in the run summary. It is the only one of the three that a pull request
+      # runs, so while it did not block, uncovered statements showed only on the Windows job after the merge.
       - name: Uncovered product statements
-        continue-on-error: true
         run: .github/scripts/go-uncovered.sh cover.out
       # The cyclomatic complexity limit of .project-standard/gates.toml: crap = 6, which at full
       # coverage is a complexity of 6. Test files, testdata, the fake CLIs and generated code are left out.
@@ -239,7 +238,6 @@ jobs:
             sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
       # The statement coverage gate, on the files this system builds (see the Linux job).
       - name: Uncovered macOS product statements
-        continue-on-error: true
         run: .github/scripts/go-uncovered.sh cover.out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

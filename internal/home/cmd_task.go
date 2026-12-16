@@ -80,9 +80,6 @@ func tskAssign(s *State, c Command) (Result, *Refusal) {
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
-	if p.Assignee == "" {
-		return Result{}, &Refusal{"bad_request", "task assign requires assignee"}
-	}
 	busy := s.tskBusy(s.Tasks, string(p.ID), string(p.Assignee))
 	task, fx, refusal := s.tskStep(c, p.ID, Event{Kind: OnAssign, Assignee: string(p.Assignee), Busy: busy})
 	if refusal != nil {

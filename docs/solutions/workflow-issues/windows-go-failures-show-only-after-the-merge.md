@@ -25,6 +25,8 @@ A pull request runs the Go jobs on Linux only; `unit (windows-latest)`, `accepta
 
 The failure reported was not the only one. The stand-in program was built without `.exe`; behind that, the same tests set only `TMPDIR`, which Windows does not read. And the step `Uncovered Windows product statements` comes after `go test` in the same job, so it had been skipped since the first red run and would have refused the statements that only those tests reach.
 
+With the tests fixed, that step did refuse 8 statements, and they were not Windows statements at all: pull requests 603 and 606 had brought them, and the Linux job of both had listed them. But there the step had `continue-on-error: true`, which leaves the job green, for a reason that had ended three weeks before. Since then it blocks on all three systems.
+
 ## Guidance
 
 1. After merging a change to Go code or Go tests, read the push run of `Backend` on `main`, not only the pull request's checks. Skipped jobs do not turn a pull request red.
@@ -32,6 +34,7 @@ The failure reported was not the only one. The stand-in program was built withou
    - a built or written program needs `.exe` to be found on `PATH` (`agtExeName` in `internal/host`, `hostAgentsExe` in `features`, or `go build -o` with a folder and a trailing separator);
    - the temporary directory comes from `TMP` and `TEMP`, not `TMPDIR`: set all three.
 3. Before pushing a fix that you cannot run on the failing system, look for what is behind the first error. Each try costs a merge and a full push run. Make your own system behave like the other one and run the tests again, and read the steps of the job after the one that failed: they have not run either.
+4. A check that blocks in the Windows or macOS job blocks in the Linux job too, unless it is about that system: the Linux job is the only one a pull request has. A step with `continue-on-error: true` is no check, because its job stays green. If one has to start that way, the change that ends the stated reason also removes the line, in every job that has it.
 
 ## Why this matters
 
@@ -58,7 +61,7 @@ grep 'internal/host/dsh' cover.out | awk '$3 == 0'
 
 ## Evidence
 
-- **Source:** `.github/workflows/backend.yml` (the `if:` of `unit-windows` and `acceptance-windows`, and the order of the steps of `unit-windows`); the checks of pull request 605; the push runs of `Backend` from 48809442246 (`3c65c5821`) to 49326061666 (`11eb54609`).
+- **Source:** `.github/workflows/backend.yml` (the `if:` of `unit-windows` and `acceptance-windows`, and the order of the steps of `unit-windows`); the checks of pull request 605; the push runs of `Backend` from 48809442246 (`3c65c5821`) to 49326061666 (`11eb54609`). For point 4: run 49776368248 (`bcffb2d98`) and the Linux logs of the pull requests 603 (run 48870603159) and 606 (run 48874119934).
 - **Check:** read the Windows unit log of each of the eight runs; ran the DSH tests on macOS with the example above, then with the fix.
-- **Observed outcome:** the same five tests failed in all eight runs. With `TMPDIR` not read, `TestDSHModelsAndWorkspaces/models_error_paths` got the scripted models instead of none, and 14 blocks of `dsh.go` and `dsh_models.go` were not covered; with the fix all DSH tests pass and both files are covered in full.
+- **Observed outcome:** the same five tests failed in all eight runs. With `TMPDIR` not read, `TestDSHModelsAndWorkspaces/models_error_paths` got the scripted models instead of none, and 14 blocks of `dsh.go` and `dsh_models.go` were not covered; with the fix all DSH tests pass and both files are covered in full. For point 4: the Linux, macOS and Windows jobs of run 49776368248 listed the same 8 statements, and only the Windows job failed; the log of 603 listed 2 and that of 606 listed the same 8, both in green jobs.
 - **Limits:** the 14 blocks include those that the failed subtest never reached. The fix had not run on Windows when this was written.
