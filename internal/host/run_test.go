@@ -2707,3 +2707,52 @@ func TestLoginChangedWaitsForDormantLimitedAndZeroOpen(t *testing.T) {
 		t.Fatalf("unexpected extra LoginChanged calls: %d", len(snaps))
 	}
 }
+
+// A submit that the home accepted shows that the sign-in works: the session is
+// closed before its CLI reports the end of the turn, and the AI is no longer
+// limited (flows/agent-turn.md E). A session that closes because its task was
+// cancelled or given to another AI shows nothing.
+func TestAcceptedSubmitEndsTheLoginLimit(t *testing.T) {
+	newAgtStandIns(t, map[string]agtStandInSpec{
+		"claude": {Stdout: "2.1.311 (Claude Code)\n"},
+	})
+	works := loginSnap{st1: "dormant", st2: "dormant", claudeOK: true}
+	limited := loginSnap{st1: "limited", st2: "dormant"}
+	for name, c := range map[string]struct {
+		state, assignee string
+		want            loginSnap
+		changes         int
+	}{
+		"submitted":                  {"done", runAI1, works, 1},
+		"cancelled":                  {"cancelled", runAI1, limited, 0},
+		"reassigned":                 {"active", runAI2, limited, 0},
+		"done by the AI it moved to": {"done", runAI2, limited, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, rh, drv, _ := setupRunEnv(t)
+			Listeners["agents"] = agtListen
+			k := SessionKey{Group: runGroup1, Member: runAI1, Task: runTask1}
+			tskNoErr(t, h.Sessions.Create(makeRunSession(k, TaskSession, runFolder("repo-1"))))
+			tskNoErr(t, Runner.Turn(t.Context(), h, k, "signed out", Turn{Kind: ItemsTurn}))
+			rh.waitCmd(t) // working
+			drv.lastProc().emit(Event{Kind: LoginInvalid, Text: "expired"})
+			waitForState(t, h, k, Dormant)
+			tskEqual(t, rh.waitCmd(t).payload["state"], any("limited"))
+			tskNoErr(t, Runner.Turn(t.Context(), h, k, "signed in again", Turn{Kind: ItemsTurn}))
+			rh.waitCmd(t) // working
+			snaps := make(chan loginSnap, 8)
+			h.LoginChanged = func() { captureLoginSnap(t, h, snaps) }
+
+			row := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: runTask1, Seq: 2}, Group: runGroup1, Num: 1, State: c.state, Assignee: c.assignee, Depends: []string{}}
+			h.Rows.Put(runGroup1, "task", runTask1, json.RawMessage(marshalWire(row)))
+			cleanupTaskSessions(h, runGroup1)
+			tskEqual(t, rh.waitCmd(t).payload["state"], any(c.want.st1))
+			tskEqual(t, len(snaps), c.changes)
+			captureLoginSnap(t, h, snaps)
+			for range c.changes {
+				<-snaps
+			}
+			tskEqual(t, <-snaps, c.want)
+		})
+	}
+}

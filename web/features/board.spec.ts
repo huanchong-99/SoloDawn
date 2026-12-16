@@ -764,6 +764,28 @@ async function measurePhoneLayout(dev: DevServer): Promise<PhoneLayout> {
   );
 }
 
+/** The state words of the tasks on the board, one of them with a long branch name, that are cut. */
+async function cutTaskWords(dev: DevServer, width: number) {
+  const opts = { width, height: 812, colorScheme: 'light', overCap: false } as const;
+  return withBoardPage(dev, opts, async (page) => {
+    const row = { ...task11Row(), seq: 970, branch: 't11-path-frames-of-the-protocol' };
+    await page.evaluate(
+      async ({ g, task }) => {
+        const load = (spec: string) => new Function('s', 'return import(s)')(spec);
+        const { homes } = await load('/src/lib/groups.svelte.ts');
+        homes[0].groups.find((grp: { g: string }) => grp.g === g)!.apply([task]);
+      },
+      { g: website, task: row },
+    );
+    await page.locator(`#b-${t11Id} .pill`, { hasText: row.branch }).waitFor();
+    return page
+      .locator('.row-btn .pill')
+      .evaluateAll((pills) =>
+        pills.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+      );
+  });
+}
+
 const boardTextSelectors = [
   '.views a[aria-current="page"]',
   '.sec-head .num',
@@ -1629,6 +1651,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(layout.formScrollWidth).toBeLessThanOrEqual(375);
         },
       );
+      And('the state words of the tasks are whole, also at 320 px', async () => {
+        expect(await cutTaskWords(dev, 375)).toEqual([]);
+        expect(await cutTaskWords(dev, 320)).toEqual([]);
+      });
       And('the actions of an entry open in a bottom sheet', () => {
         one<HTMLButtonElement>(`#b-${e830Id} button.more`).click();
         flushSync();

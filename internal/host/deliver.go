@@ -608,6 +608,7 @@ func cleanupGoneMembers(h *Host, group string) {
 func cleanupTaskSessions(h *Host, group string) {
 	for _, s := range h.Sessions.All() {
 		if s.Group == group && s.Task != "" && sessionTaskObsolete(h, group, s) {
+			endLimitOfSubmitter(h, s)
 			Runner.Close(h, s.SessionKey)
 			h.Sessions.End(s.SessionKey)
 			if s.State == Takeover {
@@ -620,6 +621,19 @@ func cleanupTaskSessions(h *Host, group string) {
 func sessionTaskObsolete(h *Host, group string, s Session) bool {
 	task, ok := lookupTaskRow(h, group, s.Task)
 	return ok && (task.State == "done" || task.State == "cancelled" || task.Assignee != s.Member)
+}
+
+// endLimitOfSubmitter ends what a failed sign-in left of the AI that submitted
+// the task of s: only its assignee's report makes a task done, so its CLI's
+// sign-in works, and the session closes before the CLI can say so itself.
+func endLimitOfSubmitter(h *Host, s Session) {
+	if task, _ := lookupTaskRow(h, s.Group, s.Task); task.State != "done" || task.Assignee != s.Member {
+		return
+	}
+	stateOf(h).endLoginLimit([]memberHomeSlot{{s.Home, s.Group, s.Member}})
+	if Part[agtPart](h).setLoginOK(s.Agent, true) {
+		notifyLoginChanged(h)
+	}
 }
 
 type rawInboxFrame struct {

@@ -1,4 +1,4 @@
-// What the chat shows of the work in flight, laid out by a real browser: the one-line task rows
+// What the chat shows of the work in flight, laid out by a real browser: the compact task rows
 // and the row of an AI that is replying. The derivations are tested in src/lib/presence.test.ts
 // and the behaviour in web_task.feature and web_chat.feature; the test DOM lays nothing out, so
 // place and motion are checked here.
@@ -131,45 +131,67 @@ describe('the work in flight in Chromium', () => {
     await page.context().close();
   });
 
-  // At 375 px a row is about 343 px wide, and at 1280 px the chat between its two side columns
-  // leaves it about 470. The title takes its own width first; the state words get what it leaves,
-  // so a short title is whole and a long one leaves the words no room at all.
+  const taskRows = (page: Page) =>
+    page.locator('.line .task-row').evaluateAll((els) =>
+      els.map((el) => {
+        const title = el.querySelector<HTMLElement>('.title')!;
+        const words = el.querySelector<HTMLElement>('.words')!;
+        return {
+          id: el.querySelector('.mono')!.textContent,
+          height: el.getBoundingClientRect().height,
+          overflow: el.scrollWidth - el.clientWidth,
+          titleWhole: title.scrollWidth <= title.clientWidth + 1,
+          wordsWhole: words.clientWidth > 0 && words.scrollWidth <= words.clientWidth,
+          wordsWidth: words.getBoundingClientRect().width,
+          wordsBelow: words.getBoundingClientRect().top >= title.getBoundingClientRect().bottom,
+          nameShown: getComputedStyle(el.querySelector('.who .name')!).display !== 'none',
+        };
+      }),
+    );
+
+  // The chat between its two side columns leaves a row about 470 px. The title takes its own width
+  // first; the state words get what it leaves, so a short title is whole and a long one leaves the
+  // words no room at all.
+  it('gives the title of a task row its room before the state words at 1280 px', async () => {
+    const page = await open(1280, 812, 'no-preference');
+    const rows = await taskRows(page);
+    expect(rows.map((row) => row.id)).toEqual(['T-12', 'T-15', 'T-16']);
+    for (const row of rows) {
+      expect(row.height, row.id!).toBe(40);
+      expect(row.overflow, row.id!).toBeLessThanOrEqual(1);
+      expect(row.nameShown, row.id!).toBe(true);
+      // The words never sit beside a cut title.
+      expect(row.titleWhole || row.wordsWidth === 0, row.id!).toBe(true);
+    }
+    // The short titles are whole and keep some words beside them; the long one takes it all.
+    const [t12, t15, t16] = rows;
+    expect([t12.titleWhole, t15.titleWhole, t16.titleWhole]).toEqual([true, true, false]);
+    expect(t15.wordsWidth).toBeGreaterThan(0);
+    expect(t16.wordsWidth).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+    await page.context().close();
+  });
+
+  // On a phone the title leaves the words no room, so they have the line under it.
   for (const [width, locale] of [
     [375, 'en-US'],
     [375, 'zh-CN'],
-    [1280, 'en-US'],
+    [320, 'en-US'],
+    [320, 'zh-CN'],
   ] as const) {
-    it(`gives the title of a task row its room before the state words at ${width} px (${locale})`, async () => {
+    it(`shows the state words of a task row whole under its title at ${width} px (${locale})`, async () => {
       const page = await open(width, 812, 'no-preference', locale);
-      const rows = await page.locator('.line .task-row').evaluateAll((els) =>
-        els.map((el) => {
-          const title = el.querySelector<HTMLElement>('.title')!;
-          const words = el.querySelector<HTMLElement>('.words')!;
-          return {
-            id: el.querySelector('.mono')!.textContent,
-            height: el.getBoundingClientRect().height,
-            overflow: el.scrollWidth - el.clientWidth,
-            titleWidth: title.getBoundingClientRect().width,
-            titleWhole: title.scrollWidth <= title.clientWidth + 1,
-            wordsWidth: words.getBoundingClientRect().width,
-            nameShown: getComputedStyle(el.querySelector('.who .name')!).display !== 'none',
-          };
-        }),
-      );
+      const rows = await taskRows(page);
       expect(rows.map((row) => row.id)).toEqual(['T-12', 'T-15', 'T-16']);
       for (const row of rows) {
-        expect(row.height, row.id!).toBe(40);
+        expect(row, row.id!).toMatchObject({
+          wordsWhole: true,
+          wordsBelow: true,
+          nameShown: false,
+        });
         expect(row.overflow, row.id!).toBeLessThanOrEqual(1);
-        expect(row.nameShown, row.id!).toBe(width > 640);
-        // The words never sit beside a cut title; on a phone they never outgrow the title either.
-        expect(row.titleWhole || row.wordsWidth === 0, row.id!).toBe(true);
-        if (width < 640) expect(row.titleWidth, row.id!).toBeGreaterThan(row.wordsWidth);
       }
-      // The short titles are whole and keep some words beside them; the long one takes it all.
-      const [t12, t15, t16] = rows;
-      expect([t12.titleWhole, t15.titleWhole, t16.titleWhole]).toEqual([true, true, false]);
-      expect(t15.wordsWidth).toBeGreaterThan(0);
-      expect(t16.wordsWidth).toBe(0);
+      expect(rows[1].titleWhole).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.context().close();
     });

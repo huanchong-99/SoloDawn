@@ -279,7 +279,8 @@
   }
 
   /* The title keeps its words: it takes its own width first, and the state words get only what it
-     leaves, cut or gone before the title is. */
+     leaves, cut or gone before the title is. On a phone, where it leaves nothing, they have their
+     own line (below). */
   .title {
     flex: 0 1 auto;
     min-width: 6ch;
@@ -334,8 +335,32 @@
       padding: 0 10px;
     }
 
+    /* As on the board: the picture and the words stand under the number and the title, and the
+       words wrap. */
+    .task > .task-row {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      gap: 4px 6px;
+      height: auto;
+      padding-block: 8px;
+    }
+
+    .who {
+      grid-area: 2 / 2;
+    }
+
     .who .name {
       display: none;
+    }
+
+    .words {
+      grid-area: 2 / 3 / auto / -1;
+      text-align: start;
+      white-space: normal;
+    }
+
+    .board-link {
+      grid-area: 1 / 4;
     }
 
     .task {

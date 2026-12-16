@@ -112,6 +112,9 @@ func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^a group with the DSH member "([^"]+)"$`, func(name string) error { return w.givenGroupMember(f, name) })
 	sc.Step(`^the group runs its sessions read only$`, w.givenReadOnlyGroup)
 	sc.Step(`^"([^"]+)" is given a task, writes "([^"]+)" and submits the task$`, w.whenTaskWritesFile)
+	sc.Step(`^"([^"]+)" is "([^"]+)" because DSH had no API key$`, w.givenSignInFailed)
+	sc.Step(`^"([^"]+)" is given a task, submits it and is closed before its turn ends$`, w.whenClosedAfterSubmit)
+	sc.Step(`^the task is done and "([^"]+)" is "([^"]+)"$`, w.thenDoneInState)
 	sc.Step(`^"([^"]+)" is given a task and asks to run a command outside its sandbox$`, w.whenTaskAsksForMore)
 	sc.Step(`^the task is done, "([^"]+)" is in the workspace of "([^"]+)" and nobody was asked for permission$`, w.thenTaskDone)
 	sc.Step(`^DSH is told no, "([^"]+)" goes on and nobody was asked for permission$`, w.thenRefusedQuietly)
@@ -499,19 +502,24 @@ func (w *hostDSHWorld) givenGroupMember(f fixtures, name string) error {
 
 func (w *hostDSHWorld) givenReadOnlyGroup() error { return w.group.writeSetting("default_level", "1") }
 
-// startTask gives name a task whose one turn makes the steps of body.
-func (w *hostDSHWorld) startTask(name string, body ...map[string]any) error {
-	m := w.group
+// dshOpenSteps opens a new DSH session up to its first prompt, which has id 3.
+func dshOpenSteps() []map[string]any {
 	result := func(res any) map[string]any {
 		return map[string]any{"dir": "stdout", "msg": map[string]any{"jsonrpc": "2.0", "id": "$id", "result": res}}
 	}
 	request := func(method string) map[string]any {
 		return map[string]any{"dir": "stdin", "msg": map[string]any{"method": method}}
 	}
-	steps := slices.Concat([]map[string]any{
+	return slices.Concat([]map[string]any{
 		request("initialize"), result(map[string]any{"protocolVersion": 1}),
 		request("session/new"), result(map[string]any{"sessionId": "$session", "configOptions": []any{}}),
-	}, claudeInitMCP(0), []map[string]any{request("session/prompt")}, body, []map[string]any{
+	}, claudeInitMCP(0), []map[string]any{request("session/prompt")})
+}
+
+// startTask gives name a task whose one turn makes the steps of body.
+func (w *hostDSHWorld) startTask(name string, body ...map[string]any) error {
+	m := w.group
+	steps := slices.Concat(dshOpenSteps(), body, []map[string]any{
 		{"dir": "stdout", "msg": map[string]any{"jsonrpc": "2.0", "id": 3, "result": map[string]any{"stopReason": "end_turn"}}},
 	})
 	if err := m.setScript("dsh", map[string]any{"session": "dsh-group", "steps": steps}); err != nil {
@@ -527,6 +535,30 @@ func (w *hostDSHWorld) whenTaskWritesFile(name, file string) error {
 	return w.startTask(name, append([]map[string]any{
 		{"dir": "dsh-write", "msg": map[string]string{"path": file, "text": "Written by DSH."}},
 	}, mcpCallSteps(1, "submit_task", map[string]any{"summary": "Wrote " + file + "."}, map[string]any{"isError": false})...)...)
+}
+
+func (w *hostDSHWorld) givenSignInFailed(name, state string) error {
+	steps := append(dshOpenSteps(), map[string]any{"dir": "stdout", "msg": map[string]any{"jsonrpc": "2.0", "id": 3, "error": map[string]any{"code": -32603, "message": "Internal error: turn failed: llm-deepseek: no API key for provider route"}}})
+	if err := w.group.setScript("dsh", map[string]any{"session": "dsh-group", "steps": steps}); err != nil {
+		return err
+	}
+	if err := w.group.whenOwnerPosts("@"+name+" hello", "Website"); err != nil {
+		return err
+	}
+	return w.group.thenAIHasState(name, state, "Website")
+}
+
+// whenClosedAfterSubmit lets DSH end the turn only after the host has closed it.
+func (w *hostDSHWorld) whenClosedAfterSubmit(name string) error {
+	return w.startTask(name, append(mcpCallSteps(1, "submit_task", map[string]any{"summary": "Done."}, map[string]any{"isError": false}), map[string]any{"dir": "eof"})...)
+}
+
+func (w *hostDSHWorld) thenDoneInState(name, state string) error {
+	done := func() bool { return w.group.tasks[w.task].State == "done" && w.group.aiByName[name].State == state }
+	if err := w.group.drainBrowserUntil(10*time.Second, done, nil); err != nil {
+		return fmt.Errorf("task is %q and %s is %q: %w", w.group.tasks[w.task].State, name, w.group.aiByName[name].State, err)
+	}
+	return nil
 }
 
 func (w *hostDSHWorld) whenTaskAsksForMore(name string) error {
