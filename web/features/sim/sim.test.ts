@@ -488,6 +488,10 @@ describe('the invitation code of the demo world', () => {
       name: 'Browser',
     });
     expect(session.roomWait).toBe(20_000);
+    expect(session.signedIn(url)).toBe(false);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(session.signedIn(url)).toBe(true);
+    expect(session.signedIn('wss://elsewhere.example/rv')).toBe(false);
     world.pace = 0.5;
     expect(session.roomWait).toBe(10_000);
     world.pace = 1;
