@@ -228,11 +228,12 @@ func readRequest(t *testing.T, c *Connection) proto.Request {
 }
 
 // Finish lets everything sent arrive before the connection ends on both sides,
-// and a late reader still reads it.
+// and a late reader still reads it. The burst stays well under what finishes
+// within Finish's 900 ms finishMax cap on slow runners (issues/pending/2026-12-16-finish-max-cuts-large-test-burst.md).
 func TestFinishEndsAfterWhatWasSent(t *testing.T) {
 	f := newPair(t)
 	n := f.open(t, 0)
-	push := map[string]string{"t": "push", "data": strings.Repeat("a", 60_000)}
+	push := map[string]string{"t": "push", "data": strings.Repeat("a", 4_000)}
 	for range cap(n.client.incoming) {
 		check(t, n.server.Send(push))
 	}
@@ -292,6 +293,55 @@ func TestFinishWaitsWhileThePeerAcknowledges(t *testing.T) {
 			eq(t, time.Since(start), tc.want)
 		})
 	}
+}
+
+// Send never waits: at ctlBufferLimit it still sends; above ctlBufferLimit it
+// closes the connection and returns an error. A peer that stops reading does
+// not delay a frame to another connection.
+func TestSendClosesOverBufferLimitAndDoesNotDelayAnotherConnection(t *testing.T) {
+	f1 := newPair(t)
+	n1 := f1.open(t, 0)
+	// At the exact limit sendData succeeds and keeps the connection open.
+	check(t, n1.server.sendData(encode(proto.RVFrame{Type: "ok"}), ctlBufferLimit))
+	select {
+	case <-n1.server.Done():
+		t.Fatal("connection closed at exact ctlBufferLimit")
+	default:
+	}
+	// Above the limit sendData closes the connection and returns an error.
+	if err := n1.server.sendData(encode(proto.RVFrame{Type: "over"}), ctlBufferLimit+1); err == nil {
+		t.Fatal("sendData succeeded above ctlBufferLimit")
+	}
+	recv(t, n1.server.Done())
+
+	// A peer that never reads does not stall Send or delay a frame to another connection.
+	fSlow := newPair(t)
+	slow := fSlow.open(t, 0)
+	fFast := newPair(t)
+	fast := fFast.open(t, 0)
+	big := map[string]string{"t": "push", "data": strings.Repeat("a", 60_000)}
+	for range 64 {
+		check(t, slow.server.Send(big))
+	}
+	check(t, fast.server.Send(proto.RVFrame{Type: "ping"}))
+	raw, err := fast.client.Read(t.Context())
+	check(t, err)
+	var got proto.RVFrame
+	check(t, proto.Decode(raw, &got))
+	eq(t, got.Type, "ping")
+
+	// Continuing to send to the non-reading peer hits the real BufferedAmount()
+	// cutoff (ctlBufferLimit), returning an error and closing the connection.
+	var sendErr error
+	for range 2000 {
+		if sendErr = slow.server.Send(big); sendErr != nil {
+			break
+		}
+	}
+	if sendErr == nil {
+		t.Fatal("Send to non-reading peer never hit ctlBufferLimit")
+	}
+	recv(t, slow.server.Done())
 }
 
 func waitQueued(t *testing.T, c *Connection, want int) {

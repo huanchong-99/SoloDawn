@@ -14,7 +14,10 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-const ctlLimit = 61_440 // 60 KiB
+const (
+	ctlLimit       = 61_440     // 60 KiB
+	ctlBufferLimit = 62_914_560 // 1,024 * 60 KiB (60 MiB), matching home.Conn's runBacklog
+)
 
 type Connection struct {
 	Device      string
@@ -270,11 +273,21 @@ func replyID(msg json.RawMessage) *int64 {
 	return f.Re
 }
 
-// Send writes a response or push after ctl opens.
+// Send writes a response or push after ctl opens. It never waits; when the
+// channel's send buffer is already above ctlBufferLimit it closes the
+// connection and returns an error.
 func (c *Connection) Send(frame any) error {
 	data := encode(frame)
 	if len(data) > ctlLimit {
 		return errors.New("ctl frame exceeds 60 KiB")
+	}
+	return c.sendData(data, c.dc.BufferedAmount())
+}
+
+func (c *Connection) sendData(data []byte, queued uint64) error {
+	if queued > ctlBufferLimit {
+		c.close("ctl_backlog")
+		return errors.New("ctl send buffer exceeds limit")
 	}
 	return c.dc.SendText(string(data))
 }

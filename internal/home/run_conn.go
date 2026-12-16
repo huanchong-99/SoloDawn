@@ -34,7 +34,11 @@ type Conn struct {
 	// taker says that the connection takes the inbox items of its device; the lock of the loop guards it.
 	taker   bool
 	joining atomic.Pointer[func() *Joining]
+	pending atomic.Int64 // commands queued or running for this connection
 }
+
+// Pending returns how many commands from this connection are queued or running.
+func (c *Conn) Pending() int64 { return c.pending.Load() }
 
 // Gone is closed when the loop sends nothing more to the connection: after
 // Detach, after its client is done, after the loop gave it up, and after

@@ -28,7 +28,7 @@ import (
 // Who waits for whom, so that nothing waits in a circle:
 //
 //   - A caller of an entry never waits for a client and holds no lock while
-//     it waits for a group (Attach, Sync).
+//     it waits for a group (Attach, Sync, Fetch, Ack).
 //   - The goroutine of a group waits for the store's writer and for nothing
 //     else. It never waits for a client: a frame goes into the queue of its
 //     connection. It never waits for another group or for itself: the jobs of
@@ -60,7 +60,7 @@ func NodeTables() Tables {
 // LoopConfig is what a loop is started with. The loop calls Logs, Now,
 // Report, Forget and CodeChanged on the goroutines of its groups, and Logs and
 // Now also on the caller of Cmd. So none of the five may wait for a lock that
-// is held around a call of Attach, Sync, Close or Cmd, and none may call
+// is held around a call of Attach, Sync, Fetch, Ack, Close or Cmd, and none may call
 // those.
 type LoopConfig struct {
 	Store   *store.Store
@@ -417,7 +417,9 @@ func (l *Loop) Cmd(c *Conn, re int64, env proto.Envelope) {
 		l.stray(c, re, env)
 		return
 	}
+	c.pending.Add(1)
 	l.route(group, func(g *runGroup) {
+		defer c.pending.Add(-1)
 		if l.replyMoved(c, re, group) {
 			l.diagReply(c, group, re, env, "moved")
 			return
@@ -492,9 +494,27 @@ func (l *Loop) listed(device string) []proto.GroupSummary {
 }
 
 // Tick runs every timer of the table for every group, at the home's time
-// now, and sends the inbox items whose hold has ended.
+// now, and sends the inbox items whose hold has ended. A group whose
+// previous tick is still waiting skips the new one.
 func (l *Loop) Tick(now time.Time) {
-	l.all(func(g *runGroup) { g.tick(now) })
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, g := range l.groups {
+		if g.tickPending {
+			continue
+		}
+		g.tickPending = true
+		g.jobs.push(func() {
+			l.clearTick(g)
+			g.tick(now)
+		})
+	}
+}
+
+func (l *Loop) clearTick(g *runGroup) {
+	l.mu.Lock()
+	g.tickPending = false
+	l.mu.Unlock()
 }
 
 // Event runs the handler under that name for every group, with the event as

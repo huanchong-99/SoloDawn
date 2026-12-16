@@ -32,6 +32,10 @@ messages it accepts from a peer depends on who the peer is (section 8).
   read: `{"t":"synced","re":4,"ok":true,"g":"…","seq":7}` answers a `cmd`
   as `{"re":4,"ok":true}`. A request failed this way has had no response
   from the other side, and the connection stays open.
+- Sending on `ctl` never waits: when more than 1,024 × 60 KiB (60 MiB) is
+  already buffered on the data channel, or when a connection's outbound
+  backlog exceeds 1,024 frames, the node closes that connection so the peer
+  reconnects and syncs.
 
 ## 3. Session
 
@@ -202,6 +206,9 @@ answered `forbidden`.
   `deleted`, `moved` or `not_found` as for `sync` and `fetch` (section 4),
   for every command but `group create`; `as` and the signer
   (`contracts/commands.md`, "Who"); and what the command's own table says.
+- A node allows at most 64 unanswered commands per connection; a command
+  beyond that bound is answered `busy` immediately, leaves no receipt, and
+  does not affect other connections or groups.
 
 ## 6. Inbox (home to host)
 
@@ -431,7 +438,7 @@ the table itself is in `contracts/storage.md` section 3.
 | `paused` | the task is paused (`contracts/task-machine.md` section 2) |
 | `limit` | a runaway limit refused it; `msg` names the limit |
 | `relay` | not available on a relayed path |
-| `busy` | the session cannot do this now |
+| `busy` | the session cannot do this now, or the connection already has 64 unanswered commands in flight |
 | `cli` | the CLI program failed; `msg` carries its error text |
 | `secret` | host only: text from an AI matched the outbound secret check and was not sent (R-137) |
 | `home_unreachable` | host only: the home of that group is not connected |

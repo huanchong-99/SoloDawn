@@ -80,12 +80,18 @@ type Sessions struct {
 	onPairAdopt func(*sesConn)
 }
 
+// sesMaxPending is how many unanswered commands one connection may have in
+// flight at once.
+const sesMaxPending = 64
+
 type sesConn struct {
 	device, label    string // label: the node's name in the pairing that this connection belongs to
 	paired, welcomed bool
 	raw              Ctl
 	hub              *Sessions // set by serve
 	sendMu           sync.Mutex
+	pendMu           sync.Mutex
+	pending          int
 	home             *home.Conn
 	staging          map[string]*identity.Log
 	joining          *joinConn
@@ -415,12 +421,20 @@ func (s *Sessions) sesCmd(ctx context.Context, c *sesConn, id int64, data json.R
 		s.sesDispatchHostCmd(ctx, c, id, req.Env)
 		return
 	}
-	s.cfg.Home.Cmd(c.home, id, req.Env)
+	s.sesDispatchHomeCmd(c, id, req.Env)
 }
 
 func (s *Sessions) sesJoinCmd(c *sesConn, id int64, env proto.Envelope) {
 	if !s.sesWelcomed(c) || !c.joining.accepts(env.Payload) {
 		c.sendErr(id, "forbidden", "a joining connection may only send join for its group after hello")
+		return
+	}
+	s.sesDispatchHomeCmd(c, id, env)
+}
+
+func (s *Sessions) sesDispatchHomeCmd(c *sesConn, id int64, env proto.Envelope) {
+	if c.overPending() {
+		c.sendErr(id, "busy", "too many unanswered requests on this connection")
 		return
 	}
 	s.cfg.Home.Cmd(c.home, id, env)
@@ -431,7 +445,14 @@ func (s *Sessions) sesDispatchHostCmd(ctx context.Context, c *sesConn, id int64,
 		c.sendErr(id, "forbidden", "only the owner's devices may use the host surface")
 		return
 	}
-	s.cfg.Spawn(func() { s.sesHostCmd(ctx, c, id, env) })
+	if !c.claimPending() {
+		c.sendErr(id, "busy", "too many unanswered requests on this connection")
+		return
+	}
+	s.cfg.Spawn(func() {
+		defer c.releasePending()
+		s.sesHostCmd(ctx, c, id, env)
+	})
 }
 
 func sesIsHostCmd(payload string) bool {
@@ -645,6 +666,28 @@ func (c *sesConn) send(frame any) error {
 
 func (c *sesConn) sendErr(re int64, code, msg string) {
 	c.send(proto.ErrorResponse{Re: re, Err: proto.WireError{Code: code, Message: msg}})
+}
+
+func (c *sesConn) overPending() bool {
+	c.pendMu.Lock()
+	defer c.pendMu.Unlock()
+	return int64(c.pending)+c.home.Pending() >= sesMaxPending
+}
+
+func (c *sesConn) claimPending() bool {
+	c.pendMu.Lock()
+	defer c.pendMu.Unlock()
+	if int64(c.pending)+c.home.Pending() >= sesMaxPending {
+		return false
+	}
+	c.pending++
+	return true
+}
+
+func (c *sesConn) releasePending() {
+	c.pendMu.Lock()
+	c.pending--
+	c.pendMu.Unlock()
 }
 
 func (c *sesConn) Send(frame any) error {

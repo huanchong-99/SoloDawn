@@ -475,15 +475,15 @@ Push HTTP client that refuses redirects and dials only public IP addresses. A co
    Only `Close` of the loop waits for the sending goroutines; a client that must know that
    nothing more arrives waits for that `Send` itself, as `node.LocalLink.Close` does.
 
-**Who may call what.** `Cmd`, `Ack`, `Detach`, `Welcome`, `Inbox`, `Tick`, `Event` and `Groups` never
+**Who may call what.** `Cmd`, `Detach`, `Welcome`, `Inbox`, `Tick`, `Event` and `Groups` never
 wait for a group and may be called from anywhere. The `build` of a `Welcome` runs under the lock
 of the loop: it only puts the frame together from the list of groups and from values the node
 worked out before it called `Welcome`, such as `time` and `addrs`. It takes no lock, waits for
 nothing and calls nothing, the loop least of all; a `build` that waits for a lock of the node
 which another goroutine holds while it calls `Cmd` waits for ever. The loop calls `LoopConfig.Logs`, `Now`,
 `Report`, `Forget` and `CodeChanged` on the goroutines of its groups, and `Logs` and `Now` also on the caller of `Cmd`:
-none of the five may wait for a lock that is held around a call of `Attach`, `Sync`, `Fetch`,
-`Close` or `Cmd`, and none may call those. `Attach`, `Sync`, `Fetch` and `Close` wait for the
+none of the five may wait for a lock that is held around a call of `Attach`, `Sync`, `Fetch`, `Ack`,
+`Close` or `Cmd`, and none may call those. `Attach`, `Sync`, `Fetch`, `Ack` and `Close` wait for the
 groups: they must not be called on the goroutine of a group, which is where a hook runs, or on the
 store's writer, which is where the function of a command, a timer, a handler, a `Disk` and a
 `Write.Put` run. A client's `Send` runs on the goroutine of its connection and may call every
@@ -1370,10 +1370,9 @@ shutdown hooks ([commands](../../planning/contracts/commands.md) 1.7;
 
 ## Known limitations
 
-- The jobs of a group have no bound: a client that sends commands faster than its group applies
-  them makes the list grow ([issues](../../issues.md)).
-- A `peer.Connection` takes every frame at once and keeps it in its own buffer, so the limit of
-  1,024 waiting frames never meets a slow browser ([issues](../../issues.md)).
+- The jobs of a group have no bound (`math.MaxInt`) so control jobs (`Attach`, `Detach`, `device`
+  events) are never dropped; sessions bound unanswered commands at 64 per connection, `Ack` waits
+  for its group, and waiting ticks coalesce to one per group ([issues](../../issues.md)).
 - A device of a member of another group on the same home is answered `unknown_device`, not
   `forbidden` ([issues](../../issues.md)).
 - A device held by the logs of two people is read as the device of the one with the lower user id

@@ -17,11 +17,12 @@ import (
 // and written by that goroutine only, and by the store's writer while the
 // goroutine waits for a transaction it started.
 type runGroup struct {
-	loop  *Loop
-	state *State
-	jobs  *runQueue[func()]
-	seats map[*Conn]*runSeat // the connections of the node
-	next  int64              // when the first held inbox item is due, runNever when none is held
+	loop        *Loop
+	state       *State
+	jobs        *runQueue[func()]
+	seats       map[*Conn]*runSeat // the connections of the node
+	next        int64              // when the first held inbox item is due, runNever when none is held
+	tickPending bool               // a tick job is queued, guarded by loop.mu
 }
 
 // runSeat is what a group knows of one connection.

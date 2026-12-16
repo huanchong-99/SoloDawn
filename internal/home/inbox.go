@@ -12,14 +12,10 @@ import (
 // Ack records that the host on c has handled the inbox item req.Item of
 // req.Group, so it is deleted and not sent again
 // (planning/contracts/datachannel.md section 6). An ack for a group not homed
-// here or for another host's item changes nothing.
+// here or for another host's item changes nothing. Ack waits for the group,
+// as Sync does, so one connection adds one ack at a time.
 func (l *Loop) Ack(c *Conn, req proto.Ack) {
-	l.mu.Lock()
-	g := l.groups[string(req.Group)]
-	if g != nil {
-		g.jobs.push(func() { g.ack(c.device, req.Item) })
-	}
-	l.mu.Unlock()
+	l.ask(string(req.Group), func(g *runGroup) { g.ack(c.device, req.Item) })
 }
 
 func (g *runGroup) ack(device string, item int64) {

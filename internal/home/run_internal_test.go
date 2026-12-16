@@ -5,6 +5,8 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"reflect"
+	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -188,5 +190,111 @@ func TestRunIdleChecksEveryResultOutput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			runSame(t, runIdle(tc.res), false)
 		})
+	}
+}
+
+// Repeated ticks while a group is busy coalesce to one waiting job, Ack waits
+// for the group so one connection adds one ack at a time, and another group on
+// the same loop still answers while the first is busy.
+func TestRunTickCoalescingAndSyncAck(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	l, err := StartLoop(LoopConfig{Store: db, Home: "home", Owner: "owner", Logs: func(string) *identity.Log { return nil }, Tables: NodeTables()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	client := make(runTestClient, 16)
+	c := l.Attach("device", client)
+
+	groupA := "CQkJCQkJCQkJCQkJCQkJCQ"
+	groupB := "CgoKCgoKCgoKCgoKCgoKCg"
+	envB := proto.Envelope{Payload: `{"g":"` + groupB + `"}`}
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unlock()
+	l.route(groupA, func(*runGroup) {
+		close(entered)
+		<-release
+	})
+	<-entered
+
+	// Repeated ticks while groupA is blocked enqueue at most one waiting tick.
+	l.mu.Lock()
+	beforeTick := len(l.groups[groupA].jobs.items)
+	l.mu.Unlock()
+	l.Tick(time.Unix(1, 0))
+	l.Tick(time.Unix(2, 0))
+	l.Tick(time.Unix(3, 0))
+	l.mu.Lock()
+	afterTick := len(l.groups[groupA].jobs.items)
+	tickPending := l.groups[groupA].tickPending
+	l.mu.Unlock()
+	runSame(t, tickPending, true)
+	runSame(t, afterTick-beforeTick, 1)
+
+	// Ack waits for groupA to run it, so one connection cannot queue a flood of acks.
+	ackDone := make(chan struct{})
+	go func() {
+		l.Ack(c, proto.Ack{Type: "ack", Group: proto.ID(groupA), Item: 1})
+		close(ackDone)
+	}()
+	for end := time.Now().Add(5 * time.Second); ; {
+		l.mu.Lock()
+		n := len(l.groups[groupA].jobs.items)
+		l.mu.Unlock()
+		if n == afterTick+1 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("timed out after 5s waiting for Ack job to queue; saw %d jobs", n)
+		}
+		runtime.Gosched()
+	}
+	select {
+	case <-ackDone:
+		t.Fatal("Ack returned before groupA ran it")
+	default:
+	}
+
+	// A command queued for blocked groupA increments Pending until it finishes.
+	l.Cmd(c, 998, proto.Envelope{Payload: `{"g":"` + groupA + `"}`})
+	runSame(t, c.Pending(), int64(1))
+
+	// Another group on the same loop still answers while groupA is blocked.
+	l.Cmd(c, 999, envB)
+	runSame(t, <-client, any(proto.ErrorResponse{
+		Re:  999,
+		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
+	}))
+
+	unlock()
+	select {
+	case <-ackDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out after 5s waiting for Ack to finish; saw ack still blocked")
+	}
+	runSame(t, <-client, any(proto.ErrorResponse{
+		Re:  998,
+		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
+	}))
+
+	// After draining, tickPending is cleared and Pending is back to 0.
+	ticked := make(chan struct{})
+	l.route(groupA, func(g *runGroup) {
+		runSame(t, g.tickPending, false)
+		runSame(t, c.Pending(), int64(0))
+		close(ticked)
+	})
+	select {
+	case <-ticked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out after 5s waiting for groupA after drain; saw groupA still blocked")
 	}
 }
