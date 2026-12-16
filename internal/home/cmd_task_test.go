@@ -365,6 +365,7 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 			pending: []proto.MsgRow{appCard, decCard, otherCard},
 			queued: []store.Item{
 				tskQueuedItem(1, taskID, tskA, "assign", ""),
+				tskQueuedItem(2, taskID, aiID, "notice", ""), // of the task, for another AI
 				tskQueuedItem(4, otherTask, tskA, "assign", ""),
 				tskQueuedItem(5, "", tskA, "mention", ""),
 			},
@@ -388,6 +389,21 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		wantTask.Seq, wantTask.Assignee = 11, tskC
 		wantTask.Wait = &proto.TaskWait{Kind: "decision", Msg: decCard.ID, Who: []string{browser.ID()}, Since: clock - 800}
 		equal(t, briefRows(res), []any{wantTask, wantCard})
+	})
+
+	t.Run("assigned to the AI that has it, the task keeps its wait, its cards and its queued items", func(t *testing.T) {
+		s := tskState(t)
+		task := tskActive(taskID, 7)
+		appCard := tskApprovalCard(id(80), taskID, clock-900, browser.ID())
+		task.Wait = &proto.TaskWait{Kind: "approval", Msg: appCard.ID, Who: []string{browser.ID()}, Since: clock - 900}
+		s.Tasks[taskID] = task
+		d := tskDisk{pending: []proto.MsgRow{appCard}, queued: []store.Item{tskQueuedItem(1, taskID, tskA, "assign", "")}}
+		res := tskSend(t, s, d, receipts{}, laptop, tskAssignCmd(7, aiID, taskID, tskA))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		want := task
+		want.Seq = 11
+		equal(t, briefRows(res), []any{want})
+		equal(t, []int{len(res.Items), len(res.Retire)}, []int{0, 0})
 	})
 
 	t.Run("foreign assignee waits for consent", func(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/huanchong-99/SoloDawn/internal/home"
@@ -129,7 +130,6 @@ func TestReportRefusals(t *testing.T) {
 		state  string
 		branch string
 		commit string
-		raw    string
 		code   string
 	}{
 		"by a person": {
@@ -162,11 +162,6 @@ func TestReportRefusals(t *testing.T) {
 		"shared repo missing commit": {
 			by: laptop, as: tskA, repo: "git@example.com:team/repo.git", state: "active", branch: "t1", code: "bad_request",
 		},
-		"bad body json": {
-			by: laptop, state: "active",
-			raw:  `{"t":"post","n":"` + id(42) + `","ts":1763599999700,"g":"` + groupID + `","as":"` + tskA + `","kind":"report","thread":"` + taskID + `","text":"done","mentions":[],"body":{"branch":7}}`,
-			code: "bad_request",
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := tskState(t)
@@ -177,11 +172,25 @@ func TestReportRefusals(t *testing.T) {
 				task.Wait = &proto.TaskWait{Kind: "manual", Since: clock - 100}
 			}
 			s.Tasks[taskID] = task
-			if tc.raw != "" {
-				briefRefused(t, tskRawSend(t, s, tskDisk{}, tc.by, tc.raw), tc.code)
-				return
-			}
 			briefRefused(t, tskSend(t, s, tskDisk{}, receipts{}, tc.by, repCmd(42, tc.as, taskID, "Done.", tc.branch, tc.commit)), tc.code)
 		})
+	}
+}
+
+// A report that is well-formed but for the type of one member of its body is
+// refused for that member, and leaves the task as it is.
+func TestReportBodyOfTheWrongType(t *testing.T) {
+	taskID := id(70)
+	for _, member := range []string{"branch", "commit"} {
+		s := tskState(t)
+		s.Tasks[taskID] = tskActive(taskID, 1)
+		good := string(briefRaw(t, repCmd(42, tskA, taskID, "Done.", "", "")))
+		bad := strings.Replace(good, `"body":{}`, `"body":{"`+member+`":7}`, 1)
+		res := tskRawSend(t, s, tskDisk{}, laptop, bad)
+		briefRefused(t, res, "bad_request")
+		if !strings.Contains(res.Msg, "body."+member) {
+			t.Errorf("a number as %s is refused with %q; want the member named", member, res.Msg)
+		}
+		equal(t, tskRawSend(t, s, tskDisk{}, laptop, good).Answer, store.Outcome{OK: true})
 	}
 }

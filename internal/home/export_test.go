@@ -65,7 +65,7 @@ func TestMoveIsRememberedAndCanBeImportedBack(t *testing.T) {
 	equal(t, reopened.loop.ImportGroup(groupID, file, load, func() {}).Error(), "the home is closed")
 }
 
-func TestInvalidMovedSettingAndMalformedGroup(t *testing.T) {
+func TestInvalidMovedAndDeletedSettingsAndMalformedGroup(t *testing.T) {
 	w, _ := runFounded(t, runTables())
 	file := filepath.Join(t.TempDir(), "bad.db")
 	runExec(t, w.db, `UPDATE row SET data=json_set(data,'$.id','wrong') WHERE r='group'`)
@@ -79,10 +79,21 @@ func TestInvalidMovedSettingAndMalformedGroup(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "unexpected end of JSON input") {
 		t.Fatalf("opening a corrupted moved setting: %v", err)
 	}
+	runExec(t, target.db, "UPDATE setting SET key='deleted'")
+	_, err = home.StartLoop(home.LoopConfig{Store: target.db})
+	if err == nil || !strings.Contains(err.Error(), "unexpected end of JSON input") {
+		t.Fatalf("opening a corrupted deleted setting: %v", err)
+	}
 	runExec(t, target.db, "DROP TABLE setting")
 	_, err = home.StartLoop(home.LoopConfig{Store: target.db})
 	if err == nil || !strings.Contains(err.Error(), "no such table: setting") {
 		t.Fatalf("opening a database without a setting table: %v", err)
+	}
+	// A table without the moved groups, in which the deleted ones cannot be read.
+	runExec(t, target.db, "CREATE VIEW setting AS SELECT 'deleted' AS key, json('{') AS value")
+	_, err = home.StartLoop(home.LoopConfig{Store: target.db})
+	if err == nil || !strings.Contains(err.Error(), "malformed JSON") {
+		t.Fatalf("opening a database whose deleted groups cannot be read: %v", err)
 	}
 }
 

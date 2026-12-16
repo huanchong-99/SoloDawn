@@ -126,8 +126,8 @@ func (p *Pairer) invitesOf(device string) []personInvite {
 
 // serveOther serves a connection that no room exchange and no code made. It
 // is a joining connection when an open invitation by person names its device,
-// the node knows the device from no log and it watches no terminal here;
-// otherwise an ordinary one.
+// the device is not the owner's, no live group homed here serves it and it
+// watches no terminal here; otherwise an ordinary one.
 func (p *Pairer) serveOther(ctx context.Context, device string, raw Ctl) {
 	if !p.servedElsewhere(device) {
 		if via, ok := p.attachInvited(device, raw); ok {
@@ -139,13 +139,8 @@ func (p *Pairer) serveOther(ctx context.Context, device string, raw Ctl) {
 }
 
 func (p *Pairer) servedElsewhere(device string) bool {
-	if p.cfg.Logs.IsOwner(device) || p.cfg.Sessions.cfg.Host.Watching(device) {
-		return true
-	}
-	if h := p.cfg.Sessions.cfg.Home; h != nil {
-		return h.ServesAny(device)
-	}
-	return p.cfg.Logs.Known(device)
+	s := p.cfg.Sessions
+	return p.cfg.Logs.IsOwner(device) || s.cfg.Host.Watching(device) || s.cfg.Home.ServesAny(device)
 }
 
 // attachInvited notes the connection of an invited device among its joining

@@ -442,10 +442,7 @@ func (s *State) briefTasks(c Command, d briefDecision) (Result, *Refusal) {
 	res := Result{Rows: []Row{RowOf(briefDecided(d.card, c, briefConfirmed, nil))}}
 	tasks := maps.Clone(s.Tasks)
 	for i := range d.body.Tasks {
-		task, items, refusal := s.briefCreate(c, d, ids, i, tasks)
-		if refusal != nil {
-			return Result{}, refusal
-		}
+		task, items := s.briefCreate(c, d, ids, i, tasks)
 		tasks[task.ID] = task
 		res.Rows, res.Items = append(res.Rows, RowOf(task), RowOf(briefTaskMsg(s, c, task.ID))), append(res.Items, items...)
 	}
@@ -479,9 +476,10 @@ func briefTaskID(act proto.ID, entry int) string {
 // briefCreate makes the task of entry i through row 1 of the task machine,
 // judged against tasks: the group's, with the entries before it. It depends
 // on the entries the brief names, each created now and so not done, and on
-// the tasks of after. A task that tskHeld holds is queued, and so is one
-// whose folder is busy.
-func (s *State) briefCreate(c Command, d briefDecision, ids []string, i int, tasks map[string]proto.TaskRow) (proto.TaskRow, []Item, *Refusal) {
+// the tasks of after. A task with a dependency that is not done is queued,
+// and so is one whose folder is busy. Row 1 takes every new task, so it
+// refuses none.
+func (s *State) briefCreate(c Command, d briefDecision, ids []string, i int, tasks map[string]proto.TaskRow) (proto.TaskRow, []Item) {
 	entry := d.body.Tasks[i]
 	depends := make([]string, len(entry.Depends))
 	for j, k := range entry.Depends {
@@ -496,11 +494,8 @@ func (s *State) briefCreate(c Command, d briefDecision, ids []string, i int, tas
 	}
 	// Row 1 takes a person and an admin alike; briefMay let only a person confirm.
 	ev := Event{Kind: OnConfirm, By: ByPerson, Now: c.Now, Blocked: tskBlocked(tasks, task.Depends), Busy: s.tskBusy(tasks, ids[i], entry.Assignee)}
-	task, fx, err := Step(task, ev)
-	if err != nil {
-		return task, nil, &Refusal{err.Error(), "the task machine refused a task of the brief"}
-	}
-	return task, briefItems(fx.Items, task.ID), nil
+	task, fx, _ := Step(task, ev)
+	return task, briefItems(fx.Items, task.ID)
 }
 
 // briefItems completes the items of row 1: each is about the task and names its
