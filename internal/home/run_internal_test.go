@@ -263,6 +263,10 @@ func TestRunTickCoalescingAndSyncAck(t *testing.T) {
 	default:
 	}
 
+	// A command queued for blocked groupA increments Pending until it finishes.
+	l.Cmd(c, 998, proto.Envelope{Payload: `{"g":"` + groupA + `"}`})
+	runSame(t, c.Pending(), int64(1))
+
 	// Another group on the same loop still answers while groupA is blocked.
 	l.Cmd(c, 999, envB)
 	runSame(t, <-client, any(proto.ErrorResponse{
@@ -276,11 +280,16 @@ func TestRunTickCoalescingAndSyncAck(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out after 5s waiting for Ack to finish; saw ack still blocked")
 	}
+	runSame(t, <-client, any(proto.ErrorResponse{
+		Re:  998,
+		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
+	}))
 
-	// After draining, tickPending is cleared so a new tick runs.
+	// After draining, tickPending is cleared and Pending is back to 0.
 	ticked := make(chan struct{})
 	l.route(groupA, func(g *runGroup) {
 		runSame(t, g.tickPending, false)
+		runSame(t, c.Pending(), int64(0))
 		close(ticked)
 	})
 	select {

@@ -92,7 +92,6 @@ type sesConn struct {
 	sendMu           sync.Mutex
 	pendMu           sync.Mutex
 	pending          int
-	homePending      map[int64]struct{}
 	home             *home.Conn
 	staging          map[string]*identity.Log
 	joining          *joinConn
@@ -162,7 +161,6 @@ func (s *Sessions) Serve(ctx context.Context, device string, paired bool, raw Ct
 
 func (s *Sessions) serve(ctx context.Context, c *sesConn, joining func() *home.Joining) {
 	c.hub = s
-	c.homePending = map[int64]struct{}{}
 	c.home = s.cfg.Home.Attach(c.device, c)
 	c.home.SetJoining(joining)
 	s.mu.Lock()
@@ -219,10 +217,6 @@ func (s *Sessions) sesDispatch(ctx context.Context, c *sesConn, data json.RawMes
 	}
 	if id == nil {
 		s.sesPush(ctx, c, typ, data)
-		return
-	}
-	if c.homePendingID(*id) {
-		c.sendErr(*id, "bad_request", "request id is already in flight")
 		return
 	}
 	s.sesRequest(ctx, c, *id, typ, data)
@@ -439,7 +433,7 @@ func (s *Sessions) sesJoinCmd(c *sesConn, id int64, env proto.Envelope) {
 }
 
 func (s *Sessions) sesDispatchHomeCmd(c *sesConn, id int64, env proto.Envelope) {
-	if !c.claimHome(id) {
+	if c.overPending() {
 		c.sendErr(id, "busy", "too many unanswered requests on this connection")
 		return
 	}
@@ -674,31 +668,19 @@ func (c *sesConn) sendErr(re int64, code, msg string) {
 	c.send(proto.ErrorResponse{Re: re, Err: proto.WireError{Code: code, Message: msg}})
 }
 
+func (c *sesConn) overPending() bool {
+	c.pendMu.Lock()
+	defer c.pendMu.Unlock()
+	return int64(c.pending)+c.home.Pending() >= sesMaxPending
+}
+
 func (c *sesConn) claimPending() bool {
 	c.pendMu.Lock()
 	defer c.pendMu.Unlock()
-	if c.pending >= sesMaxPending {
+	if int64(c.pending)+c.home.Pending() >= sesMaxPending {
 		return false
 	}
 	c.pending++
-	return true
-}
-
-func (c *sesConn) homePendingID(id int64) bool {
-	c.pendMu.Lock()
-	_, ok := c.homePending[id]
-	c.pendMu.Unlock()
-	return ok
-}
-
-func (c *sesConn) claimHome(id int64) bool {
-	c.pendMu.Lock()
-	defer c.pendMu.Unlock()
-	if c.pending >= sesMaxPending {
-		return false
-	}
-	c.pending++
-	c.homePending[id] = struct{}{}
 	return true
 }
 
@@ -708,26 +690,6 @@ func (c *sesConn) releasePending() {
 	c.pendMu.Unlock()
 }
 
-func (c *sesConn) releaseHome(re int64) {
-	c.pendMu.Lock()
-	defer c.pendMu.Unlock()
-	if _, ok := c.homePending[re]; !ok {
-		return
-	}
-	c.pending--
-	delete(c.homePending, re)
-}
-
-func sesHomeReplyID(frame any) (int64, bool) {
-	switch f := frame.(type) {
-	case proto.CmdResult:
-		return f.Re, true
-	case proto.ErrorResponse:
-		return f.Re, true
-	}
-	return 0, false
-}
-
 func (c *sesConn) Send(frame any) error {
 	if w, ok := frame.(sesWelcome); ok {
 		return c.sendWelcome(w)
@@ -735,11 +697,7 @@ func (c *sesConn) Send(frame any) error {
 	if groups, ok := frame.(proto.Groups); ok {
 		return c.sendGroups(groups)
 	}
-	err := c.send(frame)
-	if re, ok := sesHomeReplyID(frame); ok {
-		c.releaseHome(re)
-	}
-	return err
+	return c.send(frame)
 }
 
 // sendGroups pushes the groups, the last frame of a device that has no reason

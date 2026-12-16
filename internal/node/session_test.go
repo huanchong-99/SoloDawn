@@ -1182,31 +1182,43 @@ func TestSessionCapsUnansweredRequestsPerConnection(t *testing.T) {
 		}
 	}
 
-	// Reusing an in-flight home request ID (e.g. via sync) answers bad_request
-	// without freeing the pending slot, so the 64-command cap cannot be bypassed.
-	writerHeld := make(chan struct{})
-	releaseWriter := make(chan struct{})
-	var releaseWriterOnce sync.Once
-	unlockWriter := func() { releaseWriterOnce.Do(func() { close(releaseWriter) }) }
-	defer unlockWriter()
-	writerDone := make(chan struct{})
-	go func() {
-		defer close(writerDone)
-		_ = db.Write(func(*store.Tx) error {
-			close(writerHeld)
-			<-releaseWriter
-			return nil
-		})
-	}()
-	<-writerHeld
+	// A sync reusing an in-flight command ID answers not_found without freeing
+	// the command's pending slot, in both orders (cmd then sync, and sync then cmd).
+	holdWriter := func() func() {
+		held := make(chan struct{})
+		rel := make(chan struct{})
+		var once sync.Once
+		done := make(chan struct{})
+		unlock := func() {
+			once.Do(func() {
+				close(rel)
+				<-done
+			})
+		}
+		t.Cleanup(unlock)
+		go func() {
+			defer close(done)
+			_ = db.Write(func(*store.Tx) error {
+				close(held)
+				<-rel
+				return nil
+			})
+		}()
+		<-held
+		return unlock
+	}
+
+	// Order 1: 64 home commands, then sync reusing ID 3000 -> sync gets not_found,
+	// and both a 65th home command and a host command still get busy.
+	unlock1 := holdWriter()
 	for i := range sesMaxPending {
 		c1.push(homeCmd(int64(3000+i), fmt.Sprintf("held-home-%d", i)))
 	}
 	c1.push(proto.Sync{Request: proto.Request{Type: "sync", ID: 3000}, Group: string(sesID("unknown-grp"))})
-	var dupResp proto.ErrorResponse
-	decode(c1.next(t), &dupResp)
-	mustEqual(t, dupResp.Re, int64(3000))
-	mustEqual(t, dupResp.Err.Code, "bad_request")
+	var syncResp1 proto.ErrorResponse
+	decode(c1.next(t), &syncResp1)
+	mustEqual(t, syncResp1.Re, int64(3000))
+	mustEqual(t, syncResp1.Err.Code, "not_found")
 
 	c1.push(homeCmd(3064, "over-held-home"))
 	var overHeld proto.ErrorResponse
@@ -1214,8 +1226,13 @@ func TestSessionCapsUnansweredRequestsPerConnection(t *testing.T) {
 	mustEqual(t, overHeld.Re, int64(3064))
 	mustEqual(t, overHeld.Err.Code, "busy")
 
-	unlockWriter()
-	<-writerDone
+	c1.push(hostCmd(3065, "test.ping", "over-held-host"))
+	var overHost proto.ErrorResponse
+	decode(c1.next(t), &overHost)
+	mustEqual(t, overHost.Re, int64(3065))
+	mustEqual(t, overHost.Err.Code, "busy")
+
+	unlock1()
 	for range sesMaxPending {
 		var errResp proto.ErrorResponse
 		decode(c1.next(t), &errResp)
@@ -1224,18 +1241,30 @@ func TestSessionCapsUnansweredRequestsPerConnection(t *testing.T) {
 		}
 	}
 
-	sc := &sesConn{homePending: map[int64]struct{}{}}
-	mustEqual(t, sc.claimHome(7), true)
-	sc.releaseHome(99)
-	mustEqual(t, sc.pending, 1)
-	sc.releaseHome(7)
-	mustEqual(t, sc.pending, 0)
-	_, stillPresent := sc.homePending[7]
-	mustEqual(t, stillPresent, false)
-	re, ok := sesHomeReplyID(proto.CmdResult{Success: proto.Success{Re: 5}})
-	mustEqual(t, ok, true)
-	mustEqual(t, re, int64(5))
-	re, ok = sesHomeReplyID(proto.ErrorResponse{Re: 6})
-	mustEqual(t, ok, true)
-	mustEqual(t, re, int64(6))
+	// Order 2: sync with ID 4000 first, then 64 home commands reusing ID 4000 ->
+	// after sync's not_found reply is sent, a 65th home command still gets busy.
+	unlock2 := holdWriter()
+	c1.push(proto.Sync{Request: proto.Request{Type: "sync", ID: 4000}, Group: string(sesID("unknown-grp"))})
+	for i := range sesMaxPending {
+		c1.push(homeCmd(int64(4000+i), fmt.Sprintf("held-home2-%d", i)))
+	}
+	var syncResp2 proto.ErrorResponse
+	decode(c1.next(t), &syncResp2)
+	mustEqual(t, syncResp2.Re, int64(4000))
+	mustEqual(t, syncResp2.Err.Code, "not_found")
+
+	c1.push(homeCmd(4064, "over-held-home2"))
+	var overHeld2 proto.ErrorResponse
+	decode(c1.next(t), &overHeld2)
+	mustEqual(t, overHeld2.Re, int64(4064))
+	mustEqual(t, overHeld2.Err.Code, "busy")
+
+	unlock2()
+	for range sesMaxPending {
+		var errResp proto.ErrorResponse
+		decode(c1.next(t), &errResp)
+		if errResp.Err.Code == "busy" {
+			t.Fatalf("held home command %d unexpectedly got busy", errResp.Re)
+		}
+	}
 }

@@ -417,7 +417,9 @@ func (l *Loop) Cmd(c *Conn, re int64, env proto.Envelope) {
 		l.stray(c, re, env)
 		return
 	}
+	c.pending.Add(1)
 	l.route(group, func(g *runGroup) {
+		defer c.pending.Add(-1)
 		if l.replyMoved(c, re, group) {
 			l.diagReply(c, group, re, env, "moved")
 			return
