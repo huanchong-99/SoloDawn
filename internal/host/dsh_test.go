@@ -19,11 +19,20 @@ import (
 func buildFakeDSH(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "dsh")
+	bin := filepath.Join(dir, agtExeName("dsh"))
 	if out, err := exec.Command("go", "build", "-o", bin, "./fakecli/dsh").CombinedOutput(); err != nil {
 		t.Fatalf("build fake dsh: %v\n%s", err, out)
 	}
 	return dir
+}
+
+// dshUseTempDir makes dir the temporary directory of this process: TMPDIR names it on Unix, TMP and
+// TEMP on Windows.
+func dshUseTempDir(t *testing.T, dir string) {
+	t.Helper()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, dir)
+	}
 }
 
 func useFakeDSH(t *testing.T, script string) {
@@ -90,11 +99,11 @@ func TestDSHStartValidationAndErrors(t *testing.T) {
 	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 2}); err == nil {
 		t.Fatal("expected undeclared level 2 error")
 	}
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	dshUseTempDir(t, filepath.Join(t.TempDir(), "missing"))
 	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 1}); err == nil {
 		t.Fatal("expected patch temp dir error")
 	}
-	t.Setenv("TMPDIR", t.TempDir())
+	dshUseTempDir(t, t.TempDir())
 	prevWrite := dshWriteFile
 	dshWriteFile = func(string, []byte, os.FileMode) error { return errors.New("disk full") }
 	_, _, writeErr := dshPatchFile("x")
@@ -393,12 +402,10 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 		{Model: `["deepseek-official","deepseek-v4-reasoner"]`, Name: "DeepSeek-V4-Reasoner", Efforts: []string{"high", "max"}, Tier: modelTier(`["deepseek-official","deepseek-v4-reasoner"]`)},
 	})
 
-	// Models error paths: bad TMPDIR, missing model option, failed set_config_option, init/new errors.
+	// Models error paths: no temporary directory, missing model option, failed set_config_option, init/new errors.
 	t.Run("models error paths", func(t *testing.T) {
-		origTmp := os.Getenv("TMPDIR")
-		t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+		dshUseTempDir(t, filepath.Join(t.TempDir(), "missing"))
 		codexEqual(t, (dshDriver{}).Models(t.Context()), []proto.Model{})
-		t.Setenv("TMPDIR", origTmp)
 
 		// Missing model config option
 		var out bytes.Buffer
