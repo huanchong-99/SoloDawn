@@ -176,7 +176,13 @@ func serveWANHelper() error {
 		return err
 	}
 	defer turnSrv.Close()
-	inner := httptest.NewServer(rendezvous.Handler(fstest.MapFS{}))
+	// At WANIP too: the answer of a device names the address it dialled.
+	innerLn, err := net.Listen("tcp4", WANIP+":0")
+	if err != nil {
+		return err
+	}
+	inner := &httptest.Server{Listener: innerLn, Config: &http.Server{Handler: rendezvous.Handler(fstest.MapFS{})}}
+	inner.Start()
 	defer inner.Close()
 	innerWS := "ws" + strings.TrimPrefix(inner.URL, "http") + "/rv"
 	ln, err := net.Listen("tcp4", WANIP+":8080")

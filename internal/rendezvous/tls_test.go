@@ -64,8 +64,8 @@ func testHTTPTimeouts(t *testing.T, serve func(net.Listener)) {
 		e := newEndpoint(&net.TCPAddr{})
 		go serve(e)
 		dial := func() net.Conn {
-			a, b := net.Pipe()
-			go e.deliver(a)
+			a, b := net.Pipe() // which has no address of its own
+			go e.deliver(arrived{a, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}})
 			return b
 		}
 
@@ -94,7 +94,7 @@ func testHTTPTimeouts(t *testing.T, serve func(net.Listener)) {
 		if _, b, err := ws.Read(context.Background()); err != nil || proto.Decode(b, &challenge) != nil {
 			t.Fatal(b, err)
 		}
-		send(t, ws, proto.Auth{Type: "auth", Key: key(1).ID(), Signature: key(1).SignChallenge(challenge.Nonce)})
+		send(t, ws, proto.Auth{Type: "auth", Key: key(1).ID(), Signature: key(1).SignChallenge("localhost", challenge.Nonce)})
 		expect(t, ws, proto.ICEConfig{Type: "ready", ICE: []proto.ICEServer{}, TTL: 3600, Hosts: true})
 		time.Sleep(time.Hour)
 		send(t, ws, proto.RVFrame{Type: "ice"})

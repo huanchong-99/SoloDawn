@@ -45,7 +45,7 @@ func dialS2RawRV(ctx context.Context, cleanup func(func()), url string, key iden
 	if err := readS2RawRV(ctx, ws, &challenge); err != nil {
 		return nil, err
 	}
-	auth := proto.Auth{Type: "auth", Key: key.ID(), Signature: key.SignChallenge(challenge.Nonce)}
+	auth := proto.Auth{Type: "auth", Key: key.ID(), Signature: key.SignChallenge("127.0.0.1", challenge.Nonce)}
 	if err := ws.Write(ctx, websocket.MessageText, mustMarshalNoEscape(auth)); err != nil {
 		return nil, err
 	}

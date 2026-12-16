@@ -293,7 +293,7 @@ func TestSTUNOnly(t *testing.T) {
 	defer sig.Close()
 	ws, nonce := dial(t, sig.URL)
 	k := key(4)
-	send(t, ws, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(nonce)})
+	send(t, ws, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(local, nonce)})
 	expect(t, ws, proto.ICEConfig{Type: "ready", TTL: 3600, ICE: want, Hosts: true})
 	send(t, ws, proto.RVFrame{Type: "ice"})
 	expect(t, ws, proto.ICEConfig{Type: "ice", TTL: 3600, ICE: want, Hosts: true})

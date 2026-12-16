@@ -172,7 +172,7 @@ func (o Options) serveICE(web fs.FS, l net.Listener, a *accounts) error {
 		return err
 	}
 	defer server.Close()
-	r.accounts = a
+	r.domain, r.accounts = tlsName(o.Domain), a
 	stop := make(chan struct{})
 	defer close(stop)
 	go r.report(stop, log.Printf)

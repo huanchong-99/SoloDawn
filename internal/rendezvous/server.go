@@ -8,8 +8,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io/fs"
+	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -122,7 +126,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	c := &client{conn: conn, out: make(chan frame, 128), session: sessionHash(r), rooms: make(map[string]*room), hosted: make(map[string]*room), queued: make(map[string]int)}
 	go c.write()
 	defer close(c.out)
-	if !c.authenticate(s.wait) {
+	if !c.authenticate(s.wait, s.names(r)) {
 		return
 	}
 	s.connect(c)
@@ -256,18 +260,55 @@ func (m fields) text(name string) string {
 	return value
 }
 
-// A connection that does not answer its challenge in time is closed: until
-// then it holds a socket without having proved a key.
-func (c *client) authenticate(wait time.Duration) bool {
+// names are the hosts by which a device can have dialled the connection of r
+// (contracts/rendezvous.md 2.1): the domain of a service that has one, and
+// otherwise this computer, by the address the connection reached or by its
+// own name. localhost is this computer only to itself: an answer for it that
+// comes over the network was given to another server. The Host of r is none of
+// them: whoever opens the connection chooses it.
+func (s *server) names(r *http.Request) []string {
+	if s.domain != "" {
+		return []string{s.domain}
+	}
+	address := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	reached, _ := netip.ParseAddrPort(address.String()) // a TCP address
+	hostname, _ := os.Hostname()
+	names := append(computerNames(hostname), identity.Host(reached.Addr().String()))
+	if reached.Addr().IsLoopback() {
+		names = append(names, "localhost")
+	}
+	return names
+}
+
+// computerNames are the names of a computer on its network: what its system
+// calls it, which may be a full domain name, and the first label of that,
+// alone and under .local. A system without a name of its own says nothing, or
+// localhost, which is no name on a network.
+func computerNames(hostname string) []string {
+	full := identity.Host(hostname)
+	label, _, _ := strings.Cut(full, ".")
+	if label == "" || label == "localhost" {
+		return nil
+	}
+	return []string{full, label, label + ".local"}
+}
+
+// authenticate takes an answer that names this server by one of names, and
+// until v3.0.0 also the old one, which names none. A connection that does not
+// answer its challenge in time is closed: until then it holds a socket without
+// having proved a key.
+func (c *client) authenticate(wait time.Duration, names []string) bool {
 	var b [16]byte
 	rand.Read(b[:])
 	nonce := base64.RawURLEncoding.EncodeToString(b[:])
-	c.send(proto.Challenge{Type: "challenge", Nonce: nonce})
+	c.send(proto.Challenge{Type: "challenge", Nonce: nonce, Named: true})
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	m, kind := c.read(ctx)
 	c.id = m.text("k")
-	return kind == "auth" && identity.VerifyChallenge(c.id, nonce, m.text("s"))
+	signature := m.text("s")
+	named := func(host string) bool { return identity.VerifyChallenge(c.id, host, nonce, signature) }
+	return kind == "auth" && (slices.ContainsFunc(names, named) || identity.VerifyOldChallenge(c.id, nonce, signature))
 }
 
 // statusReplaced closes a connection that a newer one of the same device

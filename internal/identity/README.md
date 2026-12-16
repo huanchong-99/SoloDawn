@@ -20,7 +20,7 @@ connection, clock or database: every function works on the values it is given.
 | the node's key, created on first start | `LoadKey(dataDir)`; then `Key.ID`, `Key.Fingerprint` |
 | send a payload | `Key.Sign(p)`, with `p` the payload's JSON text |
 | receive an envelope | `OpenSignal(env, me, known, now)` for signalling, `OpenCommand` for a command; then `proto.Decode` for the payload |
-| rendezvous handshake | `Key.SignChallenge(nonce)`, `VerifyChallenge(device, nonce, s)` |
+| rendezvous handshake | `Host(name)` for the host of the server, then `Key.SignChallenge(host, nonce)`, `VerifyChallenge(device, host, nonce, s)`; until v3.0.0 also `SignOldChallenge` and `VerifyOldChallenge`, which name no host |
 | whether a text is a device id | `IsDevice(id)` |
 | a person's devices | `Log{User: id}`, `Log.Apply(entry)`, `Replay(user, entries)`, `Log.Valid(device)` |
 | first-run enrolment | `Log.Adopts(me, peer)` |
@@ -32,8 +32,9 @@ connection, clock or database: every function works on the values it is given.
   0600. `LoadKey` does not create the directory, and refuses a file of any other length. On Windows
   the mode has no effect; the per-user data directory is what keeps the file private.
 - **Signature.** `Sign` covers `"solodawn/1\n"` followed by `p` exactly as given; `p` is never
-  parsed and encoded again, on either side. A rendezvous answer covers `"solodawn/rv/1\n"` and the
-  nonce as text, so neither signature verifies as the other.
+  parsed and encoded again, on either side. A rendezvous answer covers `"solodawn/rv/2\n"`, the
+  host of the server, `"\n"` and the nonce as text, so neither signature verifies as the other and an
+  answer for one server verifies at no other ([rendezvous](../../planning/contracts/rendezvous.md) 2.1).
 - **Device id.** A text is a device id when it is the canonical base64url spelling of 32 bytes
   that are not one of the fourteen weak values (the encodings of the points of small order).
   Anything else is never used as a key: as `k` it is `bad_sig`, as `dev` or `user` it makes a log

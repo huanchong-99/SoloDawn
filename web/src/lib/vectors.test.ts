@@ -5,6 +5,7 @@ import {
   Device,
   decode,
   encode,
+  hostOf,
   openCommand,
   openSignal,
   verifyChallenge,
@@ -26,7 +27,7 @@ interface Side {
 interface Vectors {
   keys: { name: string; seed: string; device: string; fingerprint: string }[];
   envelopes: (Envelope & { name: string; ok: boolean })[];
-  rendezvous: { nonce: string; k: string; s: string }[];
+  rendezvous: { url: string; host: string; nonce: string; k: string; s: string }[];
   received: {
     name: string;
     kind: 'command' | 'signal';
@@ -117,12 +118,17 @@ describe('the shared crypto vectors', () => {
     expect(await verifyEnvelope(crypto, await devices.get(c.k)!.sign(c.p))).toBe(true);
   });
 
-  it.each(vectors.rendezvous)('rendezvous nonce $nonce: the answer is for it alone', async (c) => {
-    expect(await verifyChallenge(crypto, c.k, c.nonce, c.s)).toBe(true);
-    expect(await verifyChallenge(crypto, c.k, c.nonce + 'A', c.s)).toBe(false);
-    const again = await devices.get(c.k)!.signChallenge(c.nonce);
-    expect(await verifyChallenge(crypto, c.k, c.nonce, again)).toBe(true);
-  });
+  it.each(vectors.rendezvous)(
+    'rendezvous $url: the answer is for its host and nonce alone',
+    async (c) => {
+      expect(hostOf(c.url)).toBe(c.host);
+      expect(await verifyChallenge(crypto, c.k, c.host, c.nonce, c.s)).toBe(true);
+      expect(await verifyChallenge(crypto, c.k, c.host, c.nonce + 'A', c.s)).toBe(false);
+      expect(await verifyChallenge(crypto, c.k, c.host + 'a', c.nonce, c.s)).toBe(false);
+      const again = await devices.get(c.k)!.signChallenge(c.host, c.nonce);
+      expect(await verifyChallenge(crypto, c.k, c.host, c.nonce, again)).toBe(true);
+    },
+  );
 
   it.each(vectors.received)('received "$name": $code', async (c) => {
     const open = c.kind === 'signal' ? openSignal : openCommand;

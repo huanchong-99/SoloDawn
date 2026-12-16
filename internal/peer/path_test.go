@@ -39,7 +39,7 @@ func challenger(t *testing.T, key identity.Key, challenge packet, ready string, 
 		}
 		var auth proto.Auth
 		check(t, proto.Decode(raw, &auth))
-		if !identity.VerifyChallenge(auth.Key, "test-nonce", auth.Signature) || auth.Key != key.ID() || auth.Type != "auth" {
+		if !identity.VerifyChallenge(auth.Key, "127.0.0.1", "test-nonce", auth.Signature) || auth.Key != key.ID() || auth.Type != "auth" {
 			t.Error("wrong challenge response")
 			return
 		}
@@ -443,4 +443,25 @@ func TestPathPassesOnlyTheNamedPersonsAccountFrames(t *testing.T) {
 		`login {"t":"login","user":"u1"}`,
 		`login.done {"t":"login.done","id":"r","ok":true}`,
 	})
+}
+
+// The answer names the host the device dialled, whatever the challenge says.
+// Only the official service can have the form that names no server, and only
+// while it does not say named.
+func TestAnswerNamesTheDialledHost(t *testing.T) {
+	key := testKey(t)
+	for _, tc := range []struct{ address, host string }{
+		{Official, "app.solodawn.ai"},
+		{"ws://App.SoloDawn.ai.:80/rv", "app.solodawn.ai"},
+		{"wss://rv.example/rv", "rv.example"},
+		{"ws://192.0.2.10:47800/rv", "192.0.2.10"},
+		{"ws://[2001:0db8::0001]:47800/rv", "2001:db8::1"},
+	} {
+		for _, named := range []bool{true, false} {
+			s := answer(key, tc.address, proto.Challenge{Type: "challenge", Nonce: "q0J", Named: named})
+			old := tc.address == Official && !named
+			eq(t, identity.VerifyChallenge(key.ID(), tc.host, "q0J", s), !old)
+			eq(t, identity.VerifyOldChallenge(key.ID(), "q0J", s), old)
+		}
+	}
 }

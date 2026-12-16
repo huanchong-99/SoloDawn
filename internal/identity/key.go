@@ -11,17 +11,23 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
+	"golang.org/x/net/idna"
 )
 
 // Each use of a device key signs under its own prefix, so a signature made
 // for one purpose never verifies for the other.
 const (
 	envelopeContext  = "solodawn/1\n"
-	challengeContext = "solodawn/rv/1\n"
+	challengeContext = "solodawn/rv/2\n"
+	// oldChallengeContext is of the form up to v3.0.0-rc.16, which names no
+	// server. It goes at v3.0.0 (docs/cookbook/release.md).
+	oldChallengeContext = "solodawn/rv/1\n"
 )
 
 var b64 = base64.RawURLEncoding
@@ -71,14 +77,38 @@ func (k Key) Sign(p string) proto.Envelope {
 	return proto.Envelope{Payload: p, Key: k.ID(), Signature: k.sign(envelopeContext + p)}
 }
 
-// SignChallenge answers the nonce of a rendezvous handshake.
-func (k Key) SignChallenge(nonce string) string {
-	return k.sign(challengeContext + nonce)
+// Host is the one spelling of a host that a rendezvous answer names
+// (contracts/rendezvous.md 2.1), from what a URL, a connection or the system
+// calls it. hostOf in web/src/lib/identity.ts gives the same.
+func Host(host string) string {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Unmap().WithZone("").String() // a zone is a name of the dialling computer's own
+	}
+	name, _ := idna.Lookup.ToASCII(strings.TrimSuffix(host, ".")) // in lower case also where it is no domain name
+	return name
 }
 
-// VerifyChallenge reports whether s is the device's answer to a rendezvous nonce.
-func VerifyChallenge(device, nonce, s string) bool {
-	return verify(device, challengeContext+nonce, s)
+// SignChallenge answers the nonce of a rendezvous handshake. host is the Host
+// by which this device dialled the server, so that the server cannot use the
+// answer at another one (contracts/rendezvous.md 2.1).
+func (k Key) SignChallenge(host, nonce string) string {
+	return k.sign(challengeContext + host + "\n" + nonce)
+}
+
+// VerifyChallenge reports whether s is the device's answer to a nonce of the
+// rendezvous at host.
+func VerifyChallenge(device, host, nonce, s string) bool {
+	return verify(device, challengeContext+host+"\n"+nonce, s)
+}
+
+// SignOldChallenge is the answer up to v3.0.0-rc.16, which names no server.
+func (k Key) SignOldChallenge(nonce string) string {
+	return k.sign(oldChallengeContext + nonce)
+}
+
+// VerifyOldChallenge reports whether s is the answer up to v3.0.0-rc.16.
+func VerifyOldChallenge(device, nonce, s string) bool {
+	return verify(device, oldChallengeContext+nonce, s)
 }
 
 func (k Key) sign(text string) string {

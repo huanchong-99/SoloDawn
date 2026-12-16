@@ -70,6 +70,7 @@ type rvWorld struct {
 	t          *testing.T
 	bin        string
 	http, ws   string
+	server     string // the host that a device names in its answer
 	dir        string // where a scenario keeps the files of the account service
 	listener   *rvListener
 	conns      map[string]*websocket.Conn
@@ -99,7 +100,7 @@ func init() {
 type rvKey struct{}
 
 func rendezvousSteps(sc *godog.ScenarioContext, f fixtures) {
-	w := &rvWorld{t: f.t, bin: f.bin, conns: map[string]*websocket.Conn{}, nonces: map[string]string{}, room: rvSecret.Room()}
+	w := &rvWorld{t: f.t, bin: f.bin, server: "127.0.0.1", conns: map[string]*websocket.Conn{}, nonces: map[string]string{}, room: rvSecret.Room()}
 	const device = `(browser|node|tablet|phone)`
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
 		return context.WithValue(ctx, rvKey{}, w), nil
@@ -343,12 +344,14 @@ func rvIDs(names []string) []string {
 }
 
 // rvAnswer is what a device sends after the challenge, by how a scenario names it.
-func rvAnswer(key identity.Key, nonce, other, how string) any {
+func rvAnswer(key identity.Key, server, nonce, other, how string) any {
 	s, known := map[string]string{
-		"its signature of that challenge":                 key.SignChallenge(nonce),
-		"its signature of another connection's challenge": key.SignChallenge(other),
-		"its signature of an envelope with that text":     key.Sign(nonce).Signature,
-		"the node's signature of that challenge":          exampleKey("node").SignChallenge(nonce),
+		"its signature of that challenge":                        key.SignChallenge(server, nonce),
+		"its signature of that challenge, as v3.0.0-rc.16 makes": key.SignOldChallenge(nonce),
+		"its signature of that challenge for another server":     key.SignChallenge("rv.example", nonce),
+		"its signature of another connection's challenge":        key.SignChallenge(server, other),
+		"its signature of an envelope with that text":            key.Sign(nonce).Signature,
+		"the node's signature of that challenge":                 exampleKey("node").SignChallenge(server, nonce),
 	}[how]
 	if known {
 		return proto.Auth{Type: "auth", Key: key.ID(), Signature: s}
@@ -369,7 +372,7 @@ func (w *rvWorld) answerChallenge(name, how string) error {
 			return err
 		}
 	}
-	return w.send(name, rvAnswer(exampleKey(name), w.nonces[name], other, how))
+	return w.send(name, rvAnswer(exampleKey(name), w.server, w.nonces[name], other, how))
 }
 
 func (w *rvWorld) signIn(name string) error {

@@ -31,6 +31,7 @@ const ttl = time.Hour
 var quiet = &logging.DefaultLoggerFactory{Writer: io.Discard, DefaultLogLevel: logging.LogLevelDisabled}
 
 type relay struct {
+	domain   string // of a service with TLS, as tlsName gives it; empty without one
 	stun     string
 	urls     []string
 	secret   string

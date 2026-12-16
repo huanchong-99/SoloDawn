@@ -8,9 +8,9 @@ Feature: Browser signalling
   Background:
     Given a browser that knows a node, with a rendezvous and a local node as signalling addresses
 
-  Scenario: The browser proves its key on each address with that address's challenge
+  Scenario: The browser proves its key on each address with that address's challenge and name
     When the rendezvous and the local node each send a challenge of their own
-    Then each receives the browser's signature of its own challenge
+    Then each receives the browser's signature of its own name and challenge
     When each answers that the browser is signed in
     Then the browser is told the ICE servers of each address
 

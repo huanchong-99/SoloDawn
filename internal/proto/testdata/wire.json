@@ -242,7 +242,7 @@
   "rows": {"optional":[],"nullable":[],"fraction":[],"id":[],"opaque":["rows"]},
   "rv-acct": {"optional":["user"],"nullable":[],"fraction":[],"id":[],"opaque":[]},
   "rv-auth": {"optional":[],"nullable":[],"fraction":[],"id":[],"opaque":[]},
-  "rv-challenge": {"optional":[],"nullable":[],"fraction":[],"id":[],"opaque":[]},
+  "rv-challenge": {"optional":["named"],"nullable":[],"fraction":[],"id":[],"opaque":[]},
   "rv-from": {"optional":[],"nullable":[],"fraction":[],"id":[],"opaque":["env"]},
   "rv-ice-answer": {"optional":["hosts","ice.credential","ice.username"],"nullable":[],"fraction":[],"id":[],"opaque":[]},
   "rv-ice-request": {"optional":[],"nullable":[],"fraction":[],"id":[],"opaque":[]},

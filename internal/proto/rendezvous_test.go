@@ -9,8 +9,8 @@ import (
 func rendezvousGoldens(t *testing.T, envelope Envelope, pair Pair) {
 	t.Helper()
 	nonce := id("challenge")
-	sig := ed25519.Sign(browser, []byte("solodawn/rv/1\n"+nonce))
-	golden(t, "rv-challenge", Challenge{"challenge", nonce})
+	sig := ed25519.Sign(browser, []byte("solodawn/rv/2\nrv.example\n"+nonce))
+	golden(t, "rv-challenge", Challenge{"challenge", nonce, true})
 	golden(t, "rv-auth", Auth{"auth", user, base64.RawURLEncoding.EncodeToString(sig)})
 	ice := []ICEServer{
 		{URLs: []string{"stun:rv.example:3478"}},

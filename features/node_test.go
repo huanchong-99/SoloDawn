@@ -306,7 +306,13 @@ func startAcceptanceRelayRVWithBack(cleanup func(func()), backURL string) (strin
 		proxyAcceptanceRV(rw, r, backURL, string(iceRaw))
 	}))
 	cleanup(front.Close)
-	return "ws" + strings.TrimPrefix(front.URL, "http") + "/rv", nil
+	url := "ws" + strings.TrimPrefix(front.URL, "http") + "/rv"
+	if strings.HasPrefix(backURL, "wss:") {
+		// That service is at the domain localhost (launchOneCommandRV), which the
+		// answer of a device must name.
+		url = strings.Replace(url, "127.0.0.1", "localhost", 1)
+	}
+	return url, nil
 }
 
 func proxyAcceptanceRV(rw http.ResponseWriter, r *http.Request, backURL, iceJSON string) {

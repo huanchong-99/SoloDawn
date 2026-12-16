@@ -91,7 +91,7 @@ func (w *relayWorld) startTLS(mib int) error {
 	if err != nil {
 		return err
 	}
-	w.tcp, w.domain = l.Addr().String(), "localhost"
+	w.tcp, w.domain, w.server = l.Addr().String(), "localhost", "localhost"
 	l.Close()
 	cmd := exec.Command(w.bin, "rendezvous", "--listen", w.tcp, "--domain", "localhost", "--turn-domain", "TURN.localhost.", "--cert", filepath.Join(dir, "cert"), "--key", filepath.Join(dir, "key"), "--relay-quota-mb", strconv.Itoa(mib), "--udp-port", "0")
 	proc, err := killManagedProc(w.t, w.addCleanup, cmd, nil)

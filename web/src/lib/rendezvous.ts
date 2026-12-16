@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { isInvited } from './acct-wire';
-import { openSignal, utf8, type Device, type Known } from './identity';
+import { hostOf, openSignal, utf8, type Device, type Known } from './identity';
 import {
   Devlog,
   Id,
@@ -165,7 +165,7 @@ function path(url: string, device: Device, known: Known, receive: Receive) {
   socket.onmessage = async ({ data }) => {
     const challenge = v.safeParse(RVChallenge, read(data));
     if (!challenge.success) return socket.close();
-    const s = await device.signChallenge(challenge.output.nonce);
+    const s = await device.signChallenge(hostOf(url), challenge.output.nonce);
     socket.onmessage = onReady;
     transmit(JSON.stringify({ t: 'auth', k: device.id, s } satisfies RVAuth));
   };

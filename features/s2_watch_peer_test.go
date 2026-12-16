@@ -81,7 +81,7 @@ func (p *s2TerminalPeer) dial(url string) error {
 	if err := wsjson.Read(p.ctx, ws, &challenge); err != nil {
 		return err
 	}
-	auth := proto.Auth{Type: "auth", Key: p.key.ID(), Signature: p.key.SignChallenge(challenge.Nonce)}
+	auth := proto.Auth{Type: "auth", Key: p.key.ID(), Signature: p.key.SignChallenge("127.0.0.1", challenge.Nonce)}
 	if err := wsjson.Write(p.ctx, ws, auth); err != nil {
 		return err
 	}

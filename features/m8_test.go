@@ -390,7 +390,7 @@ func launchOneCommandRV(f fixtures, cleanup func(func()), rvDir string) (string,
 	if err != nil {
 		return "", err
 	}
-	return "wss://" + addr + "/rv", proc.waitTCP(addr, "solodawn rendezvous")
+	return "wss://localhost:" + port + "/rv", proc.waitTCP(addr, "solodawn rendezvous")
 }
 
 func verifyOneCommandRVICE(wsURL string) error {

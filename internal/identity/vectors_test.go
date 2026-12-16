@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -51,6 +52,8 @@ type envelopeVector struct {
 }
 
 type challengeVector struct {
+	URL       string `json:"url"`
+	Host      string `json:"host"`
 	Nonce     string `json:"nonce"`
 	Key       string `json:"k"`
 	Signature string `json:"s"`
@@ -195,7 +198,7 @@ func cryptoVectors() vectors {
 		{"signed by another key than k", otherKey, false},
 		{"non-ASCII text and escaped characters, signed as written", browser.key.Sign(exact), true},
 		{"the same JSON value encoded again: other bytes", reencoded, false},
-		{"signed with the rendezvous prefix", proto.Envelope{Payload: plain, Key: browser.id(), Signature: browser.key.SignChallenge(plain)}, false},
+		{"signed with the rendezvous prefix", proto.Envelope{Payload: plain, Key: browser.id(), Signature: browser.key.SignChallenge("rv.example", plain)}, false},
 		{"k in a spelling that is not canonical", proto.Envelope{Payload: plain, Key: respelled(browser.id()), Signature: valid.Signature}, false},
 		{"s in a spelling that is not canonical", proto.Envelope{Payload: plain, Key: browser.id(), Signature: respelled(valid.Signature)}, false},
 		{"k with padding", proto.Envelope{Payload: plain, Key: browser.id() + "=", Signature: valid.Signature}, false},
@@ -212,7 +215,17 @@ func cryptoVectors() vectors {
 	}
 
 	nonce := testID("challenge")
-	v.Rendezvous = []challengeVector{{nonce, node.id(), node.key.SignChallenge(nonce)}}
+	for _, at := range [][2]string{
+		{"wss://rv.example/rv", "rv.example"},
+		{"wss://RV.Example.:8443/rv", "rv.example"},
+		{"wss://bücher.example/rv", "xn--bcher-kva.example"},
+		{"ws://192.0.2.10:47800/rv", "192.0.2.10"},
+		{"ws://[2001:0db8::0001]:47800/rv", "2001:db8::1"},
+		{"ws://[0:0:0:0:0:0:0:1]:47800/rv", "::1"},
+		{"ws://[::ffff:192.0.2.10]:47800/rv", "192.0.2.10"},
+	} {
+		v.Rendezvous = append(v.Rendezvous, challengeVector{at[0], at[1], nonce, node.id(), node.key.SignChallenge(at[1], nonce)})
+	}
 
 	// shown is what a person copied: the canonical bytes are its upper case
 	// without the hyphens. The first is the code as a device displays it. The
@@ -582,11 +595,14 @@ func TestCryptoVectorsHold(t *testing.T) {
 	}
 
 	for _, c := range v.Rendezvous {
-		if !VerifyChallenge(c.Key, c.Nonce, c.Signature) || VerifyChallenge(c.Key, c.Nonce+"A", c.Signature) {
-			t.Errorf("rendezvous nonce %q: the answer does not verify for it alone", c.Nonce)
+		if u, err := url.Parse(c.URL); err != nil || Host(u.Hostname()) != c.Host {
+			t.Errorf("rendezvous %s: not the host %q, %v", c.URL, c.Host, err)
+		}
+		if !VerifyChallenge(c.Key, c.Host, c.Nonce, c.Signature) || VerifyChallenge(c.Key, c.Host, c.Nonce+"A", c.Signature) || VerifyChallenge(c.Key, c.Host+"a", c.Nonce, c.Signature) {
+			t.Errorf("rendezvous nonce %q: the answer does not verify for it and its host alone", c.Nonce)
 		}
 		// The nonce is signed as the text in the frame, not as the bytes it encodes.
-		if k, listed := keys[c.Key]; !listed || k.SignChallenge(c.Nonce) != c.Signature {
+		if k, listed := keys[c.Key]; !listed || k.SignChallenge(c.Host, c.Nonce) != c.Signature {
 			t.Errorf("rendezvous nonce %q: signing it with the seed of k does not give s", c.Nonce)
 		}
 	}

@@ -27,11 +27,23 @@ Feature: Rendezvous signalling
     Then the browser is disconnected
 
     Examples:
-      | answer                                          |
-      | its signature of another connection's challenge |
-      | its signature of an envelope with that text     |
-      | the node's signature of that challenge          |
-      | a request for the ICE servers                   |
+      | answer                                             |
+      | its signature of that challenge for another server |
+      | its signature of another connection's challenge    |
+      | its signature of an envelope with that text        |
+      | the node's signature of that challenge             |
+      | a request for the ICE servers                      |
+
+  Scenario: A device that is not updated yet signs in with the answer that names no server
+    When the browser answers the challenge with its signature of that challenge, as v3.0.0-rc.16 makes
+    Then the browser receives {"t":"ready","ice":[],"ttl":3600,"hosts":true}
+
+  Scenario: A server that passes on another server's challenge is not signed in there as the device
+    Given a local TLS rendezvous with a 1 MiB relay quota
+    And the browser is signed in at that rendezvous
+    And another server that passes every frame on to that rendezvous
+    When the browser signs in at that other server
+    Then the other server is refused, and the browser's own connection stays
 
   Scenario: An envelope reaches a connected device under its sender's id
     Given the browser and the node are signed in

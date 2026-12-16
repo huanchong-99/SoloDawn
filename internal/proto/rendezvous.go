@@ -13,9 +13,13 @@ type Quota struct {
 	Limit int64  `json:"limit"`
 }
 
+// Challenge is the first frame of a server. Named is true from one that reads
+// an answer that names it, and left out up to v3.0.0-rc.16
+// (contracts/rendezvous.md 2.1).
 type Challenge struct {
 	Type  string `json:"t"`
 	Nonce string `json:"nonce"`
+	Named bool   `json:"named,omitempty"`
 }
 
 type Auth struct {

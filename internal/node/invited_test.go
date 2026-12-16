@@ -37,7 +37,7 @@ func invConnect(t *testing.T, url string, key identity.Key) *invBrowser {
 	}
 	var challenge proto.Challenge
 	read(&challenge)
-	mustNoErr(t, ws.Write(t.Context(), websocket.MessageText, dvlMustEncode(proto.Auth{Type: "auth", Key: key.ID(), Signature: key.SignChallenge(challenge.Nonce)})))
+	mustNoErr(t, ws.Write(t.Context(), websocket.MessageText, dvlMustEncode(proto.Auth{Type: "auth", Key: key.ID(), Signature: key.SignChallenge("127.0.0.1", challenge.Nonce)})))
 	var ready proto.RVFrame
 	read(&ready)
 	mustEqual(t, ready.Type, "ready")

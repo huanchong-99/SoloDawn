@@ -65,7 +65,7 @@
       "name": "signed with the rendezvous prefix",
       "p": "{\"t\":\"post\",\"n\":\"ciMQQ7wYB-b3QLI163UR7A\",\"ts\":1763600000000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"text\":\"hello\"}",
       "k": "akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs",
-      "s": "HzGSasqYJYJgp-UArnoJE3KkfigZdHpJRBHgwlbJJzgCKBayuYiVG2naPR4Lohn2vQXpqBN1DPkqwsoCd40RDQ",
+      "s": "aYPkxuuezcJ1wu3bKA7qycl54BUMq3t3wjrU-HsgeyTdtTHt3mbRmdxTK7CW_DscRIbcfc0foqOSAhL6LsjSBw",
       "ok": false
     },
     {
@@ -211,9 +211,53 @@
   ],
   "rendezvous": [
     {
+      "url": "wss://rv.example/rv",
+      "host": "rv.example",
       "nonce": "LdAL134CIs7YgmZUganB2Q",
       "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
-      "s": "u4MKF_KR9kFKLwmf3ctLFxBq3ffmQ3lMFQL9G9kskj92mcsXiHiNRqn4qx7Mfvv6N0sqUNBzsTUCDQIXu83BCg"
+      "s": "zIvvCWpmbUoorYjFSRQzE56rPG_VLshXopkL-9ObzBXzJWammLeCNxOn-xxohsRseeA7AHSSk0sq8pBhXt0cBQ"
+    },
+    {
+      "url": "wss://RV.Example.:8443/rv",
+      "host": "rv.example",
+      "nonce": "LdAL134CIs7YgmZUganB2Q",
+      "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+      "s": "zIvvCWpmbUoorYjFSRQzE56rPG_VLshXopkL-9ObzBXzJWammLeCNxOn-xxohsRseeA7AHSSk0sq8pBhXt0cBQ"
+    },
+    {
+      "url": "wss://bücher.example/rv",
+      "host": "xn--bcher-kva.example",
+      "nonce": "LdAL134CIs7YgmZUganB2Q",
+      "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+      "s": "7G9yaHqE8xBK4OEIiVknTk-sUSC2u5c-yvpvBoXdvmTS9TXUbrdmuD5dWSGS0fspEq1z-3Gw0dgFZR8aeBlQAg"
+    },
+    {
+      "url": "ws://192.0.2.10:47800/rv",
+      "host": "192.0.2.10",
+      "nonce": "LdAL134CIs7YgmZUganB2Q",
+      "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+      "s": "5ywgXw7RyeiaMV52rcd1mJNGLaQgMBGfctHOebxtljoa72uCqnDzCOCIna--eiNbBKUWttKgmVd0U6DYZ3yuCA"
+    },
+    {
+      "url": "ws://[2001:0db8::0001]:47800/rv",
+      "host": "2001:db8::1",
+      "nonce": "LdAL134CIs7YgmZUganB2Q",
+      "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+      "s": "xD_TSd7sBiKTEbRw_UT5AtQ-vx3syPT7Qjjto2pad6WGWKY8AYOEYOiiY83BLgXIFpsbClqg6xDKGOLTRjwzAQ"
+    },
+    {
+      "url": "ws://[0:0:0:0:0:0:0:1]:47800/rv",
+      "host": "::1",
+      "nonce": "LdAL134CIs7YgmZUganB2Q",
+      "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+      "s": "7V6plEqxeocWIzqggYDR7zd5auVD-RZorj2SToOix2EXTEOI1W039Cf3qIvPVmrCKowjmD2_3JGcKmMskVRWCg"
+    },
+    {
+      "url": "ws://[::ffff:192.0.2.10]:47800/rv",
+      "host": "192.0.2.10",
+      "nonce": "LdAL134CIs7YgmZUganB2Q",
+      "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
+      "s": "5ywgXw7RyeiaMV52rcd1mJNGLaQgMBGfctHOebxtljoa72uCqnDzCOCIna--eiNbBKUWttKgmVd0U6DYZ3yuCA"
     }
   ],
   "received": [

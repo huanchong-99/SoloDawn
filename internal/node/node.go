@@ -905,7 +905,7 @@ func (n *nodeRuntime) cmdPair(line []byte) ([]string, error) {
 // officialRendezvous is the rendezvous that a node paired without
 // --rendezvous saves when it has none (planning/contracts/rendezvous.md
 // section 4). It is a variable so that tests point it at a local address.
-var officialRendezvous = "wss://app.solodawn.ai/rv"
+var officialRendezvous = peer.Official
 
 // preparePairRV saves the rendezvous of a pairing and starts its loop. A given
 // URL is awaited. Without one, a node that has none saves the official one
