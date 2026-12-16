@@ -19,6 +19,7 @@ The program defends only itself against ordinary misuse (limits listed in [What 
 - Ports the server can open: TCP 443, UDP 3478, and UDP 20000 to 29999 (the relay). Which ones you open depends on your setup; see [Choose your setup](#choose-your-setup) and [Ports](#ports).
 - A release binary of `solodawn` for the server (see [install.md](../../install.md)), checked against `SHA256SUMS`; a binary built from source does not serve the web client or `/install.md`, which the onboarding prompt links. Use the same release on the server and on every computer, because the server also hands out the web client that is built into the binary.
 - With your own certificate (setups A and B): a certificate and key (PEM) that cover the names you use.
+- `--domain` with that name: a device signs in by proving its key for the name it dialled, so a server that is reached by a DNS name and was started without `--domain` refuses it.
 - A name that you will keep. A node keeps the rendezvous address it was paired with, and version 1 has no command that changes it (see step 5), so choose a domain name, not an address, before you pair anything. A node paired without `--rendezvous` keeps the official rendezvous instead, so always pair your nodes with `--rendezvous`.
 
 ## Choose your setup
@@ -135,7 +136,7 @@ openssl s_client -connect turn.example.org:443 -servername turn.example.org </de
 # 3. Signalling accepts a WebSocket and sends a challenge.
 curl -sS --http1.1 -i --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
   -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://rv.example.org/rv
-# HTTP/1.1 101 Switching Protocols, then a frame holding {"t":"challenge","nonce":"..."}
+# HTTP/1.1 101 Switching Protocols, then a frame holding {"t":"challenge","nonce":"...","named":true}
 # curl then waits for the closing frame and ends with exit 28 after 3 seconds; that is expected.
 
 # 4. STUN answers on UDP 3478 (a binding response starts with 0101).
@@ -172,6 +173,8 @@ solodawn version
 ```
 
 Direct connections that are already open do not pass through the server and stay up; relayed connections drop, and nodes reconnect by themselves. A restart resets the daily relay counters (they live in memory) and makes the server forget the relay credentials it issued; devices ask for new ones. Update your computers to the same release.
+
+**Update your own rendezvous before your computers.** After v3.0.0-rc.16 a computer signs in with a proof that names the server it dialled, and a server up to v3.0.0-rc.16 closes that connection. The computer keeps trying, so it is back as soon as the server is updated. A server of this version also accepts computers that are not updated yet, until v3.0.0.
 
 **Invitation codes need the rendezvous of this version.** The rendezvous of this version keeps a room for each open code (16 at most for one connection) and says so to every device that connects (`"hosts":true` in its `ready` frame and in every answer to a request for ICE servers); a node asks it to host a code's room only where it says so. Update the rendezvous before, or together with, the nodes. On an older rendezvous a code can be made but nothing answers it; pairing and one-time links are not affected, and no connection is closed. Invite a person by link until that rendezvous is updated.
 

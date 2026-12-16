@@ -171,6 +171,8 @@ the type does not name, not with `Decode`.
   pointer so that 0 is told from left out; `new` and `show` are answered with `code` and
   `expires` in `CmdResult`), `join` on `Welcome`, `hosts` on `ICEConfig`, and the host's `join`,
   which is a `RoomData`; `leave` is a `RoomID`.
+- The rendezvous answer that names its server ([rendezvous](../../planning/contracts/rendezvous.md)
+  2.1) adds `named` on `Challenge`.
 - Accounts ([account.md](../../planning/contracts/account.md); [`account.go`](account.go)) add `acct`
   and `pty` on `ICEConfig`; the rendezvous frames `AcctHello` (`acct`), `LoginAsk` (`login`) and
   `LoginDone` (`login.done`, whose `ok` may be `false`), the `devlog` frame there being `Devlog`;

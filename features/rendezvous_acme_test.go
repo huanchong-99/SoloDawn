@@ -187,7 +187,7 @@ func (w *acmeWorld) log(name string) []byte {
 // startRendezvous starts the real binary with one command. Its HOME, and with
 // it the certificate cache, is in the scenario's directory.
 func (w *acmeWorld) startRendezvous(domain string) error {
-	w.domain, w.roots = domain, w.issuer
+	w.domain, w.server, w.roots = domain, domain, w.issuer
 	home := filepath.Join(w.dir, "home")
 	cmd := exec.Command(w.bin, "rendezvous", "--listen", w.tcp, "--domain", domain, "--turn-domain", "turn."+domain, "--udp-port", "0",
 		"--acme-directory", "https://localhost:"+w.acme+"/dir", "--acme-ca", filepath.Join(w.dir, "cert"))

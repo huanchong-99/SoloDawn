@@ -10,7 +10,7 @@ export const ed25519 = { name: 'Ed25519' } as const;
 // Each use of a device key signs under its own prefix, so a signature made for one purpose never
 // verifies for the other.
 const envelopeContext = 'solodawn/1\n';
-const challengeContext = 'solodawn/rv/1\n';
+const challengeContext = 'solodawn/rv/2\n';
 
 export const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -78,9 +78,11 @@ export class Device {
     return { p, k: this.id, s: await this.signText(envelopeContext + p) };
   }
 
-  /** The answer to the nonce of a rendezvous handshake, signed as the text in the frame. */
-  signChallenge(nonce: string): Promise<string> {
-    return this.signText(challengeContext + nonce);
+  /** The answer to the nonce of a rendezvous handshake, signed as the text in the frame. host is
+   *  the name by which this device dialled the server, so that the server cannot use the answer at
+   *  another one (rendezvous.md 2.1). */
+  signChallenge(host: string, nonce: string): Promise<string> {
+    return this.signText(`${challengeContext}${host}\n${nonce}`);
   }
 
   private async signText(text: string): Promise<string> {
@@ -158,9 +160,14 @@ export async function verify(
 export const verifyEnvelope = (crypto: Crypto, env: Envelope) =>
   verify(crypto, env.k, envelopeContext + env.p, env.s);
 
-/** Whether s is the device's answer to a rendezvous nonce. */
-export const verifyChallenge = (crypto: Crypto, device: string, nonce: string, s: string) =>
-  verify(crypto, device, challengeContext + nonce, s);
+/** Whether s is the device's answer to a nonce of the rendezvous at host. */
+export const verifyChallenge = (
+  crypto: Crypto,
+  device: string,
+  host: string,
+  nonce: string,
+  s: string,
+) => verify(crypto, device, `${challengeContext}${host}\n${nonce}`, s);
 
 /** Why a receiver refuses an envelope, as the code goes on the wire. `bad_request`: the signed
  *  payload is not what the contract describes. */

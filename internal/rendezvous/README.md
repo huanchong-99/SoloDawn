@@ -36,7 +36,11 @@ whose contract is [account](../../planning/contracts/account.md); a node's handl
 ## Invariants
 
 - **Handshake.** A device is known by its key: the server sends a challenge, the client answers with
-  its signature, and a connection that does not within the wait is closed. A second connection of a
+  its signature, and a connection that does not within the wait is closed. The signature names the
+  server, so an answer that another server got is refused: by `--domain` alone where the service has
+  one, and otherwise by `localhost`, `127.0.0.1`, the address the connection reached or the name of
+  the computer, never by the request's `Host` (`server.names`,
+  [rendezvous](../../planning/contracts/rendezvous.md) 2.1). A second connection of a
   device replaces the first, which is closed with status 4000.
 - **Frames.** At most 16 KiB each, and at most 120 in 10 seconds per connection; a connection over
   the limit or sending an unknown or malformed frame is closed.

@@ -54,16 +54,32 @@ for it, closing nothing; the sender's offer timeout and back-off cover it.
 ### 2.1 Handshake
 
 ```
-server -> {"t":"challenge","nonce":"q0J…"}
+server -> {"t":"challenge","nonce":"q0J…","named":true}
 client -> {"t":"auth","k":"<device id>","s":"<signature>"}
 server -> {"t":"ready","ice":[ … ],"ttl":3600,"hosts":true}
 ```
 
-- `s` = Ed25519 signature over `"solodawn/rv/1\n"` and the nonce's base64url
-  text as in the `challenge` frame, held to check 1 of `contracts/envelope.md`
-  section 3 with this prefix. A connection not authenticated within 10 seconds
-  of its `challenge` is closed; a new connection for a device id replaces the
-  previous one, which the server closes with status 4000.
+- `s` = Ed25519 signature over `"solodawn/rv/2\n"`, the server's host, `"\n"`
+  and the nonce's base64url text as in the `challenge` frame, held to check 1
+  of `contracts/envelope.md` section 3 with this prefix. A connection not
+  authenticated within 10 seconds of its `challenge` is closed; a new
+  connection for a device id replaces the previous one, which the server
+  closes with status 4000.
+- The **host** is that of the URL the device dialled, so a server cannot use
+  the answer at another server: in lower case, without the port, the brackets
+  of an IPv6 address or a final dot. A service with `--domain` accepts that
+  domain alone. A server without one, as every node is, accepts `localhost`,
+  `127.0.0.1`, the address at which the connection reached it, and the name of
+  its computer with and without `.local`. No server reads the host from the
+  `Host` header, which the one who connects chooses. So a server that devices
+  reach by another DNS name, or through a translated address, needs
+  `--domain`.
+- `named` is optional: `true` from a server that reads this answer. Up to
+  v3.0.0-rc.16 the signature covered `"solodawn/rv/1\n"` and the nonce, and
+  named no server. Until v3.0.0 a server accepts both forms, and a node gives
+  the old one only to the official rendezvous (section 4) when its `challenge`
+  has no `named`; a browser always gives the new one. v3.0.0 ends the old form
+  ([decision](../../docs/decisions/implemented/bug-fix/2026-12-16-rendezvous-answer-names-the-server.md)).
 - `ice` is a list in the shape of `RTCIceServer`; a node's own handler answers
   `ready` with `"ice":[]`. `username` and `credential` are present on TURN
   entries (`turn:` and `turns:` URLs) and absent on STUN entries:
@@ -254,9 +270,7 @@ A page served over HTTPS may not open `ws://` to another machine, and whether
 it may open `ws://localhost` is `[unverified]` (`risks.md` T-18). A browser
 with no reachable rendezvous reaches only the node on its own machine,
 through that node's handler: step 1 forwards no signalling to other nodes
-(`risks.md` K-2). A self-hoster who puts a node's port behind a `wss://`
-address with a trusted certificate has, by that, a rendezvous a browser can
-use.
+(`risks.md` K-2).
 
 ## 5. ICE configuration
 

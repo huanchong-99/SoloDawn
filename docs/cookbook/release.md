@@ -20,6 +20,8 @@ A SoloDawn release is built only from a commit on `main` where every required wo
 
 Confirm the exact commit SHA to release (normally `git rev-parse origin/main`) and the release tag before touching git or GitHub. Keep `rc` builds at least several hours apart; never several within minutes. Choose a new tag number — never delete, move, force-push, or re-push a tag (if an earlier tag's `Release` run never started, wait, and if truly stuck leave that tag untouched and cut a new `rc` number later).
 
+For the final **v3.0.0** only, the commit must also be without the rendezvous answer that names no server: first merge a change that removes `SignOldChallenge`, `VerifyOldChallenge`, every use of them, and the words about the old form in the [contract](../../planning/contracts/rendezvous.md) (section 2.1). The server keeps sending `named`: the release candidates after v3.0.0-rc.16 look for it. The release notes say that computers up to v3.0.0-rc.16 can no longer sign in to an updated rendezvous and must be updated. Why: [decision](../decisions/implemented/bug-fix/2026-12-16-rendezvous-answer-names-the-server.md). Delete this paragraph in that change.
+
 ### 2. Verify the commit on `main`
 
 Run the verification script against the target commit. The script queries workflow runs on branch `main` only (`push`, rerun, and `--ref main` dispatch); passing on a pull request with the same tree does not count as verified on `main`:

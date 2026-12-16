@@ -8,6 +8,7 @@ const feature = await loadFeature('../features/web_rendezvous.feature');
 const remote = 'wss://rv.example/rv';
 const local = 'ws://localhost:47800/rv';
 const nonces = { [remote]: 'LdAL134CIs7YgmZUganB2Q', [local]: 'AAAAAAAAAAAAAAAAAAAAAA' };
+const hosts = { [remote]: 'rv.example', [local]: 'localhost' };
 const ice = [{ urls: ['stun:rv.example:3478'] }];
 const ready = {
   [remote]: { t: 'ready', ice, ttl: 3600 },
@@ -28,7 +29,7 @@ class Address {
     return this.onmessage({ data: JSON.stringify(frame) });
   }
   challenge() {
-    return this.deliver({ t: 'challenge', nonce: nonces[this.url] });
+    return this.deliver({ t: 'challenge', nonce: nonces[this.url], named: true });
   }
   async signIn() {
     await this.challenge();
@@ -76,17 +77,25 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario(
-    "The browser proves its key on each address with that address's challenge",
+    "The browser proves its key on each address with that address's challenge and name",
     ({ When, Then }) => {
       When('the rendezvous and the local node each send a challenge of their own', async () => {
         await rv().challenge();
         await lan().challenge();
       });
-      Then("each receives the browser's signature of its own challenge", async () => {
+      Then("each receives the browser's signature of its own name and challenge", async () => {
         for (const address of [rv(), lan()]) {
           const [auth] = address.sent as { s: string }[];
           expect(address.sent).toStrictEqual([{ t: 'auth', k: browser.id, s: auth.s }]);
-          expect(await verifyChallenge(crypto, browser.id, nonces[address.url], auth.s)).toBe(true);
+          expect(
+            await verifyChallenge(
+              crypto,
+              browser.id,
+              hosts[address.url],
+              nonces[address.url],
+              auth.s,
+            ),
+          ).toBe(true);
         }
       });
       When('each answers that the browser is signed in', async () => {

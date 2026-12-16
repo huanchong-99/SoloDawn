@@ -79,11 +79,11 @@ describe('Device', () => {
     expect(await verifyEnvelope(crypto, env)).toBe(true);
   });
 
-  it('answers a rendezvous nonce under its own prefix', async () => {
+  it('answers a rendezvous nonce for that server under its own prefix', async () => {
     const device = await newDevice();
-    const s = await device.signChallenge('q0J');
-    expect(await verify(crypto, device.id, 'solodawn/rv/1\nq0J', s)).toBe(true);
-    expect(await verifyChallenge(crypto, device.id, 'q0J', s)).toBe(true);
+    const s = await device.signChallenge('rv.example', 'q0J');
+    expect(await verify(crypto, device.id, 'solodawn/rv/2\nrv.example\nq0J', s)).toBe(true);
+    expect(await verifyChallenge(crypto, device.id, 'rv.example', 'q0J', s)).toBe(true);
     expect(await verifyEnvelope(crypto, { p: 'q0J', k: device.id, s })).toBe(false);
   });
 });
@@ -100,8 +100,8 @@ describe('fingerprint', () => {
 describe('verify', () => {
   it('refuses a device id or signature that is not canonical, or not a key', async () => {
     const device = await newDevice();
-    const s = await device.signChallenge('n');
-    const text = 'solodawn/rv/1\nn';
+    const s = await device.signChallenge('rv.example', 'n');
+    const text = 'solodawn/rv/2\nrv.example\nn';
     const importing = vi.spyOn(crypto.subtle, 'importKey');
     expect(await verify(crypto, device.id, text, s)).toBe(true);
     expect(importing).toHaveBeenCalledExactlyOnceWith('raw', decode(device.id), ed25519, false, [
@@ -179,11 +179,11 @@ describe('weak keys', () => {
 
   it('fail check 1 as the first half of a signature, before WebCrypto is asked', async () => {
     const device = await newDevice();
-    const real = decode(await device.signChallenge('n'))!;
+    const real = decode(await device.signChallenge('rv.example', 'n'))!;
     const spy = vi.spyOn(crypto.subtle, 'verify');
     for (const point of weak) {
       const s = encode(new Uint8Array([...point, ...real.slice(32)]));
-      expect(await verifyChallenge(crypto, device.id, 'n', s)).toBe(false);
+      expect(await verifyChallenge(crypto, device.id, 'rv.example', 'n', s)).toBe(false);
     }
     expect(spy).not.toHaveBeenCalled();
   });
@@ -192,11 +192,11 @@ describe('weak keys', () => {
 describe('the length of a signature', () => {
   it('fails check 1 when it is not 64 bytes, before WebCrypto is asked', async () => {
     const device = await newDevice();
-    const real = decode(await device.signChallenge('n'))!;
+    const real = decode(await device.signChallenge('rv.example', 'n'))!;
     const importing = vi.spyOn(crypto.subtle, 'importKey');
     // Nothing but the length is wrong: R is a real one, and S stays below L either way.
     for (const s of [real.slice(0, 63), new Uint8Array([...real, 0])]) {
-      expect(await verifyChallenge(crypto, device.id, 'n', encode(s))).toBe(false);
+      expect(await verifyChallenge(crypto, device.id, 'rv.example', 'n', encode(s))).toBe(false);
     }
     expect(importing).not.toHaveBeenCalled();
   });
@@ -213,20 +213,26 @@ describe('the second half of a signature', () => {
 
   it('fails check 1 at L and above, before WebCrypto is asked', async () => {
     const device = await newDevice();
-    const real = decode(await device.signChallenge('n'))!;
+    const real = decode(await device.signChallenge('rv.example', 'n'))!;
     const spy = vi.spyOn(crypto.subtle, 'verify');
     for (const value of [order, order + 1n, 2n ** 256n - 1n]) {
-      expect(await verifyChallenge(crypto, device.id, 'n', withS(real, value))).toBe(false);
+      expect(await verifyChallenge(crypto, device.id, 'rv.example', 'n', withS(real, value))).toBe(
+        false,
+      );
     }
     expect(spy).not.toHaveBeenCalled();
   });
 
   it('is left to WebCrypto below L', async () => {
     const device = await newDevice();
-    const real = decode(await device.signChallenge('n'))!;
+    const real = decode(await device.signChallenge('rv.example', 'n'))!;
     const spy = vi.spyOn(crypto.subtle, 'verify');
-    expect(await verifyChallenge(crypto, device.id, 'n', withS(real, order - 1n))).toBe(false);
-    expect(await verifyChallenge(crypto, device.id, 'n', withS(real, 1n))).toBe(false);
+    expect(
+      await verifyChallenge(crypto, device.id, 'rv.example', 'n', withS(real, order - 1n)),
+    ).toBe(false);
+    expect(await verifyChallenge(crypto, device.id, 'rv.example', 'n', withS(real, 1n))).toBe(
+      false,
+    );
     expect(spy).toHaveBeenCalledTimes(2);
   });
 });

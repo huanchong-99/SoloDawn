@@ -65,7 +65,7 @@
       "name": "signed with the rendezvous prefix",
       "p": "{\"t\":\"post\",\"n\":\"ciMQQ7wYB-b3QLI163UR7A\",\"ts\":1763600000000,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"text\":\"hello\"}",
       "k": "akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs",
-      "s": "HzGSasqYJYJgp-UArnoJE3KkfigZdHpJRBHgwlbJJzgCKBayuYiVG2naPR4Lohn2vQXpqBN1DPkqwsoCd40RDQ",
+      "s": "aYPkxuuezcJ1wu3bKA7qycl54BUMq3t3wjrU-HsgeyTdtTHt3mbRmdxTK7CW_DscRIbcfc0foqOSAhL6LsjSBw",
       "ok": false
     },
     {
@@ -211,9 +211,10 @@
   ],
   "rendezvous": [
     {
+      "host": "rv.example",
       "nonce": "LdAL134CIs7YgmZUganB2Q",
       "k": "J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q",
-      "s": "u4MKF_KR9kFKLwmf3ctLFxBq3ffmQ3lMFQL9G9kskj92mcsXiHiNRqn4qx7Mfvv6N0sqUNBzsTUCDQIXu83BCg"
+      "s": "zIvvCWpmbUoorYjFSRQzE56rPG_VLshXopkL-9ObzBXzJWammLeCNxOn-xxohsRseeA7AHSSk0sq8pBhXt0cBQ"
     }
   ],
   "received": [

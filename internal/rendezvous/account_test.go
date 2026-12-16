@@ -547,7 +547,7 @@ func signal(t *testing.T, url string, k identity.Key, cookies []*http.Cookie) (*
 	if _, b, err := read(t, c); err != nil || json.Unmarshal(b, &challenge) != nil {
 		t.Fatalf("first frame = %s, %v", b, err)
 	}
-	send(t, c, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(challenge.Nonce)})
+	send(t, c, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(local, challenge.Nonce)})
 	return c, iceFrame(t, c, "ready")
 }
 

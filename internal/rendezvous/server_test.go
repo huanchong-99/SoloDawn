@@ -32,6 +32,9 @@ func fixture(t *testing.T) string {
 	return s.URL
 }
 
+// local is the host of the URL of every test server.
+const local = "127.0.0.1"
+
 func key(b byte) identity.Key {
 	return identity.Key(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{b}, 32)))
 }
@@ -112,7 +115,7 @@ func closed(t *testing.T, c *websocket.Conn) {
 func login(t *testing.T, url string, k identity.Key) *websocket.Conn {
 	t.Helper()
 	c, nonce := dial(t, url)
-	send(t, c, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(nonce)})
+	send(t, c, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(local, nonce)})
 	expect(t, c, proto.ICEConfig{Type: "ready", ICE: []proto.ICEServer{}, TTL: 3600, Hosts: true})
 	return c
 }
@@ -198,7 +201,7 @@ func TestSecurityHeaders(t *testing.T) {
 			}
 			checkChallenge(t, challenge)
 			k := key(1)
-			send(t, c, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(challenge.Nonce)})
+			send(t, c, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(local, challenge.Nonce)})
 			expect(t, c, proto.ICEConfig{Type: "ready", ICE: []proto.ICEServer{}, TTL: 3600, Hosts: true})
 		})
 	}
@@ -212,12 +215,12 @@ func TestHandshakeRefusals(t *testing.T) {
 	if n1 == n2 {
 		t.Fatal("repeated challenge")
 	}
-	send(t, first, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(n2)})
+	send(t, first, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.SignChallenge(local, n2)})
 	send(t, second, proto.Auth{Type: "auth", Key: k.ID(), Signature: k.Sign(n2).Signature})
 	closed(t, first)
 	closed(t, second)
 	c, n := dial(t, url)
-	send(t, c, proto.Auth{Type: "to", Key: k.ID(), Signature: k.SignChallenge(n)})
+	send(t, c, proto.Auth{Type: "to", Key: k.ID(), Signature: k.SignChallenge(local, n)})
 	closed(t, c)
 }
 

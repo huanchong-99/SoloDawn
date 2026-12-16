@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -87,15 +89,19 @@ func (q *pacer) turn(ctx context.Context) error {
 	return nil
 }
 
+// Official is the signalling URL of the rendezvous that the SoloDawn project
+// runs (contracts/rendezvous.md section 4).
+const Official = "wss://app.solodawn.ai/rv"
+
 // Dial authenticates this device before returning any route or ICE servers.
-func Dial(ctx context.Context, url string, key identity.Key) (*Path, error) {
-	ws, _, err := websocket.Dial(ctx, url, nil)
+func Dial(ctx context.Context, address string, key identity.Key) (*Path, error) {
+	ws, _, err := websocket.Dial(ctx, address, nil)
 	if err != nil {
 		return nil, err
 	}
 	ws.SetReadLimit(signalLimit)
 	p := &Path{id: randomID(), ws: ws}
-	if err := p.handshake(ctx, key); err != nil {
+	if err := p.handshake(ctx, address, key); err != nil {
 		p.Close()
 		return nil, err
 	}
@@ -104,18 +110,32 @@ func Dial(ctx context.Context, url string, key identity.Key) (*Path, error) {
 
 func (p *Path) Close() error { return p.ws.CloseNow() }
 
-func (p *Path) handshake(ctx context.Context, key identity.Key) error {
+func (p *Path) handshake(ctx context.Context, address string, key identity.Key) error {
 	var challenge proto.Challenge
 	if err := p.expect(ctx, "challenge", &challenge); err != nil {
 		return err
 	}
 	// A write that fails leaves the connection unusable: reading ready reports it.
-	p.Write(ctx, proto.Auth{Type: "auth", Key: key.ID(), Signature: key.SignChallenge(challenge.Nonce)})
+	p.Write(ctx, proto.Auth{Type: "auth", Key: key.ID(), Signature: answer(key, address, challenge)})
 	if err := p.expect(ctx, "ready", &p.config); err != nil {
 		return err
 	}
 	p.config.ICE = usable(p.config.ICE)
 	return validateTTL(p.config.TTL)
+}
+
+// answer signs a challenge of the server at address under the host this device
+// dialled. A challenge without named comes from a server up to v3.0.0-rc.16,
+// which reads only the old form, and that form could be used at any other
+// server. So it is for the official service alone, which TLS proves to be the
+// one that asks, until v3.0.0.
+func answer(key identity.Key, address string, c proto.Challenge) string {
+	if !c.Named && address == Official {
+		return key.SignOldChallenge(c.Nonce)
+	}
+	u, err := url.Parse(address)
+	must(err) // it has been dialled
+	return key.SignChallenge(strings.ToLower(strings.TrimSuffix(u.Hostname(), ".")), c.Nonce)
 }
 
 func (p *Path) expect(ctx context.Context, kind string, dest any) error {

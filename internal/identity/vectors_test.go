@@ -51,6 +51,7 @@ type envelopeVector struct {
 }
 
 type challengeVector struct {
+	Host      string `json:"host"`
 	Nonce     string `json:"nonce"`
 	Key       string `json:"k"`
 	Signature string `json:"s"`
@@ -195,7 +196,7 @@ func cryptoVectors() vectors {
 		{"signed by another key than k", otherKey, false},
 		{"non-ASCII text and escaped characters, signed as written", browser.key.Sign(exact), true},
 		{"the same JSON value encoded again: other bytes", reencoded, false},
-		{"signed with the rendezvous prefix", proto.Envelope{Payload: plain, Key: browser.id(), Signature: browser.key.SignChallenge(plain)}, false},
+		{"signed with the rendezvous prefix", proto.Envelope{Payload: plain, Key: browser.id(), Signature: browser.key.SignChallenge("rv.example", plain)}, false},
 		{"k in a spelling that is not canonical", proto.Envelope{Payload: plain, Key: respelled(browser.id()), Signature: valid.Signature}, false},
 		{"s in a spelling that is not canonical", proto.Envelope{Payload: plain, Key: browser.id(), Signature: respelled(valid.Signature)}, false},
 		{"k with padding", proto.Envelope{Payload: plain, Key: browser.id() + "=", Signature: valid.Signature}, false},
@@ -212,7 +213,7 @@ func cryptoVectors() vectors {
 	}
 
 	nonce := testID("challenge")
-	v.Rendezvous = []challengeVector{{nonce, node.id(), node.key.SignChallenge(nonce)}}
+	v.Rendezvous = []challengeVector{{"rv.example", nonce, node.id(), node.key.SignChallenge("rv.example", nonce)}}
 
 	// shown is what a person copied: the canonical bytes are its upper case
 	// without the hyphens. The first is the code as a device displays it. The
@@ -582,11 +583,11 @@ func TestCryptoVectorsHold(t *testing.T) {
 	}
 
 	for _, c := range v.Rendezvous {
-		if !VerifyChallenge(c.Key, c.Nonce, c.Signature) || VerifyChallenge(c.Key, c.Nonce+"A", c.Signature) {
-			t.Errorf("rendezvous nonce %q: the answer does not verify for it alone", c.Nonce)
+		if !VerifyChallenge(c.Key, c.Host, c.Nonce, c.Signature) || VerifyChallenge(c.Key, c.Host, c.Nonce+"A", c.Signature) || VerifyChallenge(c.Key, c.Host+"a", c.Nonce, c.Signature) {
+			t.Errorf("rendezvous nonce %q: the answer does not verify for it and its host alone", c.Nonce)
 		}
 		// The nonce is signed as the text in the frame, not as the bytes it encodes.
-		if k, listed := keys[c.Key]; !listed || k.SignChallenge(c.Nonce) != c.Signature {
+		if k, listed := keys[c.Key]; !listed || k.SignChallenge(c.Host, c.Nonce) != c.Signature {
 			t.Errorf("rendezvous nonce %q: signing it with the seed of k does not give s", c.Nonce)
 		}
 	}

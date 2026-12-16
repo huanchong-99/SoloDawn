@@ -16,7 +16,7 @@ Sections named below are those of `contracts/envelope.md`.
           "fingerprint":"3F9A 0C21 77BE"}],
  "envelopes":[{"name":"valid","p":"{\"t\":\"post\",…}","k":"<device id>",
                "s":"<signature>","ok":true}],
- "rendezvous":[{"nonce":"q0J…","k":"<device id>","s":"<signature>"}],
+ "rendezvous":[{"host":"rv.example","nonce":"q0J…","k":"<device id>","s":"<signature>"}],
  "received":[{"name":"to is null","kind":"command","me":"<device id>",
               "now":1763600000000,"known":true,
               "env":{"p":"…","k":"…","s":"…"},"code":"bad_request"}],
@@ -61,7 +61,7 @@ itself.
 | --- | --- |
 | `keys` | `seed` is the 32-byte Ed25519 seed; `device` and `fingerprint` follow from it (section 2) |
 | `envelopes` | `ok` is whether the envelope passes check 1 of section 3. Where `ok` is true, `k` is one of `keys` |
-| `rendezvous` | `s` answers `nonce` for `k` (`contracts/rendezvous.md` 2.1); `k` is one of `keys` |
+| `rendezvous` | `s` answers `nonce` of the server at `host` for `k` (`contracts/rendezvous.md` 2.1); `k` is one of `keys` |
 | `received` | the envelope arrives at device `me`, whose clock reads `now`, as a command or as a signalling payload (`kind` is `command` or `signal`); `known` says whether the receiver listens to its signer. `code` is `ok`, or the code of the first check of section 3 that fails |
 | `pairing` | `shown` is a secret as a person typed it, `secret` its secret bytes as text; `room` follows, and so does the `mac` of each side from its role, `device`, `kind` and `name` (section 6) |
 | `pair_messages` | a side with role `me` that holds `secret` receives `msg`; `ok` says whether it accepts it (section 6) |

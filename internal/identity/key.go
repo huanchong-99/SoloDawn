@@ -21,7 +21,10 @@ import (
 // for one purpose never verifies for the other.
 const (
 	envelopeContext  = "solodawn/1\n"
-	challengeContext = "solodawn/rv/1\n"
+	challengeContext = "solodawn/rv/2\n"
+	// oldChallengeContext is of the form up to v3.0.0-rc.16, which names no
+	// server. It goes at v3.0.0 (docs/cookbook/release.md).
+	oldChallengeContext = "solodawn/rv/1\n"
 )
 
 var b64 = base64.RawURLEncoding
@@ -71,14 +74,27 @@ func (k Key) Sign(p string) proto.Envelope {
 	return proto.Envelope{Payload: p, Key: k.ID(), Signature: k.sign(envelopeContext + p)}
 }
 
-// SignChallenge answers the nonce of a rendezvous handshake.
-func (k Key) SignChallenge(nonce string) string {
-	return k.sign(challengeContext + nonce)
+// SignChallenge answers the nonce of a rendezvous handshake. host is the name
+// by which this device dialled the server, so that the server cannot use the
+// answer at another one (contracts/rendezvous.md 2.1).
+func (k Key) SignChallenge(host, nonce string) string {
+	return k.sign(challengeContext + host + "\n" + nonce)
 }
 
-// VerifyChallenge reports whether s is the device's answer to a rendezvous nonce.
-func VerifyChallenge(device, nonce, s string) bool {
-	return verify(device, challengeContext+nonce, s)
+// VerifyChallenge reports whether s is the device's answer to a nonce of the
+// rendezvous at host.
+func VerifyChallenge(device, host, nonce, s string) bool {
+	return verify(device, challengeContext+host+"\n"+nonce, s)
+}
+
+// SignOldChallenge is the answer up to v3.0.0-rc.16, which names no server.
+func (k Key) SignOldChallenge(nonce string) string {
+	return k.sign(oldChallengeContext + nonce)
+}
+
+// VerifyOldChallenge reports whether s is the answer up to v3.0.0-rc.16.
+func VerifyOldChallenge(device, nonce, s string) bool {
+	return verify(device, oldChallengeContext+nonce, s)
 }
 
 func (k Key) sign(text string) string {

@@ -34,7 +34,8 @@ const (
 	rfcFingerprint = "21FE 31DF A154"
 	rfcPayload     = `{"t":"post","n":"Zk3","ts":1763600000000,"text":"hello"}`
 	rfcSignature   = "h9rHW69cOUSrAm2XoVQGhw-KDTZ8UoGHAd4JSwSKbr5HCbcbjyksQ0WDu0H1U4msxYodQfg-HtLxgOEJhQa7Ag"
-	rfcChallenge   = "e4ng9SRF_MG-lDZek0Z2nPC87eNDLcptdckxZHYl7O4BPzWODfK2LVQQ2aTk8QeRaHxouMJpVbsV1gnSQRv3DQ"
+	rfcChallenge   = "ZqIxFsAB-XOkgeiqTADn3iW3rRsVwoK8ZpsSo8tjVReO623kRcnzyZv8yEzNm8PMFZJ_Y8QA3f6qiiFEirNFBA"
+	rfcOldAnswer   = "e4ng9SRF_MG-lDZek0Z2nPC87eNDLcptdckxZHYl7O4BPzWODfK2LVQQ2aTk8QeRaHxouMJpVbsV1gnSQRv3DQ"
 )
 
 func rfcKey(t *testing.T) Key {
@@ -213,23 +214,32 @@ func TestVerify(t *testing.T) {
 
 func TestRendezvousChallenge(t *testing.T) {
 	k := rfcKey(t)
-	if got := k.SignChallenge("q0J"); got != rfcChallenge {
+	const host = "rv.example"
+	if got := k.SignChallenge(host, "q0J"); got != rfcChallenge {
 		t.Fatalf("answer %q, want %q", got, rfcChallenge)
 	}
+	if got := k.SignOldChallenge("q0J"); got != rfcOldAnswer {
+		t.Fatalf("old answer %q, want %q", got, rfcOldAnswer)
+	}
 	for name, c := range map[string]struct {
-		device, nonce, s string
-		want             bool
+		device, host, nonce, s string
+		want, old              bool
 	}{
-		"valid":                    {rfcDevice, "q0J", rfcChallenge, true},
-		"another nonce":            {rfcDevice, "q0K", rfcChallenge, false},
-		"another device":           {testKey("node").ID(), "q0J", rfcChallenge, false},
-		"an envelope signature":    {rfcDevice, rfcPayload, rfcSignature, false},
-		"signed as an envelope":    {rfcDevice, "q0J", k.Sign("q0J").Signature, false},
-		"a key that is not a key":  {"q0J", "q0J", rfcChallenge, false},
-		"answer that is not bytes": {rfcDevice, "q0J", "?", false},
+		"valid":                    {rfcDevice, host, "q0J", rfcChallenge, true, false},
+		"the old answer":           {rfcDevice, host, "q0J", rfcOldAnswer, false, true},
+		"another server":           {rfcDevice, "rv.example.org", "q0J", rfcChallenge, false, false},
+		"another nonce":            {rfcDevice, host, "q0K", rfcChallenge, false, false},
+		"another device":           {testKey("node").ID(), host, "q0J", rfcChallenge, false, false},
+		"an envelope signature":    {rfcDevice, host, rfcPayload, rfcSignature, false, false},
+		"signed as an envelope":    {rfcDevice, host, "q0J", k.Sign("q0J").Signature, false, false},
+		"a key that is not a key":  {"q0J", host, "q0J", rfcChallenge, false, false},
+		"answer that is not bytes": {rfcDevice, host, "q0J", "?", false, false},
 	} {
-		if got := VerifyChallenge(c.device, c.nonce, c.s); got != c.want {
+		if got := VerifyChallenge(c.device, c.host, c.nonce, c.s); got != c.want {
 			t.Errorf("%s: VerifyChallenge = %v, want %v", name, got, c.want)
+		}
+		if got := VerifyOldChallenge(c.device, c.nonce, c.s); got != c.old {
+			t.Errorf("%s: VerifyOldChallenge = %v, want %v", name, got, c.old)
 		}
 	}
 	// The answer to a challenge is never a valid envelope signature.

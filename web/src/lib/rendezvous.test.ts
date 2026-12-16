@@ -127,16 +127,35 @@ it('signs the nonce text separately on each path and fans out without waiting fo
     offer,
     candidate,
   ]);
-  expect(await verifyChallenge(crypto, browser.id, 'LdAL134CIs7YgmZUganB2Q', auth.s)).toBe(true);
+  expect(
+    await verifyChallenge(crypto, browser.id, 'rv.example', 'LdAL134CIs7YgmZUganB2Q', auth.s),
+  ).toBe(true);
   await lan.authenticate('AAAAAAAAAAAAAAAAAAAAAA');
   const [lanAuth] = lan.frames();
-  expect(await verifyChallenge(crypto, browser.id, 'AAAAAAAAAAAAAAAAAAAAAA', lanAuth.s)).toBe(true);
+  expect(
+    await verifyChallenge(crypto, browser.id, 'localhost', 'AAAAAAAAAAAAAAAAAAAAAA', lanAuth.s),
+  ).toBe(true);
   expect(lan.sent.slice(1)).toStrictEqual(rv.sent.slice(1));
   await vi.waitFor(() =>
     expect(receive.mock.calls).toStrictEqual([
       [remote, ready],
       [local, ready],
     ]),
+  );
+});
+
+it.each([
+  ['wss://RV.Example:8443/rv', 'rv.example'],
+  ['wss://rv.example./rv', 'rv.example'],
+  ['ws://192.0.2.10:47800/rv', '192.0.2.10'],
+  ['ws://[2001:db8::1]:47800/rv', '2001:db8::1'],
+])('answers the challenge of %s for %s, whatever it says of names', async (url, host) => {
+  connect([url]);
+  const socket = sockets.get(url)!;
+  await socket.authenticate();
+  const [auth] = socket.frames();
+  expect(await verifyChallenge(crypto, browser.id, host, 'LdAL134CIs7YgmZUganB2Q', auth.s)).toBe(
+    true,
   );
 });
 

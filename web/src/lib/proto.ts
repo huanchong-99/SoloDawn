@@ -98,7 +98,13 @@ const iceConfig = {
   pty: v.optional(bool),
 };
 
-export const RVChallenge = v.object({ t: v.literal('challenge'), nonce: str });
+/** named: the server reads an answer that names it, which is the only one this client gives
+ *  (rendezvous.md 2.1). */
+export const RVChallenge = v.object({
+  t: v.literal('challenge'),
+  nonce: str,
+  named: v.optional(bool),
+});
 export type RVChallenge = v.InferOutput<typeof RVChallenge>;
 
 export const RVAuth = v.object({ t: v.literal('auth'), k: str, s: str });

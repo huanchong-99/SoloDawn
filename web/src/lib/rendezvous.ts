@@ -88,6 +88,10 @@ function read(data: string): unknown {
   }
 }
 
+/** The host of a signalling URL as the answer names it (rendezvous.md 2.1): the URL has it in
+ *  lower case, an IPv6 address in brackets, and a final dot where it was given one. */
+const hostOf = (url: string) => new URL(url).hostname.replace(/[[\]]|\.$/g, '');
+
 const SignalConn = v.object({ conn: Id });
 
 /** One signalling path. Its frames, and then its `closed`, reach receive in the order they
@@ -165,7 +169,7 @@ function path(url: string, device: Device, known: Known, receive: Receive) {
   socket.onmessage = async ({ data }) => {
     const challenge = v.safeParse(RVChallenge, read(data));
     if (!challenge.success) return socket.close();
-    const s = await device.signChallenge(challenge.output.nonce);
+    const s = await device.signChallenge(hostOf(url), challenge.output.nonce);
     socket.onmessage = onReady;
     transmit(JSON.stringify({ t: 'auth', k: device.id, s } satisfies RVAuth));
   };
