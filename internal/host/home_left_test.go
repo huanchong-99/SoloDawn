@@ -94,7 +94,9 @@ func TestGroupItsOwnerWasRemovedFromWhileItSyncedIsLeft(t *testing.T) {
 	r.home.mu.Lock()
 	r.home.syncMode = true
 	r.home.mu.Unlock()
-	job, _ := d.claimOrWaitGroupSync(r.homeKey.ID(), testGroup1)
+	d.mu.Lock()
+	job := d.startGroupJobLocked(testGroup1, r.homeKey.ID())
+	d.mu.Unlock()
 	synced := make(chan error, 1)
 	go func() { synced <- syncOneGroup(t.Context(), r.h, d, r.home, r.homeKey.ID(), job) }()
 	<-r.home.started
@@ -173,8 +175,8 @@ func TestGroupWhoseHomeRefusesItIsLeft(t *testing.T) {
 	r.wantKnown(testGroup1, true)
 	settleHomeSync(r.h, d, r.homeKey.ID(), testGroup1, forbidden, false, true)
 	r.wantKnown(testGroup1, false)
-	waiter, _ := d.claimOrWaitGroupSync(r.homeKey.ID(), testGroup1)
-	_, wait := d.claimOrWaitGroupSync(r.homeKey.ID(), testGroup1)
+	waiter, _, _ := d.planGroupSync(r.h, r.homeKey.ID(), testGroup1)
+	_, wait, _ := d.planGroupSync(r.h, r.homeKey.ID(), testGroup1)
 	// A turn owed in the group is forgotten with it, one owed in another group is not.
 	gone, kept := aiGroupKey{group: testGroup1, member: testAI1}, aiGroupKey{group: testGroup2, member: testAI1}
 	d.openPreemption(gone, &preemption{session: SessionKey{Group: testGroup1, Member: testAI1}})
