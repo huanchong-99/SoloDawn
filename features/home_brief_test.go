@@ -106,7 +106,7 @@ func homeBriefSteps(sc *godog.ScenarioContext) {
 		return nil
 	})
 	sc.Step(`^the secretary (?:posts|has posted) the brief$`, func() error { return w.post(nil, w.dependentTasks()) })
-	sc.Step(`^the secretary has posted a brief of two tasks for "([^"]*)", reviewed by "([^"]*)"$`, w.postForOne)
+	sc.Step(`^the secretary has posted a brief of two tasks for "([^"]*)"$`, w.postForOne)
 	sc.Step(`^the secretary posts a brief that replaces it$`, func() error {
 		replaced := w.brief
 		return w.post(&replaced, w.dependentTasks())
@@ -194,7 +194,7 @@ func (w *homeBriefWorld) dependentTasks() []proto.BriefTask {
 }
 
 // postForOne posts a brief of two tasks that depend on nothing, both for one AI.
-func (w *homeBriefWorld) postForOne(assignee, _ string) error {
+func (w *homeBriefWorld) postForOne(assignee string) error {
 	a := w.members[assignee]
 	return w.post(nil, []proto.BriefTask{
 		{Title: "Report path changes", Assignee: a, Depends: []int{}},
@@ -451,12 +451,9 @@ func homeBriefReqSteps(sc *godog.ScenarioContext, w *homeBriefReqWorld) {
 		group.Repo = repo
 		return w.seed(home.RowOf(group))
 	})
-	sc.Step(`^the board home has the acceptance task (\d+) of (REQ-\d+), which waits$`, func(n int, req string) error {
-		return w.putTask(n, req, "ai-two", "ai-one", "queued", nil)
-	})
 	sc.Step(`^(REQ-\d+) has a pre-upgrade pending brief (B\d+) without reason or card entry$`, w.seedPreUpgradeBrief)
 	sc.Step(`^the secretary adds a task "([^"]*)" to (REQ-\d+)$`, w.addTaskToReq)
-	sc.Step(`^the secretary posts the board brief (B\d+) for (REQ-\d+|no requirement)(?: with the agreement "([^"]*)" for "([^"]*)")?(?: (?:and|with) the entry (E\d+))?(?: whose first task comes after task (\d+))?( whose last task is the acceptance task)?$`, w.post)
+	sc.Step(`^the secretary posts the board brief (B\d+) for (REQ-\d+|no requirement)(?: with the agreement "([^"]*)" for "([^"]*)")?(?: (?:and|with) the entry (E\d+))?(?: whose first task comes after task (\d+))?$`, w.post)
 	sc.Step(`^the secretary posts the board brief (B\d+) replacing (B\d+)$`, w.postReplacing)
 	sc.Step(`^Alex confirms the board brief (B\d+)$`, func(label string) error {
 		h := w.header("act", "Alex")
@@ -505,19 +502,12 @@ func homeBriefReqSteps(sc *godog.ScenarioContext, w *homeBriefReqWorld) {
 		}
 		return err
 	})
-	sc.Step(`^the board home holds no requirement$`, func() error {
-		_, got, err := w.read("Alex", 0, true)
-		if reqs := w.names(got.rows, "req"); err == nil && reqs != "" {
-			err = fmt.Errorf("the board home holds the requirements %s", reqs)
-		}
-		return err
-	})
 	sc.Step(`^task (\d+) of the board brief (B\d+) is "([^"]*)"(?: waiting for "([^"]*)")?(?: behind task (\d+))?$`, w.taskIs)
 }
 
 // post is the secretary's post of the board brief of the feature, for a
 // requirement or for none, with what the step adds to it.
-func (w *homeBriefReqWorld) post(label, req, agreement, to, entry, after, accept string) error {
+func (w *homeBriefReqWorld) post(label, req, agreement, to, entry, after string) error {
 	three, one := w.id("ai-three"), w.id("ai-one")
 	body := proto.BriefBody{
 		Title: "Show the connection path", Reason: "Two parts meet at the connection path.", Goal: "People see how a peer is connected.",
@@ -536,9 +526,6 @@ func (w *homeBriefReqWorld) post(label, req, agreement, to, entry, after, accept
 	}
 	if after != "" {
 		body.Tasks[0].After = []string{w.id("task " + after)}
-	}
-	if accept != "" {
-		body.Tasks[1].Depends = []int{}
 	}
 	h := w.header("post", "secretary")
 	w.briefs[label] = h.Nonce

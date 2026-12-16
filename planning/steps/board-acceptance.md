@@ -17,8 +17,8 @@ loop starts, so no unit needs another unit's commands for its `Given`:
 - `a board home with requirement REQ-1 in work`: the above, the requirement
   REQ-1 "Show the connection path" (requester Alex, stage `working`, cap
   200) with a confirmed brief in its `cards`, task 1 (T-1, "ai-one",
-  reviewer "ai-two", `active` at `work`) and task 2 (T-2, "ai-two",
-  reviewer "ai-one", `queued`, depends on task 1), both with `req`;
+  `active`) and task 2 (T-2, "ai-two",
+  `queued`, depends on task 1), both with `req`;
 - steps to seed an entry, to set a member's state and its age, to set a
   task's state, to let minutes pass and run the timers, and to assert rows
   and the queued items.
@@ -148,30 +148,15 @@ Additions to `features/home_brief.feature`.
 
 - **A12.30** The secretary adds a task: `origin` `added`, the requirement's
   newest confirmed brief as `brief`, `plan`, `req`; the fourth since a
-  confirmation is `limit`; rework and acceptance tasks are not counted; an
-  added role of Bob's AI asks Bob.
-- **A12.31** An acceptance task stores no `depends` and is queued until
-  every other task of its requirement is `done` or `cancelled`, also one
-  added later; a cancelled part does not hold it; a second live acceptance
-  task is `conflict`; a part added once it started ends it `cancelled` and
-  a new acceptance task takes its place (7.4).
-- **A12.32** A passed acceptance: the task is `done`, the stage `accepted`,
-  the notice `req_accepted`.
-- **A12.33** A failed acceptance: the task is `cancelled` with its score
-  kept, its folder is free and a queued task of that folder starts, the
-  notice is `accept_failed` with the review, and no `reviewed` item is
-  queued.
-- **A12.34** A rework task carries the failed review in its `assign` item;
-  `fixes` of a task that is not `done` or of another requirement is
-  `conflict`.
-- **A12.35** The third failed acceptance of a requirement stops its task
-  (`failed`, reason `accept_rounds`); only an admin resumes it.
+  confirmation is `limit`; an added role of Bob's AI asks Bob.
+- **A12.31** to **A12.35** Removed with the built-in review (decision of
+  2026-12-10, "Simpler task flow"): there is no acceptance task and no rework
+  after it.
 - **A12.36** A submission writes `branch` and `commit` into the task row;
   with `repo` a report without them, or with a commit of 6 characters, is
   `bad_request`; without `repo` a report without them is accepted.
 - **A12.37** The stage follows the tasks: `working`, `ready` (with
-  `req_ready` once, from `working`), `accepting`, `accepted`; after a
-  failed acceptance it is `ready` with no second `req_ready`.
+  `req_ready` once, from `working`).
 - **A12.38** A task whose assignee wrote on the board for it 10 minutes ago
   is not quiet 30 minutes after its last thread message.
 
@@ -264,9 +249,8 @@ and `host_tools_talk.feature`.
   is listed none of the three.
 - **A12.55** `submit_task` carries `branch` and `commit` in the report's
   body, sends `{}` without them, and fails with `bad_request` without a
-  branch in a group with `repo`; an item of `submit_review` carries the
-  task it names; `post` with kind `summary` and `req` sends the summary of
-  a requirement.
+  branch in a group with `repo`; `post` with kind `summary` and `req` sends
+  the summary of a requirement.
 
 ## Turn context (unit HC; `contracts/drivers.md` section 3.1)
 
@@ -289,9 +273,8 @@ and `host_tools_talk.feature`.
   `instruction`; by another person, also one on the AI's list, and by any
   AI, `information`. A `meet` item is `instruction`; its first turn has the
   section, its second the changes.
-- **A12.62** An acceptance task's first turn lists every done part with its
-  branch and commit and an earlier acceptance that did not pass; a rework
-  task's first turn lists the remarks that name its part.
+- **A12.62** Removed with the built-in review (decision of 2026-12-10,
+  "Simpler task flow"): there is no acceptance task and no rework after it.
 
 ## The whole story (unit E)
 

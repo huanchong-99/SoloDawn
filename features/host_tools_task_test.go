@@ -153,7 +153,7 @@ func hostToolsTaskSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^at both levels the task session lists "([^"]+)" and none of "([^"]+)"$`, st.thenLevelsList)
 	sc.Step(`^the home queues a new task of that AI behind another task in its folder$`, func() { st.home.queue = true })
 	sc.Step(`^start_task returns task "([^"]+)" with queued true and sends a direct task start$`, st.thenStartTaskQueued)
-	sc.Step(`^a task session of "Claude Code" in its workspace for an active task at step work$`, st.givenTaskSession)
+	sc.Step(`^a task session of "Claude Code" in its workspace for an active task$`, st.givenTaskSession)
 	sc.Step(`^the AI calls submit_task with summary "([^"]+)"$`, st.whenSubmit)
 	sc.Step(`^the task tool fails with code "([^"]+)" and nothing was sent to the home$`, st.thenFailedQuietly)
 	sc.Step(`^submit_task returns ok and the home received only that summary, as a post of kind report in the task's thread$`, st.thenReported)

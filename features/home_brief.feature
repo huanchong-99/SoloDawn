@@ -2,8 +2,8 @@ Feature: Briefs and their confirmation in the home
   The secretary posts a brief; its requester or an admin confirms it or sends it back. Confirming
   creates the brief's tasks through row 1 of the task machine. The group has an owner, who is an
   admin and the requester of every brief, a secretary, and three working AIs: "ai-one", "ai-two"
-  and "ai-three". The brief has two tasks: task 1 for "ai-one", reviewed by "ai-two", and task 2
-  for "ai-two", reviewed by "ai-one", which depends on task 1.
+  and "ai-three". The brief has two tasks: task 1 for "ai-one", and task 2
+  for "ai-two", which depends on task 1.
 
   Scenario: Nothing starts before the brief is confirmed
     Given a group home with a secretary and three working AIs
@@ -34,7 +34,7 @@ Feature: Briefs and their confirmation in the home
 
   Scenario: A brief of two tasks for one AI queues the second until the first is done, which then starts by itself (A5.20)
     Given a group home with a secretary and three working AIs
-    And the secretary has posted a brief of two tasks for "ai-one", reviewed by "ai-two"
+    And the secretary has posted a brief of two tasks for "ai-one"
     When the owner confirms the brief
     Then task 1 is "active" and task 2 is "queued" waiting for "busy"
     And the home has queued "assign ai-one task 1, confirmed secretary"
@@ -75,7 +75,7 @@ Feature: Briefs and their confirmation in the home
 
   # A brief in a requirement of the group board. These scenarios run on the board home: Alex owns
   # the group and its AIs, and Bob is a member. The board brief of a scenario has two tasks: task 1
-  # for "ai-three", reviewed by "ai-one", and task 2 for "ai-one", reviewed by "ai-three", which
+  # for "ai-three", and task 2 for "ai-one", which
   # depends on task 1.
 
   Scenario: A confirmed brief of a requirement puts its agreements on the board (A12.26)

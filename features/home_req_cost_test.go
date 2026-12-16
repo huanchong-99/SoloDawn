@@ -74,7 +74,7 @@ func homeRcostArchiveSteps(sc *godog.ScenarioContext, w *homeRcostWorld) {
 	sc.Step(`^"([^"]*)" wrote an open agreement (E\d+) "([^"]*)" on (REQ-\d+)$`, w.seedEntryOnReq)
 	sc.Step(`^requirement (REQ-\d+) at stage "offered" with a pending meeting card$`, w.seedOfferedWithCard)
 	sc.Step(`^requirement (REQ-\d+) with one task that is done$`, w.seedSingleDoneReq)
-	sc.Step(`^requirement (REQ-\d+) with two done tasks and a done acceptance task$`, w.seedAcceptedReq)
+	sc.Step(`^requirement (REQ-\d+) with three done tasks$`, w.seedThreeDoneReq)
 	sc.Step(`^(REQ-\d+) has a pending brief (B\d+) and a revise brief (B\d+)$`, w.seedOpenBriefs)
 	sc.Step(`^an archive of (REQ-\d+) by (?:"([^"]*)"|the (secretary)|(\S+)) is refused with "([^"]*)"$`, w.refuseArchive)
 	sc.Step(`^an archive of (REQ-\d+) by the secretary keeping (E\d+) is refused with "([^"]*)"$`, w.refuseSecretaryKeep)
@@ -495,9 +495,9 @@ func (w *homeRcostWorld) seedSingleDoneReq(label string) error {
 	return w.b.putTask(3, label, "ai-one", "ai-two", "done", nil)
 }
 
-func (w *homeRcostWorld) seedAcceptedReq(label string) error {
+func (w *homeRcostWorld) seedThreeDoneReq(label string) error {
 	num, _ := strconv.Atoi(strings.TrimPrefix(label, "REQ-"))
-	if err := w.b.putReq(num, "Accepted req", "accepted", nil); err != nil {
+	if err := w.b.putReq(num, "Three done tasks", "ready", nil); err != nil {
 		return err
 	}
 	for _, n := range []int{4, 5} {

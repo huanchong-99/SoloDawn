@@ -6,8 +6,8 @@ Feature: Pausing and resuming a group in the home
 
   Scenario: Pausing queues mentions, and resuming wakes only work with no wait
     Given a group for pause and resume with an owner, an admin and three working AIs
-    And an active pause-test task "working" at step "work" assigned to "ai-one"
-    And an active pause-test task "waiting-approval" at step "work" assigned to "ai-two" waiting for an approval
+    And an active pause-test task "working" assigned to "ai-one"
+    And an active pause-test task "waiting-approval" assigned to "ai-two" waiting for an approval
     When "the owner" sends group "pause"
     Then the group is paused by "owner" with system message "group_paused"
     When "the owner" posts a text mentioning "ai-one" while the group is paused

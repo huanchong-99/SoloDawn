@@ -1,5 +1,5 @@
 Feature: Approval and decision cards in the home
-  A task's assignee or reviewer posts approval cards in its thread, and any AI posts approval or
+  A task's assignee posts approval cards in its thread, and any AI posts approval or
   decision cards in the main line or decision cards in a task thread. Listed approvers approve or
   deny an approval card from any of their devices; listed addressees or admins choose on a decision
   card.

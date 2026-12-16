@@ -37,7 +37,7 @@ Feature: Host inbox delivery and group state sync
     Given a paired host on disk with AI "Claude Code" in group "Website" homed on "home-1"
     And "Codex" was added to the group with the folder of "Claude Code"
     And "Claude Code" is still running the turn in which it submitted task "T-1"
-    When the review of "T-1" passes and "home-1" pushes assign item 51 for "Codex" on task "T-2"
+    When "T-1" becomes done and "home-1" pushes assign item 51 for "Codex" on task "T-2"
     Then the host is closing the session of "T-1" and no turn of "T-2" has started
     When the process of "Claude Code" exits
     Then the first turn of "T-2" started after that exit, in the folder the two AIs share, and the session of "T-1" is gone

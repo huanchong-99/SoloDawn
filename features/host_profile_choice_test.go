@@ -12,9 +12,8 @@ import (
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
 
-// The turn texts of the secretary's choices (rc.16): the models: line, the
-// review method, and the decision_asked notice
-// (contracts/step-3/profiles.md section 3).
+// The turn texts of the secretary's choices (rc.16): the models: line and the
+// decision_asked notice (contracts/step-3/profiles.md section 3).
 func registerProfileChoiceSteps(sc *godog.ScenarioContext, w *profileTurnWorld) {
 	sc.Step(`^"Codex" lists the models "([^"]+)" with levels "([^"]+)" and "([^"]+)" without levels$`, func(model, levels, bare string) {
 		w.editMember(turnPeerID, func(ai *proto.AIMemberRow) {
@@ -26,19 +25,6 @@ func registerProfileChoiceSteps(sc *godog.ScenarioContext, w *profileTurnWorld) 
 			ai.Offers = []proto.ModelOffer{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}
 		})
 	})
-	sc.Step(`^"Codex" reviews task 12 whose check is "([^"]*)"$`, w.composeCheckedReview)
-	sc.Step(`^the review turn has after "([^"]+)" the line "([^"]+)"$`, func(before, line string) error {
-		if !strings.Contains(w.text, "\n"+before+"\n"+line+"\n") {
-			return fmt.Errorf("got:\n%s\nwant %q under %q", w.text, line, before)
-		}
-		return nil
-	})
-	sc.Step(`^the review turn names no review method$`, func() error {
-		if strings.Contains(w.text, "Review method:") || !strings.Contains(w.text, "\nPass score: 90\nWork: ") {
-			return fmt.Errorf("got:\n%s", w.text)
-		}
-		return nil
-	})
 	sc.Step(`^the secretary is given the decision_asked notice of the card "Codex" asked on task 12, recommending "([^"]+)"$`, w.composeDecisionAsked)
 	sc.Step(`^the turn ends with:$`, func(doc *godog.DocString) error {
 		if !strings.HasSuffix(w.text, "\n"+doc.Content) {
@@ -47,8 +33,6 @@ func registerProfileChoiceSteps(sc *godog.ScenarioContext, w *profileTurnWorld) 
 		return nil
 	})
 }
-
-func (w *profileTurnWorld) composeCheckedReview(check string) error { _ = check; return nil }
 
 func (w *profileTurnWorld) composeDecisionAsked(recommended string) (err error) {
 	thread := turnTaskID

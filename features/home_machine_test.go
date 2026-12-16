@@ -4,7 +4,6 @@ package features
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -27,11 +26,11 @@ type homeMachine struct {
 
 var homeMachineSenders = map[string]home.Sender{
 	"host": home.ByHost, "secretary": home.BySecretary, "admin": home.ByAdmin, "person": home.ByPerson,
-	"assignee": home.ByAI, "reviewer": home.ByAI,
+	"assignee": home.ByAI,
 }
 
 // The member an AI's command is signed for.
-var homeMachineMembers = map[string]string{"assignee": "ai-assignee", "reviewer": "ai-reviewer"}
+var homeMachineMembers = map[string]string{"assignee": "ai-assignee"}
 
 func (m *homeMachine) send(sender, kind string, e home.Event) {
 	e.Kind, e.By, e.Member = home.EventKind(kind), homeMachineSenders[sender], homeMachineMembers[sender]
@@ -55,25 +54,19 @@ func homeMachineItems(items []home.TaskItem) string {
 
 func homeMachineSteps(sc *godog.ScenarioContext, _ fixtures) {
 	var m homeMachine
-	sc.Step(`^a task row that is "([^"]*)" at step "([^"]*)"$`, func(state, step string) {
+	sc.Step(`^a task row that is "([^"]*)"$`, func(state string) {
 		m = homeMachine{task: proto.TaskRow{
 			Origin: "brief", State: state, Report: "c1", Assignee: "ai-assignee",
 		}}
-	})
-	sc.Step(`^the task row has no reviewer and waits for one$`, func() {
-		m.task.Wait = &proto.TaskWait{Kind: "reviewer", Since: 1763599998000}
 	})
 	sc.Step(`^the task row waits for the approval card "([^"]*)"$`, func(card string) {
 		m.pending = []home.PendingCard{{Kind: "approval", Msg: card, Who: []string{"owner"}, Since: 1763599999000}}
 		m.task.Wait = &proto.TaskWait{Kind: "approval", Msg: card, Who: []string{"owner"}, Since: 1763599999000}
 	})
-	sc.Step(`^the (host|secretary|admin|person|assignee|reviewer) sends "([^"]*)" to the task machine$`, func(sender, kind string) {
+	sc.Step(`^the (host|secretary|admin|person|assignee) sends "([^"]*)" to the task machine$`, func(sender, kind string) {
 		m.send(sender, kind, home.Event{Report: "c1"})
 	})
-	sc.Step(`^the (assignee|reviewer) sends "([^"]*)" for report "([^"]*)" to the task machine$`, func(sender, kind, report string) {
-		m.send(sender, kind, home.Event{Report: report})
-	})
-	sc.Step(`^the secretary names "([^"]*)" as the task's (assignee|reviewer)$`, func(ai, role string) {
+	sc.Step(`^the secretary names "([^"]*)" as the task's assignee$`, func(ai string) {
 		e := home.Event{Assignee: ai}
 		m.send("secretary", "assign", e)
 	})
@@ -91,12 +84,11 @@ func homeMachineSteps(sc *godog.ScenarioContext, _ fixtures) {
 		}
 		return nil
 	})
-	sc.Step(`^the task row is "([^"]*)" at step "([^"]*)" and waits for "([^"]*)"$`, func(state, step, wait string) error {
+	sc.Step(`^the task row is "([^"]*)" and waits for "([^"]*)"$`, func(state, wait string) error {
 		kind := "nothing"
 		if m.task.Wait != nil {
 			kind = m.task.Wait.Kind
 		}
-		_ = step
 		if m.err != nil || m.task.State != state || kind != wait {
 			return fmt.Errorf("the task row is %q and waits for %q, the answer was %v", m.task.State, kind, m.err)
 		}
@@ -111,15 +103,6 @@ func homeMachineSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^the task machine writes a "([^"]*)" system message and its pending cards expire$`, func(code string) error {
 		if m.fx.System != code || m.fx.Main || m.fx.Cards != "expired" {
 			return fmt.Errorf("the task machine writes system %q (main %v) and makes the pending cards %q", m.fx.System, m.fx.Main, m.fx.Cards)
-		}
-		return nil
-	})
-	sc.Step(`^the task machine retires the queued review items and queues "([^"]*)"$`, func(want string) error {
-		if !reflect.DeepEqual(m.fx.Retire, []home.ItemFilter{{Why: "review"}}) {
-			return fmt.Errorf("the task machine retires %+v", m.fx.Retire)
-		}
-		if got := homeMachineItems(m.fx.Items); got != want {
-			return fmt.Errorf("the task machine queued %q, want %q", got, want)
 		}
 		return nil
 	})

@@ -631,7 +631,7 @@ func registerSharedFolderSteps(sc *godog.ScenarioContext, cleanup func(func()), 
 		cleanup(env.exit)
 		return env.runSubmittedTurn()
 	})
-	sc.Step(`^the review of "T-1" passes and "home-1" pushes assign item (\d+) for "Codex" on task "T-2"$`, env.passAndAssign)
+	sc.Step(`^"T-1" becomes done and "home-1" pushes assign item (\d+) for "Codex" on task "T-2"$`, env.passAndAssign)
 	sc.Step(`^the host is closing the session of "T-1" and no turn of "T-2" has started$`, env.checkClosing)
 	sc.Step(`^the process of "Claude Code" exits$`, func() { env.exit() })
 	sc.Step(`^the first turn of "T-2" started after that exit, in the folder the two AIs share, and the session of "T-1" is gone$`, env.checkStartedAfterExit)

@@ -28,7 +28,7 @@ Feature: Secretary coordination and decision MCP tools
     When the secretary calls offer_meeting with title "Show the connection path", topic "Where the path is read", attendees ["Atlas","Birch"], recommend "start" and reason "Two parts meet at the path."
     Then the home receives "post" kind "meeting" in the main line whose body has that title, topic, recommendation and reason, the member ids of "Atlas" and "Birch" as attendees and the member id of "Alex" as requester, and which mentions "Alex"
     And when the requirement row with that card in its cards has num 4 the tool answers {"id":"<the post's n>","req":"REQ-4"}
-    When the secretary calls offer_meeting with topic "Why the acceptance failed", attendees ["Atlas"] and req "REQ-3"
+    When the secretary calls offer_meeting with topic "Why the build failed", attendees ["Atlas"] and req "REQ-3"
     Then the body carries the id of REQ-3 and the tool answers with "req":"REQ-3"
     And offer_meeting with start true sends start true without recommend or reason
     And offer_meeting with start true and recommend "start" fails with "bad_request" and nothing is sent

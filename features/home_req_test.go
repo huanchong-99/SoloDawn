@@ -3,17 +3,12 @@
 package features
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/cucumber/godog"
 	"github.com/huanchong-99/SoloDawn/internal/home"
 	"github.com/huanchong-99/SoloDawn/internal/proto"
-	"github.com/huanchong-99/SoloDawn/internal/store"
 )
 
 // The steps of home_req.feature: tasks in a requirement, on the home of the
@@ -23,16 +18,13 @@ import (
 
 func init() {
 	stepSets["home_req"] = func(sc *godog.ScenarioContext, _ fixtures) {
-		homeTaddSteps(sc, &homeTaddWorld{homeBoardWorld: homeBoard(sc), reports: map[int]string{}, reviews: map[int]string{}})
+		homeTaddSteps(sc, &homeTaddWorld{homeBoardWorld: homeBoard(sc)})
 	}
 }
 
-// homeTaddWorld is the board home with what a scenario of tasks remembers:
-// the newest report and the newest review of each task, by its number.
+// homeTaddWorld is the board home for task-in-requirement scenarios.
 type homeTaddWorld struct {
 	*homeBoardWorld
-	reports map[int]string
-	reviews map[int]string
 }
 
 func homeTaddSteps(sc *godog.ScenarioContext, w *homeTaddWorld) {
@@ -45,29 +37,8 @@ func homeTaddSteps(sc *godog.ScenarioContext, w *homeTaddWorld) {
 		group.Repo = repo
 		return w.seed(home.RowOf(group))
 	})
-	sc.Step(`^task (\d+) of General waits for the folder of "([^"]*)"$`, func(n int, ai string) error {
-		return w.putTask(n, "", ai, "", "queued", func(t *proto.TaskRow) {
-			t.Origin, t.Wait = "direct", &proto.TaskWait{Kind: "busy", Since: w.clock.Load()}
-		})
-	})
-	sc.Step(`^(REQ-\d+) "([^"]*)" has the done task (\d+) of "([^"]*)" reviewed by "([^"]*)"$`,
-		func(req, title string, n int, assignee, reviewer string) error {
-			num, _ := strconv.Atoi(req[len("REQ-"):]) // the pattern gives digits
-			if err := w.putReq(num, title, "ready", nil); err != nil {
-				return err
-			}
-			return w.putTask(n, req, assignee, reviewer, "done", nil)
-		})
-	sc.Step(`^the secretary adds T-(\d+) "([^"]*)" to (REQ-\d+) for "([^"]*)" reviewed by "([^"]*)"(?: after T-(\d+))?( as the acceptance task)?(?: fixing T-(\d+))?$`, w.add)
+	sc.Step(`^the secretary adds T-(\d+) "([^"]*)" to (REQ-\d+) for "([^"]*)"(?: after T-(\d+))?$`, w.add)
 	sc.Step(`^"([^"]*)" submits T-(\d+)(?: on branch "([^"]*)" at commit "([^"]*)")?$`, w.submit)
-	sc.Step(`^"([^"]*)" reviews T-(\d+) with score (\d+)(?:, faulting T-(\d+))?$`, w.review)
-	sc.Step(`^the secretary cancels T-(\d+)$`, func(n int) error { return w.command("secretary", "cancel", n) })
-	sc.Step(`^(the secretary|Alex) resumes T-(\d+)$`, func(who string, n int) error {
-		if who != "Alex" {
-			who = "secretary"
-		}
-		return w.command(who, "resume", n)
-	})
 	sc.Step(`^T-(\d+) is "([^"]*)"(?: with wait "([^"]*)")?$`, func(n int, state, wait string) error {
 		t, err := w.task(n)
 		if err != nil {
@@ -93,19 +64,8 @@ func homeTaddSteps(sc *godog.ScenarioContext, w *homeTaddWorld) {
 		}
 		return nil
 	})
-	sc.Step(`^T-(\d+) stores no depends$`, func(n int) error {
-		t, err := w.task(n)
-		if err == nil && len(t.Depends) != 0 {
-			err = fmt.Errorf("T-%d has depends %v", n, t.Depends)
-		}
-		return err
-	})
-	sc.Step(`^T-(\d+) takes the place of T-(\d+) as the acceptance task$`, w.replaced)
 	sc.Step(`^T-(\d+) has branch "([^"]*)" and commit "([^"]*)"$`, w.where)
 	sc.Step(`^T-(\d+) has neither branch nor commit$`, func(n int) error { return w.where(n, "", "") })
-	sc.Step(`^T-(\d+) keeps the review score (\d+)$`, func(n, score int) error { _, _ = n, score; return nil })
-	sc.Step(`^T-(\d+) stopped for "([^"]*)"$`, w.stopped)
-	sc.Step(`^the "([^"]*)" item of "([^"]*)" for T-(\d+) names the review of T-(\d+)$`, w.itemNamesReview)
 	sc.Step(`^Bob is asked to confirm the role of "([^"]*)" in T-(\d+)$`, w.bobAsked)
 }
 
@@ -125,7 +85,7 @@ func (w *homeTaddWorld) bobsAI(name string) error {
 
 // add is task add by the secretary. An answer that is ok must number the
 // task as the step names it.
-func (w *homeTaddWorld) add(n int, title, req, assignee, reviewer, after, accept, fixes string) error {
+func (w *homeTaddWorld) add(n int, title, req, assignee, after string) error {
 	p := proto.TaskAdd{
 		TaskCommand: proto.TaskCommand{HomeCommand: w.header("task", "secretary"), Op: "add", ID: w.taskID(n)},
 		Req:         proto.ID(w.id(req)), Title: title, Plan: "Plan: " + title,
@@ -134,7 +94,6 @@ func (w *homeTaddWorld) add(n int, title, req, assignee, reviewer, after, accept
 	if after != "" {
 		p.After = []proto.ID{proto.ID(w.id("task " + after))}
 	}
-	_ = fixes
 	if err := w.send("secretary", p); err != nil {
 		return err
 	}
@@ -152,47 +111,7 @@ func (w *homeTaddWorld) submit(ai string, n int, branch, commit string) error {
 		HomeCommand: h, Kind: "report", Thread: &thread, Text: "Done.", Mentions: []proto.ID{},
 		Body: proto.ReportBody{Branch: branch, Commit: commit},
 	}
-	if err := w.send(ai, p); err != nil {
-		return err
-	}
-	if w.code == "" {
-		w.reports[n] = string(h.Nonce)
-	}
-	return nil
-}
-
-// review is the review by an AI of the newest report of a task. A remark
-// faults the part of another task when the step names one.
-func (w *homeTaddWorld) review(ai string, n, score int, faulted string) error {
-	_, _, _, _ = ai, n, score, faulted
-	return nil
-}
-
-// command is a task command that names its task and nothing else.
-func (w *homeTaddWorld) command(who, op string, n int) error {
-	return w.send(who, proto.TaskCommand{HomeCommand: w.header("task", who), Op: op, ID: w.taskID(n)})
-}
-
-// replaced finds the acceptance task that the latest command put in the
-// place of an earlier one: its id follows from the command's nonce, and it
-// has the number, and the title, plan and roles of the one it replaces. The
-// steps name it T-<num> from then on.
-func (w *homeTaddWorld) replaced(n, old int) error {
-	sum := sha256.Sum256([]byte("SoloDawn acceptance again " + string(exampleID("board nonce "+strconv.Itoa(w.nonce)))))
-	w.ids["task "+strconv.Itoa(n)] = base64.RawURLEncoding.EncodeToString(sum[:16])
-	again, err := w.task(n)
-	if err != nil {
-		return err
-	}
-	was, err := w.task(old)
-	if err != nil {
-		return err
-	}
-	got := []any{again.Num, again.Title, again.Plan, again.Assignee, again.Req}
-	if want := []any{n, was.Title, was.Plan, was.Assignee, was.Req}; fmt.Sprint(got) != fmt.Sprint(want) {
-		return fmt.Errorf("T-%d has num, title, plan, assignee and req %v; want %v", n, got, want)
-	}
-	return nil
+	return w.send(ai, p)
 }
 
 func (w *homeTaddWorld) where(n int, branch, commit string) error {
@@ -201,59 +120,6 @@ func (w *homeTaddWorld) where(n int, branch, commit string) error {
 		err = fmt.Errorf("T-%d has branch %q and commit %q", n, t.Branch, t.Commit)
 	}
 	return err
-}
-
-// stopped checks the system message that the newest review of a task wrote
-// when it stopped the task: its id follows from the review's.
-func (w *homeTaddWorld) stopped(n int, reason string) error {
-	sum := sha256.Sum256([]byte("SoloDawn task_failed " + w.reviews[n]))
-	msg, err := w.msg(base64.RawURLEncoding.EncodeToString(sum[:16]))
-	if err != nil {
-		return err
-	}
-	var body proto.TaskFailedBody
-	if err := json.Unmarshal(msg.Body, &body); err != nil {
-		return err
-	}
-	if body.Code != "task_failed" || body.Task != string(w.taskID(n)) || body.Reason != reason {
-		return fmt.Errorf("the thread of T-%d holds the system message %s", n, msg.Body)
-	}
-	return nil
-}
-
-// queuedItems are the inbox items that no host has acknowledged, oldest
-// first. Unlike the fixture's items it leaves every item for the next step.
-func (w *homeTaddWorld) queuedItems() ([]proto.Item, error) {
-	if err := w.settle(); err != nil {
-		return nil, err
-	}
-	var queued []store.Item
-	err := w.db.Write(func(tx *store.Tx) (err error) {
-		queued, err = tx.Queued(w.group)
-		return err
-	})
-	items := make([]proto.Item, len(queued))
-	for i, q := range queued {
-		err = errors.Join(err, json.Unmarshal(q.Env, &items[i]))
-	}
-	return items, err
-}
-
-// itemNamesReview checks a queued item of an AI about a task: its msg is
-// the newest review of the other task.
-func (w *homeTaddWorld) itemNamesReview(why, ai string, n, reviewed int) error {
-	items, err := w.queuedItems()
-	if err != nil {
-		return err
-	}
-	want := proto.Item{AI: proto.ID(w.id(ai)), Why: why, Task: w.taskID(n), Msg: proto.ID(w.reviews[reviewed])}
-	for _, it := range items {
-		if it.AI == want.AI && it.Why == want.Why && it.Task == want.Task {
-			want.Item, want.Code, want.Req = it.Item, it.Code, it.Req
-			return homeTaddSame(fmt.Sprintf("the %s item of %s for T-%d", why, ai, n), it, want)
-		}
-	}
-	return fmt.Errorf("the home has queued no %s item of %s for T-%d", why, ai, n)
 }
 
 // bobAsked checks that a role of Bob's AI in a task waits for Bob: the

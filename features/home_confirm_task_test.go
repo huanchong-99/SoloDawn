@@ -44,11 +44,8 @@ func homeRoleSteps(sc *godog.ScenarioContext) {
 		w.disk[w.taskID] = proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: w.taskID}, Kind: "task"}
 		return nil
 	})
-	brief := func(reviewer bool) error {
+	brief := func() error {
 		a := other()
-		if reviewer {
-			a = w.members["ai-two"]
-		}
 		body := proto.BriefBody{Title: "Check ports", Reason: "Focused check.", Goal: "Find the port", Criteria: []string{"Port is documented"},
 			Scope: proto.BriefScope{In: []string{"socket"}, Out: []string{}}, Requester: w.members["owner"],
 			Tasks: []proto.BriefTask{{Title: "Read ports", Assignee: a, Depends: []int{}}, {Title: "Write ports", Assignee: a, Depends: []int{0}}},
@@ -63,9 +60,8 @@ func homeRoleSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	}
-	sc.Step(`^the first owner confirms a brief assigning two tasks to the other AI$`, func() error { return brief(false) })
-	sc.Step(`^the first owner confirms another brief for the other AI$`, func() error { return brief(false) })
-	sc.Step(`^the first owner confirms a brief naming the other AI as reviewer$`, func() error { return brief(true) })
+	sc.Step(`^the first owner confirms a brief assigning two tasks to the other AI$`, brief)
+	sc.Step(`^the first owner confirms another brief for the other AI$`, brief)
 	sc.Step(`^the active role waits for confirmation and the dependent role waits for dependencies$`, func() error {
 		if w.state.Tasks[dependent].Wait.Kind != "depends" {
 			return fmt.Errorf("dependent task %+v", w.state.Tasks[dependent])
@@ -114,12 +110,6 @@ func homeRoleSteps(sc *godog.ScenarioContext) {
 			return w.checkAnswer("")
 		})
 	}
-	sc.Step(`^the first owner cannot confirm the role card$`, func() error {
-		if err := w.send(w.devices["first"], proto.Act{HomeCommand: w.command("act", ""), Msg: proto.ID(roleCard), Action: "confirm"}); err != nil {
-			return err
-		}
-		return w.checkAnswer("forbidden")
-	})
 	sc.Step(`^the role delivery is "([^"]*)"$`, func(want string) error {
 		var kinds []string
 		for _, it := range w.queued {
@@ -159,14 +149,6 @@ func homeRoleSteps(sc *godog.ScenarioContext) {
 			return fmt.Errorf("unexpected card %q", w.card)
 		}
 		return nil
-	})
-	sc.Step(`^the assignee submits its report$`, func() error {
-		taskID := proto.ID(active)
-		p := proto.Post[proto.EmptyBody]{HomeCommand: w.command("post", w.state.Tasks[active].Assignee), Kind: "report", Thread: &taskID, Text: "Ready.", Mentions: []proto.ID{}, Body: proto.EmptyBody{}}
-		if err := w.send(w.devices["host"], p); err != nil {
-			return err
-		}
-		return w.checkAnswer("")
 	})
 	sc.Step(`^the first owner cancels the role task$`, func() error {
 		if err := w.send(w.devices["first"], taskCmd("cancel")); err != nil {

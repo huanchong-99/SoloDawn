@@ -94,8 +94,6 @@ func hostTurnSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^the host composes a "continue" turn and a "handback" turn for task 12$`, w.composeOwnTurns)
 	sc.Step(`^the continue turn instructs the AI to continue the task$`, w.checkContinue)
 	sc.Step(`^the hand-back turn asks for a handback post and to continue the task$`, w.checkHandback)
-	sc.Step(`^"Claude Code" in "([^"]+)" on (this computer|"[^"]+") reported task 12 and "Codex" reviews it in "([^"]+)"$`, w.composeReview)
-	sc.Step(`^the review turn says where the work is:$`, w.checkWorkLines)
 	sc.Step(`^direct task 13 "([^"]+)" with plan "([^"]+)" waits behind task 12 for the folder of "Claude Code"$`, w.queueDirectTask)
 	sc.Step(`^task 12 is done, task 13 starts, and the host composes its first turn from its assign item with its task message$`, w.startQueuedTask)
 }
@@ -307,31 +305,6 @@ func turnMustJSON(v any) json.RawMessage {
 		panic(err)
 	}
 	return b
-}
-
-// composeReview composes the review turn of Codex, in folder, for the report
-// that Claude Code wrote in workspace on computer: this one, or another one
-// of that name.
-func (w *turnStepWorld) composeReview(workspace, computer, folder string) (err error) {
-	raw, _ := w.h.Rows.Get(turnGroupID, "member", turnAIID)
-	var ai proto.AIMemberRow
-	if err := proto.Decode(raw, &ai); err != nil {
-		return err
-	}
-	ai.Workspace, ai.Host, ai.HostName = workspace, w.homeKey.ID(), "node"
-	if computer != "this computer" {
-		ai.Host, ai.HostName = turnSeedKey(3).ID(), strings.Trim(computer, `"`)
-	}
-	w.h.Rows.Put(turnGroupID, "member", turnAIID, turnMustJSON(ai))
-	_, _ = folder, w
-	return nil
-}
-
-func (w *turnStepWorld) checkWorkLines(doc *godog.DocString) error {
-	if !strings.Contains(w.text, "\nPass score: 90\n"+doc.Content+"\n-- from \"Claude Code\" (AI) in T-12 · information\n") {
-		return fmt.Errorf("got:\n%s\nwant the lines after the pass score:\n%s", w.text, doc.Content)
-	}
-	return nil
 }
 
 // queueDirectTask writes the row of a direct task of Claude Code that is

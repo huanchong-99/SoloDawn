@@ -8,7 +8,7 @@ Feature: Group and member commands in the home
     Given an uncreated group home on the owner's node
     When the owner creates project group "Website" as member "alex"
     Then the group command answers ok and marks groups changed
-    And the group row is "Website" with pass 90 and foundation pass 70 and owner "alex"
+    And the group row is "Website" with owner "alex"
     When the owner renames the group to "Docs"
     Then the group command answers ok and marks groups changed
     And the group row is named "Docs"

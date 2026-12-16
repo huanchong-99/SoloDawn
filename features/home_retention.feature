@@ -1,7 +1,7 @@
 Feature: Daily retention in the group home
   Retaining a node's store expires messages and finished tasks older than the
-  retention_days setting while keeping pending cards, notes and review
-  messages, and raises a group's purge mark only once deletion markers age out
+  retention_days setting while keeping pending cards and notes,
+  and raises a group's purge mark only once deletion markers age out
   themselves.
 
   Scenario: Older messages expire after daily retention while newer messages and pending cards remain (A2.5)

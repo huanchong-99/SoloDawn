@@ -131,7 +131,7 @@ tasks that make each test pass are in `steps/step-1-backend.md` and
 - **A3.6** Killing the CLI mid-turn produces a `turn_interrupted` row; the
   next mention works.
 - **A3.7** Text the model prints outside tools does not appear in the group.
-- **A3.8** A repository hook that would create a marker file runs in task and review sessions, and does not run in group sessions, on each CLI. (`live`)
+- **A3.8** A repository hook that would create a marker file runs in task sessions, and does not run in group sessions, on each CLI. (`live`)
 - **A3.9** A `post` from an AI that contains a test secret pattern fails
   with `secret`; no row for it exists on the home.
 - **A3.10** An inbox item sent twice by the home produces one turn, also
@@ -196,24 +196,22 @@ These tests need a task session, so they follow the first slice of M5
 
 ## M5. Tasks
 
-The tests of this milestone follow the owner's decision of 2026-11-26: a
-task is work in the assignee's folder, a scored review, and done. The
-sentences that tested checks, pushes and the merge are removed with that
-behaviour; a number is not used again.
+The tests of this milestone follow the owner's decisions of 2026-11-26 and
+2026-12-10: a task is work in the assignee's folder, submitted by report,
+and done. The sentences that tested checks, pushes, the merge and the
+built-in review are removed with that behaviour; a number is not used again.
 
-- **A5.1** Request, brief, confirm, two tasks reviewed by each other's AI,
-  both done, two summary cards. The only human action is the confirm, and
-  no approval card appears. Each task ran in its own session, in the
-  folder of its assignee; after each task is done its sessions are gone,
-  and the node's data directory holds no project folder.
+- **A5.1** Request, brief, confirm, two tasks submitted by report, both
+  done, two summary cards. The only human action is the confirm, and no
+  approval card appears. Each task ran in its own session, in the folder of
+  its assignee; after each task is done its sessions are gone, and the
+  node's data directory holds no project folder.
 - **A5.2** Before the confirm no `assign` item was created and no task
   session exists.
 - **A5.3** Removed on 2026-11-26: the node runs no checks and merges
   nothing.
-- **A5.4** A review of 86 against 90 returns the task to `work`. A veto
-  gives 0. The sixth failed review makes the task `failed`. A review by
-  the task's own assignee, or of a report other than the one under review,
-  is refused.
+- **A5.4** Removed on 2026-12-10 with the built-in review: there are no
+  scored reviews, vetoes or review rounds.
 - **A5.5** Three consecutive crashed turns with no submission in between
   make the task `failed` and mention the owner. The secretary cannot
   resume or reassign it; a person can.
@@ -233,24 +231,23 @@ behaviour; a number is not used again.
   itself. A jump aimed at the session that is running interrupts it and
   goes first without pausing the task; the session then continues by itself
   with one turn of its own.
-- **A5.12** When a review passes, the task is done with no AI turn in
-  between, and the thread shows `task_done` under the secretary's name.
+- **A5.12** When the assignee submits its report, the task is done with no
+  AI turn in between, and the thread shows `task_done` under the secretary's
+  name.
 - **A5.13** Removed on 2026-11-26: the node pushes nothing.
-- **A5.14** With retention set to 7 days and the clock advanced, notes and
-  review messages remain. `forget` removes one, and a connected browser
-  drops it within 1 second.
+- **A5.14** With retention set to 7 days and the clock advanced, notes
+  remain. `forget` removes one, and a connected browser drops it within 1
+  second.
 - **A5.15** `act confirm` sent twice with the same nonce creates its tasks
   once and is answered `ok` twice; `task fail` sent twice counts once.
 - **A5.16** With `idle_notice_minutes` 1, an active task with no thread
   message produces one `notice` for the secretary.
 - **A5.17** Removed on 2026-11-26: the node runs no check command.
-- **A5.18** An AI that is assignee or reviewer of an unfinished task cannot
-  be removed. (The sentences on the step `merge` were removed on
-  2026-11-26.)
-- **A5.19** A review item queued for one report is not delivered after the
-  task was submitted again: the home has removed it, and a host that still
-  holds it refuses it. A review session that is resumed after its node
-  restarted still submits its review for the report it was given.
+- **A5.18** An AI that is assignee of an unfinished task cannot be removed.
+  (The sentences on the step `merge` were removed on 2026-11-26, and on
+  reviewers on 2026-12-10.)
+- **A5.19** Removed on 2026-12-10 with the built-in review: there are no
+  review items or review sessions.
 - **A5.20** Two tasks of one brief for the same AI: the second is `queued`
   with wait `busy` until the first is done, and then starts by itself.
   With three, the release starts one and leaves the other queued. The same
@@ -260,9 +257,8 @@ behaviour; a number is not used again.
   Giving it to an AI in another folder starts the task that was queued
   behind it. `start_task` while the AI's folder is busy answers `queued`,
   and the task's first turn, when it starts, holds its title and plan.
-- **A5.21** The reviewer's turn names the assignee's computer and folder
-  and says which of the three cases holds: the same folder, another folder
-  on this computer, another computer.
+- **A5.21** Removed on 2026-12-10 with the built-in review: there is no
+  reviewer turn.
 - **A5.22** `submit_task` whose summary holds a test secret pattern fails
   with `secret`; the task is not submitted.
 - **A5.23** A task that the secretary or an admin paused shows who paused
@@ -270,7 +266,7 @@ behaviour; a number is not used again.
   task was given to another AI shows who gave it and to which AI. Both
   still show the name after that member has left the group.
 - **A5.24** Two AIs share a folder. The first task's assignee is still
-  running the turn in which it submitted when the review passes. The
+  running the turn in which it submitted when the task becomes done. The
   second task's first turn starts only after that assignee's process has
   exited.
 

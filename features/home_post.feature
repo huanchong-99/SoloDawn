@@ -1,6 +1,6 @@
 Feature: Messages, notes and deletion markers in the home
   People and AIs post messages in the main line and in task threads, write context notes, people
-  edit them in place, and admins delete notes or review messages with gone markers. Connected browsers receive live pushes of
+  edit them in place, and admins delete notes with gone markers. Connected browsers receive live pushes of
   messages, thread summaries and deletion markers, and the host receives the inbox items that wake
   each AI.
 

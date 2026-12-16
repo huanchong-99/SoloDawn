@@ -67,7 +67,7 @@ func homeFetchSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^a group home with main-line messages, a decided card and a task thread$`, func() error {
 		return w.seedThreads(cleanup)
 	})
-	sc.Step(`^a group home with notes, review messages across threads and four 16 KiB notes$`, func() error {
+	sc.Step(`^a group home with notes, messages across threads and four 16 KiB notes$`, func() error {
 		return w.seedKindsAndLargeNotes(cleanup)
 	})
 	sc.Step(`^a group home where the browser watches the group and holds notes "([^"]*)" and "([^"]*)"$`, func(a, b string) error {
@@ -268,9 +268,9 @@ func (w *homeFetchWorld) seedKindsAndLargeNotes(cleanup func(func())) error {
 	}
 	items := []homeFetchWrite{
 		{Op: "note", ID: "n1", Text: "first note"},
-		{Op: "msg", ID: "rev1", Thread: &w.task, Kind: "review", Text: "first review"},
+		{Op: "msg", ID: "m1", Thread: &w.task, Kind: "text", Text: "first message"},
 		{Op: "note", ID: "n2", Text: "second note"},
-		{Op: "msg", ID: "rev2", Thread: &w.otherTask, Kind: "review", Text: "second review"},
+		{Op: "msg", ID: "m2", Thread: &w.otherTask, Kind: "text", Text: "second message"},
 	}
 	for _, name := range []string{"big1", "big2", "big3", "big4"} {
 		items = append(items, homeFetchWrite{Op: "note", ID: name, Text: strings.Repeat("x", 16_000)})

@@ -83,7 +83,7 @@ func homeGroupSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the group command answers ok$`, w.answerOK)
 	sc.Step(`^the group command answers ok and marks groups changed$`, w.answerGroupsChanged)
 	sc.Step(`^the group command answers "([^"]*)"$`, w.answerCode)
-	sc.Step(`^the group row is "([^"]*)" with pass (\d+) and foundation pass (\d+) and owner "([^"]*)"$`, w.checkCreated)
+	sc.Step(`^the group row is "([^"]*)" with owner "([^"]*)"$`, w.checkCreated)
 	sc.Step(`^the group row is named "([^"]*)"$`, w.checkGroupName)
 	sc.Step(`^the group secretary is "([^"]*)" and "([^"]*)" is a working AI$`, w.checkRoles)
 	sc.Step(`^the group has no secretary and holds a "([^"]*)" system message$`, w.checkNoSecretary)
@@ -268,7 +268,7 @@ func (w *homeGroupWorld) answerCode(code string) error {
 	return nil
 }
 
-func (w *homeGroupWorld) checkCreated(name string, pass, found int, owner string) error {
+func (w *homeGroupWorld) checkCreated(name, owner string) error {
 	g := w.state.Group
 	if g.Name != name {
 		return fmt.Errorf("group row is %+v", g)
