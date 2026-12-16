@@ -31,6 +31,7 @@ type agtFound struct {
 	agent   string
 	version string
 	models  []proto.Model
+	usable  bool // the probe knows no reason why a turn would be refused
 }
 
 // agtPart keeps the 60 s CLI detection cache and sign-in status for one Host.
@@ -108,6 +109,13 @@ func (p *agtPart) stale(now time.Time) ([]agtFound, bool, bool) {
 	again := !p.probing
 	p.probing = true
 	return append([]agtFound(nil), p.found...), again, true
+}
+
+// expire ends the 60 s of the last answer.
+func (p *agtPart) expire(now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.expiresAt = now
 }
 
 func (p *agtPart) endReprobe() {
@@ -205,7 +213,8 @@ func agtProbeAll(ctx context.Context) ([]agtFound, error) {
 			return nil, err
 		}
 		if ok {
-			found = append(found, agtFound{agent: agent, version: version, models: agtModels(ctx, agent)})
+			models, usable := agtModels(ctx, agent)
+			found = append(found, agtFound{agent: agent, version: version, models: models, usable: usable})
 		}
 	}
 	return found, ctx.Err()
@@ -266,7 +275,7 @@ func agtLoadAgents(db *store.Store, part *agtPart, found []agtFound) ([]proto.Ho
 			return err
 		}
 		for _, f := range found {
-			item, err := agtReadRow(tx, f, part.loginOK(f.agent), defaults)
+			item, err := agtReadRow(tx, f, f.usable && part.loginOK(f.agent), defaults)
 			if err != nil {
 				return err
 			}
@@ -356,7 +365,8 @@ func agtSet(_ context.Context, h *Host, _ Owner, by string, data json.RawMessage
 // agtRecheck ends what a failed sign-in left of a CLI, for an owner who has
 // signed in again (contracts/commands.md section 2): login_ok is true, the
 // CLI's AIs are no longer limited by it and are reported, and what waits for
-// them is delivered. The start of the next turn is what tries the sign-in.
+// them is delivered. The start of the next turn is what tries the sign-in, and
+// the CLIs are probed again for what the probe alone sees: a key that is there now.
 func agtRecheck(ctx context.Context, h *Host, _ Owner, _ string, data json.RawMessage) (any, error) {
 	var cmd proto.AgentRecheck
 	if err := proto.Decode(data, &cmd); err != nil {
@@ -366,6 +376,7 @@ func agtRecheck(ctx context.Context, h *Host, _ Owner, _ string, data json.RawMe
 		return nil, &Error{Code: "bad_request", Message: "unknown agent: " + cmd.Agent}
 	}
 	Part[agtPart](h).setLoginOK(cmd.Agent, true)
+	Part[agtPart](h).expire(h.Now())
 	stateOf(h).endLoginLimit(hostedSlots(h, cmd.Agent))
 	releaseHeld(ctx, h, cmd.Agent)
 	notifyLoginChanged(h)

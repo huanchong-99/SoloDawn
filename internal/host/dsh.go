@@ -2,6 +2,7 @@ package host
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -84,15 +86,17 @@ func (d dshDriver) Start(ctx context.Context, l Launch) (Process, error) {
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	detachTerminal(cmd)
 	cmd.WaitDelay = commandWaitDelay
+	var stderr outputTail
+	cmd.Stderr = &stderr
 	stdin, stdout, err := startCodexCmd(cmd)
 	if err != nil {
 		cleanup()
 		return nil, err
 	}
-	return startDSHProcess(l, cmd, stdin, stdout, cleanup), nil
+	return startDSHProcess(l, cmd, stdin, stdout, &stderr, cleanup), nil
 }
 
-func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, cleanup func()) *dshProcess {
+func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, stderr *outputTail, cleanup func()) *dshProcess {
 	kill := treeKiller(cmd)
 	p := &dshProcess{
 		launch:  l,
@@ -106,12 +110,13 @@ func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, cleanup fu
 	if l.Session == "" {
 		p.instructions = l.Instructions
 	}
-	go p.run(stdout, func() {
+	go p.run(stdout, sync.OnceValue(func() string {
 		stdout.Close()
 		cmd.Wait()
 		kill()
 		p.cleanUp()
-	})
+		return lastNonEmptyLine(string(*stderr))
+	}))
 	return p
 }
 
@@ -268,73 +273,113 @@ func (p *dshProcess) writeLocked(frame any) error {
 	return json.NewEncoder(p.stdin).Encode(frame)
 }
 
-func (p *dshProcess) run(out io.Reader, wait func()) {
+// run talks to DSH until it ends. wait waits for the process and returns the
+// last line of its error output, which says why a DSH that answers nothing ended.
+func (p *dshProcess) run(out io.Reader, wait func() string) {
 	defer close(p.events)
 	defer wait()
 	in := bufio.NewReader(out)
 	err := p.open(in)
-	p.startErr = err
-	close(p.ready)
 	if err != nil {
 		p.Close()
-		return
 	}
-	p.events <- Event{Kind: Ready, Session: p.session}
-	p.readLoop(in)
+	if err == io.EOF {
+		err = cmp.Or(errFromText(wait()), err)
+	}
+	p.startErr = err
+	close(p.ready)
+	if err == nil {
+		p.events <- Event{Kind: Ready, Session: p.session}
+		p.readLoop(in)
+	}
 }
 
 func (p *dshProcess) open(in *bufio.Reader) error {
 	if _, err := p.call(in, "initialize", dshInitParams()); err != nil {
 		return err
 	}
-	if err := p.openSession(in); err != nil {
+	opts, err := p.openSession(in)
+	if err != nil {
 		return err
 	}
-	return p.configure(in)
+	if err := p.setModel(in, opts); err != nil || p.launch.Effort == "" {
+		return err
+	}
+	_, err = p.set(in, "reasoning_effort", p.launch.Effort)
+	return err
 }
 
-func (p *dshProcess) openSession(in *bufio.Reader) error {
+func (p *dshProcess) openSession(in *bufio.Reader) ([]dshConfigOption, error) {
 	mcp := dshMCPServers(p.launch.Shim)
 	if p.launch.Session != "" {
 		return p.resumeSession(in, mcp)
 	}
-	res, err := p.call(in, "session/new", map[string]any{"cwd": p.launch.Folder, "mcpServers": mcp})
-	if err != nil {
-		return err
-	}
-	var created struct{ SessionID string }
-	if err := json.Unmarshal(res, &created); err != nil || created.SessionID == "" {
-		return errors.New("dsh: session/new returned no sessionId")
+	created, err := p.configCall(in, "session/new", map[string]any{"cwd": p.launch.Folder, "mcpServers": mcp})
+	if err == nil && created.SessionID == "" {
+		err = errors.New("dsh: session/new returned no sessionId")
 	}
 	p.session = created.SessionID
-	return nil
+	return created.ConfigOptions, err
 }
 
-func (p *dshProcess) resumeSession(in *bufio.Reader, mcp []map[string]any) error {
+func (p *dshProcess) resumeSession(in *bufio.Reader, mcp []map[string]any) ([]dshConfigOption, error) {
 	p.session = p.launch.Session
-	_, err := p.call(in, "session/resume", map[string]any{"sessionId": p.session, "cwd": p.launch.Folder, "mcpServers": mcp})
+	resumed, err := p.configCall(in, "session/resume", map[string]any{"sessionId": p.session, "cwd": p.launch.Folder, "mcpServers": mcp})
 	if err != nil && dshNoSessionError(err.Error()) {
 		p.events <- Event{Kind: NoSession, Text: err.Error()}
 	}
+	return resumed.ConfigOptions, err
+}
+
+// setModel gives the session its model, with that model's default effort. Every
+// session gets one: DSH resumes with the last model and effort of the session,
+// and starts a new one with a model that its user may have no credential for.
+func (p *dshProcess) setModel(in *bufio.Reader, opts []dshConfigOption) error {
+	models, current := dshModels(opts)
+	if p.launch.Model == "" {
+		return p.setDefaultModel(in, models, current)
+	}
+	ids := []string{}
+	for _, m := range models {
+		// An AI that names a model for a task may leave its provider out.
+		if strings.HasSuffix("/"+m.id, "/"+p.launch.Model) {
+			_, err := p.set(in, "model", m.value)
+			return err
+		}
+		ids = append(ids, m.id)
+	}
+	return fmt.Errorf("dsh: no model %q, only %s", p.launch.Model, strings.Join(ids, ", "))
+}
+
+// setDefaultModel chooses the first model of DSH's list. The one in use may be
+// there only because it is in use, so the list is read while another one is.
+// With no other one, the model in use stays.
+func (p *dshProcess) setDefaultModel(in *bufio.Reader, models []dshModel, current string) error {
+	other := slices.IndexFunc(models, func(m dshModel) bool { return m.value != current })
+	if other < 0 {
+		return nil
+	}
+	reply, err := p.set(in, "model", models[other].value)
+	if err != nil {
+		return err
+	}
+	listed, _ := dshModels(reply.ConfigOptions)
+	_, err = p.set(in, "model", append(listed, models[other])[0].value)
 	return err
 }
 
-func (p *dshProcess) configure(in *bufio.Reader) error {
-	if p.launch.Model != "" {
-		if _, err := p.call(in, "session/set_config_option", map[string]string{
-			"sessionId": p.session, "configId": "model", "value": p.launch.Model,
-		}); err != nil {
-			return err
-		}
+func (p *dshProcess) set(in *bufio.Reader, option, value string) (dshConfigReply, error) {
+	return p.configCall(in, "session/set_config_option", dshSetParams(p.session, option, value))
+}
+
+// configCall is a call that is answered with the session's configuration.
+func (p *dshProcess) configCall(in *bufio.Reader, method string, params any) (dshConfigReply, error) {
+	var reply dshConfigReply
+	result, err := p.call(in, method, params)
+	if err == nil {
+		err = json.Unmarshal(result, &reply)
 	}
-	if p.launch.Effort != "" {
-		if _, err := p.call(in, "session/set_config_option", map[string]string{
-			"sessionId": p.session, "configId": "reasoning_effort", "value": p.launch.Effort,
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return reply, err
 }
 
 func (p *dshProcess) call(in *bufio.Reader, method string, params any) (json.RawMessage, error) {

@@ -23,8 +23,6 @@ import (
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
 
-const dshLiveModel = `["deepseek-official","deepseek-v4-flash"]`
-
 // watchWindows makes every window that opens before the end of t an error of t.
 // Only on Windows can a program without windows of its own open one: a console.
 var watchWindows = func(*testing.T) {}
@@ -73,22 +71,31 @@ func dshLiveCheck(t *testing.T, err error) {
 	}
 }
 
-// dshLiveGroup has the node find DSH, adds it to a group as an owner does, and
-// gives it one turn, and after its idle process has closed another one.
+// dshLiveGroup has the node find DSH, first without a key and then with one,
+// adds it to a group as an owner does, and gives it one turn, and after its idle
+// process has closed another one. Its model is left to DSH.
 func dshLiveGroup(t *testing.T, model *dshLiveEndpoint, dir string) {
 	group := &m3World{
 		f: fixtures{t: t, fakeCLIs: t.TempDir()}, cleanup: t.Cleanup, tb: scenarioTB{TB: t, cleanup: t.Cleanup},
 		groups: map[string]string{}, homeView: newHomeView(),
 	}
 	dshLiveCheck(t, group.startCluster())
-	agents, err := group.activeHost.Agents(t.Context(), true)
-	dshLiveCheck(t, err)
-	if len(agents) == 0 || agents[0].Agent != "dsh" {
-		t.Fatalf("DSH is not found: %+v", agents)
+	found := func(key string) proto.HostAgent {
+		t.Setenv("DEEPSEEK_API_KEY", key)
+		agents, err := group.activeHost.Agents(t.Context(), true)
+		dshLiveCheck(t, err)
+		if agents[0].Agent != "dsh" {
+			t.Fatalf("DSH is not found: %+v", agents)
+		}
+		return agents[0]
 	}
-	t.Logf("found DSH %s with %+v", agents[0].CLIVersion, agents[0].Models)
-	if !slices.ContainsFunc(agents[0].Models, func(m proto.Model) bool { return m.Model == dshLiveModel && len(m.Efforts) > 0 }) {
-		t.Errorf("%s with its thinking levels is not listed", dshLiveModel)
+	if dsh := found(""); dsh.LoginOK || len(dsh.Models) != 0 {
+		t.Errorf("without a key DSH is reported as %+v", dsh)
+	}
+	dsh := found("sk-none")
+	t.Logf("found DSH %s with %+v", dsh.CLIVersion, dsh.Models)
+	if !dsh.LoginOK || !slices.ContainsFunc(dsh.Models, func(m proto.Model) bool { return m.Model == "deepseek-official/deepseek-v4-pro" && len(m.Efforts) > 0 }) {
+		t.Error("with a key DeepSeek-V4-Pro and its thinking levels are not offered")
 	}
 	dshLiveCheck(t, group.createGroup("Website"))
 	dshLiveCheck(t, group.writeSetting("idle_minutes", "1"))
@@ -117,14 +124,17 @@ func dshLiveGroup(t *testing.T, model *dshLiveEndpoint, dir string) {
 	if first.CLISession == "" || first.CLISession != second.CLISession {
 		t.Errorf("the second turn is in session %q, the first in %q", second.CLISession, first.CLISession)
 	}
-	model.expect("请写一个“你好”页面", "页面写好了 ✅", "还记得写了什么吗？")
+	_, id, _ := strings.Cut(dsh.Models[0].Model, "/")
+	model.expect(`"model":"`+id+`"`, "请写一个“你好”页面", "页面写好了 ✅", "还记得写了什么吗？")
 }
 
 // dshLiveDriver interrupts a turn, runs a command in the next turn of the same
-// process, has DeepSeek refuse the key, and has level 1 refuse a write.
+// process, has DeepSeek refuse the key, has level 1 refuse a write, and resumes
+// that session with its model and thinking level left to DSH again.
 func dshLiveDriver(t *testing.T, model *dshLiveEndpoint, dir string) {
-	start := func(level int) host.Process {
-		p, err := host.Drivers["dsh"].Start(t.Context(), host.Launch{Folder: dir, Level: level, Model: dshLiveModel, Effort: "high"})
+	start := func(l host.Launch) host.Process {
+		l.Folder = dir
+		p, err := host.Drivers["dsh"].Start(t.Context(), l)
 		dshLiveCheck(t, err)
 		t.Cleanup(func() {
 			p.Close()
@@ -154,7 +164,7 @@ func dshLiveDriver(t *testing.T, model *dshLiveEndpoint, dir string) {
 		}
 		return events
 	}
-	p := start(3)
+	p := start(host.Launch{Level: 3})
 	hangs := make(chan struct{})
 	model.replies <- dshLiveReply{text: "我想想", hangs: hangs}
 	if events := turn(p, hangs); !hasEnded(events, "interrupted") {
@@ -177,12 +187,21 @@ func dshLiveDriver(t *testing.T, model *dshLiveEndpoint, dir string) {
 	file := filepath.Join(dir, "level 1.txt")
 	model.call("write", map[string]string{"file_path": file, "content": "no"})
 	model.say("写不了")
-	if events := turn(start(1), nil); !hasEnded(events, "completed") {
+	p = start(host.Launch{Level: 1, Model: "deepseek-v4-pro", Effort: "max"})
+	events = turn(p, nil)
+	if !hasEnded(events, "completed") {
 		t.Errorf("the turn at level 1: %+v", events)
 	}
 	if _, err := os.Stat(file); err == nil {
 		t.Error("DSH wrote a file at level 1")
 	}
+	model.expect("deepseek-v4-pro", `"effort":"max"`, "level 1.txt")
+	p.Close()
+	for range p.Events() {
+	}
+	model.say("好")
+	turn(start(host.Launch{Level: 1, Session: events[0].Session}), nil)
+	model.expect("deepseek-flash", `"effort":"high"`, "写不了")
 }
 
 // dshLiveReply is one answer of the model: a call of tool; text, which with

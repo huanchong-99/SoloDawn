@@ -244,7 +244,7 @@ The step 3 drivers:
 | --- | --- | --- | --- | --- | --- |
 | `opencode` (T3-2) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 | `qwen` (T3-3) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
-| `dsh` | `api_key` | `1` (`DSH_PERMISSION_MODE=read-only`), `3` (`danger-full-access`) `[verified on macOS]`; `2` not declared (below) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
+| `dsh` | `api_key` | `1` (preset `read-only`), `3` (`danger-full-access`) `[verified on macOS]`; `2` not declared (below) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
 
 **The fifth driver: DSH** (owner, 2026-12-10; R-1, R-166), repository
 `deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. Tested with pinned
@@ -261,10 +261,10 @@ Findings (2026-12-11):
   a shell wrapper running the app's embedded Electron Node (`v24.21.0`).
   Discovery checks `PATH` first, then that macOS app-bundle path. Windows
   desktop-app location: `[unverified]`.
-- **Node.js requirement:** `[verified in VM]` published `@deepseek-ai/dsh@0.2.2-rc.5`
-  declares `node >=24.9.0` (source `package.json`: `^24.22.3 || >=26.13.1`);
-  verified running under Node 24.22.3 (`[verified in VM]`) and embedded Node
-  24.21.0 (`[verified on macOS]`).
+- **Node.js requirement:** the npm package `@deepseek-ai/dsh@0.3.0-rc.3`
+  declares `node ^24.22.3 || >=26.13.1` (`0.2.2-rc.5`: `>=24.9.0`, run under
+  24.22.3 `[verified in VM]`). The desktop app needs none: it brings 24.22.3
+  (its `runtime/versions.json`).
 - **Desktop models:** `[verified on macOS]` models configured in DSH's desktop
   app (e.g. "DeepSeek Account": `DeepSeek-V4.1-Flash`, `DeepSeek-V4-Pro`,
   alongside "DeepSeek" `deepseek-official`: `deepseek-v4-flash`) are visible
@@ -285,7 +285,7 @@ Findings (2026-12-11):
   sandbox refuses it, and only when the model repeats the call and names a
   wider mode does DSH send one `session/request_permission`.
 
-  | `DSH_PERMISSION_MODE` | writes and commands in the folder | writes outside it | a call that names a wider mode |
+  | preset | writes and commands in the folder | writes outside it | a call that names a wider mode |
   | --- | --- | --- | --- |
   | `read-only` (level 1) | writes refused | refused | asks |
   | `workspace-write` (DSH's default) | run | refused | asks |
@@ -297,11 +297,15 @@ Findings (2026-12-11):
   mode sends no request. Level 2 is not declared: `workspace-write` has a
   sandbox of DSH's own, but the containment tests of level 2 (section 7) have
   not run against it, and no session of 1.0 runs at level 2 (R-40).
-- **Limits of the mode:** `[verified on macOS]` a session keeps the mode it was
-  created with: resumed with another `DSH_PERMISSION_MODE` it behaves as
-  before, so a changed level holds for a member's next new session. A
-  `permission.defaultPreset` in the user's own DSH configuration
-  (`~/.dsh/cordis.patch.yml`) wins over the variable.
+- **How the level gets there:** `[verified on macOS]` in the `--patch` file of
+  every session the driver starts, as `permission.defaultPreset` with the whole
+  table of presets (an entry replaces all of the one below it). The file ranks
+  above the user's own configuration (`~/.dsh/cordis.patch.yml`), which in its
+  turn wins over the variable `DSH_PERMISSION_MODE`; the driver does not set
+  the variable.
+- **Limit of the level:** `[verified on macOS]` a session keeps the preset it was
+  created with, whatever a resume passes, so a changed level holds for a
+  member's next new session. Nothing in the ACP interface changes it.
 - **Session lifecycle, cancel, resume, UTF-8:** `[verified on macOS]`
   `session/cancel` makes an in-flight `session/prompt` return
   `{stopReason:"cancelled"}` at once and leaves the session usable;
@@ -315,10 +319,28 @@ Findings (2026-12-11):
   configuration out of group sessions; `--patch` redirecting
   `session-persistence-jsonl.config.root` keeps model probes out of
   `~/.dsh/sessions`.
-- **Terms (`accounts`):** DeepSeek Terms of Use (updated 2026-03-27, section
-  3.5) prohibit automated setups without explicit permission for third-party
-  programs to launch DSH under account sign-in; `accounts` stays `["api_key"]`
-  until terms clearly allow account sign-in (`[unverified]` for account types).
+- **Errors:** `[verified on macOS]` every failed turn is the JSON-RPC error
+  `-32603` with the message `Internal error: turn failed: <text>` and nothing
+  else; the driver takes the wrapper off. `<text>` is DeepSeek's own message
+  where DeepSeek answered. A missing key, a refused key (`Authentication Fails
+  …`) and the texts of a signed-out account are `login_invalid`; every other
+  failure (no balance, rate limit, overload, `DeepSeek Messages transport
+  failed` for an unreachable network) is a failed turn with the text, as for
+  `opencode` and `qwen`. DSH gives no reset time, so there is no
+  `rate_limited`. The refused key was a scripted answer with the text that
+  DeepSeek's users report; the account's texts were read in DSH's source.
+- **Terms (`accounts`)**, read on 2026-12-16; a reading, not legal advice:
+  - An API key of the user's own is fine. The [Open Platform
+    terms](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html)
+    (effective 2026-04-29) allow the models in the user's own downstream systems
+    (1.1) and forbid handing the key to others (2.2).
+  - Account sign-in is unclear. The [DeepSeek Harness Terms of
+    Use](https://deepseek.com/en/harness/terms-of-use/) (updated 2026-09-20), a
+    document of its own, say nothing about automation or about which program may
+    start DSH. Section 3.5(3) of the general [Terms of
+    Use](https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html)
+    (updated 2026-03-27) forbids "automatic setups" that capture or copy content,
+    and whether it covers DSH is not said. `accounts` stays `["api_key"]`.
 - **Side effects:** `[verified on macOS]` any `dsh --profile acp` run creates
   `~/.dsh/profiles/acp` (four small files). Under a sandboxed shell without
   network, model streaming fails with `turn failed: DeepSeek Messages stream

@@ -16,13 +16,20 @@ import (
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
 
-func agtModels(ctx context.Context, agent string) []proto.Model {
-	if driver, ok := Drivers[agent].(interface {
+// agtModels lists the models of agent, and reports whether a turn can run:
+// false is the answer of a CLI whose user has no credential for any model.
+func agtModels(ctx context.Context, agent string) ([]proto.Model, bool) {
+	switch driver := Drivers[agent].(type) {
+	case interface {
+		UsableModels(context.Context) ([]proto.Model, bool)
+	}:
+		return driver.UsableModels(ctx)
+	case interface {
 		Models(context.Context) []proto.Model
-	}); ok {
-		return driver.Models(ctx)
+	}:
+		return driver.Models(ctx), true
 	}
-	return []proto.Model{}
+	return []proto.Model{}, true
 }
 
 func probeModels(ctx context.Context, agent string, args []string, read func(*bufio.Reader, *json.Encoder) ([]proto.Model, error)) []proto.Model {

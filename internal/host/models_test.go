@@ -162,19 +162,26 @@ func modelScript(t *testing.T, agent, text string) {
 	t.Setenv("SOLODAWN_FAKE_"+strings.ToUpper(agent)+"_SCRIPT", path)
 }
 
+func modelsOf(t *testing.T, agent string) []proto.Model {
+	t.Helper()
+	models, usable := agtModels(t.Context(), agent)
+	agtEqual(t, usable, true) // only DSH's probe can tell
+	return models
+}
+
 func TestModelDiscoveryWithFakeCLIs(t *testing.T) {
 	modelBinaries(t)
 	for agent, want := range map[string][]proto.Model{"claude": modelWantClaude(), "codex": modelWantCodex()} {
 		t.Setenv("SOLODAWN_FAKE_"+strings.ToUpper(agent)+"_SCRIPT", filepath.Join("fakecli", "testdata", agent+"-models.json"))
-		agtEqual(t, agtModels(t.Context(), agent), want)
+		agtEqual(t, modelsOf(t, agent), want)
 		modelScript(t, agent, `{"session":"models","steps":[],"exit":1}`)
-		agtEqual(t, agtModels(t.Context(), agent), []proto.Model{})
+		agtEqual(t, modelsOf(t, agent), []proto.Model{})
 	}
 	modelScript(t, "claude", `{"session":"models","steps":[{"dir":"stdout","msg":`+claudeModelReply+`},{"dir":"stdin","msg":{"type":"control_request"}},{"dir":"eof"}],"exit":1}`)
-	agtEqual(t, agtModels(t.Context(), "claude"), []proto.Model{})
-	agtEqual(t, agtModels(t.Context(), "opencode"), []proto.Model{})
-	agtEqual(t, agtModels(t.Context(), "qwen"), []proto.Model{})
-	agtEqual(t, agtModels(t.Context(), "absent"), []proto.Model{})
+	agtEqual(t, modelsOf(t, "claude"), []proto.Model{})
+	agtEqual(t, modelsOf(t, "opencode"), []proto.Model{})
+	agtEqual(t, modelsOf(t, "qwen"), []proto.Model{})
+	agtEqual(t, modelsOf(t, "absent"), []proto.Model{})
 }
 
 func TestModelProbeFailures(t *testing.T) {
