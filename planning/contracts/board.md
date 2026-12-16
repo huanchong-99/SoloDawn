@@ -6,7 +6,7 @@ commands that write them, the rules the home applies, the design meeting,
 what a requirement adds to the task machine, the tools, and what a turn
 carries. Rules: R-170 to R-179 of `product-rules.md`; the decision and what
 it reversed are in the
-[record](../../docs/decisions/proposed/feature/2026-11-29-group-board.md).
+[record](../../docs/decisions/implemented/feature/2026-11-29-group-board.md).
 
 It adds to the contracts of steps 1 to 3; each section names the file it
 adds to, and that file shows the table that changes with a pointer here.
@@ -1657,7 +1657,7 @@ shape of each field; that the home checks the form of a choice and not
 whether a CLI lists it.
 
 Decided by the owner on 2026-12-10 (the
-[record](../../docs/decisions/proposed/feature/2026-12-10-simpler-task-flow-and-group-deletion.md)):
+[record](../../docs/decisions/implemented/feature/2026-12-10-simpler-task-flow-and-group-deletion.md)):
 no built-in review, so the two paragraphs above no longer hold where they
 name whole acceptance, a requirement without acceptance or a review method;
 a meeting is offered only when the secretary wants to split; one pending

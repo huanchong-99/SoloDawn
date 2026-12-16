@@ -484,7 +484,7 @@ By the owner's decision of 2026-11-26
 ## The board
 
 By the owner's decisions of 2026-11-29
-([record](../docs/decisions/proposed/feature/2026-11-29-group-board.md)).
+([record](../docs/decisions/implemented/feature/2026-11-29-group-board.md)).
 The record says which points the coordinator settled under the owner's
 delegation of that day. Contract: `contracts/board.md`.
 
