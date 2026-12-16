@@ -64,6 +64,8 @@ jobs:
         timeout-minutes: 18
         run: |
           printf 'Acquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99-ci-retries >/dev/null
+          # The runner image's packages.microsoft.com source answered 403 and failed apt-get update; Edge is unpacked from its .deb below and nothing else uses that source.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           for attempt in 1 2; do
             if sudo env "PATH=$PATH" DEBIAN_FRONTEND=noninteractive \
               python3 ../.github/scripts/idle-timeout.py --idle 240 --kill-after 10 -- \
