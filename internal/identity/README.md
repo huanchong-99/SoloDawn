@@ -20,7 +20,7 @@ connection, clock or database: every function works on the values it is given.
 | the node's key, created on first start | `LoadKey(dataDir)`; then `Key.ID`, `Key.Fingerprint` |
 | send a payload | `Key.Sign(p)`, with `p` the payload's JSON text |
 | receive an envelope | `OpenSignal(env, me, known, now)` for signalling, `OpenCommand` for a command; then `proto.Decode` for the payload |
-| rendezvous handshake | `Key.SignChallenge(host, nonce)`, `VerifyChallenge(device, host, nonce, s)`; until v3.0.0 also `SignOldChallenge` and `VerifyOldChallenge`, which name no host |
+| rendezvous handshake | `Host(name)` for the host of the server, then `Key.SignChallenge(host, nonce)`, `VerifyChallenge(device, host, nonce, s)`; until v3.0.0 also `SignOldChallenge` and `VerifyOldChallenge`, which name no host |
 | whether a text is a device id | `IsDevice(id)` |
 | a person's devices | `Log{User: id}`, `Log.Apply(entry)`, `Replay(user, entries)`, `Log.Valid(device)` |
 | first-run enrolment | `Log.Adopts(me, peer)` |

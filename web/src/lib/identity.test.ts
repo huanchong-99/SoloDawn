@@ -7,6 +7,7 @@ import {
   encode,
   fingerprint,
   hex,
+  hostOf,
   isDevice,
   isWeak,
   loadDevice,
@@ -86,6 +87,15 @@ describe('Device', () => {
     expect(await verifyChallenge(crypto, device.id, 'rv.example', 'q0J', s)).toBe(true);
     expect(await verifyEnvelope(crypto, { p: 'q0J', k: device.id, s })).toBe(false);
   });
+});
+
+// The spellings that Go and the browser share are in the shared vectors.
+it.each([
+  ['ws://[::ffff:0.0.2.10]/rv', '0.0.2.10'],
+  ['ws://[1::ffff:192.0.2.10]/rv', '1::ffff:c000:20a'],
+  ['ws://[::ffff:c000:20a:1]/rv', '::ffff:c000:20a:1'],
+])('the host of %s is %s', (url, host) => {
+  expect(hostOf(url)).toBe(host);
 });
 
 describe('fingerprint', () => {

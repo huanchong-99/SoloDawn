@@ -64,8 +64,8 @@ func testHTTPTimeouts(t *testing.T, serve func(net.Listener)) {
 		e := newEndpoint(&net.TCPAddr{})
 		go serve(e)
 		dial := func() net.Conn {
-			a, b := net.Pipe()
-			go e.deliver(a)
+			a, b := net.Pipe() // which has no address of its own
+			go e.deliver(arrived{a, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}})
 			return b
 		}
 

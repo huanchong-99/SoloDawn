@@ -247,3 +247,18 @@ func TestRendezvousChallenge(t *testing.T) {
 		t.Error("a challenge answer verifies as an envelope")
 	}
 }
+
+// The spellings of a URL are in the shared vectors. These come from a
+// connection or a system.
+func TestHost(t *testing.T) {
+	for host, want := range map[string]string{
+		"fe80::1%en0": "fe80::1",
+		"My_Computer": "my_computer",
+		"localhost":   "localhost",
+		"":            "",
+	} {
+		if got := Host(host); got != want {
+			t.Errorf("Host(%q) = %q, want %q", host, got, want)
+		}
+	}
+}

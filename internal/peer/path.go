@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -135,7 +134,7 @@ func answer(key identity.Key, address string, c proto.Challenge) string {
 	}
 	u, err := url.Parse(address)
 	must(err) // it has been dialled
-	return key.SignChallenge(strings.ToLower(strings.TrimSuffix(u.Hostname(), ".")), c.Nonce)
+	return key.SignChallenge(identity.Host(u.Hostname()), c.Nonce)
 }
 
 func (p *Path) expect(ctx context.Context, kind string, dest any) error {

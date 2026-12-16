@@ -19,8 +19,16 @@ The signature covers `"solodawn/rv/2\n"`, the host the device dialled, `"\n"` an
 own URL, never from what the server says, so an answer is of use only at the server it dialled.
 
 A server accepts only names it knows by itself. With `--domain` that is the domain. Without one, as
-on every node, it is `localhost`, `127.0.0.1`, the address at which the connection reached it, and
-the name of its computer with and without `.local`, because a node answers there too.
+on every node, it is the address at which the connection reached it and the name of its computer,
+because a node answers there too. The system may call the computer by a full domain name, so the
+first label counts as well, alone and under `.local`. `localhost` counts only on a connection that
+reached the server at a loopback address: every computer calls itself that, so an answer for
+`localhost` that comes over the network was given to some other server.
+
+A device and a server compare one spelling of a host. `identity.Host` in Go and `hostOf` in the web
+client make it, held together by the shared vectors, because a URL may spell an address or a name in
+several ways and a browser rewrites it where Go does not. The names outside ASCII use
+`golang.org/x/net/idna`, which the binary held already through its certificate client.
 
 The change goes out in three steps, so that no device loses its connection to the official
 rendezvous:
@@ -50,20 +58,38 @@ neither the TLS connection's key material nor the certificate, and a node's own 
 would keep working with every server. The server in the middle would use the old signature, or leave
 `named` out to get it, and nothing would be gained before the last old device is gone.
 
-**Sign the port as well.** Two servers at one host on two ports would be told apart. They belong to
-one operator, and a port that is forwarded to another one would be refused.
+**Sign the port as well.** Two servers at one host on two ports would be told apart. A port that is
+forwarded to another one would be refused, and a server does not know of that.
+
+**Accept `localhost` on every connection.** A published port of a container, or a tunnel that ends
+on another address, would work. But a server on the device's own computer, which a tunnel or another
+program can put there, would get an answer that every server without a domain accepts.
 
 ## Consequences
 
-A device of this version cannot be signed in anywhere by a server that passes on a challenge. A
-device up to v3.0.0-rc.16 stays as exposed as before: every server still accepts its answer until
+At a service with `--domain`, the official one among them, a server that passes on a challenge
+cannot sign in as a device of this version, unless it runs under that same domain on another port.
+A server without a domain knows only names that others
+can have too, so there it is still possible in these cases:
+
+- two networks that use the same private address, or have a computer of the same name: an answer
+  given to the one at `192.168.1.10` fits the other at `192.168.1.10`;
+- two ports of one host, of which another program holds one;
+- a proxy or tunnel on the server's own computer, which brings connections from outside to its
+  loopback address: an answer for `localhost` fits there.
+
+What can be done there is what the problem above says, at that one node or service. Whoever needs
+more gives the server a domain.
+
+A device up to v3.0.0-rc.16 stays as exposed as before: every server still accepts its answer until
 step 3, and after it that device has to be updated to sign in.
 
 A node of this version is refused by a self-hosted rendezvous up to v3.0.0-rc.16, and by another
-node of that age whose address it uses, until those are updated; it keeps trying. A page of this version
-that a node serves on `localhost` does without the official rendezvous until that one is updated.
+node of that age whose address it uses, until those are updated; it keeps trying. A page of
+this version that a node serves on `localhost` does without the official rendezvous until that one
+is updated.
 
-A server that devices reach by a DNS name, or through a translated address, must be started with
-`--domain`. Putting the port of a node behind a `wss://` address no longer makes it a rendezvous; a
-node that was paired by such an address cannot sign in there, and no command changes the address of
-a paired node.
+A server that devices reach by a DNS name, or through a translated address such as the published port
+of a container, must be started with `--domain`. Putting the port of a node behind a `wss://`
+address no longer makes it a rendezvous; a node that was paired by such an address cannot sign in
+there, and no command changes the address of a paired node.

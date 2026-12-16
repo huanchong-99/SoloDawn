@@ -148,7 +148,7 @@ it.each([
   ['wss://RV.Example:8443/rv', 'rv.example'],
   ['wss://rv.example./rv', 'rv.example'],
   ['ws://192.0.2.10:47800/rv', '192.0.2.10'],
-  ['ws://[2001:db8::1]:47800/rv', '2001:db8::1'],
+  ['ws://[2001:0db8::0001]:47800/rv', '2001:db8::1'],
 ])('answers the challenge of %s for %s, whatever it says of names', async (url, host) => {
   connect([url]);
   const socket = sockets.get(url)!;

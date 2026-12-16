@@ -455,7 +455,7 @@ func TestAnswerNamesTheDialledHost(t *testing.T) {
 		{"ws://App.SoloDawn.ai.:80/rv", "app.solodawn.ai"},
 		{"wss://rv.example/rv", "rv.example"},
 		{"ws://192.0.2.10:47800/rv", "192.0.2.10"},
-		{"ws://[2001:db8::1]:47800/rv", "2001:db8::1"},
+		{"ws://[2001:0db8::0001]:47800/rv", "2001:db8::1"},
 	} {
 		for _, named := range []bool{true, false} {
 			s := answer(key, tc.address, proto.Challenge{Type: "challenge", Nonce: "q0J", Named: named})

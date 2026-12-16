@@ -11,10 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
+	"golang.org/x/net/idna"
 )
 
 // Each use of a device key signs under its own prefix, so a signature made
@@ -74,7 +77,18 @@ func (k Key) Sign(p string) proto.Envelope {
 	return proto.Envelope{Payload: p, Key: k.ID(), Signature: k.sign(envelopeContext + p)}
 }
 
-// SignChallenge answers the nonce of a rendezvous handshake. host is the name
+// Host is the one spelling of a host that a rendezvous answer names
+// (contracts/rendezvous.md 2.1), from what a URL, a connection or the system
+// calls it. hostOf in web/src/lib/identity.ts gives the same.
+func Host(host string) string {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Unmap().WithZone("").String() // a zone is a name of the dialling computer's own
+	}
+	name, _ := idna.Lookup.ToASCII(strings.TrimSuffix(host, ".")) // in lower case also where it is no domain name
+	return name
+}
+
+// SignChallenge answers the nonce of a rendezvous handshake. host is the Host
 // by which this device dialled the server, so that the server cannot use the
 // answer at another one (contracts/rendezvous.md 2.1).
 func (k Key) SignChallenge(host, nonce string) string {

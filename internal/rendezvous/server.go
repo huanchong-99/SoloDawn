@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -262,17 +263,34 @@ func (m fields) text(name string) string {
 // names are the hosts by which a device can have dialled the connection of r
 // (contracts/rendezvous.md 2.1): the domain of a service that has one, and
 // otherwise this computer, by the address the connection reached or by its
-// own name. The Host of r is none of them: whoever opens the connection
-// chooses it.
+// own name. localhost is this computer only to itself: an answer for it that
+// comes over the network was given to another server. The Host of r is none of
+// them: whoever opens the connection chooses it.
 func (s *server) names(r *http.Request) []string {
 	if s.domain != "" {
 		return []string{s.domain}
 	}
 	address := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
-	ip, _, _ := net.SplitHostPort(address.String()) // a TCP address
-	computer, _ := os.Hostname()                    // without one, the other names stand
-	computer = strings.TrimSuffix(tlsName(computer), ".local")
-	return []string{"localhost", "127.0.0.1", ip, computer, computer + ".local"}
+	reached, _ := netip.ParseAddrPort(address.String()) // a TCP address
+	hostname, _ := os.Hostname()
+	names := append(computerNames(hostname), identity.Host(reached.Addr().String()))
+	if reached.Addr().IsLoopback() {
+		names = append(names, "localhost")
+	}
+	return names
+}
+
+// computerNames are the names of a computer on its network: what its system
+// calls it, which may be a full domain name, and the first label of that,
+// alone and under .local. A system without a name of its own says nothing, or
+// localhost, which is no name on a network.
+func computerNames(hostname string) []string {
+	full := identity.Host(hostname)
+	label, _, _ := strings.Cut(full, ".")
+	if label == "" || label == "localhost" {
+		return nil
+	}
+	return []string{full, label, label + ".local"}
 }
 
 // authenticate takes an answer that names this server by one of names, and

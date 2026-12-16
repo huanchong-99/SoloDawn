@@ -5,6 +5,7 @@ import {
   Device,
   decode,
   encode,
+  hostOf,
   openCommand,
   openSignal,
   verifyChallenge,
@@ -26,7 +27,7 @@ interface Side {
 interface Vectors {
   keys: { name: string; seed: string; device: string; fingerprint: string }[];
   envelopes: (Envelope & { name: string; ok: boolean })[];
-  rendezvous: { host: string; nonce: string; k: string; s: string }[];
+  rendezvous: { url: string; host: string; nonce: string; k: string; s: string }[];
   received: {
     name: string;
     kind: 'command' | 'signal';
@@ -118,8 +119,9 @@ describe('the shared crypto vectors', () => {
   });
 
   it.each(vectors.rendezvous)(
-    'rendezvous nonce $nonce: the answer is for it and its host alone',
+    'rendezvous $url: the answer is for its host and nonce alone',
     async (c) => {
+      expect(hostOf(c.url)).toBe(c.host);
       expect(await verifyChallenge(crypto, c.k, c.host, c.nonce, c.s)).toBe(true);
       expect(await verifyChallenge(crypto, c.k, c.host, c.nonce + 'A', c.s)).toBe(false);
       expect(await verifyChallenge(crypto, c.k, c.host + 'a', c.nonce, c.s)).toBe(false);

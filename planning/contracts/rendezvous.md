@@ -66,14 +66,18 @@ server -> {"t":"ready","ice":[ … ],"ttl":3600,"hosts":true}
   connection for a device id replaces the previous one, which the server
   closes with status 4000.
 - The **host** is that of the URL the device dialled, so a server cannot use
-  the answer at another server: in lower case, without the port, the brackets
-  of an IPv6 address or a final dot. A service with `--domain` accepts that
-  domain alone. A server without one, as every node is, accepts `localhost`,
-  `127.0.0.1`, the address at which the connection reached it, and the name of
-  its computer with and without `.local`. No server reads the host from the
-  `Host` header, which the one who connects chooses. So a server that devices
-  reach by another DNS name, or through a translated address, needs
-  `--domain`.
+  the answer at another server: in lower case and ASCII (IDNA), without the
+  port, the brackets of an IPv6 address or a final dot; an IPv6 address in its
+  short form (RFC 5952) without a zone, and an IPv4 address written as an IPv6
+  one as the IPv4 address. The vectors hold examples
+  (`contracts/vectors.md`).
+- A service with `--domain` accepts that domain alone. A server without one,
+  as every node is, accepts the address at which the connection reached it;
+  the name of its computer, the first label of that name, and that label under
+  `.local`; and `localhost` on a connection that reached it at a loopback
+  address. No server reads the host from the `Host` header, which the one who
+  connects chooses. So a server that devices reach by another DNS name, or
+  through a translated address, needs `--domain`.
 - `named` is optional: `true` from a server that reads this answer. Up to
   v3.0.0-rc.16 the signature covered `"solodawn/rv/1\n"` and the nonce, and
   named no server. Until v3.0.0 a server accepts both forms, and a node gives

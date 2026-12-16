@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { isInvited } from './acct-wire';
-import { openSignal, utf8, type Device, type Known } from './identity';
+import { hostOf, openSignal, utf8, type Device, type Known } from './identity';
 import {
   Devlog,
   Id,
@@ -87,10 +87,6 @@ function read(data: string): unknown {
     // A frame that is no JSON is read as nothing, which no schema accepts.
   }
 }
-
-/** The host of a signalling URL as the answer names it (rendezvous.md 2.1): the URL has it in
- *  lower case, an IPv6 address in brackets, and a final dot where it was given one. */
-const hostOf = (url: string) => new URL(url).hostname.replace(/[[\]]|\.$/g, '');
 
 const SignalConn = v.object({ conn: Id });
 

@@ -160,6 +160,18 @@ export async function verify(
 export const verifyEnvelope = (crypto: Crypto, env: Envelope) =>
   verify(crypto, env.k, envelopeContext + env.p, env.s);
 
+/** The host of a signalling URL as an answer names it (rendezvous.md 2.1); Host in
+ *  internal/identity/key.go gives the same. The URL has it in lower case and ASCII, and an IPv6
+ *  address in its short form, but in brackets. It keeps a final dot, and writes an IPv4 address
+ *  that came as an IPv6 one in hex: read as one number, that is the IPv4 address again. */
+export const hostOf = (url: string) =>
+  new URL(url).hostname
+    .replace(/[[\]]|\.$/g, '')
+    .replace(
+      /^::ffff:(\w+):(\w+)$/,
+      (_, high, low) => new URL(`ws://0x${high}${low.padStart(4, '0')}`).hostname,
+    );
+
 /** Whether s is the device's answer to a nonce of the rendezvous at host. */
 export const verifyChallenge = (
   crypto: Crypto,

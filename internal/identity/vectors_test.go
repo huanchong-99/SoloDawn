@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -51,6 +52,7 @@ type envelopeVector struct {
 }
 
 type challengeVector struct {
+	URL       string `json:"url"`
 	Host      string `json:"host"`
 	Nonce     string `json:"nonce"`
 	Key       string `json:"k"`
@@ -213,7 +215,17 @@ func cryptoVectors() vectors {
 	}
 
 	nonce := testID("challenge")
-	v.Rendezvous = []challengeVector{{"rv.example", nonce, node.id(), node.key.SignChallenge("rv.example", nonce)}}
+	for _, at := range [][2]string{
+		{"wss://rv.example/rv", "rv.example"},
+		{"wss://RV.Example.:8443/rv", "rv.example"},
+		{"wss://bücher.example/rv", "xn--bcher-kva.example"},
+		{"ws://192.0.2.10:47800/rv", "192.0.2.10"},
+		{"ws://[2001:0db8::0001]:47800/rv", "2001:db8::1"},
+		{"ws://[0:0:0:0:0:0:0:1]:47800/rv", "::1"},
+		{"ws://[::ffff:192.0.2.10]:47800/rv", "192.0.2.10"},
+	} {
+		v.Rendezvous = append(v.Rendezvous, challengeVector{at[0], at[1], nonce, node.id(), node.key.SignChallenge(at[1], nonce)})
+	}
 
 	// shown is what a person copied: the canonical bytes are its upper case
 	// without the hyphens. The first is the code as a device displays it. The
@@ -583,6 +595,9 @@ func TestCryptoVectorsHold(t *testing.T) {
 	}
 
 	for _, c := range v.Rendezvous {
+		if u, err := url.Parse(c.URL); err != nil || Host(u.Hostname()) != c.Host {
+			t.Errorf("rendezvous %s: not the host %q, %v", c.URL, c.Host, err)
+		}
 		if !VerifyChallenge(c.Key, c.Host, c.Nonce, c.Signature) || VerifyChallenge(c.Key, c.Host, c.Nonce+"A", c.Signature) || VerifyChallenge(c.Key, c.Host+"a", c.Nonce, c.Signature) {
 			t.Errorf("rendezvous nonce %q: the answer does not verify for it and its host alone", c.Nonce)
 		}
