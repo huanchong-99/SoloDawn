@@ -48,6 +48,7 @@ A closed channel orders only what the closer did before the close. `Close` retur
 
 ## Prevention
 - A goroutine closes the channel that says it is finished as the last thing it does with shared state.
+- An answer is such a signal too. `Loop.Cmd` (`internal/home/run.go`) counts a command down after its answer, so a test that reads `Conn.Pending` first waits for the goroutine of every group it sent a command to (`Loop.ask`), and compares on its own goroutine: `t.Fatal` on another one ends that one, not the test.
 - A test that closes an object and then writes a package variable the object reads catches the bug under `-race` (`TestPTYCloseReturnsAfterTheExitWork`, `internal/host/pty_test.go`).
 
 ## Related

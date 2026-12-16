@@ -227,7 +227,8 @@ func TestRunTickCoalescingAndSyncAck(t *testing.T) {
 
 	// Repeated ticks while groupA is blocked enqueue at most one waiting tick.
 	l.mu.Lock()
-	beforeTick := len(l.groups[groupA].jobs.items)
+	a := l.groups[groupA]
+	beforeTick := len(a.jobs.items)
 	l.mu.Unlock()
 	l.Tick(time.Unix(1, 0))
 	l.Tick(time.Unix(2, 0))
@@ -285,16 +286,14 @@ func TestRunTickCoalescingAndSyncAck(t *testing.T) {
 		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
 	}))
 
-	// After draining, tickPending is cleared and Pending is back to 0.
-	ticked := make(chan struct{})
-	l.route(groupA, func(g *runGroup) {
-		runSame(t, g.tickPending, false)
-		runSame(t, c.Pending(), int64(0))
-		close(ticked)
-	})
-	select {
-	case <-ticked:
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out after 5s waiting for groupA after drain; saw groupA still blocked")
-	}
+	// After draining, tickPending is cleared and Pending is back to 0. A command
+	// is counted down after its answer, so both groups must have done their
+	// jobs; ask runs nothing for a group that has ended, which has none left.
+	l.ask(groupA, func(*runGroup) {})
+	l.ask(groupB, func(*runGroup) {})
+	l.mu.Lock()
+	tickPending = a.tickPending
+	l.mu.Unlock()
+	runSame(t, tickPending, false)
+	runSame(t, c.Pending(), int64(0))
 }
