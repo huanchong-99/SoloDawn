@@ -34,6 +34,7 @@ type watchWriter struct {
 
 type watchPart struct {
 	mu          sync.Mutex
+	stopped     map[aiSlot]bool
 	grants      map[aiSlot]map[string]string
 	ok          map[watchKey]watchOK
 	open        map[watchKey]*watchWriter
@@ -46,6 +47,7 @@ func watchState(h *Host) *watchPart {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.grants == nil {
+		p.stopped = map[aiSlot]bool{}
 		p.grants = map[aiSlot]map[string]string{}
 		p.ok = map[watchKey]watchOK{}
 		p.open = map[watchKey]*watchWriter{}
@@ -55,19 +57,31 @@ func watchState(h *Host) *watchPart {
 	return p
 }
 
+func (p *watchPart) start(slot aiSlot) {
+	p.mu.Lock()
+	delete(p.stopped, slot)
+	p.mu.Unlock()
+}
+
+func (p *watchPart) grant(slot aiSlot, user, by string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stopped[slot] {
+		return false
+	}
+	if p.grants[slot] == nil {
+		p.grants[slot] = map[string]string{}
+	}
+	p.grants[slot][user] = by
+	return true
+}
+
 func watchItem(h *Host, v verifiedItem) {
 	slot := aiSlot{group: v.group, member: string(v.item.AI)}
 	var card proto.MsgRow
 	err := proto.Decode(v.wire.Msg, &card)
 	member, _ := lookupRow[proto.MemberRow](h, slot.group, "member", card.By)
-	if state, _ := h.MemberState(slot.group, slot.member); state == "takeover" && err == nil && member.User != "" {
-		p := watchState(h)
-		p.mu.Lock()
-		if p.grants[slot] == nil {
-			p.grants[slot] = map[string]string{}
-		}
-		p.grants[slot][member.User] = card.By
-		p.mu.Unlock()
+	if state, _ := h.MemberState(slot.group, slot.member); state == "takeover" && err == nil && member.User != "" && watchState(h).grant(slot, member.User, card.By) {
 		h.watchersChanged()
 	}
 	ai, _, _ := lookupLocalAI(h, v.group, slot.member)
@@ -307,6 +321,7 @@ func watchResize(link Owner, slot aiSlot, cols, rows int) {
 
 func (p *watchPart) stop(slot aiSlot) {
 	p.mu.Lock()
+	p.stopped[slot] = true
 	users := slices.Collect(maps.Keys(p.grants[slot]))
 	for key := range p.ok {
 		if key.aiSlot == slot {

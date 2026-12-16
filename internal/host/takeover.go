@@ -21,6 +21,10 @@ import (
 // channel before it hands back (flows/takeover.md step 7).
 var takeoverAttach = 60 * time.Second
 
+// relayTerminalCheck is how often an open relayed terminal re-checks
+// Host.RelayTerminal while its connection's path has not changed.
+const relayTerminalCheck = time.Second
+
 func init() {
 	Register(Surface, "takeover.start", takeoverStart)
 	Register(Surface, "takeover.end", takeoverEnd)
@@ -158,7 +162,11 @@ func checkTakeoverStart(h *Host, from Owner, data json.RawMessage) (proto.Takeov
 // one, or a relayed one when every rendezvous of the node lets terminal bytes
 // pass its relay (contracts/rendezvous.md section 3).
 func terminalPath(h *Host, from Owner) bool {
-	switch from.Path() {
+	return terminalPathAllowed(h, from.Path())
+}
+
+func terminalPathAllowed(h *Host, path string) bool {
+	switch path {
 	case "direct":
 		return true
 	case "relay":
@@ -314,7 +322,11 @@ func (p *takeovers) watch(h *Host, from Owner) {
 	}
 	p.watched[from] = true
 	h.bg(p.wg.Go, "path_watch", func() {
-		for terminalPath(h, from) && p.waitPath(from) {
+		for {
+			path := from.Path()
+			if !terminalPathAllowed(h, path) || !p.waitPath(from, path == "relay") {
+				break
+			}
 		}
 		p.closeFrom(from)
 	})
@@ -335,16 +347,29 @@ func (p *takeovers) closeFrom(from Owner) {
 	}
 }
 
-// waitPath waits for from's path to change. It is false once from has ended
+// waitPath waits for from's path to change, or for the next re-check of
+// Host.RelayTerminal while from is relayed. It is false once from has ended
 // or the host settles.
-func (p *takeovers) waitPath(from Owner) bool {
+func (p *takeovers) waitPath(from Owner, relayed bool) bool {
+	tick, stop := relayTick(relayed)
+	defer stop()
 	select {
 	case <-from.PathChanged():
+		return true
+	case <-tick:
 		return true
 	case <-from.Done():
 	case <-p.ctx.Done():
 	}
 	return false
+}
+
+func relayTick(relayed bool) (<-chan time.Time, func()) {
+	if !relayed {
+		return nil, func() {}
+	}
+	t := time.NewTimer(relayTerminalCheck)
+	return t.C, func() { t.Stop() }
 }
 
 func takeoverEnd(_ context.Context, h *Host, _ Owner, _ string, data json.RawMessage) (any, error) {

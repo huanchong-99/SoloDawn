@@ -256,11 +256,9 @@ type offersSent struct {
 	ais  map[aiGroupKey][]proto.ModelOffer
 }
 
-// changed reports whether key has had other offers, or none, on this
-// connection to device, and notes these as sent.
-func (p *offersPart) changed(device string, home Home, key aiGroupKey, offers []proto.ModelOffer) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+// changedLocked reports whether key has had other offers, or none, on this
+// connection to device, and notes these as sent. Caller holds p.mu.
+func (p *offersPart) changedLocked(device string, home Home, key aiGroupKey, offers []proto.ModelOffer) bool {
 	if p.sent == nil {
 		p.sent = map[string]offersSent{}
 	}
@@ -274,17 +272,23 @@ func (p *offersPart) changed(device string, home Home, key aiGroupKey, offers []
 	return !was || !reflect.DeepEqual(last, offers)
 }
 
+var readProbedModels = probedModels
+
 // memberOffers is what a member status of an AI carries: what its CLI lists,
 // cut to the bounds, with the first status after each hello to its home and
 // when the list changed since (contracts/commands.md 1.9). nil when the CLI
 // has not been probed yet.
 func memberOffers(h *Host, home Home, device, group, member string) *[]proto.ModelOffer {
-	models, ok := probedModels(h, memberAgent(h, group, member))
+	agent := memberAgent(h, group, member)
+	p := Part[offersPart](h)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	models, ok := readProbedModels(h, agent)
 	if !ok {
 		return nil
 	}
 	offers := cutOffers(models)
-	if !Part[offersPart](h).changed(device, home, aiGroupKey{group, member}, offers) {
+	if !p.changedLocked(device, home, aiGroupKey{group, member}, offers) {
 		return nil
 	}
 	return &offers

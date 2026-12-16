@@ -13,8 +13,12 @@ $name = "SoloDawn-$user"
 
 // taskAction runs the node through a console host without a window: a
 // console program started by the task would open one, and closing it would
-// stop the node.
-const taskAction = `$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless "' + $env:SOLODAWN_TASK_EXECUTABLE + '" node')
+// stop the node. Passing the executable inside PowerShell's -EncodedCommand
+// keeps any %VAR% pair in the path out of IExecAction.Arguments, where
+// Windows Task Scheduler runs ExpandEnvironmentStringsW.
+const taskAction = `$cmd = "& '" + $env:SOLODAWN_TASK_EXECUTABLE.Replace("'", "''") + "' node"
+$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -EncodedCommand ' + $enc)
 `
 
 // InstallService registers the absolute executable path for the next user

@@ -1090,3 +1090,51 @@ func TestTakeoverOverRelayNeedsPTYFromEveryRendezvous(t *testing.T) {
 	r.waitReleased(tkSec)
 	tkCode(t, r.startFrom(newTkOwner("relay"), tkSec, ""), "relay")
 }
+
+// An open relayed terminal closes when Host.RelayTerminal flips to false even
+// if the connection's path has not changed.
+func TestTakeoverOverRelayClosesWhenRuleChangesWithoutPathChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPTYTestHost(t)
+		var pty atomic.Bool
+		pty.Store(true)
+		var checks atomic.Int32
+		rechecked := make(chan struct{})
+		h.RelayTerminal = func() bool {
+			if checks.Add(1) == 2 {
+				close(rechecked)
+			}
+			return pty.Load()
+		}
+		relayed := newTkOwner("relay")
+		closed := make(chan struct{})
+		procDone := make(chan struct{})
+		close(procDone)
+		slot := aiSlot{group: runGroup1, member: tkSec}
+		pt := &PTY{
+			part:     ptyState(h),
+			slot:     slot,
+			handle:   ptyNopHandle{},
+			onDone:   func() { close(closed) },
+			closing:  make(chan struct{}),
+			procDone: procDone,
+			outDone:  make(chan struct{}),
+			done:     make(chan struct{}),
+		}
+		p := takeoverState(h)
+		p.mu.Lock()
+		p.open[slot] = &takeover{from: relayed, pty: pt}
+		p.mu.Unlock()
+		p.watch(h, relayed)
+		<-rechecked
+		synctest.Wait()
+		select {
+		case <-closed:
+			t.Fatal("relayed terminal closed while RelayTerminal was still true")
+		default:
+		}
+		pty.Store(false)
+		<-closed
+		p.wg.Wait()
+	})
+}

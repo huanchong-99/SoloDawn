@@ -178,6 +178,7 @@ func TestWatchItems(t *testing.T) {
 	if err := h.Sessions.Move(key, Dormant, Takeover); err != nil {
 		t.Fatal(err)
 	}
+	watchState(h).start(slot)
 	v.wire.Msg = json.RawMessage(`{`)
 	watchItem(h, v)
 	if got := h.Watchers(slot.group, slot.member); !reflect.DeepEqual(got, []string{}) {
@@ -368,4 +369,56 @@ func TestWatchDeviceUserIsNoneOnceRevoked(t *testing.T) {
 	assertEqual(t, watchDeviceUser(h, "g", "dev"), "a")
 	put(2, "revoke")
 	assertEqual(t, watchDeviceUser(h, "g", "dev"), "")
+}
+
+func TestLateWatchItemAfterPTYStopDoesNotSurvive(t *testing.T) {
+	h := newPTYTestHost(t)
+	slot := aiSlot{ptyTestGroupID, ptyTestAIID}
+	key := SessionKey{Group: slot.group, Member: slot.member}
+	if err := h.Sessions.Create(Session{SessionKey: key, Kind: GroupSession, Agent: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Sessions.Move(key, Dormant, Takeover); err != nil {
+		t.Fatal(err)
+	}
+	registerPTYTestDriver(t, "watch-late", func(Launch) ([]string, string, error) {
+		return ptyHelperArgv(t, "pty-echo"), "watch-late", nil
+	})
+	pty, _, err := h.StartPTY(slot.group, slot.member, "watch-late", Launch{Folder: t.TempDir()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Rows.Put(slot.group, "member", "by", json.RawMessage(marshalWire(proto.MemberRow{RowHeader: proto.RowHeader{ID: "by"}, User: "watcher"})))
+	v := verifiedItem{
+		group: slot.group,
+		home:  "home",
+		item:  proto.Item{Item: 1, AI: proto.ID(slot.member), Why: "watch"},
+	}
+	v.wire.Msg = json.RawMessage(marshalWire(proto.MsgRow{By: "by", Mentions: []string{}}))
+	watchItem(h, v)
+	if got := h.Watchers(slot.group, slot.member); !reflect.DeepEqual(got, []string{"watcher"}) {
+		t.Fatalf("during takeover: watchers = %v, want [watcher]", got)
+	}
+	if err := pty.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Session is still in Takeover (hand-back has not transitioned it yet).
+	v.item.Item = 2
+	watchItem(h, v)
+	if got := h.Watchers(slot.group, slot.member); !reflect.DeepEqual(got, []string{}) {
+		t.Fatalf("after PTY stop: watchers = %v, want []", got)
+	}
+	// A later takeover re-enables watch grants for the slot.
+	pty2, _, err := h.StartPTY(slot.group, slot.member, "watch-late", Launch{Folder: t.TempDir()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.item.Item = 3
+	watchItem(h, v)
+	if got := h.Watchers(slot.group, slot.member); !reflect.DeepEqual(got, []string{"watcher"}) {
+		t.Fatalf("during next takeover: watchers = %v, want [watcher]", got)
+	}
+	if err := pty2.Close(); err != nil {
+		t.Fatal(err)
+	}
 }

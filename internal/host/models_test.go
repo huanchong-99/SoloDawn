@@ -331,3 +331,62 @@ func TestOffersPushOnRefreshAndReprobe(t *testing.T) {
 	agtCheck(t, err)
 	agtEqual(t, len(rh.cmds), 2)
 }
+
+// memberOffers reads probedModels and updates offersPart atomically so a
+// concurrent probe update cannot let an older offers list overwrite a newer one.
+func TestMemberOffersSnapshotAndChangedAreAtomic(t *testing.T) {
+	h, _, _, _ := setupRunEnv(t)
+	agtCheck(t, h.Sessions.Create(makeRunSession(SessionKey{Group: runGroup1, Member: runAI1}, GroupSession, runFolder("repo"))))
+	home := newRunHome("local")
+	oldModels := []proto.Model{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}
+	newModels := []proto.Model{{Model: "sonnet", Name: "Sonnet", Efforts: []string{"medium"}}}
+	Part[agtPart](h).storeCache(h.Now().Add(time.Minute), []agtFound{{agent: "claude", models: oldModels}})
+
+	gotOld := make(chan struct{})
+	proceed := make(chan struct{})
+	paused := false
+	prevRead := readProbedModels
+	t.Cleanup(func() { readProbedModels = prevRead })
+	readProbedModels = func(h *Host, agent string) ([]proto.Model, bool) {
+		models, ok := prevRead(h, agent)
+		if !paused {
+			paused = true
+			close(gotOld)
+			<-proceed
+		}
+		return models, ok
+	}
+
+	var got1 *[]proto.ModelOffer
+	done1 := make(chan struct{})
+	go func() {
+		defer close(done1)
+		got1 = memberOffers(h, home, "home-dev", runGroup1, runAI1)
+	}()
+	<-gotOld
+	Part[agtPart](h).storeCache(h.Now().Add(2*time.Minute), []agtFound{{agent: "claude", models: newModels}})
+
+	var got2 *[]proto.ModelOffer
+	done2 := make(chan struct{})
+	p := Part[offersPart](h)
+	if p.mu.TryLock() {
+		p.mu.Unlock()
+		got2 = memberOffers(h, home, "home-dev", runGroup1, runAI1)
+		close(done2)
+		close(proceed)
+	} else {
+		go func() {
+			defer close(done2)
+			got2 = memberOffers(h, home, "home-dev", runGroup1, runAI1)
+		}()
+		close(proceed)
+	}
+	<-done1
+	<-done2
+
+	wantOld := cutOffers(oldModels)
+	wantNew := cutOffers(newModels)
+	agtEqual(t, got1, &wantOld)
+	agtEqual(t, got2, &wantNew)
+	agtEqual(t, memberOffers(h, home, "home-dev", runGroup1, runAI1), (*[]proto.ModelOffer)(nil))
+}
