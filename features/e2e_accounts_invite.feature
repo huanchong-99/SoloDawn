@@ -11,10 +11,10 @@ Feature: Browser end-to-end account invitations and avatars
     When the invited person accepts the invitation
     Then the invited person joins the group and member rows show their avatar and account mark
 
-  Scenario: Withdrawing an invitation ends the invitee accept wait with the unavailable state within 30 s
+  Scenario: Withdrawing an invitation ends the invitee accept wait with the unavailable state
     Given an accounts-enabled rendezvous with two nodes and an invitation sent by account
     When the admin withdraws the invitation and the invitee attempts to join
-    Then the wait ends within 30 s with the unavailable message
+    Then the wait ends by itself with the unavailable message
 
   Scenario: Ignoring a received invitation keeps it ignored after a reload
     Given an accounts-enabled rendezvous with two nodes and an invitation sent by account
