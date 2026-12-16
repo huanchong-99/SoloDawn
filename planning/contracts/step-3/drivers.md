@@ -244,7 +244,7 @@ The step 3 drivers:
 | --- | --- | --- | --- | --- | --- |
 | `opencode` (T3-2) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 | `qwen` (T3-3) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
-| `dsh` | `api_key` | `1` (`DSH_PERMISSION_MODE=read-only`) `[verified in VM]`; `2`, `3` `[unverified]` (no mode turns off permission prompts) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
+| `dsh` | `api_key` | `1` (`DSH_PERMISSION_MODE=read-only`), `3` (`danger-full-access`) `[verified on macOS]`; `2` not declared (below) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
 
 **The fifth driver: DSH** (owner, 2026-12-10; R-1, R-166), repository
 `deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. Tested with pinned
@@ -276,11 +276,32 @@ Findings (2026-12-11):
 - **MCP and permissions:** `[verified on macOS]` a stdio MCP server passed per
   session in `session/new.mcpServers` as `[{name, command, args, env:[]}]` mounts
   its tools as `mcp__<name>__<tool>` and produces no `session/request_permission`
-  on calls to the node's own tools. Sensitive built-in actions (e.g. bash write
-  outside workspace) produce one `session/request_permission` (`allow-once` /
-  `reject-once`), answered with `{outcome:{outcome:"selected",optionId:"allow-once"}}`
-  or `"reject-once"`. No mode turns these off (`modes` unsupported); the driver
-  routes them to the owner's approval card.
+  on calls to the node's own tools. A request offers `allow-once` and
+  `reject-once`, answered with `{outcome:{outcome:"selected",optionId:"allow-once"}}`
+  or `"reject-once"`.
+- **Permission modes:** `[verified on macOS]` (2026-12-16, the CLI of the
+  desktop app 0.3.0-rc.2 against a scripted model endpoint on the same
+  computer; no real model turn). DSH does not ask before an action: its
+  sandbox refuses it, and only when the model repeats the call and names a
+  wider mode does DSH send one `session/request_permission`.
+
+  | `DSH_PERMISSION_MODE` | writes and commands in the folder | writes outside it | a call that names a wider mode |
+  | --- | --- | --- | --- |
+  | `read-only` (level 1) | writes refused | refused | asks |
+  | `workspace-write` (DSH's default) | run | refused | asks |
+  | `danger-full-access` (level 3) | run | run | runs, asks nothing |
+
+  With any other value the session starts without its file and command tools.
+  At level 1 the host refuses the request without a card
+  (`flows/approval.md` step 2). Level 3 needs no answer from the driver: the
+  mode sends no request. Level 2 is not declared: `workspace-write` has a
+  sandbox of DSH's own, but the containment tests of level 2 (section 7) have
+  not run against it, and no session of 1.0 runs at level 2 (R-40).
+- **Limits of the mode:** `[verified on macOS]` a session keeps the mode it was
+  created with: resumed with another `DSH_PERMISSION_MODE` it behaves as
+  before, so a changed level holds for a member's next new session. A
+  `permission.defaultPreset` in the user's own DSH configuration
+  (`~/.dsh/cordis.patch.yml`) wins over the variable.
 - **Session lifecycle, cancel, resume, UTF-8:** `[verified on macOS]`
   `session/cancel` makes an in-flight `session/prompt` return
   `{stopReason:"cancelled"}` at once and leaves the session usable;
@@ -303,7 +324,8 @@ Findings (2026-12-11):
   network, model streaming fails with `turn failed: DeepSeek Messages stream
   ended before message_stop` and the next prompt hangs.
 - **Still `[unverified]`:** Windows app-bundle path, Windows Chinese UTF-8 over
-  stdio and no console window flash; behaviour with an expired login; MCP over
+  stdio and no console window flash; the permission modes on Windows and
+  Linux, and level 3 with a real model; behaviour with an expired login; MCP over
   HTTP; live `usage_update` token counts (`[documented]` in `updates.ts`).
 
 ## 9. Open points and what is not verified

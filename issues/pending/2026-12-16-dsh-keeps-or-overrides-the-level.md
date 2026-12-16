@@ -1,0 +1,5 @@
+### 2026-12-16 · limitation · DSH can run at another permission mode than the level of its session
+
+- Symptom: measured on macOS with the CLI of the desktop app 0.3.0-rc.2. (1) A session created under one `DSH_PERMISSION_MODE` keeps it when it is resumed under another. (2) With `permission.defaultPreset` in the user's `~/.dsh/cordis.patch.yml`, a new session takes that preset and not the mode the driver passes.
+- Cause: DSH writes the mode into the session when it creates it, and its configuration file ranks above the environment variable that `dshDriver.Start` (`internal/host/dsh.go`) sets. At the default level 3 a narrower preset of the user shows as refused writes outside the folder and as approval cards (`flows/approval.md` section G). A wider preset lifts level 1 (measured too), which no session uses while level control is postponed (R-40).
+- Status: open; to settle when levels become configurable. A `--patch` file, which the driver already passes for a group session, ranks above the user's configuration (measured) and could carry the level.

@@ -116,6 +116,8 @@ func (p *process) step(dir string, msg []byte) error {
 		return p.eof()
 	case "mcp<-cli", "mcp->cli":
 		return p.mcpStep(dir, msg)
+	case "dsh-write":
+		return p.dshWrite(msg)
 	}
 	return p.httpStep(dir, msg)
 }
