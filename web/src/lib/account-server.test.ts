@@ -1414,7 +1414,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
       expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function));
       await vi.advanceTimersByTimeAsync(45);
       expect(joinSig?.aborted).toBe(false);
-      await expect(b.service.accept(invId, 'Kai')).rejects.toThrow('expired');
+      await expect(b.service.accept(invId, 'Kai')).rejects.toMatchObject({ code: 'expired' });
 
       // Security: after withdrawal the real home is silent; accept times out with InviteUnavailable.
       const inv2 = 'DDDDDDDDDDDDDDDDDDDDDA';
@@ -1503,7 +1503,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     const sentBefore = b.sent.length;
     await b.service.ignore(inv2);
     expect(b.sent).toHaveLength(sentBefore);
-    await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('expired');
+    await expect(b.service.accept(inv2, 'Kai')).rejects.toMatchObject({ code: 'expired' });
     deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
     expect(b.heard.received).toHaveBeenCalledTimes(5);
     expect(JSON.parse(ignoredStore.getItem('sd-ignored-invites')!)).toHaveProperty(inv2);
@@ -1592,14 +1592,14 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     deliver(pathUrl, 'home-1', makeInvited({ id: inv3, expires: soon }));
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(soon);
     try {
-      await expect(b.service.accept(inv3, 'Kai')).rejects.toThrow('expired');
+      await expect(b.service.accept(inv3, 'Kai')).rejects.toMatchObject({ code: 'expired' });
     } finally {
       nowSpy.mockRestore();
     }
 
     // Security: signOut clears received invitations and ignores subsequent invited frames.
     await b.service.signOut(false);
-    await expect(b.service.accept(inv3, 'Kai')).rejects.toThrow('expired');
+    await expect(b.service.accept(inv3, 'Kai')).rejects.toMatchObject({ code: 'expired' });
     const inv4 = 'FFFFFFFFFFFFFFFFFFFFFA';
     deliver(pathUrl, 'home-1', makeInvited({ id: inv4 }));
     expect(b.heard.received).toHaveBeenCalledTimes(6);

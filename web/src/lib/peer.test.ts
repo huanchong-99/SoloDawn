@@ -122,7 +122,12 @@ it('joins a room on its existing path and only rejoins it while watched', async 
   expect(heard).toHaveBeenLastCalledWith(rv, joined);
 
   stop();
+  const signedIn = () => [rv, lan, 'ws://elsewhere/rv'].map((url) => session.signedIn(url));
+  expect(signedIn()).toEqual([false, false, false]);
+  reopened.hear({ t: 'ready', ice: [], ttl: 3600 });
+  expect(signedIn()).toEqual([true, false, false]);
   reopened.hear({ t: 'closed' });
+  expect(signedIn()).toEqual([false, false, false]);
   dispatchEvent(new Event('online'));
   await vi.waitFor(() => expect(clients).toHaveLength(5));
   expect(clients[4].sent.map(({ t }) => t)).toEqual(['watch']);
