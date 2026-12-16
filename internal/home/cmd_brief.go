@@ -70,7 +70,18 @@ func (s *State) briefCheck(c Command, p *proto.Post[proto.BriefBody]) ([]string,
 	if refusal := s.briefMembers(p.Body, reqID); refusal != nil {
 		return nil, nil, refusal
 	}
-	return mentions, replaced, nil
+	return mentions, replaced, s.briefOffers(p.Body.Tasks)
+}
+
+// briefOffers refuses a model or an effort that the assignee of its task does
+// not offer.
+func (s *State) briefOffers(tasks []proto.BriefTask) *Refusal {
+	for i, entry := range tasks {
+		if fault := offersFault(s.AIs[entry.Assignee], entry.Model, entry.Effort); fault != "" {
+			return &Refusal{"conflict", fmt.Sprintf("task %d of the brief: %s", i, fault)}
+		}
+	}
+	return nil
 }
 
 func briefReqForPost(c Command, b *proto.BriefBody) (string, *proto.MsgRow, *Refusal) {

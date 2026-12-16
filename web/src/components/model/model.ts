@@ -10,6 +10,14 @@ export function listedModels(host: Home | undefined, cli: string): Listed[] | un
   return host && nodes.infos.get(host)?.agents.find((agent) => agent.agent === cli)?.models;
 }
 
+/** The models `ai` may take: what its CLI lists in `host.info`, known for this person's own
+ *  computers, else the `offers` of its member row, as for a colleague's AI (contracts/rows.md
+ *  section 2); `undefined` when neither is known. */
+export function offeredModels(host: Home | undefined, ai: AIMemberRow): Listed[] | undefined {
+  const listed = listedModels(host, ai.cli);
+  return listed?.length ? listed : ai.offers?.map((offer) => ({ ...offer, tier: '' }));
+}
+
 /** The model and level of `draft` that differ from `ai`. */
 export function modelChanges(
   ai: AIMemberRow,

@@ -122,6 +122,26 @@ describe('systemText', () => {
       { code: 'turn_interrupted', ai: codex, reason: 'crash', detail: "the 'x' folder is gone" },
       "Codex $& $''s turn crashed. · the 'x' folder is gone",
     ],
+    // An empty account is said in words, with the service's own text after them.
+    [
+      {
+        code: 'turn_interrupted',
+        ai: codex,
+        reason: 'crash',
+        task,
+        detail: 'Internal error: turn failed: Insufficient Balance',
+      },
+      "The account Codex $& $' works with has no credit left, so this turn did not finish. Top it up, then @ the AI again. · T-12 · Internal error: turn failed: Insufficient Balance",
+    ],
+    [
+      {
+        code: 'turn_interrupted',
+        ai: codex,
+        reason: 'crash',
+        detail: 'Credit balance is too low',
+      },
+      "The account Codex $& $' works with has no credit left, so this turn did not finish. Top it up, then @ the AI again. · Credit balance is too low",
+    ],
     [{ code: 'turn_interrupted', ai: codex, reason: 'timeout' }, "Codex $& $''s turn timed out."],
     [
       { code: 'turn_interrupted', ai: codex, reason: 'stop', task },
@@ -219,6 +239,8 @@ describe('req_over system notice and link target', () => {
 
   it('formats req_over and resolves its board section link when held or absent', () => {
     const notice = row('row-msg-system-req_over', { ts }) as Extract<p.MsgRow, { kind: 'system' }>;
+    // Another requirement is held, not the one the notice names.
+    group.apply([row('row-req', { id: 'general', num: 0 })]);
     expect(systemText(group, notice)).toBe('w_e99Tf has used 200 of 200 wake-ups');
     expect(systemLink(group, notice)).toEqual({
       href: `#/groups/${g}/board`,
@@ -232,6 +254,14 @@ describe('req_over system notice and link target', () => {
       href: `#/groups/${g}/board/3`,
       req: reqId,
       num: 3,
+    });
+
+    // General has the number 0, and no page of its own on the board.
+    const ofGeneral = { ...notice, body: { ...notice.body, req: 'general' } } as typeof notice;
+    expect(systemLink(group, ofGeneral)).toEqual({
+      href: `#/groups/${g}/board`,
+      req: 'general',
+      num: 0,
     });
 
     prefs.lang = 'zh-CN';

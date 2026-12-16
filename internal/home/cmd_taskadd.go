@@ -92,7 +92,7 @@ func (s *State) taddChecks(c Command, a taddAdd) *Refusal {
 	if s.tskTaken(c.Disk, string(a.ID)) {
 		return &Refusal{"conflict", "the id of the task is taken"}
 	}
-	for _, check := range []func(taddAdd) *Refusal{s.taddRoles, s.taddAfter, s.taddRepo, s.taddWithin} {
+	for _, check := range []func(taddAdd) *Refusal{s.taddRoles, s.taddOffers, s.taddAfter, s.taddRepo, s.taddWithin} {
 		if refusal := check(a); refusal != nil {
 			return refusal
 		}
@@ -103,6 +103,13 @@ func (s *State) taddChecks(c Command, a taddAdd) *Refusal {
 func (s *State) taddRoles(a taddAdd) *Refusal {
 	if !s.briefWorking(string(a.Assignee)) {
 		return &Refusal{"conflict", "assignee must be a working AI of the group"}
+	}
+	return nil
+}
+
+func (s *State) taddOffers(a taddAdd) *Refusal {
+	if fault := offersFault(s.AIs[string(a.Assignee)], a.Model, a.Effort); fault != "" {
+		return &Refusal{"conflict", fault}
 	}
 	return nil
 }

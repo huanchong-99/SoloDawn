@@ -73,7 +73,7 @@ func hevStatus(s *State, c Command) (Result, *Refusal) {
 // within the bounds of the member row's table (planning/contracts/rows.md
 // section 2), which is all the home checks of them.
 func hevOffersFit(offers *[]proto.ModelOffer) bool {
-	return offers == nil || len(*offers) <= 24 && !slices.ContainsFunc(*offers, hevOfferOver)
+	return offers == nil || len(*offers) <= offersMost && !slices.ContainsFunc(*offers, hevOfferOver)
 }
 
 func hevOfferOver(o proto.ModelOffer) bool {

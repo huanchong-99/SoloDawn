@@ -1,5 +1,5 @@
 // End-to-end tests for rc.16 account invitations (lookup by GitHub login, receive, accept,
-// withdraw -> unavailable within 30 s, ignore persistence across reload) and member row avatars
+// withdraw -> unavailable, ignore persistence across reload) and member row avatars
 // and account marks.
 import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import type { Browser, BrowserContext, Page } from 'playwright';
@@ -151,11 +151,10 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   );
 
   Scenario(
-    'Withdrawing an invitation ends the invitee accept wait with the unavailable state within 30 s',
+    'Withdrawing an invitation ends the invitee accept wait with the unavailable state',
     ({ Given, When, Then }) => {
       let admin: Page;
       let invitee: Page;
-      let startedAt = 0;
 
       Given(
         'an accounts-enabled rendezvous with two nodes and an invitation sent by account',
@@ -176,15 +175,14 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
 
         const card = invitee.locator('.account-received');
         await card.getByRole('button', { name: 'Accept' }).click();
-        startedAt = Date.now();
         await card.getByRole('button', { name: 'Join' }).click();
       });
 
-      Then('the wait ends within 30 s with the unavailable message', async () => {
+      Then('the wait ends by itself with the unavailable message', async () => {
+        // The page gives up after 30 s; account-server.test.ts checks that time on a fake clock.
+        // Measured from here it includes the runner's own delays, so this wait leaves room.
         const failed = invitee.locator('.account-received .failed');
-        await failed.waitFor({ state: 'visible', timeout: 32_000 });
-        const elapsedMs = Date.now() - startedAt;
-        expect(elapsedMs).toBeLessThan(32_000);
+        await failed.waitFor({ state: 'visible', timeout: 50_000 });
         await poll(() => failed.textContent()).toContain(
           "The group owner's computer did not answer. It may be offline, or the invitation may have been withdrawn.",
         );

@@ -73,6 +73,27 @@ Feature: Briefs and their confirmation in the home
     Then the home answers "conflict" with "Add AI"
     And the home holds no task and has queued no item
 
+  Scenario Outline: A brief names only models that the assignee's CLI offers
+    Given a group home with a secretary and three working AIs
+    And the CLI of "ai-one" lists "<listed>"
+    When the secretary posts a brief whose task for "ai-one" has model "<model>" and effort "<effort>"
+    Then the home answers "conflict"
+    And the refusal says '<valid>'
+    And the home holds no task and has queued no item
+    When the secretary posts a brief whose task for "ai-one" has model "<corrected>" and effort ""
+    Then the home answers ok
+
+    Examples:
+      | listed                           | model        | effort | valid                                                   | corrected       |
+      | gpt-5.4 (low, high) gpt-5.4-mini | opus         |        | It offers ["gpt-5.4" "gpt-5.4-mini"]: take one of these | gpt-5.4-mini    |
+      | gpt-5.4 (low, high) gpt-5.4-mini | gpt-5.4      | ultra  | It offers ["low" "high"]: take one of these             |                 |
+      | opus sonnet                      | claude-gpt-5 |        | or leave model out for the AI's default                 | claude-opus-5-5 |
+
+  Scenario: A brief may name any model while the list of the assignee's CLI is not known
+    Given a group home with a secretary and three working AIs
+    When the secretary posts a brief whose task for "ai-one" has model "opus" and effort "high"
+    Then the home answers ok
+
   # A brief in a requirement of the group board. These scenarios run on the board home: Alex owns
   # the group and its AIs, and Bob is a member. The board brief of a scenario has two tasks: task 1
   # for "ai-three", and task 2 for "ai-one", which

@@ -23,6 +23,15 @@ Feature: Tasks in a requirement
     When the secretary adds T-6 "Keep the last path" to REQ-1 for "ai-three"
     Then the board home answers "limit"
 
+  Scenario: An added task names only a model that the assignee's CLI offers
+    Given a board home with requirement REQ-1 in work
+    And in the board home the CLI of "ai-three" lists "gpt-5.4 (low, high) gpt-5.4-mini"
+    When the secretary adds T-3 "Log every switch" to REQ-1 for "ai-three" with model "opus"
+    Then the board home answers "conflict"
+    And the board home says 'It offers ["gpt-5.4" "gpt-5.4-mini"]: take one of these'
+    When the secretary adds T-3 "Log every switch" to REQ-1 for "ai-three" with model "gpt-5.4-mini"
+    Then the board home answers ok
+
   Scenario: A submission says where its work is, and must with a shared repository (A12.36)
     Given a board home with requirement REQ-1 in work
     When "ai-one" submits T-1 on branch "t1-path" at commit "9f2c1ab"

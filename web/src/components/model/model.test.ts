@@ -3,7 +3,7 @@ import { Home } from '../../lib/groups.svelte';
 import { goldens } from '../../lib/mock';
 import { nodes } from '../../lib/nodes.svelte';
 import { AIMemberRow, decode, HostInfoPush } from '../../lib/proto';
-import { listedModels, modelChanges } from './model';
+import { listedModels, modelChanges, offeredModels } from './model';
 
 const ai = decode(AIMemberRow, goldens['row-member-ai']);
 const home = new Home({ user: ai.user, sign: () => new Promise(() => {}) });
@@ -43,6 +43,20 @@ describe('model helpers', () => {
       ],
     });
     expect(listedModels(home, 'claude')).toEqual(models);
+  });
+
+  it('offers what the computer lists, else what the member row offers', () => {
+    const offer = { model: 'opus', name: 'Opus', efforts: ['low'] };
+    const listed = { model: 'haiku', name: 'Haiku', efforts: [], tier: 'light' };
+    const info = decode(HostInfoPush, goldens['host-info-push']);
+    const lists = (models: (typeof listed)[]) =>
+      nodes.infos.set(home, { ...info, agents: [{ ...info.agents[0], agent: ai.cli, models }] });
+    expect(offeredModels(undefined, { ...ai, offers: undefined })).toBeUndefined();
+    expect(offeredModels(undefined, { ...ai, offers: [offer] })).toEqual([{ ...offer, tier: '' }]);
+    lists([]);
+    expect(offeredModels(home, { ...ai, offers: [offer] })).toEqual([{ ...offer, tier: '' }]);
+    lists([listed]);
+    expect(offeredModels(home, { ...ai, offers: [offer] })).toEqual([listed]);
   });
 
   it('sends only changed model and effort including clearing either field', () => {

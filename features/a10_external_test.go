@@ -359,7 +359,9 @@ func (w *externalWorld) keepWaiting() error {
 func (w *externalWorld) timedWait() error {
 	start := time.Now()
 	got := runExternalCLI(w.waitCommand("2"))
-	if elapsed := time.Since(start); elapsed < 2*time.Second || elapsed > 5*time.Second {
+	// No upper bound: the process start and the runner's delays count here. The
+	// exact time is checked on a fake clock (host_external.feature).
+	if elapsed := time.Since(start); elapsed < 2*time.Second {
 		return fmt.Errorf("two-second wait took %v", elapsed)
 	}
 	return got.expect(3)

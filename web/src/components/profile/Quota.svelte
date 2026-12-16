@@ -4,7 +4,7 @@
   import type { AIMemberRow } from '../../lib/proto';
 
   /** The AI's usage line: its share of the window and when it resets, the turns of today, or that
-   *  nothing was reported. */
+   *  the AI has reported nothing, which some CLIs never do. */
   let { ai }: { ai: AIMemberRow } = $props();
   const meter = $derived(usageMeter(ai, prefs.lang));
 </script>
