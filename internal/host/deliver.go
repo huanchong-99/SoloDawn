@@ -218,41 +218,27 @@ func (d *delivery) replaceHome(h *Host, group, device string, moved bool) {
 	}
 	h.Rows.Reset(group)
 	if gs != nil {
-		d.dropLocked(group, gs)
+		d.dropLocked(group, gs, gs.home != device)
 		*gs = groupSync{home: device}
 	}
 }
 
 // dropLocked drops what a home sent for a group.
-func (d *delivery) dropLocked(group string, gs *groupSync) {
+func (d *delivery) dropLocked(group string, gs *groupSync, dropHeld bool) {
 	for _, ch := range gs.waiters {
 		close(ch)
 	}
-	maps.DeleteFunc(d.held, func(key aiGroupKey, _ []verifiedItem) bool { return key.group == group })
+	if dropHeld {
+		maps.DeleteFunc(d.held, func(key aiGroupKey, _ []verifiedItem) bool { return key.group == group })
+	}
 }
 
 // forget drops a group this node no longer reads.
 func (d *delivery) forget(group string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.forgetLocked(group)
-}
-
-// forgetHome drops group if device is still its recorded home.
-func (d *delivery) forgetHome(group, device string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	gs := d.groups[group]
-	if gs == nil || gs.home != device {
-		return false
-	}
-	d.forgetLocked(group)
-	return true
-}
-
-func (d *delivery) forgetLocked(group string) {
 	if gs := d.groups[group]; gs != nil {
-		d.dropLocked(group, gs)
+		d.dropLocked(group, gs, true)
 		delete(d.groups, group)
 	}
 	maps.DeleteFunc(d.pre, func(key aiGroupKey, _ []*preemption) bool { return key.group == group })
@@ -931,11 +917,11 @@ func stepAI(h *Host, d *delivery, key aiGroupKey) bool {
 		}
 		return false
 	}
+	drainOpenWaits(h, d, key, ai.agent)
 	if ai.agent == externalAgent {
-		extDrainAndWake(h, d, key)
+		extWake(h, key)
 		return false
 	}
-	drainOpenWaits(h, d, key, ai.agent)
 	return stepSessions(h, d, key, ai)
 }
 
@@ -1234,15 +1220,16 @@ func refuseHeldNotHosted(h *Host, d *delivery, key aiGroupKey) {
 
 func drainOpenWaits(h *Host, d *delivery, key aiGroupKey, agent string) {
 	d.mu.Lock()
-	queue := slices.Clone(d.held[key])
+	queue := d.held[key]
+	delete(d.held, key)
 	d.mu.Unlock()
-	handed := map[int64]bool{}
+	var kept []verifiedItem
 	for _, v := range queue {
-		if tryOpenWait(h, v, agent) {
-			handed[v.item.Item] = true
+		if !tryOpenWait(h, v, agent) {
+			kept = append(kept, v)
 		}
 	}
-	d.removeHeldItems(key, handed)
+	d.prependHeld(key, kept)
 }
 
 func (d *delivery) groupSyncActive(group string) bool {

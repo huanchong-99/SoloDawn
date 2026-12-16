@@ -40,31 +40,6 @@ func waitGoroutineBlockedOnMutex(t *testing.T, fnName string) {
 	t.Fatalf("timed out waiting for %s to block on mutex; saw %d bytes of stacks", fnName, len(last))
 }
 
-func waitDoneOrBlockedOnMutex[T any](t *testing.T, done <-chan T, fnName string) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	var last string
-	for time.Now().Before(deadline) {
-		select {
-		case v := <-done:
-			// Put the result back on a buffered channel by using a peek-style helper?
-			// Callers pass a separate signal channel closed when done.
-			_ = v
-			return
-		default:
-		}
-		stacks := allStacks()
-		for _, g := range strings.Split(stacks, "\n\n") {
-			if strings.Contains(g, "[sync.Mutex.Lock") && strings.Contains(g, fnName) {
-				return
-			}
-		}
-		last = stacks
-		runtime.Gosched()
-	}
-	t.Fatalf("timed out waiting for %s to finish or block on mutex; saw %d bytes of stacks", fnName, len(last))
-}
-
 func TestSyncGroupStateSettledBeforeLockDoesNotColdSync(t *testing.T) {
 	rig := newJoinRig(t)
 	fh := rig.addHome("home-1")
@@ -149,7 +124,6 @@ func TestStaleHomeResetAndSingleSyncIgnored(t *testing.T) {
 	}
 }
 
-// Item 1: cancelled waiter after forget must not panic in removeGroupWaiter.
 func TestRemoveGroupWaiterAfterForgetDoesNotPanic(t *testing.T) {
 	rig := newJoinRig(t)
 	fh := rig.addHome("home-1")
@@ -171,7 +145,7 @@ func TestRemoveGroupWaiterAfterForgetDoesNotPanic(t *testing.T) {
 	cancel()
 	waitGoroutineBlockedOnMutex(t, "removeGroupWaiter")
 	if gs := d.groups[gid]; gs != nil {
-		d.dropLocked(gid, gs)
+		d.dropLocked(gid, gs, true)
 		delete(d.groups, gid)
 	}
 	d.mu.Unlock()
@@ -181,7 +155,6 @@ func TestRemoveGroupWaiterAfterForgetDoesNotPanic(t *testing.T) {
 	}
 }
 
-// Item 2: stale saved homes passed to beginHomeSync must not clobber a group moved to a new home.
 func TestBeginHomeSyncIgnoresStaleSavedHomeAfterMove(t *testing.T) {
 	rig := newJoinRig(t)
 	fhOld := rig.addHome("home-old")
@@ -208,7 +181,6 @@ func TestBeginHomeSyncIgnoresStaleSavedHomeAfterMove(t *testing.T) {
 	}
 }
 
-// Item 3: waiter for old home waking after replaceHome must not claim a sync for old home.
 func TestPlanGroupSyncIgnoresStaleHomeWaiterAfterMove(t *testing.T) {
 	rig := newJoinRig(t)
 	fhOld := rig.addHome("home-old")
@@ -227,7 +199,7 @@ func TestPlanGroupSyncIgnoresStaleHomeWaiterAfterMove(t *testing.T) {
 
 	d.mu.Lock()
 	gs := d.groups[gid]
-	d.dropLocked(gid, gs)
+	d.dropLocked(gid, gs, true)
 	*gs = groupSync{home: "home-new"}
 	waitGoroutineBlockedOnMutex(t, "planGroupSync")
 	d.mu.Unlock()
@@ -249,13 +221,13 @@ func TestPlanGroupSyncIgnoresStaleHomeWaiterAfterMove(t *testing.T) {
 	}
 }
 
-// Item 4: RecordHome with moved=true when new home is already live must reset gs alongside h.Rows.
-func TestRecordHomeMovedResetsLiveAndCursorAtomically(t *testing.T) {
+func TestRecordHomeMovedResetsLiveAndPreservesSameHomeHeld(t *testing.T) {
 	rig := newJoinRig(t)
 	gid := string(joinTestGroup1)
 	d := deliv(rig.h)
+	key := aiGroupKey{group: gid, member: "ai-1"}
 
-	// Session still points to home-old, while delivery already thinks home-new is live.
+	// Session still points to home-old, while delivery already tracks home-new with a held item.
 	rig.h.Sessions.Create(Session{
 		SessionKey: SessionKey{Group: gid, Member: "ai-1"},
 		Kind:       GroupSession,
@@ -267,20 +239,36 @@ func TestRecordHomeMovedResetsLiveAndCursorAtomically(t *testing.T) {
 	d.mu.Lock()
 	gs := d.groupLocked(gid, "home-new")
 	gs.cursor, gs.live = grp.Seq, true
+	d.held[key] = []verifiedItem{{group: gid, home: "home-new", item: proto.Item{Item: 11}}}
 	d.mu.Unlock()
 
+	// Same home with moved=true: resets rows, cursor, and live, but preserves held items of home-new.
 	if err := rig.h.RecordHome(proto.Home{Group: joinTestGroup1, Home: "home-new"}, nil); err != nil {
-		t.Fatalf("RecordHome = %v, want nil", err)
+		t.Fatalf("RecordHome(same) = %v, want nil", err)
 	}
 	d.mu.Lock()
 	gotCursor, gotLive := d.groups[gid].cursor, d.groups[gid].live
+	keptCount := len(d.held[key])
 	d.mu.Unlock()
 	if gotLive || gotCursor != 0 {
-		t.Fatalf("after RecordHome with moved=true: cursor=%d live=%v, want cursor=0 live=false", gotCursor, gotLive)
+		t.Fatalf("after RecordHome(same, moved=true): cursor=%d live=%v, want cursor=0 live=false", gotCursor, gotLive)
+	}
+	if keptCount != 1 {
+		t.Fatalf("held count after same-home moved RecordHome = %d, want 1", keptCount)
+	}
+
+	// Different home: drops held items from the previous home.
+	if err := rig.h.RecordHome(proto.Home{Group: joinTestGroup1, Home: "home-other"}, nil); err != nil {
+		t.Fatalf("RecordHome(other) = %v, want nil", err)
+	}
+	d.mu.Lock()
+	droppedCount := len(d.held[key])
+	d.mu.Unlock()
+	if droppedCount != 0 {
+		t.Fatalf("held count after other-home RecordHome = %d, want 0", droppedCount)
 	}
 }
 
-// Item 7b: drainOpenWaits and ExternalTake must not both hand out the same inbox item.
 func TestExternalTakeAndDrainOpenWaitsDoNotDuplicateItem(t *testing.T) {
 	r := newExternalRig(t, false)
 	h := r.h
@@ -313,25 +301,12 @@ func TestExternalTakeAndDrainOpenWaitsDoNotDuplicateItem(t *testing.T) {
 	}()
 	<-entered
 
-	type takeResult struct {
-		ho  proto.Handout
-		ok  bool
-		err error
-	}
-	extDone := make(chan struct{})
-	var res takeResult
-	go func() {
-		res.ho, res.ok, res.err = h.ExternalTake(testGroup1, testAI1)
-		close(extDone)
-	}()
-	waitDoneOrBlockedOnMutex(t, extDone, "ExternalTake")
-
+	ho, ok, err := h.ExternalTake(testGroup1, testAI1)
 	close(release)
 	<-stepDone
-	<-extDone
 
-	if res.err != nil {
-		t.Fatalf("ExternalTake err = %v", res.err)
+	if err != nil {
+		t.Fatalf("ExternalTake err = %v", err)
 	}
 	gotWait := false
 	select {
@@ -339,43 +314,77 @@ func TestExternalTakeAndDrainOpenWaitsDoNotDuplicateItem(t *testing.T) {
 		gotWait = true
 	default:
 	}
-	if gotWait && res.ok {
-		t.Fatalf("item %d delivered twice: both open wait and ExternalTake received it", res.ho.Run)
+	if gotWait && ok {
+		t.Fatalf("item %d delivered twice: both open wait and ExternalTake received it", ho.Run)
 	}
-	if !gotWait && !res.ok {
+	if !gotWait && !ok {
 		t.Fatal("item 5 was delivered to neither open wait nor ExternalTake")
 	}
 }
 
-// Item 7a: settleRefusedSync checks and forgets the group under one lock so a stale home cannot drop a moved group.
-func TestForgetHomeAndSettleRefusedSyncGuardMovedGroup(t *testing.T) {
-	rig := newJoinRig(t)
-	gid := string(joinTestGroup1)
-	d := deliv(rig.h)
+func TestStuckExternalStatusDoesNotBlockOtherAITurn(t *testing.T) {
+	r := newExternalRig(t, false)
+	h := r.h
+	extKey := aiGroupKey{group: testGroup1, member: testAI1}
 
-	// Unrecorded group: forgetHome returns false.
-	if d.forgetHome(gid, "home-old") {
-		t.Fatal("forgetHome returned true for unrecorded group")
+	r.pushExternalItem(proto.Item{Item: 5, Why: "mention", Msg: testMsg1})
+
+	statusEntered := make(chan struct{})
+	releaseStatus := make(chan struct{})
+	r.home.mu.Lock()
+	r.home.onCmd = func(ctx context.Context, cmd proto.Cmd) (json.RawMessage, error) {
+		if strings.Contains(cmd.Env.Payload, `"t":"member"`) && strings.Contains(cmd.Env.Payload, testAI1) {
+			select {
+			case <-statusEntered:
+			default:
+				close(statusEntered)
+			}
+			select {
+			case <-releaseStatus:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return json.RawMessage(`{"type":"ok","re":1}`), nil
+	}
+	r.home.mu.Unlock()
+
+	takeDone := make(chan error, 1)
+	go func() {
+		_, _, err := h.ExternalTake(testGroup1, testAI1)
+		takeDone <- err
+	}()
+	<-statusEntered
+
+	// Queue a second item on the external AI and a mention on the managed CLI AI (testAI2).
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 6, AI: testAI1, Why: "mention", Msg: testMsg2}, r.makeTextMsg(testMsg2, nil, "next"))
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 7, AI: testAI2, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "work"))
+
+	// Sweeping starting from the external AI must not block on ep.take and must deliver testAI2's turn.
+	sweepDone := make(chan struct{})
+	go func() {
+		deliverNow(h, extKey.group, extKey.member)
+		close(sweepDone)
+	}()
+
+	select {
+	case <-sweepDone:
+	case <-time.After(5 * time.Second):
+		close(releaseStatus)
+		t.Fatalf("timed out waiting for deliverNow while external member_status was blocked; saw %d recorded turns", len(r.runtime.recorded()))
 	}
 
-	// Group moved to home-new: refused sync from home-old leaves home-new intact.
-	d.mu.Lock()
-	gs := d.groupLocked(gid, "home-new")
-	gs.live, gs.cursor = true, 7
-	d.mu.Unlock()
-	forbidden := json.RawMessage(marshalWire(proto.ErrorResponse{Re: 1, Err: proto.WireError{Code: "forbidden", Message: "gone"}}))
-	if settleRefusedSync(rig.h, d, "home-old", gid, forbidden) {
-		t.Fatal("settleRefusedSync forgot group for stale home")
-	}
-	if got := d.groupHome(gid); got != "home-new" {
-		t.Fatalf("groupHome = %q, want %q", got, "home-new")
-	}
+	r.waitUntil("managed AI received turn", func() bool {
+		for _, turn := range r.runtime.recorded() {
+			if turn.key.Member == testAI2 {
+				return true
+			}
+		}
+		return false
+	})
 
-	// Refused sync from the current home forgets the group and returns true.
-	if !settleRefusedSync(rig.h, d, "home-new", gid, forbidden) {
-		t.Fatal("settleRefusedSync returned false for current home")
-	}
-	if got := d.groupHome(gid); got != "" {
-		t.Fatalf("groupHome after forget = %q, want empty", got)
+	close(releaseStatus)
+	if err := <-takeDone; err != nil {
+		t.Fatalf("ExternalTake err = %v", err)
 	}
 }

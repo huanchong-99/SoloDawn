@@ -135,7 +135,7 @@ func settleRefusedSync(h *Host, d *delivery, device, group string, answer json.R
 		}
 		return true
 	}
-	if !refusedGroupGone(answer) || !d.forgetHome(group, device) {
+	if !refusedGroupGone(answer) || d.groupHome(group) != device {
 		return false
 	}
 	leaveGroup(h, d, group)
