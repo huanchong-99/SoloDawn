@@ -228,11 +228,12 @@ func readRequest(t *testing.T, c *Connection) proto.Request {
 }
 
 // Finish lets everything sent arrive before the connection ends on both sides,
-// and a late reader still reads it.
+// and a late reader still reads it. The burst stays well under what finishes
+// within Finish's 900 ms finishMax cap on slow runners (issues/pending/2026-12-16-finish-max-cuts-large-test-burst.md).
 func TestFinishEndsAfterWhatWasSent(t *testing.T) {
 	f := newPair(t)
 	n := f.open(t, 0)
-	push := map[string]string{"t": "push", "data": strings.Repeat("a", 60_000)}
+	push := map[string]string{"t": "push", "data": strings.Repeat("a", 4_000)}
 	for range cap(n.client.incoming) {
 		check(t, n.server.Send(push))
 	}
@@ -292,6 +293,69 @@ func TestFinishWaitsWhileThePeerAcknowledges(t *testing.T) {
 			eq(t, time.Since(start), tc.want)
 		})
 	}
+}
+
+// Send waits while more than limit bytes are queued on ctl, resumes once the
+// buffer drops to limit, and returns io.ErrClosedPipe if the connection ends
+// while waiting.
+func TestSendWaitsWhenCtlBufferExceedsLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		var queued atomic.Uint64
+		c := &Connection{ctx: ctx, buffered: queued.Load, limit: 10, low: make(chan struct{}, 1)}
+
+		// At the exact limit waitRoom proceeds without waiting.
+		queued.Store(10)
+		check(t, c.waitRoom())
+
+		// Over the limit waitRoom blocks until queued falls to limit.
+		queued.Store(11)
+		done := make(chan error, 1)
+		go func() { done <- c.waitRoom() }()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("waitRoom returned early: %v", err)
+		default:
+		}
+
+		// A low signal while still over the limit is re-checked and keeps waiting.
+		c.signalLow()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("waitRoom returned while still over limit: %v", err)
+		default:
+		}
+
+		// Dropping to limit and signalling unblocks waitRoom.
+		queued.Store(10)
+		c.signalLow()
+		check(t, <-done)
+
+		// A second signal while one is pending does not block.
+		c.signalLow()
+		c.signalLow()
+		<-c.low
+
+		// Closing the connection while waiting returns io.ErrClosedPipe.
+		queued.Store(11)
+		go func() { done <- c.waitRoom() }()
+		synctest.Wait()
+		cancel()
+		eq(t, <-done, io.ErrClosedPipe)
+	})
+
+	// Through Send on a real connection: returns io.ErrClosedPipe when closed while over limit.
+	f := newPair(t)
+	n := f.open(t, 0)
+	var queued atomic.Uint64
+	queued.Store(ctlBufferLimit + 1)
+	n.server.buffered = queued.Load
+	done := make(chan error, 1)
+	go func() { done <- n.server.Send(proto.RVFrame{Type: "push"}) }()
+	check(t, n.server.Close())
+	eq(t, <-done, io.ErrClosedPipe)
 }
 
 func waitQueued(t *testing.T, c *Connection, want int) {

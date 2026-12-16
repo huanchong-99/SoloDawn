@@ -190,3 +190,85 @@ func TestRunIdleChecksEveryResultOutput(t *testing.T) {
 		})
 	}
 }
+
+// One group at its command bound answers busy without blocking, coalesces
+// waiting ticks, and does not slow another group on the same loop.
+func TestRunGroupCmdBoundAndCrossGroupIsolation(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	l, err := StartLoop(LoopConfig{Store: db, Home: "home", Owner: "owner", Logs: func(string) *identity.Log { return nil }, Tables: NodeTables()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := make(runTestClient, runCmdLimit+16)
+	c := l.Attach("device", client)
+
+	groupA := "CQkJCQkJCQkJCQkJCQkJCQ"
+	groupB := "CgoKCgoKCgoKCgoKCgoKCg"
+	envA := proto.Envelope{Payload: `{"g":"` + groupA + `"}`}
+	envB := proto.Envelope{Payload: `{"g":"` + groupB + `"}`}
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	l.route(groupA, func(*runGroup) {
+		close(entered)
+		<-release
+	})
+	<-entered
+
+	for re := int64(1); re <= runCmdLimit; re++ {
+		l.Cmd(c, re, envA)
+	}
+	l.Cmd(c, runCmdLimit+1, envA)
+	runSame(t, <-client, any(proto.ErrorResponse{
+		Re:  runCmdLimit + 1,
+		Err: proto.WireError{Code: "busy", Message: "the group has too many commands waiting"},
+	}))
+
+	// Another group on the same loop still answers while groupA is over its bound.
+	l.Cmd(c, 999, envB)
+	runSame(t, <-client, any(proto.ErrorResponse{
+		Re:  999,
+		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
+	}))
+
+	// Repeated ticks while groupA is blocked enqueue at most one waiting tick.
+	l.mu.Lock()
+	beforeTick := len(l.groups[groupA].jobs.items)
+	l.mu.Unlock()
+	l.Tick(time.Unix(1, 0))
+	l.Tick(time.Unix(2, 0))
+	l.Tick(time.Unix(3, 0))
+	l.mu.Lock()
+	afterTick := len(l.groups[groupA].jobs.items)
+	tickPending := l.groups[groupA].tickPending
+	l.mu.Unlock()
+	runSame(t, tickPending, true)
+	runSame(t, afterTick-beforeTick, 1)
+
+	close(release)
+	for re := int64(1); re <= runCmdLimit; re++ {
+		runSame(t, <-client, any(proto.ErrorResponse{
+			Re:  re,
+			Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
+		}))
+	}
+
+	// After draining, groupA accepts commands again and clears tickPending.
+	l.Cmd(c, runCmdLimit+2, envA)
+	runSame(t, <-client, any(proto.ErrorResponse{
+		Re:  runCmdLimit + 2,
+		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
+	}))
+	l.mu.Lock()
+	if g := l.groups[groupA]; g != nil {
+		runSame(t, g.tickPending, false)
+	}
+	l.mu.Unlock()
+
+	l.Close()
+	l.Cmd(c, runCmdLimit+3, envA)
+}

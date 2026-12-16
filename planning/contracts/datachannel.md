@@ -32,6 +32,10 @@ messages it accepts from a peer depends on who the peer is (section 8).
   read: `{"t":"synced","re":4,"ok":true,"g":"…","seq":7}` answers a `cmd`
   as `{"re":4,"ok":true}`. A request failed this way has had no response
   from the other side, and the connection stays open.
+- A sender pauses writing to `ctl` while more than 1 MiB is queued in the
+  data channel's send buffer (as for `pty:` in section 7); if a
+  connection's outbound backlog still overflows (1,024 frames), the node
+  closes that connection so the peer reconnects and syncs.
 
 ## 3. Session
 
@@ -202,6 +206,10 @@ answered `forbidden`.
   `deleted`, `moved` or `not_found` as for `sync` and `fetch` (section 4),
   for every command but `group create`; `as` and the signer
   (`contracts/commands.md`, "Who"); and what the command's own table says.
+- A node allows at most 64 unanswered commands per connection and at most
+  256 waiting commands per group; a command beyond either bound is answered
+  `busy` immediately, leaves no receipt, and does not affect other
+  connections or groups.
 
 ## 6. Inbox (home to host)
 

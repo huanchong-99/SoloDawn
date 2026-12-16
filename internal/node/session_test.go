@@ -1061,3 +1061,131 @@ func TestDeliberateClosesUseFinish(t *testing.T) {
 	n.closeUnknownDevice(guestKey.ID())
 	mustEqual(t, unk.finished.Load(), true)
 }
+
+func TestSessionCapsUnansweredRequestsPerConnection(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, ownerKey := sesKey("node"), sesKey("owner")
+	logs := seedOwnedLogs(t, db, nodeKey, ownerKey)
+	now := time.UnixMilli(1763600000000)
+	loop, h := newTestHomeAndHost(t, db, nodeKey, logs, now, nil)
+	s := NewSessions(SessionConfig{ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop, Host: h, Known: logs.Known, Now: func() time.Time { return now }})
+
+	entered := make(chan struct{}, sesMaxPending)
+	release := make(chan struct{})
+	s.Commands["test.hold"] = func(ctx context.Context, _ Ctl, _ string, _ json.RawMessage) (any, error) {
+		entered <- struct{}{}
+		select {
+		case <-release:
+			return nil, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	s.Commands["test.ping"] = func(context.Context, Ctl, string, json.RawMessage) (any, error) {
+		return nil, nil
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c1, c2 := newFakeCtl(), newFakeCtl()
+	done1, done2 := make(chan struct{}), make(chan struct{})
+	go func() { defer close(done1); s.Serve(ctx, ownerKey.ID(), false, c1) }()
+	go func() { defer close(done2); s.Serve(ctx, ownerKey.ID(), false, c2) }()
+	defer func() {
+		c1.Close()
+		c2.Close()
+		<-done1
+		<-done2
+	}()
+
+	decode := func(raw json.RawMessage, dst any) {
+		t.Helper()
+		if err := proto.Decode(raw, dst); err != nil {
+			t.Fatalf("decode %s: %v", raw, err)
+		}
+	}
+	hello := func(fc *fakeCtl) {
+		fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 9000}, V: wireVersion, Kind: "browser", Name: "b", Addrs: []string{}})
+		var w proto.Welcome
+		decode(fc.next(t), &w)
+		mustEqual(t, w.Type, "welcome")
+		// Drain the owner devlog sent right after welcome.
+		var dl proto.Devlog
+		decode(fc.next(t), &dl)
+		mustEqual(t, dl.Type, "devlog")
+	}
+	hello(c1)
+	hello(c2)
+
+	hostCmd := func(id int64, typ, tag string) proto.Cmd {
+		payload := fmt.Sprintf(`{"t":%q,"n":%q,"ts":%d,"to":%q}`, typ, sesID(tag), now.UnixMilli(), nodeKey.ID())
+		return proto.Cmd{Request: proto.Request{Type: "cmd", ID: id}, Env: ownerKey.Sign(payload)}
+	}
+	homeCmd := func(id int64, tag string) proto.Cmd {
+		payload := fmt.Sprintf(`{"t":"group.create","n":%q,"ts":%d,"g":%q}`, sesID(tag), now.UnixMilli(), sesID("g1"))
+		return proto.Cmd{Request: proto.Request{Type: "cmd", ID: id}, Env: ownerKey.Sign(payload)}
+	}
+
+	// Fill c1 to sesMaxPending unanswered host commands.
+	for i := range sesMaxPending {
+		c1.push(hostCmd(int64(i+1), "test.hold", fmt.Sprintf("hold-%d", i)))
+	}
+	for range sesMaxPending {
+		<-entered
+	}
+
+	// Over the bound: both host and home commands on c1 answer busy immediately.
+	c1.push(hostCmd(1001, "test.ping", "over-host"))
+	var hostBusy proto.ErrorResponse
+	decode(c1.next(t), &hostBusy)
+	mustEqual(t, hostBusy.Re, int64(1001))
+	mustEqual(t, hostBusy.Err.Code, "busy")
+
+	c1.push(homeCmd(1002, "over-home"))
+	var homeBusy proto.ErrorResponse
+	decode(c1.next(t), &homeBusy)
+	mustEqual(t, homeBusy.Re, int64(1002))
+	mustEqual(t, homeBusy.Err.Code, "busy")
+
+	// Another connection on the same node still answers while c1 is over its bound.
+	c2.push(hostCmd(1, "test.ping", "other-conn"))
+	var ok2 proto.CmdResult
+	decode(c2.next(t), &ok2)
+	mustEqual(t, ok2.Re, int64(1))
+	mustEqual(t, bool(ok2.OK), true)
+
+	// Releasing the held commands drains all sesMaxPending replies and frees c1's slots.
+	close(release)
+	for range sesMaxPending {
+		var res proto.CmdResult
+		decode(c1.next(t), &res)
+		mustEqual(t, bool(res.OK), true)
+	}
+
+	// After draining, c1 accepts a new host command again.
+	c1.push(hostCmd(1003, "test.ping", "after-drain"))
+	var afterDrain proto.CmdResult
+	decode(c1.next(t), &afterDrain)
+	mustEqual(t, afterDrain.Re, int64(1003))
+	mustEqual(t, bool(afterDrain.OK), true)
+
+	// Home commands with duplicate and unique request IDs release their slots on reply.
+	sc := &sesConn{homePending: map[int64]int{}}
+	mustEqual(t, sc.claimHome(7), true)
+	mustEqual(t, sc.claimHome(7), true)
+	sc.releaseHome(99)
+	mustEqual(t, sc.pending, 2)
+	sc.releaseHome(7)
+	mustEqual(t, sc.pending, 1)
+	mustEqual(t, sc.homePending[7], 1)
+	sc.releaseHome(7)
+	mustEqual(t, sc.pending, 0)
+	_, stillPresent := sc.homePending[7]
+	mustEqual(t, stillPresent, false)
+	re, ok := sesHomeReplyID(proto.CmdResult{Success: proto.Success{Re: 5}})
+	mustEqual(t, ok, true)
+	mustEqual(t, re, int64(5))
+	re, ok = sesHomeReplyID(proto.ErrorResponse{Re: 6})
+	mustEqual(t, ok, true)
+	mustEqual(t, re, int64(6))
+}

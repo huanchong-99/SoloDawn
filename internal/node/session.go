@@ -80,12 +80,19 @@ type Sessions struct {
 	onPairAdopt func(*sesConn)
 }
 
+// sesMaxPending is how many unanswered commands one connection may have in
+// flight at once.
+const sesMaxPending = 64
+
 type sesConn struct {
 	device, label    string // label: the node's name in the pairing that this connection belongs to
 	paired, welcomed bool
 	raw              Ctl
 	hub              *Sessions // set by serve
 	sendMu           sync.Mutex
+	pendMu           sync.Mutex
+	pending          int
+	homePending      map[int64]int
 	home             *home.Conn
 	staging          map[string]*identity.Log
 	joining          *joinConn
@@ -155,6 +162,7 @@ func (s *Sessions) Serve(ctx context.Context, device string, paired bool, raw Ct
 
 func (s *Sessions) serve(ctx context.Context, c *sesConn, joining func() *home.Joining) {
 	c.hub = s
+	c.homePending = map[int64]int{}
 	c.home = s.cfg.Home.Attach(c.device, c)
 	c.home.SetJoining(joining)
 	s.mu.Lock()
@@ -415,12 +423,20 @@ func (s *Sessions) sesCmd(ctx context.Context, c *sesConn, id int64, data json.R
 		s.sesDispatchHostCmd(ctx, c, id, req.Env)
 		return
 	}
-	s.cfg.Home.Cmd(c.home, id, req.Env)
+	s.sesDispatchHomeCmd(c, id, req.Env)
 }
 
 func (s *Sessions) sesJoinCmd(c *sesConn, id int64, env proto.Envelope) {
 	if !s.sesWelcomed(c) || !c.joining.accepts(env.Payload) {
 		c.sendErr(id, "forbidden", "a joining connection may only send join for its group after hello")
+		return
+	}
+	s.sesDispatchHomeCmd(c, id, env)
+}
+
+func (s *Sessions) sesDispatchHomeCmd(c *sesConn, id int64, env proto.Envelope) {
+	if !c.claimHome(id) {
+		c.sendErr(id, "busy", "too many unanswered requests on this connection")
 		return
 	}
 	s.cfg.Home.Cmd(c.home, id, env)
@@ -431,7 +447,14 @@ func (s *Sessions) sesDispatchHostCmd(ctx context.Context, c *sesConn, id int64,
 		c.sendErr(id, "forbidden", "only the owner's devices may use the host surface")
 		return
 	}
-	s.cfg.Spawn(func() { s.sesHostCmd(ctx, c, id, env) })
+	if !c.claimPending() {
+		c.sendErr(id, "busy", "too many unanswered requests on this connection")
+		return
+	}
+	s.cfg.Spawn(func() {
+		defer c.releasePending()
+		s.sesHostCmd(ctx, c, id, env)
+	})
 }
 
 func sesIsHostCmd(payload string) bool {
@@ -647,6 +670,58 @@ func (c *sesConn) sendErr(re int64, code, msg string) {
 	c.send(proto.ErrorResponse{Re: re, Err: proto.WireError{Code: code, Message: msg}})
 }
 
+func (c *sesConn) claimPending() bool {
+	c.pendMu.Lock()
+	defer c.pendMu.Unlock()
+	if c.pending >= sesMaxPending {
+		return false
+	}
+	c.pending++
+	return true
+}
+
+func (c *sesConn) claimHome(id int64) bool {
+	c.pendMu.Lock()
+	defer c.pendMu.Unlock()
+	if c.pending >= sesMaxPending {
+		return false
+	}
+	c.pending++
+	c.homePending[id]++
+	return true
+}
+
+func (c *sesConn) releasePending() {
+	c.pendMu.Lock()
+	c.pending--
+	c.pendMu.Unlock()
+}
+
+func (c *sesConn) releaseHome(re int64) {
+	c.pendMu.Lock()
+	defer c.pendMu.Unlock()
+	n := c.homePending[re]
+	if n == 0 {
+		return
+	}
+	c.pending--
+	if n == 1 {
+		delete(c.homePending, re)
+		return
+	}
+	c.homePending[re] = n - 1
+}
+
+func sesHomeReplyID(frame any) (int64, bool) {
+	switch f := frame.(type) {
+	case proto.CmdResult:
+		return f.Re, true
+	case proto.ErrorResponse:
+		return f.Re, true
+	}
+	return 0, false
+}
+
 func (c *sesConn) Send(frame any) error {
 	if w, ok := frame.(sesWelcome); ok {
 		return c.sendWelcome(w)
@@ -654,7 +729,11 @@ func (c *sesConn) Send(frame any) error {
 	if groups, ok := frame.(proto.Groups); ok {
 		return c.sendGroups(groups)
 	}
-	return c.send(frame)
+	err := c.send(frame)
+	if re, ok := sesHomeReplyID(frame); ok {
+		c.releaseHome(re)
+	}
+	return err
 }
 
 // sendGroups pushes the groups, the last frame of a device that has no reason
