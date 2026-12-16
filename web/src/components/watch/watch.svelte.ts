@@ -49,13 +49,13 @@ export class Watch {
   errorCode = $state('');
   /** The starts refused since the consent. */
   refusals = $state(0);
-  /** Whether the terminal was shown since the consent: a refusal then is the owner's stop. */
+  /** Whether the terminal was shown on the last consent: a refusal then is the owner's stop. */
   shown = $state(false);
   #run = 0;
   #channel: PtyChannel | undefined;
   #consented = false;
   readonly #again = () => {
-    if (this.phase === 'error') this.phase = 'idle';
+    if (['error', 'ended'].includes(this.phase)) this.phase = 'idle';
   };
   #retry = new Retry(this.#again);
 
@@ -77,7 +77,7 @@ export class Watch {
     this.#consented = true;
     this.errorCode = '';
     this.refusals = 0;
-    this.shown = false;
+    this.shown = this.phase === 'active';
     this.#retry.stop();
     this.#retry = new Retry(this.#again);
     this.#again();
@@ -87,7 +87,7 @@ export class Watch {
     this.#close('ended');
   }
 
-  #close(phase: 'idle' | 'relay' | 'ended') {
+  #close(phase: 'error' | 'relay' | 'ended') {
     this.#run += 1;
     this.#retry.stop();
     this.errorCode = '';
@@ -113,6 +113,7 @@ export class Watch {
   }
 
   #refused(code: string) {
+    if (this.shown && code === 'forbidden') return this.#close('ended');
     this.errorCode = code;
     this.refusals += 1;
     this.phase = 'error';
@@ -128,8 +129,13 @@ export class Watch {
       this.write(toTerminalChunk(data)!);
     };
     // The consent outlasts a channel that closes (contracts/step-2/watch-team.md section 6), so the
-    // start is asked for again; the computer refuses it once the owner stopped the watch.
-    channel.onclose = () => this.#close('idle');
+    // start is asked for again, after the back-off of a connection. Once the owner has stopped the
+    // watch the computer refuses that, or closes the whole connection and answers no more.
+    const since = performance.now();
+    channel.onclose = () => {
+      this.#close('error');
+      this.#retry.after(performance.now() - since);
+    };
     this.errorCode = '';
     this.#consented = true;
     this.shown = true;
@@ -154,8 +160,8 @@ function consentOf(watch: Watch, ai: AIMemberRow, request: Confirm | undefined):
   if (ai.state === 'offline') return 'offline';
   if (ai.state !== 'takeover') return 'over';
   const status = request?.state.status ?? 'none';
-  const stopped = watch.shown && watch.errorCode && ['none', 'confirmed'].includes(status);
-  return stopped ? 'stopped' : status;
+  const opened = watch.shown || watch.phase === 'ended';
+  return opened && ['none', 'confirmed'].includes(status) ? 'stopped' : status;
 }
 
 const titles: Partial<Record<Consent, Key>> = {
@@ -170,11 +176,14 @@ function consentTitle(group: Group, consent: Consent, request: Confirm | undefin
   return request ? confirmStatus(group, request) : t('watch.idle');
 }
 
-/** Whether it is the owner's consent, or the owner's terminal, that the watch waits for. */
-function waits({ phase, errorCode }: Watch, consent: Consent) {
-  if (consent === 'offline' || consent === 'over') return phase !== 'active';
-  if (errorCode) return errorCode === 'forbidden';
-  return phase === 'idle' || (phase === 'starting' && consent !== 'none');
+/** Whether it is the owner's consent, or the owner's terminal, that the watch waits for. A watch
+ *  that was open waits for it from the moment its channel closed: nothing else may come. */
+function waits({ phase, errorCode, shown }: Watch, consent: Consent) {
+  if (phase === 'active') return false;
+  if (consent === 'offline' || consent === 'over') return true;
+  if (phase === 'relay') return false;
+  if (errorCode && !shown) return errorCode === 'forbidden';
+  return phase !== 'starting' || consent !== 'none';
 }
 
 /** One refusal after the consent may be the moment before the grant, more the owner's stop. */

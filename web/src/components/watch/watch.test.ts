@@ -60,7 +60,7 @@ describe('receive-only watch', () => {
     ]);
     expect(s.channel.send).not.toHaveBeenCalled();
     s.channel.onclose!({});
-    expect([s.watch.phase, s.channel.onmessage, s.channel.onclose]).toEqual(['idle', null, null]);
+    expect([s.watch.phase, s.channel.onmessage, s.channel.onclose]).toEqual(['error', null, null]);
     s.watch.handBack();
     expect(s.watch.phase).toBe('ended');
     expect(s.channel.close).toHaveBeenCalledExactlyOnceWith();
@@ -140,6 +140,18 @@ describe('after the consent', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
+  /** A watch that is open; `starts` says how often it has asked after `ms` more. */
+  async function opened() {
+    const s = setup();
+    const stop = watch(() => s.watch.follow(s.target, direct));
+    const starts = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      return s.request.mock.calls.length;
+    };
+    await starts(0);
+    return { s, starts, stop };
+  }
+
   it('tries a refused start again after the back-off of a connection, from its start', async () => {
     const s = setup();
     const stop = watch(() => s.watch.follow(s.target, direct));
@@ -204,42 +216,55 @@ describe('after the consent', () => {
     stop();
   });
 
-  it('starts a watch again whose channel closed, and not one that was left', async () => {
-    const s = setup();
-    expect(s.watch.shown).toBe(false);
-    const stop = watch(() => s.watch.follow(s.target, direct));
-    await vi.advanceTimersByTimeAsync(0);
+  it('opens a channel that closed again after the back-off, and not one that was left', async () => {
+    const { s, starts, stop } = await opened();
     expect([s.watch.phase, s.watch.shown]).toEqual(['active', true]);
+    // A channel that closes as soon as it is open does not start at once each time.
+    for (const [wait, n] of [
+      [1000, 1],
+      [2000, 2],
+      [4000, 3],
+    ]) {
+      s.channel.onclose!({});
+      expect([await starts(wait - 1), s.watch.phase]).toEqual([n, 'error']);
+      expect([await starts(1), s.watch.phase]).toEqual([n + 1, 'active']);
+    }
+    await starts(60_000);
     s.channel.onclose!({});
-    await vi.advanceTimersByTimeAsync(0);
-    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['active', 2]);
-    // The computer may refuse for a moment only: an open watch had the owner's consent.
-    s.request.mockResolvedValueOnce({ re: 1, err: { code: 'forbidden', msg: '' } });
+    expect([await starts(999), await starts(1)]).toEqual([4, 5]);
     s.channel.onclose!({});
-    await vi.advanceTimersByTimeAsync(0);
-    expect([s.watch.phase, s.watch.shown]).toEqual(['error', true]);
-    s.watch.consented();
-    expect(s.watch.shown).toBe(false);
-    await vi.advanceTimersByTimeAsync(0);
-    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['active', 4]);
+    expect([await starts(1999), await starts(1)]).toEqual([5, 6]);
     s.watch.handBack();
     s.watch.follow(s.target, relay);
     s.watch.follow(s.target, direct);
-    await vi.advanceTimersByTimeAsync(600_000);
-    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['ended', 4]);
+    expect([await starts(600_000), s.watch.phase]).toEqual([6, 'ended']);
     stop();
   });
 
-  it('tries a start again that is refused after the channel closed, with no new consent', async () => {
-    const s = setup();
-    const stop = watch(() => s.watch.follow(s.target, direct));
-    await vi.advanceTimersByTimeAsync(0);
-    s.request.mockResolvedValueOnce({ re: 1, err: { code: 'forbidden', msg: '' } });
+  it("starts no more after the owner's stop, until a new consent", async () => {
+    const { s, starts, stop } = await opened();
+    // A consent that comes while the watch is open changes nothing in it.
+    s.watch.consented();
+    expect([await starts(0), s.watch.phase, s.watch.shown]).toEqual([1, 'active', true]);
+    s.request.mockResolvedValue({ re: 1, err: { code: 'forbidden', msg: '' } });
     s.channel.onclose!({});
-    await vi.advanceTimersByTimeAsync(0);
-    expect(s.watch.phase).toBe('error');
-    await vi.advanceTimersByTimeAsync(1000);
-    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['active', 3]);
+    expect([await starts(1000), s.watch.phase, s.watch.errorCode]).toEqual([2, 'ended', '']);
+    expect([await starts(600_000), s.watch.phase]).toEqual([2, 'ended']);
+    s.watch.consented();
+    expect([s.watch.phase, s.watch.shown]).toEqual(['idle', false]);
+    // Now a refusal is the moment before the grant again.
+    expect([await starts(0), s.watch.phase, s.watch.errorCode]).toEqual([3, 'error', 'forbidden']);
+    s.request.mockResolvedValue({ re: 1, ok: true });
+    expect([await starts(1000), s.watch.phase]).toEqual([4, 'active']);
+    stop();
+  });
+
+  it('tries again when the start after a closed channel is lost, which is no stop', async () => {
+    const { s, starts, stop } = await opened();
+    s.request.mockRejectedValueOnce(new Error('disconnected'));
+    s.channel.onclose!({});
+    expect([await starts(1000), s.watch.phase, s.watch.errorCode]).toEqual([2, 'error', 'lost']);
+    expect([await starts(2000), s.watch.phase, s.watch.errorCode]).toEqual([3, 'active', '']);
     stop();
   });
 
@@ -382,21 +407,34 @@ describe('what the bar says to a watcher', () => {
     expect(bar({ phase: 'active' }, [], { state: 'offline' })[0]).toBe('Watching · receive only');
   });
 
-  it('offers to ask again at once when a watch that was shown is refused', () => {
+  it('says that the watching ended once a watch that was open is not, and offers to ask again', () => {
     prefs.lang = 'en';
-    const stopped = { phase: 'error', errorCode: 'forbidden', refusals: 1, shown: true } as const;
     const ended = ['Watching ended', 'You can ask again.', true];
-    expect(bar(stopped, [card(confirmed)])).toEqual(ended);
-    expect(bar(stopped, [])).toEqual(ended);
-    expect(bar(stopped, [pending])[0]).toBe('Waiting for owner');
-    expect(bar({ ...stopped, errorCode: '', phase: 'idle' }, [card(confirmed)])[0]).toBe(
-      'Confirmed by owner · 10:32',
-    );
-    expect(bar({ ...stopped, errorCode: 'lost' }, [card(confirmed)])).toEqual([
-      'Could not open the watch channel',
+    const denied = card({ ...confirmed, status: 'denied' });
+    for (const watch of [
+      { phase: 'ended' },
+      { phase: 'error', shown: true },
+      { phase: 'idle', shown: true },
+      { phase: 'starting', shown: true },
+      { phase: 'error', errorCode: 'lost', refusals: 1, shown: true },
+    ] as const) {
+      expect(bar(watch, [card(confirmed)])).toEqual(ended);
+      expect(bar(watch, [])).toEqual(ended);
+      expect(bar(watch, [denied])).toEqual(['Denied by owner · 10:32', 'You can ask again.', true]);
+    }
+    for (const phase of ['ended', 'error', 'idle'] as const)
+      expect(bar({ phase, shown: true }, [pending])).toEqual([
+        'Waiting for owner',
+        expect.any(String),
+        false,
+      ]);
+    expect(bar({ phase: 'active', shown: true }, [card(confirmed)])).toEqual([
+      'Watching · receive only',
       "You can watch, but cannot type or resize the owner's terminal.",
       false,
     ]);
+    expect(bar({ phase: 'relay', shown: true }, [card(confirmed)])[2]).toBe(false);
+    expect(bar({ phase: 'relay', shown: true }, [card(confirmed)])[0]).not.toBe('Watching ended');
   });
 });
 

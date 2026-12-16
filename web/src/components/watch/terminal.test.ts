@@ -182,7 +182,7 @@ async function watcherPage(start: ReturnType<typeof vi.fn>) {
     s.group.apply([{ ...s.ai, seq: (seq += 1), state }]);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { ...s, watchHost, release, setAI: ai };
+  return { ...s, host, watchHost, release, setAI: ai };
 }
 
 it('offers to ask again when a start stays refused, with one button that keeps the focus', async () => {
@@ -235,6 +235,7 @@ it('keeps an open watch while the computer of the AI has lost the home', async (
   );
   // The computer kept the takeover and the consent.
   await s.setAI('takeover');
+  await vi.advanceTimersByTimeAsync(1000);
   expect(words('.takeover b')).toBe('Watching · receive only');
   vi.useRealTimers();
 });
@@ -245,8 +246,12 @@ it('says that the watching ended when the owner stopped it, and opens it again w
   expect(words('.takeover b')).toBe('Watching · receive only');
   start.mockResolvedValue({ re: 1, err: { code: 'forbidden', msg: '' } });
   s.channel.onclose!({});
-  await vi.advanceTimersByTimeAsync(0);
-  expect(words('.takeover')).toBe('Watching ended You can ask again. Ask to watch Back to chat');
+  flushSync();
+  const ended = 'Watching ended You can ask again. Ask to watch Back to chat';
+  expect(words('.takeover')).toBe(ended);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect([words('.takeover'), start.mock.calls.length]).toEqual([ended, 2]);
+  expect([s.watchHost.mock.calls.length, s.release.mock.calls.length]).toEqual([1, 1]);
   s.card({ status: 'pending' }, { id: 'again', pos: 950 });
   await vi.advanceTimersByTimeAsync(0);
   expect(words('.takeover b')).toBe('Waiting for Q');
@@ -254,6 +259,20 @@ it('says that the watching ended when the owner stopped it, and opens it again w
   s.card(s.settled('confirmed'), { id: 'again', pos: 950 });
   await vi.advanceTimersByTimeAsync(0);
   expect(words('.takeover b')).toBe('Watching · receive only');
+  expect([s.watchHost.mock.calls.length, s.release.mock.calls.length]).toEqual([2, 1]);
+  vi.useRealTimers();
+});
+
+it("says so too when the computer closed the whole connection with the owner's stop", async () => {
+  const start = vi.fn().mockResolvedValue({ re: 1, ok: true });
+  const s = await watcherPage(start);
+  s.host.ctl = undefined;
+  s.channel.onclose!({});
+  flushSync();
+  const ended = 'Watching ended You can ask again. Ask to watch Back to chat';
+  expect(words('.takeover')).toBe(ended);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect([words('.takeover'), start.mock.calls.length]).toEqual([ended, 1]);
   vi.useRealTimers();
 });
 
@@ -500,8 +519,11 @@ it('opens the receive-only terminal, applies initial and pushed sizes, and close
   expect(watchHost).toHaveBeenCalledExactlyOnceWith(ai.host);
   expect(release).toHaveBeenCalledTimes(0);
   // The computer closes the channel; the start is asked for again, and not after the page is left.
+  vi.useFakeTimers();
   channel.onclose!({});
-  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  await vi.advanceTimersByTimeAsync(1000);
+  vi.useRealTimers();
+  expect(open).toHaveBeenCalledTimes(2);
   expect(release).toHaveBeenCalledTimes(0);
   dispatchEvent(new Event('pagehide'));
   await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
