@@ -269,6 +269,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     paths.clear();
     xtermState.instances.length = 0;
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   Background(({ Given }) => {
@@ -880,7 +881,6 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       Then("the notifications hang right under the chat's head", () => {
         expect(under()).toEqual([false, '0px']);
         expect(one('.notify').classList.contains('chat')).toBe(true);
-        vi.restoreAllMocks();
       });
     },
   );

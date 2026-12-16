@@ -186,7 +186,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         const elapsedMs = Date.now() - startedAt;
         expect(elapsedMs).toBeLessThan(32_000);
         await poll(() => failed.textContent()).toContain(
-          'No answer from the home. The invitation may have been withdrawn or the home is offline.',
+          "The group owner's computer did not answer. It may be offline, or the invitation may have been withdrawn.",
         );
       });
     },

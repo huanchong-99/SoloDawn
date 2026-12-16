@@ -201,7 +201,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   taking only a node whose device id matches the code's home fingerprint and proves the secret
   (section 4.1). While nothing answers, the page says so, for up to 10 minutes; when every path
   answers that the room is `full`, it stops at once and says that the link or the code is in use.
-  The browser
+  A path that is not signed in, such as the address of a computer that is off, counts for 10
+  seconds after the first `full`; from then on only the signed-in ones do. The browser
   presents its own log and asks the home to admit it to the link's group, or for a code to the
   group `welcome.join` names. On success, it remembers the home and that path in IndexedDB (store
   `device`, key `joined`), notifies its connected own nodes with `home.add`, and starts reading
@@ -793,8 +794,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   arrives without a key, such as an emoji picker's or dictation's
   ([lesson](../docs/solutions/ui-bugs/xterm-screen-reader-mode-drops-text-without-a-key.md)). Faint text in the default
   colour is drawn in `--term-dim`, 5.6 to 1 on `--term-bg`, where xterm's own half opacity gives
-  4.1 to 1 (`../issues.md` for faint text in a colour). The key row scrolls; the details column
-  scrolls and takes keyboard focus for that.
+  4.1 to 1 (`../issues.md` for faint text in a colour). The scroll bar is xterm's own, in the
+  terminal's colours in both themes; the native one of xterm's empty `.xterm-viewport` is off. The
+  key row scrolls; the details column scrolls and takes keyboard focus for that.
 - **Connection indicator and computers page.** `indicator(net, group)` in `src/lib/nodes.svelte.ts`
   gives the pill mounted at `bar` (and at `chat.head` below 768 px, where an open chat hides the
   top bar) its state, linking to `#/nodes` with an accessible `Connection status: …`
@@ -1199,10 +1201,12 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   reaches for the computer again, with a new back-off, and a refused `watch.start` is tried again
   by the back-off of a connection, since the grant arrives a moment later. The bar changes only with
   an answer, and after a second refusal it offers to ask again (the owner may have stopped the
-  watcher). An open watch whose channel closes starts again by itself; when the computer refuses
-  that, the bar says that the watching ended and offers to ask again. Only leaving ends a watch for
-  good. While the AI's computer is out of the home's reach the bar says that it is offline. The
-  computer is let go when the takeover ends, unless the watch is open. The owner's terminal
+  watcher). When the channel of an open watch closes, the bar says that the watching ended and
+  offers to ask again, and the start is tried again by the same back-off: the page cannot tell a
+  lost connection from the owner's stop, after which the computer either refuses the start or closes
+  the whole connection. `forbidden` then ends the watch until a new consent. While the AI's computer
+  is out of the home's reach the bar says that it is offline. The computer is let go when the watch
+  or the takeover ends, unless the watch is open. The owner's terminal
   shows the watchers, and over the terminal each pending request as the `ConfirmCard` of the chat:
   it takes no focus when it comes and gives it to the terminal when it goes.
 - Neither group settings nor the add-AI dialog offers an external AI as secretary.

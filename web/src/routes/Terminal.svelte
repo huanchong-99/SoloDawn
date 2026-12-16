@@ -397,7 +397,9 @@
     background: var(--raised);
     box-shadow: none;
   }
+  /* xterm gives its scroll bar a z-index of 11, which would put it over a notification. */
   .term {
+    isolation: isolate;
     min-height: 0;
     min-width: 0;
     overflow: hidden;
@@ -410,7 +412,10 @@
     height: 100%;
     padding: var(--sp-4);
   }
+  /* xterm 6 scrolls by itself and draws its own bar; this empty box behind it keeps the native
+     bar of older versions, which would stand beside it in the colours of the page's theme. */
   .term :global(.xterm-viewport) {
+    overflow-y: hidden;
     background-color: var(--term-bg);
   }
   /* xterm draws faint text at half the foreground's opacity, 4.1 to 1 on --term-bg. */

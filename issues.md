@@ -1150,7 +1150,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a browser that joins a pairing room that already has two members is answered `{"t":"full","room":"<room id>"}` (`planning/contracts/rendezvous.md` section 2.2), but the web client drops the frame without telling the page, so a third browser keeps waiting for `joined`.
 - Cause: `full` is not among the frames the web rendezvous client reads (`web/src/lib/rendezvous.ts:21`); a frame that does not parse is ignored (`web/src/lib/rendezvous.ts:165-168`). The server sends it from `internal/rendezvous/room.go` (`join`).
-- Status: resolved on `fix/web-small-open-entries`: the frame is read (`RVFull` in `web/src/lib/proto.ts`); pairing stops at its first step and says that the link or code is open somewhere else (`web/src/lib/onboard.svelte.ts`), and joining a group fails with `full` once every signalling path gave that answer (`web/src/lib/join.ts`).
+- Status: resolved on `fix/web-small-open-entries`: the frame is read (`RVFull` in `web/src/lib/proto.ts`); pairing stops at its first step and says that the link or code is open somewhere else (`web/src/lib/onboard.svelte.ts`), and joining a group fails with `full` once every signalling path gave that answer, or 10 seconds later every path that is signed in (`web/src/lib/join.ts`).
 
 ### 2026-11-20 · limitation · A8.4 does not run on Windows
 
@@ -3250,7 +3250,7 @@ No Safari release runs in CI, and Safari 17.5, the baseline, was not run at all.
 
 - The AI's computer loses its home for a moment: the home sets `offline` and a new `since` (`internal/home/cmd_hostev.go:167,184`), though the host keeps the takeover and the grant. A watcher who is not watching yet reads "The takeover has ended" and then "The owner's consent is needed", and the owner's card is hidden meanwhile. An open watch is not touched.
 - A watch that was active and ended (connection lost, full buffer, owner's stop) stays on "Watching ended" without "Ask to watch", and a new consent does nothing on that page. `planning/contracts/step-2/watch-team.md` section 6 lets the browser start again after a lost connection. Leaving the page and coming back works.
-- Status: resolved on `fix/web-small-open-entries`: the page says that the computer is offline, an open watch whose channel closes starts again by itself, and after the owner's stop the page offers to ask again (`web/src/components/watch/watch.svelte.ts`). What the home's new `since` still causes is an entry of its own, "After the AI's computer lost its home, a watcher reads that the consent is needed".
+- Status: resolved on `fix/web-small-open-entries`: the page says that the computer is offline; a watch whose channel closed is tried again by the back-off of a connection, and ends for good when the computer refuses it, which is the owner's stop; meanwhile and after it the page says that the watching ended and offers to ask again, and a new consent opens the watch again (`web/src/components/watch/watch.svelte.ts`). What the home's new `since` still causes is an entry of its own, "After the AI's computer lost its home, a watcher reads that the consent is needed".
 
 ### 2026-11-26 · bug · `compose.test.ts` and `onboard.test.ts` failed three tests under load
 
