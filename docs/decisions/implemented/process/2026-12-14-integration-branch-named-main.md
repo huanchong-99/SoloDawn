@@ -12,7 +12,7 @@ Until 2026-12-14 the repository had two long-lived branches. `main` held the pro
 2. Workflows: the six workflows that run on a push, the shared change filter and the release workflow name `main` where they named `rebuild`.
 3. Release verification: `.github/scripts/verified.sh` reads the runs of branch `main`.
 4. Documents: the release cookbook, four lessons, `web/README.md` and three present-tense lines of `issues.md` name `main`.
-5. Code rules: the mutation command of `.project-standard/gates.toml` compares with the merge-base with `origin/main`; that file is protected and changes through [the rules proposal](../../proposed/process/2026-12-14-rules-branch-main.md).
+5. Code rules: the mutation command of `.project-standard/gates.toml` compares with the merge-base with `origin/main`; that file is protected and changed through [the rules record](2026-12-14-rules-branch-main.md).
 6. Not changed: historical records (decision records, observations in lessons and in `issues.md`, task records, `planning/`), and the demo group named `rebuild` in `web/features/demo.ts`, which is a group id and not a branch.
 
 ## Decision
@@ -43,7 +43,7 @@ The owner's instruction named the end state (one branch, `main`, with the conten
 
 - Workflow runs of commits made before the rename are recorded under the branch `rebuild`. `verified.sh` asks for runs of `main`, so it answers `missing` for such a commit; a release is cut from a commit pushed to `main` after the rename (see the cookbook).
 - Local checkouts follow the rename: `git branch -m rebuild main`, `git fetch origin`, `git branch -u origin/main main`. A local branch named `main` that predates the rename points at the old product line and must be removed first.
-- The mutation gate compares with `origin/main`, which does not depend on what a local branch named `main` points at. The rules file of each checkout changes only when its owner applies the proposal; until then its mutation command names a branch that no longer exists.
+- The mutation gate compares with `origin/main`, which does not depend on what a local branch named `main` points at. The rules file of each checkout changes only when its owner applies the rules change; the main checkout's was applied on 2026-12-14, and another checkout's mutation command names a branch that no longer exists until its owner applies it.
 - A link to a file at the old branch name redirects on GitHub; a link to a commit does not change.
 
 ## Verification
@@ -53,5 +53,5 @@ The owner's instruction named the end state (one branch, `main`, with the conten
 
 ## Related
 
-- [Rules: the mutation command compares with `origin/main`](../../proposed/process/2026-12-14-rules-branch-main.md)
+- [Rules: the mutation command compares with `origin/main`](2026-12-14-rules-branch-main.md)
 - [Build releases only from verified commits](2026-12-03-release-only-verified-commits.md)

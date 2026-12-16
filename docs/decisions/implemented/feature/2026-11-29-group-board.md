@@ -1,6 +1,6 @@
 # Agent Note: One board per group, with tasks on it
 
-Status: proposed
+Status: implemented
 
 ## Problem
 
@@ -21,7 +21,7 @@ work starts, and the thread of each task. Nothing between them was shared.
 - A person saw tasks as cards in the chat and a strip above it, but no one place said how far each
   request was, who worked on what, what was stuck and who had to decide.
 
-## Proposal
+## Decision
 
 **The owner's decisions (2026-11-29).** The owner originated the board and settled its direction in
 conversation with the coordinator that day. The owner's words below are translated from the
@@ -89,7 +89,7 @@ open points at 13:58 under that delegation:
 | protocol and stored data | protocol `v` 4; no migration |
 | brief confirmation | unchanged |
 
-**What is to be built.** The contract is [the group board](../../../../planning/contracts/board.md); the
+**What shipped.** The contract is [the group board](../../../../planning/contracts/board.md); the
 rules are R-170 to R-179.
 
 - A group has one board, in a section per requirement and a standing section, General. Three row
@@ -99,10 +99,10 @@ rules are R-170 to R-179.
 - Five kinds of entry are written: claim, agreement, blocked, question, decision. A finished task
   is the done entry. The home checks an entry's form and wakes an AI in six cases, judged from
   rows alone.
-- The secretary offers a design meeting for every new requirement; its outcome is one brief with
-  the agreements; a requirement with several tasks ends with an acceptance task; a failed
-  acceptance is followed by rework tasks and a new acceptance task.
-- A task, review or meeting turn carries the board, the section on a session's first turn and the
+- A design meeting is held when the requester agrees to one; its outcome is one brief with the
+  agreements. Whole acceptance, with its acceptance task, rework tasks and the closing step after
+  it, was built from this record and ended again by the decision of 2026-12-10 (see below).
+- A task or meeting turn carries the board, the section on a session's first turn and the
   changes afterwards; every turn of the secretary carries a digest.
 
 **What this reverses or changes.** Each line names the rule or contract as it stood.
@@ -117,15 +117,24 @@ rules are R-170 to R-179.
 | 6 | R-31: progress and discussion between AIs go in the task's thread | what AIs settle while they work goes on the board; the thread keeps short progress, the report, the reviews and calls | the owner, point 3 |
 | 7 | R-10: no repository is registered with a group | a group may name its shared repository as one line of text; the platform checks only that it is there when a requirement's work spans computers | the owner, point 5; the form by the coordinator |
 | 8 | K-29: the secretary is told to pick a reviewer on the assignee's computer | the home refuses the work until a shared repository is declared, and a submission then names its branch and commit (R-174) | the owner, point 5 |
-| 9 | [the closing step](../../implemented/feature/2026-11-27-secretary-closing-step.md), task by task | for a requirement with several tasks, once, after the whole acceptance; a requirement with one task is as before | follows from point 5; the planning lead |
+| 9 | [the closing step](2026-11-27-secretary-closing-step.md), task by task | for a requirement with several tasks, once, after the whole acceptance; a requirement with one task is as before | follows from point 5; the planning lead |
 | 10 | R-60 and rows 21 and 22 of the task machine count posts in a thread | a board command of an AI that wakes an AI on a task counts a round of that task; a person's board command on the requirement is a person's word in its tasks | the owner, point 5: wake-ups of the board count in the cap |
 | 11 | R-12: what carries over between tasks is the ledger and the notes | the notes, and while a requirement is open its board section | the owner, point 6 |
 | 12 | R-135 and R-102: only the ledger and the notes are exempt from retention | the board of a requirement that is not archived is exempt too; what is kept at the archive becomes notes | the owner, point 5; the period by the coordinator |
-| 13 | protocol `v` 3 ([record](../../implemented/feature/2026-11-26-groups-workspaces.md)) | `v` 4; no migration, and exports of the release before are accepted | the coordinator |
+| 13 | protocol `v` 3 ([record](2026-11-26-groups-workspaces.md)) | `v` 4; no migration, and exports of the release before are accepted | the coordinator |
 | 14 | row 23: a task is quiet when its thread is | activity includes the assignee's board writes | the planning lead: AIs talk on the board now |
 | 15 | row 5: a submission is its text | it carries `branch` and `commit`, required with a shared repository | the owner, point 5 |
 | 16 | row 7: a failed review sends the work back | for an acceptance task it ends the task | the owner, point 6: only the faulty part is reworked |
 | 17 | a confirm card's request is a message, a call or a task's request | also a meeting card, for a colleague's AI that is to attend | the owner, point 6, with R-51 |
+
+**Changed since by the decision of 2026-12-10** ([simpler task flow](2026-12-10-simpler-task-flow-and-group-deletion.md), which owns what replaced it). These parts of this decision were built and are gone from the code, and the contracts no longer describe them:
+
+- Whole acceptance of a requirement with several tasks: the acceptance task, rework tasks after a failed one, the `accepting` and `accepted` stages, the notices `req_accepted` and `accept_failed`, and the stop after three failed rounds (rows 5, 9 and 16 of the table above, and the unit scenarios A12.31 to A12.35, A12.62 and A12.65, which no scenario file carries any more).
+- The offer of a design meeting for every new request (owner's point 2): the secretary offers one when it wants to split the request, and otherwise decides alone, or starts one itself as already started. The card has no preselected action and carries the secretary's recommendation (decision of 2026-12-03, [how the secretary decides](2026-12-03-how-the-secretary-decides.md)).
+- What the secretary keeps when it archives a requirement (rows 11 and 12: "what is kept becomes notes"): nothing, unless a person asks for a note.
+- The protocol `v` 4 of row 13: it is `v` 6 now (5 with rc.16, 6 with the decision of 2026-12-10).
+
+Everything else in the table and the list above is as shipped. Brief confirmation is unchanged, and so is the rest of **Kept** below.
 
 **Four places where a rule and the code disagreed** were found while the board was designed. All
 four are settled by correcting the rule's text; none needed code.
@@ -137,7 +146,7 @@ four are settled by correcting the rule's text; none needed code.
 | R-30 | the main line carries only cards and requests | an AI may post a plain message, a question or a call there, and the secretary's instructions rely on it | the rule lists them |
 | R-114 | calls count toward the 10-round limit | a call outside a thread counts nothing | calls in a task's thread count; outside a thread the nesting depth and the hourly cap bound them |
 
-**Kept.** One assignee and one reviewer per task. "Done at review; final means gone": rework is a
+**Kept.** One assignee per task (a reviewer too, until the decision of 2026-12-10). "Done at the report (at the review, until 2026-12-10); final means gone": rework is a
 new task. A started task is never sent back to `queued`. The home reads no entry's text to decide
 anything (R-2), the secretary writes no code (R-21), and the node runs no `git` (R-137). R-3, R-52,
 R-64 and R-111 are unchanged.
@@ -188,47 +197,39 @@ the owner asked for a reminder.
 **A spatial canvas or a graph of entries.** Grouped lists show the kinds and their links on a
 phone too (R-3).
 
-## Acceptance criteria
+## Consequences
 
-- Every scenario of the acceptance list
-  [A12.1 to A12.78](../../../../planning/steps/board-acceptance.md) passes, each built by the unit
-  that list names.
-- The shapes of [the group board](../../../../planning/contracts/board.md), section 14, are frozen
-  by golden files that both the Go and the web test suites read.
-- The scenarios that existed before the board pass unchanged, those of brief confirmation among
-  them, except the scenarios of the task strip, which is removed.
-- A data directory of the release before starts and decodes without a migration.
-
-When this record was written, with the contracts and before the code, nothing of the board had
-been built or run. The record moves to `implemented/` when the board ships; the closing-step record
-and the groups-workspaces record are then cross-linked to it, since it supersedes parts of both.
-
-## Risks
-
-- Turns are longer: up to 6 KiB of board on a first turn, 2 KiB later, and a meeting adds up
+- Turns are longer (the budgets are in the host's `turn_board.go`: 6144 bytes of section on a first turn and 2048 of changes later): up to 6 KiB of board on a first turn, 2 KiB later, and a meeting adds up
   to 15 turns before any work starts (K-43). Cost is counted in wake-ups, which are not tokens.
 - The discipline of the board rests on instructions: the platform checks the form of an entry and
   never its sense (K-41). A claim is free text, and two spellings of one part do not collide
   (K-42).
 - The shared repository is a person's statement (K-45); K-29 and K-30 stay.
-- Every node and browser of a group is updated together: protocol `v` 4 (K-46).
+- Every node and browser of a group is updated together (K-46).
 - The mapping from a task row to its entry is written twice, in the host and in the browser, and
   held together by one table of cases (K-48).
-- A requirement with several tasks is merged once, after its acceptance, so its parts stay on
-  their own branches longer than a single task did, and each round of an acceptance starts again
-  from those branches (K-47).
-- Not shown by any test: that a model claims before it edits and reads the task lines instead of
+- Still not shown by any test: that a model claims before it edits and reads the task lines instead of
   asking; that three rounds are enough for a real design question; the byte budgets of a turn
   against real sections; the size of a first read with several large open requirements.
-- The owner asked that another AI build the board (point 4). The unit plan departs from that:
-  seven of its twenty units stay with the planning side, namely the five seams that every other
+- The owner asked that another AI build the board (point 4). The unit plan departed from that:
+  seven of its twenty units stayed with the planning side, namely the five seams that every other
   unit leans on, the text every AI reads each turn, and the look of the panel.
+
+## Verification
+
+Checked on 2026-12-16 against `main` at `11eb54609`, by reading the code, the contracts and the scenario files; the scenarios were not run for this record, and the acceptance suites run in CI.
+
+- Built by the units of the plan, in pull requests 470 to 500 (contracts, wire shapes, requirement and board rows, entries and wake-ups, briefs and tasks in a requirement, board tools and turn context, the board page, the chat task line and the removal of the strip). `internal/proto/board.go`, `internal/home/board_rows.go`, `board_wake.go` (the six wake-ups W1 to W6), `board_timers.go`, `cmd_board.go`, `cmd_meeting.go`, `cmd_req.go`, `cmd_taskadd.go` (`taddLimit = 3`), `req.go` (`reqCap = 200`, the shared-repository check `repoOK`), `cmd_report.go` (branch and commit of a report), `retention.go` (90 days), and `internal/host/turn_board.go` (the section budgets and the secretary's digest) are the code.
+- Acceptance: of the 78 scenarios A12.1 to A12.78 of [the acceptance list](../../../../planning/steps/board-acceptance.md), every one except A12.31 to A12.35, A12.62 and A12.65 is named in a feature file or test under `features/` or `web/src`; those seven are the whole-acceptance scenarios, removed with it. A pass was not observed here.
+- Shapes: the golden files of `internal/proto/testdata` (`row-board-*.json`, `fetch-rev.json`, `wire.json`) are read by the Go tests, and the web tests read `wire.json` (`web/src/lib/proto.test.ts`).
+- A data directory from before the board opens without migration: `internal/home/legacy_test.go` covers the pre-2026-12-10 shape.
+- The task strip is gone from `web/src` and `internal`; the board page is `web/src/components/board/`.
 
 ## Related
 
 - [The group board](../../../../planning/contracts/board.md), the contract
 - [Product rules](../../../../planning/product-rules.md), "The board", R-170 to R-179
 - [Risks](../../../../planning/risks.md), K-41 to K-48
-- [One kind of group, connected AIs and workspaces](../../implemented/feature/2026-11-26-groups-workspaces.md)
-- [The secretary arranges each task's closing step](../../implemented/feature/2026-11-27-secretary-closing-step.md)
-- [Simpler task flow and group deletion](2026-12-10-simpler-task-flow-and-group-deletion.md): proposes to end whole acceptance and the meeting offer for every request
+- [One kind of group, connected AIs and workspaces](2026-11-26-groups-workspaces.md)
+- [The secretary arranges each task's closing step](2026-11-27-secretary-closing-step.md)
+- [Simpler task flow and group deletion](2026-12-10-simpler-task-flow-and-group-deletion.md): ended whole acceptance and the meeting offer for every request
