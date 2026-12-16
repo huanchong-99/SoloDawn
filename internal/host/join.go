@@ -311,7 +311,7 @@ func joinAddToGroup(ctx context.Context, h *Host, jp *joinPart, p proto.HostJoin
 	if err != nil {
 		return err
 	}
-	return joinFinishJoined(h, p, string(memberID), groupName, by)
+	return joinFinishJoined(ctx, h, p, string(memberID), groupName, by)
 }
 
 // joinFolderFree refuses a folder that is the workspace of an AI of another
@@ -327,13 +327,15 @@ func joinFolderFree(h *Host, group, folder string) error {
 	return nil
 }
 
-func joinFinishJoined(h *Host, p proto.HostJoin, member, groupName, by string) error {
+// joinFinishJoined writes the sessions of the added AI, and reports its state
+// and what its CLI offers: nothing else reports an AI that has not worked yet.
+// The report ends with ctx, as joins wait for each other, and the AI stays
+// joined without it.
+func joinFinishJoined(ctx context.Context, h *Host, p proto.HostJoin, member, groupName, by string) error {
 	if err := joinCommitJoined(h, p, member, groupName, by); err != nil {
 		return err
 	}
-	if p.Agent == externalAgent {
-		extReport(h, aiGroupKey{group: string(p.Group), member: member})
-	}
+	reportState(ctx, h, memberHomeSlot{p.Home, string(p.Group), member}, nil)
 	return nil
 }
 

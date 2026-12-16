@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -105,6 +106,21 @@ func homeBriefSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	sc.Step(`^the CLI of "([^"]*)" lists "([^"]*)"$`, func(name, listed string) error {
+		ai := w.state.AIs[w.members[name]]
+		ai.Offers = homeOffers(listed)
+		w.state.AIs[ai.ID] = ai
+		return nil
+	})
+	sc.Step(`^the refusal says '(.*)'$`, func(part string) error {
+		if msg := w.answers[len(w.answers)-1].Msg; !strings.Contains(msg, part) {
+			return fmt.Errorf("the home said %q", msg)
+		}
+		return nil
+	})
+	sc.Step(`^the secretary posts a brief whose task for "([^"]*)" has model "([^"]*)" and effort "([^"]*)"$`, func(name, model, effort string) error {
+		return w.post(nil, []proto.BriefTask{{Title: "Report path changes", Assignee: w.members[name], Depends: []int{}, Model: model, Effort: effort}})
+	})
 	sc.Step(`^the secretary (?:posts|has posted) the brief$`, func() error { return w.post(nil, w.dependentTasks()) })
 	sc.Step(`^the secretary has posted a brief of two tasks for "([^"]*)"$`, w.postForOne)
 	sc.Step(`^the secretary posts a brief that replaces it$`, func() error {
@@ -146,6 +162,20 @@ func homeBriefSteps(sc *godog.ScenarioContext) {
 		}
 		return w.queued(strings.Split(items, ", "))
 	})
+}
+
+// homeOffers reads what a CLI lists from its models with their levels in
+// brackets, as the turn of the secretary shows them.
+func homeOffers(listed string) []proto.ModelOffer {
+	var offers []proto.ModelOffer
+	for _, m := range regexp.MustCompile(`(\S+)(?: \(([^)]*)\))?`).FindAllStringSubmatch(listed, -1) {
+		offer := proto.ModelOffer{Model: m[1], Name: m[1], Efforts: []string{}}
+		if m[2] != "" {
+			offer.Efforts = strings.Split(m[2], ", ")
+		}
+		offers = append(offers, offer)
+	}
+	return offers
 }
 
 // start makes a group whose owner has a browser, the node that is the home,

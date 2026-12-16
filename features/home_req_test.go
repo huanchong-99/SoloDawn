@@ -5,6 +5,7 @@ package features
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/cucumber/godog"
 	"github.com/huanchong-99/SoloDawn/internal/home"
@@ -37,7 +38,21 @@ func homeTaddSteps(sc *godog.ScenarioContext, w *homeTaddWorld) {
 		group.Repo = repo
 		return w.seed(home.RowOf(group))
 	})
-	sc.Step(`^the secretary adds T-(\d+) "([^"]*)" to (REQ-\d+) for "([^"]*)"(?: after T-(\d+))?$`, w.add)
+	sc.Step(`^the secretary adds T-(\d+) "([^"]*)" to (REQ-\d+) for "([^"]*)"(?: after T-(\d+))?(?: with model "([^"]*)")?$`, w.add)
+	sc.Step(`^in the board home the CLI of "([^"]*)" lists "([^"]*)"$`, func(name, listed string) error {
+		var ai proto.AIMemberRow
+		if err := w.row("member", w.id(name), &ai); err != nil {
+			return err
+		}
+		ai.Offers = homeOffers(listed)
+		return w.seed(home.RowOf(ai))
+	})
+	sc.Step(`^the board home says '(.*)'$`, func(part string) error {
+		if !strings.Contains(w.said, part) {
+			return fmt.Errorf("the board home said %q", w.said)
+		}
+		return nil
+	})
 	sc.Step(`^"([^"]*)" submits T-(\d+)(?: on branch "([^"]*)" at commit "([^"]*)")?$`, w.submit)
 	sc.Step(`^T-(\d+) is "([^"]*)"(?: with wait "([^"]*)")?$`, func(n int, state, wait string) error {
 		t, err := w.task(n)
@@ -85,11 +100,11 @@ func (w *homeTaddWorld) bobsAI(name string) error {
 
 // add is task add by the secretary. An answer that is ok must number the
 // task as the step names it.
-func (w *homeTaddWorld) add(n int, title, req, assignee, after string) error {
+func (w *homeTaddWorld) add(n int, title, req, assignee, after, model string) error {
 	p := proto.TaskAdd{
 		TaskCommand: proto.TaskCommand{HomeCommand: w.header("task", "secretary"), Op: "add", ID: w.taskID(n)},
 		Req:         proto.ID(w.id(req)), Title: title, Plan: "Plan: " + title,
-		Assignee: proto.ID(w.id(assignee)), After: []proto.ID{},
+		Assignee: proto.ID(w.id(assignee)), After: []proto.ID{}, Model: model,
 	}
 	if after != "" {
 		p.After = []proto.ID{proto.ID(w.id("task " + after))}

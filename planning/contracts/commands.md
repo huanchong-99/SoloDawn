@@ -198,7 +198,7 @@ The message id is `n`.
 | `progress`, `question` | an AI | `progress` only in a thread | item `mention` for each mentioned AI |
 | `report` | an AI | `thread` is a task whose assignee is `as`; task-machine row 5; `body.commit`, when there, is 7 to 40 hexadecimal characters; in a group with `repo`, a body without `branch` or `commit` is `bad_request` | the submission of the task: task-machine row 5, which writes `branch` and `commit` into the task row |
 | `confirm` | a person, for `body.what` `watch`; otherwise the home alone | `contracts/step-2/confirm.md` section 3 | `state.status = pending`; `main = true` |
-| `brief` | the secretary | `body.requester` is a member; `body.reason` is 1 to 200 Unicode code points without `\r` or `\n`, else `bad_request`; the group holds at least one working AI besides the secretary, else `conflict` (also checked on `act` `confirm`); every assignee is a working AI of the group, and `depends` names only earlier entries of the same brief; `body.replaces`, when not `null`, is a brief whose `state.status` is `pending` or `revise`, else `conflict`; for `req`, `agreements` and `after`, the checks of `contracts/board.md` 7.1 and section 10; the form of `model`, `effort` and `why` of each entry and of `lookup` (`contracts/messages.md` 2.1), else `bad_request` | `state.status = pending`; without `body.req`, the brief takes the requirement of the brief it replaces or opens a new one at stage `planning`, and the home writes its id into `body.req`; every other brief of the requirement that is `pending` or `revise`, and the one in `body.replaces`, becomes `superseded`; the brief joins `req.cards` (`contracts/board.md` 7.1) |
+| `brief` | the secretary | `body.requester` is a member; `body.reason` is 1 to 200 Unicode code points without `\r` or `\n`, else `bad_request`; the group holds at least one working AI besides the secretary, else `conflict` (also checked on `act` `confirm`); every assignee is a working AI of the group, and `depends` names only earlier entries of the same brief; `body.replaces`, when not `null`, is a brief whose `state.status` is `pending` or `revise`, else `conflict`; for `req`, `agreements` and `after`, the checks of `contracts/board.md` 7.1 and section 10; the form of `model`, `effort` and `why` of each entry and of `lookup` (`contracts/messages.md` 2.1), else `bad_request`; `model` and `effort` are among what the assignee offers (`contracts/step-3/profiles.md` section 9), else `conflict` with the valid ones | `state.status = pending`; without `body.req`, the brief takes the requirement of the brief it replaces or opens a new one at stage `planning`, and the home writes its id into `body.req`; every other brief of the requirement that is `pending` or `revise`, and the one in `body.replaces`, becomes `superseded`; the brief joins `req.cards` (`contracts/board.md` 7.1) |
 | `meeting` | the secretary | `contracts/board.md` 6.1; `recommend`, `reason` and `start` have the form of `contracts/board.md` 4.2, else `bad_request` | without `body.start`: `state.status = pending`, and without `body.req`, a new requirement at stage `offered`. With `body.start: true`: `state.status = started` (`by` = secretary), without `body.req` a new requirement at stage `meeting`, first `meet` item queued and colleague-AI `confirm` cards written (`contracts/board.md` 6.2) |
 | `summary` | the secretary | `thread` is a `done` task; or `thread` is `null` and `body.req` names a requirement of the group, else `not_found` (`contracts/board.md` 4.2) | the home adds the whole `body` from the task row, or the rest of it from the requirement; `main = true`. The report of an added task is no `post`: the home writes it with `task add` (1.5) |
 | `approval` | an AI | `thread` = `body.task`, or `null` when `body.task` is `""`; `as` = `body.ai`; for a task, `as` is its assignee | `state.status = pending`; `main = true`; with a task, task-machine row 17 |
@@ -233,7 +233,7 @@ Rules for every `post` by an AI:
 
 | Card | `action` | By | Effect |
 | --- | --- | --- | --- |
-| `brief` | `confirm` | its requester, or an admin | the checks of a `brief` post (1.3) are made again, except `body.reason` and `body.replaces` (checked at post only: the post already made the replaced brief `superseded`, so the check would refuse every confirm), and a brief that fails one is answered `conflict` (including a `superseded` brief). Then `state.status = confirmed`; one task row and one `task` message per entry of `body.tasks`, each with the `model` and `effort` of its entry, or of `arg` when it is there (below the table); task-machine row 1 |
+| `brief` | `confirm` | its requester, or an admin | the checks of a `brief` post (1.3) are made again, except `body.reason`, what the assignee offers, and `body.replaces` (checked at post only: the post already made the replaced brief `superseded`, so the check would refuse every confirm), and a brief that fails one is answered `conflict` (including a `superseded` brief). Then `state.status = confirmed`; one task row and one `task` message per entry of `body.tasks`, each with the `model` and `effort` of its entry, or of `arg` when it is there (below the table); task-machine row 1 |
 | `brief` | `revise` | same | `state.status = revise`, `state.note = text`; item `confirmed` for the secretary |
 | `approval` | `approve`, `deny` | a person in `body.approvers` | `state` updated; task-machine row 18 |
 | `decision` | `choose` | a person in `body.to`, or an admin; on a card that is `pending` or `asked` | `state.status = decided` with `choice = arg` and `text`; task-machine row 20 |
@@ -274,10 +274,11 @@ list with one object per entry of `body.tasks`, in their order, each with
 - The brief's body does not change. `state.act` keeps the signed
   `confirm`, so what the person chose is read from it; `why` and `lookup`
   stay the secretary's.
-- The home does not compare a model or a level with the assignee's
+- The home does not compare what a person chose with the assignee's
   `offers` (`contracts/rows.md` section 2): the card offers what is
-  listed, and a value the CLI refuses fails the task's first turn like
-  any start that fails (`contracts/step-3/drivers.md` 10.4).
+  listed, a person may name what the CLI takes beyond it, and a value the
+  CLI refuses fails the task's first turn like any start that fails
+  (`contracts/step-3/drivers.md` 10.4).
 
 **`settle` and `refer`** are the secretary's answer to a decision card
 that is `asked` (`contracts/messages.md` 3.3). Both carry `as`, the
@@ -449,7 +450,8 @@ and levels the AI's CLI lists on that host, in the shape of the row's
 message: the home replaces the member row's `offers` with it, and removes
 them when it is `[]`. A status without `offers` leaves the row's as they
 are. A host sends it with the first `member status` of each of its managed
-AIs after every `hello` to that AI's home, and again when the list of that
+AIs after every `hello` to that AI's home, with the one that `host.join`
+sends for the AI it has added (section 2), and again when the list of that
 CLI in its `host.info` changes (`contracts/step-3/drivers.md` section 10);
 never for an external AI. The home checks the bounds of the row's table,
 else `bad_request`, and nothing else.
@@ -548,8 +550,11 @@ typed by the person. The node answers, in this order:
 Then it sends `member add_ai`, and an error of the home is the answer. The
 check for another group and the writing of the group session's row happen
 under one lock, and joins on one node run one at a time, so two joins for
-one folder and two groups cannot both pass. After the AI has left its group
-(`host.leave`), the folder is free again (`contracts/local.md` section 7).
+one folder and two groups cannot both pass. Before the node answers, it
+sends the AI's first `member status`, with what its CLI lists (1.9): the
+secretary can choose a model for an AI that has not worked yet. After the
+AI has left its group (`host.leave`), the folder is free again
+(`contracts/local.md` section 7).
 
 `pair.browser`, `host.offline` and `host.online` carry `t`, `n`, `ts` and
 `to` only. In `takeover.start` and `takeover.end`, `member` is the member id

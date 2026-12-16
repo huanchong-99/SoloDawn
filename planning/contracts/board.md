@@ -1269,14 +1269,17 @@ Row **2b**, `task add`, by the secretary: a task of an existing requirement
 with no new confirmation.
 
 - Allowed when: the requirement is not archived and has a confirmed brief;
-  the assignee is a working AI; every task of `after` exists and is not
-  `cancelled`; section 10 holds; and fewer than 3 tasks were added to the
-  requirement since a person last confirmed a brief of it. Else `conflict`,
-  or `limit` for the last, whose message says to post a brief.
+  the assignee is a working AI, and offers the `model` and `effort` when
+  they are sent (`contracts/step-3/profiles.md` section 9); every task of
+  `after` exists and is not `cancelled`; section 10 holds; and fewer than
+  3 tasks were added to the requirement since a person last confirmed a
+  brief of it. Else `conflict`, or `limit` for the last, whose message
+  says to post a brief.
 - `req` names no requirement of the group: `not_found`.
 - The checks in their order: the requirement (`not_found`); archived or
-  without a confirmed brief; the id; the assignee; each task of `after`;
-  section 10; the limit. The first that fails is the answer.
+  without a confirmed brief; the id; the assignee; its model and level;
+  each task of `after`; section 10; the limit. The first that fails is
+  the answer.
 - **The limit** counts the tasks with `origin` `added` whose `brief` is the
   newest confirmed brief of the requirement, `cancelled` ones included:
   the count is of additions, and the newest confirmed brief in the

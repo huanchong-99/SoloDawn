@@ -90,7 +90,7 @@
   "member.usage.window": "额度已用",
   "member.usage.window.week": "本周额度已用",
   "member.usage.window.5h": "5 小时额度已用",
-  "member.usage.none": "还没有额度数据",
+  "member.usage.none": "这个 AI 没有提供额度数据",
   "member.remove": "移除 AI",
   "member.remove.busy": "{name} 手上还有 {tasks}，先改派或者取消再移除。",
   "member.remove.confirm": "确认移除",

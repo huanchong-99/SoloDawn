@@ -202,7 +202,7 @@ func (w *choiceWorld) joinSecretary(agent, name, model, effort string) error {
 	w.profiles[name], w.members[name] = profile, string(add.ID)
 	m := proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: string(add.ID)}, Group: string(p.Group), Kind: "ai", Name: name}, CLI: agent, Host: w.h.Key.ID(), Secretary: true, Allow: []string{}, Approvers: []string{}, Profile: profile}
 	w.h.Rows.Put(string(p.Group), "member", string(add.ID), json.RawMessage(accJSON(m)))
-	return nil
+	return w.status("dormant") // what the join reports
 }
 
 func (w *choiceWorld) secretaryEffort(effort string) error {
@@ -279,7 +279,7 @@ func (w *choiceWorld) joinProfile(agent, name, model, effort, tier string) error
 	w.profiles[name], w.members[name] = profile, string(add.ID)
 	m := proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: string(add.ID)}, Group: string(p.Group), Kind: "ai", Name: name}, CLI: agent, Host: w.h.Key.ID(), Allow: []string{}, Approvers: []string{}, Profile: profile}
 	w.h.Rows.Put(string(p.Group), "member", string(add.ID), json.RawMessage(accJSON(m)))
-	return nil
+	return w.status("dormant") // what the join reports
 }
 
 func (w *choiceWorld) forwarded() error {

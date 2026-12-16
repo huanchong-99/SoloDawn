@@ -30,7 +30,7 @@ sent and reads it for one rule, that one folder takes one task at a time
 `profile.go` validates the four optional AI profile fields. New AIs start
 with the CLI default model and effort, tier `standard` and empty skills
 unless the join supplies values, and store `follow` as sent. The home
-checks bounds, not which models or efforts a CLI offers; see
+checks their bounds, not which models or efforts a CLI offers; see
 [profiles](../../planning/contracts/step-3/profiles.md) sections 1a and 2
 for who may change profile fields and `follow`.
 
@@ -932,8 +932,8 @@ and `Events` key `HostOfflineEvent`. Where the contracts are silent, it does thi
   `State.Hosts(c.Who, id)` is false (another device, or a command carrying `as`) is `forbidden`.
 - **Offers.** `offers`, when sent, replaces the row's (`[]` removes it) and is checked against the
   table of rows.md section 2 only: at most 24 entries, a `name` of at most 100 code points and at
-  most 8 `efforts` each (`hevOffersFit`), else `bad_request`. The home checks no model or effort
-  against it.
+  most 8 `efforts` each (`hevOffersFit`), else `bad_request`. What the secretary names for a task is
+  compared with it ("What the assignee offers" below).
 - **Rows and notices.** The AI's `AIMemberRow` gets `State`, `Task`, `Path`, `Usage` and
   `LastSeen = c.Now`; `Since` becomes `c.Now` when `State` changes and stays as it was when `State`
   is unchanged. When `event` is present, the home writes a `system` `MsgRow` (`id` `n`, `by`
@@ -1139,6 +1139,7 @@ its file's name; `homeBoard…` and the step set `home_board_fixture` are the fi
 | `board_wake.go` | `bwake` | `TestBwake…` | the same file | the finisher `board` |
 | `brief_req.go` | `breq` | `TestBreq…` | `homeBrief…`, as `features/home_brief_test.go` has | what a brief says of its requirement; `cmd_brief.go` keeps `brief` |
 | `cmd_taskadd.go` | `tadd` | `TestTadd…` | `homeTadd…` (`features/home_req_test.go`) | `task add` |
+| `offers.go` | `offers` | `TestOffers…` | in the steps of a brief and of `task add` | what the assignee of a task offers |
 | `cmd_meeting.go`, `meeting_timer.go` | `meet` | `TestMeet…` | `homeMeet…` (`features/home_meeting_test.go`) | the design meeting, its finisher and its timer |
 | `board_timers.go` | `btimer` | `TestBtimer…` | `homeBtimer…` (`features/home_board_timers_test.go`) | the timers `claims` and `board_stale` |
 | `req_cost.go` | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost` |
@@ -1216,6 +1217,15 @@ code points), and the brief a `lookup` that has `at` exactly when `online` is tr
 entry in that list (`""` is no value); one without gives each the values of its brief task
 (`briefChoices`).
 
+**What the assignee offers** (`offers.go`). `post/brief` (`briefOffers`) and `task add`
+(`taddOffers`) refuse with `conflict` a `model` or an `effort` that is not among the `offers` of the
+assignee's row ([profiles](../../planning/contracts/step-3/profiles.md) section 9). The message goes
+to the secretary as the answer of its tool, so it names the valid ones and says that leaving the
+field out takes the AI's default. `offersFault` lets a model pass that is listed or contains a listed
+id, checks an effort only against a model that is listed itself, and refuses no model while the list
+is empty or has `offersMost` entries, where a host cuts it. The choices of a person (`confirm`,
+`member set`) do not go through it: a person may name what a CLI takes without listing it.
+
 **Briefs in a requirement** (`brief_req.go`). `cmd_brief.go` calls it for what a brief says of its
 requirement (`req`, `agreements`, and `after` of a task) and what a confirmed brief
 writes beside its tasks.
@@ -1240,8 +1250,8 @@ writes beside its tasks.
 **Tasks of a requirement** (`cmd_taskadd.go`). `task add` is the secretary's, and row 2b of the
 task machine (`OnAdd`). It is checked in this order: the
 requirement, that the requirement is not archived and has a confirmed brief (the newest of its
-`cards`), the id, a working AI as assignee, each task of `after`, the shared repository, and the
-limit of 3 tasks added since the brief (`origin` `added` and `brief` that card, cancelled ones
+`cards`), the id, a working AI as assignee, what that AI offers, each task of `after`, the shared
+repository, and the limit of 3 tasks added since the brief (`origin` `added` and `brief` that card, cancelled ones
 counted). The task is made as a task of a brief is, has its `task` message in the main line, and
 the answer carries its `num`.
 

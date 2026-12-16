@@ -341,7 +341,7 @@ func (p *dshProcess) setModel(in *bufio.Reader, opts []dshConfigOption) error {
 	}
 	ids := []string{}
 	for _, m := range models {
-		// An AI that names a model for a task may leave its provider out.
+		// A person who types a model may leave its provider out.
 		if strings.HasSuffix("/"+m.id, "/"+p.launch.Model) {
 			_, err := p.set(in, "model", m.value)
 			return err

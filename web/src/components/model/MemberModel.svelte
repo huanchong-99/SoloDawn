@@ -5,7 +5,7 @@
   import type { AIMemberRow } from '../../lib/proto';
   import { hostHomeOf } from '../../lib/terminal.svelte';
   import Icon from '../Icon.svelte';
-  import { listedModels } from './model';
+  import { listedModels, offeredModels } from './model';
 
   /** Model and level of an AI member card, and the refresh of its computer's list; its owner
    *  changes both in the profile editor (contracts/step-3/profiles.md section 2a). */
@@ -16,6 +16,9 @@
   const host = $derived(hostHomeOf(homes, ai.host));
   const models = $derived(listedModels(host, ai.cli));
   const listed = $derived(models?.find((model) => model.model === ai.model));
+  const name = $derived(
+    offeredModels(host, ai)?.find((model) => model.model === ai.model)?.name ?? ai.model,
+  );
   const mine = $derived(ai.user === group.home.me.user);
   const emptyValue = $derived(t(ai.cli === 'external' ? 'model.unset' : 'model.default'));
 
@@ -30,7 +33,7 @@
 <dd>
   <span class="what">
     {#if ai.model}
-      <span class="name">{listed?.name ?? ai.model}</span>
+      <span class="name">{name}</span>
       {#if ai.cli !== 'external' && models && !listed}<span class="badge" data-tone="dawn">
           {t('model.notlisted')}
         </span>{/if}

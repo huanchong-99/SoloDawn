@@ -267,7 +267,9 @@ What the file settles where the tables above leave it open:
   `true`, neither is sent. `add_task` requires `req`, `title`, `plan`,
   `assignee` and `why`; `model` and `effort` of a task of `propose_brief`
   and `add_task`, `why` of a task of `propose_brief`, and `lookup` are
-  optional; `lookup` requires `online` and takes no member but `online` and
+  optional, and the home refuses a `model` or an `effort` that the assignee
+  does not offer with `conflict` and the valid ones
+  (`contracts/step-3/profiles.md` section 9); `lookup` requires `online` and takes no member but `online` and
   `date`. `archive_requirement` takes `req` only. `answer_decision` is in
   the secretary's list alone, after `set_task`, takes `decision`, `opinion`
   and `choice` and no other argument, and requires the first two. Section 7

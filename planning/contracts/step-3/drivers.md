@@ -283,8 +283,10 @@ Findings (2026-12-11):
   `["deepseek-official","deepseek-flash"]`.
   - SoloDawn knows a model as `<provider>/<model>`
     (`deepseek-official/deepseek-flash`); the driver turns that into DSH's
-    value, and takes the bare model name too. The name carries the provider when
-    two of them offer the same one. `deepseek-account` is left out because
+    value, and takes the bare model name too. From the secretary the home takes
+    only the full id (`contracts/step-3/profiles.md` section 9), which is what its
+    turn lists; a person may type either. The name carries the provider when two
+    of them offer the same one. `deepseek-account` is left out because
     `accounts` is `["api_key"]` only.
   - DSH also lists the model in use when no provider has it. The default of its
     `acp` profile, `deepseek-v4-flash`, is such a one: it vanishes as soon as
@@ -293,7 +295,8 @@ Findings (2026-12-11):
     too, in new and resumed sessions alike: the first model of the list. Setting
     a model sets that model's own thinking level, so an effort left to DSH needs
     nothing more.
-  - No model but the one in use means no usable credential. The probe starts with
+  - No model but the one in use means no usable credential: the list is empty, so
+    the home compares nothing a secretary names with it. The probe starts with
     a model that no provider has, so that this shows, and `login_ok` is then
     `false` before any turn.
 - **MCP and permissions:** `[verified on macOS]` a stdio MCP server passed per

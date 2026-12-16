@@ -138,8 +138,9 @@ first 24 models, the first 8 levels of each and 100 code points of a name
 (`contracts/commands.md` 1.9), so that no status is refused for a long
 list. Only the owner's browser reads `host.info`; the row is how the
 secretary and the other members' browsers learn what can be chosen for
-that AI. The home stores it as the host sent it and compares nothing with
-it. An external AI has none.
+that AI. The home stores it as the host sent it, and compares with it only
+what the secretary names for a task (`contracts/step-3/profiles.md`
+section 9). An external AI has none.
 
 `[unverified]` Which usage figures each CLI exposes in structured mode.
 Spikes S-2 and S-3 record them; the card shows what exists: the host sends

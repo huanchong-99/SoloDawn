@@ -90,7 +90,7 @@
   "member.usage.window": "Quota used",
   "member.usage.window.week": "This week's quota used",
   "member.usage.window.5h": "5-hour quota used",
-  "member.usage.none": "No quota reported yet",
+  "member.usage.none": "No quota figures from this AI",
   "member.remove": "Remove AI",
   "member.remove.busy": "{name} is on {tasks}. Reassign or cancel that work first.",
   "member.remove.confirm": "Confirm removal",

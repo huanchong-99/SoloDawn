@@ -108,10 +108,12 @@ the limits and the rules of `req`, `agreements` and `after` are in
 `lookup`, are what the secretary chose and how it came to it. Inside the
 expanded task list the card shows them, and the person may change `model`
 and `effort` of any task before confirming (`contracts/commands.md` 1.4).
-The home checks their form, and a value outside the table is `bad_request`;
-it does not compare a model or a level with what the assignee's CLI lists
-(`offers`, `contracts/rows.md` section 2). A brief from before these fields,
-and an entry the secretary chose nothing for, has none of them.
+The home checks their form, and a value outside the table is `bad_request`.
+When the secretary posts the brief, a model or a level that is not among
+the assignee's `offers` is `conflict`; what the person then chooses is not
+compared (`contracts/step-3/profiles.md` section 9). A brief from before
+these fields, and an entry the secretary chose nothing for, has none of
+them.
 `row-msg-brief-choice.json` is a confirmed brief with them; its entries read:
 
 ```json
@@ -338,12 +340,14 @@ the prose of the first line of `detail`: the part of that line before a
 line starts with `{`. So `Failed to authenticate. API Error: 401 {…}`
 adds "Failed to authenticate. API Error: 401", and a person never reads
 what a provider answered in JSON in the main line, a thread or a task
-card's preview. One detail is recognised (2026-11-29): a
-`turn_interrupted` whose `detail` holds `model_not_found` or `model is not
-supported` and names the model in quotes (`'…'` or `` `…` ``, an id
-without a space) is worded as "<AI> cannot use the model <model>", with
-what to do: choose another model on that AI's member card and mention it
-again.
+card's preview. Two details of a `turn_interrupted` are recognised. One
+that holds `model_not_found` or `model is not supported` and names the
+model in quotes (`'…'` or `` `…` ``, an id without a space; 2026-11-29) is
+worded as "<AI> cannot use the model <model>", with what to do: choose
+another model on that AI's member card and mention it again. One that holds `Insufficient Balance` or `Credit balance is too
+low`, in upper or lower case (2026-12-16), is worded as "The account <AI>
+works with has no credit left", with what to do: top it up and mention the
+AI again; the prose of `detail` follows as in every notice.
 
 ## 3. Card states
 

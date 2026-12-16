@@ -41,6 +41,8 @@ Feature: Choosing AI models and levels
   Scenario: Everyone sees model names and levels but only the owner can edit
     Then the owner card shows Opus and high and the other card shows CLI defaults
     And the other card has no profile editor or refresh
+    When the home writes an AI of a computer this person does not own, on a model its CLI names "GPT-5.4"
+    Then its summary and its details read "GPT-5.4", with no badge
     When the browser switches to Chinese
     Then model labels and defaults are translated
 

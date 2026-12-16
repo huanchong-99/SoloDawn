@@ -12,7 +12,7 @@
   import { hostHomeOf } from '../../lib/terminal.svelte';
   import Icon from '../Icon.svelte';
   import ModelFields from '../model/ModelFields.svelte';
-  import { listedModels } from '../model/model';
+  import { offeredModels } from '../model/model';
 
   /** The model and thinking level the secretary chose for one task of a brief, and why; `draft`,
    *  once the person has changed them. While `editing`, the person changes them here, in the
@@ -45,14 +45,10 @@
   const uid = $props.id();
 
   const ai = $derived(group.member(assignee));
-  /** What may be chosen for the task's AI: what its CLI lists in `host.info`, known for this
-   *  person's own computers, else the `offers` of its member row, as for a colleague's AI
-   *  (contracts/rows.md section 2). Neither, and the fields are typed. */
-  const models = $derived.by(() => {
-    if (ai?.kind !== 'ai') return undefined;
-    const listed = listedModels(hostHomeOf(homes, ai.host), ai.cli);
-    return listed?.length ? listed : ai.offers?.map((offer) => ({ ...offer, tier: '' }));
-  });
+  /** What may be chosen for the task's AI; when it is not known, the fields are typed. */
+  const models = $derived(
+    ai?.kind === 'ai' ? offeredModels(hostHomeOf(homes, ai.host), ai) : undefined,
+  );
   const shown = $derived(draft ?? choice);
   const open = $derived(editing && draft !== undefined);
   const changed = $derived(draft !== undefined && !sameChoice(draft, choice));

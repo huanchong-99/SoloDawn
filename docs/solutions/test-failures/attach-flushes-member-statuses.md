@@ -49,6 +49,11 @@ after a CLI probe) can interleave with acceptance steps that read the next `memb
 (for example, `features/host_start_model_test.go` `hostInfo` followed by
 `features/a10_profiles_choice_test.go` `leaveHaiku`, which expects `dormant`).
 
+`host.join` sends one too, for every AI it adds, though not in the background: before it answers
+(`joinFinishJoined`, 2026-12-16). A step that joins an AI and then reads the next `member status`
+reads that one first, in the state `dormant` (`joinProfile` in `features/host_start_model_test.go`
+takes it).
+
 Before adding a background `member status` call site:
 1. List every test and acceptance step that triggers that path and then reads the next
    `member status`, and verify they cannot interleave under `-race`.

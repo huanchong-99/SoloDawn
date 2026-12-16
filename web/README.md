@@ -255,7 +255,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `model`, `effort` and `tier` before `host.join` sends it; `candidate` is undefined until chosen.
   The model area uses both points at order 10: `MemberModel` displays the member's model and
   level and refreshes its computer's list (editing is in `Profile.svelte`), and `AddModel`
-  supplies the chosen candidate's model/level fields.
+  supplies the chosen candidate's model/level fields. `offeredModels` (`model.ts`) is what an AI
+  may take and how its model is named, on its card and on a task of a brief: the list of the
+  person's own computer, else the `offers` of the member row.
 
   The external AI area adds an account type and optional tool label to the same draft. A part
   at `member.joined` receives `{ group, candidate, name }` after a successful `host.join`; the
@@ -670,7 +672,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     Confirm and Deny actions; everyone sees whether it is pending, confirmed, denied or expired.
   - The member panel (`src/components/member/`) mounts at `chat.side` (`order: 10`). Each AI is
     a card that shows its summary until it is opened: its name, its state, what runs it (its
-    CLI, left out when the AI's name says it, with its model by the name its computer lists,
+    CLI, left out when the AI's name says it, with its model by the name its CLI lists,
     else the stored one, else "CLI default model") and its quota (a short track with the share,
     or the turns of today, whose details and `title` name the CLI: the host counts them for the
     CLI on its computer, not for one AI), which an open card leaves to its details. The summary
@@ -731,8 +733,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
     before falling back to `Failure`.
   - AI profiles (`src/components/profile/`) show on every AI card, first under its name, the tier
     worded as the work share ("Less / Normal / More": how much work the secretary gives it) in one
-    block with its usage line (`Quota.svelte`: window used and its reset, turns today, or none
-    reported), and its skills; a secretary takes no tasks, so its card shows the usage line alone,
+    block with its usage line (`Quota.svelte`: window used and its reset, turns today, or that the
+    AI gives no figures, which is worded alike for a CLI that never does), and its skills; a secretary takes no tasks, so its card shows the usage line alone,
     headed "Quota", and no editor or dialog offers it a work share. Only the AI's owner can open
     the inline editor of model and thinking level (not for an external AI:
     `contracts/step-3/external.md` section 11), work share (with the usage line, not for the
@@ -760,7 +762,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   - A notice shows the prose of the first line of its `detail`: what stands before a `{`, so
     what a provider answered in JSON is left out and the words before it stay. A
     `turn_interrupted` whose detail says that the account cannot use a model names the model and
-    says to choose another on the member card (`src/lib/system.ts`;
+    says to choose another on the member card; one whose detail says that the account has no
+    credit left says so, with the service's own words after it (`src/lib/system.ts`;
     `planning/contracts/messages.md` 2.11).
   - The group info panel (`src/components/groupinfo/`, `src/lib/groupinfo.svelte.ts`) mounts at
     `chat.side` (`order: 20`) below the member panel. Its folded "Project memory" section fetches
