@@ -4,7 +4,7 @@
   import AgentDefaults from '../components/defaults/AgentDefaults.svelte';
   import Failure from '../components/Failure.svelte';
   import Icon from '../components/Icon.svelte';
-  import { offeredAccounts } from '../components/driver/driver';
+  import { needsKey, offeredAccounts } from '../components/driver/driver';
   import SetupDialog from '../components/external/SetupDialog.svelte';
   import PairBrowserDialog from '../components/nodes/PairBrowserDialog.svelte';
   import Permit from '../components/permit/Permit.svelte';
@@ -316,7 +316,11 @@
                   {:else if !agent.login_ok}
                     <p class="st" data-st="down">
                       <i></i>{t(
-                        agent.account !== null ? 'nodes.ai.loginExpired' : 'nodes.ai.notSignedIn',
+                        needsKey(agent.driver)
+                          ? 'nodes.ai.nokey'
+                          : agent.account !== null
+                            ? 'nodes.ai.loginExpired'
+                            : 'nodes.ai.notSignedIn',
                       )}
                     </p>
                   {:else}
@@ -336,15 +340,16 @@
                 {/if}
               </div>
 
-              {#if comp.online && !stopped && agent.account !== null && !agent.login_ok}
+              {#if comp.online && !stopped && !agent.login_ok && (agent.account !== null || needsKey(agent.driver))}
                 {@const device = comp.info.device}
                 {@const recheckErr = recheckFailed[acctKey]}
+                {@const texts = needsKey(agent.driver) ? 'nodes.ai.nokey' : 'nodes.ai.reauth'}
                 <div class="note" data-tone="danger" role="status">
                   <Icon name="alert" sm />
                   <div class="grow reauth">
                     <p>
-                      <b>{t('nodes.ai.reauth.title').replace('{cli}', label)}</b>
-                      {' '}{t('nodes.ai.reauth.body').replace('{name}', comp.info.name)}
+                      <b>{t(`${texts}.title`).replace('{cli}', label)}</b>
+                      {' '}{t(`${texts}.body`).replace('{name}', comp.info.name)}
                     </p>
                     <button
                       type="button"
@@ -352,7 +357,7 @@
                       disabled={Boolean(busyRecheck[acctKey])}
                       onclick={() => void recheckAgent(comp.home, device, agent.agent)}
                     >
-                      {t('nodes.ai.reauth.check')}
+                      {t(`${texts}.check`)}
                     </button>
                     {#if recheckErr}
                       <Failure code={recheckErr} />

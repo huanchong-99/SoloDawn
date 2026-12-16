@@ -859,12 +859,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       expect(all('.member .inside').map((each) => each.hidden)).toEqual([true, true]);
     });
     And(
-      'the card of "Codex" reads "Limited · sign-in expired" and shows "Codex needs to sign in again." with the button "I signed in again — check"',
+      'the card of "Codex" reads "Limited · sign-in expired" and shows "The sign-in or API key of Codex is no longer valid." with the button "Done — check"',
       () => {
         const note = card('Codex').querySelector('.note[data-tone="danger"]')!;
         expect(read(card('Codex').querySelector('p.st')!)).toBe('Limited · sign-in expired');
-        expect(read(note)).toContain('Codex needs to sign in again.');
-        expect(read(note.querySelector('button')!)).toBe('I signed in again — check');
+        expect(read(note)).toContain('The sign-in or API key of Codex is no longer valid.');
+        expect(read(note.querySelector('button')!)).toBe('Done — check');
         expect(note.closest('[hidden]')).toBeNull();
       },
     );
@@ -1593,7 +1593,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             ['Codex', 'laptop', false],
             [
               'Claude Code',
-              'laptop · Its sign-in is no longer valid: sign in again on its computer',
+              'laptop · It cannot run now: sign in again on its computer, or give it a valid API key there',
               true,
             ],
           ]);

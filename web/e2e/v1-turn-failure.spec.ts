@@ -178,13 +178,13 @@ describe('V1: turn failures and OAuth expiration surface visibly', () => {
         'Limited · sign-in expired',
       );
       const memberAlert = claudeCard.locator('.note[data-tone="danger"]');
-      await poll(() => memberAlert.textContent()).toContain('Claude Code needs to sign in again.');
       await poll(() => memberAlert.textContent()).toContain(
-        'Run it on studio to sign in again, then press “I signed in again — check” below.',
+        'The sign-in or API key of Claude Code is no longer valid.',
       );
-      await poll(() =>
-        memberAlert.getByRole('button', { name: 'I signed in again — check' }).count(),
-      ).toBe(1);
+      await poll(() => memberAlert.textContent()).toContain(
+        'On studio, sign in again, or give it a valid key if it uses an API key, then press “Done — check” below.',
+      );
+      await poll(() => memberAlert.getByRole('button', { name: 'Done — check' }).count()).toBe(1);
       await saveShot(page, 'v1-reauth-member.png');
 
       // Navigate via the Computers tab to #/nodes and verify the live host.info update shows Sign-in expired.

@@ -230,6 +230,36 @@ it('re-checks an expired AI sign-in on Nodes, handles bad_request, and clears on
   expect(claudeRow().querySelector('.st')!.textContent!.trim()).toBe('No sign-in problem seen');
 });
 
+it('says that a CLI which runs with an API key only has none, not that it must sign in', async () => {
+  prefs.lang = 'en';
+  const box = computer('node-nokey', 'Workstation');
+  const { permissions: _permissions, ...answer } = p.decode(
+    p.HostInfo,
+    goldens['host-info-answer'],
+  );
+  box.ctl = {
+    request: vi.fn(async () => ({
+      ...answer,
+      agents: answer.agents.map((a) =>
+        a.agent === 'claude'
+          ? { ...a, account: null, login_ok: false, driver: { ...a.driver, accounts: ['api_key'] } }
+          : a,
+      ),
+    })) as unknown as p.Ctl['request'],
+  };
+  homes.push(box);
+  show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
+  const row = () => all('.card.node .ai-row').find((el) => el.textContent?.includes('Claude Code'));
+  await vi.waitFor(() => {
+    flushSync();
+    expect(row()?.querySelector('.st')?.textContent?.trim()).toBe('No working API key');
+  });
+  const note = row()!.querySelector('.note[data-tone="danger"]')!;
+  expect(note.textContent).toContain('Claude Code has no working API key.');
+  expect(note.textContent).not.toContain('sign in again');
+  expect(note.querySelector('button')!.textContent!.trim()).toBe('I added a key — check');
+});
+
 it("lists the owner's browsers, each with its fingerprint and when it was added", async () => {
   const [web, phone, node] = [
     'akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs',

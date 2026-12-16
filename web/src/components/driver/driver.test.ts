@@ -3,7 +3,7 @@ import { Home } from '../../lib/groups.svelte';
 import { goldens } from '../../lib/mock';
 import { nodes } from '../../lib/nodes.svelte';
 import * as p from '../../lib/proto';
-import { offeredAccounts, offersTerminal } from './driver';
+import { needsKey, offeredAccounts, offersTerminal } from './driver';
 
 const sign = async (payload: string) => ({ p: payload, k: 'k', s: 's' });
 
@@ -15,6 +15,11 @@ test('offeredAccounts keeps the known types the driver allows, in the client ord
     'api_key',
   ]);
   expect(offeredAccounts({ accounts: ['api_key'], takeover: 'none' })).toEqual(['api_key']);
+});
+
+test('needsKey holds only for a driver that takes nothing but an API key', () => {
+  expect(needsKey({ accounts: ['api_key'], takeover: 'none' })).toBe(true);
+  expect(needsKey({ accounts: ['personal', 'api_key'], takeover: 'none' })).toBe(false);
 });
 
 test('offersTerminal is false when a connected host declares no takeover for the agent', () => {

@@ -220,13 +220,13 @@ it('prompts the owner to re-sign in when a limited AI has login_ok false on its 
     expect(one('.member p.st').textContent!.trim()).toBe('Limited · sign-in expired');
   });
   const note = one('.member .note[data-tone="danger"]');
-  expect(note.textContent).toContain('Claude Code needs to sign in again.');
+  expect(note.textContent).toContain('The sign-in or API key of Claude Code is no longer valid.');
   expect(note.textContent).toContain(
-    'Run it on Studio to sign in again, then press “I signed in again — check” below.',
+    'On Studio, sign in again, or give it a valid key if it uses an API key, then press “Done — check” below.',
   );
   expect(note.querySelector('a')).toBeNull();
   const checkBtn = note.querySelector<HTMLButtonElement>('button')!;
-  expect(checkBtn.textContent!.trim()).toBe('I signed in again — check');
+  expect(checkBtn.textContent!.trim()).toBe('Done — check');
   expect(checkBtn.disabled).toBe(false);
   expect(home.device).toBe(golden.host);
   expect(ai.cli).toBe('claude');

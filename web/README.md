@@ -675,7 +675,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     or the turns of today, whose details and `title` name the CLI: the host counts them for the
     CLI on its computer, not for one AI), which an open card leaves to its details. The summary
     wraps rather than cut what runs the AI. What needs the owner is in the summary, so a
-    closed card says it: the state line, the note of an expired sign-in with its re-check
+    closed card says it: the state line, the note of an expired sign-in or key with its re-check
     button, a full quota in the danger tone. The card of an AI that its owner drives is open
     until the owner closes it, so "Hand back" and the note that messages wait are in view. The
     chevron of the card's head is a button (`aria-expanded`, `aria-controls` its details, named
@@ -812,7 +812,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   in a group from the group's member row when this browser holds it, which follows every change,
   else from `host.info`, which the node does not push for them), sends `agent.set` followed by
   a fresh `host.info` read when the owner chooses an unset AI account type, offering only the
-  types in the AI's `driver.accounts` (`offeredAccounts`, as the pairing cards do), and opens
+  types in the AI's `driver.accounts` (`offeredAccounts`, as the pairing cards do), says of an AI
+  with `login_ok` false what helps it, a new sign-in or, when its driver takes nothing else, an API
+  key (`needsKey`, also on the pairing cards, so before the first turn), and opens
   `PairBrowserDialog` (`pair.browser`). The dialog shows the issuing computer's fingerprint
   alongside the link (for confirmation in the new browser) and says of a `localhost` link that it
   opens only on the computer that created it. Once a browser that the link's computer added, and
@@ -1115,7 +1117,7 @@ Platform limits:
 | `src/components/stop/`         | "Stop AIs" and its panel, the paused notice, the offline banner and card strip                      |
 | `src/components/queue/`        | `Waits.svelte`: a message waits for a busy AI, and can go first                                     |
 | `src/components/notify/`       | live in-page notifications mounted at `layer`                                                       |
-| `src/components/driver/`       | account types and terminal action offered by an AI's `driver`                                       |
+| `src/components/driver/`       | what an AI's `driver` offers or needs: account types, terminal action, an API key                   |
 | `src/components/pairing/`      | onboarding status and CLI account cards, `#pair=` mount                                             |
 | `src/components/permit/`       | macOS permissions guide card, sketches, onboarding OS note and folder dialog gate                   |
 | `src/messages/permit.*`        | English and Chinese permission guide and folder gate texts                                          |

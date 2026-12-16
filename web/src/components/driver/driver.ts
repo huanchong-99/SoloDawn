@@ -9,6 +9,9 @@ import type { Driver } from '../../lib/proto';
 export const offeredAccounts = (driver: Driver) =>
   accounts.filter((acct) => driver.accounts.includes(acct));
 
+/** Whether an API key is all that `driver` takes: signing in does not help such a CLI. */
+export const needsKey = (driver: Driver) => driver.accounts.join() === 'api_key';
+
 /** False when `host` is connected and its last `host.info` declares no takeover for `agent`. */
 export const offersTerminal = (host: Home | undefined, agent: string) =>
   agent !== 'external' &&

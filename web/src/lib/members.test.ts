@@ -1641,7 +1641,7 @@ describe('AIs that cannot be added now', () => {
       'Its computer cannot be reached now',
     );
     expect(unavailable(candidate({ loginOk: false }))).toBe(
-      'Its sign-in is no longer valid: sign in again on its computer',
+      'It cannot run now: sign in again on its computer, or give it a valid API key there',
     );
   });
 

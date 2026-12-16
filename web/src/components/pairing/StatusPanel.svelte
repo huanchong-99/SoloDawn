@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  import { offeredAccounts } from '../driver/driver';
+  import { needsKey, offeredAccounts } from '../driver/driver';
   import Permit from '../permit/Permit.svelte';
   import { accountLabel, cliName, type PairingSession, type Stage } from '../../lib/onboard.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -234,6 +234,15 @@
         </label>
       {/each}
     </fieldset>
+    {#if !item.login_ok && needsKey(item.driver)}
+      <p class="note" data-tone="danger" role="status">
+        <Icon name="alert" sm />
+        <span>
+          <b>{t('nodes.ai.nokey.title').replace('{cli}', label)}</b>
+          {t('nodes.ai.nokey.body')}
+        </span>
+      </p>
+    {/if}
     <p class="hint">{t('pairing.acct.hint')}</p>
   </section>
 {/each}

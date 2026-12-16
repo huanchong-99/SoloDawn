@@ -313,6 +313,23 @@ it('still asks for an undeclared AI account when a browser joins a computer by l
   expect(one<HTMLAnchorElement>('.done-btn').getAttribute('href')).toBe('#/nodes');
 });
 
+it('says before the first request that a CLI which runs with an API key only has none', () => {
+  prefs.lang = 'en';
+  const keyed = { accounts: ['api_key'] };
+  const agents = [
+    { agent: 'dsh', account: null, login_ok: false, driver: keyed },
+    { agent: 'qwen', account: null, login_ok: true, driver: keyed },
+    { agent: 'claude', account: null, login_ok: false, driver: { accounts: ['personal'] } },
+  ];
+  show(StatusPanel, {
+    session: { stage: 'ready', role: 'a', enrolled: true, agents } as unknown as PairingSession,
+  });
+  const notes = texts('section.card[aria-labelledby^=acct-h] .note[data-tone="danger"]');
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toContain('DSH has no working API key.');
+  expect(notes[0]).toContain('an account sign-in does not count');
+});
+
 it('reminds to answer the AI in its own chat, which can be put away', async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('location', new URL('https://rv.example/#/onboarding'));
