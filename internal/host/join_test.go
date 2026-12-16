@@ -47,8 +47,9 @@ type joinFakeHome struct {
 	removes []proto.MemberCommand
 	states  []string
 	offers  map[proto.ID][]proto.ModelOffer // by member, as its statuses reported them
-	// onStatus runs for each member status the host reports.
-	onStatus func()
+	// onStatus runs for each member status the host reports, with the context
+	// of its request, which gets no answer once that has ended.
+	onStatus func(context.Context)
 }
 
 func newJoinFakeHome(h *Host, device string) *joinFakeHome {
@@ -72,13 +73,13 @@ func (f *joinFakeHome) putGroup(grp proto.GroupRow) {
 	f.mu.Unlock()
 }
 
-func (f *joinFakeHome) Request(_ context.Context, build func(int64) any) (json.RawMessage, error) {
+func (f *joinFakeHome) Request(ctx context.Context, build func(int64) any) (json.RawMessage, error) {
 	frame := build(7)
 	switch req := frame.(type) {
 	case proto.Sync:
 		return f.handleSync(req)
 	case proto.Cmd:
-		return f.handleCmd(req)
+		return f.handleCmd(ctx, req)
 	default:
 		return nil, io.EOF
 	}
@@ -107,7 +108,7 @@ func (f *joinFakeHome) handleSync(req proto.Sync) (json.RawMessage, error) {
 	return json.RawMessage(marshalWire(synced)), nil
 }
 
-func (f *joinFakeHome) handleCmd(req proto.Cmd) (json.RawMessage, error) {
+func (f *joinFakeHome) handleCmd(ctx context.Context, req proto.Cmd) (json.RawMessage, error) {
 	ok := json.RawMessage(marshalWire(proto.CmdResult{Success: proto.Success{Re: req.ID, OK: true}}))
 	if isMemberStatusCmd(req.Env.Payload) {
 		var st proto.MemberStatus[any]
@@ -120,9 +121,9 @@ func (f *joinFakeHome) handleCmd(req proto.Cmd) (json.RawMessage, error) {
 		onStatus := f.onStatus
 		f.mu.Unlock()
 		if onStatus != nil {
-			onStatus()
+			onStatus(ctx)
 		}
-		return ok, nil
+		return ok, ctx.Err()
 	}
 	f.mu.Lock()
 	override := f.cmdFn
@@ -454,6 +455,30 @@ func TestHostJoinReportsTheOffersOfTheAddedAI(t *testing.T) {
 	}
 }
 
+// A home that does not answer the report holds a join, and the joins behind
+// it, no longer than the context of the join. The AI has been added by then.
+func TestHostJoinEndsWithItsContextWhileItReports(t *testing.T) {
+	rig := newJoinRig(t)
+	rig.setAgent("claude", "2.1.311", joinStr("personal"))
+	fh := rig.addHome("home-1")
+	fh.putGroup(makeGroupRow(joinTestGroup1, "home-1", "Website"))
+	ctx, cancel := context.WithCancel(t.Context())
+	fh.onStatus = func(report context.Context) {
+		cancel()
+		select {
+		case <-report.Done():
+		case <-time.After(5 * time.Second):
+			t.Error("the report goes on after the context of the join has ended")
+		}
+	}
+	joinAssertEqual(t, "the join", rig.callJoin(ctx, proto.HostJoin{Group: joinTestGroup1, Home: "home-1", Agent: "claude", Name: "One", Workspace: rig.folder("one")}), nil)
+	fh.mu.Lock()
+	fh.onStatus = nil
+	fh.mu.Unlock()
+	rig.mustJoin(proto.HostJoin{Group: joinTestGroup1, Home: "home-1", Agent: "claude", Name: "Two"})
+	joinAssertEqual(t, "the AIs of the group", len(rig.h.Sessions.All()), 2)
+}
+
 // host.join judges the folder first: bad_request for a path that is not
 // absolute, not_found where no folder is now. It keeps the folder with its
 // symbolic links resolved, in member add_ai and in the group session's row
@@ -573,7 +598,7 @@ func TestHostJoinsRunOneAtATime(t *testing.T) {
 		return json.RawMessage(marshalWire(proto.CmdResult{Success: proto.Success{Re: 7, OK: true}})), fh.recordMemberCmd(env.Payload)
 	}
 	// An external AI reports its state once its row is written.
-	fh.onStatus = func() {
+	fh.onStatus = func(context.Context) {
 		rowWritten = len(rig.h.Sessions.All()) == 1
 		afterRow = !free()
 	}
