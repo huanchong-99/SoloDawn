@@ -66,6 +66,7 @@
   "pairing.step.ai_found": "已发现：{list}",
   "pairing.step.ai_none": "还没发现 Claude Code、Codex、OpenCode、Qwen Code 或 DSH",
   "pairing.error.bad_secret": "链接里的配对码无效。",
+  "pairing.error.in_use": "这个配对链接或配对码已经在别处打开了。在那边继续，或者重新生成一个。",
   "pairing.error.link_expired": "这个配对链接已经用过或已过期",
   "pairing.error.unadopted": "节点发来的设备记录没有登记这个浏览器。",
   "pairing.error.not_owner": "节点没有把这个浏览器识别为主人设备。",

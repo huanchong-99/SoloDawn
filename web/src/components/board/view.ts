@@ -55,6 +55,7 @@ function paused(group: Group, task: TaskRow) {
 }
 
 function waiting(group: Group, wait: NonNullable<TaskRow['wait']>) {
+  if (wait.kind === 'secretary') return t('board.task.waits.secretary');
   const who = wait.who ?? [];
   if (!who.length) return t('board.task.waits.someone');
   if (who.includes(group.home.me.user)) return t('board.task.waits.you');

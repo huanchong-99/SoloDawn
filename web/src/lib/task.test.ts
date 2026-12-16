@@ -150,6 +150,12 @@ describe('task helpers', () => {
     expect(waitBadge(group, { kind: 'confirm', who: ['stranger'], since: 1 })).toEqual({
       text: 'Waiting for confirmation',
     });
+    const asked = row<TaskRow>('row-task-asked');
+    expect(taskBadge(group, asked)).toEqual({ text: 'The secretary is looking at a question' });
+    expect(taskSteps(group, asked, '').kind).toBe('held');
+    prefs.lang = 'zh-CN';
+    expect(taskBadge(group, asked)).toEqual({ text: '秘书正在看一个问题' });
+    prefs.lang = 'en';
     expect(taskBadge(group, row<TaskRow>('row-task-confirm'))).toEqual({
       text: 'Waiting for your confirmation',
       tone: 'dawn',

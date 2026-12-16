@@ -6,7 +6,7 @@
   import { now } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
   import Icon from '../Icon.svelte';
-  import { Busy } from './busy.svelte';
+  import { Busy, type Words } from './busy.svelte';
   import Failed from './Failed.svelte';
   import { say } from './say';
 
@@ -15,6 +15,12 @@
   let naming = $state(false);
   let name = $state(accounts.state.account?.name ?? '');
   const busy = new Busy();
+  // Why the home lets nobody in by it (contracts/step-2/people.md 2.2).
+  const refusals: Words = {
+    conflict: 'people.join.fail.conflict',
+    forbidden: 'account.received.ended',
+    expired: 'account.received.ended',
+  };
   let pending: AbortController | undefined;
 
   async function join(event: SubmitEvent) {
@@ -23,7 +29,10 @@
     if (!joining) return;
     const ctrl = (pending = new AbortController());
     let g: string | undefined;
-    await busy.run(async () => (g = await accounts.accept(invite.id, joining, ctrl.signal)));
+    await busy.run(
+      async () => (g = await accounts.accept(invite.id, joining, ctrl.signal)),
+      refusals,
+    );
     if (pending === ctrl) pending = undefined;
     if (g) location.hash = href('chat', { g });
   }
@@ -46,7 +55,11 @@
     <Avatar id={invite.group} name={invite.group} group size="sm" />
     <div class="grow">
       <h2 id={`${uid}-title`}>
-        {say('account.received.title', { from: invite.from, group: invite.group })}
+        <!-- The home names no inviter who has left the group. -->
+        {say(invite.from ? 'account.received.title' : 'account.received.title_only', {
+          from: invite.from,
+          group: invite.group,
+        })}
       </h2>
       <p class="hint">
         <Icon name="clock" sm />{say('account.received.left', {

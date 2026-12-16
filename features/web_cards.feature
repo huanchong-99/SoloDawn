@@ -53,7 +53,7 @@ Feature: Brief, decision and summary cards of the web client
     Given "Mina" is a non-admin member of "Website"
     And an AI has posted a pending decision addressed only to "Mina", and an expired decision
     And the home also holds the golden confirmed brief, revise brief and decided decision
-    Then the decision for "Mina" says "Waiting on Mina", disables its options and hides the answer form
+    Then the decision for "Mina" says "Waiting on Mina" and does not count as waiting on the owner
     And the expired decision shows "Expired"
     And the golden confirmed brief, revise brief and decided decision show their acted states
     Given the secretary has posted a pending brief for the owner, and the home refuses acts with "conflict"
@@ -61,6 +61,16 @@ Feature: Brief, decision and summary cards of the web client
     Then the brief card reports the refusal "conflict"
     When the connection to the home is lost
     Then the pending brief disables its action buttons while offline
+
+  Scenario: An admin may answer a decision that waits on another person, a plain member may not
+    Given "Mina" is a non-admin member of "Website"
+    And an AI has posted a pending decision addressed only to "Mina", with the options "feat/x" and "fix/x"
+    When the reader is a plain member of "Website"
+    Then the decision for "Mina" disables its options and hides the answer form
+    When the reader is an admin of "Website"
+    Then the decision for "Mina" says "This is up to Mina. As an admin, you can decide too."
+    When the reader picks option "A" on the decision for "Mina"
+    Then the home receives a signed "choose" act with arg "A" on the decision for "Mina"
 
   Scenario: A decision the secretary has first reminds no one, and the person may still answer it (rc.16)
     Given an AI has posted a decision for the owner that the secretary has first

@@ -74,6 +74,7 @@
   "board.task.waits": "等 {who}",
   "board.task.waits.you": "等你",
   "board.task.waits.someone": "等人处理",
+  "board.task.waits.secretary": "等秘书看",
   "board.task.working": "进行中",
   "board.task.group_paused": "群已暂停",
   "board.copy": "复制 {what}",

@@ -16,6 +16,7 @@
   "task.wait.decision.you": "Waiting for your decision",
   "task.wait.decision.who": "Waiting for {who}'s decision",
   "task.wait.decision.other": "Waiting for a decision",
+  "task.wait.secretary": "The secretary is looking at a question",
   "task.wait.confirm.you": "Waiting for your confirmation",
   "task.wait.confirm.who": "Waiting for {who}'s confirmation",
   "task.wait.confirm.other": "Waiting for confirmation",

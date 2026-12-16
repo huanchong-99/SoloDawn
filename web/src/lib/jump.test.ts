@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// The tests load it afresh. Loaded here first, it is compiled before a test's time limit runs.
+import './jump';
 import type { HumanMemberRow, Row, TaskRow } from './proto';
 
 let reducedMotion: boolean;

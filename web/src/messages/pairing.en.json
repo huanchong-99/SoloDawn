@@ -66,6 +66,7 @@
   "pairing.step.ai_found": "Found: {list}",
   "pairing.step.ai_none": "No Claude Code, Codex, OpenCode, Qwen Code or DSH found yet",
   "pairing.error.bad_secret": "The pairing code in this link is not valid.",
+  "pairing.error.in_use": "This pairing link or code is already open somewhere else. Continue there, or make a new one.",
   "pairing.error.link_expired": "This pairing link has already been used or has expired.",
   "pairing.error.unadopted": "The node sent a device log that does not enrol this browser.",
   "pairing.error.not_owner": "The node did not recognise this browser as its owner.",

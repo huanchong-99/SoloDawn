@@ -9,11 +9,13 @@ import {
   accounts,
   Accounts,
   InviteCancelled,
+  InviteRefused,
   InviteUnavailable,
   type AccountDevice,
   type AccountServer,
   type State,
 } from '../../lib/account';
+import { JoinError } from '../../lib/join';
 import { prefs } from '../../lib/prefs.svelte';
 import nodesMounts from '../nodes/mounts';
 import stopMounts from '../stop/mounts';
@@ -728,9 +730,36 @@ describe('received invitation timeout, cancel, and withdraw refusal', () => {
     button('Join').click();
     await vi.waitFor(() =>
       expect(text('[role=alert]')).toBe(
-        'No answer from the home. The invitation may have been withdrawn or the home is offline.',
+        "The group owner's computer did not answer. It may be offline, or the invitation may have been withdrawn.",
       ),
     );
+  });
+
+  it.each([
+    [
+      new JoinError('join', 'conflict'),
+      'You are already in this group, or someone in it already uses this name. Try another name.',
+    ],
+    [new JoinError('join', 'forbidden'), 'This invitation is no longer valid. Ask for a new one.'],
+    [new InviteRefused('expired'), 'This invitation is no longer valid. Ask for a new one.'],
+    [new JoinError('hello', 'lost'), 'That did not work. Try again.'],
+  ])('says why joining was refused: %s', async (error, words) => {
+    provide({ phase: 'in', account, received: [invite] });
+    api.accept.mockRejectedValueOnce(error);
+    show(ReceivedCard, { invite });
+    button('Accept').click();
+    await settle();
+    button('Join').click();
+    await vi.waitFor(() => expect(text('[role=alert]')).toBe(words));
+  });
+
+  it('names no inviter when they have left the group', async () => {
+    provide({ phase: 'in', account, received: [] });
+    show(ReceivedCard, { invite: { ...invite, from: '' } });
+    expect(text('.account-received h2')).toBe('You are invited to “Website”');
+    prefs.lang = 'zh-CN';
+    await settle();
+    expect(text('.account-received h2')).toBe('你被邀请加入『Website』');
   });
 
   it('cancels an in-flight accept without showing an alert', async () => {
@@ -785,5 +814,29 @@ describe('received invitation timeout, cancel, and withdraw refusal', () => {
     show(InviteByAccount, { g: 'g1' });
     button('Withdraw').click();
     await vi.waitFor(() => expect(text('[role=alert]')).toBe('That did not work. Try again.'));
+    api.withdraw.mockRejectedValueOnce(new InviteRefused('forbidden'));
+    button('Withdraw').click();
+    await vi.waitFor(() =>
+      expect(text('[role=alert]')).toBe('Only an admin can manage invitations.'),
+    );
+  });
+
+  it.each([
+    [
+      'conflict',
+      'Not sent: they are already in this group or in another group on the same computer, or 12 invitations are still waiting.',
+    ],
+    ['forbidden', 'Only an admin can manage invitations.'],
+    ['busy', 'That did not work. Try again.'],
+  ])('says why an invitation was not sent: %s', async (code, words) => {
+    provide({ phase: 'in', account });
+    api.invite.mockRejectedValueOnce(new InviteRefused(code));
+    show(InviteByAccount, { g: 'g1' });
+    fill(one<HTMLInputElement>('.account-invite input'), '@kai-dev');
+    await settle();
+    button('Find').click();
+    await vi.waitFor(() => expect(text('.pick-row')).toContain('Kai'));
+    button('Send invitation').click();
+    await vi.waitFor(() => expect(text('[role=alert]')).toBe(words));
   });
 });

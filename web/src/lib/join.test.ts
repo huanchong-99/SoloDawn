@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeviceLog } from './devlog';
 import type { Home } from './groups.svelte';
 import { decode, encode, fingerprint, type Device } from './identity';
@@ -128,6 +128,7 @@ function attempt(
     options.resolve({ heard });
     return stop;
   });
+  const signedIn = vi.fn((_: string) => true);
   const remember = vi.fn(async (_home: string, _url: string, _name: string) => {});
   const link = { online: vi.fn(), push: vi.fn(), offline: vi.fn() };
   const push = vi.fn();
@@ -144,7 +145,7 @@ function attempt(
     } as unknown as DeviceLog,
     url,
     urls: [url, node],
-    session: { send, watchRoom, roomWait },
+    session: { send, watchRoom, signedIn, roomWait },
     dial: peer,
     signal,
     browserName: 'Web',
@@ -175,6 +176,7 @@ function attempt(
     close,
     stop,
     watchRoom,
+    signedIn,
     request,
     push,
     remember,
@@ -465,6 +467,18 @@ it('closes the room when nobody arrives before the invitation window ends', asyn
   }
 });
 
+it('ends at once when two others have the room of a link', async () => {
+  const run = attempt();
+  const { opts, id, data } = await run.offer();
+  opts.heard(url, { t: 'full', room: '0'.repeat(32) });
+  opts.heard(url, { t: 'full', room: id });
+  await expect(run.result).rejects.toMatchObject({ step: 'room', code: 'full' });
+  expect(run.send).not.toHaveBeenCalled();
+  expect(run.stop).toHaveBeenCalledOnce();
+  opts.heard(url, { t: 'room', room: id, data });
+  expect(run.peer).not.toHaveBeenCalled();
+});
+
 it('waits as long as the session says, when it says', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
@@ -525,6 +539,79 @@ describe('joining by code', () => {
     expect(run.remember).toHaveBeenCalledExactlyOnceWith(host, node, 'Home');
     expect(run.stop).toHaveBeenCalledTimes(2);
     expect(run.peer).toHaveBeenCalledOnce();
+  });
+
+  it('ends at once when the room is full on every path, each time it opened', async () => {
+    const run = attempt(true, undefined, [], code);
+    const { id } = await run.offer(host);
+    const [[, , onUrl], [, , onNode]] = run.watchRoom.mock.calls;
+    onUrl(url, { t: 'full', room: id });
+    onUrl(url, { t: 'full', room: id });
+    onUrl(url, { t: 'ready', ice: [], ttl: 60 });
+    onNode(url, { t: 'full', room: id });
+    onNode(node, { t: 'full', room: 'another' });
+    onNode(node, { t: 'full', room: id });
+    onNode(node, { t: 'ice', ice: [], ttl: 60 });
+    // A join that failed stops its rooms only after its promise has settled.
+    await new Promise((settled) => setTimeout(settled));
+    expect(run.stop).not.toHaveBeenCalled();
+    onUrl(url, { t: 'full', room: id });
+    await expect(run.result).rejects.toMatchObject({ step: 'room', code: 'full' });
+    expect(run.stop).toHaveBeenCalledTimes(2);
+  });
+
+  describe('with a path that does not connect', () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
+    afterEach(() => void vi.useRealTimers());
+
+    /** The room is full on this page's path; `pass` says whether the join still waits. */
+    async function fullHere(...open: string[]) {
+      const run = attempt(true, undefined, [], code);
+      const { id, data } = await run.offer(host);
+      const signedIn = new Set([url, ...open]);
+      run.signedIn.mockImplementation((path) => signedIn.has(path));
+      const [[, , onUrl], [, , onNode]] = run.watchRoom.mock.calls;
+      onUrl(url, { t: 'full', room: id });
+      const pass = async (ms: number) => {
+        vi.advanceTimersByTime(ms);
+        await new Promise((settled) => setTimeout(settled));
+        return run.stop.mock.calls.length === 0;
+      };
+      return { run, id, data, signedIn, onUrl, onNode, pass };
+    }
+
+    it('gives the other paths 10 seconds, then ends when the room is full on those that connected', async () => {
+      const { run, pass } = await fullHere();
+      expect([await pass(9_999), await pass(1)]).toEqual([true, false]);
+      await expect(run.result).rejects.toMatchObject({ step: 'room', code: 'full' });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('waits for a path that connected later, until that one is full or gone', async () => {
+      const later = await fullHere();
+      await later.pass(9_000);
+      later.signedIn.add(node);
+      expect(await later.pass(600_000)).toBe(true);
+      later.onNode(node, { t: 'full', room: later.id });
+      await expect(later.run.result).rejects.toMatchObject({ code: 'full' });
+
+      const gone = await fullHere(node);
+      expect(await gone.pass(20_000)).toBe(true);
+      gone.signedIn.delete(node);
+      expect(await gone.pass(10_000)).toBe(false);
+      await expect(gone.run.result).rejects.toMatchObject({ code: 'full' });
+    });
+
+    it('waits while no path is connected, and once the home has answered on one', async () => {
+      const none = await fullHere();
+      none.signedIn.clear();
+      expect(await none.pass(60_000)).toBe(true);
+
+      const found = await fullHere();
+      found.onNode(node, { t: 'room', room: found.id, data: found.data });
+      await vi.waitFor(() => expect(found.run.peer).toHaveBeenCalledOnce());
+      expect(await found.pass(60_000)).toBe(true);
+    });
   });
 
   it('tells the nodes the home and the path on which the code answered', async () => {

@@ -94,7 +94,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when sending an invitation by person fails with `conflict` (duplicate name) or `forbidden`, the dialog shows the generic failure text rather than a specific reason (PR #581).
 - Cause: distinct failure wording is left for the UI round.
-- Status: open.
+- Status: resolved on `fix/web-small-open-entries`: the home's code reaches the page (`InviteRefused` in `web/src/lib/account.ts`), and sending, withdrawing and accepting each word `conflict` and `forbidden` (`web/src/components/account/`).
 
 ### 2026-12-04 · limitation · No per-sender rate limit on received invitation cards
 
@@ -106,7 +106,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: the unavailable message on a received invitation card uses the internal term "the home" (`web/src/messages/account.en.json`, `account.received.unavailable`, PR #581).
 - Cause: user-facing copy refinement is left for the UI round.
-- Status: open.
+- Status: resolved on `fix/web-small-open-entries`: the message names the group owner's computer instead of the home.
 
 ### 2026-12-04 · limitation · Two browsers with different avatar encodings each write the avatar once per page load
 
@@ -118,7 +118,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when the person who sent an invitation by person has left and `by` is empty, the received invitation card starts its title with an empty inviter (PR #581 final review).
 - Cause: `ReceivedCard.svelte` renders the title template with the empty inviter string; copy and layout handling are left for the UI round.
-- Status: open.
+- Status: resolved on `fix/web-small-open-entries`: without an inviter the title is the one sentence "You are invited to “{group}”" (`web/src/components/account/ReceivedCard.svelte`).
 
 ### 2026-12-04 · limitation · `rendezvous.ts` imports `isInvited` from `acct-wire.ts` instead of `proto.ts`
 
@@ -196,7 +196,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a group admin who is not listed in a decision card's `to` sees no decision buttons on `pending` or `asked` cards, although the contract lets any admin answer.
 - Cause: `web/src/components/decision/DecisionCard.svelte` gates the controls on membership in `to`; `pending` cards already behaved this way.
-- Status: open, low priority.
+- Status: resolved on `fix/web-small-open-entries`: an admin who is not asked gets the same controls, with a line that says who is asked (`planning/contracts/commands.md`, `decision.choose`: "a person in `body.to`, or an admin"). Other members still see none.
 
 ### 2026-12-04 · limitation · A single-task requirement with an added closing task gets one extra whole-requirement acceptance round
 
@@ -274,7 +274,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a task whose wait is `secretary` displays the badge of a task in progress (PR #565; the `asked` decision card badge and options were resolved by PR #569).
 - Cause: the web task badge does not yet distinguish the `secretary` wait value.
-- Status: open.
+- Status: resolved on `fix/web-small-open-entries`: the badge and the board's step say that the secretary is looking at a question (`waitBadge` in `web/src/lib/task.ts`, `web/src/components/board/view.ts`). The state that `web/src/lib/board.ts` derives is unchanged, because `planning/contracts/board.md` has no row for this wait and the node must derive the same.
 
 ### 2026-12-04 · limitation · Structured CLI web search for model notes is not verified across CLIs
 
@@ -778,13 +778,13 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: on `#/terminal/<g>/<member>` a screen reader reaches the terminal's input field and its description, but hears nothing of what the AI's CLI prints.
 - Cause: xterm.js exposes the screen to assistive technology only with its `screenReaderMode` option, which `web/src/routes/Terminal.svelte` (the `new XTerm({ … })` options) leaves off.
-- Status: open, found in U-16b and left out of its fixed scope. `screenReaderMode: true` is the one-line change; it was not measured with a CLI that redraws its screen.
+- Status: resolved on `fix/web-small-open-entries` as a choice, off at first: a button before the terminal, seen when the keyboard reaches it, turns the mode on and the browser keeps it. Always on would lose text that arrives without a key ([lesson](docs/solutions/ui-bugs/xterm-screen-reader-mode-drops-text-without-a-key.md)). Measured in Chromium with simulated output: a redraw by line feeds stops at xterm's 20 lines in the live region, a redraw by cursor position adds to it without a limit (3,674 characters in 4 s), with no long task. Not tried with a real screen reader or a real CLI.
 
 ### 2026-11-22 · limitation · A waiting notification covers "Hand back" on a phone's terminal
 
 - Symptom: on the terminal page below 768 px, an in-page notification that waits on the reader lies over the takeover bar, "Hand back" included, until it is opened or closed (measured in Chrome at 390 px: notification 12 to 378 by 64 to 130, "Hand back" 272 to 374 by 62 to 106). From 768 px it overlaps the button by at most 14 px.
 - Cause: the stack hangs under the page's own head (`web/src/components/notify/Notifications.svelte`, the rule for `.app[data-full='phone']`), and the takeover bar is the first thing under that head.
-- Status: open, found in U-16b, whose scope names the chat only. The notification's own close button stays reachable.
+- Status: resolved on `fix/web-small-open-entries`: the stack hangs under the takeover bar and the requests there below 1024 px, and over the side column from there. Measured in Chromium: at 390 px the bar is at 52 to 145, the request at 157 to 299 and the notification at 311 to 389; at 768 and 1280 px nothing overlaps either.
 
 ### 2026-11-22 · limitation · Faint text in an ANSI colour stays below 4.5 to 1 in the terminal
 
@@ -1049,7 +1049,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: with 14 busy loops on 12 cores, `web/src/main.test.ts:4`, `web/src/lib/motion.test.ts:29` and `web/src/lib/prefs.test.ts:26` exceeded Vitest's 5 s test limit; one idle run right after `pnpm install` also failed two tests in two files (output not kept). CI passed.
 - Cause: each is the first test of its file to import the client's modules afresh inside the test, so their transformation counts against the test's limit.
-- Status: open; the gate can fail spuriously while other work loads the machine.
+- Status: resolved on `fix/web-small-open-entries`: the files import those modules at their top, so the transformation happens before a test's limit runs; `web/src/lib/jump.test.ts` and `web/src/lib/route-state.test.ts` had the same fault. The first test of `main.test.ts` went from 313 to 75 ms, of `motion.test.ts` from 50 to 5 and of `prefs.test.ts` from 85 to 13. The time-out itself did not come back with the old files under 14 busy loops (1,028 ms at most; 119 ms with the new ones).
 
 ### 2026-11-20 · limitation · A node's socket does not fit under a long HOME on macOS
 
@@ -1150,7 +1150,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a browser that joins a pairing room that already has two members is answered `{"t":"full","room":"<room id>"}` (`planning/contracts/rendezvous.md` section 2.2), but the web client drops the frame without telling the page, so a third browser keeps waiting for `joined`.
 - Cause: `full` is not among the frames the web rendezvous client reads (`web/src/lib/rendezvous.ts:21`); a frame that does not parse is ignored (`web/src/lib/rendezvous.ts:165-168`). The server sends it from `internal/rendezvous/room.go` (`join`).
-- Status: open, owner W-2.
+- Status: resolved on `fix/web-small-open-entries`: the frame is read (`RVFull` in `web/src/lib/proto.ts`); pairing stops at its first step and says that the link or code is open somewhere else (`web/src/lib/onboard.svelte.ts`), and joining a group fails with `full` once every signalling path gave that answer, or 10 seconds later every path that is signed in (`web/src/lib/join.ts`).
 
 ### 2026-11-20 · limitation · A8.4 does not run on Windows
 
@@ -3250,7 +3250,7 @@ No Safari release runs in CI, and Safari 17.5, the baseline, was not run at all.
 
 - The AI's computer loses its home for a moment: the home sets `offline` and a new `since` (`internal/home/cmd_hostev.go:167,184`), though the host keeps the takeover and the grant. A watcher who is not watching yet reads "The takeover has ended" and then "The owner's consent is needed", and the owner's card is hidden meanwhile. An open watch is not touched.
 - A watch that was active and ended (connection lost, full buffer, owner's stop) stays on "Watching ended" without "Ask to watch", and a new consent does nothing on that page. `planning/contracts/step-2/watch-team.md` section 6 lets the browser start again after a lost connection. Leaving the page and coming back works.
-- Status: open.
+- Status: resolved on `fix/web-small-open-entries`: the page says that the computer is offline; a watch whose channel closed is tried again by the back-off of a connection, and ends for good when the computer refuses it, which is the owner's stop; meanwhile and after it the page says that the watching ended and offers to ask again, and a new consent opens the watch again (`web/src/components/watch/watch.svelte.ts`). What the home's new `since` still causes is an entry of its own, "After the AI's computer lost its home, a watcher reads that the consent is needed".
 
 ### 2026-11-26 · bug · `compose.test.ts` and `onboard.test.ts` failed three tests under load
 

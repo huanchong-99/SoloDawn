@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { actTextLimit, jsonBytes } from '../../lib/compose';
+  import { isAdmin } from '../../lib/members';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
   import { clock } from '../../lib/when';
@@ -25,7 +26,8 @@
   const asked = $derived(msg.state.status === 'asked');
   const open = $derived(pending || asked);
   const inTo = $derived(msg.body.to.includes(group.home.me.user));
-  const canAct = $derived(open && inTo);
+  /** An admin may answer for the people in `to` (contracts/commands.md 1.4), and is not asked to. */
+  const canAct = $derived(open && (inTo || isAdmin(group)));
   const trimmed = $derived(freeText.trim());
   const overLimit = $derived(trimmed !== '' && jsonBytes(trimmed) > actTextLimit);
   const ready = $derived(canAct && !readonly && !busy && !overLimit);
@@ -182,7 +184,7 @@
             type="button"
             class="opt"
             class:rec
-            disabled={!inTo || readonly || busy || overLimit}
+            disabled={!canAct || readonly || busy || overLimit}
             onclick={() => void choose(opt.id)}
           >
             <span class="opt-top">
@@ -213,7 +215,7 @@
     <p class="answer">{msg.state.text}</p>
   {:else if open}
     {#if failed}<Failure code={failed} />{/if}
-    {#if inTo}
+    {#if canAct}
       <form
         class="free-answer"
         onsubmit={(event) => {
@@ -244,9 +246,13 @@
       </form>
       {#if overLimit}
         <p class="hint over" id={`${uid}-hint`} role="status">{t('decision.too_long')}</p>
-      {:else}
+      {:else if inTo}
         <p class="hint" id={`${uid}-hint`}>
           {msg.body.options.length ? t('decision.hint') : t('decision.hint.free')}
+        </p>
+      {:else}
+        <p class="hint" id={`${uid}-hint`}>
+          {t('decision.hint.admin').replace('{name}', () => waitingOn)}
         </p>
       {/if}
     {:else if pending}

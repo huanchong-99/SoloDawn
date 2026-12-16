@@ -919,6 +919,29 @@ describe('TaskView role badges', () => {
   });
 });
 
+describe('TaskView while the secretary has the question first', () => {
+  it('says so, and its link lands in the answer field of the decision card', async () => {
+    prefs.lang = 'en';
+    const owner = example('row-member-human') as p.HumanMemberRow;
+    const home = new Home({ user: owner.user, sign: () => new Promise(() => {}) });
+    const grp = new Group(home, owner.g);
+    const task = example('row-task-asked') as p.TaskRow;
+    grp.apply([example('row-group'), owner, example('row-member-ai'), task]);
+    show(TaskView, { group: grp, task });
+    expect(texts('.card-head .badge')).toEqual(['The secretary is looking at a question']);
+    const link = one<HTMLAnchorElement>('.kv a');
+    expect(link.textContent?.trim()).toBe('The secretary is looking at a question');
+    const decision = document.body.appendChild(document.createElement('article'));
+    decision.id = `m-${task.wait!.msg}`;
+    decision.innerHTML = '<button>A</button><input />';
+    decision.scrollIntoView = () => {};
+    link.click();
+    expect(document.activeElement).toBe(decision.querySelector('input'));
+    decision.remove();
+    await closePage();
+  });
+});
+
 describe('TaskView wait words (M7-M13)', () => {
   it('shows translated section 3.1 wait words for M7, M8, M9, M11, M12, and M13', async () => {
     prefs.lang = 'en';

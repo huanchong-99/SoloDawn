@@ -15,8 +15,8 @@ const atlas = '1PC8WineBrUQ-apCjx7tug';
 
 const decode = <T>(name: string) => p.decode(p.Row, goldens[name]) as T;
 
-function setup() {
-  const human = decode<p.HumanMemberRow>('row-member-human');
+function setup(role: p.HumanMemberRow['role'] = 'owner') {
+  const human = { ...decode<p.HumanMemberRow>('row-member-human'), role };
   const home = new Home({
     user: human.user,
     sign: async (payload) => ({ p: payload, k: 'k', s: 's' }),
@@ -175,9 +175,8 @@ it('shows a card the secretary has first as being looked at, and still lets the 
   expect(JSON.parse(request.mock.calls[0][0].env.p)).toMatchObject({ action: 'choose', arg: 'A' });
 });
 
-it('tells someone the card is not put to that the secretary looks first, with nothing to press', () => {
-  const { group } = setup();
-  const mina = 'mina-user';
+const mina = 'mina-user';
+const minaJoins = (group: Group) =>
   group.apply([
     {
       ...decode<p.HumanMemberRow>('row-member-human'),
@@ -187,6 +186,32 @@ it('tells someone the card is not put to that the secretary looks first, with no
       role: 'member',
     },
   ]);
+
+it.each([
+  ['row-msg-decision-asked', 'With the secretary'],
+  ['row-msg-decision-pending', 'Waiting on Mina'],
+])('lets an admin answer for the person a card is put to, unasked: %s', async (name, badge) => {
+  const { group, human, request } = setup('admin');
+  minaJoins(group);
+  const msg = card(name, { to: [mina] });
+  group.apply([msg]);
+  show(DecisionCard, { group, msg });
+  expect(texts('.card-head .badge')).toEqual([badge]);
+  expect(one('.card').classList.contains('need')).toBe(false);
+  expect(cardWaitsFor(msg, human.user, group.me)).toBe(false);
+  expect(group.waiting).toEqual([]);
+  expect(read(one('.hint'))).toBe('This is up to Mina. As an admin, you can decide too.');
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(read(one('.hint'))).toBe('这件事在等 Mina 拍板；你是管理员，也可以代为拍板。');
+  all<HTMLButtonElement>('button.opt')[0].click();
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(JSON.parse(request.mock.calls[0][0].env.p)).toMatchObject({ action: 'choose', arg: 'A' });
+});
+
+it('tells a member the card is not put to that the secretary looks first, with nothing to press', () => {
+  const { group } = setup('member');
+  minaJoins(group);
   show(DecisionCard, { group, msg: card('row-msg-decision-asked', { to: [mina] }) });
   expect(texts('.card-head .badge')).toEqual(['With the secretary']);
   expect(read(one('.first .says'))).toBe(

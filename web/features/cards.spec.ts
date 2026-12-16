@@ -37,6 +37,18 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     flushSync();
   };
 
+  const minaJoins = () => {
+    home.write(
+      website,
+      example('row-member-human', {
+        id: 'mina-member-id',
+        user: 'mina-user-id',
+        name: 'Mina',
+        role: 'member',
+      }),
+    );
+  };
+
   const buttonNamed = (root: ParentNode, label: string) =>
     [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       b.textContent!.replace(/\s+/g, ' ').trim().includes(label),
@@ -469,17 +481,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   Scenario(
     'Cards waiting on another person, expired decisions, offline state and refused actions stay clear',
     ({ Given, And, Then, When }) => {
-      Given('"Mina" is a non-admin member of "Website"', () => {
-        home.write(
-          website,
-          example('row-member-human', {
-            id: 'mina-member-id',
-            user: 'mina-user-id',
-            name: 'Mina',
-            role: 'member',
-          }),
-        );
-      });
+      Given('"Mina" is a non-admin member of "Website"', minaJoins);
       And(
         'an AI has posted a pending decision addressed only to "Mina", and an expired decision',
         () => {
@@ -524,15 +526,14 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then(
-        'the decision for "Mina" says "Waiting on Mina", disables its options and hides the answer form',
+        'the decision for "Mina" says "Waiting on Mina" and does not count as waiting on the owner',
         () => {
           const [minaCard] = all('.msg-body .card');
           expect(minaCard.classList.contains('need')).toBe(false);
           expect(minaCard.querySelector('.card-head .badge')!.textContent!.trim()).toBe(
             'Waiting on Mina',
           );
-          expect(minaCard.querySelector<HTMLButtonElement>('button.opt')!.disabled).toBe(true);
-          expect(minaCard.querySelector('form')).toBeNull();
+          expect(document.querySelector('nav.needbar')).toBeNull();
         },
       );
       And('the expired decision shows "Expired"', () => {
@@ -590,6 +591,65 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(buttonNamed(brief, 'Confirm & start').disabled).toBe(true);
         expect(buttonNamed(brief, 'Change it').disabled).toBe(true);
       });
+    },
+  );
+
+  Scenario(
+    'An admin may answer a decision that waits on another person, a plain member may not',
+    ({ Given, And, When, Then }) => {
+      const readerIs = (role: 'admin' | 'member') => () => {
+        home.write(website, example('row-member-human', { name: 'Alex', role }));
+        flushSync();
+      };
+      Given('"Mina" is a non-admin member of "Website"', minaJoins);
+      And(
+        'an AI has posted a pending decision addressed only to "Mina", with the options "feat/x" and "fix/x"',
+        () => {
+          home.write(
+            website,
+            example('row-msg-decision-pending', {
+              id: 'minaDecisionCard00000A',
+              body: {
+                question: 'Which branch name?',
+                options: [
+                  { id: 'A', label: 'feat/x', effect: 'Short.' },
+                  { id: 'B', label: 'fix/x', effect: 'Shorter.' },
+                ],
+                to: ['mina-user-id'],
+              },
+            }),
+          );
+        },
+      );
+      When('the reader is a plain member of "Website"', readerIs('member'));
+      Then('the decision for "Mina" disables its options and hides the answer form', () => {
+        const opts = all<HTMLButtonElement>('.msg-body .card button.opt');
+        expect(opts.map((opt) => opt.disabled)).toEqual([true, true]);
+        expect(document.querySelector('.msg-body .card form')).toBeNull();
+      });
+      When('the reader is an admin of "Website"', readerIs('admin'));
+      Then(
+        'the decision for "Mina" says "This is up to Mina. As an admin, you can decide too."',
+        () => {
+          expect(texts('.msg-body .card .hint')).toEqual([
+            'This is up to Mina. As an admin, you can decide too.',
+          ]);
+          expect(texts('.msg-body .card .card-head .badge')).toEqual(['Waiting on Mina']);
+        },
+      );
+      When('the reader picks option "A" on the decision for "Mina"', async () => {
+        buttonNamed(one('.msg-body .card'), 'A · feat/x').click();
+        flushSync();
+        await settled(1);
+      });
+      Then(
+        'the home receives a signed "choose" act with arg "A" on the decision for "Mina"',
+        () => {
+          expect(acts()).toEqual([
+            expect.objectContaining({ msg: 'minaDecisionCard00000A', action: 'choose', arg: 'A' }),
+          ]);
+        },
+      );
     },
   );
 

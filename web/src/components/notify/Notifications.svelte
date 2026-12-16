@@ -9,6 +9,7 @@
   import { Notifier, titleOf, whoOf, type NotifyKind } from '../../lib/notify.svelte';
   import { t } from '../../lib/prefs.svelte';
   import { groupOnPage, href } from '../../lib/route.svelte';
+  import { terminalBar } from '../../lib/terminal.svelte';
   import Icon, { type IconName } from '../Icon.svelte';
 
   /** Live in-page notifications mounted in the shell's overlay layer. */
@@ -60,6 +61,8 @@
 <section
   class="notify"
   class:chat={inGroup}
+  class:terminal={terminalBar.height > 0}
+  style:--under={`${terminalBar.height}px`}
   bind:this={stack}
   inert={inGroup && side.open && sliding.current}
   aria-label={t('notify.label')}
@@ -124,13 +127,20 @@
   }
   /* An open chat has its own head: the stack hangs under it, clear of the head's buttons and of
      "Add AI" beside it. */
-  .notify.chat {
+  .notify:is(.chat, .terminal) {
     margin-top: calc(var(--bar-h) + var(--sp-3));
   }
   /* There it lies over the side column, as wide as that column's cards. */
   @media (min-width: 1024px) {
-    .notify.chat {
+    .notify:is(.chat, .terminal) {
       width: calc(var(--side-w) - 2 * var(--sp-4));
+    }
+  }
+  /* Below that a terminal has no side column: the stack hangs under the bar with "Hand back" and
+     the requests there, inside the terminal's frame. */
+  @media (max-width: 1023px) {
+    .notify.terminal {
+      margin-top: calc(var(--bar-h) + var(--sp-4) + var(--under) + var(--sp-3));
     }
   }
   /* A raised card that comes down from the top and fades when it goes. One that waits for the
@@ -202,6 +212,9 @@
     /* A phone's terminal, like its chat, has its own head where the top bar was. */
     :global(.app[data-full='phone']) > .notify {
       margin-top: calc(var(--bar-h) + var(--sp-3));
+    }
+    :global(.app[data-full='phone']) > .notify.terminal {
+      margin-top: calc(var(--bar-h) + var(--under));
     }
     .notify {
       margin-top: calc(var(--sp-2) + env(safe-area-inset-top));

@@ -76,7 +76,7 @@ interface JoinOptions {
   url: string;
   /** Every signalling path this browser has, on each of which a code's room is joined. */
   urls: string[];
-  session: Pick<Session, 'watchRoom' | 'send' | 'roomWait'>;
+  session: Pick<Session, 'watchRoom' | 'send' | 'signedIn' | 'roomWait'>;
   dial(home: string, listen: () => Listener, onpath: (path: Path | undefined) => void): JoinPeer;
   signal: AbortSignal;
   /** Keeps the home that admitted this browser, with its name and the path it answered on. */
@@ -151,32 +151,66 @@ function checkCancel(signal: AbortSignal, step: JoinError['step']) {
   if (signal.aborted) throw new JoinError(step, 'cancelled');
 }
 
+/** How long, in ms, the other paths of a code have to connect once the room was full on one. */
+const pathPatience = 10_000;
+
 /** Joins the room on the link's one path, or a code's on every path, until the home's `pair`
- *  message comes on one of them. */
-function joinRoom(found: Found, options: JoinOptions, id: string, self: Pair, dial: () => void) {
+ *  message comes on one of them. `full`: two other devices have the room on every path, or after
+ *  `pathPatience` on every path that is signed in, so nothing can come. */
+function joinRoom(
+  found: Found,
+  options: JoinOptions,
+  id: string,
+  self: Pair,
+  dial: () => void,
+  full: () => void,
+) {
   const { session } = options;
+  const urls = found.home ? [options.url] : options.urls;
+  const taken = new Set<string>();
   let offered = false;
+  let looking: ReturnType<typeof setInterval> | undefined;
+  const stopWaiting = () => {
+    offered = true;
+    clearInterval(looking);
+  };
+  // A path may never connect: the address of a computer that is off, or `ws:` on an HTTPS page.
+  const look = () => {
+    const open = urls.filter((url) => session.signedIn(url));
+    if (open.length && open.every((url) => taken.has(url))) full();
+  };
   const receivePair = async (url: string, data: Pair) => {
     if (!(await invitationPair(found, data)) || offered) return;
-    offered = true;
+    stopWaiting();
     Object.assign(found, { home: data.k, url });
     dial();
+  };
+  const isTaken = (url: string) => {
+    if (taken.add(url).size === urls.length) full();
+    else looking ??= setInterval(look, pathPatience);
+  };
+  const heard = (url: string, frame: RoomFrame) => {
+    if (frame.t === 'full') isTaken(url);
+    else if (frame.t === 'room') void receivePair(url, frame.data);
+    else session.send(url, { t: 'room', room: id, data: self });
   };
   const watch = (url: string) =>
     session.watchRoom(url, id, (path, frame) => {
       if (offered || path !== url) return;
-      if (!inRoom(frame, id)) return;
-      if (frame.t === 'room') void receivePair(url, frame.data);
-      else session.send(url, { t: 'room', room: id, data: self });
+      // A path that opened again asks for a place again.
+      if (frame.t === 'ready') taken.delete(url);
+      if (inRoom(frame, id)) heard(url, frame);
     });
-  const stops = (found.home ? [options.url] : options.urls).map(watch);
+  const stops = urls.map(watch);
   return () => {
-    offered = true;
+    stopWaiting();
     for (const stop of stops) stop();
   };
 }
 
-function inRoom(frame: Heard, id: string): frame is Extract<Heard, { t: 'joined' | 'room' }> {
+type RoomFrame = Extract<Heard, { t: 'joined' | 'full' | 'room' }>;
+
+function inRoom(frame: Heard, id: string): frame is RoomFrame {
   return 'room' in frame && frame.room === id;
 }
 
@@ -233,7 +267,9 @@ function open(found: Found, options: JoinOptions, roomOf?: { id: string; pair: P
       options.onpath,
     );
   };
-  const stop = roomOf ? joinRoom(found, options, roomOf.id, roomOf.pair, dial) : (dial(), () => {});
+  const stop = roomOf
+    ? joinRoom(found, options, roomOf.id, roomOf.pair, dial, () => failed('full'))
+    : (dial(), () => {});
   return {
     stop,
     get peer() {

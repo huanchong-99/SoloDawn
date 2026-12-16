@@ -74,6 +74,7 @@
   "board.task.waits": "waits for {who}",
   "board.task.waits.you": "waits for you",
   "board.task.waits.someone": "waits for a person",
+  "board.task.waits.secretary": "waits for the secretary",
   "board.task.working": "working",
   "board.task.group_paused": "group paused",
   "board.copy": "Copy {what}",

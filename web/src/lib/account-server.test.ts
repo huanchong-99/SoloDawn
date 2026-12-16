@@ -4,7 +4,14 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { loginNumber, wire, Wire } from './acct-wire';
-import { Accounts, accounts, InviteCancelled, InviteUnavailable, type Heard } from './account';
+import {
+  Accounts,
+  accounts,
+  InviteCancelled,
+  InviteRefused,
+  InviteUnavailable,
+  type Heard,
+} from './account';
 import { AccountService, type AccountHome } from './account-server';
 import { DeviceLog, Refused } from './devlog';
 import { Device, ed25519, encode, verifyEnvelope } from './identity';
@@ -1281,11 +1288,12 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
 
     // Home errors reject cleanly.
     home.failNext('conflict');
-    await expect(b.service.invite(g1, sam)).rejects.toThrow('conflict');
+    await expect(b.service.invite(g1, sam)).rejects.toThrow(new InviteRefused('conflict'));
     home.failNext('forbidden');
-    await expect(b.service.list(g1)).rejects.toThrow('forbidden');
+    await expect(b.service.list(g1)).rejects.toThrow(new InviteRefused('forbidden'));
     home.failNext('not_found');
-    await expect(b.service.withdraw(sentSam.id)).rejects.toThrow('not_found');
+    const refused = await b.service.withdraw(sentSam.id).catch((error) => error);
+    expect([refused instanceof InviteRefused, refused.code]).toEqual([true, 'not_found']);
 
     // signOut clears remembered sent groups so withdraw fails without sending to the home.
     await b.service.signOut(false);
@@ -1406,7 +1414,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
       expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function));
       await vi.advanceTimersByTimeAsync(45);
       expect(joinSig?.aborted).toBe(false);
-      await expect(b.service.accept(invId, 'Kai')).rejects.toThrow('expired');
+      await expect(b.service.accept(invId, 'Kai')).rejects.toMatchObject({ code: 'expired' });
 
       // Security: after withdrawal the real home is silent; accept times out with InviteUnavailable.
       const inv2 = 'DDDDDDDDDDDDDDDDDDDDDA';
@@ -1495,7 +1503,7 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     const sentBefore = b.sent.length;
     await b.service.ignore(inv2);
     expect(b.sent).toHaveLength(sentBefore);
-    await expect(b.service.accept(inv2, 'Kai')).rejects.toThrow('expired');
+    await expect(b.service.accept(inv2, 'Kai')).rejects.toMatchObject({ code: 'expired' });
     deliver(pathUrl, 'home-1', makeInvited({ id: inv2 }));
     expect(b.heard.received).toHaveBeenCalledTimes(5);
     expect(JSON.parse(ignoredStore.getItem('sd-ignored-invites')!)).toHaveProperty(inv2);
@@ -1584,14 +1592,14 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
     deliver(pathUrl, 'home-1', makeInvited({ id: inv3, expires: soon }));
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(soon);
     try {
-      await expect(b.service.accept(inv3, 'Kai')).rejects.toThrow('expired');
+      await expect(b.service.accept(inv3, 'Kai')).rejects.toMatchObject({ code: 'expired' });
     } finally {
       nowSpy.mockRestore();
     }
 
     // Security: signOut clears received invitations and ignores subsequent invited frames.
     await b.service.signOut(false);
-    await expect(b.service.accept(inv3, 'Kai')).rejects.toThrow('expired');
+    await expect(b.service.accept(inv3, 'Kai')).rejects.toMatchObject({ code: 'expired' });
     const inv4 = 'FFFFFFFFFFFFFFFFFFFFFA';
     deliver(pathUrl, 'home-1', makeInvited({ id: inv4 }));
     expect(b.heard.received).toHaveBeenCalledTimes(6);

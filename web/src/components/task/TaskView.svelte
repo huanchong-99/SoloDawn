@@ -93,7 +93,8 @@
 
     {#if task.wait?.msg && waiting}
       {@const waitMsg = task.wait.msg}
-      {@const waitKind = task.wait.kind}
+      <!-- The secretary has a decision card first; a jump lands on it as on any other. -->
+      {@const waitKind = task.wait.kind === 'secretary' ? 'decision' : task.wait.kind}
       <dt>{t('task.kv.wait')}</dt>
       <dd>
         <a

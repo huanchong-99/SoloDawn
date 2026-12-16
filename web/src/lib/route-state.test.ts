@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+// The tests load it afresh. Loaded here first, it is compiled before a test's time limit runs.
+import './route.svelte';
 
 /** A page load at the given address. */
 async function loadModule(hash: string) {

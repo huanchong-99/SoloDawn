@@ -667,6 +667,8 @@ export interface Session {
   send(url: string, frame: RVJoin | RVRoom | RVAcct | Devlog): void;
   /** Joins a room on an existing path and joins it again if that path reconnects. */
   watchRoom(url: string, id: string, heard: (url: string, frame: Heard) => void): () => void;
+  /** Whether a signalling path is signed in now. */
+  signedIn(url: string): boolean;
   /** How long, in milliseconds, a browser that joins a group waits for its home in the room: 10
    *  minutes when left out. The demo world's sessions wait on its own clock. */
   readonly roomWait?: number;
@@ -837,6 +839,10 @@ class Signalling implements Hub, Session {
     this.#rooms.add(room);
     this.send(url, { t: 'join', room: id });
     return () => void this.#rooms.delete(room);
+  }
+
+  signedIn(url: string) {
+    return this.#ways.get(url)?.ready !== undefined;
   }
 
   close() {

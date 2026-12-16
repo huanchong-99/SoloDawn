@@ -17,6 +17,7 @@ import {
   ptyLabel,
   heardPty,
   relayTerminal,
+  screenReader,
   sendResize,
   sessionTaskOf,
   startTakeover,
@@ -24,6 +25,7 @@ import {
   takeoverBarState,
   takeoverErrorText,
   targetOf,
+  terminalBar,
   terminalPath,
   terminalTask,
   toTerminalChunk,
@@ -149,6 +151,14 @@ describe('the parts of a terminal page', () => {
       { label: '@', seq: '@' },
       { label: '⏎', seq: '\r', ariaKey: 'terminal.key.enter' },
     ]);
+  });
+
+  it('has no bar until a terminal opens, and reads nothing out until it is asked to', () => {
+    expect(terminalBar).toEqual({ height: 0 });
+    expect(screenReader.value).toBe('off');
+    screenReader.value = 'on';
+    expect(localStorage.getItem('sd-terminal-reader')).toBe('on');
+    screenReader.value = 'off';
   });
 
   it('finds the computer by its device id, and a target once the AI is read and online', () => {
