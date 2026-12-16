@@ -22,7 +22,6 @@ type runGroup struct {
 	jobs        *runQueue[func()]
 	seats       map[*Conn]*runSeat // the connections of the node
 	next        int64              // when the first held inbox item is due, runNever when none is held
-	cmds        int                // unfinished cmd jobs, guarded by loop.mu
 	tickPending bool               // a tick job is queued, guarded by loop.mu
 }
 

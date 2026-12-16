@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -191,9 +192,10 @@ func TestRunIdleChecksEveryResultOutput(t *testing.T) {
 	}
 }
 
-// One group at its command bound answers busy without blocking, coalesces
-// waiting ticks, and does not slow another group on the same loop.
-func TestRunGroupCmdBoundAndCrossGroupIsolation(t *testing.T) {
+// Repeated ticks while a group is busy coalesce to one waiting job, Ack waits
+// for the group so one connection adds one ack at a time, and another group on
+// the same loop still answers while the first is busy.
+func TestRunTickCoalescingAndSyncAck(t *testing.T) {
 	db, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -203,12 +205,12 @@ func TestRunGroupCmdBoundAndCrossGroupIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := make(runTestClient, runCmdLimit+16)
+	defer l.Close()
+	client := make(runTestClient, 16)
 	c := l.Attach("device", client)
 
 	groupA := "CQkJCQkJCQkJCQkJCQkJCQ"
 	groupB := "CgoKCgoKCgoKCgoKCgoKCg"
-	envA := proto.Envelope{Payload: `{"g":"` + groupA + `"}`}
 	envB := proto.Envelope{Payload: `{"g":"` + groupB + `"}`}
 
 	entered := make(chan struct{})
@@ -218,22 +220,6 @@ func TestRunGroupCmdBoundAndCrossGroupIsolation(t *testing.T) {
 		<-release
 	})
 	<-entered
-
-	for re := int64(1); re <= runCmdLimit; re++ {
-		l.Cmd(c, re, envA)
-	}
-	l.Cmd(c, runCmdLimit+1, envA)
-	runSame(t, <-client, any(proto.ErrorResponse{
-		Re:  runCmdLimit + 1,
-		Err: proto.WireError{Code: "busy", Message: "the group has too many commands waiting"},
-	}))
-
-	// Another group on the same loop still answers while groupA is over its bound.
-	l.Cmd(c, 999, envB)
-	runSame(t, <-client, any(proto.ErrorResponse{
-		Re:  999,
-		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
-	}))
 
 	// Repeated ticks while groupA is blocked enqueue at most one waiting tick.
 	l.mu.Lock()
@@ -249,26 +235,53 @@ func TestRunGroupCmdBoundAndCrossGroupIsolation(t *testing.T) {
 	runSame(t, tickPending, true)
 	runSame(t, afterTick-beforeTick, 1)
 
-	close(release)
-	for re := int64(1); re <= runCmdLimit; re++ {
-		runSame(t, <-client, any(proto.ErrorResponse{
-			Re:  re,
-			Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
-		}))
+	// Ack waits for groupA to run it, so one connection cannot queue a flood of acks.
+	ackDone := make(chan struct{})
+	go func() {
+		l.Ack(c, proto.Ack{Type: "ack", Group: proto.ID(groupA), Item: 1})
+		close(ackDone)
+	}()
+	for end := time.Now().Add(5 * time.Second); ; {
+		l.mu.Lock()
+		n := len(l.groups[groupA].jobs.items)
+		l.mu.Unlock()
+		if n == afterTick+1 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("timed out after 5s waiting for Ack job to queue; saw %d jobs", n)
+		}
+		runtime.Gosched()
+	}
+	select {
+	case <-ackDone:
+		t.Fatal("Ack returned before groupA ran it")
+	default:
 	}
 
-	// After draining, groupA accepts commands again and clears tickPending.
-	l.Cmd(c, runCmdLimit+2, envA)
+	// Another group on the same loop still answers while groupA is blocked.
+	l.Cmd(c, 999, envB)
 	runSame(t, <-client, any(proto.ErrorResponse{
-		Re:  runCmdLimit + 2,
+		Re:  999,
 		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
 	}))
-	l.mu.Lock()
-	if g := l.groups[groupA]; g != nil {
-		runSame(t, g.tickPending, false)
-	}
-	l.mu.Unlock()
 
-	l.Close()
-	l.Cmd(c, runCmdLimit+3, envA)
+	close(release)
+	select {
+	case <-ackDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out after 5s waiting for Ack to finish; saw ack still blocked")
+	}
+
+	// After draining, tickPending is cleared so a new tick runs.
+	ticked := make(chan struct{})
+	l.route(groupA, func(g *runGroup) {
+		runSame(t, g.tickPending, false)
+		close(ticked)
+	})
+	select {
+	case <-ticked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out after 5s waiting for groupA after drain; saw groupA still blocked")
+	}
 }

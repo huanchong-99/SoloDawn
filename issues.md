@@ -948,7 +948,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: not observed. A client that sends `cmd` frames faster than its group applies them makes the list of that group's jobs grow, and with it the memory of the node, until the client stops. A group applies a command in one transaction of the store, so this needs a client that sends on purpose or a store that has become slow. Ticks and events are jobs as well: while a group does not keep up, each tick of `LoopConfig.Every` and each `Event` adds one job to its list.
 - Cause: `Loop.Cmd` hands a command to the goroutine of its group and returns (`internal/home/run.go`, `route`), and `Tick` and `Event` hand theirs to every group (`all`); the list (`runQueue` in `internal/home/run_conn.go`) takes every job. That is on purpose: no caller, hook or timer can then wait for a group, which is what rules out a deadlock ([decision](docs/decisions/implemented/architecture/2026-11-21-home-run-loop.md)).
-- Status: resolved in PR #619
+- Status: open, accepted: the per-group job queue stays unbounded (`math.MaxInt`) so control jobs (`Attach`, `Detach`, `device` events) are never dropped; PR #619 caps unanswered commands at 64 per connection, makes `Ack` wait for the group, and coalesces waiting ticks to one per group.
 
 ### 2026-11-21 · limitation · The limit of waiting frames does not meet a slow browser
 

@@ -1169,6 +1169,19 @@ func TestSessionCapsUnansweredRequestsPerConnection(t *testing.T) {
 	mustEqual(t, afterDrain.Re, int64(1003))
 	mustEqual(t, bool(afterDrain.OK), true)
 
+	// 65 sequential home commands on c1 all receive an answer (not busy), proving
+	// sesConn.Send releases the home slot on every reply.
+	for i := range sesMaxPending + 1 {
+		re := int64(2000 + i)
+		c1.push(homeCmd(re, fmt.Sprintf("seq-home-%d", i)))
+		var errResp proto.ErrorResponse
+		decode(c1.next(t), &errResp)
+		mustEqual(t, errResp.Re, re)
+		if errResp.Err.Code == "busy" {
+			t.Fatalf("sequential home command %d got busy; releaseHome did not free slot", i)
+		}
+	}
+
 	// Home commands with duplicate and unique request IDs release their slots on reply.
 	sc := &sesConn{homePending: map[int64]int{}}
 	mustEqual(t, sc.claimHome(7), true)

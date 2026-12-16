@@ -4,6 +4,7 @@ import (
 	"log"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"sync"
@@ -30,9 +31,8 @@ import (
 //     it waits for a group (Attach, Sync).
 //   - The goroutine of a group waits for the store's writer and for nothing
 //     else. It never waits for a client: a frame goes into the queue of its
-//     connection. It never waits for another group or for itself: a group's
-//     command queue is bounded by runCmdLimit (excess commands get busy
-//     immediately), so handing one in never waits.
+//     connection. It never waits for another group or for itself: the jobs of
+//     a group have no bound, so handing one in never waits.
 //   - What runs on the store's writer (a command's function, a Disk, a Write)
 //     takes no lock of the loop, starts no transaction and sends nothing.
 //   - The goroutine that sends for a connection waits for its client and
@@ -215,13 +215,10 @@ func (l *Loop) Close() {
 	l.wpushClose()
 }
 
-// runCmdLimit is how many unfinished commands may wait for one group.
-const runCmdLimit = 256
-
 // spawn starts the goroutine of a group with the connections of the node.
 // The caller holds l.mu.
 func (l *Loop) spawn(s *State) *runGroup {
-	g := &runGroup{loop: l, state: s, jobs: runNewQueue[func()](runBacklog), seats: map[*Conn]*runSeat{}, next: runNever}
+	g := &runGroup{loop: l, state: s, jobs: runNewQueue[func()](math.MaxInt), seats: map[*Conn]*runSeat{}, next: runNever}
 	for c := range l.conns {
 		g.seat(c)
 	}
@@ -247,15 +244,6 @@ func (l *Loop) adopt(s *State) {
 	}
 }
 
-func (l *Loop) ensureGroup(group string) *runGroup {
-	if g := l.groups[group]; g != nil {
-		return g
-	}
-	g := l.spawn(NewState(group, l.cfg.Home, l.cfg.OwnerFn()))
-	g.jobs.push(func() { l.adopt(g.state) }) // not under l.mu: Logs is the node's code
-	return g
-}
-
 // route hands a job to the goroutine of a group, which it starts for a
 // group that has none: the group of a group create. Such a goroutine ends
 // when its jobs are done and the group still does not exist (retire).
@@ -265,33 +253,13 @@ func (l *Loop) route(group string, job func(g *runGroup)) bool {
 	if l.closed {
 		return false
 	}
-	g := l.ensureGroup(group)
+	g := l.groups[group]
+	if g == nil {
+		g = l.spawn(NewState(group, l.cfg.Home, l.cfg.OwnerFn()))
+		g.jobs.push(func() { l.adopt(g.state) }) // not under l.mu: Logs is the node's code
+	}
 	g.jobs.push(func() { job(g) })
 	return true
-}
-
-func (l *Loop) routeCmd(group string, job func(g *runGroup)) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.closed {
-		return true
-	}
-	g := l.ensureGroup(group)
-	if g.cmds >= runCmdLimit {
-		return false
-	}
-	g.cmds++
-	g.jobs.push(func() {
-		defer l.doneCmd(g)
-		job(g)
-	})
-	return true
-}
-
-func (l *Loop) doneCmd(g *runGroup) {
-	l.mu.Lock()
-	g.cmds--
-	l.mu.Unlock()
 }
 
 // retire ends the goroutine of a group that does not exist once it has no
@@ -449,21 +417,17 @@ func (l *Loop) Cmd(c *Conn, re int64, env proto.Envelope) {
 		l.stray(c, re, env)
 		return
 	}
-	if !l.routeCmd(group, func(g *runGroup) { l.runCmd(c, re, group, env, g) }) {
-		c.send(runErr(re, "busy", "the group has too many commands waiting"))
-	}
-}
-
-func (l *Loop) runCmd(c *Conn, re int64, group string, env proto.Envelope, g *runGroup) {
-	if l.replyMoved(c, re, group) {
-		l.diagReply(c, group, re, env, "moved")
-		return
-	}
-	if l.replyDeleted(c, re, group) {
-		l.diagReply(c, group, re, env, "deleted")
-		return
-	}
-	g.command(c, re, env)
+	l.route(group, func(g *runGroup) {
+		if l.replyMoved(c, re, group) {
+			l.diagReply(c, group, re, env, "moved")
+			return
+		}
+		if l.replyDeleted(c, re, group) {
+			l.diagReply(c, group, re, env, "deleted")
+			return
+		}
+		g.command(c, re, env)
+	})
 }
 
 // runNowhere is the id of the state that answers a command without a g. It

@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	ctlLimit       = 61_440  // 60 KiB
-	ctlBufferLimit = 1 << 20 // 1 MiB, matching streamLimit
+	ctlLimit       = 61_440     // 60 KiB
+	ctlBufferLimit = 62_914_560 // 1,024 * 60 KiB (60 MiB), matching home.Conn's runBacklog
 )
 
 type Connection struct {
@@ -29,9 +29,6 @@ type Connection struct {
 	opened      time.Time
 	pathChanged chan struct{}
 	incoming    chan json.RawMessage // single reader: Read
-	low         chan struct{}        // signalled when dc.BufferedAmount falls to limit
-	buffered    func() uint64
-	limit       uint64
 	mu          sync.Mutex
 	dc          *webrtc.DataChannel
 	next        int64
@@ -47,8 +44,7 @@ func newConnection(pc *webrtc.PeerConnection, diag linkDiag) *Connection {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Connection{
 		Device: diag.key.device, pc: pc, ctx: ctx, diag: diag, ready: make(chan struct{}), pathChanged: make(chan struct{}, 1),
-		incoming: make(chan json.RawMessage, 16), low: make(chan struct{}, 1), limit: ctlBufferLimit,
-		waiting: make(map[int64]chan json.RawMessage), arrived: make(map[int64]bool),
+		incoming: make(chan json.RawMessage, 16), waiting: make(map[int64]chan json.RawMessage), arrived: make(map[int64]bool),
 	}
 	var once sync.Once
 	var err error
@@ -119,9 +115,6 @@ func (c *Connection) bind(dc *webrtc.DataChannel, onOpen func(*Connection)) {
 		return
 	}
 	c.dc = dc
-	c.buffered = dc.BufferedAmount
-	dc.SetBufferedAmountLowThreshold(c.limit)
-	dc.OnBufferedAmountLow(c.signalLow)
 	dc.OnClose(func() { go c.close("ctl_closed") })
 	dc.OnOpen(func() { c.openCtl(onOpen) })
 	dc.OnMessage(func(m webrtc.DataChannelMessage) {
@@ -280,36 +273,21 @@ func replyID(msg json.RawMessage) *int64 {
 	return f.Re
 }
 
-// signalLow wakes a Send waiting for buffer room; a signal while one is
-// pending adds nothing.
-func (c *Connection) signalLow() {
-	select {
-	case c.low <- struct{}{}:
-	default:
-	}
-}
-
-// waitRoom waits while more than limit bytes are queued on ctl, so a slow
-// peer stops Send instead of growing the send buffer without bound.
-func (c *Connection) waitRoom() error {
-	for c.buffered() > c.limit {
-		select {
-		case <-c.low:
-		case <-c.Done():
-			return io.ErrClosedPipe
-		}
-	}
-	return nil
-}
-
-// Send writes a response or push after ctl opens.
+// Send writes a response or push after ctl opens. It never waits; when the
+// channel's send buffer is already above ctlBufferLimit it closes the
+// connection and returns an error.
 func (c *Connection) Send(frame any) error {
 	data := encode(frame)
 	if len(data) > ctlLimit {
 		return errors.New("ctl frame exceeds 60 KiB")
 	}
-	if err := c.waitRoom(); err != nil {
-		return err
+	return c.sendData(data, c.dc.BufferedAmount())
+}
+
+func (c *Connection) sendData(data []byte, queued uint64) error {
+	if queued > ctlBufferLimit {
+		c.close("ctl_backlog")
+		return errors.New("ctl send buffer exceeds limit")
 	}
 	return c.dc.SendText(string(data))
 }
