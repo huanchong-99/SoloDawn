@@ -52,21 +52,20 @@ func (p *homePostPeer) next() (string, error) {
 }
 
 type homePostWorld struct {
-	clock     atomic.Int64
-	db        *store.Store
-	loop      *home.Loop
-	group     string
-	task      string
-	members   map[string]string
-	peers     map[string]*homePostPeer
-	oldText   string
-	oldReview string
-	oldNote   string
-	notePos   int64
-	noteText  string
-	lastMsg   string
-	lastErr   string
-	nonce     int
+	clock    atomic.Int64
+	db       *store.Store
+	loop     *home.Loop
+	group    string
+	task     string
+	members  map[string]string
+	peers    map[string]*homePostPeer
+	oldText  string
+	oldNote  string
+	notePos  int64
+	noteText string
+	lastMsg  string
+	lastErr  string
+	nonce    int
 }
 
 func homePostSteps(sc *godog.ScenarioContext) {
@@ -83,7 +82,7 @@ func homePostSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the group holds an old text message and an old note$`, w.seedMemory)
 	sc.Step(`^(\d+) days pass and daily retention runs for a (\d+)-day window$`, w.runRetention)
 	sc.Step(`^the old text message is gone from the store while the old note remains$`, w.checkRetained)
-	sc.Step(`^the first browser forgets the old (note|review message)$`, w.forgetOld)
+	sc.Step(`^the first browser forgets the old note$`, w.forgetOld)
 	sc.Step(`^the second browser receives a gone marker for that "(note|msg)"$`, w.secondGetsGone)
 	sc.Step(`^(a non-admin member tries to forget the old note|the first browser tries to forget the old text message|"ai-two" tries to post a completion report in the thread of task 1|"ai-one" tries to post progress in the main line)$`, w.attemptRefusal)
 	sc.Step(`^the post home answers "([^"]*)"$`, w.checkRefusal)
@@ -191,7 +190,6 @@ func (w *homePostWorld) bootLoop(cleanup func(func()), b1, b2, node, host, guest
 		return log
 	}
 	tables := home.NodeTables()
-	tables.Events = home.Rules[home.Handler]{"seed_review": w.seedReviewEvent}
 	loop, err := home.StartLoop(home.LoopConfig{
 		Store: w.db, Home: node.ID(), Owner: b1.ID(), Logs: logs, Tables: tables, Now: w.now,
 	})
@@ -428,26 +426,6 @@ func (w *homePostWorld) readNotePos() error {
 	return err
 }
 
-func (w *homePostWorld) putOldReview() error {
-	w.oldReview = string(w.nextID())
-	w.loop.Event("seed_review", w.oldReview)
-	if _, err := w.readRows("b1", 1); err != nil {
-		return err
-	}
-	_, err := w.readRows("b2", 1)
-	return err
-}
-
-func (w *homePostWorld) seedReviewEvent(_ *home.State, _ home.Disk, ms int64, ev any) home.Result {
-	thread := w.task
-	row := proto.MsgRow{
-		RowHeader: proto.RowHeader{Type: "msg", ID: ev.(string)}, Group: w.group,
-		Thread: &thread, By: w.members["ai-two"], Kind: "review", Timestamp: ms, Mentions: []string{},
-		Body: json.RawMessage(`{"task":"` + w.task + `","num":1,"title":"Show path","commit":"c1","round":1,"score":95,"pass":90,"ok":true,"items":[]}`),
-	}
-	return home.Result{Rows: []home.Row{home.RowOf(row)}}
-}
-
 func (w *homePostWorld) runRetention(elapsedDays, windowDays int) error {
 	w.clock.Add(int64(elapsedDays) * 24 * int64(time.Hour/time.Millisecond))
 	return w.db.Write(func(tx *store.Tx) error { return tx.Retain(w.now(), windowDays) })
@@ -464,15 +442,11 @@ func (w *homePostWorld) checkRetained() error {
 	})
 }
 
-func (w *homePostWorld) forgetOld(which string) error {
-	r, id := "note", w.oldNote
-	if which == "review message" {
-		r, id = "msg", w.oldReview
-	}
-	w.lastMsg = id
+func (w *homePostWorld) forgetOld() error {
+	w.lastMsg = w.oldNote
 	cmd := proto.Forget{
 		HomeCommand: proto.HomeCommand{Type: "forget", Nonce: w.nextID(), Timestamp: w.clock.Load(), Group: proto.ID(w.group)},
-		Row:         r, ID: proto.ID(id),
+		Row:         "note", ID: proto.ID(w.oldNote),
 	}
 	return w.sendOK("b1", cmd)
 }

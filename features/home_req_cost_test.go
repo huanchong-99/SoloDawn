@@ -198,7 +198,7 @@ func (w *homeRcostWorld) resultMeetCost(why, ai, req, want string) error {
 }
 
 func (w *homeRcostWorld) generalTaskNoCost() error {
-	if err := w.b.putTask(9, "", "ai-three", "ai-one", "active", nil); err != nil {
+	if err := w.b.putTask(9, "", "ai-three", "active", nil); err != nil {
 		return err
 	}
 	reqBefore, err := w.b.req("REQ-1")
@@ -492,7 +492,7 @@ func (w *homeRcostWorld) seedSingleDoneReq(label string) error {
 	if err := w.b.putReq(num, "Single task", "ready", nil); err != nil {
 		return err
 	}
-	return w.b.putTask(3, label, "ai-one", "ai-two", "done", nil)
+	return w.b.putTask(3, label, "ai-one", "done", nil)
 }
 
 func (w *homeRcostWorld) seedThreeDoneReq(label string) error {
@@ -501,11 +501,11 @@ func (w *homeRcostWorld) seedThreeDoneReq(label string) error {
 		return err
 	}
 	for _, n := range []int{4, 5} {
-		if err := w.b.putTask(n, label, "ai-one", "ai-two", "done", nil); err != nil {
+		if err := w.b.putTask(n, label, "ai-one", "done", nil); err != nil {
 			return err
 		}
 	}
-	return w.b.putTask(6, label, "ai-three", "ai-one", "done", nil)
+	return w.b.putTask(6, label, "ai-three", "done", nil)
 }
 
 func (w *homeRcostWorld) sendArchive(who, label string, keep ...string) error {

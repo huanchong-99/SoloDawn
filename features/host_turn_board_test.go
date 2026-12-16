@@ -287,8 +287,7 @@ func (w *hcbWorld) putMsg(id string, v any) {
 	w.home.mu.Unlock()
 }
 
-// task writes T-<num> of REQ-3, a task of the brief, assigned to one AI and
-// reviewed by the other of "Atlas" and "Birch".
+// task writes T-<num> of REQ-3, a task of the brief, assigned to one AI.
 func (w *hcbWorld) task(num int, title, assignee string, mod func(*proto.TaskRow)) {
 	id := cmpOr(w.tasks[num], hcbID("hcb-task-"+strconv.Itoa(num)))
 	w.tasks[num] = id

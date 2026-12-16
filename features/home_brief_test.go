@@ -392,8 +392,7 @@ func (w *homeBriefWorld) stillQueued() error {
 	return nil
 }
 
-// done lets the clock run, then task 1's assignee submits a report and its
-// reviewer passes it.
+// done lets the clock run, then task 1's assignee submits a report.
 func (w *homeBriefWorld) done(minutes int) error {
 	w.now = w.now.Add(time.Duration(minutes) * time.Minute)
 	task, laptop := w.task(1), w.keys["the owner's laptop"]
@@ -641,8 +640,7 @@ func (w *homeBriefReqWorld) taskIs(entry int, label, state, wait, behind string)
 	return nil
 }
 
-// pass is the report of a task's assignee and the review of its reviewer
-// that passes it, both sent to the board home.
+// pass submits the completion report of a task's assignee to the board home.
 func (w *homeBriefReqWorld) pass(n int) error {
 	task, err := w.task(n)
 	if err != nil {

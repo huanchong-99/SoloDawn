@@ -359,8 +359,7 @@ func (w *homeTaskWorld) preemptByHost(aiName string, num int) error {
 	return w.dispatch(w.keys[aiName], cmd)
 }
 
-// done submits the report of the task's assignee and posts its reviewer's
-// passing review.
+// done submits the completion report of the task's assignee.
 func (w *homeTaskWorld) done(num int) error {
 	w.items = nil
 	t := w.taskByNum(num)
