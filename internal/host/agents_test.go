@@ -697,6 +697,7 @@ func TestAgentRecheckEndsTheLoginLimitOfThatCLI(t *testing.T) {
 			return Surface["agent.recheck"](t.Context(), h, nil, "owner-dev", json.RawMessage(marshalWire(cmd)))
 		}
 
+		part.storeCache(h.Now().Add(time.Minute), nil)
 		n := len(rh.snapshotCmds())
 		res, err := recheck("claude")
 		agtCheck(t, err)
@@ -706,6 +707,9 @@ func TestAgentRecheckEndsTheLoginLimitOfThatCLI(t *testing.T) {
 		agtEqual(t, [2]bool{part.loginOK("claude"), part.loginOK("codex")}, [2]bool{true, false})
 		agtEqual(t, [2]bool{rt.isLimited(claude), rt.isLimited(codex)}, [2]bool{false, true})
 		agtEqual(t, loginChanges, 1)
+		if _, fresh := part.cached(h.Now()); fresh {
+			t.Error("the next host.info does not probe the CLIs again")
+		}
 
 		if _, err := Surface["agent.recheck"](t.Context(), h, nil, "owner-dev", json.RawMessage(`{"t":"agent.recheck"}`)); err == nil || !strings.HasPrefix(err.Error(), "bad_request: ") {
 			t.Fatalf("agent.recheck without its fields = %v", err)

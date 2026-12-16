@@ -83,6 +83,7 @@
   "pairing.acct.api_key": "API key",
   "pairing.acct.api_key_body": "可以授权指定的同事直接指挥。费用由 key 的主人承担。",
   "pairing.acct.hint": "拿不准？让你的 AI 自查登录方式再告诉你。SoloDawn 不读取任何账号凭证。",
+  "pairing.nokey.next": "填好后，在下一步的「电脑和 AI」页重新检测。",
   "pairing.done": "下一步：设置 AI 默认值",
   "pairing.already_paired": "这个浏览器已经接入这台电脑。",
   "pairing.rejoined": "已接回，你的群和 AI 都在",

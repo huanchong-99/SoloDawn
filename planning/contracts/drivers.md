@@ -314,7 +314,9 @@ codex resume <thread id> --no-alt-screen --no-daemon -C <folder>
   differs; `refresh` waits for a new look.
 - The node never reads a credential file. It learns that sign-in is not
   usable from the CLI's own error when a session starts, and reports
-  `login_invalid` (R-56, R-137).
+  `login_invalid` (R-56, R-137). A CLI can also show it when it lists its
+  models, as DSH does without a credential (`contracts/step-3/drivers.md`
+  section 8, Models): `login_ok` is then `false` before any session.
 
 ## 2. What the node does itself, by level
 

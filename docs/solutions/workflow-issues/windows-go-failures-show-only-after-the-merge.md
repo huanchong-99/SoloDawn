@@ -33,7 +33,7 @@ With the tests fixed, that step did refuse 8 statements, and they were not Windo
 2. In review, look in new Go tests for what differs on Windows:
    - a built or written program needs `.exe` to be found on `PATH` (`agtExeName` in `internal/host`, `hostAgentsExe` in `features`, or `go build -o` with a folder and a trailing separator);
    - the temporary directory comes from `TMP` and `TEMP`, not `TMPDIR`: set all three.
-3. Before pushing a fix that you cannot run on the failing system, look for what is behind the first error. Each try costs a merge and a full push run. Make your own system behave like the other one and run the tests again, and read the steps of the job after the one that failed: they have not run either.
+3. Before pushing a fix that you cannot run on the failing system, look for what is behind the first error. Each try costs a merge and a full push run. Make your own system behave like the other one and run the tests again, and read the steps of the job after the one that failed: they have not run either. Where only the system itself can answer, a workflow file of the branch with a temporary `push` trigger for that branch runs on its runner before the merge; pull request 625 ran the unit tests of `internal/host` that way.
 4. A check that blocks in the Windows or macOS job blocks in the Linux job too, unless it is about that system: the Linux job is the only one a pull request has. A step with `continue-on-error: true` is no check, because its job stays green. If one has to start that way, the change that ends the stated reason also removes the line, in every job that has it.
 
 ## Why this matters

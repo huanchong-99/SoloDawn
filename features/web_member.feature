@@ -40,7 +40,7 @@ Feature: Member panel and adding an AI to a group
   Scenario: A closed card says what needs its owner
     Given "Codex" of "workstation" is limited with its sign-in expired, and "Claude Code" is limited with all of its quota used
     Then both cards are closed
-    And the card of "Codex" reads "Limited · sign-in expired" and shows "Codex needs to sign in again." with the button "I signed in again — check"
+    And the card of "Codex" reads "Limited · sign-in expired" and shows "The sign-in or API key of Codex is no longer valid." with the button "Done — check"
     And the card of "Claude Code" reads "Limited" and its summary shows "100%" in the danger tone
 
   Scenario: The head of the AI section leads to the group's details

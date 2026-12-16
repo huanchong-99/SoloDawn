@@ -120,6 +120,17 @@ func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the host probes its agents$`, w.whenProbeAgents)
 	sc.Step(`^DSH is discovered with version "([^"]+)", api_key only, takeover none, and (\d+) models$`, w.thenDiscovered)
 
+	sc.Step(`^a fake DSH binary on PATH with an account sign-in and no API key$`, w.givenNoKey)
+	sc.Step(`^DSH offers no model and is reported as not usable$`, w.thenNoKey)
+
+	sc.Step(`^a fake DSH session that has lost its API key$`, w.givenLostKey)
+	sc.Step(`^a turn runs with the model "([^"]+)"$`, w.whenChosenModel)
+	sc.Step(`^the turn is refused as a sign-in problem$`, w.thenLoginInvalid)
+
+	sc.Step(`^a fake DSH session that worked with "DeepSeek-V4-Pro"$`, w.givenOtherModel)
+	sc.Step(`^the session goes on with the model left to DSH$`, w.whenDefaultModel)
+	sc.Step(`^the turn runs with the first model that DSH lists$`, w.thenResumed)
+
 	sc.Step(`^a fake DSH binary on PATH for two members in one group$`, w.givenTwoMembers)
 	sc.Step(`^the two DSH members run turns with different models and Chinese text$`, w.whenTwoMembersRun)
 	sc.Step(`^both DSH turns complete with their own model, thinking level and intact UTF-8 text$`, w.thenTwoMembersComplete)
@@ -141,26 +152,52 @@ func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the DSH secretary receives the secretary instructions and completes$`, w.thenSecretaryCompleted)
 }
 
-func (w *hostDSHWorld) givenModels() error {
-	return w.setupEnv(`{"session":"dsh-models","steps":[
+// dshListed is what DSH lists for a user with a key, beside the model that the
+// session is started with: that one is in no provider's list.
+const dshListed = `{"value":"[\"deepseek-official\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"},{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]","name":"DeepSeek-V4-Pro"}`
+
+// dshModelOption is the model option of a session that uses current.
+func dshModelOption(current, listed string) string {
+	return fmt.Sprintf(`{"id":"model","currentValue":%q,"options":[
+		{"group":"deepseek-official","name":"DeepSeek API","options":[%s]},
+		{"group":"deepseek-account","name":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]}
+	]}`, current, listed)
+}
+
+func dshSetModelSteps(value, efforts string) string {
+	return fmt.Sprintf(`{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":%q}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[%s,{"id":"reasoning_effort","currentValue":"high","options":[%s]}]}}},`,
+		value, dshModelOption(value, dshListed), efforts)
+}
+
+// dshProbeScript is DSH asked for its models, which lists those of listed.
+func dshProbeScript(listed, sets string) string {
+	const none = `["deepseek-official","none"]`
+	return `{"session":"dsh-models","steps":[
 		{"dir":"stdin","msg":{"method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/new"}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[
-			{"id":"model","currentValue":"[\"deepseek-official\",\"deepseek-v4-flash\"]","options":[
-				{"group":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"},{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]","name":"DeepSeek-V4-Pro"}]},
-				{"group":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]}
-			]},
-			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"off"},{"value":"low"},{"value":"high"},{"value":"max"}]}
-		]}}},
-		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":"[\"deepseek-official\",\"deepseek-v4-pro\"]"}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[
-			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"low"},{"value":"high"},{"value":"max"}]}
-		]}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[` + dshModelOption(none, `{"value":"[\"deepseek-official\",\"none\"]","name":"none"}`+listed) + `]}}},` + sets + `
 		{"dir":"stdin","msg":{"method":"session/close","params":{"sessionId":"$session"}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{}}},
 		{"dir":"eof"}
-	]}`)
+	]}`
+}
+
+func (w *hostDSHWorld) givenModels() error {
+	return w.setupEnv(dshProbeScript(","+dshListed,
+		dshSetModelSteps(`["deepseek-official","deepseek-flash"]`, `{"value":"off"},{"value":"max"}`)+
+			dshSetModelSteps(`["deepseek-official","deepseek-v4-pro"]`, `{"value":"low"},{"value":"high"},{"value":"max"}`)))
+}
+
+func (w *hostDSHWorld) givenNoKey() error { return w.setupEnv(dshProbeScript("", "")) }
+
+func (w *hostDSHWorld) thenNoKey() error {
+	i := slices.IndexFunc(w.found, func(a proto.HostAgent) bool { return a.Agent == "dsh" })
+	if i < 0 || w.found[i].LoginOK || len(w.found[i].Models) != 0 {
+		return fmt.Errorf("dsh without a key is reported as %+v", w.found)
+	}
+	return nil
 }
 
 func (w *hostDSHWorld) whenProbeAgents() error {
@@ -185,7 +222,7 @@ func (w *hostDSHWorld) thenDiscovered(version string, count int) error {
 		return fmt.Errorf("dsh not found in %+v", w.found)
 	}
 	a := w.found[i]
-	if a.CLIVersion != version || !slices.Equal(a.Driver.Accounts, []string{"api_key"}) || a.Driver.Takeover != "none" || len(a.Models) != count {
+	if a.CLIVersion != version || !slices.Equal(a.Driver.Accounts, []string{"api_key"}) || a.Driver.Takeover != "none" || len(a.Models) != count || !a.LoginOK {
 		return fmt.Errorf("unexpected dsh agent: %+v", a)
 	}
 	return nil
@@ -196,16 +233,15 @@ func dshSimpleTurnScript(sid, model, effort, text string) string {
 		{"dir":"stdin","msg":{"method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/new"}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[]}}},
-		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":%q}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[]}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[%s]}}},
+		%s
 		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"reasoning_effort","value":%q}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[]}}},
 		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":%q}]}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"收到"}}}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}}},
 		{"dir":"eof"}
-	]}`, sid, model, effort, text)
+	]}`, sid, dshModelOption(`["deepseek-official","deepseek-v4-flash"]`, dshListed), dshSetModelSteps(model, ""), effort, text)
 }
 
 func runOneDSHTurn(l host.Launch, text string) ([]host.Event, error) {
@@ -228,14 +264,14 @@ func runOneDSHTurn(l host.Launch, text string) ([]host.Event, error) {
 }
 
 func (w *hostDSHWorld) givenTwoMembers() error {
-	return w.setupEnv(dshSimpleTurnScript("dsh-m1", `["deepseek-official","deepseek-v4-flash"]`, "low", "你好，请分析代码"))
+	return w.setupEnv(dshSimpleTurnScript("dsh-m1", `["deepseek-official","deepseek-flash"]`, "low", "你好，请分析代码"))
 }
 
 func (w *hostDSHWorld) whenTwoMembersRun() error {
 	var err error
 	w.events, err = runOneDSHTurn(host.Launch{
 		Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"},
-		Model: `["deepseek-official","deepseek-v4-flash"]`, Effort: "low",
+		Model: "deepseek-official/deepseek-flash", Effort: "low",
 	}, "你好，请分析代码")
 	if err != nil {
 		return err
@@ -245,7 +281,7 @@ func (w *hostDSHWorld) whenTwoMembersRun() error {
 	}
 	w.eventsB, err = runOneDSHTurn(host.Launch{
 		Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"},
-		Model: `["deepseek-official","deepseek-v4-pro"]`, Effort: "max",
+		Model: "deepseek-official/deepseek-v4-pro", Effort: "max",
 	}, "请复核方案")
 	return err
 }
@@ -297,6 +333,59 @@ func (w *hostDSHWorld) whenResume() error {
 func (w *hostDSHWorld) thenResumed() error {
 	if w.sessionA != "dsh-persist-1" || !hasEnded(w.events, "completed") {
 		return fmt.Errorf("resume failed: sid=%q events=%+v", w.sessionA, w.events)
+	}
+	return nil
+}
+
+func (w *hostDSHWorld) givenOtherModel() error {
+	const flash, pro = `["deepseek-official","deepseek-flash"]`, `["deepseek-official","deepseek-v4-pro"]`
+	w.sessionA = "dsh-persist-1"
+	return w.setupEnv(`{"session":"dsh-persist-1","steps":[
+		{"dir":"stdin","msg":{"method":"initialize"}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
+		{"dir":"stdin","msg":{"method":"session/resume","params":{"sessionId":"dsh-persist-1"}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[` + dshModelOption(pro, dshListed) + `]}}},
+		` + dshSetModelSteps(flash, "") + dshSetModelSteps(flash, "") + `
+		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"dsh-persist-1"}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"stopReason":"end_turn"}}},
+		{"dir":"eof"}
+	]}`)
+}
+
+func (w *hostDSHWorld) whenDefaultModel() (err error) {
+	w.events, err = runOneDSHTurn(host.Launch{Folder: w.dir, Session: w.sessionA, Level: 1, Shim: []string{"solodawn", "mcp"}}, "turn 2")
+	return err
+}
+
+func (w *hostDSHWorld) givenLostKey() error {
+	const leftover = `["deepseek-official","deepseek-v4-flash"]`
+	return w.setupEnv(`{"session":"dsh-no-key","steps":[
+		{"dir":"stdin","msg":{"method":"initialize"}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
+		{"dir":"stdin","msg":{"method":"session/new"}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[` +
+		dshModelOption(leftover, `{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"}`) + `]}}},
+		{"dir":"eof"}
+	]}`)
+}
+
+func (w *hostDSHWorld) whenChosenModel(model string) error {
+	proc, err := host.Drivers["dsh"].Start(context.Background(), host.Launch{Folder: w.dir, Level: 1, Model: model, Shim: []string{"solodawn", "mcp"}})
+	if err != nil {
+		return err
+	}
+	if err := proc.Turn("hello"); err == nil {
+		return fmt.Errorf("the turn began without a key")
+	}
+	for e := range proc.Events() {
+		w.events = append(w.events, e)
+	}
+	return nil
+}
+
+func (w *hostDSHWorld) thenLoginInvalid() error {
+	if len(w.events) != 1 || w.events[0].Kind != host.LoginInvalid {
+		return fmt.Errorf("the sign-in is not blamed: %+v", w.events)
 	}
 	return nil
 }

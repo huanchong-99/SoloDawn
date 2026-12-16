@@ -178,6 +178,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # The runner image's packages.microsoft.com source answered 403 and failed apt-get update; nothing in this job uses that source.
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       # The files are those of web/stryker.config.json, its exclusions included. thresholds.break = 100
       # makes Stryker exit non-zero below a perfect score.

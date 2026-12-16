@@ -25,7 +25,7 @@ func TestQwenStartupIncludesOnlyExplicitChoices(t *testing.T) {
 	} {
 		codexEqual(t, marshalWire(qwenStartup(Launch{Model: tc.model, Effort: tc.effort})), tc.body)
 	}
-	codexEqual(t, agtModels(t.Context(), "qwen"), []proto.Model{})
+	codexEqual(t, modelsOf(t, "qwen"), []proto.Model{})
 }
 
 func TestQwenAppliesStartupChoiceOnlyOnNewSession(t *testing.T) {

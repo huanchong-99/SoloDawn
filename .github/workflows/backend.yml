@@ -322,6 +322,8 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache-dependency-path: go.sum
+      # The runner image's packages.microsoft.com source answered 403 and failed apt-get update; nothing in this job uses that source.
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
       - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nftables miniupnpd-nftables miniupnpc
       - run: out=$(gofmt -l features/netsim); echo "$out"; test -z "$out"
       - run: go vet -tags netsim ./features/netsim
@@ -351,6 +353,8 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      # The runner image's packages.microsoft.com source answered 403 and failed apt-get update; nothing in this job uses that source.
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test
       - run: pnpm build
@@ -379,7 +383,7 @@ jobs:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
       # Vet compiles the tests too, so the macOS and Windows test files build somewhere.
-      - run: go vet ./... && go vet -tags acceptance ./features/...
+      - run: go vet ./... && go vet -tags acceptance,dshlive ./features/...
         env:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.os }}

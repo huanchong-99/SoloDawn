@@ -1,6 +1,5 @@
 ### 2026-12-11 · unverified · DSH on Windows: desktop-app CLI path, Chinese UTF-8 stdio, and console window flash
 
-- Symptom: On Windows, the DSH desktop app's embedded CLI location has not been verified, nor has `dsh --profile acp` been run on native Windows to confirm UTF-8 Chinese text arrives intact over stdio and `detachTerminal` prevents a console window flash.
-- Cause: Step 0 and Step 1 ran on Linux VM and macOS only. `dshDriver.Binary()` currently checks `PATH` and the macOS app-bundle path (`/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`).
-- Expected: Verify the Windows desktop-app CLI path (add fallback if installed outside `PATH`), confirm Chinese UTF-8 round-trips cleanly over stdio on Windows, and confirm no console window flashes when starting `dsh --profile acp`.
-- Status: open
+- Symptom: On Windows, the DSH desktop app's embedded CLI location had not been verified, nor had `dsh --profile acp` been run on native Windows to confirm that Chinese text arrives intact over stdio and that `detachTerminal` prevents a console window.
+- Cause: the driver was measured in a Linux VM and on macOS only, and `dshDriver.Binary()` looked at `PATH` and the macOS bundle. The first run on Windows showed a second fault: with a space both in the app's path and in an argument, `cmd.exe` misread the command line, so DSH was found and never started (lesson: `docs/solutions/integration-issues/batch-file-with-spaces-fails-from-go-on-windows.md`).
+- Status: resolved by pull request 625: the app is found in its default folder, and `TestDSHLive` passed on GitHub's `windows-2025` runner with the installed app 0.3.0-rc.3 (run 49836771904, job 153559208670): Chinese both ways, an MCP call, a file, a resume, interrupt, and no window seen. Not proven: a window that lives less than 5 ms, and a person's own Windows computer.

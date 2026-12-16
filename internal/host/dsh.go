@@ -2,6 +2,7 @@ package host
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -27,24 +32,40 @@ func init() {
 	})
 }
 
-// dshLevels holds DSH's permission mode by level: at level 1 its sandbox
+// dshLevels holds DSH's permission preset by level: at level 1 its sandbox
 // refuses every write, at level 3 it refuses nothing and asks nothing.
 var dshLevels = map[int]string{1: "read-only", 3: "danger-full-access"}
 
+// dshPermission is the entry of the --patch file that sets the preset of a new
+// session, whose name follows it. The file ranks above the user's own DSH
+// configuration, and an entry replaces all of the one below it: without the
+// table DSH has no read-only.
+const dshPermission = `- id: permission
+  config:
+    presets:
+      read-only: {sandbox: read-only, approval: ask}
+      workspace-write: {sandbox: workspace-write, approval: ask}
+      danger-full-access: {sandbox: danger-full-access, approval: never}
+    defaultPreset: `
+
 type dshDriver struct{}
 
-// dshAppBundle is the CLI path inside DSH's macOS desktop app bundle
-// (verified on macOS with DSH 0.2.2-rc.5). Overridden only in unit tests.
-var dshAppBundle = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+// dshAppCLI is the CLI inside DSH's desktop app, which puts dsh on PATH only
+// when its user asks for it. It is empty on Linux, where the app has no fixed
+// place. Overridden only in unit tests.
+var dshAppCLI = map[string]string{
+	"darwin":  "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh",
+	"windows": os.Getenv("LocalAppData") + `\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`,
+}[runtime.GOOS]
 
-// Binary returns "dsh" when found on PATH, else the macOS desktop app bundle
-// CLI when that file exists.
+// Binary returns "dsh" when found on PATH, else the desktop app's CLI when
+// that file exists.
 func (dshDriver) Binary() string {
 	if _, err := exec.LookPath("dsh"); err == nil {
 		return "dsh"
 	}
-	if _, err := os.Stat(dshAppBundle); err == nil {
-		return dshAppBundle
+	if _, err := os.Stat(dshAppCLI); err == nil {
+		return dshAppCLI
 	}
 	return "dsh"
 }
@@ -54,28 +75,30 @@ func (dshDriver) Interactive(Launch) ([]string, string, error) {
 }
 
 func (d dshDriver) Start(ctx context.Context, l Launch) (Process, error) {
-	mode, ok := dshLevels[l.Level]
+	preset, ok := dshLevels[l.Level]
 	if !ok {
 		return nil, fmt.Errorf("dsh: level %d is not declared", l.Level)
 	}
-	args, cleanup, err := dshLaunchArgs(l)
+	patch, cleanup, err := dshPatchFile(dshPatch(preset, l.RepoConfig))
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, d.Binary(), args...)
+	cmd := exec.CommandContext(ctx, d.Binary(), "--profile", "acp", "--patch", patch)
 	cmd.Dir = l.Folder
-	cmd.Env = append(os.Environ(), "NO_COLOR=1", "DSH_PERMISSION_MODE="+mode)
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	detachTerminal(cmd)
 	cmd.WaitDelay = commandWaitDelay
+	var stderr outputTail
+	cmd.Stderr = &stderr
 	stdin, stdout, err := startCodexCmd(cmd)
 	if err != nil {
 		cleanup()
 		return nil, err
 	}
-	return startDSHProcess(l, cmd, stdin, stdout, cleanup), nil
+	return startDSHProcess(l, cmd, stdin, stdout, &stderr, cleanup), nil
 }
 
-func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, cleanup func()) *dshProcess {
+func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, stderr *outputTail, cleanup func()) *dshProcess {
 	kill := treeKiller(cmd)
 	p := &dshProcess{
 		launch:  l,
@@ -89,25 +112,33 @@ func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, cleanup fu
 	if l.Session == "" {
 		p.instructions = l.Instructions
 	}
-	go p.run(stdout, func() {
+	go p.run(stdout, sync.OnceValue(func() string {
 		stdout.Close()
 		cmd.Wait()
 		kill()
 		p.cleanUp()
-	})
+		return dshEndReason(string(*stderr))
+	}))
 	return p
 }
 
-func dshLaunchArgs(l Launch) ([]string, func(), error) {
-	args := []string{"--profile", "acp"}
-	if l.RepoConfig {
-		return args, func() {}, nil
+// dshReason is a line of DSH's error output that says why it ended. Notices
+// stand before the last one; a stack, Node's version or the path of a report
+// may follow it.
+var dshReason = regexp.MustCompile(`(?m)^(?:dsh: |\w*Error\b).*`)
+
+func dshEndReason(stderr string) string {
+	return lastNonEmptyLine(cmp.Or(strings.Join(dshReason.FindAllString(stderr, -1), "\n"), stderr))
+}
+
+// dshPatch is the configuration of a session: its permission preset, and
+// without repoConfig the switch that keeps the repository's instructions out.
+func dshPatch(preset string, repoConfig bool) string {
+	patch := dshPermission + preset + "\n"
+	if !repoConfig {
+		patch += "- id: agent-instructions\n  disabled: true\n"
 	}
-	path, cleanup, err := dshPatchFile("- id: agent-instructions\n  disabled: true\n")
-	if err != nil {
-		return nil, nil, err
-	}
-	return append(args, "--patch", path), cleanup, nil
+	return patch
 }
 
 var dshWriteFile = os.WriteFile
@@ -164,8 +195,9 @@ type dshRPCNotification struct {
 }
 
 type dshRPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
 }
 
 type dshRPCFrame struct {
@@ -253,73 +285,136 @@ func (p *dshProcess) writeLocked(frame any) error {
 	return json.NewEncoder(p.stdin).Encode(frame)
 }
 
-func (p *dshProcess) run(out io.Reader, wait func()) {
+// run talks to DSH until it ends. wait waits for the process and returns the
+// line of its error output that says why a DSH that answers nothing ended.
+func (p *dshProcess) run(out io.Reader, wait func() string) {
 	defer close(p.events)
 	defer wait()
 	in := bufio.NewReader(out)
 	err := p.open(in)
-	p.startErr = err
-	close(p.ready)
 	if err != nil {
 		p.Close()
-		return
 	}
-	p.events <- Event{Kind: Ready, Session: p.session}
-	p.readLoop(in)
+	if err == io.EOF {
+		err = cmp.Or(errFromText(wait()), err)
+	}
+	if err != nil && dshAuthError(err.Error()) {
+		p.events <- Event{Kind: LoginInvalid, Text: err.Error()}
+	}
+	p.startErr = err
+	close(p.ready)
+	if err == nil {
+		p.events <- Event{Kind: Ready, Session: p.session}
+		p.readLoop(in)
+	}
 }
 
 func (p *dshProcess) open(in *bufio.Reader) error {
 	if _, err := p.call(in, "initialize", dshInitParams()); err != nil {
 		return err
 	}
-	if err := p.openSession(in); err != nil {
+	opts, err := p.openSession(in)
+	if err != nil {
 		return err
 	}
-	return p.configure(in)
+	if err := p.setModel(in, opts); err != nil || p.launch.Effort == "" {
+		return err
+	}
+	_, err = p.set(in, "reasoning_effort", p.launch.Effort)
+	return err
 }
 
-func (p *dshProcess) openSession(in *bufio.Reader) error {
+func (p *dshProcess) openSession(in *bufio.Reader) ([]dshConfigOption, error) {
 	mcp := dshMCPServers(p.launch.Shim)
 	if p.launch.Session != "" {
 		return p.resumeSession(in, mcp)
 	}
-	res, err := p.call(in, "session/new", map[string]any{"cwd": p.launch.Folder, "mcpServers": mcp})
-	if err != nil {
-		return err
-	}
-	var created struct{ SessionID string }
-	if err := json.Unmarshal(res, &created); err != nil || created.SessionID == "" {
-		return errors.New("dsh: session/new returned no sessionId")
+	created, err := p.configCall(in, "session/new", map[string]any{"cwd": p.launch.Folder, "mcpServers": mcp})
+	if err == nil && created.SessionID == "" {
+		err = errors.New("dsh: session/new returned no sessionId")
 	}
 	p.session = created.SessionID
-	return nil
+	return created.ConfigOptions, err
 }
 
-func (p *dshProcess) resumeSession(in *bufio.Reader, mcp []map[string]any) error {
+func (p *dshProcess) resumeSession(in *bufio.Reader, mcp []map[string]any) ([]dshConfigOption, error) {
 	p.session = p.launch.Session
-	_, err := p.call(in, "session/resume", map[string]any{"sessionId": p.session, "cwd": p.launch.Folder, "mcpServers": mcp})
+	resumed, err := p.configCall(in, "session/resume", map[string]any{"sessionId": p.session, "cwd": p.launch.Folder, "mcpServers": mcp})
 	if err != nil && dshNoSessionError(err.Error()) {
 		p.events <- Event{Kind: NoSession, Text: err.Error()}
+	}
+	return resumed.ConfigOptions, err
+}
+
+// setModel gives the session its model, with that model's default effort. Every
+// session gets one: DSH resumes with the last model and effort of the session,
+// and starts a new one with a model that its user may have no credential for.
+func (p *dshProcess) setModel(in *bufio.Reader, opts []dshConfigOption) error {
+	models, current := dshModels(opts)
+	if p.launch.Model == "" {
+		return p.setDefaultModel(in, models, current)
+	}
+	value, err := dshChosen(models, p.launch.Model)
+	if err == nil {
+		_, err = p.set(in, "model", value)
 	}
 	return err
 }
 
-func (p *dshProcess) configure(in *bufio.Reader) error {
-	if p.launch.Model != "" {
-		if _, err := p.call(in, "session/set_config_option", map[string]string{
-			"sessionId": p.session, "configId": "model", "value": p.launch.Model,
-		}); err != nil {
-			return err
-		}
+// dshChosen is DSH's value of the model with the id name. A person who types a
+// model may leave its provider out when only one has it; with more the choice is
+// theirs, since it is also one of the account that pays. DSH lists a provider's
+// models only with a credential, so nothing but the model in use means no key.
+func dshChosen(models []dshModel, name string) (string, error) {
+	fits := slices.DeleteFunc(slices.Clone(models), func(m dshModel) bool { return m.id != name && path.Base(m.id) != name })
+	switch {
+	case len(fits) == 1:
+		return fits[0].value, nil
+	case len(fits) != 0:
+		return "", fmt.Errorf("dsh: model %q is offered by more than one provider: %s", name, dshIDs(fits))
+	case len(models) < 2:
+		return "", fmt.Errorf("dsh: no API key for model %q", name)
 	}
-	if p.launch.Effort != "" {
-		if _, err := p.call(in, "session/set_config_option", map[string]string{
-			"sessionId": p.session, "configId": "reasoning_effort", "value": p.launch.Effort,
-		}); err != nil {
-			return err
-		}
+	return "", fmt.Errorf("dsh: no model %q, only %s", name, dshIDs(models))
+}
+
+func dshIDs(models []dshModel) string {
+	ids := []string{}
+	for _, m := range models {
+		ids = append(ids, m.id)
 	}
-	return nil
+	return strings.Join(ids, ", ")
+}
+
+// setDefaultModel chooses the first model of DSH's list. The one in use may be
+// there only because it is in use, so the list is read while another one is.
+// With no other one, the model in use stays.
+func (p *dshProcess) setDefaultModel(in *bufio.Reader, models []dshModel, current string) error {
+	other := slices.IndexFunc(models, func(m dshModel) bool { return m.value != current })
+	if other < 0 {
+		return nil
+	}
+	reply, err := p.set(in, "model", models[other].value)
+	if err != nil {
+		return err
+	}
+	listed, _ := dshModels(reply.ConfigOptions)
+	_, err = p.set(in, "model", append(listed, models[other])[0].value)
+	return err
+}
+
+func (p *dshProcess) set(in *bufio.Reader, option, value string) (dshConfigReply, error) {
+	return p.configCall(in, "session/set_config_option", dshSetParams(p.session, option, value))
+}
+
+// configCall is a call that is answered with the session's configuration.
+func (p *dshProcess) configCall(in *bufio.Reader, method string, params any) (dshConfigReply, error) {
+	var reply dshConfigReply
+	result, err := p.call(in, method, params)
+	if err == nil {
+		err = json.Unmarshal(result, &reply)
+	}
+	return reply, err
 }
 
 func (p *dshProcess) call(in *bufio.Reader, method string, params any) (json.RawMessage, error) {
@@ -357,7 +452,12 @@ func dshCheckReply(frame dshRPCFrame, id int64) (json.RawMessage, error) {
 		return nil, fmt.Errorf("dsh: unexpected reply id %s", frame.ID)
 	}
 	if frame.Error != nil {
-		return nil, errors.New(frame.Error.Message)
+		// An "Internal error" has its reason in the details.
+		var data struct {
+			Details string `json:"details"`
+		}
+		_ = json.Unmarshal(frame.Error.Data, &data)
+		return nil, errors.New(cmp.Or(data.Details, frame.Error.Message))
 	}
 	return frame.Result, nil
 }
@@ -456,7 +556,7 @@ func (p *dshProcess) handleResponse(frame dshRPCFrame) {
 func (p *dshProcess) finishPrompt(frame dshRPCFrame) {
 	clear(p.tools)
 	if frame.Error != nil {
-		msg := frame.Error.Message
+		msg := strings.TrimPrefix(frame.Error.Message, "Internal error: turn failed: ")
 		if dshAuthError(msg) {
 			p.events <- Event{Kind: LoginInvalid, Text: msg}
 		}
@@ -487,12 +587,11 @@ func dshNoSessionError(msg string) bool {
 	return strings.Contains(lower, "not found") || strings.Contains(lower, "not resumable")
 }
 
+// dshAuthError reports whether a failure is the fault of the sign-in: DSH passes
+// on only the text, its own for a missing or unusable key or account and
+// DeepSeek's for a refused key.
 func dshAuthError(msg string) bool {
-	lower := strings.ToLower(msg)
-	return strings.Contains(lower, "no api key") ||
-		strings.Contains(lower, "deepseek_api_key") ||
-		strings.Contains(lower, "unauthorized") ||
-		strings.Contains(lower, "invalid api key")
+	return containsClaudeFold(msg, "no api key", "no credential", "api key resolved from", "authentication fails", "invalid api key", "unauthorized", "sign in to deepseek")
 }
 
 var dshCategoryTokens = []struct {
