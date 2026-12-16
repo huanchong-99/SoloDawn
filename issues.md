@@ -82,7 +82,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: concurrent model-probe updates in `offersPart.changed` (`internal/host/models.go:249-261`) can send an older offers list after a newer one (PR #573).
 - Cause: offer snapshot publication and status sending are not ordered by probe sequence (`internal/host/models.go:249-261`).
-- Status: open.
+- Status: open, accepted: the half outside the network send heals at the next status, and holding a lock across home.Request is not worth it.
 
 ### 2026-12-04 · limitation · A resumed turn with no entries runs at the member's own effort
 
@@ -256,7 +256,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: if a rendezvous stops advertising `pty` or a configured rendezvous disconnects while a relayed terminal is already open, that terminal stays open until the connection's path changes (PR #563).
 - Cause: `internal/host/takeover.go` (`terminalPath`) is consulted on `takeover.start` and on path-change events, not on rendezvous `ice` updates or disconnects.
-- Status: open.
+- Status: open, accepted: RelayTerminal() is false during a rendezvous reconnect whose redial waits at least 1 s, so polling would close healthy relayed terminals on short signalling drops.
 
 ### 2026-12-04 · limitation · No model is chosen per task for a reviewer
 
@@ -718,7 +718,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a watch item arriving between PTY shutdown and the hand-back turn can leave a grant through the next takeover.
 - Cause: `internal/host/pty.go` `runStop` clears grants before `internal/host/takeover.go` starts the hand-back turn; `watchItem` in `internal/host/watch.go` still sees the session in `takeover` during that interval.
-- Status: open.
+- Status: resolved in PR #621.
 
 ### 2026-11-22 · limitation · A failed move can leave a usable export file
 
@@ -996,7 +996,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when `solodawn.exe` is installed under a directory whose path contains a matching `%VAR%` pair, `Start-ScheduledTask` expands `%VAR%` in `IExecAction.Arguments` (`internal/node/service_windows.go:17`, `taskAction`) and fails to start the binary.
 - Cause: Windows Task Scheduler applies `ExpandEnvironmentStringsW` (which has no `%%` escape) to `IExecAction.Arguments`.
-- Status: open, off the main line.
+- Status: open, accepted: a hidden powershell.exe -EncodedCommand logon task resembles malware and keeps a resident PowerShell process, costing more than the rare %VAR% path.
 
 ### 2026-11-20 · limitation · The start-at-login entries are not run by a real service manager
 
