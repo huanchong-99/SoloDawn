@@ -30,7 +30,7 @@
   import AllowEditor from '../allow/AllowEditor.svelte';
   import Mount from '../Mount.svelte';
   import { offersTerminal } from '../driver/driver';
-  import { listedModels } from '../model/model';
+  import { offeredModels } from '../model/model';
   import InvitationDialog from '../people/InvitationDialog.svelte';
   import PersonActions from '../people/PersonActions.svelte';
   import Profile from '../profile/Profile.svelte';
@@ -98,11 +98,11 @@
     };
   }
   /** What runs the AI, for its summary: its CLI, unless its name says that already, and its
-   *  model by the name its computer lists, else as stored, else that it is the CLI's default. */
+   *  model by the name its CLI lists, else as stored, else that it is the CLI's default. */
   function runs(host: Home | undefined, ai: AIMemberRow) {
     const cli = cliName(ai.cli);
     const model =
-      listedModels(host, ai.cli)?.find((each) => each.model === ai.model)?.name ??
+      offeredModels(host, ai)?.find((each) => each.model === ai.model)?.name ??
       (ai.model || t('member.model.default'));
     return [ai.name !== cli && cli, model].filter(Boolean).join(' · ');
   }

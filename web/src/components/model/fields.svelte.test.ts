@@ -210,13 +210,13 @@ it('words the work share with its hint, shows the quota with an AI and can leave
   expect(texts('legend')).toEqual(['Work share']);
   expect(texts('.seg label')).toEqual(['Less', 'Normal', 'More']);
   expect(one('fieldset').getAttribute('aria-describedby')).toBe(one('.tier-hint').id);
-  expect(texts('.quota-none')).toEqual(['No quota reported yet']);
+  expect(texts('.quota-none')).toEqual(['No quota figures from this AI']);
   expect(all('input:not([type=radio])')).toEqual([]);
   prefs.lang = 'zh-CN';
   flushSync();
   expect(texts('legend')).toEqual(['派活']);
   expect(texts('.seg label')).toEqual(['少', '适中', '多']);
-  expect(texts('.quota-none')).toEqual(['还没有额度数据']);
+  expect(texts('.quota-none')).toEqual(['这个 AI 没有提供额度数据']);
 });
 
 it('shows the window used in the work block, and no quota without an AI', async () => {

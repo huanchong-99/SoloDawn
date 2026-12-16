@@ -46,6 +46,7 @@ type joinFakeHome struct {
 	addAIs  []proto.MemberAddAI
 	removes []proto.MemberCommand
 	states  []string
+	offers  map[proto.ID][]proto.ModelOffer // by member, as its statuses reported them
 	// onStatus runs for each member status the host reports.
 	onStatus func()
 }
@@ -56,6 +57,7 @@ func newJoinFakeHome(h *Host, device string) *joinFakeHome {
 		host:   h,
 		device: device,
 		groups: map[string]proto.GroupRow{},
+		offers: map[proto.ID][]proto.ModelOffer{},
 	}
 }
 
@@ -112,6 +114,9 @@ func (f *joinFakeHome) handleCmd(req proto.Cmd) (json.RawMessage, error) {
 		json.Unmarshal([]byte(req.Env.Payload), &st)
 		f.mu.Lock()
 		f.states = append(f.states, st.State)
+		if st.Offers != nil {
+			f.offers[st.ID] = *st.Offers
+		}
 		onStatus := f.onStatus
 		f.mu.Unlock()
 		if onStatus != nil {
@@ -429,6 +434,24 @@ func TestHostJoinExternal(t *testing.T) {
 	s, _ := rig.h.Sessions.Get(SessionKey{Group: string(joinTestGroup1), Member: string(add.ID)})
 	joinAssertEqual(t, "session", s, Session{SessionKey: s.SessionKey, Kind: GroupSession, Folder: rig.folder(string(joinTestGroup1)), Agent: "external", Home: "home-1", Name: "Z", State: Dormant, LastActive: s.LastActive})
 	seamCode(t, rig.callLeave(t.Context(), joinTestGroup1, "external"), "bad_request")
+}
+
+// The answer of host.join comes after a status with what the CLI lists, so the
+// secretary knows the models of an AI that has not worked yet
+// (contracts/commands.md 1.9).
+func TestHostJoinReportsTheOffersOfTheAddedAI(t *testing.T) {
+	rig := newJoinRig(t)
+	rig.setAgent("claude", "2.1.311", joinStr("personal"))
+	fh := rig.addHome("home-1")
+	fh.putGroup(makeGroupRow(joinTestGroup1, "home-1", "Website"))
+	Part[agtPart](rig.h).storeCache(rig.h.Now().Add(time.Minute), []agtFound{{agent: "claude", models: []proto.Model{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}}})
+	want := []proto.ModelOffer{{Model: "opus", Name: "Opus", Efforts: []string{"high"}}}
+	for i, name := range []string{"One", "Two"} {
+		rig.mustJoin(proto.HostJoin{Group: joinTestGroup1, Home: "home-1", Agent: "claude", Name: name})
+		fh.mu.Lock()
+		agtEqual(t, fh.offers[fh.addAIs[i].ID], want)
+		fh.mu.Unlock()
+	}
 }
 
 // host.join judges the folder first: bad_request for a path that is not

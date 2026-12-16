@@ -1,7 +1,6 @@
-import { chromium } from 'playwright';
 import { flushSync } from 'svelte';
-import { createServer } from 'vite';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { devChromium } from '../../../features/chromium';
 import { browser, example, owner, TestHome } from '../../../features/home';
 import { all, closePage, one, openPage, read, scrollToTop, show } from '../../../features/page';
 import { Group, Home, homes } from '../../lib/groups.svelte';
@@ -143,19 +142,22 @@ it('renders @mentions before system text when mentions are present and none when
   expect([...plainRow.querySelectorAll('.at')]).toEqual([]);
 });
 
-it('wraps long system failure lines in Chromium without clipping <time> at 1440x900 or 375x812', async () => {
-  const server = await createServer({
-    logLevel: 'warn',
-    server: { host: '127.0.0.1', port: 0 },
-  });
-  await server.listen();
-  const baseUrl = server.resolvedUrls!.local[0];
-  const execPath = process.env.CHROMIUM_PATH;
-  const browserInst = await chromium.launch(execPath ? { executablePath: execPath } : {});
-  try {
-    const context = await browserInst.newContext({ viewport: { width: 1440, height: 900 } });
+describe('in Chromium', () => {
+  const dev = devChromium(
+    '?nomock',
+    'nav',
+    `Promise.all([
+      import('/features/home.ts'),
+      import('/src/lib/groups.svelte.ts'),
+      import('/src/lib/guide.svelte.ts'),
+      import('/src/lib/prefs.svelte.ts'),
+    ])`,
+  );
+
+  it('wraps long system failure lines in Chromium without clipping <time> at 1440x900 or 375x812', async () => {
+    const context = await dev.browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
-    await page.goto(`${baseUrl}?nomock`, { waitUntil: 'domcontentloaded' });
+    await page.goto(dev.url, { waitUntil: 'domcontentloaded' });
     await page.evaluate(`(async () => {
       const [{ ownedNode, example: ex }, { homes: h }, { guideState }, { prefs: pr }] =
         await Promise.all([
@@ -246,11 +248,9 @@ it('wraps long system failure lines in Chromium without clipping <time> at 1440x
       expect(metrics.timeRects).toBe(1);
       expect(metrics.pHeight).toBeGreaterThan(metrics.timeHeight * 1.5);
     }
-  } finally {
-    await browserInst.close();
-    await server.close();
-  }
-}, 20_000);
+    await context.close();
+  });
+});
 
 it('keeps group.gap fixed and marks nothing above when live messages arrive in ordinary reading', async () => {
   const g = 'rZNvy-1jH6Z-BcPqA5U5BQ';

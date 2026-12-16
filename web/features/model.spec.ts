@@ -50,7 +50,7 @@ const options = (select: HTMLSelectElement) => [...select.options].map((o) => [o
 const kv = (within: Element, label: string) =>
   [...within.querySelectorAll('dt')].find((dt) => read(dt) === label)!.nextElementSibling!;
 const modelText = (within: ParentNode) =>
-  within.querySelector<HTMLInputElement>('input[placeholder="e.g. opus"]')!;
+  within.querySelector<HTMLInputElement>('input[placeholder="Name in the CLI"]')!;
 const effortText = (within: ParentNode) =>
   within.querySelector<HTMLInputElement>('input[placeholder="e.g. high"]')!;
 
@@ -374,6 +374,30 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         );
         expect(all('.member')[1].querySelector('[aria-label="Refresh the models"]')).toBeNull();
       });
+      When(
+        'the home writes an AI of a computer this person does not own, on a model its CLI names "GPT-5.4"',
+        () => {
+          node.home.write(
+            g,
+            example('row-member-ai', {
+              id: 'model-far',
+              name: 'Far member',
+              user: 'other-user',
+              host: 'far-computer',
+              cli: 'codex',
+              secretary: false,
+              model: 'openai/gpt-5.4',
+              offers: [{ model: 'openai/gpt-5.4', name: 'GPT-5.4', efforts: [] }],
+            }),
+          );
+          flushSync();
+        },
+      );
+      Then('its summary and its details read "GPT-5.4", with no badge', () => {
+        const far = all('.member')[2];
+        expect(read(far.querySelector('.sum .cut')!)).toBe('Codex · GPT-5.4');
+        expect(read(kv(far, 'Model'))).toBe('GPT-5.4');
+      });
       When('the browser switches to Chinese', () => {
         prefs.lang = 'zh-CN';
         flushSync();
@@ -394,7 +418,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         // The owner's AI is the secretary, which takes no tasks: no work share.
         expect(all('form[aria-label="编辑档案"] .work')).toEqual([]);
         setModels([]);
-        expect(one<HTMLInputElement>('input[placeholder="如 opus"]').placeholder).toBe('如 opus');
+        expect(all('input[placeholder="CLI 里的模型名"]')).toHaveLength(1);
         expect(one<HTMLInputElement>('input[placeholder="如 high"]').placeholder).toBe('如 high');
         one<HTMLButtonElement>('form[aria-label="编辑档案"] .btn-ghost').click();
         await tick();

@@ -66,6 +66,25 @@ func registerOffersSteps(sc *godog.ScenarioContext, w *hostModelsWorld) {
 	}
 	sc.Step(`^the model-discovery host says hello to the member's home$`, hello)
 	sc.Step(`^the model-discovery host says hello to the member's home again$`, hello)
+	sc.Step(`^the model-discovery host joins claude as "([^"]+)" to a group$`, func(name string) error {
+		hello()
+		w.host.Rows.Put(offersGroup, "group", offersGroup, json.RawMessage(accJSON(proto.GroupRow{RowHeader: proto.RowHeader{Type: "group", ID: offersGroup}, Name: "Website", Home: "home-a"})))
+		for _, cmd := range []struct {
+			name    string
+			payload any
+		}{
+			{"agent.set", proto.AgentSet{HostCommand: proto.HostCommand{Type: "agent.set", Nonce: proto.NewNonce(), To: w.host.Key.ID()}, Agent: "claude", Account: "personal"}},
+			{"host.join", proto.HostJoin{HostCommand: proto.HostCommand{Type: "host.join", Nonce: proto.NewNonce(), To: w.host.Key.ID()}, Group: offersGroup, Home: "home-a", Agent: "claude", Name: name, Workspace: w.dir}},
+		} {
+			if _, err := host.Surface[cmd.name](context.Background(), w.host, nil, "owner-browser", json.RawMessage(accJSON(cmd.payload))); err != nil {
+				return err
+			}
+		}
+		if added := <-home.cmds; !strings.Contains(added, `"op":"add_ai"`) {
+			return fmt.Errorf("the join sent %s first", added)
+		}
+		return nil
+	})
 	sc.Step(`^the member status offers 24 models: "long-name" with 8 levels and a name of 100 characters, then "model-0" to "model-22"$`, func() error {
 		var payload string
 		select {

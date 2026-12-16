@@ -36,8 +36,11 @@ task; section J says what the requirement adds around it.
    already, and the agreements the parts share. For each task SEC also
    chooses a model and a thinking level from what the assignee's CLI lists,
    and says why, after reading what the vendors say about those models now
-   where it can; the brief says whether it could. H stores it as a `brief`
-   card, pending, and opens the requirement when there is none yet.
+   where it can; the brief says whether it could. A model or a level that
+   the assignee does not offer H refuses, naming the valid ones, and SEC
+   corrects it (`contracts/step-3/profiles.md` section 9). H stores the
+   brief as a `brief` card, pending, and opens the requirement when there is
+   none yet.
 4. P taps "confirm" (`act confirm`). Nothing has started before this (R-23).
    Before confirming P may change the model or level of any task on the
    card; one confirmation applies all of them. "Don't split", "split it"

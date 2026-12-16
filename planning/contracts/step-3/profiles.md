@@ -54,9 +54,10 @@ AI, always present. A person's row has none of them.
   its assignee alone (section 9). Every other session of the member, its
   group session among them, starts with the member's.
 - The home stores `model` and `effort` and checks only the bounds of the
-  table: it knows no CLI and no model. The host passes them to the CLI at
-  each start and checks nothing either: a value the CLI refuses is handled
-  as a crash, not as a lost session (`contracts/step-3/drivers.md` 10.4).
+  table: a person may name a model that the CLI takes and does not list.
+  The host passes them to the CLI at each start and checks nothing
+  either: a value the CLI refuses is handled as a crash, not as a lost
+  session (`contracts/step-3/drivers.md` 10.4).
 - **Several members from one CLI.** A host may add the same CLI to a
   group more than once, each with its own name, model and level. They
   share the CLI's account. Each is `limited` only when its own CLI
@@ -203,8 +204,8 @@ AI members (CLI on computer · folder · tier · state · skills):
   The ids are what `model` of a task takes, and the words in brackets what
   `effort` takes. An AI without `offers`, the secretary itself and an
   external AI have no such line: for them the secretary names no model.
-  The line is how "only from what is available" is kept: the platform
-  compares nothing (section 9).
+  What the secretary then names for a task is compared with the line
+  (section 9).
 - The folder is the member row's `workspace`, in full
   (`contracts/rows.md` section 2). The secretary reads from it and the
   computer which AIs share a folder, which takes one task at a time
@@ -247,7 +248,8 @@ choosing an assignee, in order:
    work at the same time.
 
 The secretary decides; `propose_brief` and `set_task` accept any working
-AI, as before.
+AI, as before. Only a model or a level that the AI does not offer is
+refused (section 9).
 
 **The secretary's instructions also gain** (rc.16; the wording is unit
 S-TXT's, in `internal/host/instructions/secretary.md`), each a decision of
@@ -315,10 +317,10 @@ that the sections after it keep theirs.
   the two readers that need them. No model or level of a member in any
   turn text; since rc.16 the secretary's turn lists what each working AI's
   CLI offers (section 3).
-- No check of a model or level against the list, no automatic change of
-  any member field. Since rc.16 a member row stores what its host
+- No check of a person's model or level against the list, no automatic
+  change of any member field. Since rc.16 a member row stores what its host
   reported of the list (`offers`), for people and the secretary to choose
-  from; nothing is checked against it.
+  from; only the secretary's choice is checked against it (section 9).
 - No new inbox item, message kind, card, command, error code, limit or
   storage table. (Rc.16 adds the card state `asked`, two actions of `act`
   and one notice code: `contracts/messages.md` 3.3.)
@@ -416,9 +418,26 @@ for when it is spoken to.
   of each working AI in its turn (section 3), the brief card offers a
   person the models of the assignee's CLI (from `host.info` for the
   person's own computer, from the member row's `offers` for a
-  colleague's), and the CLI itself refuses what it does not have. The
-  home compares nothing: it knows no CLI and no model (section 1), and an
-  empty or stale list must not stop a brief.
+  colleague's), and the CLI itself refuses what it does not have.
+- **What the secretary names is compared** (2026-12-16). The home refuses
+  a brief and a `task add` with `conflict` when the `model` or the
+  `effort` of a task is not among the `offers` of its assignee, and the
+  error names what is offered, so the secretary corrects itself before a
+  person sees the card. The rule knows no CLI:
+  - A model passes when it is the `model` of an offer, or contains one:
+    `claude-opus-5-5` passes where `opus` is listed, because a CLI may
+    take full names that it does not list. No near name is guessed.
+  - An `effort` is compared with the `efforts` of the model the task
+    would run with, when that one is an offer itself: the task's
+    `model`, else the member's, else `default`.
+  - Nothing is refused for an AI without `offers`, and no model while the
+    list has the 24 entries at which a host cuts it
+    (`contracts/rows.md` section 2).
+  - Leaving the field out always passes and takes the AI's default, so a
+    list that is out of date never stops a brief for good.
+
+  What a person chooses is not compared: the `arg` of a `confirm`, a
+  member's own setting and the defaults of a CLI on a computer.
 - **Looked up online.** The platform does nothing for it. The secretary
   uses the web search of its own CLI, as its instructions say (section
   3), and states in `lookup` whether it could

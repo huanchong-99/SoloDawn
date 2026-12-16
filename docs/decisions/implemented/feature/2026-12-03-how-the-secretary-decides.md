@@ -74,7 +74,9 @@ in the contracts:
   [commands](../../../../planning/contracts/commands.md), 1.4;
   [profiles](../../../../planning/contracts/step-3/profiles.md), section 9).
 - Each AI's host reports what its CLI lists, and the secretary's turn shows it. The home compares
-  no choice with that list ([rows](../../../../planning/contracts/rows.md), section 2).
+  no choice of a person with that list ([rows](../../../../planning/contracts/rows.md), section 2).
+  Until 2026-12-16 it compared none of the secretary's either; since then it
+  [refuses one that the AI does not offer](../bug-fix/2026-12-16-the-secretary-names-only-offered-models.md).
 - The group row carries `secretary_effort`, which an admin sets
   ([profiles](../../../../planning/contracts/step-3/profiles.md), section 10).
 - The home writes the report of an added task in the transaction of `task add`
@@ -146,4 +148,5 @@ replaced by the owner's decision that no last step is fixed (point 6).
 - [The secretary arranges each task's closing step](./2026-11-27-secretary-closing-step.md)
 - [Assignment by skills](./2026-11-27-r165-assignment-by-skills.md)
 - [The group board](2026-11-29-group-board.md)
+- [The secretary names only models its AIs offer](../bug-fix/2026-12-16-the-secretary-names-only-offered-models.md)
 - [Simpler task flow and group deletion](2026-12-10-simpler-task-flow-and-group-deletion.md): ended the review method and the meeting offer for every request

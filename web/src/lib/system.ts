@@ -67,6 +67,10 @@ const refusedModel = (detail?: string) =>
     ? /['`]([^'`\s]+)['`]/.exec(String(detail))?.[1]
     : undefined;
 
+/** Whether a failed turn's detail says that the account of a prepaid service is empty. */
+const noBalance = (detail?: string) =>
+  /insufficient balance|credit balance is too low/i.test(String(detail));
+
 function removed(group: Group, name: string, by: string | undefined) {
   if (by === undefined) return t('thread.sys.member_left').replace('{who}', () => name);
   return t('thread.sys.member_removed')
@@ -80,8 +84,9 @@ const words: { [B in Body as B['code']]?: Wording<B> } = {
     t('thread.sys.task_failed.failures').replace('{task}', taskTag(group, task)),
   turn_interrupted: (group, { reason, ai, task, detail }) => {
     const model = refusedModel(detail);
+    const cause = model ? 'model' : noBalance(detail) ? 'balance' : turnKey(reason);
     return join(
-      t(`thread.sys.turn_interrupted.${model ? 'model' : turnKey(reason)}`)
+      t(`thread.sys.turn_interrupted.${cause}`)
         .replace('{ai}', () => who(group, ai))
         .replace('{model}', () => model!),
       task && taskTag(group, task),

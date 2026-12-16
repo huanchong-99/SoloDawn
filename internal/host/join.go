@@ -327,13 +327,13 @@ func joinFolderFree(h *Host, group, folder string) error {
 	return nil
 }
 
+// joinFinishJoined writes the sessions of the added AI, and reports its state
+// and what its CLI offers: nothing else reports an AI that has not worked yet.
 func joinFinishJoined(h *Host, p proto.HostJoin, member, groupName, by string) error {
 	if err := joinCommitJoined(h, p, member, groupName, by); err != nil {
 		return err
 	}
-	if p.Agent == externalAgent {
-		extReport(h, aiGroupKey{group: string(p.Group), member: member})
-	}
+	reportState(context.Background(), h, memberHomeSlot{p.Home, string(p.Group), member}, nil)
 	return nil
 }
 
