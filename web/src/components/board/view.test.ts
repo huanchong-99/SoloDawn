@@ -102,6 +102,11 @@ describe('taskWords: the line of 3.1 in the reader’s words', () => {
       { wait: { kind: 'decision', since: 1, who: [] } },
       'waits for a person',
     ],
+    [
+      'waiting for the secretary',
+      { wait: { kind: 'secretary', since: 1 } },
+      'waits for the secretary',
+    ],
     ['cancelled', { state: 'cancelled' }, 'cancelled'],
     ['stopped', { state: 'failed' }, 'stopped; waits for a person'],
     [

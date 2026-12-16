@@ -157,6 +157,30 @@ it('shows link_expired on step 1 for an unpaired browser without Go to chats, an
   expect(goGroups[0].textContent?.trim()).toBe('Go to chats');
 });
 
+it('says that a link or code is open somewhere else', () => {
+  prefs.lang = 'en';
+  show(StatusPanel, {
+    session: {
+      stage: 'failed',
+      role: 'b',
+      enrolled: false,
+      error: { step: 1, key: 'in_use' },
+      alreadyPaired: false,
+      agents: undefined,
+    } as unknown as PairingSession,
+  });
+  expect(all('.link-steps li')[0].querySelector('.muted')!.textContent).toBe('Failed');
+  expect(text('[role="alert"]')).toBe(
+    'This pairing link or code is already open somewhere else. Continue there, or make a new one.',
+  );
+  prefs.lang = 'zh-CN';
+  flushSync();
+  expect(text('[role="alert"]')).toBe(
+    '这个配对链接或配对码已经在别处打开了。在那边继续，或者重新生成一个。',
+  );
+  prefs.lang = 'en';
+});
+
 it('shows node name, fingerprint and Trust this computer action in confirm stage (M3)', () => {
   const trustComputer = vi.fn(async () => {});
   prefs.lang = 'en';

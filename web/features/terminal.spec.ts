@@ -52,6 +52,7 @@ const xtermState = vi.hoisted(() => ({
     onResizeCb?: (size: { cols: number; rows: number }) => void;
     cleared: number;
     disposed: boolean;
+    options: { screenReaderMode?: boolean };
     textarea: HTMLTextAreaElement;
   }[],
   keys: (_event: KeyboardEvent): boolean => true,
@@ -59,8 +60,10 @@ const xtermState = vi.hoisted(() => ({
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
+    static strings: Record<string, string> = {};
     cols = 80;
     rows = 24;
+    options: { screenReaderMode?: boolean } = {};
     written: (Uint8Array | string)[] = [];
     onDataCb?: (data: string) => void;
     onBinaryCb?: (data: string) => void;
@@ -790,6 +793,94 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(press('µ', 'KeyM', true)).toEqual([false, true, one('.takeover a')]);
         expect(read(document.activeElement!)).toBe('Hand back');
         input.remove();
+      });
+    },
+  );
+
+  Scenario(
+    'A person with a screen reader can have the terminal read out',
+    ({ Given, When, Then, And }) => {
+      const open = async () => {
+        openPage(`#/terminal/${website}/${claudeId}`, 1280);
+        await vi.waitFor(() =>
+          expect(xtermState.instances[0]?.options.screenReaderMode).toBeDefined(),
+        );
+        return xtermState.instances[0];
+      };
+      const button = () => one<HTMLButtonElement>('.screen .skip');
+      Given(
+        '"Claude Code" is working on task 12 "Fix path events" in its folder with a direct path of 4 ms',
+        () => {
+          paths.set(workstation.store, { kind: 'direct', rtt: 4, since: Date.now() });
+        },
+      );
+      When('the owner opens the terminal of "Claude Code"', async () => void (await open()));
+      Then(
+        'the terminal is not in screen reader mode, and "Turn on screen reader mode" comes before it',
+        () => {
+          expect(xtermState.instances[0].options.screenReaderMode).toBe(false);
+          expect(read(button())).toBe('Turn on screen reader mode');
+          expect(button().nextElementSibling).toBe(one('.term'));
+        },
+      );
+      When('the owner presses "Turn on screen reader mode"', () => {
+        button().click();
+        flushSync();
+      });
+      Then(
+        'the terminal is in screen reader mode, and the button reads "Turn off screen reader mode"',
+        () => {
+          expect(xtermState.instances[0].options.screenReaderMode).toBe(true);
+          expect(read(button())).toBe('Turn off screen reader mode');
+        },
+      );
+      And('the terminal opens in that mode the next time', async () => {
+        await closePage();
+        xtermState.instances.length = 0;
+        expect((await open()).options.screenReaderMode).toBe(true);
+        button().click();
+        flushSync();
+        expect(xtermState.instances[0].options.screenReaderMode).toBe(false);
+      });
+    },
+  );
+
+  Scenario(
+    'A notification on a phone\'s terminal stays clear of "Hand back"',
+    ({ Given, When, Then }) => {
+      const under = () => [
+        one('.notify').classList.contains('terminal'),
+        one('.notify').style.getPropertyValue('--under'),
+      ];
+      Given(
+        '"Claude Code" is working on task 12 "Fix path events" in its folder with a direct path of 4 ms',
+        () => {
+          paths.set(workstation.store, { kind: 'direct', rtt: 4, since: Date.now() });
+        },
+      );
+      When(
+        'the owner opens the terminal of "Claude Code" on a phone, with a bar of 93 px and 12 px of room under it',
+        () => {
+          vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+            this: HTMLElement,
+          ) {
+            return { takeover: 93, asked: 12 }[this.classList[0]] ?? 0;
+          });
+          openPage(`#/terminal/${website}/${claudeId}`, 390);
+          flushSync();
+        },
+      );
+      Then("the notifications hang 105 px under the page's head", () => {
+        expect(under()).toEqual([true, '105px']);
+      });
+      When('the owner goes back to the chat of "Website"', () => {
+        go(`#/groups/${website}`);
+        flushSync();
+      });
+      Then("the notifications hang right under the chat's head", () => {
+        expect(under()).toEqual([false, '0px']);
+        expect(one('.notify').classList.contains('chat')).toBe(true);
+        vi.restoreAllMocks();
       });
     },
   );

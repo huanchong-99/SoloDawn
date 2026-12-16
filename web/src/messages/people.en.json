@@ -56,6 +56,7 @@
   "people.join.fail.version": "The group's home runs another version of SoloDawn. Update both to the same version.",
   "people.join.fail.timeout": "The group's home did not answer. It may be off, or the invitation may have expired: ask for a new link.",
   "people.join.fail.lost": "The connection to the group's home broke off. Try again.",
+  "people.join.fail.full": "This invitation link is already open in another browser. Continue there, or ask for a new link.",
   "people.join.notifications": "You joined the group, but not all of your connected computers were notified.",
   "people.join.open": "Open group",
   "people.join.code": "Invitation code",
@@ -63,5 +64,6 @@
   "people.join.code.invalid": "This is not an invitation code: a code has 28 characters and never the letters I, L, O or U.",
   "people.join.code.waiting": "Looking for the group's home… If nothing answers: check the code; if it is right, the group's home may be off, or the code may have ended. This waits up to 10 minutes.",
   "people.join.code.forbidden": "This code has ended: it expired, was turned off or was replaced. Ask an admin for a new one.",
+  "people.join.code.full": "Someone else is using this code right now. Try again in a few minutes.",
   "people.join.code.timeout": "The group's home never answered. Check the code, or ask an admin whether the group's home is on and the code is still valid."
 }

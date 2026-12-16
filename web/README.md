@@ -199,7 +199,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   taking only the `pair` message of the home it names; a code's on every signalling path it has,
   this page's rendezvous and the `ws:` or `wss:` addresses its owner-log nodes gave in `welcome`,
   taking only a node whose device id matches the code's home fingerprint and proves the secret
-  (section 4.1). While nothing answers, the page says so, for up to 10 minutes. The browser
+  (section 4.1). While nothing answers, the page says so, for up to 10 minutes; when every path
+  answers that the room is `full`, it stops at once and says that the link or the code is in use.
+  The browser
   presents its own log and asks the home to admit it to the link's group, or for a code to the
   group `welcome.join` names. On success, it remembers the home and that path in IndexedDB (store
   `device`, key `joined`), notifies its connected own nodes with `home.add`, and starts reading
@@ -212,7 +214,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   to this device when signed in and not expired or already in the group, and accepted by joining
   directly over the page's shared `/rv` session (`contracts/step-2/people.md` 4.2), waiting up to
   30 seconds while allowing cancellation; ignoring an invitation persists its id and expiry in
-  `localStorage` (`sd-ignored-invites`). After sign-in, `AccountService.sync` writes `member set` with `acct`
+  `localStorage` (`sd-ignored-invites`). What the home refuses comes back as `InviteRefused` with
+  its code, and the card or the dialog words the refusals a person can act on (`Words` in
+  `src/components/account/busy.svelte.ts`). After sign-in, `AccountService.sync` writes `member set` with `acct`
   (`contracts/step-2/people.md` 2.8, encoding avatars as 64×64 JPEG data URIs of at most 4,096
   characters) to this person's own member rows when missing or changed, and `accounts.known`
   exposes stored row avatars and account marks. When linking another sign-in provider from
@@ -783,7 +787,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
   messages to the AI wait until hand-back, without a count: the node pushes no `host.info`
   (`../issues.md`). Tab and Shift+Tab are typed into the terminal, so Ctrl+M, which a terminal
   reads as Enter, is kept from it and moves focus to the takeover bar's button; a note in the
-  details column says so and describes the terminal's input field. Faint text in the default
+  details column says so and describes the terminal's input field. A button before the terminal,
+  seen only while it has the keyboard focus, turns xterm's screen reader mode on and off
+  (`screenReader`, kept in the browser). The mode is off at first because it drops text that
+  arrives without a key, such as an emoji picker's or dictation's
+  ([lesson](../docs/solutions/ui-bugs/xterm-screen-reader-mode-drops-text-without-a-key.md)). Faint text in the default
   colour is drawn in `--term-dim`, 5.6 to 1 on `--term-bg`, where xterm's own half opacity gives
   4.1 to 1 (`../issues.md` for faint text in a colour). The key row scrolls; the details column
   scrolls and takes keyboard focus for that.
@@ -926,7 +934,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   banners, so it never covers the composer. On a chat it hangs under the chat's
   head at every width. From 1024 px it is as wide as the cards of the side column it lies over,
   so it covers neither the head's buttons, the waiting bar nor "Add AI"; this holds only at
-  1024 px and wider. Below 1024 px the side panel opens over it, and while the panel is open the
+  1024 px and wider. On a terminal it has the same place from 1024 px; below that it hangs under
+  the takeover bar and the requests there (`terminalBar` in `src/lib/terminal.svelte.ts`), clear of
+  "Hand back". Below 1024 px the side panel opens over it, and while the panel is open the
   stack is inert, so Tab does not reach it. Its polite live region is always in the page, apart from the shell's
   status region (an inactive tab draws no layer, R33). "Open" and the
   close button of a notification are described by its title. Closing one from the keyboard moves
@@ -1165,11 +1175,6 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
 
 ## Known limitations
 
-- The schemas of `src/lib/proto.ts` read every shape of the secretary that rc.16 freezes
-  (`contracts/board.md` section 14), but two of them are not drawn yet. A decision card in the
-  state `asked` (`contracts/messages.md` 3.3) shows no badge and its options cannot be chosen,
-  though the contract lets a person answer it; and a task whose wait is `secretary` shows the
-  badge of a task in progress. The cards unit of rc.16 draws both (`../issues.md`).
 - A `moved` response to `cmd`, `sync` or `fetch` switches a group to the named home and
   preserves its cache. An existing destination connection is reused; an unknown destination is
   remembered for reconnecting on the current signalling paths (only nodes in the owner's device
@@ -1194,8 +1199,10 @@ in `Highlight` and `HighlightText` instead (`base.css` section 8).
   reaches for the computer again, with a new back-off, and a refused `watch.start` is tried again
   by the back-off of a connection, since the grant arrives a moment later. The bar changes only with
   an answer, and after a second refusal it offers to ask again (the owner may have stopped the
-  watcher). An ended watch is not started again, and the computer is let go when the takeover ends,
-  unless the watch is open. The owner's terminal
+  watcher). An open watch whose channel closes starts again by itself; when the computer refuses
+  that, the bar says that the watching ended and offers to ask again. Only leaving ends a watch for
+  good. While the AI's computer is out of the home's reach the bar says that it is offline. The
+  computer is let go when the takeover ends, unless the watch is open. The owner's terminal
   shows the watchers, and over the terminal each pending request as the `ConfirmCard` of the chat:
   it takes no focus when it comes and gives it to the terminal when it goes.
 - Neither group settings nor the add-AI dialog offers an external AI as secretary.

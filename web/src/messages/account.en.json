@@ -128,13 +128,17 @@
   "account.invite.valid": "Valid for {n} days",
   "account.invite.withdraw": "Withdraw",
   "account.invite.withdraw_of": "Withdraw the invitation to {name}",
+  "account.invite.refused.conflict": "Not sent: they are already in this group or in another group on the same computer, or 12 invitations are still waiting.",
+  "account.invite.refused.forbidden": "Only an admin can manage invitations.",
   "account.received.title": "{from} invited you to “{group}”",
+  "account.received.title_only": "You are invited to “{group}”",
   "account.received.left": "{n} days left",
   "account.received.accept": "Accept",
   "account.received.ignore": "Ignore",
   "account.received.name": "Your name in the group",
   "account.received.join": "Join",
-  "account.received.unavailable": "No answer from the home. The invitation may have been withdrawn or the home is offline.",
+  "account.received.unavailable": "The group owner's computer did not answer. It may be offline, or the invitation may have been withdrawn.",
+  "account.received.ended": "This invitation is no longer valid. Ask for a new one.",
   "account.kind.node": "Computer",
   "account.kind.browser": "Browser"
 }

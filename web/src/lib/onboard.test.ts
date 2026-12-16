@@ -796,6 +796,9 @@ describe('PairingSession live role a and role b flows', () => {
     // Once paired, further ready frames do not join another room.
     hub.options.heard!(url, { t: 'ready', ice: [], ttl: 60 });
     expect(hub.sent).toHaveLength(2);
+    // Nor does a room that is full now end the pairing.
+    hub.options.heard!(url, { t: 'full', room: roomId });
+    expect([session.stage, session.error]).toEqual(['linking', undefined]);
 
     const peer = hub.peers[0];
     peer.onpath({ kind: 'relay', rtt: 45, since: 1 });
@@ -1357,6 +1360,25 @@ describe('PairingSession live role a and role b flows', () => {
     s1.destroy();
   });
 
+  it('ends the wait at once when two others have the pairing room', async () => {
+    const secret = newSecret(crypto);
+    const id = await room(crypto, secret);
+    const full = { t: 'full' as const, room: id };
+    location.hash = `#pair=${shown(secret)}`;
+    const session = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(1));
+    const heard = hubs[0].options.heard!;
+    const at = hubs[0].options.urls[0];
+    heard(at, { ...full, room: '0'.repeat(32) });
+    expect(session.stage).toBe('waiting');
+    heard(at, full);
+    expect(session.stage).toBe('failed');
+    expect(session.error).toStrictEqual({ step: 1, key: 'in_use' });
+    expect(session.alreadyPaired).toBe(false);
+    expect(hubs[0].closed).toBe(1);
+    session.destroy();
+  });
+
   it('sets alreadyPaired on link expiry when this browser is in the owner log, and false otherwise', async () => {
     // 0. Fresh instance starts with alreadyPaired === false before start() resets state.
     class IdlePairingSession extends PairingSession {
@@ -1398,6 +1420,22 @@ describe('PairingSession live role a and role b flows', () => {
     await paired.start();
     expect(paired.alreadyPaired).toBe(false);
     paired.destroy();
+
+    // 3. The same browser whose link is in use: already paired as well; with a code of its own,
+    // for another computer, it is not.
+    const secret = newSecret(crypto);
+    location.hash = `#pair=${shown(secret)}`;
+    const late = new PairingSession('live');
+    await until(() => expect(hubs).toHaveLength(4));
+    const full = { t: 'full' as const, room: await room(crypto, secret) };
+    hubs[3].options.heard!(hubs[3].options.urls[0], full);
+    expect([late.stage, late.alreadyPaired]).toEqual(['failed', true]);
+    await late.start();
+    await until(() => expect(hubs).toHaveLength(5));
+    const own = { t: 'full' as const, room: await room(crypto, parseSecret(late.code)!) };
+    hubs[4].options.heard!(hubs[4].options.urls[0], own);
+    expect([late.role, late.stage, late.alreadyPaired]).toEqual(['a', 'failed', false]);
+    late.destroy();
   });
 
   it('clears the role b room wait timer and ignores stale frames after destroy', async () => {

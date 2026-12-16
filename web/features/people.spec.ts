@@ -731,6 +731,17 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
         ),
       );
     });
+    When('I join again while two others have the room of the code', () => {
+      join.mockRejectedValueOnce(new JoinError('room', 'full'));
+      button('Join group').click();
+    });
+    Then('the page says that someone else is using the code', async () => {
+      await vi.waitFor(() =>
+        expect(text('main [role=alert]')).toBe(
+          'Someone else is using this code right now. Try again in a few minutes.',
+        ),
+      );
+    });
   });
 
   Scenario('The panel still hands back an owned AI', ({ Given, When, Then }) => {

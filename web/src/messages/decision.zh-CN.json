@@ -14,6 +14,7 @@
   "decision.submit": "发送回答",
   "decision.hint": "点一个选项（可附补充说明），或直接发送你的回答。",
   "decision.hint.free": "发送回答后 AI 继续干活。",
+  "decision.hint.admin": "这件事在等 {name} 拍板；你是管理员，也可以代为拍板。",
   "decision.waiting_hint": "正在等 {name} 拍板",
   "decision.too_long": "回答太长：请缩短到 1 KB 以内。",
   "decision.opinion": "秘书的意见",

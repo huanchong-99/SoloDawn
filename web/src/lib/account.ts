@@ -217,6 +217,14 @@ export class InviteUnavailable extends Error {
   }
 }
 
+/** Thrown when a home refuses a command about an invitation, with the home's code, or when the
+ *  invitation is out of date (`expired`). */
+export class InviteRefused extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
 /** Thrown when the person cancels accepting an invitation while it is waiting. */
 export class InviteCancelled extends Error {
   constructor() {

@@ -152,9 +152,19 @@ function checkCancel(signal: AbortSignal, step: JoinError['step']) {
 }
 
 /** Joins the room on the link's one path, or a code's on every path, until the home's `pair`
- *  message comes on one of them. */
-function joinRoom(found: Found, options: JoinOptions, id: string, self: Pair, dial: () => void) {
+ *  message comes on one of them. `full`: two other devices have the room on every path, so
+ *  nothing can come. */
+function joinRoom(
+  found: Found,
+  options: JoinOptions,
+  id: string,
+  self: Pair,
+  dial: () => void,
+  full: () => void,
+) {
   const { session } = options;
+  const urls = found.home ? [options.url] : options.urls;
+  const taken = new Set<string>();
   let offered = false;
   const receivePair = async (url: string, data: Pair) => {
     if (!(await invitationPair(found, data)) || offered) return;
@@ -162,21 +172,30 @@ function joinRoom(found: Found, options: JoinOptions, id: string, self: Pair, di
     Object.assign(found, { home: data.k, url });
     dial();
   };
+  const heard = (url: string, frame: RoomFrame) => {
+    if (frame.t === 'full') {
+      if (taken.add(url).size === urls.length) full();
+      return;
+    }
+    // A path that opened again may have found a place.
+    taken.delete(url);
+    if (frame.t === 'room') void receivePair(url, frame.data);
+    else session.send(url, { t: 'room', room: id, data: self });
+  };
   const watch = (url: string) =>
     session.watchRoom(url, id, (path, frame) => {
-      if (offered || path !== url) return;
-      if (!inRoom(frame, id)) return;
-      if (frame.t === 'room') void receivePair(url, frame.data);
-      else session.send(url, { t: 'room', room: id, data: self });
+      if (!offered && path === url && inRoom(frame, id)) heard(url, frame);
     });
-  const stops = (found.home ? [options.url] : options.urls).map(watch);
+  const stops = urls.map(watch);
   return () => {
     offered = true;
     for (const stop of stops) stop();
   };
 }
 
-function inRoom(frame: Heard, id: string): frame is Extract<Heard, { t: 'joined' | 'room' }> {
+type RoomFrame = Extract<Heard, { t: 'joined' | 'full' | 'room' }>;
+
+function inRoom(frame: Heard, id: string): frame is RoomFrame {
   return 'room' in frame && frame.room === id;
 }
 
@@ -233,7 +252,9 @@ function open(found: Found, options: JoinOptions, roomOf?: { id: string; pair: P
       options.onpath,
     );
   };
-  const stop = roomOf ? joinRoom(found, options, roomOf.id, roomOf.pair, dial) : (dial(), () => {});
+  const stop = roomOf
+    ? joinRoom(found, options, roomOf.id, roomOf.pair, dial, () => failed('full'))
+    : (dial(), () => {});
   return {
     stop,
     get peer() {

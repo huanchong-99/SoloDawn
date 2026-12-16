@@ -158,6 +158,7 @@ it('carries watch replacement, pairing and credential refresh in both directions
     { t: 'presence', k: node.id, on: false },
     { t: 'offline', k: node.id },
     { t: 'joined', room },
+    { t: 'full', room },
     { t: 'room', room, data },
     { t: 'ice', ice, ttl: 7200 },
   ];

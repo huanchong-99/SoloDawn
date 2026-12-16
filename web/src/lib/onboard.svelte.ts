@@ -151,6 +151,7 @@ async function openMock(onpush: (push: Push) => void) {
 export type Stage = 'waiting' | 'linking' | 'confirm' | 'accounts' | 'ready' | 'expired' | 'failed';
 export type ErrorKey =
   | 'bad_secret'
+  | 'in_use'
   | 'link_expired'
   | 'unadopted'
   | 'not_owner'
@@ -379,13 +380,15 @@ export class PairingSession {
     });
   }
 
-  #expireLink(run: symbol) {
+  /** No computer will answer in the room: the link ran out, or two other devices have the room.
+   *  One that opened a link may belong to this browser's owner already. */
+  #endWait(run: symbol, stage: 'expired' | 'failed', key: 'link_expired' | 'in_use') {
     if (!this.#active(run) || this.node) return;
     const paired = Boolean(this.#device && this.#ownerLog?.valid(this.#device.id));
     this.#stop();
-    this.alreadyPaired = paired;
-    this.error = { step: 1, key: 'link_expired' };
-    this.stage = 'expired';
+    this.alreadyPaired = paired && this.role === 'b';
+    this.error = { step: 1, key };
+    this.stage = stage;
   }
 
   #prepareSecret(run: symbol, linkSecret: string | undefined): boolean {
@@ -436,6 +439,8 @@ export class PairingSession {
         return this.#onReady(run, url);
       case 'joined':
         return this.#sendPair(url, frame.room);
+      case 'full':
+        return this.#onFull(run, frame.room);
       case 'room':
         return this.#receivePair(run, frame.room, frame.data);
     }
@@ -443,9 +448,16 @@ export class PairingSession {
 
   #onReady(run: symbol, url: string) {
     if (this.role === 'b') {
-      this.#roomTimer ??= setTimeout(() => this.#expireLink(run), linkPatience);
+      this.#roomTimer ??= setTimeout(
+        () => this.#endWait(run, 'expired', 'link_expired'),
+        linkPatience,
+      );
     }
     this.#joinRoom(url);
+  }
+
+  #onFull(run: symbol, roomId: string) {
+    if (roomId === this.#roomId) this.#endWait(run, 'failed', 'in_use');
   }
 
   #joinRoom(url: string) {

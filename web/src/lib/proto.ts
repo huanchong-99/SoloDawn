@@ -168,6 +168,10 @@ export type RVJoin = v.InferOutput<typeof RVJoin>;
 export const RVJoined = v.object({ t: v.literal('joined'), room: roomId });
 export type RVJoined = v.InferOutput<typeof RVJoined>;
 
+/** The room has its two devices, and this one was not let in (rendezvous.md 2.2). */
+export const RVFull = v.object({ t: v.literal('full'), room: roomId });
+export type RVFull = v.InferOutput<typeof RVFull>;
+
 /** A home hosts the room of an invitation code: `data` is its `pair` message, kept as the room's
  *  card (rendezvous.md 2.2). Sent only where the server says `hosts`. */
 export const RVJoinHost = v.object({ t: v.literal('join'), room: roomId, data: Pair });

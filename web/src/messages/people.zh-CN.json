@@ -56,6 +56,7 @@
   "people.join.fail.version": "群的家运行的是另一个版本的 SoloDawn。请把两边更新到同一版本。",
   "people.join.fail.timeout": "群的家没有应答：它可能没开机，或者邀请已经过期。请对方重新发一个链接。",
   "people.join.fail.lost": "和群的家的连接断了，请再试一次。",
+  "people.join.fail.full": "这个邀请链接已经在另一个浏览器里打开了。在那边继续，或者请对方重新发一个链接。",
   "people.join.notifications": "你已加入群聊，但并非所有已连接的电脑都收到了通知。",
   "people.join.open": "打开群聊",
   "people.join.code": "邀请码",
@@ -63,5 +64,6 @@
   "people.join.code.invalid": "这不是邀请码：邀请码有 28 个字符，不含字母 I、L、O、U。",
   "people.join.code.waiting": "正在找群的家……没有回应时：先核对邀请码；没输错的话，可能是群的家没开机，或者邀请码已经失效。最多等 10 分钟。",
   "people.join.code.forbidden": "这个邀请码已经失效（到期、被关闭或换了新码）。请管理员发一个新的。",
+  "people.join.code.full": "有人正在用这个邀请码进群，过几分钟再试。",
   "people.join.code.timeout": "群的家一直没有回应。核对邀请码，或者请管理员确认群的家开着、邀请码还有效。"
 }

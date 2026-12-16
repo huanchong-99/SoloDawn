@@ -14,6 +14,7 @@
   "decision.submit": "Send answer",
   "decision.hint": "Pick an option (with an optional note), or send your own answer.",
   "decision.hint.free": "Send your answer so the AI can continue.",
+  "decision.hint.admin": "This is up to {name}. As an admin, you can decide too.",
   "decision.waiting_hint": "Waiting on {name}",
   "decision.too_long": "Too long: shorten your answer to fit 1 KB.",
   "decision.opinion": "The secretary's opinion",

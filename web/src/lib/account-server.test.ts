@@ -4,7 +4,14 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { loginNumber, wire, Wire } from './acct-wire';
-import { Accounts, accounts, InviteCancelled, InviteUnavailable, type Heard } from './account';
+import {
+  Accounts,
+  accounts,
+  InviteCancelled,
+  InviteRefused,
+  InviteUnavailable,
+  type Heard,
+} from './account';
 import { AccountService, type AccountHome } from './account-server';
 import { DeviceLog, Refused } from './devlog';
 import { Device, ed25519, encode, verifyEnvelope } from './identity';
@@ -1281,11 +1288,12 @@ describe('invitations by person (people.md 2.7 and 4.2)', () => {
 
     // Home errors reject cleanly.
     home.failNext('conflict');
-    await expect(b.service.invite(g1, sam)).rejects.toThrow('conflict');
+    await expect(b.service.invite(g1, sam)).rejects.toThrow(new InviteRefused('conflict'));
     home.failNext('forbidden');
-    await expect(b.service.list(g1)).rejects.toThrow('forbidden');
+    await expect(b.service.list(g1)).rejects.toThrow(new InviteRefused('forbidden'));
     home.failNext('not_found');
-    await expect(b.service.withdraw(sentSam.id)).rejects.toThrow('not_found');
+    const refused = await b.service.withdraw(sentSam.id).catch((error) => error);
+    expect([refused instanceof InviteRefused, refused.code]).toEqual([true, 'not_found']);
 
     // signOut clears remembered sent groups so withdraw fails without sending to the home.
     await b.service.signOut(false);

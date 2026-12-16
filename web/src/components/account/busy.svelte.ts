@@ -4,11 +4,14 @@
 import { InviteCancelled, InviteUnavailable, LastDevice } from '../../lib/account';
 import type { Key } from '../../lib/prefs.svelte';
 
-function failureKey(error: unknown): Key | undefined {
+/** What a call says of a refusal, by its code; any other failure has the general words. */
+export type Words = Readonly<Record<string, Key>>;
+
+function failureKey(error: unknown, words: Words): Key | undefined {
   if (error instanceof InviteCancelled) return undefined;
   if (error instanceof LastDevice) return 'account.devices.last';
   if (error instanceof InviteUnavailable) return 'account.received.unavailable';
-  return 'account.failed';
+  return words[(error as { code?: string }).code!] ?? 'account.failed';
 }
 
 export class Busy {
@@ -16,15 +19,15 @@ export class Busy {
   /** The words of the last failure, until the next call. */
   failed = $state<Key>();
 
-  /** Runs `work`; true when it did not throw. */
-  async run(work: () => Promise<unknown>) {
+  /** Runs `work`, whose refusals `words` says; true when it did not throw. */
+  async run(work: () => Promise<unknown>, words: Words = {}) {
     this.on = true;
     this.failed = undefined;
     try {
       await work();
       return true;
     } catch (error) {
-      this.failed = failureKey(error);
+      this.failed = failureKey(error, words);
       return false;
     } finally {
       this.on = false;

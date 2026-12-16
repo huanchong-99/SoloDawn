@@ -52,6 +52,9 @@
   "terminal.note.screen": "终端里显示的是命令行工具自己的界面，连同它的升级询问等提示都是它自己的，不是 SoloDawn 的。",
   "terminal.queue.body": "接管期间发给它的消息会排队，交还后按顺序送达",
   "terminal.queue.title": "排队中的消息",
+  "terminal.reader.long": "新内容太多，没有全部读出。请逐行浏览。",
+  "terminal.reader.off": "打开屏幕阅读器模式",
+  "terminal.reader.on": "关闭屏幕阅读器模式",
   "terminal.session.resume": "接着 AI 原来的那个会话",
   "terminal.session.secretary": "秘书的群会话",
   "terminal.title": "终端"

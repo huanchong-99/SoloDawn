@@ -98,6 +98,8 @@ Feature: People in a group
     Then the page says that the group's home never answered
     When I join again and the home refuses the code
     Then the page says that the code has ended
+    When I join again while two others have the room of the code
+    Then the page says that someone else is using the code
 
   Scenario: An admitted browser can open its group after a notification failure
     Given I open a valid invitation link

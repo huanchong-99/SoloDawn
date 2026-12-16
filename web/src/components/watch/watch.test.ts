@@ -60,8 +60,9 @@ describe('receive-only watch', () => {
     ]);
     expect(s.channel.send).not.toHaveBeenCalled();
     s.channel.onclose!({});
+    expect([s.watch.phase, s.channel.onmessage, s.channel.onclose]).toEqual(['idle', null, null]);
     s.watch.handBack();
-    expect([s.watch.phase, s.channel.onmessage, s.channel.onclose]).toEqual(['ended', null, null]);
+    expect(s.watch.phase).toBe('ended');
     expect(s.channel.close).toHaveBeenCalledExactlyOnceWith();
     expect(s.request).toHaveBeenCalledTimes(1);
   });
@@ -203,15 +204,43 @@ describe('after the consent', () => {
     stop();
   });
 
-  it('does not start an ended watch again', async () => {
+  it('starts a watch again whose channel closed, and not one that was left', async () => {
     const s = setup();
-    s.watch.follow(s.target, direct);
+    expect(s.watch.shown).toBe(false);
+    const stop = watch(() => s.watch.follow(s.target, direct));
     await vi.advanceTimersByTimeAsync(0);
+    expect([s.watch.phase, s.watch.shown]).toEqual(['active', true]);
     s.channel.onclose!({});
+    await vi.advanceTimersByTimeAsync(0);
+    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['active', 2]);
+    // The computer may refuse for a moment only: an open watch had the owner's consent.
+    s.request.mockResolvedValueOnce({ re: 1, err: { code: 'forbidden', msg: '' } });
+    s.channel.onclose!({});
+    await vi.advanceTimersByTimeAsync(0);
+    expect([s.watch.phase, s.watch.shown]).toEqual(['error', true]);
+    s.watch.consented();
+    expect(s.watch.shown).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['active', 4]);
+    s.watch.handBack();
     s.watch.follow(s.target, relay);
     s.watch.follow(s.target, direct);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['ended', 4]);
+    stop();
+  });
+
+  it('tries a start again that is refused after the channel closed, with no new consent', async () => {
+    const s = setup();
+    const stop = watch(() => s.watch.follow(s.target, direct));
     await vi.advanceTimersByTimeAsync(0);
-    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['ended', 1]);
+    s.request.mockResolvedValueOnce({ re: 1, err: { code: 'forbidden', msg: '' } });
+    s.channel.onclose!({});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.watch.phase).toBe('error');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([s.watch.phase, s.request.mock.calls.length]).toEqual(['active', 3]);
+    stop();
   });
 
   it('counts the refusals since the consent, and keeps the last one while it tries again', async () => {
@@ -338,8 +367,36 @@ describe('what the bar says to a watcher', () => {
       'There is nothing to watch until the owner opens the terminal again.',
       false,
     ];
-    expect(bar({ phase: 'idle' }, [pending], { state: 'waiting' })).toEqual(over);
-    expect(bar({ phase: 'idle' }, [], { state: 'waiting' })).toEqual(over);
+    for (const phase of ['idle', 'starting', 'relay', 'error'] as const)
+      expect(bar({ phase }, [pending], { state: 'waiting' })).toEqual(over);
+    expect(bar({ phase: 'error', errorCode: 'lost' }, [], { state: 'waiting' })).toEqual(over);
+    expect(bar({ phase: 'active' }, [], { state: 'waiting' })[0]).toBe('Watching · receive only');
+  });
+
+  it("says that the AI's computer is offline, not that the takeover has ended", () => {
+    prefs.lang = 'en';
+    const offline = ['Computer offline', "Cannot reach this AI's computer right now.", false];
+    for (const phase of ['idle', 'starting', 'relay', 'error'] as const)
+      expect(bar({ phase }, [], { state: 'offline' })).toEqual(offline);
+    expect(bar({ phase: 'idle' }, [card(confirmed)], { state: 'offline' })).toEqual(offline);
+    expect(bar({ phase: 'active' }, [], { state: 'offline' })[0]).toBe('Watching · receive only');
+  });
+
+  it('offers to ask again at once when a watch that was shown is refused', () => {
+    prefs.lang = 'en';
+    const stopped = { phase: 'error', errorCode: 'forbidden', refusals: 1, shown: true } as const;
+    const ended = ['Watching ended', 'You can ask again.', true];
+    expect(bar(stopped, [card(confirmed)])).toEqual(ended);
+    expect(bar(stopped, [])).toEqual(ended);
+    expect(bar(stopped, [pending])[0]).toBe('Waiting for owner');
+    expect(bar({ ...stopped, errorCode: '', phase: 'idle' }, [card(confirmed)])[0]).toBe(
+      'Confirmed by owner · 10:32',
+    );
+    expect(bar({ ...stopped, errorCode: 'lost' }, [card(confirmed)])).toEqual([
+      'Could not open the watch channel',
+      "You can watch, but cannot type or resize the owner's terminal.",
+      false,
+    ]);
   });
 });
 

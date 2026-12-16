@@ -40,6 +40,7 @@ function cardWaitBadge(group: Group, kind: CardWait, who?: string[]): Badge {
 /** Words `task.wait` for the status badge when an active wait is present. */
 export function waitBadge(group: Group, wait: TaskRow['wait']): Badge | undefined {
   if (!wait) return undefined;
+  if (wait.kind === 'secretary') return { text: t('task.wait.secretary') };
   return isCardWait(wait.kind) ? cardWaitBadge(group, wait.kind, wait.who) : undefined;
 }
 

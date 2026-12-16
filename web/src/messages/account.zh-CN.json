@@ -128,13 +128,17 @@
   "account.invite.valid": "{n} 天内有效",
   "account.invite.withdraw": "撤回",
   "account.invite.withdraw_of": "撤回给 {name} 的邀请",
+  "account.invite.refused.conflict": "没有发出：对方已经在这个群里，或者在同一台电脑的其他群里；也可能是已有 12 个邀请还没人接受。",
+  "account.invite.refused.forbidden": "只有管理员能管理邀请。",
   "account.received.title": "{from} 邀请你加入『{group}』",
+  "account.received.title_only": "你被邀请加入『{group}』",
   "account.received.left": "还有 {n} 天",
   "account.received.accept": "接受",
   "account.received.ignore": "忽略",
   "account.received.name": "你在群里的名字",
   "account.received.join": "加入",
-  "account.received.unavailable": "群主电脑没有回应，邀请可能已被撤回或对方不在线。",
+  "account.received.unavailable": "群主的电脑没有回应：它可能不在线，或者邀请已经被撤回。",
+  "account.received.ended": "这个邀请已经失效，请对方重新邀请你。",
   "account.kind.node": "电脑",
   "account.kind.browser": "浏览器"
 }

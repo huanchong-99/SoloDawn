@@ -2,7 +2,7 @@ import { confirmStatus, isWatch, type Confirm } from '../../lib/confirm';
 import { lost, type Group, type Home } from '../../lib/groups.svelte';
 import type { Path } from '../../lib/net.svelte';
 import { Retry } from '../../lib/peer';
-import { t } from '../../lib/prefs.svelte';
+import { t, type Key } from '../../lib/prefs.svelte';
 import type { AIMemberRow, HostInfoPush, PtyChannel } from '../../lib/proto';
 import { toTerminalChunk, type BarView, type Target, type Write } from '../../lib/terminal.svelte';
 
@@ -49,6 +49,8 @@ export class Watch {
   errorCode = $state('');
   /** The starts refused since the consent. */
   refusals = $state(0);
+  /** Whether the terminal was shown since the consent: a refusal then is the owner's stop. */
+  shown = $state(false);
   #run = 0;
   #channel: PtyChannel | undefined;
   #consented = false;
@@ -75,6 +77,7 @@ export class Watch {
     this.#consented = true;
     this.errorCode = '';
     this.refusals = 0;
+    this.shown = false;
     this.#retry.stop();
     this.#retry = new Retry(this.#again);
     this.#again();
@@ -84,7 +87,7 @@ export class Watch {
     this.#close('ended');
   }
 
-  #close(phase: 'relay' | 'ended') {
+  #close(phase: 'idle' | 'relay' | 'ended') {
     this.#run += 1;
     this.#retry.stop();
     this.errorCode = '';
@@ -124,15 +127,21 @@ export class Watch {
     channel.onmessage = ({ data }: { data: unknown }) => {
       this.write(toTerminalChunk(data)!);
     };
-    channel.onclose = () => this.handBack();
+    // The consent outlasts a channel that closes (contracts/step-2/watch-team.md section 6), so the
+    // start is asked for again; the computer refuses it once the owner stopped the watch.
+    channel.onclose = () => this.#close('idle');
     this.errorCode = '';
+    this.#consented = true;
+    this.shown = true;
     this.phase = 'active';
   }
 }
 
 const details = {
   none: 'watch.none',
+  offline: 'terminal.bar.offline.body',
   over: 'watch.over.body',
+  stopped: 'watch.again',
   pending: 'watch.pending',
   confirmed: 'watch.confirmed',
   denied: 'watch.again',
@@ -140,25 +149,37 @@ const details = {
 } as const;
 type Consent = keyof typeof details;
 
-function consentOf(ai: AIMemberRow, request: Confirm | undefined): Consent {
+function consentOf(watch: Watch, ai: AIMemberRow, request: Confirm | undefined): Consent {
+  // The home says so when it loses the AI's computer, where the takeover may go on.
+  if (ai.state === 'offline') return 'offline';
   if (ai.state !== 'takeover') return 'over';
-  return request?.state.status ?? 'none';
+  const status = request?.state.status ?? 'none';
+  const stopped = watch.shown && watch.errorCode && ['none', 'confirmed'].includes(status);
+  return stopped ? 'stopped' : status;
 }
 
+const titles: Partial<Record<Consent, Key>> = {
+  offline: 'terminal.bar.offline',
+  over: 'watch.over',
+  stopped: 'watch.ended',
+};
+
 function consentTitle(group: Group, consent: Consent, request: Confirm | undefined) {
-  if (consent === 'over') return t('watch.over');
+  const title = titles[consent];
+  if (title) return t(title);
   return request ? confirmStatus(group, request) : t('watch.idle');
 }
 
-/** Whether it is the owner's consent that the watch waits for. */
+/** Whether it is the owner's consent, or the owner's terminal, that the watch waits for. */
 function waits({ phase, errorCode }: Watch, consent: Consent) {
+  if (consent === 'offline' || consent === 'over') return phase !== 'active';
   if (errorCode) return errorCode === 'forbidden';
   return phase === 'idle' || (phase === 'starting' && consent !== 'none');
 }
 
 /** One refusal after the consent may be the moment before the grant, more the owner's stop. */
 const asks = ({ refusals }: Watch, consent: Consent) =>
-  consent === 'confirmed' ? refusals > 1 : !['over', 'pending'].includes(consent);
+  consent === 'confirmed' ? refusals > 1 : !['offline', 'over', 'pending'].includes(consent);
 
 /** What the bar of the terminal page says to someone who watches or wants to. A start that is tried
  *  again changes nothing in it until the answer. */
@@ -166,7 +187,7 @@ export function watchBar(watch: Watch, group: Group, ai: AIMemberRow): BarView {
   const { errorCode } = watch;
   const phase = errorCode ? 'error' : watch.phase;
   const request = watchRequest(group, ai);
-  const consent = consentOf(ai, request);
+  const consent = consentOf(watch, ai, request);
   if (!waits(watch, consent))
     return { title: t(`watch.${phase}`), detail: t('watch.readonly'), errorCode, handback: false };
   return {

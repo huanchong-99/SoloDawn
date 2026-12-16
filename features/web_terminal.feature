@@ -70,6 +70,21 @@ Feature: Terminal takeover page and handback summary
     Then the takeover bar is a status region, the key row is no tab stop of its own, the details column takes keyboard focus, and the terminal's input is described by the note on leaving it
     And only Ctrl+M is kept from the terminal, and it moves focus to "Hand back"
 
+  Scenario: A person with a screen reader can have the terminal read out
+    Given "Claude Code" is working on task 12 "Fix path events" in its folder with a direct path of 4 ms
+    When the owner opens the terminal of "Claude Code"
+    Then the terminal is not in screen reader mode, and "Turn on screen reader mode" comes before it
+    When the owner presses "Turn on screen reader mode"
+    Then the terminal is in screen reader mode, and the button reads "Turn off screen reader mode"
+    And the terminal opens in that mode the next time
+
+  Scenario: A notification on a phone's terminal stays clear of "Hand back"
+    Given "Claude Code" is working on task 12 "Fix path events" in its folder with a direct path of 4 ms
+    When the owner opens the terminal of "Claude Code" on a phone, with a bar of 93 px and 12 px of room under it
+    Then the notifications hang 105 px under the page's head
+    When the owner goes back to the chat of "Website"
+    Then the notifications hang right under the chat's head
+
   Scenario: The card of an AI in takeover offers to hand it back
     Given "Claude Code" is in takeover on a direct path
     When the owner opens the chat of "Website"

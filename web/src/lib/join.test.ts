@@ -465,6 +465,18 @@ it('closes the room when nobody arrives before the invitation window ends', asyn
   }
 });
 
+it('ends at once when two others have the room of a link', async () => {
+  const run = attempt();
+  const { opts, id, data } = await run.offer();
+  opts.heard(url, { t: 'full', room: '0'.repeat(32) });
+  opts.heard(url, { t: 'full', room: id });
+  await expect(run.result).rejects.toMatchObject({ step: 'room', code: 'full' });
+  expect(run.send).not.toHaveBeenCalled();
+  expect(run.stop).toHaveBeenCalledOnce();
+  opts.heard(url, { t: 'room', room: id, data });
+  expect(run.peer).not.toHaveBeenCalled();
+});
+
 it('waits as long as the session says, when it says', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
@@ -525,6 +537,27 @@ describe('joining by code', () => {
     expect(run.remember).toHaveBeenCalledExactlyOnceWith(host, node, 'Home');
     expect(run.stop).toHaveBeenCalledTimes(2);
     expect(run.peer).toHaveBeenCalledOnce();
+  });
+
+  it('ends when the room is full on every path, and not while one of them still has a place', async () => {
+    const run = attempt(true, undefined, [], code);
+    const { id } = await run.offer(host);
+    const [[, , onUrl], [, , onNode]] = run.watchRoom.mock.calls;
+    // A join that failed stops its rooms only after its promise has settled.
+    const waits = async () => {
+      await new Promise((settled) => setTimeout(settled));
+      expect(run.stop).not.toHaveBeenCalled();
+    };
+    onUrl(url, { t: 'full', room: id });
+    onUrl(url, { t: 'full', room: id });
+    await waits();
+    onUrl(url, { t: 'joined', room: id });
+    onNode(node, { t: 'full', room: id });
+    await waits();
+    expect(run.send).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ t: 'room' }));
+    onUrl(url, { t: 'full', room: id });
+    await expect(run.result).rejects.toMatchObject({ step: 'room', code: 'full' });
+    expect(run.stop).toHaveBeenCalledTimes(2);
   });
 
   it('tells the nodes the home and the path on which the code answered', async () => {

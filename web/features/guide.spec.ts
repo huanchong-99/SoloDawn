@@ -53,8 +53,10 @@ function makeAgent(overrides: Partial<Agent> = {}): Agent {
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
+    static strings = {};
     cols = 80;
     rows = 24;
+    options = {};
     textarea = document.createElement('textarea');
     attachCustomKeyEventHandler() {}
     loadAddon() {}

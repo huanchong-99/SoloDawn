@@ -3,7 +3,7 @@
 // planning/contracts/commands.md section 2).
 import { find, lost, newId, type Group, type Home } from './groups.svelte';
 import type { Path } from './net.svelte';
-import { t } from './prefs.svelte';
+import { preference, t } from './prefs.svelte';
 import type * as p from './proto';
 import type { Heard } from './peer';
 
@@ -30,6 +30,14 @@ export function heardPty(frame: Heard) {
 
 /** Whether a terminal may run on `path`: direct, or relayed where the relay allows it. */
 export const terminalPath = (path: Path) => path.kind === 'direct' || relayTerminal.allowed;
+
+/** How tall the open terminal's bar is, with the requests that hang under it, for the notifications
+ *  that lie over the same page: they stay clear of "Hand back". 0 on every other page. */
+export const terminalBar = $state({ height: 0 });
+
+/** Whether the terminal tells a screen reader what it shows. Off until the person asks for it: in
+ *  that mode xterm drops text that comes without a key, such as dictation and the emoji picker. */
+export const screenReader = preference('terminal-reader', ['off', 'on'] as const, 'off');
 
 /** What the takeover bar says. */
 export interface BarView {

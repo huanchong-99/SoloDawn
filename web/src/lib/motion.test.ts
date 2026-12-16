@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// The tests load it afresh. Loaded here first, it is compiled before a test's time limit runs.
+import './motion';
 
 const tokens = readFileSync('src/styles/tokens.css', 'utf8');
 

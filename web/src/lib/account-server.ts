@@ -17,6 +17,7 @@ import {
 } from './acct-wire';
 import {
   InviteCancelled,
+  InviteRefused,
   InviteUnavailable,
   phaseOf,
   type Account,
@@ -536,7 +537,7 @@ export class AccountService implements AccountServer, Listener {
       },
       id,
     );
-    if (answer.err) throw new Error(answer.err.code);
+    if (answer.err) throw new InviteRefused(answer.err.code);
     this.#sentGroup.set(id, g);
     return { id, g, user: found.user, person: { ...person, avatar }, expires: answer.expires! };
   }
@@ -545,7 +546,7 @@ export class AccountService implements AccountServer, Listener {
     const home = this.#homeOf(g);
     if (!home) return [];
     const answer = await home.command({ t: 'invite', g, op: 'list' });
-    if (answer.err) throw new Error(answer.err.code);
+    if (answer.err) throw new InviteRefused(answer.err.code);
     const list = (answer.invites ?? []).map((inv) => sentOf(g, inv));
     for (const inv of list) this.#sentGroup.set(inv.id, g);
     return list;
@@ -556,13 +557,13 @@ export class AccountService implements AccountServer, Listener {
     const home = g ? this.#homeOf(g) : undefined;
     if (!home) return;
     const answer = await home.command({ t: 'invite', g: g!, op: 'off', id });
-    if (answer.err) throw new Error(answer.err.code);
+    if (answer.err) throw new InviteRefused(answer.err.code);
     this.#sentGroup.delete(id);
   }
 
   async accept(id: string, name: string, signal?: AbortSignal) {
     const entry = this.#received.get(id);
-    if (!entry || entry.invite.expires <= Date.now()) throw new Error('expired');
+    if (!entry || entry.invite.expires <= Date.now()) throw new InviteRefused('expired');
     const race = joinRace(signal, this.#joinWait);
     try {
       const inv: Invitation = { g: entry.invite.g, home: entry.home, url: entry.url };

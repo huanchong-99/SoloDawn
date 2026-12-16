@@ -52,6 +52,9 @@
   "terminal.note.screen": "What shows in the terminal is the CLI's own screen, including its own prompts such as an update question; those are the CLI's, not SoloDawn's.",
   "terminal.queue.body": "Messages sent to this AI during the takeover are delivered in order when you hand back.",
   "terminal.queue.title": "Queued messages",
+  "terminal.reader.long": "Too much new text to read out. Go through the lines to read it.",
+  "terminal.reader.off": "Turn on screen reader mode",
+  "terminal.reader.on": "Turn off screen reader mode",
   "terminal.session.resume": "Continues the AI's session",
   "terminal.session.secretary": "Secretary's group session",
   "terminal.title": "Terminal"

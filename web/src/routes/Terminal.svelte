@@ -18,10 +18,12 @@
     hostHomeOf,
     linkBadgeOf,
     phoneKeys,
+    screenReader,
     sessionTaskOf,
     Takeover,
     takeoverBarState,
     targetOf,
+    terminalBar,
     watches,
   } from '../lib/terminal.svelte';
   import { now } from '../lib/when';
@@ -43,6 +45,8 @@
   let termHost = $state<HTMLElement>();
   let exit = $state<HTMLElement>();
   let term = $state.raw<import('@xterm/xterm').Terminal>();
+  let barHeight = $state(0);
+  let askedHeight = $state(0);
   // What the computer sends before xterm has loaded.
   const early: (Uint8Array | string)[] = [];
   const write = (chunk: Uint8Array | string) => (term ? term.write(chunk) : early.push(chunk));
@@ -122,6 +126,13 @@
   $effect(() => {
     if (watching && term && size) term.resize(size.cols, size.rows);
   });
+  $effect(() => {
+    if (term) term.options.screenReaderMode = screenReader.value === 'on';
+  });
+  $effect(() => {
+    terminalBar.height = barHeight + askedHeight;
+    return () => (terminalBar.height = 0);
+  });
 
   onMount(() => {
     let cancelled = false;
@@ -132,6 +143,7 @@
       import('@xterm/xterm/css/xterm.css'),
     ]).then(([{ Terminal: XTerm }, { FitAddon }]) => {
       if (cancelled || !termHost) return;
+      XTerm.strings.tooMuchOutput = t('terminal.reader.long');
       const instance = new XTerm({
         cursorBlink: !watching,
         disableStdin: watching,
@@ -191,7 +203,12 @@
 
   <div class="takeover-wrap">
     <section class="stage" aria-label={t('terminal.aria.stage')}>
-      <div class="takeover" class:driving={bar.handback} role="status">
+      <div
+        class="takeover"
+        class:driving={bar.handback}
+        role="status"
+        bind:offsetHeight={barHeight}
+      >
         <b>
           {#if watching}<Icon name="eye" sm />{:else}<i class="sq"></i>{/if}<span>{bar.title}</span>
         </b>
@@ -215,13 +232,20 @@
       </div>
 
       <div class="screen">
-        <div class="asked" aria-live="polite">
+        <div class="asked" aria-live="polite" bind:offsetHeight={askedHeight}>
           {#each asked as msg (msg.id)}
             <div id={`m-${msg.id}`} out:fade={{ duration: prefersReducedMotion.current ? 0 : 140 }}>
               <ConfirmCard group={group!} {msg} />
             </div>
           {/each}
         </div>
+        <button
+          type="button"
+          class="skip"
+          onclick={() => (screenReader.value = screenReader.value === 'on' ? 'off' : 'on')}
+        >
+          {t(`terminal.reader.${screenReader.value}`)}
+        </button>
         <div
           class="term"
           id="term"
@@ -353,9 +377,12 @@
     gap: var(--sp-2);
     width: min(380px, 100%);
     max-height: 100%;
-    padding: var(--sp-3);
+    padding: var(--sp-3) var(--sp-3) 0;
     overflow: auto;
     pointer-events: none;
+  }
+  .asked > div:last-child {
+    margin-bottom: var(--sp-3);
   }
   .asked > div {
     border-radius: var(--r-lg);

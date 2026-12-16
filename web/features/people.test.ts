@@ -122,6 +122,11 @@ it.each([
     "The group's home did not answer. It may be off, or the invitation may have expired: ask for a new link.",
   ],
   ['hello', 'lost', "The connection to the group's home broke off. Try again."],
+  [
+    'room',
+    'full',
+    'This invitation link is already open in another browser. Continue there, or ask for a new link.',
+  ],
   ['join', 'internal', 'Could not join (join: internal).'],
 ] as const)('says in words why the home refused a join at %s with %s', async (step, code, said) => {
   openPage(hash);

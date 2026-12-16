@@ -16,6 +16,7 @@
   "task.wait.decision.you": "等你拍板",
   "task.wait.decision.who": "等 {who} 拍板",
   "task.wait.decision.other": "等待拍板",
+  "task.wait.secretary": "秘书正在看一个问题",
   "task.wait.confirm.you": "等你确认",
   "task.wait.confirm.who": "等 {who} 确认",
   "task.wait.confirm.other": "等待确认",

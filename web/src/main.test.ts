@@ -1,5 +1,8 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+// The tests load the client afresh. Loaded here first, it is compiled before a test's time limit
+// runs; main.ts itself would start it.
+import './lib/boot';
 
 // `import('./main')` runs main.ts once per module registry. The `load` below leaves its copy, made
 // with a faked `boot`, in the registry; without a fresh registry the first case would import that

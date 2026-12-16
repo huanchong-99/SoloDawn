@@ -8,7 +8,7 @@
   import Avatar from '../Avatar.svelte';
   import Icon from '../Icon.svelte';
   import ProviderMark from './ProviderMark.svelte';
-  import { Busy } from './busy.svelte';
+  import { Busy, type Words } from './busy.svelte';
   import Failed from './Failed.svelte';
   import { say } from './say';
 
@@ -17,6 +17,11 @@
   let query = $state('');
   let found = $state.raw<Person | null>();
   const busy = new Busy();
+  // Why the home sends or withdraws no invitation (contracts/step-2/people.md 2.7).
+  const refusals: Words = {
+    conflict: 'account.invite.refused.conflict',
+    forbidden: 'account.invite.refused.forbidden',
+  };
   const sent = $derived(accounts.state.sent.filter((each) => each.g === g));
 
   async function find() {
@@ -31,12 +36,12 @@
   }
 
   async function send(person: Person) {
-    if (!(await busy.run(() => accounts.invite(g, person)))) return;
+    if (!(await busy.run(() => accounts.invite(g, person), refusals))) return;
     found = undefined;
     query = '';
   }
 
-  const withdraw = (id: string) => busy.run(() => accounts.withdraw(id));
+  const withdraw = (id: string) => busy.run(() => accounts.withdraw(id), refusals);
 </script>
 
 <div class="account-invite">

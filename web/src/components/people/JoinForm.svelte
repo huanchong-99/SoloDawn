@@ -7,10 +7,14 @@
   import Icon from '../Icon.svelte';
 
   // The refusals a person can act on, in words (contracts/step-2/people.md 2.2); any other keeps
-  // its code. A code has its own words for one that ended and for a home that never answered.
-  const worded = ['forbidden', 'conflict', 'stale', 'version', 'timeout', 'lost'] as const;
+  // its code. A code has its own words for one that ended, for a home that never answered and for
+  // others who use it.
+  const worded = ['forbidden', 'conflict', 'stale', 'version', 'timeout', 'lost', 'full'] as const;
   const isWorded = (code: string): code is (typeof worded)[number] =>
     (worded as readonly string[]).includes(code);
+  const codeWorded = ['forbidden', 'timeout', 'full'] as const;
+  const isCodeWorded = (code: string): code is (typeof codeWorded)[number] =>
+    (codeWorded as readonly string[]).includes(code);
 
   /** With a link, `invitation` is what it holds; without one, the person types a code
    *  (contracts/step-2/people.md 4.1). */
@@ -30,9 +34,7 @@
     refusal === 'timeout' ? 'clock' : refusal === 'forbidden' ? 'x' : 'alert';
 
   function said({ step, code: refusal }: JoinError) {
-    if (!invitation && (refusal === 'forbidden' || refusal === 'timeout')) {
-      return t(`people.join.code.${refusal}`);
-    }
+    if (!invitation && isCodeWorded(refusal)) return t(`people.join.code.${refusal}`);
     if (isWorded(refusal)) return t(`people.join.fail.${refusal}`);
     return t('people.join.failure').replace('{step}', step).replace('{code}', refusal);
   }
