@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -365,26 +366,33 @@ func (w *groupDeleteWorld) folderUnchanged() error {
 	return nil
 }
 
-// folderSnapshot names every file and folder below dir with its mode, its time and, for a file, its content.
+// folderSnapshot names every file and folder below dir with its mode, its time and, for a file, its
+// content. It asks each of them by a handle, not by d.Info(): on Windows that is the copy in the
+// listing of the folder above, which can be out of date and show a folder with the time from
+// before the last file was made in it.
 func folderSnapshot(dir string) (map[string]string, error) {
 	out := map[string]string{}
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		info, err := d.Info()
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		info, err := f.Stat()
 		if err != nil {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, path)
 		sum := ""
 		if info.Mode().IsRegular() {
-			raw, err := os.ReadFile(path)
-			if err != nil {
+			h := sha256.New()
+			if _, err := io.Copy(h, f); err != nil {
 				return err
 			}
-			h := sha256.Sum256(raw)
-			sum = hex.EncodeToString(h[:])
+			sum = hex.EncodeToString(h.Sum(nil))
 		}
 		out[rel] = fmt.Sprintf("%v %d %s", info.Mode(), info.ModTime().UnixNano(), sum)
 		return nil
