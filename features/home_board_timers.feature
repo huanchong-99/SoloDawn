@@ -43,7 +43,7 @@ Feature: The board's timers in the home
     When the board home's task 1 is done and the timers run
     Then E1 is "closed" with why "released" and the board home has queued no notice
     Given "ai-two" has an open claim E3 on "b.go" for task 2
-    When task 2 gets the assignee "ai-three" and the reviewer "ai-one" and the timers run
+    When task 2 gets the assignee "ai-three" and the timers run
     Then E3 is "closed" with why "released" and the board home has queued no notice
     And a claim of Alex without a task is "open" after 3 hours
 

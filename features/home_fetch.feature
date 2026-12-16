@@ -1,7 +1,7 @@
 Feature: Fetching pages and single rows from a group home
   A client scrolls back through the main line or a task thread by asking the
-  home for older pages below the lowest pos it holds, reads notes and the
-  review ledger by kind, and fetches a single row by its type and id. Every
+  home for older pages below the lowest pos it holds, reads notes by kind,
+  and fetches a single row by its type and id. Every
   fetched frame stays within the 60 KiB data-channel limit and omits gone
   markers, and an older fetch page arriving after a deletion never brings a
   deleted row back.
@@ -18,7 +18,7 @@ Feature: Fetching pages and single rows from a group home
     Then the fetched page holds the rows "c2" with more false
 
   Scenario: Notes are paged by kind and split at the ctl message limit
-    Given a group home with notes, review messages across threads and four 16 KiB notes
+    Given a group home with notes, messages across threads and four 16 KiB notes
     When the browser fetches kind "note" from 0 with limit 10
     Then the fetched frame is at most 61440 bytes and holds "big4, big3, big2" with more true
     When the browser fetches kind "note" below the last pos with limit 10

@@ -199,7 +199,7 @@ func homeBoardSteps(sc *godog.ScenarioContext, w *homeBoardWorld) {
 	})
 	sc.Step(`^task (\d+) has been paused for (\d+) (minutes?|hours?)$`,
 		func(n, span int, unit string) error { return w.setTask(n, "paused", homeBoardSpan(span, unit), nil) })
-	sc.Step(`^task (\d+) is active with (no wait|wait approval|wait decision|wait confirm|wait reviewer) and was last active (\d+) (minutes?|hours?) ago$`,
+	sc.Step(`^task (\d+) is active with (no wait|wait approval|wait decision|wait confirm) and was last active (\d+) (minutes?|hours?) ago$`,
 		func(n int, wait string, span int, unit string) error {
 			at := w.now().Add(-homeBoardSpan(span, unit)).UnixMilli()
 			return w.setTask(n, "active", 0, func(t *proto.TaskRow) {
@@ -321,8 +321,7 @@ func (w *homeBoardWorld) personRow(name, role string) home.Row {
 
 // openInWork is "a board home with requirement REQ-1 in work": REQ-1 "Show
 // the connection path" of Alex at stage working, its confirmed brief, task 1
-// of "ai-one" (reviewer "ai-two", active at work) and task 2 of "ai-two"
-// (reviewer "ai-one", queued behind task 1).
+// of "ai-one" (active) and task 2 of "ai-two" (queued behind task 1).
 func (w *homeBoardWorld) openInWork() error {
 	if err := w.open(); err != nil {
 		return err
@@ -330,10 +329,10 @@ func (w *homeBoardWorld) openInWork() error {
 	if err := w.putReq(1, "Show the connection path", "working", nil); err != nil {
 		return err
 	}
-	if err := w.putTask(1, "REQ-1", "ai-one", "ai-two", "active", nil); err != nil {
+	if err := w.putTask(1, "REQ-1", "ai-one", "active", nil); err != nil {
 		return err
 	}
-	return w.putTask(2, "REQ-1", "ai-two", "ai-one", "queued", func(t *proto.TaskRow) { t.Depends = []string{w.id("task 1")} })
+	return w.putTask(2, "REQ-1", "ai-two", "queued", func(t *proto.TaskRow) { t.Depends = []string{w.id("task 1")} })
 }
 
 // putReq seeds the requirement REQ-<num> of Alex at a stage, with a
@@ -372,9 +371,9 @@ func (w *homeBoardWorld) putReq(num int, title, stage string, change func(*proto
 }
 
 // putTask seeds task <num> (T-<num>) of a requirement, "" for a task of
-// General, with its task message: active at work, or in another state as
-// setTask writes it.
-func (w *homeBoardWorld) putTask(num int, req, assignee, reviewer, state string, change func(*proto.TaskRow)) error {
+// General, with its task message: active, or in another state as setTask
+// writes it.
+func (w *homeBoardWorld) putTask(num int, req, assignee, state string, change func(*proto.TaskRow)) error {
 	id, ms := w.id("task "+strconv.Itoa(num)), w.clock.Load()
 	task := proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: id}, Group: w.group, Num: num, Title: "Part " + strconv.Itoa(num), Origin: "brief",

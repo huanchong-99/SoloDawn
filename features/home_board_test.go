@@ -67,7 +67,7 @@ func homeBputSteps(sc *godog.ScenarioContext, w *homeBputWorld) {
 
 	sc.Step(`^the requirement (REQ-\d+) in work with task (\d+) of "([^"]*)"$`, func(label string, task int, ai string) error {
 		num, _ := strconv.Atoi(strings.TrimPrefix(label, "REQ-")) // the pattern gives digits
-		return errors.Join(w.putReq(num, "Another request", "working", nil), w.putTask(task, label, ai, "", "active", nil))
+		return errors.Join(w.putReq(num, "Another request", "working", nil), w.putTask(task, label, ai, "active", nil))
 	})
 	sc.Step(`^"([^"]*)" has the working AI "([^"]*)"$`, w.putAI)
 	sc.Step(`^the decision card (D\d+) is (pending|decided by "[^"]*"|settled by "[^"]*")$`, w.putCard)

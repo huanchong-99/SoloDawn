@@ -39,8 +39,8 @@ func homeBtimerSteps(sc *godog.ScenarioContext, w *homeBoardWorld) {
 	sc.Step(`^(E\d+) is "([^"]*)" with why "([^"]*)" and the board home has queued no notice$`, func(label, status, why string) error {
 		return homeBtimerClosedNoNotice(w, label, status, why)
 	})
-	sc.Step(`^task (\d+) gets the assignee "([^"]*)" and the reviewer "([^"]*)" and the timers run$`, func(n int, assignee, reviewer string) error {
-		return homeBtimerReassignAndTick(w, n, assignee, reviewer)
+	sc.Step(`^task (\d+) gets the assignee "([^"]*)" and the timers run$`, func(n int, assignee string) error {
+		return homeBtimerReassignAndTick(w, n, assignee)
 	})
 	sc.Step(`^a claim of ([A-Za-z0-9_-]+) without a task is "([^"]*)" after (\d+) (minutes?|hours?)$`, func(who, status string, n int, unit string) error {
 		return homeBtimerTasklessClaim(w, who, status, n, unit)
@@ -193,7 +193,7 @@ func homeBtimerClosedNoNotice(w *homeBoardWorld, label, status, why string) erro
 	return nil
 }
 
-func homeBtimerReassignAndTick(w *homeBoardWorld, n int, assignee, reviewer string) error {
+func homeBtimerReassignAndTick(w *homeBoardWorld, n int, assignee string) error {
 	task, err := w.task(n)
 	if err != nil {
 		return err

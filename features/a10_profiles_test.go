@@ -19,22 +19,16 @@ func init() { stepSets["a10_profiles"] = a10ProfilesSteps }
 
 type a10ProfileWorld struct {
 	homeProfileWorld
-	f        fixtures
-	cleanup  func(func())
-	turn     profileTurnWorld
-	commit   int
-	assignee string
-	models   *a10ModelsWorld
+	f       fixtures
+	cleanup func(func())
+	turn    profileTurnWorld
+	models  *a10ModelsWorld
 }
 
 func a10ProfilesSteps(sc *godog.ScenarioContext, f fixtures) {
 	w := &a10ProfileWorld{f: f, cleanup: afterScenario(sc)}
 	w.now = time.UnixMilli(1763600000000)
-	sc.Step(`^the profiles cast$`, func() error { return w.cast("M", "cast") })
-	sc.Step(`^the profiles cast with (M|S) the assignee of task T$`, func(as string) error { return w.cast(as, "cast") })
-	sc.Step(`^the profiles cast with every AI at the default tier and M the assignee of task T$`, func() error { return w.cast("M", "default") })
-	sc.Step(`^the profiles cast with C strong, S standard and S the assignee of task T$`, func() error { return w.cast("S", "secretary") })
-	sc.Step(`^a fresh profiles task flow with M the assignee of task T$`, func() error { return w.cast("M", "cast") })
+	sc.Step(`^the profiles cast$`, w.cast)
 	sc.Step(`^a new AI member "([^"]*)" joins$`, w.add)
 	sc.Step(`^the member row of "([^"]*)" has tier "([^"]*)" and skills "([^"]*)"$`, w.fields)
 	sc.Step(`^the owner sends member set for "([^"]*)" with tier "([^"]*)" and skills "([^"]*)"$`, w.editFields)
@@ -53,36 +47,24 @@ func a10ProfilesSteps(sc *godog.ScenarioContext, f fixtures) {
 	a10ChoiceSteps(sc, f, w.cleanup)
 }
 
-func (w *a10ProfileWorld) cast(assignee, mode string) error {
+func (w *a10ProfileWorld) cast() error {
 	if err := w.setup(); err != nil {
 		return err
 	}
-	w.assignee = assignee
-	w.commit = 0
 	w.state.Group.Limits.AskDepth = 4
-	w.members[assignee] = w.members["assignee"]
-	other := map[string]string{"M": "S", "S": "M"}[assignee]
-	w.members[other], w.members["C"] = w.members["peer"], w.members["secretary"]
+	w.members["M"] = w.members["assignee"]
+	w.members["S"], w.members["C"] = w.members["peer"], w.members["secretary"]
 	if err := w.add("L"); err != nil {
 		return err
 	}
+	tiers := map[string]string{"S": "strong", "M": "standard", "L": "light", "C": "standard"}
 	for _, name := range []string{"S", "M", "L", "C"} {
 		ai := w.state.AIs[w.members[name]]
 		ai.Name, ai.CLI, ai.State, ai.Account, ai.HostName, ai.Workspace = name, "claude", "waiting", "personal", "node", "/work/"+name
-		ai.Profile = proto.Profile{Tier: a10CastTier(name, mode)}
+		ai.Profile = proto.Profile{Tier: tiers[name]}
 		w.state.AIs[ai.ID] = ai
 	}
 	return nil
-}
-
-func a10CastTier(name, mode string) string {
-	if mode == "default" {
-		return "standard"
-	}
-	if mode == "secretary" {
-		return map[string]string{"S": "standard", "M": "standard", "L": "light", "C": "strong"}[name]
-	}
-	return map[string]string{"S": "strong", "M": "standard", "L": "light", "C": "standard"}[name]
 }
 
 func (w *a10ProfileWorld) add(name string) error {
@@ -162,7 +144,7 @@ func (w *a10ProfileWorld) syncTurn() error {
 		w.turn.h.Rows.Put(turnGroupID, "member", id, turnMustJSON(ai))
 	}
 	task := w.turn.taskRow()
-	task.Assignee = map[string]string{"M": turnPeerID, "S": turnAIID}[w.assignee]
+	task.Assignee = turnPeerID
 	w.turn.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
 	return nil
 }

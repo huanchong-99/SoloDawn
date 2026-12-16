@@ -1,4 +1,4 @@
-Feature: AI profiles, assignment by skills and escalation to a stronger AI
+Feature: AI profiles and assignment by skills
   Working AIs S (strong), M (standard) and L (light) of one owner, and the
   secretary C (standard unless a scenario says otherwise).
 

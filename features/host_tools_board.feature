@@ -2,7 +2,7 @@ Feature: The board tools of the host
 
   Background:
     Given a host with AI "Atlas" on a scripted home that holds REQ-3 "Show the connection path" at stage "working"
-    And tasks T-12 "Node: report path changes" (active, work, "Atlas", review "Birch"), T-13 "Web: indicator" (queued, depends on T-12, "Birch", review "Atlas") and T-11 "Proto: the path event" (done, 94 of 90, branch "t11-proto", commit "9f2c1ab"), all of REQ-3
+    And tasks T-12 "Node: report path changes" (active, "Atlas"), T-13 "Web: indicator" (queued, depends on T-12, "Birch") and T-11 "Proto: the path event" (done, branch "t11-proto", commit "9f2c1ab"), all of REQ-3
 
   Scenario: board_put writes an entry for the session's requirement and answers from the row (A12.49)
     Given "Atlas" is in the task session of T-12

@@ -54,11 +54,11 @@ func homePauseSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^a group for pause and resume with an owner, an admin and three working AIs$`, func() error {
 		return w.start(cleanup)
 	})
-	sc.Step(`^an active pause-test task "([^"]+)" at step "([^"]+)" assigned to "([^"]+)"$`, func(name, step, ai string) error {
-		return w.putTask(name, step, ai, nil)
+	sc.Step(`^an active pause-test task "([^"]+)" assigned to "([^"]+)"$`, func(name, ai string) error {
+		return w.putTask(name, ai, nil)
 	})
-	sc.Step(`^an active pause-test task "([^"]+)" at step "([^"]+)" assigned to "([^"]+)" waiting for an approval$`, func(name, step, ai string) error {
-		return w.putTask(name, step, ai, &proto.TaskWait{Kind: "approval", Since: w.now.UnixMilli() - 3000})
+	sc.Step(`^an active pause-test task "([^"]+)" assigned to "([^"]+)" waiting for an approval$`, func(name, ai string) error {
+		return w.putTask(name, ai, &proto.TaskWait{Kind: "approval", Since: w.now.UnixMilli() - 3000})
 	})
 	sc.Step(`^"([^"]+)" sends group "(pause|resume)"$`, w.sendGroup)
 	sc.Step(`^"([^"]+)" posts a text mentioning "([^"]+)" while the group is paused$`, w.postMention)
@@ -181,7 +181,7 @@ func (w *homePauseWorld) nextID() proto.ID {
 	return exampleID(fmt.Sprintf("pause nonce %d", w.nonce))
 }
 
-func (w *homePauseWorld) putTask(name, step, ai string, wait *proto.TaskWait) error {
+func (w *homePauseWorld) putTask(name, ai string, wait *proto.TaskWait) error {
 	id := string(exampleID("pause task " + name))
 	w.tasks[name] = id
 	w.loop.Event("seed", proto.TaskRow{

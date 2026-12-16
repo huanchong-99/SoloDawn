@@ -3,9 +3,9 @@ Feature: The task machine moves one task row
   The task's assignee is "ai-assignee".
 
   Scenario: A report makes the task done at once, and a done task moves no more (A5.12)
-    Given a task row that is "active" at step "work"
+    Given a task row that is "active"
     When the assignee sends "report" to the task machine
-    Then the task row is "done" at step "work" and waits for "nothing"
+    Then the task row is "done" and waits for "nothing"
     And the task machine queues "notice task_done"
     And the task machine writes a "task_done" system message and its pending cards expire
     When the secretary sends "pause" to the task machine
@@ -18,11 +18,11 @@ Feature: The task machine moves one task row
     Then the task machine answers "conflict"
 
   Scenario: Deciding the last card of a pre-empted task leaves the pause to the host
-    Given a task row that is "active" at step "work"
+    Given a task row that is "active"
     And the task row waits for the approval card "A1"
     When the host sends "preempted" to the task machine
     And a person decides the approval card "A1"
-    Then the task row is "paused" at step "work" and waits for "preempted"
+    Then the task row is "paused" and waits for "preempted"
     And the task machine queues "decided ai-assignee"
     When the host sends "resume" to the task machine
-    Then the task row is "active" at step "work" and waits for "nothing"
+    Then the task row is "active" and waits for "nothing"

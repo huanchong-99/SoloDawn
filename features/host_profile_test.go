@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -19,7 +18,7 @@ func init() {
 	stepSets["host_profile"] = hostProfileSteps
 }
 
-func hostProfileSteps(sc *godog.ScenarioContext, f fixtures) {
+func hostProfileSteps(sc *godog.ScenarioContext, _ fixtures) {
 	cleanup := afterScenario(sc)
 	w := &profileTurnWorld{}
 	sc.Step(`^the host has the secretary's synced AI profiles$`, func() error { return w.setupRoster(cleanup) })
@@ -32,17 +31,6 @@ func hostProfileSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^no turn text and no list_members answer contains "([^"]*)"$`, w.checkTurnAndListExclude)
 	sc.Step(`^the secretary instructions contain the assignment rules$`, w.checkAssignmentRules)
 	sc.Step(`^list_members still returns:$`, w.checkListMembers)
-	sc.Step(`^the host has a standard assignee and an offline strong secretary$`, func() error { return w.setupEscalation(cleanup) })
-	sc.Step(`^the host composes a turn after the (\d+)(?:st|nd|rd) failed (review)$`, w.composeFailure)
-	sc.Step(`^the turn has no escalation line$`, w.checkNoEscalation)
-	sc.Step(`^the turn ends with the escalation line:$`, w.checkEscalation)
-	sc.Step(`^the task instructions say to ask before submitting$`, w.checkAskRule)
-	sub := &profileSubmitWorld{tskScenario{t: f.t, cleanup: cleanup}}
-	sc.Step(`^a task session whose task asks its assignee to ask a stronger AI first$`, sub.setupBlocked)
-	sc.Step(`^the assignee submits the task before the answer$`, func() { sub.whenSubmit("Ready to submit.") })
-	sc.Step(`^the submission returns conflict naming the offline strong secretary and no report was posted$`, sub.checkBlocked)
-	sc.Step(`^the host receives the task row with the escalation answered and the assignee retries$`, sub.submitAfterAnswer)
-	sc.Step(`^the retried submission posts its summary as the report in the task's thread$`, sub.thenReported)
 	registerProfileChoiceSteps(sc, w)
 }
 
@@ -160,35 +148,6 @@ func (w *profileTurnWorld) checkListMembers(ctx context.Context, doc *godog.DocS
 	return nil
 }
 
-func (w *profileTurnWorld) setupEscalation(cleanup func(func())) error {
-	if err := w.setup(cleanup, "P1"); err != nil {
-		return err
-	}
-	w.putProfile(turnSecID, "strong", "offline", "", "")
-	w.putProfile(tiPAIID, "light", "waiting", "", "")
-	return nil
-}
-
-func (w *profileTurnWorld) composeFailure(n int, kind string) error { _, _ = n, kind; return nil }
-
-func (w *profileTurnWorld) checkNoEscalation() error {
-	if strings.Contains(w.text, "Before you submit again") {
-		return fmt.Errorf("unexpected escalation:\n%s", w.text)
-	}
-	return nil
-}
-
-func (w *profileTurnWorld) checkEscalation(doc *godog.DocString) error {
-	if !strings.HasSuffix(w.text, "\n"+doc.Content) {
-		return fmt.Errorf("got:\n%s\nwant suffix:\n%s", w.text, doc.Content)
-	}
-	return nil
-}
-
-func (w *profileTurnWorld) checkAskRule() error {
-	return checkProfileInstructions(w.sessionFor("task"), "When a turn says to ask a stronger AI, use `ask` before calling `submit_task`.")
-}
-
 func checkProfileInstructions(s host.Session, want ...string) error {
 	for _, text := range want {
 		if !strings.Contains(host.Instructions(s), text) {
@@ -196,44 +155,4 @@ func checkProfileInstructions(s host.Session, want ...string) error {
 		}
 	}
 	return nil
-}
-
-type profileSubmitWorld struct {
-	tskScenario
-}
-
-// setupBlocked is a task session whose task failed two reviews in a row while
-// the group has a stronger AI, the offline secretary: the home asks first.
-func (w *profileSubmitWorld) setupBlocked() error {
-	if err := w.givenTaskSession(); err != nil {
-		return err
-	}
-	w.putSubmitMember(tskAccWorkerID, "Assignee", "standard", "working", false)
-	w.putSubmitMember(tskAccReviewID, "Secretary", "strong", "offline", true)
-	_ = w.home.currentTask()
-	return nil
-}
-
-func (w *profileSubmitWorld) putSubmitMember(id, name, tier, state string, secretary bool) {
-	ai := proto.AIMemberRow{
-		MemberRow: proto.MemberRow{RowHeader: proto.RowHeader{Type: "member", ID: id, Seq: 3}, Group: tskAccGroupID, Kind: "ai", Name: name},
-		CLI:       "claude", Host: "home-dev", HostName: "node", Workspace: w.workspace, Account: "personal", Secretary: secretary, State: state,
-		Allow: []string{}, Approvers: []string{}, Profile: proto.Profile{Tier: tier},
-	}
-	w.h.Rows.Put(tskAccGroupID, "member", id, turnMustJSON(ai))
-}
-
-func (w *profileSubmitWorld) checkBlocked() error {
-	err, ok := errors.AsType[*host.Error](w.lastErr)
-	if !ok || err.Code != "conflict" || err.Message != "Ask a stronger AI before submitting again. Candidates: \"Secretary\" (strong)." {
-		return fmt.Errorf("unexpected refusal: %v", w.lastErr)
-	}
-	if cmds := w.home.allCmds(); len(cmds) != 0 {
-		return fmt.Errorf("the refused submission sent %d commands to the home", len(cmds))
-	}
-	return nil
-}
-
-func (w *profileSubmitWorld) submitAfterAnswer() {
-	w.whenSubmit("Ready to submit after the answer.")
 }

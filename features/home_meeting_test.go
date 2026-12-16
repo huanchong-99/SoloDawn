@@ -49,7 +49,6 @@ func homeMeetSteps(sc *godog.ScenarioContext, w *homeMeetWorld) {
 	sc.Step(`^the card is "([^"]*)" by (\w+) with attendees "([^"]*)"$`, w.homeMeetCheckStartedCard)
 	sc.Step(`^(REQ-\d+) is at stage "([^"]*)", round (\d+), and it is the turn of (the secretary|"[^"]*")$`, w.homeMeetCheckReqTurn)
 	sc.Step(`^(the secretary|"[^"]*") passes with ready (true|false)$`, w.homeMeetPass)
-	sc.Step(`^it is the turn of (the secretary|"[^"]*")$`, func(who string) error { return w.homeMeetCheckTurnOnly(who, "") })
 	sc.Step(`^it is the turn of (the secretary|"[^"]*") in (REQ-\d+)$`, w.homeMeetCheckTurnOnly)
 	sc.Step(`^it is the turn of (the secretary|"[^"]*") and the board home has queued "([^"]*)"$`, w.homeMeetCheckTurnQueued)
 	sc.Step(`^it is the turn of (the secretary|"[^"]*")(?: in (REQ-\d+))?, "([^"]*)" is not ready, and the board home has queued "([^"]*)"$`, w.homeMeetCheckTurnNotReadyQueued)

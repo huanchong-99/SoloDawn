@@ -40,7 +40,6 @@ func hostTurnInfoSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^"Q" posts in the thread of task 12 to "Q-personal" saying "([^"]+)"$`, func(text string) error {
 		return w.mentionInThread("Q", "Q-personal", text)
 	})
-	sc.Step(`^the host composes a reviewed turn for "Q-team" on task 12 from a review written by "P-AI"$`, w.composeReviewed)
 	sc.Step(`^"Q-team" posted a decision card to "Q" on task 12 and "(P|Q)" chose option "([^"]+)"(?: as admin)?$`, w.composeTaskDecision)
 	sc.Step(`^"Q" confirms a brief posted by "Secretary" while "P" has not listed "Q"$`, func() error {
 		return w.composeSecretaryConfirmed("api_key", nil, tiQMemID)
@@ -49,7 +48,6 @@ func hostTurnInfoSteps(sc *godog.ScenarioContext, _ fixtures) {
 		return w.composeSecretaryConfirmed(account, []string{w.qUser}, tiQMemID)
 	})
 	sc.Step(`^the turninfo item header is:$`, w.checkItemHeader)
-	sc.Step(`^the turninfo composed text is:$`, w.checkTurnText)
 	sc.Step(`^the turninfo header and second line are:$`, w.checkFirstItem)
 }
 
@@ -146,8 +144,6 @@ func (w *turnInfoWorld) listAndMentionInThread(text string) error {
 	w.putAI(tiQTeamID, w.qUser, "Q-team", "team", []string{w.pUser}, false)
 	return w.mentionInThread("P", "Q-team", text)
 }
-
-func (w *turnInfoWorld) composeReviewed() error { return nil }
 
 func (w *turnInfoWorld) composeTaskDecision(actor, choice string) (err error) {
 	by := tiPMemID

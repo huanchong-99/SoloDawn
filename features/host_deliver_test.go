@@ -377,7 +377,6 @@ func hostDeliverSteps(sc *godog.ScenarioContext, f fixtures) {
 	registerDeliverGivenSteps(sc, f, cleanup, env, installHooks)
 	registerDeliverWhenSteps(sc, env)
 	registerDeliverThenSteps(sc, env)
-	registerDeliverSessionSteps(sc, env)
 	registerSharedFolderSteps(sc, cleanup, env)
 }
 
@@ -607,12 +606,6 @@ func registerDeliverThenSteps(sc *godog.ScenarioContext, env *accDeliverEnv) {
 	})
 }
 
-// registerDeliverSessionSteps covers a review session that keeps the report it
-// was given.
-func registerDeliverSessionSteps(sc *godog.ScenarioContext, env *accDeliverEnv) {
-	_, _ = sc, env
-}
-
 func (e *accDeliverEnv) pushRows(rows ...proto.TaskRow) {
 	raw := make([]json.RawMessage, len(rows))
 	for i, row := range rows {
@@ -631,7 +624,7 @@ func registerSharedFolderSteps(sc *godog.ScenarioContext, cleanup func(func()), 
 		cleanup(env.exit)
 		return env.runSubmittedTurn()
 	})
-	sc.Step(`^the review of "T-1" passes and "home-1" pushes assign item (\d+) for "Codex" on task "T-2"$`, env.passAndAssign)
+	sc.Step(`^"T-1" becomes done and "home-1" pushes assign item (\d+) for "Codex" on task "T-2"$`, env.passAndAssign)
 	sc.Step(`^the host is closing the session of "T-1" and no turn of "T-2" has started$`, env.checkClosing)
 	sc.Step(`^the process of "Claude Code" exits$`, func() { env.exit() })
 	sc.Step(`^the first turn of "T-2" started after that exit, in the folder the two AIs share, and the session of "T-1" is gone$`, env.checkStartedAfterExit)
@@ -649,8 +642,8 @@ func (e *accDeliverEnv) addSecondAI() error {
 	return e.h.Sessions.Create(host.Session{SessionKey: key, Kind: host.GroupSession, Folder: first.Folder, Agent: "codex", Home: e.homeKey.ID(), Name: "Codex"})
 }
 
-// runSubmittedTurn leaves T-1 at step review, its report submitted, while the
-// turn of Claude Code's task session still runs.
+// runSubmittedTurn leaves T-1 with its report submitted while the turn of
+// Claude Code's task session still runs.
 func (e *accDeliverEnv) runSubmittedTurn() error {
 	task := accTaskRow(accTaskID, 1, "active", 5)
 	task.Report = accReport
@@ -662,10 +655,10 @@ func (e *accDeliverEnv) runSubmittedTurn() error {
 	return e.h.Sessions.Move(key, host.Dormant, host.Working)
 }
 
-// passAndAssign writes the rows of the passed review straight into the host's
-// copy, not as a rows push, which would close the session of T-1 by itself:
-// what is under test is the start of T-2. Then the home pushes T-2's assign
-// item for Codex.
+// passAndAssign writes the done T-1 and active T-2 rows straight into the
+// host's copy, not as a rows push, which would close the session of T-1 by
+// itself: what is under test is the start of T-2. Then the home pushes T-2's
+// assign item for Codex.
 func (e *accDeliverEnv) passAndAssign(num int) {
 	done := accTaskRow(accTaskID, 1, "done", 6)
 	next := accTaskRow(accTask2ID, 2, "active", 7)

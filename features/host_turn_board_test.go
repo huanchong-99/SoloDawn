@@ -33,9 +33,7 @@ var (
 	hcbGroup  = hcbID("hcb-group")
 	hcbReq3   = hcbID("hcb-req3")
 	hcbBrief  = hcbID("hcb-brief")
-	hcbReport = hcbID("hcb-report")
 	hcbCard   = hcbID("hcb-meeting")
-	hcbReview = hcbID("hcb-review")
 	hcbAlex   = hcbID("hcb-alex")
 	hcbBob    = hcbID("hcb-bob")
 	hcbAlexU  = hcbID("hcb-alexUser")
@@ -136,8 +134,6 @@ type hcbWorld struct {
 	members map[string]string // name to member id
 	tasks   map[int]string    // number to task id
 	item    int64
-	// reportText is the report of T-12 once it was submitted.
-	reportText string
 	// topic is the topic of the meeting of REQ-3.
 	topic string
 	// fill are the labels of the lines of the cut order, by step, oldest first.
@@ -154,8 +150,6 @@ func hostTurnBoardSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^"([^"]+)" got the assign item of T-(\d+)$`, w.assign)
 	sc.Step(`^the turn of "([^"]+)" is:$`, w.checkTurn)
 	sc.Step(`^the turn of the secretary is:$`, func(want *godog.DocString) error { return w.checkTurn("Secretary", want) })
-	sc.Step(`^T-12 was submitted with the report "([^"]+)"$`, w.submit)
-	sc.Step(`^"([^"]+)" gets the review item of T-12$`, w.review)
 	sc.Step(`^T-12 depends on T-11$`, w.dependOn11)
 	sc.Step(`^the board home holds (\d+) lines of about 330 bytes for each of the nine steps of the cut order, besides an entry of "Atlas" and a question to it$`, w.seedFill)
 	sc.Step(`^the section of "Atlas" is at most 6144 bytes and leaves out every line of the steps before step (\d+) and the oldest (\d+) of step (\d+), and nothing else$`, w.checkCut)
@@ -164,8 +158,6 @@ func hostTurnBoardSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^"([^"]+)" gets a mention from "([^"]+)" in T-12 that says "([^"]+)"$`, w.mention)
 	sc.Step(`^the board home released the claims E-801 and E-802 of "Birch" for T-12 before T-12 went to "Atlas"$`, w.seedReleased)
 	sc.Step(`^the section of "([^"]+)" has the lines:$`, w.checkLines)
-	sc.Step(`^the turn of "([^"]+)" has the lines:$`, w.checkLines)
-	sc.Step(`^the turn of "([^"]+)" ends with:$`, w.checkEnd)
 	sc.Step(`^the board home holds T-14 of "Birch" waiting for the approval of "Alex", REQ-4 "([^"]+)" in round 2 of its meeting with "Birch" speaking, REQ-5 "([^"]+)" offered to "Alex", and the archived REQ-1$`, w.seedDigest)
 	sc.Step(`^the secretary gets the notice "([^"]+)" of REQ-3$`, w.notice)
 	sc.Step(`^the board home holds version 2 of the agreement E-825 "([^"]+)", written by "([^"]+)" and approved by ("[^"]+"|nobody)$`, w.seedAgreement)
@@ -173,9 +165,6 @@ func hostTurnBoardSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^REQ-3 holds a design meeting of "Atlas" and "Birch" in round 1 on "([^"]+)"$`, w.seedMeeting)
 	sc.Step(`^"([^"]+)" gets the meet item of REQ-3$`, w.meet)
 	sc.Step(`^the board home holds the question E-840 of "Birch" to "Atlas" and the meeting in round 2$`, w.nextRound)
-	sc.Step(`^T-13 is done without a branch, the acceptance T-19 of "Cedar" did not pass with 62 of 90 on branch "([^"]+)" and commit "([^"]+)", and T-20 is the new acceptance task of REQ-3 for "Atlas" with the plan "([^"]+)"$`, w.seedAcceptance)
-	sc.Step(`^T-21 of "Atlas" reworks T-11 after the review of the acceptance T-19 with the remarks "([^"]+)" on T-11 and "([^"]+)" on T-13$`, w.seedRework)
-	sc.Step(`^"([^"]+)" gets the assign item of T-21 with that review$`, w.assignRework)
 }
 
 func (w *hcbWorld) setup() error {
@@ -298,8 +287,7 @@ func (w *hcbWorld) putMsg(id string, v any) {
 	w.home.mu.Unlock()
 }
 
-// task writes T-<num> of REQ-3, a task of the brief, assigned to one AI and
-// reviewed by the other of "Atlas" and "Birch".
+// task writes T-<num> of REQ-3, a task of the brief, assigned to one AI.
 func (w *hcbWorld) task(num int, title, assignee string, mod func(*proto.TaskRow)) {
 	id := cmpOr(w.tasks[num], hcbID("hcb-task-"+strconv.Itoa(num)))
 	w.tasks[num] = id
@@ -402,27 +390,6 @@ func (w *hcbWorld) checkLines(name string, want *godog.DocString) error {
 		err = fmt.Errorf("the turn of %s has not these lines:\n%s", name, got)
 	}
 	return err
-}
-
-func (w *hcbWorld) checkEnd(name string, want *godog.DocString) error {
-	got, err := w.turnOf(name)
-	if err == nil && !strings.HasSuffix(got, "\n"+want.Content) {
-		err = fmt.Errorf("the turn of %s ends otherwise:\n%s", name, got)
-	}
-	return err
-}
-
-func (w *hcbWorld) submit(report string) {
-	w.task(12, "Node: report path changes", "Atlas", func(t *proto.TaskRow) { t.Report = hcbReport })
-	w.reportText = report
-}
-
-func (w *hcbWorld) review(name string) error {
-	report := proto.MessageRow[proto.EmptyBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: hcbReport, Seq: 16}, Pos: 16, Group: hcbGroup, Thread: hcbPtr(w.tasks[12]),
-		By: w.members["Atlas"], Kind: "report", Timestamp: accNowMS, Mentions: []string{}, Text: w.reportText,
-	}
-	return w.push(proto.Item{AI: proto.ID(w.members[name]), Why: "review", Task: proto.ID(w.tasks[12]), Msg: proto.ID(hcbReport)}, report)
 }
 
 func hcbPtr(s string) *string { return &s }
@@ -619,9 +586,3 @@ func (w *hcbWorld) nextRound() {
 	})
 	w.meetingRound(2)
 }
-
-func (w *hcbWorld) seedAcceptance(branch, commit, plan string) { _, _, _ = branch, commit, plan }
-
-func (w *hcbWorld) seedRework(fixed, other string) { _, _ = fixed, other }
-
-func (w *hcbWorld) assignRework(name string) error { _ = name; return nil }

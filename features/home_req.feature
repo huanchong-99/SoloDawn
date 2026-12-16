@@ -8,19 +8,19 @@ Feature: Tasks in a requirement
   Scenario: The secretary adds tasks to a requirement, three between two confirmations (A12.30)
     Given a board home with requirement REQ-1 in work
     And Bob has the working AI "ai-bob"
-    When the secretary adds T-3 "Log every switch" to REQ-1 for "ai-three" reviewed by "ai-one"
+    When the secretary adds T-3 "Log every switch" to REQ-1 for "ai-three"
     Then the board home answers ok
     And T-3 was added to REQ-1 under its brief with the plan "Plan: Log every switch"
     And T-3 is "active"
     And the board home has queued "assign ai-three"
-    When the secretary adds T-4 "Show the path in the list" to REQ-1 for "ai-bob" reviewed by "ai-one"
+    When the secretary adds T-4 "Show the path in the list" to REQ-1 for "ai-bob"
     Then the board home answers ok
     And Bob is asked to confirm the role of "ai-bob" in T-4
     And the board home has queued no item
-    When the secretary adds T-5 "Warn when relayed" to REQ-1 for "ai-three" reviewed by "ai-two" after T-3
+    When the secretary adds T-5 "Warn when relayed" to REQ-1 for "ai-three" after T-3
     Then the board home answers ok
     And T-5 is "queued" with wait "depends"
-    When the secretary adds T-6 "Keep the last path" to REQ-1 for "ai-three" reviewed by "ai-two"
+    When the secretary adds T-6 "Keep the last path" to REQ-1 for "ai-three"
     Then the board home answers "limit"
 
   Scenario: A submission says where its work is, and must with a shared repository (A12.36)
@@ -32,7 +32,7 @@ Feature: Tasks in a requirement
     Then the board home answers ok
     And T-2 has neither branch nor commit
     Given the group has the shared repository "git@example.com:team/website.git"
-    When the secretary adds T-3 "Log every switch" to REQ-1 for "ai-three" reviewed by "ai-one"
+    When the secretary adds T-3 "Log every switch" to REQ-1 for "ai-three"
     And "ai-three" submits T-3
     Then the board home answers "bad_request"
     When "ai-three" submits T-3 on branch "t3-path" at commit "9f2c1a"

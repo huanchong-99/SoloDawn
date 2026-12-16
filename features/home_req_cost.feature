@@ -70,7 +70,7 @@ Feature: Cost and archive of a requirement in the home
     Then an archive of REQ-3 by the secretary keeping E9 is refused with "forbidden"
     When the secretary archives REQ-3 keeping nothing
     Then REQ-3 is at stage "archived"
-    Given requirement REQ-4 with two done tasks and a done acceptance task
+    Given requirement REQ-4 with three done tasks
     When the secretary archives REQ-4 keeping nothing
     Then REQ-4 is at stage "archived"
 

@@ -67,7 +67,7 @@ func homeRetentionSteps(sc *godog.ScenarioContext) {
 // default of 90 days.
 func homeRetentionBoardSteps(sc *godog.ScenarioContext, b *homeBoardWorld) {
 	sc.Step(`^the done task (\d+) of (REQ-\d+), which task (\d+) waits for$`, func(done int, req string, waits int) error {
-		if err := b.putTask(done, req, "ai-three", "ai-one", "done", nil); err != nil {
+		if err := b.putTask(done, req, "ai-three", "done", nil); err != nil {
 			return err
 		}
 		return b.setTask(waits, "queued", 0, func(t *proto.TaskRow) { t.Depends = append(t.Depends, b.id("task "+strconv.Itoa(done))) })
@@ -353,48 +353,6 @@ func (w *homeRetWorld) seedMemoryRows(daysAgo int, noteText string) error {
 		ID:          w.nextID(), Text: noteText,
 	}
 	return w.sendCmd(w.ownerConn, w.browser, note)
-}
-
-func (w *homeRetWorld) postOldReview(reviewText string) error {
-	tid := exampleID("ret review-target")
-	start := proto.TaskStart{
-		TaskCommand: proto.TaskCommand{
-			HomeCommand: proto.HomeCommand{
-				Type: "task", Nonce: w.nextID(), Timestamp: w.now.UnixMilli(),
-				Group: proto.ID(w.group), As: proto.ID(w.aiOne),
-			},
-			Op: "start", ID: tid,
-		},
-		Title: "review-target", Plan: "Ship review-target", Origin: "direct",
-	}
-	if err := w.sendCmd(w.hostConn, w.laptop, start); err != nil {
-		return err
-	}
-	assign := proto.TaskAssign{
-		TaskCommand: proto.TaskCommand{
-			HomeCommand: proto.HomeCommand{
-				Type: "task", Nonce: w.nextID(), Timestamp: w.now.UnixMilli(),
-				Group: proto.ID(w.group), As: proto.ID(w.secID),
-			},
-			Op: "assign", ID: tid,
-		},
-	}
-	if err := w.sendCmd(w.hostConn, w.laptop, assign); err != nil {
-		return err
-	}
-	return w.submitAndReview(tid, reviewText)
-}
-
-func (w *homeRetWorld) submitAndReview(tid proto.ID, reviewText string) error {
-	report := w.nextID()
-	sub := proto.Post[proto.EmptyBody]{
-		HomeCommand: proto.HomeCommand{
-			Type: "post", Nonce: report, Timestamp: w.now.UnixMilli(),
-			Group: proto.ID(w.group), As: proto.ID(w.aiOne),
-		},
-		Kind: "report", Thread: &tid, Text: reviewText, Mentions: []proto.ID{}, Body: proto.EmptyBody{},
-	}
-	return w.sendCmd(w.hostConn, w.laptop, sub)
 }
 
 func (w *homeRetWorld) seedForgottenNote(label string, createdDaysAgo, forgottenDaysAgo int) error {

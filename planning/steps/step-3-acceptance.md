@@ -154,7 +154,7 @@ seconds of presence and the turn limit.
   server, writes and starts its runner, answers the setup check once, and
   is `waiting` afterwards with no AI process running. (`live`)
 
-## AI models, profiles and escalation (R-165; `contracts/step-3/profiles.md`, `contracts/step-3/drivers.md` section 10)
+## AI models and profiles (R-165; `contracts/step-3/profiles.md`, `contracts/step-3/drivers.md` section 10)
 
 Cast: working AIs S (`strong`), M (`standard`) and L (`light`) of one
 owner, and the secretary C (`standard` unless a test says otherwise).

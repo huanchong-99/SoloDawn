@@ -4,4 +4,4 @@
 - Cause: PR 606 removed the review from the product and the tool schemas, and changed the fixtures that the schemas or the flows reject; fixtures that a step handler reads without a schema kept their old words, and step definitions whose scenarios were deleted were left in place.
 - Repro: list the step patterns of `features/*_test.go` and match them against the step lines of `features/*.feature`; grep `features/*.feature` and `planning/steps/` for `review` and `accept`.
 - Expected: no step definition without a scenario, and no scenario or acceptance text that names a reviewer, a review step, an acceptance task or a pass score.
-- Status: open
+- Status: resolved by this PR

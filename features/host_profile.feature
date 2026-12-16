@@ -1,4 +1,4 @@
-Feature: Host profile turns and escalation
+Feature: Host profile turns
   Scenario: The secretary sees the assignment roster and rules (A10.9 host)
     Given the host has the secretary's synced AI profiles
     When the secretary takes its next turn

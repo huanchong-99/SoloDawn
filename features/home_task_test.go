@@ -82,7 +82,6 @@ func homeTaskSteps(sc *godog.ScenarioContext) {
 func homeTaskGivenSteps(sc *godog.ScenarioContext, w *homeTaskWorld) {
 	sc.Step(`^a group home for task commands$`, w.setup)
 	sc.Step(`^task 1 is active for "([^"]*)" from a confirmed brief$`, w.seedActiveTask)
-	sc.Step(`^task 1 is active for "([^"]*)" with "([^"]*)" as reviewer$`, w.seedReviewedTask)
 	sc.Step(`^task 1 has a pending approval, a queued assign item and queued dependent task 2$`, w.seedCancelFixture)
 	sc.Step(`^"([^"]*)" and "([^"]*)" were added with one folder on one computer$`, w.shareFolder)
 }
@@ -105,15 +104,15 @@ func homeTaskCheckSteps(sc *godog.ScenarioContext, w *homeTaskWorld) {
 	sc.Step(`^the home answers ok to the task command$`, func() error { return w.checkLastCode("") })
 	sc.Step(`^the home refuses the task command with "([^"]*)"$`, w.checkLastCode)
 	sc.Step(`^both failure commands are answered ok and task (\d+) has (\d+) failure$`, w.checkRepeatedFail)
-	sc.Step(`^task (\d+) is "([^"]*)" at step "([^"]*)" with no wait$`, func(num int, state, step string) error {
-		return w.checkTask(num, state, step, "")
+	sc.Step(`^task (\d+) is "([^"]*)" with no wait$`, func(num int, state string) error {
+		return w.checkTask(num, state, "")
 	})
-	sc.Step(`^task (\d+) is "([^"]*)" at step "([^"]*)" waiting for "([^"]*)"$`, w.checkTask)
+	sc.Step(`^task (\d+) is "([^"]*)" waiting for "([^"]*)"$`, w.checkTask)
 	sc.Step(`^task (\d+) has a task card in the main line$`, w.checkTaskCard)
 	sc.Step(`^the home queued "([^"]*)"$`, w.checkQueued)
 	sc.Step(`^task (\d+) has (\d+) failures and the home queued "([^"]*)"$`, w.checkForgiven)
 	sc.Step(`^the thread of task (\d+) holds a "([^"]*)" system message (mentioning|for) the owner$`, w.checkSystemMsg)
-	sc.Step(`^task (\d+) is "([^"]*)" at step "([^"]*)" waiting for "([^"]*)" set by the (secretary|owner)$`, w.checkPausedBy)
+	sc.Step(`^task (\d+) is "([^"]*)" waiting for "([^"]*)" set by the (secretary|owner)$`, w.checkPausedBy)
 	sc.Step(`^the pending approval of task (\d+) is "([^"]*)" and its queued item is retired$`, w.checkCancelledEffects)
 }
 
@@ -168,10 +167,6 @@ func (w *homeTaskWorld) setup() error {
 }
 
 func (w *homeTaskWorld) seedActiveTask(aiName string) error {
-	return w.seedReviewedTask(aiName, "ai-three")
-}
-
-func (w *homeTaskWorld) seedReviewedTask(aiName, reviewer string) error {
 	taskID := string(w.nextID())
 	w.state.Num = 1
 	w.state.Tasks[taskID] = proto.TaskRow{
@@ -364,8 +359,7 @@ func (w *homeTaskWorld) preemptByHost(aiName string, num int) error {
 	return w.dispatch(w.keys[aiName], cmd)
 }
 
-// done submits the report of the task's assignee and posts its reviewer's
-// passing review.
+// done submits the completion report of the task's assignee.
 func (w *homeTaskWorld) done(num int) error {
 	w.items = nil
 	t := w.taskByNum(num)
@@ -414,21 +408,20 @@ func (w *homeTaskWorld) checkRepeatedFail(num, failures int) error {
 	return nil
 }
 
-func (w *homeTaskWorld) checkTask(num int, state, step, wait string) error {
+func (w *homeTaskWorld) checkTask(num int, state, wait string) error {
 	t := w.taskByNum(num)
 	gotWait := ""
 	if t.Wait != nil {
 		gotWait = t.Wait.Kind
 	}
-	_ = step
 	if t.State != state || gotWait != wait {
 		return fmt.Errorf("task %d is %s waiting %q, want %s waiting %q", num, t.State, gotWait, state, wait)
 	}
 	return nil
 }
 
-func (w *homeTaskWorld) checkPausedBy(num int, state, step, wait, who string) error {
-	if err := w.checkTask(num, state, step, wait); err != nil {
+func (w *homeTaskWorld) checkPausedBy(num int, state, wait, who string) error {
+	if err := w.checkTask(num, state, wait); err != nil {
 		return err
 	}
 	if by := w.taskByNum(num).Wait.By; by != w.members[who] {

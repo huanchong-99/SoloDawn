@@ -106,7 +106,7 @@ func hostToolsBoardSteps(sc *godog.ScenarioContext, f fixtures) {
 
 func registerHTBSetupSteps(sc *godog.ScenarioContext, st *htbState) {
 	sc.Step(`^a host with AI "([^"]+)" on a scripted home that holds REQ-3 "([^"]+)" at stage "([^"]+)"$`, st.setupHost)
-	sc.Step(`^tasks T-12 "([^"]+)" \(active, work, "([^"]+)", review "([^"]+)"\), T-13 "([^"]+)" \(queued, depends on T-12, "([^"]+)", review "([^"]+)"\) and T-11 "([^"]+)" \(done, 94 of 90, branch "([^"]+)", commit "([^"]+)"\), all of REQ-3$`, st.seedTasks)
+	sc.Step(`^tasks T-12 "([^"]+)" \(active, "([^"]+)"\), T-13 "([^"]+)" \(queued, depends on T-12, "([^"]+)"\) and T-11 "([^"]+)" \(done, branch "([^"]+)", commit "([^"]+)"\), all of REQ-3$`, st.seedTasks)
 	sc.Step(`^"([^"]+)" is in the task session of T-12$`, st.enterTaskSession)
 	sc.Step(`^"([^"]+)" is in its group session$`, st.enterGroupSession)
 	sc.Step(`^"([^"]+)" is in the task session of T-12 and the host holds E-812, a claim of "([^"]+)", and E-640, a question of "([^"]+)"$`, st.seedTwoEntriesInTask)
@@ -219,7 +219,7 @@ func (st *htbState) seedGroupAndMembers(aiName, reqTitle, stage string) {
 	})
 }
 
-func (st *htbState) seedTasks(t12Title, t12Ass, t12Rev, t13Title, t13Ass, t13Rev, t11Title, branch, commit string) {
+func (st *htbState) seedTasks(t12Title, t12Ass, t13Title, t13Ass, t11Title, branch, commit string) {
 	byName := map[string]string{"Atlas": st.atlasID, "Birch": st.birchID}
 	st.putRow("task", st.task11, proto.TaskRow{
 		RowHeader: proto.RowHeader{Type: "task", ID: st.task11, Seq: 8},

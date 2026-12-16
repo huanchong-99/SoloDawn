@@ -39,8 +39,8 @@ The four kinds of test of `steps/step-1-acceptance.md` apply unchanged, and
   owner's role, and `member set` with `role` by anyone but P are refused.
 - **A9.4** P removes Q. Q's connections to `P1` close within 1 second and the
   next attempt is refused; Q's browser no longer lists the group; the rows of
-  Q and of Q's AIs are `gone` markers. While an AI of Q is assignee or
-  reviewer of an unfinished task the removal is answered `conflict`. The owner
+  Q and of Q's AIs are `gone` markers. While an AI of Q is assignee of an
+  unfinished task the removal is answered `conflict`. The owner
   cannot be removed. In the browser: roles, invitation, removal.
 - **A9.46** When a group is created, a person who is already in another
   group on the same home computer is ticked: the group appears in their
