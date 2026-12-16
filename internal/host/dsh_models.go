@@ -100,16 +100,10 @@ func readDSHModels(from *bufio.Reader, to *json.Encoder) ([]proto.Model, error) 
 		return nil, errors.New("dsh: missing model config option")
 	}
 	listed = slices.DeleteFunc(listed, func(m dshModel) bool { return m.value == current })
-	names := map[string]int{}
-	for _, m := range listed {
-		names[m.name]++
-	}
+	dshTellApart(listed)
 	models := []proto.Model{}
 	id := int64(2)
 	for _, m := range listed {
-		if names[m.name] > 1 {
-			m.name += " · " + m.provider
-		}
 		id++
 		models = append(models, proto.Model{
 			Model:   m.id,
@@ -120,6 +114,19 @@ func readDSHModels(from *bufio.Reader, to *json.Encoder) ([]proto.Model, error) 
 	}
 	_ = dshProbeRPC(from, to, id+1, "session/close", map[string]string{"sessionId": created.SessionID}, nil)
 	return models, nil
+}
+
+// dshTellApart adds the provider to a name that two of them offer.
+func dshTellApart(models []dshModel) {
+	names := map[string]int{}
+	for _, m := range models {
+		names[m.name]++
+	}
+	for i, m := range models {
+		if names[m.name] > 1 {
+			models[i].name += " · " + m.provider
+		}
+	}
 }
 
 func dshQueryEfforts(from *bufio.Reader, to *json.Encoder, id int64, sid, model string) []string {

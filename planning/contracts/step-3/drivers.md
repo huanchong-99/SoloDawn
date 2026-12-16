@@ -271,7 +271,7 @@ Findings (2026-12-11):
   `dsh.cmd` is a batch file, and both its path and the patch file's can hold a
   space. Go passes such a pair to `cmd.exe` in a form that it misreads
   (golang/go#17149), so the node adds the pair of quotes that `cmd.exe` takes
-  off (`detachTerminal`).
+  off (`batchCommandLine`).
 - **Node.js requirement:** the npm package `@deepseek-ai/dsh@0.3.0-rc.3`
   declares `node ^24.22.3 || >=26.13.1` (`0.2.2-rc.5`: `>=24.9.0`, run under
   24.22.3 `[verified in VM]`). The desktop app needs none: it brings 24.22.3

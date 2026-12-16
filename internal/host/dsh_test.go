@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -505,13 +506,13 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 				{"id":"model","currentValue":"[\"deepseek-official\",\"none\"]","options":[` + providers + `]},
 				{"id":"reasoning_effort","currentValue":"high","options":[{"value":"low"}]}
 			]}}},` + strings.Join(rest, "") + `
-			{"dir":"stdin","msg":{"method":"session/close","params":{"sessionId":"$session"}}},
+			{"dir":"stdin","msg":{"id":` + strconv.Itoa(3+len(rest)) + `,"method":"session/close","params":{"sessionId":"$session"}}},
 			{"dir":"stdout","msg":{"id":"$id","result":{}}},
 			{"dir":"eof"}
 		]}`
 	}
-	set := func(model, reply string) string {
-		return `{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"sessionId":"$session","configId":"model","value":` + marshalWire(model) + `}}},
+	set := func(id int, model, reply string) string {
+		return `{"dir":"stdin","msg":{"id":` + strconv.Itoa(id) + `,"method":"session/set_config_option","params":{"sessionId":"$session","configId":"model","value":` + marshalWire(model) + `}}},
 			{"dir":"stdout","msg":{"id":"$id",` + reply + `}},`
 	}
 	const (
@@ -531,9 +532,9 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 		`{"group":"deepseek-official","name":"DeepSeek API","options":[`+none+`,
 			{"value":`+marshalWire(dshFlash)+`,"name":"DeepSeek-V4.1-Flash"},{"value":`+marshalWire(dshPro)+`,"name":"DeepSeek-V4-Pro"}]},`+account+`,
 		{"group":"my-route","name":"My route","options":[{"value":`+marshalWire(other)+`,"name":"DeepSeek-V4.1-Flash"}]}`,
-		set(dshFlash, `"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"off"},{"value":"max"}]}]}`),
-		set(dshPro, `"error":{"message":"refused"}`),
-		set(other, `"result":{"configOptions":[]}`),
+		set(3, dshFlash, `"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"off"},{"value":"max"}]}]}`),
+		set(4, dshPro, `"error":{"message":"refused"}`),
+		set(5, other, `"result":{"configOptions":[]}`),
 	))
 	models, usable = agtModels(t.Context(), "dsh")
 	codexEqual(t, models, []proto.Model{

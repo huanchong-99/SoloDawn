@@ -10,6 +10,8 @@ on:
       version:
         description: Version of the DSH desktop app
         default: 0.3.0-rc.3
+  push:
+    branches: [feat/dsh-real-use]
 
 permissions:
   contents: read
@@ -45,3 +47,22 @@ jobs:
           Get-ChildItem "$env:LOCALAPPDATA\Programs" | Out-String
           Measure-Command { & "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" --version | Out-Host } | Select-Object TotalSeconds
       - run: go test -count=1 -v -tags acceptance,dshlive -run '^TestDSHLive$' -timeout 15m ./features/
+
+  # While this branch is open: the Go unit tests of the host, which no pull request runs on Windows.
+  unit:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - run: go test -covermode=atomic -coverprofile=cover.out ./internal/host/...
+      - run: .github/scripts/go-uncovered.sh cover.out

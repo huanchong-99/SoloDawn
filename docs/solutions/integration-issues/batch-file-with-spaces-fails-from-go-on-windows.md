@@ -33,7 +33,7 @@ Windows runs a batch file through `cmd.exe /c <command line>`. When that line be
 
 ## Solution
 
-`detachTerminal` (`internal/host/command_windows.go`) gives a `.cmd` a command line with one more pair of quotes around the whole, which is the pair that `cmd.exe` takes off. `TestBatchFileStartsWithSpacesInItsPathAndArguments` runs such a file on Windows.
+`batchCommandLine` (`internal/host/command_windows.go`) gives a `.cmd` a command line with one more pair of quotes around the whole, which is the pair that `cmd.exe` takes off. `TestBatchFileStartsWithSpacesInItsPathAndArguments` runs such a file on Windows.
 
 ## Prevention
 
