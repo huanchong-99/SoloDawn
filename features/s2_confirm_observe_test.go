@@ -216,11 +216,26 @@ func s2ConfirmCount(subject string, got, want int) error {
 	return nil
 }
 
-func (w *s2ConfirmWorld) awaitIdle(ai string) error {
-	return w.observe(func() (bool, error) {
-		ids, err := w.matchRows("member", map[string]any{"id": w.ais[ai].ID, "state": "waiting"})
+func (w *s2ConfirmWorld) awaitIdle(ai string) error { return w.awaitState(ai, "waiting") }
+
+func (w *s2ConfirmWorld) awaitState(ai, state string) error {
+	err := w.observe(func() (bool, error) {
+		ids, err := w.matchRows("member", map[string]any{"id": w.ais[ai].ID, "state": state})
 		return len(ids) == 1, err
 	})
+	if err != nil {
+		return fmt.Errorf("%s in the state %q: %w", ai, state, err)
+	}
+	return nil
+}
+
+// awaitTurnDone waits until the AI has had that turn and is then in that state. The state alone can be the one of
+// before the turn. The host reports "working" to the home before it gives a CLI its text, so after the text it is not.
+func (w *s2ConfirmWorld) awaitTurnDone(ai, pattern, state string) error {
+	if err := w.awaitTurn(ai, pattern); err != nil {
+		return err
+	}
+	return w.awaitState(ai, state)
 }
 
 // noQSessions checks that Q1 holds no session of either task.

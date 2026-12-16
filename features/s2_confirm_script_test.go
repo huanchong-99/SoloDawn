@@ -5,6 +5,7 @@ package features
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/cucumber/godog"
@@ -52,6 +53,8 @@ func (w *s2ConfirmWorld) propose(title, assignee, name string) error {
 	return w.awaitRow("msg", name, &godog.DocString{Content: m5MustJSON(map[string]any{"kind": "brief", "body": map[string]string{"title": title}})})
 }
 
+// personalTask leaves the secretary dormant, with one quiet turn as its next script. A script is read when a CLI
+// starts, and cancelling the task starts the secretary's: the home tells it that the requirement is ready.
 func (w *s2ConfirmWorld) personalTask(title string) error {
 	if err := w.proposeTask(title, s2QPersonalName); err != nil {
 		return err
@@ -68,7 +71,18 @@ func (w *s2ConfirmWorld) personalTask(title string) error {
 	if err := w.awaitRow("task", "task", &godog.DocString{Content: `{"brief":"${brief}","assignee":"${Q-personal}"}`}); err != nil {
 		return err
 	}
-	return w.awaitTurn(s2QPersonalName, `^== .* · assign · instruction$`)
+	if err := w.awaitTurn(s2QPersonalName, `^== .* · assign · instruction$`); err != nil {
+		return err
+	}
+	if err := w.awaitTurnDone(s2SecretaryName, s2BriefConfirmed(title), "dormant"); err != nil {
+		return err
+	}
+	return w.cast.WriteScript(w.cast.P1, s2SecretaryCLI, m5ClaudeScript(nil))
+}
+
+// s2BriefConfirmed matches the turn that tells the secretary of the confirmation of its brief.
+func s2BriefConfirmed(title string) string {
+	return `^Brief "` + regexp.QuoteMeta(title) + `" .* confirmed\.$`
 }
 
 func (w *s2ConfirmWorld) confirm(actor, card string) error {
@@ -78,12 +92,10 @@ func (w *s2ConfirmWorld) confirm(actor, card string) error {
 	return w.answer("ok")
 }
 
-// anotherTask waits until the secretary has used up its script: a script is read when a CLI starts.
+// anotherTask proposes after the first task was cancelled. It waits for the turn of the notice of that, which the
+// quiet script of personalTask takes, so that the CLI that P's message starts is the one that reads the new script.
 func (w *s2ConfirmWorld) anotherTask(title string) error {
-	if err := w.observe(func() (bool, error) {
-		ids, err := w.matchRows("member", map[string]any{"id": w.ais[s2SecretaryName].ID, "state": "dormant"})
-		return len(ids) == 1, err
-	}); err != nil {
+	if err := w.awaitTurnDone(s2SecretaryName, `^Notice \(req_ready\) on REQ-1 `, "dormant"); err != nil {
 		return err
 	}
 	return w.propose(title, s2QPersonalName, "new-brief")
@@ -115,8 +127,13 @@ func (w *s2ConfirmWorld) qOnlyBrief(assigner string) error {
 	return w.awaitRow("task", "task", &godog.DocString{Content: `{"brief":"${brief}","title":"Q-only path","num":1}`})
 }
 
+// assignQTask gives the task to P-work. The secretary does it in the third turn of its script, so P's message waits
+// for the end of the second, the confirmation's: held together, the two would come in one turn, and no third.
 func (w *s2ConfirmWorld) assignQTask(assigner string) error {
 	if assigner == s2SecretaryName {
+		if err := w.awaitTurnDone(s2SecretaryName, s2BriefConfirmed("Q-only path"), "waiting"); err != nil {
+			return err
+		}
 		return w.mention("P", s2SecretaryName, "main", "Give the path to P-work", "assign")
 	}
 	if err := w.send(assigner, "assign", map[string]any{"t": "task", "op": "assign", "id": w.ids["task"], "assignee": w.ids[s2PWorkName]}); err != nil {
