@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 )
@@ -27,24 +28,40 @@ func init() {
 	})
 }
 
-// dshLevels holds DSH's permission mode by level: at level 1 its sandbox
+// dshLevels holds DSH's permission preset by level: at level 1 its sandbox
 // refuses every write, at level 3 it refuses nothing and asks nothing.
 var dshLevels = map[int]string{1: "read-only", 3: "danger-full-access"}
 
+// dshPermission is the entry of the --patch file that sets the preset of a new
+// session, whose name follows it. The file ranks above the user's own DSH
+// configuration, and an entry replaces all of the one below it: without the
+// table DSH has no read-only.
+const dshPermission = `- id: permission
+  config:
+    presets:
+      read-only: {sandbox: read-only, approval: ask}
+      workspace-write: {sandbox: workspace-write, approval: ask}
+      danger-full-access: {sandbox: danger-full-access, approval: never}
+    defaultPreset: `
+
 type dshDriver struct{}
 
-// dshAppBundle is the CLI path inside DSH's macOS desktop app bundle
-// (verified on macOS with DSH 0.2.2-rc.5). Overridden only in unit tests.
-var dshAppBundle = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+// dshAppCLI is the CLI inside DSH's desktop app, which puts dsh on PATH only
+// when its user asks for it. It is empty on Linux, where the app has no fixed
+// place. Overridden only in unit tests.
+var dshAppCLI = map[string]string{
+	"darwin":  "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh",
+	"windows": os.Getenv("LocalAppData") + `\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`,
+}[runtime.GOOS]
 
-// Binary returns "dsh" when found on PATH, else the macOS desktop app bundle
-// CLI when that file exists.
+// Binary returns "dsh" when found on PATH, else the desktop app's CLI when
+// that file exists.
 func (dshDriver) Binary() string {
 	if _, err := exec.LookPath("dsh"); err == nil {
 		return "dsh"
 	}
-	if _, err := os.Stat(dshAppBundle); err == nil {
-		return dshAppBundle
+	if _, err := os.Stat(dshAppCLI); err == nil {
+		return dshAppCLI
 	}
 	return "dsh"
 }
@@ -54,17 +71,17 @@ func (dshDriver) Interactive(Launch) ([]string, string, error) {
 }
 
 func (d dshDriver) Start(ctx context.Context, l Launch) (Process, error) {
-	mode, ok := dshLevels[l.Level]
+	preset, ok := dshLevels[l.Level]
 	if !ok {
 		return nil, fmt.Errorf("dsh: level %d is not declared", l.Level)
 	}
-	args, cleanup, err := dshLaunchArgs(l)
+	patch, cleanup, err := dshPatchFile(dshPatch(preset, l.RepoConfig))
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, d.Binary(), args...)
+	cmd := exec.CommandContext(ctx, d.Binary(), "--profile", "acp", "--patch", patch)
 	cmd.Dir = l.Folder
-	cmd.Env = append(os.Environ(), "NO_COLOR=1", "DSH_PERMISSION_MODE="+mode)
+	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	detachTerminal(cmd)
 	cmd.WaitDelay = commandWaitDelay
 	stdin, stdout, err := startCodexCmd(cmd)
@@ -98,16 +115,14 @@ func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, cleanup fu
 	return p
 }
 
-func dshLaunchArgs(l Launch) ([]string, func(), error) {
-	args := []string{"--profile", "acp"}
-	if l.RepoConfig {
-		return args, func() {}, nil
+// dshPatch is the configuration of a session: its permission preset, and
+// without repoConfig the switch that keeps the repository's instructions out.
+func dshPatch(preset string, repoConfig bool) string {
+	patch := dshPermission + preset + "\n"
+	if !repoConfig {
+		patch += "- id: agent-instructions\n  disabled: true\n"
 	}
-	path, cleanup, err := dshPatchFile("- id: agent-instructions\n  disabled: true\n")
-	if err != nil {
-		return nil, nil, err
-	}
-	return append(args, "--patch", path), cleanup, nil
+	return patch
 }
 
 var dshWriteFile = os.WriteFile
@@ -456,7 +471,7 @@ func (p *dshProcess) handleResponse(frame dshRPCFrame) {
 func (p *dshProcess) finishPrompt(frame dshRPCFrame) {
 	clear(p.tools)
 	if frame.Error != nil {
-		msg := frame.Error.Message
+		msg := strings.TrimPrefix(frame.Error.Message, "Internal error: turn failed: ")
 		if dshAuthError(msg) {
 			p.events <- Event{Kind: LoginInvalid, Text: msg}
 		}
@@ -487,12 +502,11 @@ func dshNoSessionError(msg string) bool {
 	return strings.Contains(lower, "not found") || strings.Contains(lower, "not resumable")
 }
 
+// dshAuthError reports whether a failed turn is the fault of the sign-in: DSH
+// passes on only the text, its own for a missing key or account and DeepSeek's
+// for a refused key.
 func dshAuthError(msg string) bool {
-	lower := strings.ToLower(msg)
-	return strings.Contains(lower, "no api key") ||
-		strings.Contains(lower, "deepseek_api_key") ||
-		strings.Contains(lower, "unauthorized") ||
-		strings.Contains(lower, "invalid api key")
+	return containsClaudeFold(msg, "no api key", "authentication fails", "invalid api key", "unauthorized", "sign in to deepseek")
 }
 
 var dshCategoryTokens = []struct {

@@ -1,0 +1,68 @@
+name: DSH live
+
+# Takes the real DSH desktop app for Windows through the node's driver: TestDSHLive of
+# features/host_dsh_live_test.go, with a model endpoint that the test scripts on the same computer.
+# Started by hand for each new version of DSH. The default is the version that the driver contract
+# names as tested (planning/contracts/step-3/drivers.md section 8).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the DSH desktop app
+        default: 0.3.0-rc.3
+  push:
+    branches: [feat/dsh-real-use]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      # DSH's GitHub releases carry no installer; its own update feed names this address.
+      - name: Install the DSH desktop app for this user
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version || '0.3.0-rc.3' }}
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'dsh-setup.exe'
+          curl.exe -fsSL --retry 3 -o $setup "https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-$env:VERSION-win-x64.exe"
+          if ($LASTEXITCODE -ne 0) { throw "the download ended with $LASTEXITCODE" }
+          $signature = Get-AuthenticodeSignature $setup
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid') { throw 'the installer has no valid signature' }
+          $installer = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "the installer ended with $($installer.ExitCode)" }
+          Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Format-List DisplayName, DisplayVersion, InstallLocation, UninstallString
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" | Out-String
+          Measure-Command { & "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" --version | Out-Host } | Select-Object TotalSeconds
+      - run: go test -count=1 -v -tags acceptance,dshlive -run '^TestDSHLive$' -timeout 15m ./features/
+
+  # While this branch is open: the Go unit tests of the host, which no pull request runs on Windows.
+  unit:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - run: go test -covermode=atomic -coverprofile=cover.out ./internal/host/...
+      - run: .github/scripts/go-uncovered.sh cover.out

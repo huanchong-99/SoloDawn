@@ -79,16 +79,16 @@ func TestDSHDriverBinaryAndInteractive(t *testing.T) {
 	}
 	binDir := buildFakeDSH(t)
 	t.Setenv("PATH", t.TempDir())
-	prev := dshAppBundle
-	t.Cleanup(func() { dshAppBundle = prev })
-	dshAppBundle = filepath.Join(t.TempDir(), "missing")
+	prev := dshAppCLI
+	t.Cleanup(func() { dshAppCLI = prev })
+	dshAppCLI = filepath.Join(t.TempDir(), "missing")
 	codexEqual(t, (dshDriver{}).Binary(), "dsh")
 	codexEqual(t, driverBinary("dsh"), "dsh")
 	codexEqual(t, driverBinary("unknown"), "unknown")
 
 	fakeApp := filepath.Join(t.TempDir(), "dsh")
 	codexNoErr(t, os.WriteFile(fakeApp, []byte("#!/bin/sh\n"), 0o700))
-	dshAppBundle = fakeApp
+	dshAppCLI = fakeApp
 	codexEqual(t, (dshDriver{}).Binary(), fakeApp)
 
 	t.Setenv("PATH", binDir)
@@ -112,11 +112,48 @@ func TestDSHStartValidationAndErrors(t *testing.T) {
 		t.Fatal("expected patch write error")
 	}
 	t.Setenv("PATH", t.TempDir())
-	prev := dshAppBundle
-	dshAppBundle = filepath.Join(t.TempDir(), "missing")
-	t.Cleanup(func() { dshAppBundle = prev })
-	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 1, RepoConfig: true}); err == nil {
+	prev := dshAppCLI
+	dshAppCLI = filepath.Join(t.TempDir(), "missing")
+	t.Cleanup(func() { dshAppCLI = prev })
+	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 1}); err == nil {
 		t.Fatal("expected missing binary error")
+	}
+}
+
+// The patch ranks above the user's own DSH configuration, so a default preset
+// there cannot take the level's place. features/host_dsh_live_test.go has the
+// real DSH read it.
+func TestDSHPatchCarriesTheLevel(t *testing.T) {
+	permission := `- id: permission
+  config:
+    presets:
+      read-only: {sandbox: read-only, approval: ask}
+      workspace-write: {sandbox: workspace-write, approval: ask}
+      danger-full-access: {sandbox: danger-full-access, approval: never}
+    defaultPreset: `
+	codexEqual(t, dshPatch(dshLevels[1], true), permission+"read-only\n")
+	codexEqual(t, dshPatch(dshLevels[3], false), permission+"danger-full-access\n- id: agent-instructions\n  disabled: true\n")
+}
+
+// The texts are those of DSH 0.3.0 and of DeepSeek's API; nothing but the text
+// of a failure reaches the driver.
+func TestDSHAuthErrorKnowsTheTextsOfARefusedSignIn(t *testing.T) {
+	for msg, want := range map[string]bool{
+		`llm-deepseek: no API key for provider route "deepseek-official"; store DEEPSEEK_API_KEY through the credentials service`: true,
+		"Authentication Fails (auth header format should be Bearer sk-...)":                                                       true,
+		"Authentication Fails, Your api key: ****0000 is invalid":                                                                 true,
+		"Invalid API key provided": true,
+		"401 Unauthorized":         true,
+		"Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.":    true,
+		"The DeepSeek account signed out before this request finished. Sign in to DeepSeek to use the account provider.": true,
+		"Insufficient Balance":               false,
+		"Rate Limit Reached":                 false,
+		"Server Overloaded":                  false,
+		"DeepSeek Messages transport failed": false,
+	} {
+		if got := dshAuthError(msg); got != want {
+			t.Errorf("dshAuthError(%q) = %v, want %v", msg, got, want)
+		}
 	}
 }
 
@@ -189,7 +226,9 @@ func TestDSHResumeNoSessionAndAuthError(t *testing.T) {
 			{"dir":"stdin","msg":{"method":"session/resume","params":{"sessionId":"dsh-r1"}}},
 			{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[]}}},
 			{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"dsh-r1","prompt":[{"type":"text","text":"hi"}]}}},
-			{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","error":{"code":-32603,"message":"llm-deepseek: no API key for provider route"}}},
+			{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","error":{"code":-32603,"message":"Internal error: turn failed: llm-deepseek: no API key for provider route"}}},
+			{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"dsh-r1","prompt":[{"type":"text","text":"again"}]}}},
+			{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","error":{"code":-32603,"message":"Internal error: turn failed: Insufficient Balance"}}},
 			{"dir":"eof"}
 		]}`
 		useFakeDSH(t, script)
@@ -201,6 +240,8 @@ func TestDSHResumeNoSessionAndAuthError(t *testing.T) {
 		codexNoErr(t, proc.Turn("hi"))
 		codexEqual(t, <-proc.Events(), Event{Kind: LoginInvalid, Text: "llm-deepseek: no API key for provider route"})
 		codexEqual(t, <-proc.Events(), Event{Kind: TurnEnded, Status: "failed", Text: "llm-deepseek: no API key for provider route"})
+		codexNoErr(t, proc.Turn("again"))
+		codexEqual(t, <-proc.Events(), Event{Kind: TurnEnded, Status: "failed", Text: "Insufficient Balance"})
 		codexNoErr(t, proc.Close())
 		dshEvents(t, proc.Events())
 	})

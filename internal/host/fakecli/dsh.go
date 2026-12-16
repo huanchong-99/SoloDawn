@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // dshWrite is one call of DSH's write tool, with the outcome that DSH 0.3.0-rc.2
-// gave it under each DSH_PERMISSION_MODE: read-only refuses it, workspace-write
+// gave it under each permission preset: read-only refuses it, workspace-write
 // (the default) allows a path inside the session's folder, danger-full-access
 // allows every path. DSH asks for no permission in any of them.
 func (p *process) dshWrite(msg []byte) error {
@@ -17,7 +18,10 @@ func (p *process) dshWrite(msg []byte) error {
 	if err := json.Unmarshal(msg, &call); err != nil {
 		return err
 	}
-	mode := cmp.Or(os.Getenv("DSH_PERMISSION_MODE"), "workspace-write")
+	patch, _ := os.ReadFile(value(p.args, "--patch"))
+	_, preset, _ := strings.Cut(string(patch), "defaultPreset: ")
+	preset, _, _ = strings.Cut(preset, "\n")
+	mode := cmp.Or(preset, "workspace-write")
 	status, text := "failed", fmt.Sprintf("Error: [sandbox: file access denied under %s mode]", mode)
 	if mode == "danger-full-access" || mode == "workspace-write" && filepath.IsLocal(call.Path) {
 		if err := os.WriteFile(call.Path, []byte(call.Text), 0o600); err != nil {

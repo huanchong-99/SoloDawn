@@ -379,7 +379,7 @@ jobs:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
       # Vet compiles the tests too, so the macOS and Windows test files build somewhere.
-      - run: go vet ./... && go vet -tags acceptance ./features/...
+      - run: go vet ./... && go vet -tags acceptance,dshlive ./features/...
         env:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.os }}
