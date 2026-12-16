@@ -486,9 +486,7 @@ func (h *Host) RecordHome(entry proto.Home, addrs []string) error {
 	}
 	group := string(entry.Group)
 	d := deliv(h)
-	if d.replaceHome(group, entry.Home) || moved {
-		h.Rows.Reset(group)
-	}
+	d.replaceHome(h, group, entry.Home, moved)
 	ensureGroupSynced(h, d, entry.Home, group)
 	return h.EnsureHomeConnections()
 }

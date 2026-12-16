@@ -251,6 +251,14 @@ func extReport(h *Host, key aiGroupKey) {
 	sendMemberStatus(context.Background(), h, stateOf(h), s.Home, key.group, key.member, nil)
 }
 
+func extDrainAndWake(h *Host, d *delivery, key aiGroupKey) {
+	ep := extOf(h)
+	ep.take.Lock()
+	drainOpenWaits(h, d, key, externalAgent)
+	ep.take.Unlock()
+	extWake(h, key)
+}
+
 // ExternalTake hands out the next items of an external AI and opens its run
 // (contracts/step-3/external.md section 3.2). It reports false when nothing
 // can be handed out now.

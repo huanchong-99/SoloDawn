@@ -155,7 +155,7 @@ func (d *delivery) groupsForHomeLocked(homes []proto.Home, device string) []stri
 		}
 	}
 	for _, entry := range homes {
-		if entry.Home == device {
+		if entry.Home == device && d.groups[string(entry.Group)] == nil {
 			seen[string(entry.Group)] = true
 		}
 	}
@@ -209,16 +209,18 @@ func (d *delivery) startGroupJobLocked(group, device string) syncJob {
 	return syncJob{group: group, since: gs.cursor, token: gs.token}
 }
 
-func (d *delivery) replaceHome(group, device string) bool {
+func (d *delivery) replaceHome(h *Host, group, device string, moved bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	gs := d.groups[group]
-	if gs == nil || gs.home == device {
-		return false
+	if !moved && (gs == nil || gs.home == device) {
+		return
 	}
-	d.dropLocked(group, gs)
-	*gs = groupSync{home: device}
-	return true
+	h.Rows.Reset(group)
+	if gs != nil {
+		d.dropLocked(group, gs)
+		*gs = groupSync{home: device}
+	}
 }
 
 // dropLocked drops what a home sent for a group.
@@ -233,6 +235,22 @@ func (d *delivery) dropLocked(group string, gs *groupSync) {
 func (d *delivery) forget(group string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.forgetLocked(group)
+}
+
+// forgetHome drops group if device is still its recorded home.
+func (d *delivery) forgetHome(group, device string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	gs := d.groups[group]
+	if gs == nil || gs.home != device {
+		return false
+	}
+	d.forgetLocked(group)
+	return true
+}
+
+func (d *delivery) forgetLocked(group string) {
 	if gs := d.groups[group]; gs != nil {
 		d.dropLocked(group, gs)
 		delete(d.groups, group)
@@ -300,7 +318,7 @@ func (d *delivery) planGroupSync(h *Host, device, group string) (syncJob, chan s
 		gs.waiters = append(gs.waiters, ch)
 		return syncJob{}, ch, false
 	}
-	if _, ok := joinCachedGroup(h, group); ok {
+	if _, ok := joinCachedGroup(h, group); ok || gs != nil && gs.home != device {
 		return syncJob{}, nil, true
 	}
 	gs = d.groupLocked(group, device)
@@ -311,8 +329,9 @@ func (d *delivery) planGroupSync(h *Host, device, group string) (syncJob, chan s
 func (d *delivery) removeGroupWaiter(group string, ch chan struct{}) {
 	match := func(cur chan struct{}) bool { return cur == ch }
 	d.mu.Lock()
-	gs := d.groups[group]
-	gs.waiters = slices.DeleteFunc(gs.waiters, match)
+	if gs := d.groups[group]; gs != nil {
+		gs.waiters = slices.DeleteFunc(gs.waiters, match)
+	}
 	d.mu.Unlock()
 }
 
@@ -841,9 +860,9 @@ func (d *delivery) heldKeys() []aiGroupKey {
 // sweep that finds the AI stepping makes that step look again.
 func (d *delivery) sweepKeys() []aiGroupKey {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	keys := slices.AppendSeq(slices.Collect(maps.Keys(d.busy)), maps.Keys(d.held))
-	return sortedKeys(slices.AppendSeq(keys, maps.Keys(d.pre)))
+	keys := slices.Collect(maps.Keys(d.busy))
+	d.mu.Unlock()
+	return sortedKeys(append(keys, d.heldKeys()...))
 }
 
 func sortedKeys(keys []aiGroupKey) []aiGroupKey {
@@ -912,11 +931,11 @@ func stepAI(h *Host, d *delivery, key aiGroupKey) bool {
 		}
 		return false
 	}
-	drainOpenWaits(h, d, key, ai.agent)
 	if ai.agent == externalAgent {
-		extWake(h, key)
+		extDrainAndWake(h, d, key)
 		return false
 	}
+	drainOpenWaits(h, d, key, ai.agent)
 	return stepSessions(h, d, key, ai)
 }
 
