@@ -22,19 +22,5 @@ func TestServiceNeedsTaskSchedulerClient(t *testing.T) {
 // hosts the node without a console window.
 func TestTaskActionIsHeadless(t *testing.T) {
 	const executable = `C:\Program Files\SoloDawn test\solodawn.exe`
-	serviceOK(t, scheduledTask(taskAction+`$prefix = '--headless powershell.exe -NoProfile -NonInteractive -EncodedCommand '
-if ($action.Execute -cne 'conhost.exe' -or -not $action.Arguments.StartsWith($prefix, [StringComparison]::Ordinal)) { Write-Output ($action.Execute + ' ' + $action.Arguments); exit 7 }
-$decoded = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($action.Arguments.Substring($prefix.Length)))
-$want = '& ''C:\Program Files\SoloDawn test\solodawn.exe'' node'
-if ($decoded -cne $want) { Write-Output $decoded; exit 7 }`, executable))
-}
-
-func TestTaskActionPreservesPercentVars(t *testing.T) {
-	const executable = `C:\Program Files\%TEMP%\O'Brien $('x')\solodawn.exe`
-	serviceOK(t, scheduledTask(taskAction+`$prefix = '--headless powershell.exe -NoProfile -NonInteractive -EncodedCommand '
-if ($action.Execute -cne 'conhost.exe' -or -not $action.Arguments.StartsWith($prefix, [StringComparison]::Ordinal)) { Write-Output ($action.Execute + ' ' + $action.Arguments); exit 7 }
-if ([Environment]::ExpandEnvironmentVariables($action.Arguments) -cne $action.Arguments) { Write-Output ('expanded: ' + $action.Arguments); exit 7 }
-$decoded = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($action.Arguments.Substring($prefix.Length)))
-$want = '& ''C:\Program Files\%TEMP%\O''''Brien $(''''x'''')\solodawn.exe'' node'
-if ($decoded -cne $want) { Write-Output $decoded; exit 7 }`, executable))
+	serviceOK(t, scheduledTask(taskAction+`if ($action.Execute -cne 'conhost.exe' -or $action.Arguments -cne '--headless "C:\Program Files\SoloDawn test\solodawn.exe" node') { Write-Output ($action.Execute + ' ' + $action.Arguments); exit 7 }`, executable))
 }

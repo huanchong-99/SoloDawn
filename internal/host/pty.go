@@ -218,8 +218,8 @@ func ptyActivate(part *ptyPart, slot aiSlot, handle ptyHandle, cmd *gopty.Cmd, o
 		outDone:  make(chan struct{}),
 		done:     make(chan struct{}),
 	}
-	part.activate(slot, p)
 	part.watch.start(slot)
+	part.activate(slot, p)
 	go p.waitLoop(cmd)
 	return p
 }

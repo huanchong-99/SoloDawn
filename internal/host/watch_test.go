@@ -422,3 +422,45 @@ func TestLateWatchItemAfterPTYStopDoesNotSurvive(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLateWatchItemAfterRestartDoesNotGrantNextTakeover(t *testing.T) {
+	h := newPTYTestHost(t)
+	slot := aiSlot{ptyTestGroupID, ptyTestAIID}
+	key := SessionKey{Group: slot.group, Member: slot.member}
+	if err := h.Sessions.Create(Session{SessionKey: key, Kind: GroupSession, Agent: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	// Session left in Takeover across a node restart, with no running PTY.
+	if err := h.Sessions.Move(key, Dormant, Takeover); err != nil {
+		t.Fatal(err)
+	}
+	h.Rows.Put(slot.group, "member", "by", json.RawMessage(marshalWire(proto.MemberRow{RowHeader: proto.RowHeader{ID: "by"}, User: "watcher"})))
+	v := verifiedItem{
+		group: slot.group,
+		home:  "home",
+		item:  proto.Item{Item: 1, AI: proto.ID(slot.member), Why: "watch"},
+	}
+	v.wire.Msg = json.RawMessage(marshalWire(proto.MsgRow{By: "by", Mentions: []string{}}))
+	watchItem(h, v)
+	if got := h.Watchers(slot.group, slot.member); !reflect.DeepEqual(got, []string{}) {
+		t.Fatalf("after restart without PTY: watchers = %v, want []", got)
+	}
+	registerPTYTestDriver(t, "watch-restart", func(Launch) ([]string, string, error) {
+		return ptyHelperArgv(t, "pty-echo"), "watch-restart", nil
+	})
+	pty, _, err := h.StartPTY(slot.group, slot.member, "watch-restart", Launch{Folder: t.TempDir()}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Watchers(slot.group, slot.member); !reflect.DeepEqual(got, []string{}) {
+		t.Fatalf("at start of next takeover: watchers = %v, want []", got)
+	}
+	v.item.Item = 2
+	watchItem(h, v)
+	if got := h.Watchers(slot.group, slot.member); !reflect.DeepEqual(got, []string{"watcher"}) {
+		t.Fatalf("during next takeover: watchers = %v, want [watcher]", got)
+	}
+	if err := pty.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

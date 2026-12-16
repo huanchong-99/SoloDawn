@@ -1474,6 +1474,14 @@ func seedWatchSession(t *testing.T, h *host.Host, group, member, user, device st
 	key := host.SessionKey{Group: group, Member: member}
 	mustNoErr(t, h.Sessions.Create(host.Session{SessionKey: key, Kind: host.GroupSession, Agent: "external"}))
 	mustNoErr(t, h.Sessions.Move(key, host.Dormant, host.Takeover))
+	exe, err := os.Executable()
+	mustNoErr(t, err)
+	driver := "node-watch-drv-" + member
+	host.Drivers[driver] = nodePTYTestDriver{exe: exe}
+	t.Cleanup(func() { delete(host.Drivers, driver) })
+	p, _, err := h.StartPTY(group, member, driver, host.Launch{Folder: t.TempDir(), Level: 3}, nil)
+	mustNoErr(t, err)
+	t.Cleanup(func() { p.Close() })
 }
 
 // addWatchGrant gives the person of seedWatchSession a watch grant for the AI.
