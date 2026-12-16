@@ -81,8 +81,10 @@ type preemption struct {
 }
 
 // delivery holds per-host sync cursors, held queues and open pre-emptions via Part[delivery](h).
+// take serializes drainOpenWaits and takeEligibleBatch (ordered before mu);
 // mu guards in-memory state only and is never held across store, session or hold calls (Rows.mu is a leaf lock).
 type delivery struct {
+	take          sync.Mutex
 	mu            sync.Mutex
 	wg            sync.WaitGroup
 	groups        map[string]*groupSync
@@ -1219,17 +1221,18 @@ func refuseHeldNotHosted(h *Host, d *delivery, key aiGroupKey) {
 }
 
 func drainOpenWaits(h *Host, d *delivery, key aiGroupKey, agent string) {
+	d.take.Lock()
+	defer d.take.Unlock()
 	d.mu.Lock()
-	queue := d.held[key]
-	delete(d.held, key)
+	queue := slices.Clone(d.held[key])
 	d.mu.Unlock()
-	var kept []verifiedItem
+	handed := map[int64]bool{}
 	for _, v := range queue {
-		if !tryOpenWait(h, v, agent) {
-			kept = append(kept, v)
+		if tryOpenWait(h, v, agent) {
+			handed[v.item.Item] = true
 		}
 	}
-	d.prependHeld(key, kept)
+	d.removeHeldItems(key, handed)
 }
 
 func (d *delivery) groupSyncActive(group string) bool {
@@ -1247,6 +1250,8 @@ func (d *delivery) removeHeldItems(key aiGroupKey, ids map[int64]bool) {
 }
 
 func takeEligibleBatch(h *Host, d *delivery, key aiGroupKey, ai aiInfo) (routedTarget, []verifiedItem, bool) {
+	d.take.Lock()
+	defer d.take.Unlock()
 	d.mu.Lock()
 	queue := slices.Clone(d.held[key])
 	jumpsOnly := len(d.pre[key]) > 0

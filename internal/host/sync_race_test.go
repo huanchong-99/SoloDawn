@@ -301,9 +301,18 @@ func TestExternalTakeAndDrainOpenWaitsDoNotDuplicateItem(t *testing.T) {
 	}()
 	<-entered
 
-	ho, ok, err := h.ExternalTake(testGroup1, testAI1)
+	extDone := make(chan struct{})
+	var ho proto.Handout
+	var ok bool
+	var err error
+	go func() {
+		ho, ok, err = h.ExternalTake(testGroup1, testAI1)
+		close(extDone)
+	}()
+	waitGoroutineBlockedOnMutex(t, "takeEligibleBatch")
 	close(release)
 	<-stepDone
+	<-extDone
 
 	if err != nil {
 		t.Fatalf("ExternalTake err = %v", err)
@@ -325,9 +334,47 @@ func TestExternalTakeAndDrainOpenWaitsDoNotDuplicateItem(t *testing.T) {
 func TestStuckExternalStatusDoesNotBlockOtherAITurn(t *testing.T) {
 	r := newExternalRig(t, false)
 	h := r.h
-	extKey := aiGroupKey{group: testGroup1, member: testAI1}
+	d := deliv(h)
+	key1 := aiGroupKey{group: testGroup1, member: testAI1}
+	key2 := aiGroupKey{group: testGroup1, member: testAI2}
 
-	r.pushExternalItem(proto.Item{Item: 5, Why: "mention", Msg: testMsg1})
+	// Hold both AIs' items first and wait until testAI2's push-spawned deliver has seen the hold.
+	heldSeen := make(chan struct{})
+	r.setHold(func(_ *Host, key SessionKey) (string, bool) {
+		if key.Member == testAI2 {
+			select {
+			case <-heldSeen:
+			default:
+				close(heldSeen)
+			}
+		}
+		return "test", true
+	})
+
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 7, AI: testAI2, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "work"))
+	<-heldSeen
+	r.waitUntil("testAI2 held and idle", func() bool {
+		d.mu.Lock()
+		busy := d.busy[key2]
+		d.mu.Unlock()
+		return !busy && h.QueuedCount(testGroup1, testAI2) == 1
+	})
+
+	woken := extWaker(h, key1)
+	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 5, AI: testAI1, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "hi"))
+	<-woken
+
+	if len(r.runtime.recorded()) != 0 {
+		t.Fatalf("got %d turns while held, want 0", len(r.runtime.recorded()))
+	}
+
+	// Allow testAI1 to take item 5 (blocking on member status) while testAI2 stays held.
+	r.setHold(func(_ *Host, key SessionKey) (string, bool) {
+		if key.Member == testAI2 {
+			return "test", true
+		}
+		return "", false
+	})
 
 	statusEntered := make(chan struct{})
 	releaseStatus := make(chan struct{})
@@ -356,22 +403,27 @@ func TestStuckExternalStatusDoesNotBlockOtherAITurn(t *testing.T) {
 	}()
 	<-statusEntered
 
-	// Queue a second item on the external AI and a mention on the managed CLI AI (testAI2).
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 6, AI: testAI1, Why: "mention", Msg: testMsg2}, r.makeTextMsg(testMsg2, nil, "next"))
-	r.pushItem(r.homeKey, r.homeKey.ID(), testGroup1, proto.Item{Item: 7, AI: testAI2, Why: "mention", Msg: testMsg1}, r.makeTextMsg(testMsg1, nil, "work"))
+	// Put a second held item on testAI1 without spawning a separate deliver goroutine,
+	// lift the hold, and run a single Deliver(h, "", "") which visits testAI1 before testAI2.
+	d.mu.Lock()
+	d.held[key1] = append(d.held[key1], verifiedItem{group: testGroup1, home: r.homeKey.ID(), item: proto.Item{Item: 6, AI: testAI1, Why: "mention", Msg: testMsg2}})
+	d.mu.Unlock()
 
-	// Sweeping starting from the external AI must not block on ep.take and must deliver testAI2's turn.
+	r.setHold(func(*Host, SessionKey) (string, bool) { return "", false })
+
 	sweepDone := make(chan struct{})
 	go func() {
-		deliverNow(h, extKey.group, extKey.member)
+		Deliver(h, "", "")
 		close(sweepDone)
 	}()
 
 	select {
 	case <-sweepDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(2 * time.Second):
+		turns := len(r.runtime.recorded())
 		close(releaseStatus)
-		t.Fatalf("timed out waiting for deliverNow while external member_status was blocked; saw %d recorded turns", len(r.runtime.recorded()))
+		<-sweepDone
+		t.Fatalf("timed out waiting for Deliver while external member status was blocked; saw %d recorded turns", turns)
 	}
 
 	r.waitUntil("managed AI received turn", func() bool {
