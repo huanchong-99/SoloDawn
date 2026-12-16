@@ -328,6 +328,8 @@ it('says before the first request that a CLI which runs with an API key only has
   expect(notes).toHaveLength(1);
   expect(notes[0]).toContain('DSH has no working API key.');
   expect(notes[0]).toContain('an account sign-in does not count');
+  expect(notes[0]).toContain('Then check again on the Computers page');
+  expect(all('.note button')).toHaveLength(0);
 });
 
 it('reminds to answer the AI in its own chat, which can be put away', async () => {

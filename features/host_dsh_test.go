@@ -123,6 +123,10 @@ func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^a fake DSH binary on PATH with an account sign-in and no API key$`, w.givenNoKey)
 	sc.Step(`^DSH offers no model and is reported as not usable$`, w.thenNoKey)
 
+	sc.Step(`^a fake DSH session that has lost its API key$`, w.givenLostKey)
+	sc.Step(`^a turn runs with the model "([^"]+)"$`, w.whenChosenModel)
+	sc.Step(`^the turn is refused as a sign-in problem$`, w.thenLoginInvalid)
+
 	sc.Step(`^a fake DSH session that worked with "DeepSeek-V4-Pro"$`, w.givenOtherModel)
 	sc.Step(`^the session goes on with the model left to DSH$`, w.whenDefaultModel)
 	sc.Step(`^the turn runs with the first model that DSH lists$`, w.thenResumed)
@@ -351,6 +355,39 @@ func (w *hostDSHWorld) givenOtherModel() error {
 func (w *hostDSHWorld) whenDefaultModel() (err error) {
 	w.events, err = runOneDSHTurn(host.Launch{Folder: w.dir, Session: w.sessionA, Level: 1, Shim: []string{"solodawn", "mcp"}}, "turn 2")
 	return err
+}
+
+func (w *hostDSHWorld) givenLostKey() error {
+	const leftover = `["deepseek-official","deepseek-v4-flash"]`
+	return w.setupEnv(`{"session":"dsh-no-key","steps":[
+		{"dir":"stdin","msg":{"method":"initialize"}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
+		{"dir":"stdin","msg":{"method":"session/new"}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[` +
+		dshModelOption(leftover, `{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"}`) + `]}}},
+		{"dir":"eof"}
+	]}`)
+}
+
+func (w *hostDSHWorld) whenChosenModel(model string) error {
+	proc, err := host.Drivers["dsh"].Start(context.Background(), host.Launch{Folder: w.dir, Level: 1, Model: model, Shim: []string{"solodawn", "mcp"}})
+	if err != nil {
+		return err
+	}
+	if err := proc.Turn("hello"); err == nil {
+		return fmt.Errorf("the turn began without a key")
+	}
+	for e := range proc.Events() {
+		w.events = append(w.events, e)
+	}
+	return nil
+}
+
+func (w *hostDSHWorld) thenLoginInvalid() error {
+	if len(w.events) != 1 || w.events[0].Kind != host.LoginInvalid {
+		return fmt.Errorf("the sign-in is not blamed: %+v", w.events)
+	}
+	return nil
 }
 
 func (w *hostDSHWorld) givenCancel() error {

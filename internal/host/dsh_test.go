@@ -142,6 +142,9 @@ func TestDSHPatchCarriesTheLevel(t *testing.T) {
 func TestDSHAuthErrorKnowsTheTextsOfARefusedSignIn(t *testing.T) {
 	for msg, want := range map[string]bool{
 		`llm-deepseek: no API key for provider route "deepseek-official"; store DEEPSEEK_API_KEY through the credentials service`: true,
+		`llm-deepseek: no credential for provider route "deepseek-official"`:                                                      true,
+		"llm-deepseek: the API key resolved from DEEPSEEK_API_KEY is blank; set DEEPSEEK_API_KEY to the raw key":                  true,
+		"llm-deepseek: the API key resolved from DEEPSEEK_API_KEY contains characters no HTTP header can carry":                   true,
 		"Authentication Fails (auth header format should be Bearer sk-...)":                                                       true,
 		"Authentication Fails, Your api key: ****0000 is invalid":                                                                 true,
 		"Invalid API key provided": true,
@@ -165,6 +168,9 @@ const (
 	dshFlash   = `["deepseek-official","deepseek-flash"]`
 	dshPro     = `["deepseek-official","deepseek-v4-pro"]`
 	dshDefault = `["deepseek-official","deepseek-v4-flash"]`
+
+	dshOpenAI  = `["openai","gpt-5.1"]`
+	dshGateway = `["gateway","openai/gpt-5.1"]` // another account's way to the same model
 )
 
 // dshOptions is the configuration of a session with the model current and a
@@ -188,6 +194,7 @@ func TestDSHGivesEverySessionItsModel(t *testing.T) {
 		sets           []string // the models that DSH is told to use, in this order
 		refuse         bool     // DSH refuses the last of them
 		err            string
+		signIn         bool // the sign-in is at fault
 	}{
 		"default of a new session":          {options: dshOptions(dshDefault, dshDefault, dshFlash, dshPro), sets: []string{dshFlash, dshFlash}},
 		"default of a session with another": {session: "s1", options: dshOptions(dshPro, dshFlash, dshPro), sets: []string{dshFlash, dshFlash}},
@@ -198,6 +205,19 @@ func TestDSHGivesEverySessionItsModel(t *testing.T) {
 		"not in the list": {
 			model: "flash", options: dshOptions(dshFlash, dshFlash, dshPro),
 			err: `dsh: no model "flash", only deepseek-official/deepseek-flash, deepseek-official/deepseek-v4-pro`,
+		},
+		"chosen without a key": {
+			model: "deepseek-official/deepseek-flash", options: dshOptions(dshDefault, dshDefault),
+			err: `dsh: no API key for model "deepseek-official/deepseek-flash"`, signIn: true,
+		},
+		"chosen by an id that ends another": {model: "openai/gpt-5.1", options: dshOptions(dshDefault, dshGateway, dshOpenAI), sets: []string{dshOpenAI}},
+		"an id that only ends another": {
+			model: "openai/gpt-5.1", options: dshOptions(dshFlash, dshFlash, dshGateway),
+			err: `dsh: no model "openai/gpt-5.1", only deepseek-official/deepseek-flash, gateway/openai/gpt-5.1`,
+		},
+		"a name that two providers have": {
+			model: "gpt-5.1", options: dshOptions(dshDefault, dshGateway, dshOpenAI),
+			err: `dsh: model "gpt-5.1" is offered by more than one provider: gateway/openai/gpt-5.1, openai/gpt-5.1`,
 		},
 		"chosen and refused":  {model: "deepseek-flash", options: dshOptions(dshPro, dshFlash, dshPro), sets: []string{dshFlash}, refuse: true, err: "refused"},
 		"default and refused": {options: dshOptions(dshPro, dshFlash, dshPro), sets: []string{dshFlash}, refuse: true, err: "refused"},
@@ -235,7 +255,11 @@ func TestDSHGivesEverySessionItsModel(t *testing.T) {
 			err = p.Turn("x")
 			if c.err != "" {
 				codexEqual(t, fmt.Sprint(err), c.err)
-				codexEqual(t, len(dshEvents(t, p.Events())), 0)
+				var want []Event
+				if c.signIn {
+					want = []Event{{Kind: LoginInvalid, Text: c.err}}
+				}
+				codexEqual(t, dshEvents(t, p.Events()), want)
 				return
 			}
 			codexNoErr(t, err)
@@ -247,13 +271,40 @@ func TestDSHGivesEverySessionItsModel(t *testing.T) {
 	}
 }
 
-// A DSH that ends before it answers says why on its error output.
+// A DSH that ends before it answers says why on its error output. These are
+// recorded from 0.3.0-rc.3, the stacks cut short, with one of its notices put
+// before the second: neither that nor what follows the reason is the reason.
 func TestDSHThatEndsAtTheStartSaysWhy(t *testing.T) {
 	for stderr, want := range map[string]string{
-		`{"dir":"stderr","msg":"starting\nprofile \"acp\" does not exist\n\n"},`: `profile "acp" does not exist`,
+		`file:///app/dsh-app-boot/lib/index.js:3098
+		if (template === void 0) throw new Error(` + "`${binName}: profile ${JSON.stringify(name)} does not exist`" + `);
+		                               ^
+
+Error: dsh: profile "acp" does not exist; create it with 'dsh plugin --profile acp add <package>'
+    at loadProfile (file:///app/dsh-app-boot/lib/index.js:3098:34)
+    at async runCli (file:///app/dsh/lib/bin.js:21:2)
+
+Node.js v24.22.3
+`: `Error: dsh: profile "acp" does not exist; create it with 'dsh plugin --profile acp add <package>'`,
+		`dsh: skipping profile bundle "mine": not installed
+dsh: fatal uncaught exception: Error: dsh: overlay /tmp/patch.yml must be a top-level YAML array of loader patch entries
+    at parsePatchList (file:///app/dsh-app-boot/lib/index.js:5236:36)
+    at async runCli (file:///app/dsh/lib/bin.js:21:2)
+`: "dsh: fatal uncaught exception: Error: dsh: overlay /tmp/patch.yml must be a top-level YAML array of loader patch entries",
+		`dsh: startup failed: 1 required plugin did not activate
+
+Failed plugins (1):
+  acp (required)
+    Package: @deepseek-ai/dsh-acp
+    ValidationError: invalid config:
+      - $.provider expected string but got 5 (at provider)
+
+Full diagnostics: /home/me/.dsh/logs/startup.log
+`: "dsh: startup failed: 1 required plugin did not activate",
+		"usage: dsh\nerror: --profile <name> is required\n": "error: --profile <name> is required",
 		"": "EOF",
 	} {
-		useFakeDSH(t, `{"session":"s1","steps":[{"dir":"stdin","msg":{"method":"initialize"}},`+stderr+`{"dir":"stderr","msg":""}],"exit":1}`)
+		useFakeDSH(t, `{"session":"s1","steps":[{"dir":"stdin","msg":{"method":"initialize"}},{"dir":"stderr","msg":`+marshalWire(stderr)+`}],"exit":1}`)
 		p, err := (dshDriver{}).Start(t.Context(), dshLaunch(t, "", 1))
 		codexNoErr(t, err)
 		if err := p.Turn("x"); err == nil || err.Error() != want {
@@ -404,6 +455,13 @@ func TestDSHOpenErrorsAndHelpers(t *testing.T) {
 		}
 	})
 
+	// The answer of 0.3.0-rc.3 to the resume of a session whose provider is gone.
+	t.Run("the reason of an internal error is in its details", func(t *testing.T) {
+		_, err := dshReadReply(bufio.NewReader(strings.NewReader(
+			`{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"Internal error","data":{"details":"no adapter registered for provider \"gateway\""}}}`+"\n")), 2)
+		codexEqual(t, fmt.Sprint(err), `no adapter registered for provider "gateway"`)
+	})
+
 	t.Run("session/new error and empty id", func(t *testing.T) {
 		for _, reply := range []string{
 			`{"jsonrpc":"2.0","id":"$id","error":{"code":-32603,"message":"boom"}}`,
@@ -532,7 +590,7 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 		`{"group":"deepseek-official","name":"DeepSeek API","options":[`+none+`,
 			{"value":`+marshalWire(dshFlash)+`,"name":"DeepSeek-V4.1-Flash"},{"value":`+marshalWire(dshPro)+`,"name":"DeepSeek-V4-Pro"}]},`+account+`,
 		{"group":"my-route","name":"My route","options":[{"value":`+marshalWire(other)+`,"name":"DeepSeek-V4.1-Flash"}]}`,
-		set(3, dshFlash, `"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"off"},{"value":"max"}]}]}`),
+		set(3, dshFlash, `"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"","name":"Provider default"},{"value":"off"},{"value":"max"}]}]}`),
 		set(4, dshPro, `"error":{"message":"refused"}`),
 		set(5, other, `"result":{"configOptions":[]}`),
 	))

@@ -283,7 +283,9 @@ Findings (2026-12-11):
   `["deepseek-official","deepseek-flash"]`.
   - SoloDawn knows a model as `<provider>/<model>`
     (`deepseek-official/deepseek-flash`); the driver turns that into DSH's
-    value, and takes the bare model name too. From the secretary the home takes
+    value. It takes the last part of the id alone too (`deepseek-flash`) when one
+    provider has it; when more have it, the start fails and names them, because
+    the provider is also the account that pays. From the secretary the home takes
     only the full id (`contracts/step-3/profiles.md` section 9), which is what its
     turn lists; a person may type either. The name carries the provider when two
     of them offer the same one. `deepseek-account` is left out because
@@ -292,13 +294,18 @@ Findings (2026-12-11):
     `acp` profile, `deepseek-v4-flash`, is such a one: it vanishes as soon as
     another is chosen. It is not offered.
   - A session keeps the model it was last given. So a choice left to DSH is sent
-    too, in new and resumed sessions alike: the first model of the list. Setting
-    a model sets that model's own thinking level, so an effort left to DSH needs
-    nothing more.
+    too, in new and resumed sessions alike: the first model of the list. DSH
+    lists the providers in the order in which their adapters register and
+    promises none; in every run on 0.3.0-rc.3 DeepSeek came before a third-party
+    provider of the user's own, whose first model is then the default only
+    without a DeepSeek key. Setting a model sets that model's own thinking level,
+    so an effort left to DSH needs nothing more.
   - No model but the one in use means no usable credential: the list is empty, so
     the home compares nothing a secretary names with it. The probe starts with
     a model that no provider has, so that this shows, and `login_ok` is then
-    `false` before any turn.
+    `false` before any turn; a start with a chosen model is then `login_invalid`.
+    A key in the `.env` of a project folder is not seen by the probe
+    (`issues/pending/2026-12-17-dsh-key-in-a-project-env-is-not-seen.md`).
 - **MCP and permissions:** `[verified on macOS]` a stdio MCP server passed per
   session in `session/new.mcpServers` as `[{name, command, args, env:[]}]` mounts
   its tools as `mcp__<name>__<tool>` and produces no `session/request_permission`
@@ -348,13 +355,17 @@ Findings (2026-12-11):
 - **Errors:** `[verified on macOS]` every failed turn is the JSON-RPC error
   `-32603` with the message `Internal error: turn failed: <text>` and nothing
   else; the driver takes the wrapper off. `<text>` is DeepSeek's own message
-  where DeepSeek answered. A missing key, a refused key (`Authentication Fails
-  …`) and the texts of a signed-out account are `login_invalid`; every other
+  where DeepSeek answered. A missing, blank or malformed key, a refused one
+  (`Authentication Fails …`) and the texts of a signed-out account are
+  `login_invalid`; every other
   failure (no balance, rate limit, overload, `DeepSeek Messages transport
   failed` for an unreachable network) is a failed turn with the text, as for
   `opencode` and `qwen`. DSH gives no reset time, so there is no
   `rate_limited`. A DSH that ends at its start is told by the last line of its
-  error output. The refused key was a scripted answer with the text that
+  error output that begins with `dsh: ` or names an `Error`: a stack, Node's
+  version or the path of a report comes after the reason. Without such a line it
+  is the last one. A session that cannot be opened is told by `data.details`
+  where the message is only `Internal error`. The refused key was a scripted answer with the text that
   DeepSeek's users report; the account's texts were read in DSH's source.
 - **Terms (`accounts`)**, read on 2026-12-16; a reading, not legal advice:
   - An API key of the user's own is fine. The [Open Platform

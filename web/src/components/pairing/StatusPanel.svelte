@@ -240,6 +240,7 @@
         <span>
           <b>{t('nodes.ai.nokey.title').replace('{cli}', label)}</b>
           {t('nodes.ai.nokey.body')}
+          {t('pairing.nokey.next')}
         </span>
       </p>
     {/if}

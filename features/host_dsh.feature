@@ -21,6 +21,11 @@ Feature: DSH fifth built-in driver
     When the host probes its agents
     Then DSH offers no model and is reported as not usable
 
+  Scenario: A DSH session with a chosen model and no API key left blames the sign-in
+    Given a fake DSH session that has lost its API key
+    When a turn runs with the model "deepseek-official/deepseek-flash"
+    Then the turn is refused as a sign-in problem
+
   Scenario: A DSH session whose model is left to DSH does not stay on an earlier choice
     Given a fake DSH session that worked with "DeepSeek-V4-Pro"
     When the session goes on with the model left to DSH

@@ -10,7 +10,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -115,9 +117,18 @@ func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, stderr *ou
 		cmd.Wait()
 		kill()
 		p.cleanUp()
-		return lastNonEmptyLine(string(*stderr))
+		return dshEndReason(string(*stderr))
 	}))
 	return p
+}
+
+// dshReason is a line of DSH's error output that says why it ended. Notices
+// stand before the last one; a stack, Node's version or the path of a report
+// may follow it.
+var dshReason = regexp.MustCompile(`(?m)^(?:dsh: |\w*Error\b).*`)
+
+func dshEndReason(stderr string) string {
+	return lastNonEmptyLine(cmp.Or(strings.Join(dshReason.FindAllString(stderr, -1), "\n"), stderr))
 }
 
 // dshPatch is the configuration of a session: its permission preset, and
@@ -184,8 +195,9 @@ type dshRPCNotification struct {
 }
 
 type dshRPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
 }
 
 type dshRPCFrame struct {
@@ -274,7 +286,7 @@ func (p *dshProcess) writeLocked(frame any) error {
 }
 
 // run talks to DSH until it ends. wait waits for the process and returns the
-// last line of its error output, which says why a DSH that answers nothing ended.
+// line of its error output that says why a DSH that answers nothing ended.
 func (p *dshProcess) run(out io.Reader, wait func() string) {
 	defer close(p.events)
 	defer wait()
@@ -285,6 +297,9 @@ func (p *dshProcess) run(out io.Reader, wait func() string) {
 	}
 	if err == io.EOF {
 		err = cmp.Or(errFromText(wait()), err)
+	}
+	if err != nil && dshAuthError(err.Error()) {
+		p.events <- Event{Kind: LoginInvalid, Text: err.Error()}
 	}
 	p.startErr = err
 	close(p.ready)
@@ -339,16 +354,36 @@ func (p *dshProcess) setModel(in *bufio.Reader, opts []dshConfigOption) error {
 	if p.launch.Model == "" {
 		return p.setDefaultModel(in, models, current)
 	}
+	value, err := dshChosen(models, p.launch.Model)
+	if err == nil {
+		_, err = p.set(in, "model", value)
+	}
+	return err
+}
+
+// dshChosen is DSH's value of the model with the id name. A person who types a
+// model may leave its provider out when only one has it; with more the choice is
+// theirs, since it is also one of the account that pays. DSH lists a provider's
+// models only with a credential, so nothing but the model in use means no key.
+func dshChosen(models []dshModel, name string) (string, error) {
+	fits := slices.DeleteFunc(slices.Clone(models), func(m dshModel) bool { return m.id != name && path.Base(m.id) != name })
+	switch {
+	case len(fits) == 1:
+		return fits[0].value, nil
+	case len(fits) != 0:
+		return "", fmt.Errorf("dsh: model %q is offered by more than one provider: %s", name, dshIDs(fits))
+	case len(models) < 2:
+		return "", fmt.Errorf("dsh: no API key for model %q", name)
+	}
+	return "", fmt.Errorf("dsh: no model %q, only %s", name, dshIDs(models))
+}
+
+func dshIDs(models []dshModel) string {
 	ids := []string{}
 	for _, m := range models {
-		// A person who types a model may leave its provider out.
-		if strings.HasSuffix("/"+m.id, "/"+p.launch.Model) {
-			_, err := p.set(in, "model", m.value)
-			return err
-		}
 		ids = append(ids, m.id)
 	}
-	return fmt.Errorf("dsh: no model %q, only %s", p.launch.Model, strings.Join(ids, ", "))
+	return strings.Join(ids, ", ")
 }
 
 // setDefaultModel chooses the first model of DSH's list. The one in use may be
@@ -417,7 +452,12 @@ func dshCheckReply(frame dshRPCFrame, id int64) (json.RawMessage, error) {
 		return nil, fmt.Errorf("dsh: unexpected reply id %s", frame.ID)
 	}
 	if frame.Error != nil {
-		return nil, errors.New(frame.Error.Message)
+		// An "Internal error" has its reason in the details.
+		var data struct {
+			Details string `json:"details"`
+		}
+		_ = json.Unmarshal(frame.Error.Data, &data)
+		return nil, errors.New(cmp.Or(data.Details, frame.Error.Message))
 	}
 	return frame.Result, nil
 }
@@ -547,11 +587,11 @@ func dshNoSessionError(msg string) bool {
 	return strings.Contains(lower, "not found") || strings.Contains(lower, "not resumable")
 }
 
-// dshAuthError reports whether a failed turn is the fault of the sign-in: DSH
-// passes on only the text, its own for a missing key or account and DeepSeek's
-// for a refused key.
+// dshAuthError reports whether a failure is the fault of the sign-in: DSH passes
+// on only the text, its own for a missing or unusable key or account and
+// DeepSeek's for a refused key.
 func dshAuthError(msg string) bool {
-	return containsClaudeFold(msg, "no api key", "authentication fails", "invalid api key", "unauthorized", "sign in to deepseek")
+	return containsClaudeFold(msg, "no api key", "no credential", "api key resolved from", "authentication fails", "invalid api key", "unauthorized", "sign in to deepseek")
 }
 
 var dshCategoryTokens = []struct {

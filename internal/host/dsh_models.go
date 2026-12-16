@@ -138,7 +138,8 @@ func dshQueryEfforts(from *bufio.Reader, to *json.Encoder, id int64, sid, model 
 	for _, effort := range dshFindConfig(reply.ConfigOptions, "reasoning_effort").Options {
 		efforts = append(efforts, effort.Value)
 	}
-	return efforts
+	// An empty value is DSH's "Provider default", which leaving the level out means.
+	return slices.DeleteFunc(efforts, func(effort string) bool { return effort == "" })
 }
 
 func dshSetParams(sid, option, value string) map[string]string {
