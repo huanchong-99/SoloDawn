@@ -46,8 +46,8 @@ func assertValidAccounts(t *testing.T, agent string, accounts []string) {
 
 func assertValidLevels(t *testing.T, agent string, levels []int) {
 	t.Helper()
-	if !slices.Contains(levels, 1) {
-		t.Fatalf("%s levels %v must include level 1", agent, levels)
+	if !slices.Contains(levels, 1) || !slices.Contains(levels, 3) {
+		t.Fatalf("%s levels %v must include 1 and 3, the level of every session until one is configured", agent, levels)
 	}
 	seen := map[int]bool{}
 	for _, lvl := range levels {
@@ -128,7 +128,7 @@ func TestStep1DriverDeclarationsMatchContract(t *testing.T) {
 	})
 	agtEqual(t, DriverCaps["dsh"], Capabilities{
 		Accounts:  []string{"api_key"},
-		Levels:    []int{1},
+		Levels:    []int{1, 3},
 		Approvals: "conn",
 		Takeover:  "none",
 		Usage:     []string{},

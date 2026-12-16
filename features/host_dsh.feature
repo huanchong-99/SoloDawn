@@ -1,5 +1,16 @@
 Feature: DSH fifth built-in driver
 
+  Scenario: A DSH member finishes a task of its group
+    Given a group with the DSH member "Worker"
+    When "Worker" is given a task, writes "page.html" and submits the task
+    Then the task is done, "page.html" is in the workspace of "Worker" and nobody was asked for permission
+
+  Scenario: A read-only DSH member that asks for more is refused without a card
+    Given a group with the DSH member "Worker"
+    And the group runs its sessions read only
+    When "Worker" is given a task and asks to run a command outside its sandbox
+    Then DSH is told no, "Worker" goes on and nobody was asked for permission
+
   Scenario: DSH is discovered automatically with its version, capabilities and models
     Given a fake DSH binary on PATH advertising its models
     When the host probes its agents
@@ -20,10 +31,10 @@ Feature: DSH fifth built-in driver
     When a DSH turn is interrupted
     Then the DSH turn ends with status "interrupted"
 
-  Scenario: A DSH permission request becomes an approval card answered by the owner
+  Scenario: A DSH permission request reaches the host and the answer reaches DSH
     Given a fake DSH binary on PATH that asks permission for a bash command
-    When the DSH turn triggers a permission request and the owner allows it
-    Then the owner received a command approval card and the DSH turn completes
+    When the DSH turn triggers a permission request and the host allows it
+    Then the host received the command to decide on and the DSH turn completes
 
   Scenario: DSH can run as the group secretary
     Given a fake DSH binary on PATH expecting secretary instructions

@@ -57,6 +57,8 @@ type hostDSHWorld struct {
 	eventsB  []host.Event
 	sessionA string
 	ask      *host.Ask
+	group    *m3World
+	task     string
 }
 
 func (w *hostDSHWorld) setupEnv(script string) error {
@@ -97,8 +99,22 @@ func (w *hostDSHWorld) setScript(script string) error {
 	return os.WriteFile(filepath.Join(w.dir, "dsh.json"), []byte(script), 0o600)
 }
 
-func hostDSHSteps(sc *godog.ScenarioContext, _ fixtures) {
-	w := &hostDSHWorld{cleanup: afterScenario(sc)}
+func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
+	w := &hostDSHWorld{}
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if w.group != nil && w.group.activeHost != nil {
+			waitHostDormant(w.group.activeHost)
+		}
+		return ctx, nil
+	})
+	w.cleanup = afterScenario(sc)
+
+	sc.Step(`^a group with the DSH member "([^"]+)"$`, func(name string) error { return w.givenGroupMember(f, name) })
+	sc.Step(`^the group runs its sessions read only$`, w.givenReadOnlyGroup)
+	sc.Step(`^"([^"]+)" is given a task, writes "([^"]+)" and submits the task$`, w.whenTaskWritesFile)
+	sc.Step(`^"([^"]+)" is given a task and asks to run a command outside its sandbox$`, w.whenTaskAsksForMore)
+	sc.Step(`^the task is done, "([^"]+)" is in the workspace of "([^"]+)" and nobody was asked for permission$`, w.thenTaskDone)
+	sc.Step(`^DSH is told no, "([^"]+)" goes on and nobody was asked for permission$`, w.thenRefusedQuietly)
 
 	sc.Step(`^a fake DSH binary on PATH advertising its models$`, w.givenModels)
 	sc.Step(`^the host probes its agents$`, w.whenProbeAgents)
@@ -117,8 +133,8 @@ func hostDSHSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^the DSH turn ends with status "([^"]+)"$`, w.thenEndedWithStatus)
 
 	sc.Step(`^a fake DSH binary on PATH that asks permission for a bash command$`, w.givenPermission)
-	sc.Step(`^the DSH turn triggers a permission request and the owner allows it$`, w.whenPermissionAllowed)
-	sc.Step(`^the owner received a command approval card and the DSH turn completes$`, w.thenPermissionCompleted)
+	sc.Step(`^the DSH turn triggers a permission request and the host allows it$`, w.whenPermissionAllowed)
+	sc.Step(`^the host received the command to decide on and the DSH turn completes$`, w.thenPermissionCompleted)
 
 	sc.Step(`^a fake DSH binary on PATH expecting secretary instructions$`, w.givenSecretary)
 	sc.Step(`^a DSH secretary session runs its first turn$`, w.whenSecretaryRuns)
@@ -370,6 +386,100 @@ func (w *hostDSHWorld) collectPermission(proc host.Process) error {
 func (w *hostDSHWorld) thenPermissionCompleted() error {
 	if w.ask == nil || w.ask.Category != "command" || w.ask.Command != "touch /tmp/out" || !hasEnded(w.events, "completed") {
 		return fmt.Errorf("permission flow failed: ask=%+v events=%+v", w.ask, w.events)
+	}
+	return nil
+}
+
+// givenGroupMember adds DSH to a group the way a person does: the account is
+// set on the node, then the member joins. The turns of these scenarios start in
+// the host runtime, which picks the level; the others here start the driver.
+func (w *hostDSHWorld) givenGroupMember(f fixtures, name string) error {
+	dir, err := ensureFakeDSH()
+	if err != nil {
+		return err
+	}
+	f.fakeCLIs = dir
+	w.group = &m3World{f: f, cleanup: w.cleanup, tb: scenarioTB{TB: f.t, cleanup: w.cleanup}, groups: map[string]string{}, homeView: newHomeView()}
+	caps := &hostCapsWorld{f: f, cleanup: w.cleanup, m3: w.group}
+	return s3Run(
+		w.group.startCluster,
+		func() error { return w.group.createGroup("Website") },
+		func() error { return caps.whenConfigureAPIKeyAI(name, "dsh") },
+	)
+}
+
+func (w *hostDSHWorld) givenReadOnlyGroup() error { return w.group.writeSetting("default_level", "1") }
+
+// startTask gives name a task whose one turn makes the steps of body.
+func (w *hostDSHWorld) startTask(name string, body ...map[string]any) error {
+	m := w.group
+	result := func(res any) map[string]any {
+		return map[string]any{"dir": "stdout", "msg": map[string]any{"jsonrpc": "2.0", "id": "$id", "result": res}}
+	}
+	request := func(method string) map[string]any {
+		return map[string]any{"dir": "stdin", "msg": map[string]any{"method": method}}
+	}
+	steps := slices.Concat([]map[string]any{
+		request("initialize"), result(map[string]any{"protocolVersion": 1}),
+		request("session/new"), result(map[string]any{"sessionId": "$session", "configOptions": []any{}}),
+	}, claudeInitMCP(0), []map[string]any{request("session/prompt")}, body, []map[string]any{
+		{"dir": "stdout", "msg": map[string]any{"jsonrpc": "2.0", "id": 3, "result": map[string]any{"stopReason": "end_turn"}}},
+	})
+	if err := m.setScript("dsh", map[string]any{"session": "dsh-group", "steps": steps}); err != nil {
+		return err
+	}
+	m4 := &m4World{cluster: m.cluster, activeHost: m.activeHost, ids: m.ids, groupID: proto.ID(m.groups["Website"]), b1: &m4Client{homeView: m.homeView}}
+	var err error
+	w.task, err = m4.startTaskFor(name, "Write the page", "Write the file and submit the task")
+	return err
+}
+
+func (w *hostDSHWorld) whenTaskWritesFile(name, file string) error {
+	return w.startTask(name, append([]map[string]any{
+		{"dir": "dsh-write", "msg": map[string]string{"path": file, "text": "Written by DSH."}},
+	}, mcpCallSteps(1, "submit_task", map[string]any{"summary": "Wrote " + file + "."}, map[string]any{"isError": false})...)...)
+}
+
+func (w *hostDSHWorld) whenTaskAsksForMore(name string) error {
+	return w.startTask(name, append([]map[string]any{
+		{"dir": "stdout", "msg": map[string]any{"jsonrpc": "2.0", "id": 42, "method": "session/request_permission", "params": map[string]any{
+			"sessionId": "$session", "toolCall": map[string]string{"toolCallId": "call-1"},
+			"options": []map[string]string{{"optionId": "allow-once", "kind": "allow_once"}, {"optionId": "reject-once", "kind": "reject_once"}}}}},
+		{"dir": "stdin", "msg": map[string]any{"id": 42, "result": map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": "reject-once"}}}},
+	}, mcpPostSteps(1, "I may only read here.")...)...)
+}
+
+func (w *hostDSHWorld) thenTaskDone(file, name string) error {
+	m := w.group
+	if err := m.drainBrowserUntil(10*time.Second, func() bool { return m.tasks[w.task].State == "done" }, nil); err != nil {
+		return fmt.Errorf("task is %q: %w", m.tasks[w.task].State, err)
+	}
+	workspace, err := aiWorkspace(m.root, proto.ID(m.groups["Website"]), name)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(workspace, file))
+	if err != nil {
+		return err
+	}
+	if string(data) != "Written by DSH." {
+		return fmt.Errorf("%s holds %q", file, data)
+	}
+	return w.noApprovalCard()
+}
+
+func (w *hostDSHWorld) thenRefusedQuietly(name string) error {
+	if err := w.group.thenAIPosts(name, "I may only read here.", "Website"); err != nil {
+		return err
+	}
+	return w.noApprovalCard()
+}
+
+func (w *hostDSHWorld) noApprovalCard() error {
+	for id, m := range w.group.msgs {
+		if m.Kind == "approval" {
+			return fmt.Errorf("unexpected approval card %s", id)
+		}
 	}
 	return nil
 }

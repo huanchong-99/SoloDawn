@@ -1,0 +1,5 @@
+### 2026-12-16 · bug · a DSH member of a group never takes a turn: `dsh: level 3 is not declared`
+
+- Symptom: DSH can be added to a group, but every turn and task given to it fails at the start. The node's log says `dsh: level 3 is not declared`. At level 1, the only level the driver knew, it could not have written a file either.
+- Cause: a session runs at level 3 unless another level is configured (`queryLaunchConfigSQL`, `internal/host/run.go:40-43`; R-40), and `dshLevels` (`internal/host/dsh.go`) held level 1 only. The driver contract said that no mode of DSH turns off its permission prompts, which is wrong: `danger-full-access` asks nothing. No code compares a driver's declared `levels` with the level of a start, and every test and scenario of the driver chose `Level: 1` itself.
+- Status: resolved by the pull request that adds this file: level 3 is `danger-full-access`, a DSH member finishes a task through a real group in `features/host_dsh.feature`, and the capability test requires level 3 of every driver. Lesson: `docs/solutions/test-failures/direct-driver-test-picks-a-level-no-group-uses.md`.

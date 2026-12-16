@@ -20,18 +20,16 @@ func init() {
 	Register[Driver](Drivers, "dsh", dshDriver{})
 	Register(DriverCaps, "dsh", Capabilities{
 		Accounts:  []string{AccountAPIKey},
-		Levels:    []int{1},
+		Levels:    []int{1, 3},
 		Approvals: ApprovalConn,
 		Takeover:  TakeoverNone,
 		Usage:     []string{},
 	})
 }
 
-// dshLevels maps SoloDawn permission levels to DSH_PERMISSION_MODE values
-// verified from `dsh --profile acp --dump-config`.
-var dshLevels = map[int]string{
-	1: "read-only",
-}
+// dshLevels holds DSH's permission mode by level: at level 1 its sandbox
+// refuses every write, at level 3 it refuses nothing and asks nothing.
+var dshLevels = map[int]string{1: "read-only", 3: "danger-full-access"}
 
 type dshDriver struct{}
 
