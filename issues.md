@@ -76,7 +76,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: `TestExternalWait` hung once during a full `go test ./...` run and passed on rerun (PR #571).
 - Cause: under investigation.
-- Status: open.
+- Status: resolved in PR #586: `ExternalWait` rechecks the member after it has registered its waker (`internal/host/external.go:117-131`, `extTakeMember`); the lesson `docs/solutions/test-failures/external-wait-lost-wakeup-on-member-removal.md` records the same hang.
 
 ### 2026-12-04 · bug · A narrow race in `internal/host/models.go` can send an older offers list after a newer one
 
@@ -88,7 +88,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when a host resumes a turn that carries no entries, it starts at the member's own thinking level rather than the group's secretary effort (PR #573).
 - Cause: `coordinationTurn` (`internal/host/start_model.go:35`, called at `internal/host/deliver.go:1451`) returns false for a turn without items, as `planning/contracts/step-3/profiles.md` section 10 says; the next coordination turn restarts the CLI.
-- Status: open.
+- Status: open, accepted: `planning/contracts/step-3/profiles.md` section 10 limits the group's effort to coordination turns.
 
 ### 2026-12-04 · limitation · Invitation-by-person `conflict` and `forbidden` errors show the generic failure message
 
@@ -130,19 +130,19 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: the `[acceptance]` command in `gates.toml` has no `-timeout`; the suite takes about 14 minutes locally, while CI uses `30m`.
 - Cause: `go test` defaults to 10 minutes when `-timeout` is omitted.
-- Status: open.
+- Status: resolved in PR #588: the acceptance command runs with `-timeout 30m`, as CI does (`.project-standard/gates.toml:199`; record `docs/decisions/implemented/process/2026-12-04-rules-acceptance-timeout.md`).
 
 ### 2026-12-04 · limitation · `lizard` cannot measure TypeScript class methods with `#private` or `async` members
 
 - Symptom: the local gate's CRAP check does not report cyclomatic complexity for methods of TypeScript classes that have `#private` or `async` members.
 - Cause: `lizard` parser limitation on TypeScript class syntax. Mutation testing still covers those methods.
-- Status: open (tool limitation).
+- Status: open, needs an upstream fix in lizard (tool limitation).
 
 ### 2026-12-04 · limitation · Official privacy page leaves contact address, log retention period, and operator entity open
 
 - Symptom: `web/public/privacy.html` (PR #576) gives no contact address for account deletion on request, sets no retention period for the server's system log, and names no hosting provider or legal entity behind "the SoloDawn project".
 - Cause: owner-supplied details were not yet decided when the page was written.
-- Status: open.
+- Status: open, needs the owner's contact address, log retention period and operator entity.
 
 ### 2026-12-04 · limitation · Two `wpushReminds` mutants time out instead of being killed quickly
 
@@ -166,7 +166,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when `taddReplace` rebuilds an acceptance task in `internal/home`, it does not copy the original task's `model`, `effort`, and `check` fields (PR #579).
 - Cause: `planning/contracts/board.md` (around line 1386) is silent on whether replaced acceptance tasks preserve those fields.
-- Status: open.
+- Status: resolved: the acceptance task and with it `taddReplace` was removed in PR #606.
 
 ### 2026-12-04 · limitation · Home does not validate several remote single-line fields against newlines or control characters
 
@@ -202,7 +202,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when a requirement has a single task and the secretary adds a closing task (such as a merge) inside it, the requirement goes through one extra whole-requirement acceptance round before it can be archived.
 - Cause: `internal/home/cmd_req.go:150-179` (`rcmdArchiveTasksOK`, `rcmdCountDone`, `rcmdNeedsAccept`) counts every non-`Accept` done task in the requirement and requires whole acceptance when `doneParts >= 2`; the home cannot distinguish a closing task from a substantive task of the requirement. Removing the extra round needs a mark for closing tasks in the contract and in `internal/home`.
-- Status: open.
+- Status: resolved: the whole-requirement acceptance round (`rcmdNeedsAccept`) was removed in PR #606.
 
 ### 2026-12-04 · limitation · Deleting an account is not built
 
@@ -226,7 +226,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: whether replacing the size suffix on Google's `picture` URL with `=s64-c` always returns a 64-pixel image has not been verified against Google (`planning/contracts/account.md` section 3, `[unverified]`, PR #561).
 - Cause: automated tests run against a stand-in OAuth provider; an unreadable or oversized image leaves the account without an avatar and fails nothing.
-- Status: open.
+- Status: open, needs a real Google account to check the `=s64-c` suffix.
 
 ### 2026-12-04 · limitation · Device system in "My devices" is shown only for the person's own computers
 
@@ -262,13 +262,13 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a brief specifies a model and thinking level for each task's assignee only; a review session runs with the reviewer's own setting (PR #565).
 - Cause: `planning/contracts/messages.md` 2.1 and `planning/contracts/step-3/profiles.md` section 9 scope per-task choices to the assignee.
-- Status: open, accepted.
+- Status: resolved: the built-in review was removed in PR #606.
 
 ### 2026-12-04 · limitation · A rework task that should run on another model gets no confirmation card
 
 - Symptom: when a rework task needs a different model than the original task, there is no confirmation card to change it (PR #565).
 - Cause: not built in rc.16.
-- Status: open, accepted.
+- Status: resolved: the rework task was removed in PR #606.
 
 ### 2026-12-04 · limitation · A task waiting on the secretary shows the in-progress badge
 
@@ -280,7 +280,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: whether each supported CLI's structured session can search the web to read vendor model notes has not been verified (PR #565).
 - Cause: when a CLI cannot search online, the secretary sets `lookup.online` to `false` and the brief says the models were not looked up.
-- Status: open.
+- Status: open, needs the real CLIs to check their structured web search.
 
 ### 2026-12-04 · limitation · The secretary cannot settle a question that has no options
 
@@ -292,7 +292,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: running `solodawn rendezvous` with `--listen` alone behind a proxy that terminates TLS builds an `http://` callback URL and sets cookies without `Secure` (PR #566).
 - Cause: without `--domain`, the origin is `http://` plus the request's `Host` (`internal/rendezvous/oauth.go`, `redirect`; `internal/rendezvous/session.go`, `cookieName`).
-- Status: open; `--domain` is the supported way.
+- Status: open, accepted; `--domain` is the supported way.
 
 ### 2026-12-04 · limitation · The account database is queried while the signalling lock is held
 
@@ -340,13 +340,13 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: from PR #553: confirming a brief also counts as the person's consent to a review in their browser; there is a mark (`web/src/components/brief/TaskChoice.svelte:89,132`) but no separate consent. The secretary's report of an added task shows the model id as sent (`sonnet`), not its catalogue name (`web/src/components/summary/SummaryCard.svelte:46`). Not verified, from PR #554: a fresh rejoin through a real `solodawn pair-browser` link (`web/src/components/pairing/StatusPanel.svelte:10-18`, covered by `status.test.ts` only); from PR #555: real computers and a real relay, only the demo was used.
 - Cause: the preview was built and reviewed in the demo with mock data only.
-- Status: open.
+- Status: open, needs a real `pair-browser` link and a real relay.
 
 ### 2026-12-03 · limitation · Parallel pull requests conflict in `issues.md` because every entry is added at the top of its section
 
 - Symptom: when parallel pull requests add entries to `issues.md`, merging one makes the others conflict on GitHub (`CONFLICTING`); on 2026-12-03, pull requests #523 and #531 each conflicted with `rebuild` twice in `issues.md`.
 - Cause: `issues.md` has two sections (`## Open` at `issues.md:7` and `## Resolved`), and every fix pull request prepends its entry immediately below the same section heading. The repository's local union merge driver (`issues.md merge=union` in `.git/info/attributes`) hides these collisions locally, whereas GitHub does not run `merge=union`.
-- Status: open, accepted for now. A proposal exists (option 2: one file per entry under a pending folder, folded into `issues.md` later), not adopted yet because it touches `.project-standard`'s record mapping (`.project-standard/PROJECT.md`).
+- Status: resolved in PR #591: a new entry is a file of its own under `issues/pending/`, folded into `issues.md` later (`.project-standard/PROJECT.md:22`).
 
 ### 2026-12-03 · limitation · gremlins reports a mutant LIVED when its `go test` is stopped by a signal
 
@@ -426,13 +426,13 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: the README's file table has eight rows for the board's files (`internal/home/README.md:1066-1073`, from `cmd_board.go` to `cmd_req.go`) and sections for submissions, summaries, task commands and quiet tasks that still read "Stub: not merged yet", although B, R1, R2, M, T and X are merged.
 - Cause: by plan amendment 3, unit S wrote the stubs and unit D does the last pass after the units merge.
-- Status: open, for unit D (PR #473).
+- Status: resolved in PR #473: the stub sections are gone and the file table has the board's file rows (`internal/home/README.md:1138`).
 
 ### 2026-11-29 · limitation · A local run of the features test binary once hung at launch
 
 - Symptom: one local run of the features test binary stood at 0 % CPU for 3 minutes at launch under load, and passed on the rerun (unit R2). Not seen in CI.
 - Cause: not found. The same family as the 2026-11-28 stalls of a new binary in `syspolicyd` or `_dyld_start` on this Mac.
-- Status: open, local environment only; CI decides.
+- Status: open, needs a CI run (local environment only; CI decides).
 
 ### 2026-11-29 · limitation · After a node restart an AI card shows its CLI's turns of today until the CLI reports its rate-limit window again (R20)
 
@@ -468,7 +468,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: running `go test -tags acceptance -run 'TestFeatures/<feature title>' ./features/` matches zero subtests and still exits `0`.
 - Cause: `TestFeatures` (`features/acceptance_test.go:64`) names `godog` subtests after individual scenario titles rather than feature titles.
-- Status: open, noted. Acceptance filters must match scenario titles.
+- Status: open, accepted, noted (a tooling note). Acceptance filters must match scenario titles.
 
 ### 2026-11-28 · limitation · The row of an AI that is replying has no end-to-end check, and says "is replying" for every turn of a group session
 
@@ -486,7 +486,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: `@amiceli/vitest-cucumber@8.0.1` throws `ItemAlreadyExistsError` when two steps within the same `Scenario:` have identical keyword and text.
 - Cause: `DESIGN-1127` B.5 repeats `Then the dock is open` in G.5 and `When it opens the client` in G.6.
-- Status: open deviation (`features/web_guide.feature:51` uses `Then the dock is open again`; `features/web_guide.feature:58` uses `When the joined browser opens the client`). Also note: `Welcome` and phone `guide-sheet` dialogs mount conditionally with shared `modal` (`web/src/lib/guide.svelte.ts:79`) so closed dialogs never match un-scoped `dialog` queries; `beacon.ts:106` listens on `animationend` so rings settle flush after entrance keyframes; step 3 uses `data-unset` (`web/src/components/defaults/AgentDefaults.svelte:90`); `createAnnouncer` (`guide.svelte.ts:230`) stays quiet on load and offline->online reconnect until every owned computer's first `host.info` arrives (leaving initial step-1 pairing unannounced); step 1–5 live strings add a 4th Settings arrival part (`web/features/web.spec.ts:472`).
+- Status: open, accepted deviation (a workaround for a test-tool limit, no product effect) (`features/web_guide.feature:51` uses `Then the dock is open again`; `features/web_guide.feature:58` uses `When the joined browser opens the client`). Also note: `Welcome` and phone `guide-sheet` dialogs mount conditionally with shared `modal` (`web/src/lib/guide.svelte.ts:79`) so closed dialogs never match un-scoped `dialog` queries; `beacon.ts:106` listens on `animationend` so rings settle flush after entrance keyframes; step 3 uses `data-unset` (`web/src/components/defaults/AgentDefaults.svelte:90`); `createAnnouncer` (`guide.svelte.ts:230`) stays quiet on load and offline->online reconnect until every owned computer's first `host.info` arrives (leaving initial step-1 pairing unannounced); step 1–5 live strings add a 4th Settings arrival part (`web/features/web.spec.ts:472`).
 
 ### 2026-11-28 · note · Defaults follow switch, narrow card wrap, SQLite storage, mock parity, and static mockup
 
@@ -495,7 +495,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when a task fails twice in a row in review (`stuck.ask`), escalation chooses candidate AIs by comparing `tier` (`light < standard < strong`), even though `tier` means work share and hard or special task assignment now routes by `skills` first (`planning/product-rules.md` R-165, updated 2026-11-27).
 - Cause: `tier` is the only ordered capability field on the member row (`planning/contracts/step-3/profiles.md` section 4); separating a distinct strength field from work share touches the member row, commands, home rules, and frozen protocol shapes (`docs/decisions/implemented/feature/2026-11-27-r165-assignment-by-skills.md`).
-- Status: open, accepted for rc.2 until the owner has used work-share tiers in a real group.
+- Status: resolved: the escalation by work-share tier (review, stuck and escalation) was removed in PR #606.
 
 ### 2026-11-27 · limitation · The browser's bar keeps the untinted page colour
 
@@ -531,19 +531,19 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a reviewer on another computer than the assignee's can read the work only if the project shares it: with Git, a remote and a pushed branch that the report names. With no shared remote the reviewer cannot see the work and says so in the thread.
 - Cause: SoloDawn carries text only (R-111) and moves no file; the review turn says where the work is and which of three remarks applies (plan `MODEL-1126/plan.md` 1.6 and risk 4). The assignee is told to push to a branch of its own when its reviewer is on another computer, and the secretary to choose a reviewer on the assignee's computer when the project has no shared remote (`internal/host/instructions/task.md:21`, `secretary.md:22`).
-- Status: open, accepted.
+- Status: resolved: the built-in review, and with it the review across computers was removed in PR #606.
 
 ### 2026-11-27 · limitation · What was reviewed and what is delivered are no longer guaranteed the same
 
 - Symptom: a review names a report, and a passed review makes the task `done` at once. Nothing ties the report to a commit, nothing stops a change after the review, and a closing step such as a merge is arranged by the secretary or a person. The two checks on a task's diff that stopped a submission, the scan for secrets and the check for a change without tests, are gone: only what an AI sends to the group is scanned, and a missing test is caught by the reviewer or not at all.
 - Cause: the node runs no Git, so it has no commit to review, check or merge (plan `MODEL-1126/plan.md` 1.6, 1.8 and risks 5 and 6). `review.report` is the id of the assignee's own statement (`planning/contracts/rows.md`).
-- Status: open, accepted by the coordinator's decision of 2026-11-26. The review instructions still make a fake or missing test a veto (`internal/host/instructions/review.md`).
+- Status: resolved: the built-in review, and with it the gap between what was reviewed and what is delivered was removed in PR #606.
 
 ### 2026-11-27 · limitation · A9.12 failed once with `home_unreachable`: P1's ICE agent stood in a UDP write
 
 - Symptom: a full acceptance run on this Mac at a 1-minute load of about 2 failed A9.12 in `Given the confirmation cast with Q` with `join Q-personal: ... home_unreachable`. Repeats on `batch/model-1126` 591d32812: A9.12 alone 469 times (6 to 10 processes at a time, load 12 to 22, 49 of them under `-race`), no `home_unreachable`; the scenarios of `s2_confirm.feature` up to A9.19, 160 processes of 14 casts, 8 at a time beside 8 busy loops (load 14 to 20): one, `host.join` of Q-personal on Q1 in A9.13 answered after 15,003 ms. The other 4,462 joins of Q-personal and P-work to P1 took 6 to 664 ms, median 615.
 - Cause: the case of the entry "On a Mac with the Application Firewall, a UDP write can block every connection on one local address". Q1 offered 4 ms after `home.add`; P1 answered, both exchanged candidates within 10 ms and went to ICE `connecting`, and neither logged anything more in the 15 s. P1's goroutine dump holds that connection's agent loop in a write to `127.0.0.1` that waits for the socket (`sendBindingRequest` → pion ice v4.4.8 `udp_mux.go:337` → `WriteToInet4`). An answered attempt is left to ICE (`flows/connect.md` step 15), which fails it after 30 s, so Q1 offers again after `host.join` has stopped waiting for the home (`joinAttachTimeout`, `internal/host/join.go:19`; `joinWaitHome`, `join.go:340-350`). The step and the product do what their contracts say: the cast sends `host.join` after `home.add` answers, and `host.join` waits for the attachment. Two `timed out after 3m0s waiting for ctl` failures of A9.19 in the same runs had the same write blocked in P1 (under `sendBindingSuccess` and `sendBindingRequest`).
-- Status: open, accepted for the local machine with the parent entry: CI decides; nothing changed.
+- Status: open, needs a Mac with the Application Firewall on, accepted for the local machine with the parent entry: CI decides; nothing changed.
 
 ### 2026-11-26 · limitation · A removed member's name lasts only while the page is open
 
@@ -600,7 +600,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: an AI of these two whose MCP server did not connect would work on without its tools; not observed, neither program is installed here.
 - Cause: `internal/host/opencode.go` and `internal/host/qwen.go` read no state of the MCP server, and no contract names one.
-- Status: open, left as it is (coordinator, 2026-11-26).
+- Status: open, accepted, left as it is (coordinator, 2026-11-26).
 
 ### 2026-11-26 · limitation · macOS may ask about `solodawn` again after each update
 
@@ -615,7 +615,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
   2. The fixture sent every ICE candidate to a joining browser twice (see the entry "The A9.2 fixture sent each signalling frame twice" below): the signalling pacer of `internal/peer/path.go` waited for a turn (A9.2 opens one owner and three joining connections within 1.5 seconds, just over 90 frames in 11 seconds), so the answer came too late and the offer was retired at 10 seconds. No blocked write is in that dump.
 - Cause of 1: the goroutine dump shows the agent's task loop inside a UDP write that waits for the socket to become writable (`candidatepair.go:131` → `udp_mux.go:337` of pion ice v4.4.8, the binding response of a host candidate to a `127.0.0.1` address). pion writes on that loop with no deadline, and Go holds the socket's write lock while the write waits (`internal/poll/fd_unix.go`), so every answered connection on that local address is mute, not one agent. The write blocks on this machine only, as far as known; the Application Firewall, which holds packets of unsigned binaries (2026-11-22 below), is the likely reason and was not proved (a two-socket program of 80,000 writes did not block).
 - Bounded in the product: nothing closes the stuck side by itself, but the peer's next offer does (`internal/peer/signal.go:185`, `old.Close()`), and pion then aborts the write after a 5 second grace (`udp_mux.go` `scheduleWriteAbort`/`checkWriteAborts`, through `Agent.Close`). `signal.go:185` runs under `p.mu`, so the node's signalling pauses for up to about 5 seconds in that case; no other peer code waits for the agent loop under the lock (`AddRemoteCandidate` runs in its own goroutine). No product change is needed.
-- Status: open, accepted for the local machine: CI decides. In the product the attempt is retired and offered again (`flows/connect.md` step 15).
+- Status: open, needs a Mac with the Application Firewall on, accepted for the local machine: CI decides. In the product the attempt is retired and offered again (`flows/connect.md` step 15).
 
 ### 2026-11-25 · limitation · A paired node's rendezvous addresses cannot be changed
 
@@ -681,7 +681,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: `DriverCaps["qwen"]` declares levels `1` and `3` and approvals `conn`, and `qwenDriver` speaks the `qwen serve` daemon API (`internal/host/qwen.go`), but no run of the real Qwen Code exists: the fake Qwen Code's scripts are written from the documented API, not cut from captures.
 - Cause: T3-0 read Qwen Code 0.28.0's documentation only, and no owner QwenCloud key was available to T3-3. The `serve` flags (`--token`, `--workspace`), the routes (`POST /session`, `/session/<id>/{resume,prompt,cancel,permission/<request>,events}`), the event names (`session_update`, `permission_request`, `turn_complete`, `turn_error`), the option ids `proceed_once` and `cancel`, approval modes `plan` and `yolo`, the address line `qwen serve listening on <url> (mode=..., workspace=...)`, `QWEN_CODE_SYSTEM_SETTINGS_PATH`, instructions taken as the first block of the first prompt, and a `401` in a `turn_error` meaning a bad key are all `[documented]`.
-- Status: open until the live part of M3, M4 and M7 runs once with the real Qwen Code and an owner key (`drivers.md` section 7); then the fake's scripts are replaced by captures and the declaration corrected.
+- Status: open, needs the real Qwen Code and an owner key: the live part of M3, M4 and M7 has to run once (`drivers.md` section 7); then the fake's scripts are replaced by captures and the declaration corrected.
 
 ### 2026-11-22 · limitation · A Qwen Code group session may load the repository's configuration
 
@@ -694,19 +694,19 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: A9.19 verifies the approval tool returns allow and the fake CLI resumes; it does not verify that the command runs in a real CLI.
 - Cause: the replay fixture supports protocol I/O only (`internal/host/fakecli/replay.go:98`).
-- Status: open; actual command execution is unverified.
+- Status: open, accepted (a fixture limit: the replay supports protocol I/O only); actual command execution is unverified.
 
 ### 2026-11-22 · limitation · The OpenCode driver is declared from documentation, not from a capture
 
 - Symptom: `DriverCaps["opencode"]` declares levels `1` and `3` and approvals `conn`, and `openCodeDriver` speaks the `opencode serve` API (`internal/host/opencode.go`), but no run of the real OpenCode exists: the fake OpenCode's scripts are written from the documented API, not cut from captures.
 - Cause: T3-0 read OpenCode 1.19.6's documentation only, and no owner API key for a provider was available to T3-2. `drivers.md` section 4 asks that a value be declared from a run; levels `1` and `3`, the permission names, the event names (`session.idle`, `session.error`, `permission.asked`, `message.part.updated`), `POST /permission/<id>/reply`, and `OPENCODE_DISABLE_PROJECT_CONFIG` keeping the repository's configuration out are all `[documented]`.
-- Status: open until the live part of M3, M4 and M7 runs once with the real OpenCode and an owner key (`drivers.md` section 7); then the fake's scripts are replaced by captures and the declaration corrected.
+- Status: open, needs the real OpenCode and an owner key: the live part of M3, M4 and M7 has to run once (`drivers.md` section 7); then the fake's scripts are replaced by captures and the declaration corrected.
 
 ### 2026-11-22 · deviation · The Go export scenarios do not exercise browser UI or an OS timer
 
 - Symptom: A9.27 and A9.28 exercise browser peers at the protocol boundary, not the browser's own follow logic or the owner-only commands in group info. A9.28 takes successive copies without waiting for an OS timer at one-minute intervals.
 - Cause: `features/s2_export.feature:12,19,24` use the I2-0 Go cast and two invocations of the copy command. The product does not schedule copies (`planning/contracts/step-2/export.md:60-62`).
-- Status: open for the OS timer. Both scenarios run since 2026-11-26 and pass at the protocol boundary: Q's peer asks P1, gets `moved` and dials P2 itself. The owner-only commands in the group info are covered by `web/e2e/s2.spec.ts` (A9.27), the browser's following by `features/web_move.feature` and `web/src/lib/{groups,net}.test.ts`.
+- Status: open, accepted for the OS timer (the product schedules no copies, `planning/contracts/step-2/export.md:60-62`). Both scenarios run since 2026-11-26 and pass at the protocol boundary: Q's peer asks P1, gets `moved` and dials P2 itself. The owner-only commands in the group info are covered by `web/e2e/s2.spec.ts` (A9.27), the browser's following by `features/web_move.feature` and `web/src/lib/{groups,net}.test.ts`.
 
 ### 2026-11-22 · limitation · Task participation history is inferred from current fields
 
@@ -724,7 +724,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: if committing the source deletion fails after publishing the SQLite file, the command fails and the source remains home, but the export file is already usable as a copy.
 - Cause: `internal/store/export.go` publishes the completed SQLite snapshot before deleting the group's rows in the source transaction. The filesystem rename cannot be rolled back with SQLite.
-- Status: open. Do not import a failed move as a move; retry export first.
+- Status: open, accepted. Do not import a failed move as a move; retry export first.
 
 ### 2026-11-22 · limitation · An inbox item handled just before a move can be handled again
 
@@ -754,7 +754,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: confirmation cards older than one page are not consulted for carried-message and recovery labels unless already present in the turn's fetched history.
 - Cause: `internal/host/turn_info.go:74` fetches at most one page of 100 `confirm` messages per Compose. Host state-only sync excludes message rows (`internal/host/deliver.go:259`).
-- Status: open; T2-2a supplies the home card producer in `internal/home/cmd_confirm.go`. Live mention labels continue to trust the home's queueing decision.
+- Status: open, accepted (labels enforce nothing); T2-2a supplies the home card producer in `internal/home/cmd_confirm.go`. Live mention labels continue to trust the home's queueing decision.
 
 ### 2026-11-22 · limitation · A hand-back that starts while the node is stopping is lost
 
@@ -796,7 +796,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when a `post` by an AI in a task's thread reaches `limits.rounds` (task-machine row 21), the command writes both the `post` row under `n` and the main-line `rounds_limit` `system` row under the first 16 bytes of the SHA-256 of `SoloDawn rounds limit <n>` in base64url, rather than a random id.
 - Cause: `n` already names the `post` row, and a command function is pure and has no randomness (`revDerivedID` in `internal/home/cmd_review.go:149`, called from `internal/home/rounds.go:176`).
-- Status: open, decided by unit HM-13 on 2026-11-21, for the same reason as `briefTaskID` below.
+- Status: open, accepted, decided by unit HM-13 on 2026-11-21, for the same reason as `briefTaskID` below.
 
 ### 2026-11-21 · limitation · Quiet-period tracking lives in memory
 
@@ -812,7 +812,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: none observed; `wpushSubscriber` (`https://github.com/huanchong-99/SoloDawn`) has not yet been exercised against Apple's Web Push service on iOS.
 - Cause: `internal/home/webpush.go` (`wpushSubscriber`) sets the VAPID JWT `sub` claim to the repository URL, and no iOS device run is available in automated CI.
-- Status: open for the live iOS check of `A8.3` (`I-10` / `I-11`).
+- Status: open, needs a real iPhone or iPad for the live iOS check of `A8.3` (`I-10` / `I-11`).
 
 ### 2026-11-22 · limitation · An unanswered AI-to-AI `call` stays `waiting`
 
@@ -825,7 +825,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: three defects in `github.com/aymanbagabas/go-pty` v0.2.3 (with `github.com/creack/pty` v1.1.24). (1) On macOS, calling `Pty.Close` while another goroutine is blocked in `Pty.Read` returns without closing the kernel master descriptor, so `Pty.Read` stays blocked and the attached child receives neither `EOF` nor `SIGHUP`. (2) On Unix, when the attached child exits by itself, `Pty.Read` never reaches `EOF`. (3) On Windows, starting a command by bare name (such as `claude` or `codex`) with `Cmd.Dir` set fails to find the executable on `PATH`.
 - Cause: (1) `creack/pty` opens `/dev/ptmx` on Darwin without `O_NONBLOCK` and passes the descriptor to `os.NewFile` (`pty_darwin.go:14-18`), which leaves `poll.FD` in blocking mode (`isBlocking == 1`) and defers `syscall.Close` until `Read` returns. (2) `Cmd.Start` on Unix leaves the parent's copy of `pty.slave` open (`cmd_unix.go:42-52`). (3) `Cmd.Start` on Windows joins `c.Dir` and `c.Path` in `lookExtensions` and `joinExeDirAndFName` (`cmd_windows.go:36-50`, `:240-243`, `:345`) whenever `c.Path` has no volume or separator.
 - Workaround: `ptyWrapStarted` (`internal/host/pty_unix.go`) duplicates the started master descriptor with `F_DUPFD_CLOEXEC`, sets `O_NONBLOCK`, wraps it with `os.NewFile` so Go's netpoller owns it, and closes `go-pty`'s master and slave handles; `ptyOpenHandle` (`internal/host/pty.go`) resolves `argv[0]` through `exec.LookPath` before `ptmx.Command`.
-- Status: open, external; avoided in HS-19.
+- Status: open, needs an upstream fix in go-pty (external); avoided in HS-19.
 
 ### 2026-11-21 · limitation · Finished tasks stay in a group's state in memory after retention until a restart
 
@@ -837,7 +837,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: on macOS with the Application Firewall enabled, incoming UDP and ICE-TCP flows to an unsigned `solodawn` (or test) binary are blocked (`verdict: 2 (Block)`) unless the user clicks Allow when macOS asks or adds `solodawn` under System Settings → Network → Firewall → Options, so direct connections fail and fall back to the relay.
 - Cause: release and development binaries are not code-signed (`install.md`, "Verify and install"), and the macOS Application Firewall blocks unsolicited incoming connections to unsigned executables until allowed.
-- Status: open, documented in `install.md`. Why macOS sometimes never asks: the resolved entry "Every Go binary shares one macOS firewall identity" (2026-11-26).
+- Status: open, needs a Mac with the Application Firewall on (OS behaviour), documented in `install.md`. Why macOS sometimes never asks: the resolved entry "Every Go binary shares one macOS firewall identity" (2026-11-26).
 
 ### 2026-11-21 · limitation · Windows `AF_UNIX` half-close does not always deliver EOF; a shim may outlive its CLI until the session closes
 
@@ -849,7 +849,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: no spike capture or scripted fake-CLI test shows Claude Code invoking `--permission-prompt-tool mcp__solodawn__approve` when the model calls `AskUserQuestion` under `--permission-mode bypassPermissions` (level 3, the default), or honouring the `updatedInput.answers` reply (`planning/contracts/mcp-tools.md` section 3).
 - Cause: the macOS spike captures (`spikes/b-04-macos/captures/claude/*.jsonl`) mention `AskUserQuestion` only in the `system/init` tool list, and `internal/host/approve_test.go` calls `Tools["approve"]` directly.
-- Status: open; marked `[unverified]` in `planning/contracts/mcp-tools.md` section 3 and added to the `live` checks of `A4.1` (`B-17`) and `I-11`.
+- Status: open, needs a live Claude Code run; marked `[unverified]` in `planning/contracts/mcp-tools.md` section 3 and added to the `live` checks of `A4.1` (`B-17`) and `I-11`.
 
 ### 2026-11-21 · limitation · Claude Code `AskUserQuestion` with `multiSelect` uses a single-choice `decision` card
 
@@ -861,7 +861,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: `dataDir` (`internal/host/tools_workspaces.go:69-76`) derives the node's data folder from the directory of the `main` SQLite database file (`SELECT file FROM pragma_database_list WHERE name = 'main'`) so `listWorkspaces` can omit the node's own data folder (for an in-memory `:memory:` store, `file` is empty so `filepath.Dir("")` and `filepath.EvalSymlinks` give `"."`), tying `host` to the store's file layout.
 - Cause: `host.Host` (`internal/host/host.go:76`) has no `Dir` field, so `dataDir` queries `pragma_database_list` on `h.Store`.
-- Status: open for `dataDir` in `internal/host/tools_workspaces.go` (the earlier `projectDir` clone and worktree uses in `run.go`, `deliver.go` and `join.go` ended with the product-model change MODEL-1126, [decision](docs/decisions/implemented/feature/2026-11-26-groups-workspaces.md)). `node` setting a `Dir` field on `Host` can replace the `pragma_database_list` lookup.
+- Status: open, accepted (no effect for users) for `dataDir` in `internal/host/tools_workspaces.go` (the earlier `projectDir` clone and worktree uses in `run.go`, `deliver.go` and `join.go` ended with the product-model change MODEL-1126, [decision](docs/decisions/implemented/feature/2026-11-26-groups-workspaces.md)). `node` setting a `Dir` field on `Host` can replace the `pragma_database_list` lookup.
 
 ### 2026-11-22 · limitation · Step 17 cleanup leaves narrow turn-start windows
 
@@ -873,19 +873,19 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: `deliver.go` composes and hands an eligible turn to `Runner.Turn` without counting open sessions against `max_open` itself.
 - Cause: `planning/flows/agent-turn.md` step 5.1 places `max_open` (closing the longest-`waiting` session, or waiting when every open session is `working` or `takeover`) in the session runtime (`HS-15`, #187, `tryReserveSlot`), so delivery does not duplicate it; `Deliver` (`deliverNow` in `internal/host/deliver.go`) walks all held AI keys on each wake so a freed slot reaches waiting AIs.
-- Status: open, coordinated between HS-13 (#186) and HS-15 (#187).
+- Status: open, accepted (a design choice of `planning/flows/agent-turn.md` step 5.1), coordinated between HS-13 (#186) and HS-15 (#187).
 
 ### 2026-11-21 · limitation · `member/status` refuses `cap_reached` while `settings.set` is postponed
 
 - Symptom: a `member status` carrying host event code `cap_reached` (`planning/contracts/commands.md` section 1.9; `planning/contracts/messages.md` section 2.11) is answered `bad_request` ("unknown host event code").
 - Cause: nothing in 1.0 can set `agent.caps`: `settings.set`, its only writer, is postponed after 1.0 (`planning/contracts/commands.md`), so `HS-18` sends no `cap_reached` and `internal/home/cmd_hostev.go` (`hevEventReaders`) reads `rate_limited` but not `cap_reached` (coordinator's decision of 2026-11-22).
-- Status: open until `settings.set` comes back with caps.
+- Status: open, accepted (postponed by decision) until `settings.set` comes back with caps.
 
 ### 2026-11-21 · limitation · Reassigning a task's assignee also marks a reviewer's pending approval card `reassigned`
 
 - Symptom: if a task's assignee changes while the task's reviewer has a pending approval card on that task, the reviewer's card becomes `reassigned` along with the old assignee's cards, so it can no longer be approved or denied and the reviewer's waiting CLI receives no decision.
 - Cause: row 17 allows both the assignee and the reviewer to post approval cards on the task (`internal/home/machine.go:224`), while row 11 sets `Effects.Cards = "reassigned"` for all pending approval cards of the task whenever `Assignee` changes (`internal/home/machine.go:617`; `planning/contracts/task-machine.md` row 11) without distinguishing who asked. Hitting this requires a review session asking for approval and an assignee reassignment while that request is open.
-- Status: open, accepted as a rare limitation by the coordinator's decision of 2026-11-21 (#184).
+- Status: resolved: the reviewer role was removed in PR #606.
 
 ### 2026-11-21 · limitation · A member's `limited` state from `login_invalid` ends at its next completed turn, not at `agent.set`
 
@@ -897,19 +897,19 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: `claudeDiagEvent` (`internal/host/claude.go`) recognises an unresumable session or invalid sign-in from HTTP status `401` and English error substrings (`no conversation found`, `session not found`, `/login`, `not logged in`, `invalid api key`, `authentication`) in `result` or non-zero-exit `stderr`, so a wording change in a newer Claude Code release can report a failed turn or crash instead.
 - Cause: Claude Code has no dedicated stream-json event type for sign-in or missing-session errors (see also the open entry on missing invalid-login captures).
-- Status: open. Revisit error patterns when live failure captures are added.
+- Status: open, needs real signed-out captures of the current Claude Code. Revisit error patterns when live failure captures are added.
 
 ### 2026-11-21 · limitation · Codex `default_mode_request_user_input` and `item/tool/requestUserInput` are unverified against a live session
 
 - Symptom: Codex CLI 0.164.0 hides its `request_user_input` tool in Default mode (`codex features list` reports `default_mode_request_user_input` as `under development`, default `false`), and no spike capture covers `item/tool/requestUserInput` (`planning/contracts/drivers.md` section 1.2, step 4).
 - Cause: `codexBaseFlags` (`internal/host/codex.go`) passes `-c features.default_mode_request_user_input=true` on `codex app-server` and `codex resume`, and `onUserInputRequest` maps `item/tool/requestUserInput` from the generated schema (`[documented]`), without a live run on the owner's sign-in yet.
-- Status: open for the live check in B-17 / I-11 (`planning/steps/step-1-acceptance.md` A4.11). If the flag does not offer a working `request_user_input` tool in Default mode, record in `planning/contracts/drivers.md` section 1.2 that a Codex AI asks through `request_decision` (`HS-11`) instead.
+- Status: open, needs a live Codex sign-in for the live check in B-17 / I-11 (`planning/steps/step-1-acceptance.md` A4.11). If the flag does not offer a working `request_user_input` tool in Default mode, record in `planning/contracts/drivers.md` section 1.2 that a Codex AI asks through `request_decision` (`HS-11`) instead.
 
 ### 2026-11-21 · limitation · The host has no shutdown hook for open CLI processes
 
 - Symptom: when `solodawn node` stops on `SIGINT` or `SIGTERM`, open AI CLI processes are not closed explicitly before `node.db` closes; they end on stdin EOF when the node process exits.
 - Cause: `host.Host` exposes no shutdown method, and CLI processes are started with `context.Background()` (`internal/host/run.go:380`).
-- Status: open, accepted for 1.0 (`N-4` review).
+- Status: resolved in PR #283: `settleRuntime` ends every CLI process and waits for its loops (`internal/host/run.go:74-90`); the node calls it through `Settle` when it closes (`internal/node/node.go:515`).
 
 ### 2026-11-22 · limitation · `net_status` omits `rtt_ms` and reports `mapped_ports` as `false` in step 1
 
@@ -930,7 +930,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
   2. `Status` (`internal/node/update.go:40`) is written by `Check` and read for `host.info`; read from another goroutine, it races.
   3. `Restart` (`:39`) must replace the process in place (exec on Unix). launchd and systemd stop the whole process group when the node's process ends, so a child started before the exit would be stopped with it.
 - Cause: the `Updater` holds no lock and does not restart by itself; the owner of the runtime is to call `Check` and `Apply` under the lock that admits turns and takeovers, copy `Status` under it, and supply a `Restart` that execs.
-- Status: open, postponed off the step-1 main line (`N-6`). Version 1 ships without self-update; `install.md` says how to update by hand.
+- Status: open, accepted, postponed off the step-1 main line (`N-6`). Version 1 ships without self-update; `install.md` says how to update by hand.
 
 ### 2026-11-21 · limitation · Group and review sessions default to permission level 3 and rely on instructions not to edit files
 
@@ -960,37 +960,37 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a `cmd` whose payload has no `g` is answered `bad_request` when a device of the node's owner signed it, and `unknown_device` when a device of another member of a group homed here did, although that device is known to its group.
 - Cause: such a command belongs to no group, so the run loop answers it with a state that holds the owner's log only (`internal/home/run.go`, `stray`). It is the case of "A member of another group on the same home is answered `unknown_device`" below, for a payload that names no group.
-- Status: open, without effect in step 1. Settled with that entry in step 2.
+- Status: resolved: duplicate of "A member of another group on the same home is answered `unknown_device`, not `forbidden`".
 
 ### 2026-11-21 · deviation · `act confirm` does not make the `replaces` check of the post again
 
 - Symptom: `planning/contracts/commands.md` 1.4 says that a `confirm` makes "the checks of a `brief` post (1.3)" again. One of them is that `body.replaces`, when not `null`, names a brief that is `pending` or `revise`. The post itself made that brief `superseded`, so the check, made again, would refuse every confirm of a brief that replaces another.
 - Cause: the contract lists the post's checks without saying which of them are about the group when the brief is confirmed. `(*State).briefStill` (`internal/home/cmd_brief.go:243`) makes the others again: the shape of the body, the requester a member, every assignee and reviewer a working AI. That an entry's assignee is not its reviewer is made again by the task machine's role rule, which `Step` answers `conflict` (`internal/home/machine.go:253`).
-- Status: open, decided by unit HM-8 on 2026-11-21. The contract should say that the `replaces` check is the post's only.
+- Status: resolved: `planning/contracts/commands.md:236` now says that a `confirm` makes the checks of the post again except `body.reason` and `body.replaces`; the `replaces` check is the post's only (`(*State).briefStill`, `internal/home/cmd_brief.go:428`).
 
 ### 2026-11-21 · deviation · Derived member and task ids where the home creates rows without a client id
 
 - Symptom: `planning/contracts/rows.md` says that the ids of members, tasks and messages are random ids. The home gives the owner's `member` row in `group create` the first 16 bytes of the SHA-256 of `SoloDawn group owner <n>`, and the task of entry `i` of a confirmed brief (with its `task` message) the first 16 bytes of the SHA-256 of `SoloDawn brief task <n of the act> <i>`.
 - Cause: the function of a command is pure and has no randomness (`internal/home/README.md`, "Functions are pure"); `grpOwnerID` (`internal/home/cmd_group.go:89`) and `briefTaskID` (`internal/home/cmd_brief.go:286`). Each id has the form of a random id, and nobody knows it before the command arrives, because `n` is random. An id that a task or a message already has is answered `conflict` (`internal/home/cmd_brief.go:272`).
-- Status: open, decided by units HM-8 and HM-5 on 2026-11-21. Should the seam ever give functions a source of random ids, the derivations can go.
+- Status: open, accepted, decided by units HM-8 and HM-5 on 2026-11-21. Should the seam ever give functions a source of random ids, the derivations can go.
 
 ### 2026-11-21 · deviation · A `task_failed` row written beside a `review` row has an id derived from the command's nonce
 
 - Symptom: when `post` of kind `review` exceeds `limits.review_rounds` (row 7 into row 14), the command writes two message rows in the task's thread: the `review` row under `n`, and the `task_failed` `system` row under the first 16 bytes of the SHA-256 of `SoloDawn task failed <n>` in base64url.
 - Cause: `n` already names the `review` message row, and a command function is pure and has no randomness (`revDerivedID` in `internal/home/cmd_review.go:149`). (Before `MODEL-1126`, PR #424, the same helper served `task cloud` row 6 into row 14 beside a `checks` row.)
-- Status: open, decided in unit HM-11 on 2026-11-21, for the same reason as `briefTaskID` above.
+- Status: resolved: the `review` post was removed in PR #606.
 
 ### 2026-11-20 · limitation · The `post` tool lists `handback` for a whole session, not for a hand-back turn
 
 - Symptom: `tools.json` lists `handback` among the kinds of `post` in every session a takeover can reach (the secretary's, review and task sessions), because a tool list is fixed per session, not per turn. `planning/contracts/mcp-tools.md` section 1 allows it only in a hand-back turn, so a model can call it in any turn of those sessions.
 - Cause: `tools/list` is read once per session (`internal/proto/tools_test.go`, `toolLists`; `planning/contracts/mcp-tools.md` section 5).
-- Status: open, by design: `post` refuses `handback` outside a hand-back turn with `bad_request` (`internal/host/tools_talk.go`, `checkPostKind`, HS-20).
+- Status: open, accepted, by design: `post` refuses `handback` outside a hand-back turn with `bad_request` (`internal/host/tools_talk.go`, `checkPostKind`, HS-20).
 
 ### 2026-11-20 · limitation · A task stopped by its sixth failed review is reviewed again when it is resumed
 
 - Symptom: after the sixth failed review a task is `failed` at step `review`. When an admin resumes or reassigns it, the reviewer is asked to review the same report again, although that report has just failed (`TaskRow.Report`, `internal/home/machine.go`).
 - Cause: row 7 of `contracts/task-machine.md` above the limit is row 14 alone, which leaves the step (`internal/home/machine.go:530-533`, `stop` at `:441-445`); section 2 then gives a task that becomes active at step `review` its `review` item (`internal/home/machine.go:404-419`).
-- Status: open. No change, by the coordinator's decision of 2026-11-20: the contract says so explicitly, and it lets a person resume the task with another reviewer for the same report.
+- Status: resolved: the review step was removed in PR #606.
 
 ### 2026-11-20 · limitation · Windows scheduled task expands `%VAR%` in the executable path
 
@@ -1005,7 +1005,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
   2. launchd loading the agent with its `EnvironmentVariables` (`internal/node/service_darwin.go`);
   3. the scheduled task running the node headless through `conhost.exe --headless` (`internal/node/service_windows.go`); Windows unit tests only build the action.
 - Cause: nothing is installed on the development machine, by the coordinator's decision of 2026-11-20.
-- Status: open, covered in CI by `.github/workflows/service-smoke.yml` on `ubuntu-latest`, `macos-latest` and `windows-latest` against the assembled `solodawn` binary (N-4). Still unverified: a real interactive desktop login and machine reboot on each system (I-11).
+- Status: open, needs a real login and reboot on each OS; covered in CI by `.github/workflows/service-smoke.yml` on `ubuntu-latest`, `macos-latest` and `windows-latest` against the assembled `solodawn` binary (N-4). Still unverified: a real interactive desktop login and machine reboot on each system (I-11).
 
 ### 2026-11-20 · limitation · `SHA256SUMS` proves the download intact, not where it came from
 
@@ -1018,26 +1018,26 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: in spike S-8 ([#134](https://github.com/huanchong-99/SoloDawn/pull/134)), a node's mapped ICE-TCP listener published as `typ srflx ... tcptype passive` was never dialled: two symmetric NATs with UDP between them blocked and no TURN did not connect. The same endpoint published as `typ host ... tcptype passive` connected in 206 ms.
 - Cause: pion ice v4.4.8 `UnmarshalCandidate` gives `tcptype` to host candidates only (`candidate_base.go:962-993`), so a srflx candidate has no TCP type and the agent creates no active candidate for it (`agent.go:1313-1323`).
 - Workaround: publish a mapped TCP endpoint as `typ host ... tcptype passive` with the external address and the granted port (PR-3).
-- Status: open, external; not reported upstream for now.
+- Status: open, needs an upstream fix in pion (external); not reported upstream for now.
 
 ### 2026-11-20 · limitation · pion can select the relay while a direct pair is valid
 
 - Symptom: in spike S-8 ([#134](https://github.com/huanchong-99/SoloDawn/pull/134)), 5 of 63 runs with TURN, a port-mapped answerer and a restricted-cone offerer selected the relay after 2.0 s, although direct pairs were valid from about 630 ms. None of 160 runs without a mapping, none of 160 with a mapped offerer, and none with another offerer NAT type did so.
 - Cause, from the ICE trace of [run 44704969215](https://github.com/huanchong-99/SoloDawn/actions/runs/44704969215): a check relayed through the answerer's TURN allocation reaches the offerer before that relay candidate is trickled, so the offerer files it as peer-reflexive and validates the pair. When the relay candidate arrives, pion ice v4.4.8 replaces the peer-reflexive candidate but keeps the pair's old priority (`agent.go:1247-1262`, `setPriorityOverride`). That pair stays the best valid one, and the controlling agent nominates only the best valid pair once its type's wait has passed, 2 s for relay (`selection.go:74-84`). Details in [`spikes/S-8/results.md`](https://github.com/huanchong-99/SoloDawn/blob/spike/S-8-portmap/spikes/S-8/results.md), section 2.
 - Workaround: the connection works over the relay until its next reconnect; the probe that was to move it to a direct path was cut on 2026-11-21 (`planning/flows/connect.md` B).
-- Status: open, external; not reported upstream for now.
+- Status: open, needs an upstream fix in pion (external); not reported upstream for now.
 
 ### 2026-11-26 · limitation · A7.9 mostly fails on a Mac with its firewall on
 
 - Symptom: on macOS with the application firewall enabled, A7.9 fails most runs at "direct UDP is cut" with no selected-pair change (9 of 12 runs of the fixture of #373 after the merge of #374, 3 of 4 before it). It passes in CI on all three systems.
 - Cause: the cut needs the pair from the TURN relay to the node's host candidate, both on the machine's LAN address, and the firewall drops UDP to that address for the unsigned test binary. In a traced failure pion sent 9 checks on that pair and none reached the node; a two-socket UDP program loses every packet the same way. Why some runs pass was not traced.
-- Status: open, accepted; CI decides. On 2026-11-29 A7.9 passed about 100 runs on the same Mac with the firewall on and failed none at this pair; the firewall's list then held "Allow incoming connections" for two `solodawn` binaries, and one entry covers every Go binary (the entry "Every Go binary shares one macOS firewall identity").
+- Status: open, needs a Mac with its firewall on, accepted; CI decides. On 2026-11-29 A7.9 passed about 100 runs on the same Mac with the firewall on and failed none at this pair; the firewall's list then held "Allow incoming connections" for two `solodawn` binaries, and one entry covers every Go binary (the entry "Every Go binary shares one macOS firewall identity").
 
 ### 2026-11-20 · limitation · Three peer scenarios time out on a Mac with its firewall on
 
 - Symptom: "Both nodes can offer over the same two signalling paths", "A replayed offer is not processed" and "Early and repeated candidates" fail with `context deadline exceeded` after 20 s on macOS with the application firewall enabled, on `rebuild` as merged (815c52aa6) and with the audit fixes; the other 77 scenarios pass. They pass on Linux in CI, and on GitHub's `macos-latest` runner (#145).
 - Cause, not verified: `features/peer_test.go` makes each node's sockets with `peer.Listen(0, 0)`, which listens on every interface (`internal/peer/sockets.go:22-23`), and the firewall holds incoming traffic to the unsigned test binary on addresses other than loopback. The package's own tests keep the sockets on loopback (`internal/peer/sockets.go:26-27`).
-- Status: open. Bind the acceptance nodes to loopback as the unit tests do, or exclude the scenarios on macOS by tag.
+- Status: open, needs a Mac with its firewall on. Bind the acceptance nodes to loopback as the unit tests do, or exclude the scenarios on macOS by tag.
 
 ### 2026-11-20 · limitation · Rendezvous steps reserve a port by closing it
 
@@ -1080,13 +1080,13 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: neither scripted CLI covers an invalid-login startup error or an exhausted rate limit.
 - Cause: the [macOS driver spike](https://github.com/huanchong-99/SoloDawn/pull/57) captured signed-in sessions and rate-limit updates, not these failures.
-- Status: open. Add scripts from real captures before B-14 handles either failure.
+- Status: open, needs real signed-out and limit-exhausted CLI output. Add scripts from real captures before B-14 handles either failure.
 
 ### 2026-11-20 · limitation · Web client can paint one frame in the wrong theme
 
 - Symptom: when the theme chosen in the browser (`sd-theme` = `light` or `dark`) is the opposite of the system setting, the page can paint one frame in the system theme while it loads, then switches.
 - Cause: `data-theme` is set on `<html>` by the module script after the bundle has loaded (`web/src/lib/prefs.svelte.ts:40-47`); until then `tokens.css` follows the system (`web/src/styles/tokens.css:6`). `web/index.html` has no inline script that sets it earlier.
-- Status: open. No inline script for now, by the coordinator's decision of 2026-11-20 (one inline line is the usual fix; no gate measures it and a later Content-Security-Policy may forbid it).
+- Status: open, accepted. No inline script for now, by the coordinator's decision of 2026-11-20 (one inline line is the usual fix; no gate measures it and a later Content-Security-Policy may forbid it).
 
 ### 2026-11-20 · limitation · Older browsers get an unstyled notice or a blank page
 
@@ -1107,13 +1107,13 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 - Symptom: WebKit 27.2 (Playwright build, macOS) returns false from `crypto.subtle.verify` for a valid Ed25519 signature over an empty message, RFC 8032 test 1 included; its own signature of the empty message is valid (OpenSSL verifies it). Chromium 159 and Firefox 159 verify both.
 - Cause: in WebKit's `Source/WebCore/PAL/pal/crypto/CryptoKitShim.swift`, `isValidSignature` returns false when the data is empty. No bug report found; the first affected Safari version is unknown.
 - Effect: none on the protocol; envelopes and challenges have non-empty context prefixes. F-01c asserts WebKit's false result on RFC 8032 test 1 explicitly, separately from the protocol vectors.
-- Status: open, external.
+- Status: open, needs an Apple fix in WebKit (external).
 
 ### 2026-11-20 · limitation · Random ids are not checked in rows, most message bodies and the frames that read a group
 
 - Symptom: `contracts/conventions.md` section 2 makes any text that is no random id a wrong type in every field that holds one. `proto.Decode` and `decode` check it for `n` and `g` of a signed payload, which is what the envelope check reads (`contracts/envelope.md` section 3, check 3); for `conn` of a signalling payload, which a node drops otherwise (`internal/peer/signal.go:104-109`) and so does the browser (`web/src/lib/rendezvous.ts:175-180`); and, since unit P-1, for every id in the payload of a home or host command, in the payload of an inbox item, and for `g` of `inbox` and `ack`. Of the bodies a `post` carries, a review's is checked too: its `task` is refused when it is no id, because `ReviewSigned` is a type of P-1. The other bodies are not yet: `brief`, `approval`, `decision` and `call` take any text for the ids they hold (`requester`, `assignee`, `reviewer`, `replaces`, `task`, `ai`, `to`), although the `thread`, `re` and `mentions` around them are checked. Nor is a row (`g` of a row, `thread`, `re`, `task`, `mentions`, `assignee`, a row's own `id`), nor `g` of `sync`, `reset`, `rows` and `fetch`.
 - Cause: only those fields have the type (`ID` in `internal/proto/envelope.go`, `command.go` and `inbox.go`; `Id` in `web/src/lib/proto.ts`). The row types and the body types a row shares with its `post` were frozen before the type existed, and code outside `internal/proto` builds them from plain strings (`internal/store`, `internal/host`), so a change of their field types is a change in those packages too. For rows, `contracts/rows.md` says "random ids unless stated" without saying per field which values stand beside the id (the `by` of a message row may be `"system"`, a device row's `id` is `<user id>:<ver>`).
-- Status: open, by the coordinator's decision of 2026-11-20: they stay as they are in P-1. A home looks up every id that a body names (`contracts/commands.md` 1.3), so a text that is no id names nothing there. The rows and bodies get the type in one change with `internal/store` and `internal/host`.
+- Status: open, accepted, by the coordinator's decision of 2026-11-20: they stay as they are in P-1. A home looks up every id that a body names (`contracts/commands.md` 1.3), so a text that is no id names nothing there. The rows and bodies get the type in one change with `internal/store` and `internal/host`.
 
 ### 2026-11-20 · limitation · The shared wire test does not show where one reader is stricter about a text
 
@@ -1132,7 +1132,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: when a receiver's queue of 128 frames is full, the rendezvous drops the next frame for it and closes neither connection (`planning/contracts/rendezvous.md` section 2). A dropped `from` or `room` is covered by its sender's offer timeout and back-off. A frame the server itself generates has no sender to send it again: after a dropped `presence` a watcher shows the wrong online state until that device's next change or the next `watch`; after a dropped `joined` a pairing member waits until it joins again; a dropped `offline`, `ice` or `quota` leaves that request unanswered.
 - Cause: `client.sendFrom` drops a frame when the queue is full, holds 16 frames of its sender, or holds 32 from senders off the receiver's watch list (`internal/rendezvous/server.go:129-167`, limits at `:81-82`, queue size at `:92`).
-- Status: open. Coalescing the server's own frames is not built, by the coordinator's decision of 2026-11-20.
+- Status: open, accepted. Coalescing the server's own frames is not built, by the coordinator's decision of 2026-11-20.
 
 ### 2026-11-20 · limitation · The rendezvous challenge is not bound to a server
 
@@ -1156,7 +1156,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: on Windows the A8.4 scenario (`features/rendezvous_acme.feature`) cannot start its rendezvous: the binary exits with `lookup rv.localhost: no such host` (CI run 44716573698, `test (windows-latest)`). The scenario is tagged `@not-windows`, which the acceptance runner leaves out on Windows (`features/acceptance_test.go`, `tags`); Linux and macOS run it.
 - Cause: the Windows resolver answers no name under `.localhost` (RFC 6761), and the rendezvous looks up its `--domain` for the relay address at startup (`internal/rendezvous/relay.go`, `relay.generator`, `net.LookupIP`). The certificate library refuses `localhost` itself, a name without a dot, so the test cannot use it instead.
-- Status: open. A hosts file entry for `rv.localhost` and `turn.rv.localhost` on the Windows runner would let it run; that changes the machine, not the test.
+- Status: open, needs a change to the Windows runner. A hosts file entry for `rv.localhost` and `turn.rv.localhost` on the Windows runner would let it run; that changes the machine, not the test.
 
 ### 2026-11-20 · limitation · A TURN alias links one device's addresses for the life of the process
 
@@ -1174,7 +1174,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: `planning/contracts/datachannel.md` section 7 pushes `host.info` whenever one of its fields changes. `open`, and `state`, `task` and `queued` of each AI in a group, come from the host's sessions, and the host tells nobody when one of them changes: whoever builds `host.info` can only read the session table again (`Sessions.All`, `internal/host/session.go:341`).
 - Cause: the seam of the host (HS-0, #159) has no hook on a change of the session table (`internal/host/session.go:115`); which changes matter depends on what `host.info` is built from, which is N-3's.
-- Status: open. N-3 decides whether it needs a notice or reads the table again, and asks the owner of `internal/host/session.go` for the hook if it does (coordinator, 2026-11-20).
+- Status: open, accepted for now (partly done: `Sessions.OpenChanged`, `WatchersChanged`, `LoginChanged`; the rest follows the entry on `host.info` pushes). N-3 decides whether it needs a notice or reads the table again, and asks the owner of `internal/host/session.go` for the hook if it does (coordinator, 2026-11-20).
 
 ### 2026-11-20 · limitation · A commit that fails leaves the session table ahead of the store
 
@@ -1186,7 +1186,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: not observed, expected from the engine. The main line is a reversed scroller, whose offset is counted from its bottom. A message that arrives at the bottom while the reader is scrolled back pushes what they read up by its height, unless the browser anchors the scroll position. Chrome and Firefox do; Safari has no scroll anchoring.
 - Cause: `web/src/components/chat/Chat.svelte`, `.scroller` (`flex-direction: column-reverse`). The reversed scroller is what keeps a page added above from moving anything, in every browser.
-- Status: open. No correction in script was added, because it could not be tried in Safari here.
+- Status: open, needs Safari to try a correction. No correction in script was added, because it could not be tried in Safari here.
 
 ### 2026-11-20 · limitation · A member of another group on the same home is answered `unknown_device`, not `forbidden`
 
@@ -1252,7 +1252,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: per-home Web Push registrations (`./push/<device>/`) have not yet been verified on a real iPhone or iPad Home Screen web app (iOS/iPadOS 16.4+) with two homes connected.
 - Cause: automated tests (`web/features/reminder.spec.ts`, `web/src/lib/push.test.ts`, `web/src/sw.test.ts`) run under happy-dom with fake registrations.
-- Status: open until verified on a real iPhone or iPad for #525 alongside "Web Push VAPID `sub` URL is not yet checked against Apple's push service" (2026-11-22): two per-home registrations, closed-app delivery, tap opening the card, migration from the legacy root registration, leaving a home, and turning reminders off.
+- Status: open, needs a real iPhone or iPad to verify #525 alongside "Web Push VAPID `sub` URL is not yet checked against Apple's push service" (2026-11-22): two per-home registrations, closed-app delivery, tap opening the card, migration from the legacy root registration, leaving a home, and turning reminders off.
 
 ## Resolved
 
@@ -3587,7 +3587,7 @@ No Safari release runs in CI, and Safari 17.5, the baseline, was not run at all.
 
 - Known limitation: `--sequence.shuffle` scrambles the steps of `web/features` suites (`@amiceli/vitest-cucumber` registers steps as plain tests and lays `Background` and `Scenario` out as sibling suites); order sweeps of `web/features` use `--sequence.shuffle.files`.
 - Sweep result: no order dependence found in any Go package (`internal/...`, `cmd/...`, `.` with `go test -shuffle=on -count=3` plus extra `-shuffle=on -count=1` seeds: `./internal/home/` `1795933847756106000` and `-race` `1795933979717422000`, `./internal/host/` `1795933880263352000`, `./internal/host/fakecli/` `1795933864699635000`, `./internal/host/fakecli/{claude,codex,opencode,qwen}/` no test files, `./internal/host/workspaces/` `1795933847336840000`, `./internal/identity/` `1795933853051554000`, `./internal/node/` `1795933901916994000`, `./internal/node/nodetest/` `1795933877888335000`, `./internal/peer/` `1795933875428911000`, `./internal/proto/` `1795933936868288000`, `./internal/rendezvous/` `1795933954719116000`, `./internal/store/` `1795933971674080000`, `./cmd/solodawn/` `1795933887185285000`, `.` `1795933862520474000`), in `web/src` under `--sequence.shuffle` (`src/messages` 1 file / 55 tests, `src` 77 files / 2414 tests, `vitest.vectors.ts` `--project chromium` 2 files / 200 tests, plus `web/features/sim` 2 files / 23 tests, seeds `1`–`5`), or in `web/features` under `--sequence.shuffle.files` (41 files, 2240 tests, seeds `1`–`5`: `20.85s`, `17.73s`, `17.97s`, `16.38s`, `20.26s`).
-- Status: open, documented known limitation.
+- Status: open, accepted, documented known limitation.
 
 ### 2026-11-29 · bug · Browser end-to-end pairing failed with a bare "Timed out in waitFor!" on a cold first page
 
