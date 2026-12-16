@@ -730,10 +730,14 @@ func TestRunAClientMayCallBackWhileItIsSent(t *testing.T) {
 		if !rows || left.Add(-1) < 0 {
 			return
 		}
-		runExec(t, w.db, "INSERT INTO setting(key, value) VALUES(?, 'x')", fmt.Sprint(left.Load()))
+		if err := runWrite(w.db, "INSERT INTO setting(key, value) VALUES(?, 'x')", fmt.Sprint(left.Load())); err != nil {
+			t.Error(err)
+		}
 		w.loop.Groups(reader.conn)
 		var last proto.RowHeader
-		equal(t, json.Unmarshal(r.Rows[len(r.Rows)-1], &last), nil)
+		if err := json.Unmarshal(r.Rows[len(r.Rows)-1], &last); err != nil {
+			t.Error(err)
+		}
 		w.loop.Sync(reader.conn, proto.Sync{Request: proto.Request{Type: "sync", ID: 99}, Group: groupID, Since: last.Seq})
 		w.loop.Cmd(reader.conn, 100, w.cmd(laptop, groupID, "note", `,"text":"again"`))
 	}
@@ -793,7 +797,9 @@ func checkCloseWaitsForSend(t *testing.T, detachFirst bool) {
 	client := runNewClient()
 	client.hold = make(chan struct{})
 	client.during = func(any) {
-		runExec(t, db, "INSERT INTO setting(key, value) VALUES('during', '1')")
+		if err := runWrite(db, "INSERT INTO setting(key, value) VALUES('during', '1')"); err != nil {
+			t.Error(err)
+		}
 		sentDone.Store(true)
 	}
 	conn := loop.Attach(browser.ID(), client)

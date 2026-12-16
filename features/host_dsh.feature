@@ -5,6 +5,12 @@ Feature: DSH fifth built-in driver
     When "Worker" is given a task, writes "page.html" and submits the task
     Then the task is done, "page.html" is in the workspace of "Worker" and nobody was asked for permission
 
+  Scenario: A DSH member that submits a task is no longer limited by an earlier failed sign-in
+    Given a group with the DSH member "Worker"
+    And "Worker" is "limited" because DSH had no API key
+    When "Worker" is given a task, submits it and is closed before its turn ends
+    Then the task is done and "Worker" is "dormant"
+
   Scenario: A read-only DSH member that asks for more is refused without a card
     Given a group with the DSH member "Worker"
     And the group runs its sessions read only

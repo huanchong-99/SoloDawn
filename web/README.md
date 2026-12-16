@@ -857,7 +857,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `TaskMenu.svelte` and `TaskActions.svelte`. A `task` message in the main line is one compact row
   (`TaskCard.svelte`) showing the task's state dot, number, title, assignee, current words and an
   "Open board" link, with a line of its own under it for the two steps (`work`, `done`) as a track
-  and where the task is in words (`taskSteps(...).line` in `src/lib/task.ts`); the full task card (`TaskView.svelte`) opens in place under its task row on
+  and where the task is in words (`taskSteps(...).line` in `src/lib/task.ts`); on a phone (640 px)
+  the picture and the current words stand under the number and the title, because the title leaves
+  them no width there. The full task card (`TaskView.svelte`) opens in place under its task row on
   the board (`TaskEntry.svelte`), with its thread unfolded. The menu in the head of
   `TaskView.svelte` (a `popover`) holds what the reader may do: for an admin pause, resume,
   reassign and cancel as `contracts/task-machine.md` allows them in the task's state, and for an

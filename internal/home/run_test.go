@@ -125,13 +125,18 @@ func runQuery[T any](t *testing.T, db *store.Store, query string, args ...any) (
 
 func runExec(t *testing.T, db *store.Store, query string, args ...any) {
 	t.Helper()
-	err := db.Write(func(tx *store.Tx) error {
+	if err := runWrite(db, query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// runWrite is runExec for a goroutine that is not the test's, which t.Fatal
+// would end.
+func runWrite(db *store.Store, query string, args ...any) error {
+	return db.Write(func(tx *store.Tx) error {
 		_, err := tx.Exec(query, args...)
 		return err
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 // runClient is a client of the tests. It keeps every frame it is sent.

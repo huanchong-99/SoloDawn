@@ -249,6 +249,16 @@
     .people {
       margin-left: 26px;
     }
+    /* Beside the picture (its 26 px, its 20 and the gap), with the words whole on two lines. */
+    .pill {
+      max-width: calc(100% - 56px);
+      height: auto;
+      min-height: 20px;
+      padding-block: 3px;
+      border-radius: 10px;
+      line-height: 1.2;
+      white-space: normal;
+    }
     .line {
       flex-wrap: wrap;
     }

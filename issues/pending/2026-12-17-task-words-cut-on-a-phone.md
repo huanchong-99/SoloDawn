@@ -1,0 +1,5 @@
+### 2026-12-17 · bug · A task's state words are cut to a few letters on a phone
+
+- Symptom: at 375 px in English the line of a task in the chat shows "wor…" for "working", and nothing at 320 px; most Chinese words are gone at 320 px too. On the board only a done task with a long branch name is cut, and at 320 px its pill falls below the assignee's picture.
+- Cause: in `web/src/components/task/TaskCard.svelte` `.words` has `flex: 1 1 0` and `min-width: 0`, so it gets only what the title, the picture and "Open board" leave: 0 to 43 px at 375, 0 at 320. In `web/src/components/board/TaskEntry.svelte` the pill keeps one line of at most 280 px.
+- Status: resolved by the pull request that adds this file: on a phone the picture and the words stand under the number and the title in the chat, and the words wrap there and in the board's pill. Wider screens are unchanged. In Chromium at 375 and 320 px, `web/features/presence.test.ts` measures the chat in both languages (until now it asserted the 40 px row that hid the words) and the phone scenario of `features/web_board.feature` the board.

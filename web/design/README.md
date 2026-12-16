@@ -250,7 +250,8 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
 - **The day** is a small pill on a band of the page colour that stays at the top of the line.
 - **Notes of the home** are centred lines of 12 px.
 - **A task** is one framed line of 40 px on `--surface-2` (state glyph, `T-12` in mono, title,
-  assignee, the task's words, "Open board" in the accent), and under a hairline, a line of its own
+  assignee, the task's words, "Open board" in the accent; on a phone the picture and the words
+  stand under the number and the title, and the words wrap), and under a hairline, a line of its own
   for its progress: the three steps of its board card as 6 px segments, 4 px apart (done ok,
   current accent, waiting for the person dawn in diagonal stripes, failed red, later an empty
   groove of 20% `--text-3`), and at the line's end where the task is in words, 12/600 after a
@@ -447,7 +448,8 @@ task strip: a task is an entry of the board.
 - **A task line** is a 44 px button: the state glyph, `T-12` in mono, the title in 14/500, the
   badges (Acceptance, Rework of T-12, Added by the secretary), the pictures of the assignee and
   the reviewer, and the words of the task in a pill: neutral with a hairline for a wait, dawn
-  when the person must act, ok for passed, danger for stopped. In English the words are those of
+  when the person must act, ok for passed, danger for stopped; on a phone the pill takes a second
+  line rather than cut them. In English the words are those of
   `board.md` 3.1 word for word ("passed 94 of 90", `paused by "Alex"`); in Chinese a score reads
   "62 / 90". A done task's branch and commit are a mono chip that copies. Open, it shows the task
   card in place.
