@@ -28,7 +28,7 @@ import (
 // Who waits for whom, so that nothing waits in a circle:
 //
 //   - A caller of an entry never waits for a client and holds no lock while
-//     it waits for a group (Attach, Sync).
+//     it waits for a group (Attach, Sync, Fetch, Ack).
 //   - The goroutine of a group waits for the store's writer and for nothing
 //     else. It never waits for a client: a frame goes into the queue of its
 //     connection. It never waits for another group or for itself: the jobs of
@@ -60,7 +60,7 @@ func NodeTables() Tables {
 // LoopConfig is what a loop is started with. The loop calls Logs, Now,
 // Report, Forget and CodeChanged on the goroutines of its groups, and Logs and
 // Now also on the caller of Cmd. So none of the five may wait for a lock that
-// is held around a call of Attach, Sync, Close or Cmd, and none may call
+// is held around a call of Attach, Sync, Fetch, Ack, Close or Cmd, and none may call
 // those.
 type LoopConfig struct {
 	Store   *store.Store

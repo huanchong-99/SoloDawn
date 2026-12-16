@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -215,6 +216,9 @@ func TestRunTickCoalescingAndSyncAck(t *testing.T) {
 
 	entered := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unlock()
 	l.route(groupA, func(*runGroup) {
 		close(entered)
 		<-release
@@ -266,7 +270,7 @@ func TestRunTickCoalescingAndSyncAck(t *testing.T) {
 		Err: proto.WireError{Code: "bad_sig", Message: "the envelope of the command was refused"},
 	}))
 
-	close(release)
+	unlock()
 	select {
 	case <-ackDone:
 	case <-time.After(5 * time.Second):

@@ -329,6 +329,19 @@ func TestSendClosesOverBufferLimitAndDoesNotDelayAnotherConnection(t *testing.T)
 	var got proto.RVFrame
 	check(t, proto.Decode(raw, &got))
 	eq(t, got.Type, "ping")
+
+	// Continuing to send to the non-reading peer hits the real BufferedAmount()
+	// cutoff (ctlBufferLimit), returning an error and closing the connection.
+	var sendErr error
+	for range 2000 {
+		if sendErr = slow.server.Send(big); sendErr != nil {
+			break
+		}
+	}
+	if sendErr == nil {
+		t.Fatal("Send to non-reading peer never hit ctlBufferLimit")
+	}
+	recv(t, slow.server.Done())
 }
 
 func waitQueued(t *testing.T, c *Connection, want int) {

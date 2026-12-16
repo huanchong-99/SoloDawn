@@ -1182,15 +1182,52 @@ func TestSessionCapsUnansweredRequestsPerConnection(t *testing.T) {
 		}
 	}
 
-	// Home commands with duplicate and unique request IDs release their slots on reply.
-	sc := &sesConn{homePending: map[int64]int{}}
-	mustEqual(t, sc.claimHome(7), true)
+	// Reusing an in-flight home request ID (e.g. via sync) answers bad_request
+	// without freeing the pending slot, so the 64-command cap cannot be bypassed.
+	writerHeld := make(chan struct{})
+	releaseWriter := make(chan struct{})
+	var releaseWriterOnce sync.Once
+	unlockWriter := func() { releaseWriterOnce.Do(func() { close(releaseWriter) }) }
+	defer unlockWriter()
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		_ = db.Write(func(*store.Tx) error {
+			close(writerHeld)
+			<-releaseWriter
+			return nil
+		})
+	}()
+	<-writerHeld
+	for i := range sesMaxPending {
+		c1.push(homeCmd(int64(3000+i), fmt.Sprintf("held-home-%d", i)))
+	}
+	c1.push(proto.Sync{Request: proto.Request{Type: "sync", ID: 3000}, Group: string(sesID("unknown-grp"))})
+	var dupResp proto.ErrorResponse
+	decode(c1.next(t), &dupResp)
+	mustEqual(t, dupResp.Re, int64(3000))
+	mustEqual(t, dupResp.Err.Code, "bad_request")
+
+	c1.push(homeCmd(3064, "over-held-home"))
+	var overHeld proto.ErrorResponse
+	decode(c1.next(t), &overHeld)
+	mustEqual(t, overHeld.Re, int64(3064))
+	mustEqual(t, overHeld.Err.Code, "busy")
+
+	unlockWriter()
+	<-writerDone
+	for range sesMaxPending {
+		var errResp proto.ErrorResponse
+		decode(c1.next(t), &errResp)
+		if errResp.Err.Code == "busy" {
+			t.Fatalf("held home command %d unexpectedly got busy", errResp.Re)
+		}
+	}
+
+	sc := &sesConn{homePending: map[int64]struct{}{}}
 	mustEqual(t, sc.claimHome(7), true)
 	sc.releaseHome(99)
-	mustEqual(t, sc.pending, 2)
-	sc.releaseHome(7)
 	mustEqual(t, sc.pending, 1)
-	mustEqual(t, sc.homePending[7], 1)
 	sc.releaseHome(7)
 	mustEqual(t, sc.pending, 0)
 	_, stillPresent := sc.homePending[7]

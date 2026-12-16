@@ -92,7 +92,7 @@ type sesConn struct {
 	sendMu           sync.Mutex
 	pendMu           sync.Mutex
 	pending          int
-	homePending      map[int64]int
+	homePending      map[int64]struct{}
 	home             *home.Conn
 	staging          map[string]*identity.Log
 	joining          *joinConn
@@ -162,7 +162,7 @@ func (s *Sessions) Serve(ctx context.Context, device string, paired bool, raw Ct
 
 func (s *Sessions) serve(ctx context.Context, c *sesConn, joining func() *home.Joining) {
 	c.hub = s
-	c.homePending = map[int64]int{}
+	c.homePending = map[int64]struct{}{}
 	c.home = s.cfg.Home.Attach(c.device, c)
 	c.home.SetJoining(joining)
 	s.mu.Lock()
@@ -219,6 +219,10 @@ func (s *Sessions) sesDispatch(ctx context.Context, c *sesConn, data json.RawMes
 	}
 	if id == nil {
 		s.sesPush(ctx, c, typ, data)
+		return
+	}
+	if c.homePendingID(*id) {
+		c.sendErr(*id, "bad_request", "request id is already in flight")
 		return
 	}
 	s.sesRequest(ctx, c, *id, typ, data)
@@ -680,6 +684,13 @@ func (c *sesConn) claimPending() bool {
 	return true
 }
 
+func (c *sesConn) homePendingID(id int64) bool {
+	c.pendMu.Lock()
+	_, ok := c.homePending[id]
+	c.pendMu.Unlock()
+	return ok
+}
+
 func (c *sesConn) claimHome(id int64) bool {
 	c.pendMu.Lock()
 	defer c.pendMu.Unlock()
@@ -687,7 +698,7 @@ func (c *sesConn) claimHome(id int64) bool {
 		return false
 	}
 	c.pending++
-	c.homePending[id]++
+	c.homePending[id] = struct{}{}
 	return true
 }
 
@@ -700,16 +711,11 @@ func (c *sesConn) releasePending() {
 func (c *sesConn) releaseHome(re int64) {
 	c.pendMu.Lock()
 	defer c.pendMu.Unlock()
-	n := c.homePending[re]
-	if n == 0 {
+	if _, ok := c.homePending[re]; !ok {
 		return
 	}
 	c.pending--
-	if n == 1 {
-		delete(c.homePending, re)
-		return
-	}
-	c.homePending[re] = n - 1
+	delete(c.homePending, re)
 }
 
 func sesHomeReplyID(frame any) (int64, bool) {
