@@ -81,7 +81,7 @@ type preemption struct {
 }
 
 // delivery holds per-host sync cursors, held queues and open pre-emptions via Part[delivery](h).
-// mu guards in-memory state only and is never held across store, session, row or hold calls.
+// mu guards in-memory state only and is never held across store, session or hold calls (Rows.mu is a leaf lock).
 type delivery struct {
 	mu            sync.Mutex
 	wg            sync.WaitGroup
@@ -125,11 +125,10 @@ func attachHome(h *Host, device string) {
 		return
 	}
 	d := deliv(h)
-	groups := groupsForHome(d, homes, device)
-	if len(groups) == 0 {
+	ctx, jobs := d.beginHomeSync(h, device, conn, homes)
+	if len(jobs) == 0 {
 		return
 	}
-	ctx, jobs := d.beginHomeSync(h, device, conn, groups)
 	h.bg(d.wg.Go, "home_sync", func() {
 		for _, job := range jobs {
 			syncOneGroup(ctx, h, d, conn, device, job)
@@ -148,15 +147,13 @@ func settleDelivery(h *Host) {
 	d.wg.Wait()
 }
 
-func groupsForHome(d *delivery, homes []proto.Home, device string) []string {
+func (d *delivery) groupsForHomeLocked(homes []proto.Home, device string) []string {
 	seen := map[string]bool{}
-	d.mu.Lock()
 	for g, gs := range d.groups {
 		if gs.home == device {
 			seen[g] = true
 		}
 	}
-	d.mu.Unlock()
 	for _, entry := range homes {
 		if entry.Home == device {
 			seen[string(entry.Group)] = true
@@ -190,9 +187,13 @@ func watchHomeConn(h *Host, d *delivery, device string, conn Home, entry *homeSy
 	}
 }
 
-func (d *delivery) beginHomeSync(h *Host, device string, conn Home, groups []string) (context.Context, []syncJob) {
+func (d *delivery) beginHomeSync(h *Host, device string, conn Home, homes []proto.Home) (context.Context, []syncJob) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	groups := d.groupsForHomeLocked(homes, device)
+	if len(groups) == 0 {
+		return nil, nil
+	}
 	entry := d.setHomeEntryLocked(h, device, conn)
 	jobs := make([]syncJob, 0, len(groups))
 	for _, g := range groups {
@@ -252,7 +253,7 @@ func ensureGroupSynced(h *Host, d *delivery, device, group string) {
 func (d *delivery) beginSingleGroupSync(h *Host, device string, conn Home, group string) (context.Context, syncJob, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if gs := d.groups[group]; gs != nil && (gs.syncing || gs.live) {
+	if gs := d.groups[group]; gs != nil && (gs.home != device || gs.syncing || gs.live) {
 		return nil, syncJob{}, false
 	}
 	entry := d.cancels[device]
@@ -272,10 +273,10 @@ var errSyncReplaced = errors.New("a later sync of the group replaced this one")
 func syncGroupState(ctx context.Context, h *Host, conn Home, device, group string) error {
 	d := deliv(h)
 	for {
-		if d.groupSettled(h, group) {
+		job, waitCh, settled := d.planGroupSync(h, device, group)
+		if settled {
 			return nil
 		}
-		job, waitCh := d.claimOrWaitGroupSync(device, group)
 		if waitCh == nil {
 			if err := syncOneGroup(ctx, h, d, conn, device, job); !errors.Is(err, errSyncReplaced) {
 				return err
@@ -289,30 +290,22 @@ func syncGroupState(ctx context.Context, h *Host, conn Home, device, group strin
 	}
 }
 
-func (d *delivery) claimOrWaitGroupSync(device, group string) (syncJob, chan struct{}) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	gs := d.groupLocked(group, device)
-	if gs.syncing {
-		// Single reader: the joinWaitChannel call in syncGroupState that created ch.
-		ch := make(chan struct{})
-		gs.waiters = append(gs.waiters, ch)
-		return syncJob{}, ch
-	}
-	gs.cursor = 0
-	return d.startGroupJobLocked(group, device), nil
-}
-
-// groupSettled reports whether the rows hold the group while no sync of it is
-// in flight, whose reset could still empty them.
-func (d *delivery) groupSettled(h *Host, group string) bool {
-	if _, ok := joinCachedGroup(h, group); !ok {
-		return false
-	}
+func (d *delivery) planGroupSync(h *Host, device, group string) (syncJob, chan struct{}, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	gs := d.groups[group]
-	return gs == nil || !gs.syncing
+	if gs != nil && gs.syncing {
+		// Single reader: the joinWaitChannel call in syncGroupState that created ch.
+		ch := make(chan struct{})
+		gs.waiters = append(gs.waiters, ch)
+		return syncJob{}, ch, false
+	}
+	if _, ok := joinCachedGroup(h, group); ok {
+		return syncJob{}, nil, true
+	}
+	gs = d.groupLocked(group, device)
+	gs.cursor = 0
+	return d.startGroupJobLocked(group, device), nil, false
 }
 
 func (d *delivery) removeGroupWaiter(group string, ch chan struct{}) {
@@ -415,11 +408,18 @@ func pushReset(h *Host, home string, frame json.RawMessage) {
 	if !groupHomeMatches(h, d, home, rst.Group) {
 		return
 	}
-	h.Rows.Reset(rst.Group)
+	d.resetGroup(h, home, rst.Group)
+}
+
+func (d *delivery) resetGroup(h *Host, home, group string) {
 	d.mu.Lock()
-	gs := d.groupLocked(rst.Group, home)
+	defer d.mu.Unlock()
+	if gs := d.groups[group]; gs != nil && gs.home != home {
+		return
+	}
+	h.Rows.Reset(group)
+	gs := d.groupLocked(group, home)
 	gs.cursor, gs.live = 0, false
-	d.mu.Unlock()
 }
 
 func pushRows(h *Host, home string, frame json.RawMessage) {
@@ -841,9 +841,9 @@ func (d *delivery) heldKeys() []aiGroupKey {
 // sweep that finds the AI stepping makes that step look again.
 func (d *delivery) sweepKeys() []aiGroupKey {
 	d.mu.Lock()
-	keys := slices.Collect(maps.Keys(d.busy))
-	d.mu.Unlock()
-	return sortedKeys(append(keys, d.heldKeys()...))
+	defer d.mu.Unlock()
+	keys := slices.AppendSeq(slices.Collect(maps.Keys(d.busy)), maps.Keys(d.held))
+	return sortedKeys(slices.AppendSeq(keys, maps.Keys(d.pre)))
 }
 
 func sortedKeys(keys []aiGroupKey) []aiGroupKey {
