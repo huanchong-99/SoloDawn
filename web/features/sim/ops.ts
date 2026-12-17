@@ -101,6 +101,8 @@ export class Ops extends Scene {
     if (this.ai(g, t.assignee)?.task === t.id)
       this.setAI(g, t.assignee, { state: 'waiting', task: undefined });
     this.tasks.restart(g, t.id);
+    const record = { code: 'reassigned', task: t.id, by: ids.me, from: t.assignee, to: assignee };
+    this.post('system', { g, by: 'system', thread: t.id }, record);
     this.post('progress', {
       g,
       by: assignee,

@@ -514,6 +514,7 @@ const SystemBody = v.variant('code', [
   }),
   v.object({ code: v.picklist(['group_paused', 'group_resumed']), by: str }),
   v.object({ code: v.literal('preempted'), task: str, by: str }),
+  v.object({ code: v.literal('reassigned'), task: str, by: str, from: str, to: str }),
   v.object({
     code: v.literal('cap_reached'),
     ai: str,

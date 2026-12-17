@@ -185,6 +185,10 @@ describe('systemText', () => {
       "Mina $& $' jumped the queue. T-12 is paused and carries on afterwards.",
     ],
     [
+      { code: 'reassigned', task, by: 'mina', from: 'gone', to: codex },
+      "Mina $& $' handed T-12 from Former member to Codex $& $'.",
+    ],
+    [
       { code: 'rate_limited', ai: codex, resets: new Date(2026, 10, 22, 15).getTime() },
       "Codex $& $' is out of quota until 15:00, then carries on.",
     ],

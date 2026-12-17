@@ -769,7 +769,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
     `turn_interrupted` whose detail says that the account cannot use a model names the model and
     says to choose another on the member card; one whose detail says that the account has no
     credit left says so, with the service's own words after it (`src/lib/system.ts`;
-    `planning/contracts/messages.md` 2.11).
+    `planning/contracts/messages.md` 2.11). A hand-over (`reassigned`) reads "<by> handed T-5
+    from <AI> to <AI>" in the task's thread, with the people icon.
   - The group info panel (`src/components/groupinfo/`, `src/lib/groupinfo.svelte.ts`) mounts at
     `chat.side` (`order: 20`) below the member panel. Its folded "Project memory" section fetches
     `note` pages on demand (`fetch` with `kind`), omits `gone` markers, and

@@ -349,6 +349,7 @@ describe('message contracts', () => {
     { code: 'turn_interrupted', ai: 'a', reason: 'crash', task: 't', detail: 'killed' },
     ...['group_paused', 'group_resumed'].map((code) => ({ code, by: 'm' })),
     { code: 'preempted', task: 't', by: 'm' },
+    { code: 'reassigned', task: 't', by: 'm', from: 'a1', to: 'a2' },
     { code: 'cap_reached', ai: 'a', cap: 'day', task: 't' },
     { code: 'rate_limited', ai: 'a', resets: 17 },
     { code: 'login_invalid', ai: 'a', detail: 'signed out' },

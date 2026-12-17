@@ -461,6 +461,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'no_secretary',
         'rounds_limit',
         'preempted',
+        'reassigned',
         'rate_limited',
         'group_paused',
         'group_resumed',
@@ -489,6 +490,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             { code: 'rounds_limit', task: taskId, n: 10 },
             { code: 'rounds_limit', task: 'paused-task', n: 3 },
             { code: 'preempted', task: taskId, by: 'mina' },
+            { code: 'reassigned', task: taskId, by: 'mina', from: 'gone', to: codexId },
             { code: 'rate_limited', ai: codexId, resets: new Date(2026, 10, 22, 15).getTime() },
             { code: 'rate_limited', ai: codexId, resets: new Date(2026, 10, 23, 3).getTime() },
             { code: 'group_paused', by: 'mina' },
@@ -563,6 +565,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
             'T-12 is paused: the AIs went 10 rounds without a person. Reply in its thread to carry on.',
             'T-14 is paused: the AIs went 3 rounds without a person. Reply in its thread to carry on.',
             'Mina jumped the queue. T-12 is paused and carries on afterwards.',
+            'Mina handed T-12 from Former member to Codex.',
             'Codex is out of quota until 15:00, then carries on.',
             'Codex is out of quota until Nov 23, 03:00, then carries on.',
             'Mina paused the group. All its AIs stop for now.',
@@ -577,7 +580,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
       And('only the round limit of a task that waits for a person is warm', () => {
         const tones = all<HTMLElement>('.tlist .ti.sys .glyph').map((el) => el.dataset.tone);
-        expect(tones.slice(8, 19)).toEqual([undefined, 'dawn', ...Array(9).fill(undefined)]);
+        expect(tones.slice(8, 20)).toEqual([undefined, 'dawn', ...Array(10).fill(undefined)]);
       });
       And(
         'switching the language to Chinese words task_done under "Secretary" as "T-12 已完成" and every other row in Chinese',
@@ -585,11 +588,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           prefs.lang = 'zh-CN';
           flushSync();
           expect(all('.tlist > .ti.sys')[0].textContent).toContain('Secretary T-12 已完成');
-          expect(texts('.tlist .ti.sys').slice(8, 19)).toEqual(
+          expect(texts('.tlist .ti.sys').slice(8, 20)).toEqual(
             [
               'T-12 已暂停：AI 之间来回了 10 轮，没有人参与。在话题里说句话就会继续。',
               'T-14 已暂停：AI 之间来回了 3 轮，没有人参与。在话题里说句话就会继续。',
               'Mina 插队了，T-12 先暂停，之后自动继续。',
+              'Mina 把 T-12 从 已离开的成员 换给了 Codex。',
               'Codex 的额度用完了，15:00 重置后继续。',
               'Codex 的额度用完了，11月23日 03:00 重置后继续。',
               'Mina 暂停了这个群，AI 都先停下。',

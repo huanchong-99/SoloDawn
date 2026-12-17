@@ -322,6 +322,7 @@ row lists below, except `ai`, which the home adds.
 | `turn_interrupted` | host | `ai`, `reason` (`crash`, `timeout`, `stop`) | `task`, `detail` (see below the table) |
 | `group_paused`, `group_resumed` | home | `by` | — |
 | `preempted` | home | `task`, `by` (the author of the `msg` named by `task preempted`, whose jump interrupted the task) | — |
+| `reassigned` | home, in the task's thread | `task`, `by` (the sender of the `task assign` that gave the task to another AI: the secretary or a person), `from`, `to` (the AIs it went from and to; `contracts/task-machine.md` row 11) | — |
 | `cap_reached` | host, postponed after 1.0 with `settings.set` | `ai`, `cap` (`day`, `task`) | `task` |
 | `rate_limited` | host | `ai`, `resets` | — |
 | `login_invalid` | host | `ai` (R-56) | `detail` |
@@ -331,7 +332,7 @@ row lists below, except `ai`, which the home adds.
 | `no_secretary` | home | — | — |
 | `session_replaced` | host | `ai` (a new session took over from notes, R-123) | `task` |
 
-`ai` and `by` are member ids.
+`ai`, `by`, `from` and `to` are member ids.
 
 **`detail` is the CLI's or the host's own text, for the record.** The home
 stores it as sent. The client words the notice from its `code` and adds
