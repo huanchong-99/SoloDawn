@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -31,6 +32,18 @@ var (
 	fakeDSHErr  error
 )
 
+// TestMain removes the fake DSH after every test of the process. The helper
+// re-executions of this binary leave from init, before it, and make nothing.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if fakeDSHDir != "" {
+		os.RemoveAll(fakeDSHDir)
+	}
+	os.Exit(code)
+}
+
+// ensureFakeDSH builds the fake DSH once for the process, since a second test
+// of it (-count, or another top-level test) needs the binary the first built.
 func ensureFakeDSH() (string, error) {
 	fakeDSHOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "solodawn-fake-dsh-")
@@ -38,12 +51,11 @@ func ensureFakeDSH() (string, error) {
 			fakeDSHErr = err
 			return
 		}
+		fakeDSHDir = dir
 		bin := filepath.Join(dir, hostAgentsExe("dsh"))
 		if out, err := exec.Command("go", "build", "-o", bin, "../internal/host/fakecli/dsh").CombinedOutput(); err != nil {
 			fakeDSHErr = fmt.Errorf("build fake dsh: %w\n%s", err, out)
-			return
 		}
-		fakeDSHDir = dir
 	})
 	return fakeDSHDir, fakeDSHErr
 }

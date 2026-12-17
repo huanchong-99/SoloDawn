@@ -394,7 +394,8 @@ func topTestName(decl ast.Decl) (string, bool) {
 	if !ok || fd.Recv != nil {
 		return "", false
 	}
-	if !isTestName(fd.Name.Name) || !hasSingleParam(fd) {
+	// TestMain(m *testing.M) sets up the package; go test -list does not name it as a test.
+	if fd.Name.Name == "TestMain" || !isTestName(fd.Name.Name) || !hasSingleParam(fd) {
 		return "", false
 	}
 	return fd.Name.Name, true
