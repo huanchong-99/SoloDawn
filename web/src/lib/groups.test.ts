@@ -280,6 +280,49 @@ describe('the cursor', () => {
   });
 });
 
+describe('a read that waits', () => {
+  it('is none for a group not read yet', () => {
+    expect(new Group(new Home(me), website).reading).toBe(false);
+  });
+
+  it('lasts until the answer, whether it reads the group, refuses it or the connection loses it', async () => {
+    const { home, group, asked } = joined();
+    expect(group.reading).toBe(true);
+    asked[0].answer(synced(815));
+    await settle();
+    expect(group.reading).toBe(false);
+
+    void group.sync(home.ctl!);
+    expect(group.reading).toBe(true);
+    asked[1].answer({ re: 2, err: { code: 'forbidden', msg: 'no' } });
+    await settle();
+    expect(group.reading).toBe(false);
+
+    void group.sync(home.ctl!);
+    asked[2].fail();
+    await settle();
+    expect(group.reading).toBe(false);
+  });
+
+  it('is left to the read that overtook it, and ends when its connection is gone', async () => {
+    const { home, group, asked, link } = joined();
+    void group.sync(home.ctl!);
+    asked[0].answer(synced(700));
+    await settle();
+    expect(group.reading).toBe(true);
+    asked[1].answer(synced(815));
+    await settle();
+    expect(group.reading).toBe(false);
+
+    void group.sync(home.ctl!);
+    link.offline();
+    asked[2].answer(synced(816));
+    await settle();
+    expect(group.reading).toBe(false);
+    expect(group.cursor).toBe(815);
+  });
+});
+
 describe('an answer that comes too late', () => {
   // Round 3, R3-5, with two connections: the first is replaced while its read is still open.
   it('of a connection that was replaced does not end the reset of the one that replaced it', async () => {

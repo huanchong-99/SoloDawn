@@ -51,6 +51,10 @@ finale again: on a phone the sheet, over the composer.
 ## What did not work
 
 - `new Arrivals(untrack(waitingIds))` at mount: it fixes the baseline before the rows are there.
+- For the guide, waiting until every group is `live`: a read that is refused or times out leaves
+  its group not live and is not asked again on that connection, and a group moved here that the
+  node does not list yet is refused too, so the home arrived for the whole session and no step
+  was announced again. The end of the read, not its success, is what ends the arrival.
 - For the guide, a baseline at mount or when the guide becomes visible: both come before the
   computer reconnects. Guarding on the computer alone, as the guide's announcer
   (`createAnnouncer`, `web/src/lib/guide.svelte.ts`) did, misses the groups: their rows come in
@@ -75,9 +79,10 @@ see(live: boolean, cards: readonly Card[], cursor: number): void {
 
 The guide acts only on a change to data already held: the announcer takes a computer whose
 `host.info` arrives for an arrival, and `createArrivals` (`web/src/components/guide/arrivals.ts`)
-takes a home for one from a new connection until every group of the home has been read on it,
-and in the update in which the last one is. While either says so nothing is announced, and the
-finale opens only on a step the announcer reports that completes the five (`GuideDock.svelte`).
+takes a home for one from a new connection until no read of its groups waits for its answer
+(`Group.reading`), and in the update in which the last one ends. While either says so nothing is
+announced, and the finale opens only on a step the announcer reports that completes the five
+(`GuideDock.svelte`).
 
 ## Why this works
 
@@ -96,6 +101,8 @@ is still a change: it does not come with a new connection.
 - Take baselines for counts, pulses and "new" marks after the data has loaded, not at mount.
 - Ask what turns the state true on a load of the page and on a reconnection, per source of data
   (a computer's `host.info`, each group's read), and test both orders of arrival.
+- Wait for the end of a load, not for its success: test a refused read and a group that is never
+  read (`web/src/components/guide/arrivals.test.ts`).
 - Test the case where something already waits when the view opens on a group that is still empty
   (`web/src/components/chat/pulse.test.ts:37`), and the case of an older page (`pulse.test.ts:45`).
 - Test a reload as a new `Home` that connects after the page is drawn, with the order of
@@ -112,7 +119,8 @@ is still a change: it does not come with a new connection.
 - **Source:** review round of PR #552 ("pulse baseline after the read"); the rc17 check of
   `1634f8845` for the guide.
 - **Check:** `pnpm exec vitest run src/components/chat/pulse.test.ts src/components/chat/arrivals.test.ts`;
-  `npx vitest run features/guide.spec.ts -t "G.9"` in `web/`, on the old guide and on the fix.
+  `npx vitest run features/guide.spec.ts -t "G.9"` and `npx vitest run src/components/guide/arrivals.test.ts`
+  in `web/`, on the old guide and on the fix.
 - **Observed outcome:** the strip does not pulse for cards present when the group is first live,
   nor for an older page, and pulses once for a later arrival. On the old guide both orders of a
   load open the sheet after 1.2 s and the one with `host.info` first announces step 4; with the

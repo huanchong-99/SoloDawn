@@ -573,7 +573,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
     start and from every `reset`, S at `synced`, then the `seq` of each live row applied; rows
     before `synced` and pages never move it, so a reset that breaks off starts again from nothing
     and a delta that breaks off keeps its place. The answer to a read moves the cursor only when
-    no later read of the group was started and its connection is still the home's. After `synced`
+    no later read of the group was started and its connection is still the home's. `reading` is
+    true from the start of a read until its answer, whatever it says, or until its connection is
+    gone; a read that a later one overtook leaves it to that one. After `synced`
     it fetches, one row each, the requests of the waiting confirm cards that the read did not bring,
     and the newest page of the thread of each active task whose `thread.last` is a `system`
     message: what a notice says is in its row, and the cards of a turn that failed read it.
@@ -1013,7 +1015,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
   a phone the sheet, 1.2 s later), once. Steps that a load of the page or a new connection
   brings back done are neither announced nor open it: `createAnnouncer` takes a computer whose
   `host.info` arrives for an arrival, and `arrivals.ts` a home whose groups are read again on a
-  new connection, until the last of them is (`features/guide.spec.ts`, G.9).
+  new connection, until no read of them waits (`reading`), and in the update in which the last
+  ends (`features/guide.spec.ts`, G.9). A read that is refused or breaks off has ended, and a
+  group that is not being read, such as one moved here that the node does not list yet, waits
+  for nothing: neither keeps the guide silent.
 - **Where code goes.** Logic lives in `.ts` and `.svelte.ts` modules, which the gates measure
   (CRAP and mutation); components stay thin. A module that only holds an `import.meta.glob` is
   named `*.glob.ts` and is not mutated; it holds no logic. Stryker would wrap the glob's
