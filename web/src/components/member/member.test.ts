@@ -90,6 +90,11 @@ it('lets an admin remove the AI of another person, and no other reader', async (
   expect(all('.card-foot')).toEqual([]);
 });
 
+it('names the sign-in of a DSH member as its own', () => {
+  setup({ cli: 'dsh', account: 'api_key' });
+  expect(texts('.member .kv dd')[2]).toBe("DSH's own sign-in");
+});
+
 it('takes the first press back on Escape, and is off while the home cannot be reached', async () => {
   const { home, request } = setup();
   const escape = () =>
@@ -217,12 +222,12 @@ it('prompts the owner to re-sign in when a limited AI has login_ok false on its 
   nodes.infos.set(home, expiredInfo);
   await vi.waitFor(() => {
     flushSync();
-    expect(one('.member p.st').textContent!.trim()).toBe('Limited · sign-in expired');
+    expect(one('.member p.st').textContent!.trim()).toBe('Limited · no working sign-in or API key');
   });
   const note = one('.member .note[data-tone="danger"]');
-  expect(note.textContent).toContain('The sign-in or API key of Claude Code is no longer valid.');
+  expect(note.textContent).toContain('Claude Code has no working sign-in or API key.');
   expect(note.textContent).toContain(
-    'On Studio, sign in again, or give it a valid key if it uses an API key, then press “Done — check” below.',
+    'On Studio, sign in, or give it a valid key if it uses an API key, then press “Done — check” below.',
   );
   expect(note.querySelector('a')).toBeNull();
   const checkBtn = note.querySelector<HTMLButtonElement>('button')!;
@@ -361,7 +366,7 @@ it('defaults AddAI folder from nodes.infos, resets across computers, and keeps m
     watchers: [],
   });
 
-  // Home 1 has a secretary in group (codex) and a worker (claude); qwen is not in group yet.
+  // Home 1 has a secretary in group (codex) and a worker (claude); dsh is not in group yet.
   group.apply([
     { ...infoRow, seq: 100, secretary: 'sec-ws' },
     { ...golden, id: 'wrk-ws', seq: 101, cli: 'claude', host: 'dev-ws', secretary: false },
@@ -372,7 +377,7 @@ it('defaults AddAI folder from nodes.infos, resets across computers, and keeps m
     device: 'dev-ws',
     name: 'Workstation',
     agents: [
-      { ...base.agents[0], agent: 'qwen', account: 'personal', groups: [] },
+      { ...base.agents[0], agent: 'dsh', account: 'api_key', groups: [] },
       {
         ...base.agents[0],
         agent: 'claude',
@@ -419,6 +424,7 @@ it('defaults AddAI folder from nodes.infos, resets across computers, and keeps m
   const submitBtn = () => one<HTMLButtonElement>('dialog > form > footer .btn-primary');
 
   await vi.waitFor(() => expect(radios()[0].checked).toBe(true));
+  expect(radios()[0].closest('label')!.textContent).toContain("DSH's own sign-in");
   // Prefers the secretary's workspace on Workstation and offers "Change".
   expect(pathCode().textContent?.trim()).toBe('/srv/ws-sec');
   expect(folderBtn().textContent?.trim()).toBe('Change');

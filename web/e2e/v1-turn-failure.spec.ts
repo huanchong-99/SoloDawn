@@ -171,32 +171,36 @@ describe('V1: turn failures and OAuth expiration surface visibly', () => {
       await sendChatMessage(page, '@Claude Code try again');
 
       await poll(() => page.locator('.line').textContent()).toContain(
-        "Claude Code's sign-in is no longer valid.",
+        'Claude Code has no working sign-in or API key.',
       );
       await poll(() => page.locator('.line').textContent()).toContain('Failed to authenticate.');
       await poll(() => claudeCard.locator('header .st').textContent()).toBe(
-        'Limited · sign-in expired',
+        'Limited · no working sign-in or API key',
       );
       const memberAlert = claudeCard.locator('.note[data-tone="danger"]');
       await poll(() => memberAlert.textContent()).toContain(
-        'The sign-in or API key of Claude Code is no longer valid.',
+        'Claude Code has no working sign-in or API key.',
       );
       await poll(() => memberAlert.textContent()).toContain(
-        'On studio, sign in again, or give it a valid key if it uses an API key, then press “Done — check” below.',
+        'On studio, sign in, or give it a valid key if it uses an API key, then press “Done — check” below.',
       );
       await poll(() => memberAlert.getByRole('button', { name: 'Done — check' }).count()).toBe(1);
       await saveShot(page, 'v1-reauth-member.png');
 
-      // Navigate via the Computers tab to #/nodes and verify the live host.info update shows Sign-in expired.
+      // Navigate via the Computers tab to #/nodes and verify the live host.info update shows the same there.
       await page.locator('.rail a[href="#/nodes"]').click();
       const claudeRow = page.locator('.card.node .ai-row', { hasText: 'Claude Code' });
-      await poll(() => claudeRow.locator('.st').first().textContent()).toContain('Sign-in expired');
+      await poll(() => claudeRow.locator('.st').first().textContent()).toContain(
+        'No working sign-in or API key',
+      );
       const nodeAlert = claudeRow.locator('.note[data-tone="danger"]');
-      await poll(() => nodeAlert.textContent()).toContain('Claude Code needs to sign in again.');
-      await poll(() => nodeAlert.textContent()).toContain('Run it directly on studio');
+      await poll(() => nodeAlert.textContent()).toContain(
+        'Claude Code has no working sign-in or API key.',
+      );
+      await poll(() => nodeAlert.textContent()).toContain('On studio, sign in');
       await saveShot(page, 'v1-reauth-nodes.png');
 
-      await nodeAlert.getByRole('button', { name: 'I signed in again — check' }).click();
+      await nodeAlert.getByRole('button', { name: 'Done — check' }).click();
       await poll(() => claudeRow.locator('.st').first().textContent()).toContain(
         'No sign-in problem seen',
       );

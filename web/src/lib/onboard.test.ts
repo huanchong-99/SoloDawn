@@ -232,11 +232,14 @@ describe('labels, URLs, prompts and #pair= capture', () => {
     expect(accountLabel('team')).toBe('Team plan');
     expect(accountLabel('api_key')).toBe('API key');
     expect(accountLabel('enterprise')).toBe('enterprise');
+    expect(accountLabel('api_key', 'opencode')).toBe('API key');
+    expect(accountLabel('api_key', 'dsh')).toBe("DSH's own sign-in");
 
     choose('lang', 'zh-CN');
     expect(accountLabel('personal')).toBe('个人订阅');
     expect(accountLabel('team')).toBe('团队方案');
     expect(accountLabel('api_key')).toBe('API key');
+    expect(accountLabel('api_key', 'dsh')).toBe('用 DSH 自己的登录');
   });
 
   it('emits --rendezvous matching the page origin and names the release of the build', () => {

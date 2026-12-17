@@ -217,7 +217,7 @@ func TestAgentsDetectsFakeCLIsAndPreservesStoredFields(t *testing.T) {
 
 	h, _ := seamHost(t, db)
 	got := agtReadAgents(t, h)
-	team := "team"
+	team, apiKey := "team", "api_key"
 	want := []proto.HostAgent{
 		{
 			Agent:      "claude",
@@ -251,7 +251,7 @@ func TestAgentsDetectsFakeCLIsAndPreservesStoredFields(t *testing.T) {
 		{
 			Agent:      "opencode",
 			CLIVersion: "1.19.6",
-			Account:    nil,
+			Account:    &apiKey, // the only type of its driver: nobody is asked
 			LoginOK:    true,
 			Caps:       proto.Caps{},
 			Driver: proto.Driver{
@@ -265,12 +265,12 @@ func TestAgentsDetectsFakeCLIsAndPreservesStoredFields(t *testing.T) {
 	}
 	agtEqual(t, got, want)
 	encoded := agtVal(json.Marshal(got))
-	agtEqual(t, proto.UnexpectedNulls(encoded, "/1/account", "/2/account", "/3/account"), []string{})
+	agtEqual(t, proto.UnexpectedNulls(encoded, "/1/account", "/3/account"), []string{})
 
 	wantRows := strings.Join([]string{
 		`claude|2.1.311|team|{"day":{"unit":"turns","max":200},"task":{"unit":"usd","max":12.5}}`,
 		`codex|0.164.0|-|{}`,
-		`opencode|1.19.6|-|{}`,
+		`opencode|1.19.6|api_key|{}`,
 	}, "\n")
 	agtEqual(t, agtAgentRows(t, db), wantRows)
 }

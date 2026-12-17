@@ -51,6 +51,10 @@ another program?
 - An empty list means the CLI is not offered, and no driver is built.
 - The node does not verify the account type and reads no credential (R-50).
   The list limits what the owner can declare, nothing else.
+- A list of one type leaves nothing to ask: the node takes that type as
+  declared when it finds the CLI (section 5).
+- For DSH the question is not asked (owner, 2026-12-17): how it is signed in is
+  its own matter (section 8, Terms).
 
 ## 3. What every driver has
 
@@ -135,6 +139,7 @@ would be refused. The home knows nothing of it, and no row changes.
 | Where | What the declaration switches |
 | --- | --- |
 | `agent.set` | an `account` not in `accounts` is refused with `bad_request` |
+| finding a CLI (`contracts/drivers.md` 1.4) | when `accounts` holds one type, the node stores it as the CLI's `account`, also over an earlier answer, so that nobody is asked (R-50) |
 | the tool list of a session | `approve` is listed only to a structured session of a driver with `approvals` `tool` (`contracts/mcp-tools.md` section 3) |
 | `takeover.start` | refused with `conflict` when `takeover` is `none`, before the checks that answer `relay`, `busy` or `cli` |
 | `takeover.start` for a session that has never run, which is the group session of a working AI without an unfinished task | `new`: the session starts in the terminal. `resume`: one structured turn comes first (`flows/takeover.md` A) |
@@ -163,7 +168,7 @@ The name is not `caps`: that field holds the owner's usage caps.
 
 | Field | Presence | The web client uses it for |
 | --- | --- | --- |
-| `accounts` | always, never `[]` | the account types offered when an AI is registered |
+| `accounts` | always, never `[]` | the account types offered when an AI is registered and later; with one type and an `account` there is no question. An older node leaves `account` `null`, and then the one type is offered |
 | `takeover` | always | "open terminal" is absent when it is `none` |
 
 - The other fields of section 4 stay in the host's own table and go on the
@@ -172,8 +177,9 @@ The name is not `caps`: that field holds the owner's usage caps.
   section 2) take one new value per driver: the name the driver declares,
   made of `a` to `z`, `0` to `9` and `_` (`contracts/conventions.md`
   section 2), because it is a key of `caps` in `settings.set`.
-- The web client shows no CLI-specific text beyond that name. What it
-  offers follows `driver`, so a new driver needs no change in the client.
+- The web client shows no CLI-specific text beyond that name, but for one: the
+  account type of a `dsh` AI is shown as DSH's own sign-in (section 8, Terms).
+  What it offers follows `driver`, so a new driver needs no change in the client.
 - Other members see nothing of the declaration. An AI that cannot do
   something says so in the group, like any member.
 - `driver` is a wire shape, so lane PROTO freezes it in both languages in
@@ -244,7 +250,7 @@ The step 3 drivers:
 | --- | --- | --- | --- | --- | --- |
 | `opencode` (T3-2) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
 | `qwen` (T3-3) | `api_key` | `1`, `3` `[unverified]` | `conn` `[unverified]` | `none` | none |
-| `dsh` | `api_key` | `1` (preset `read-only`), `3` (`danger-full-access`) `[verified on macOS]`; `2` not declared (below) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
+| `dsh` | `api_key`, however its user signed in (below, Terms) | `1` (preset `read-only`), `3` (`danger-full-access`) `[verified on macOS]`; `2` not declared (below) | `conn` `[verified on macOS]` | `none` | none (`usage_update.used` is context in use and `[unverified]`) |
 
 **The fifth driver: DSH** (owner, 2026-12-10; R-1, R-166), repository
 `deepseek-ai/deepseek-harness`, MIT; `agent` is `dsh`. First tested with
@@ -288,8 +294,17 @@ Findings (2026-12-11):
     the provider is also the account that pays. From the secretary the home takes
     only the full id (`contracts/step-3/profiles.md` section 9), which is what its
     turn lists; a person may type either. The name carries the provider when two
-    of them offer the same one. `deepseek-account` is left out because
-    `accounts` is `["api_key"]` only.
+    of them offer the same one. Every provider's models are offered, those of
+    `deepseek-account` like the others.
+  - `[verified on macOS]` (2026-12-17, 0.3.0-rc.3) The answer to `session/new` can
+    lack the models of `deepseek-account`. DSH answers `initialize` before its
+    account service is up and takes an account without that service for signed out:
+    in 21 of 21 runs of a node that sent `session/new` at once, the answer named
+    only the model in use. DSH sends no update by itself. The answer to a
+    `session/set_config_option` sent next had them in 15 of 15 runs, also with
+    every core busy. So the list is never read from the answer to `session/new` or
+    `session/resume`: the node sets `model` to the value it has, and reads the
+    list from that answer, which takes about 1.3 s because DSH asks DeepSeek.
   - DSH also lists the model in use when no provider has it. The default of its
     `acp` profile, `deepseek-v4-flash`, is such a one: it vanishes as soon as
     another is chosen. It is not offered.
@@ -298,7 +313,7 @@ Findings (2026-12-11):
     lists the providers in the order in which their adapters register and
     promises none; in every run on 0.3.0-rc.3 DeepSeek came before a third-party
     provider of the user's own, whose first model is then the default only
-    without a DeepSeek key. Setting a model sets that model's own thinking level,
+    without a credential for DeepSeek. Setting a model sets that model's own thinking level,
     so an effort left to DSH needs nothing more.
   - No model but the one in use means no usable credential: the list is empty, so
     the home compares nothing a secretary names with it. The probe starts with
@@ -367,7 +382,13 @@ Findings (2026-12-11):
   is the last one. A session that cannot be opened is told by `data.details`
   where the message is only `Internal error`. The refused key was a scripted answer with the text that
   DeepSeek's users report; the account's texts were read in DSH's source.
-- **Terms (`accounts`)**, read on 2026-12-16; a reading, not legal advice:
+- **Terms (`accounts`).** The owner decided on 2026-12-17 that how DSH is signed
+  in (an API key, a DeepSeek account or another provider), and what that costs, is
+  DSH's own matter: SoloDawn starts the program, and DSH can be used when it can
+  run a turn (`docs/decisions/implemented/feature/2026-12-17-dsh-any-sign-in.md`).
+  `accounts` is `["api_key"]` for what that type means in a group: its owner may
+  let others direct the AI (R-53). It does not say that DSH uses a key, and no
+  page says so. The terms as read on 2026-12-16; a reading, not legal advice:
   - An API key of the user's own is fine. The [Open Platform
     terms](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html)
     (effective 2026-04-29) allow the models in the user's own downstream systems
@@ -380,7 +401,7 @@ Findings (2026-12-11):
     describes the `acp` interface as one for "trusted programs". Section 3.5(3) of the general [Terms of
     Use](https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html)
     (updated 2026-03-27) forbids "automatic setups" that capture or copy content,
-    and whether it covers DSH is not said. `accounts` stays `["api_key"]`.
+    and whether it covers DSH is not said.
 - **Side effects:** `[verified on macOS]` any `dsh --profile acp` run creates
   `~/.dsh/profiles/acp` (four small files). Under a sandboxed shell without
   network, model streaming fails with `turn failed: DeepSeek Messages stream
@@ -394,8 +415,19 @@ Findings (2026-12-11):
   in the list of visible windows, read every 5 ms; a window that lives shorter
   than that can be missed. `TestDSHLive` repeats all this for a new version
   (`internal/host/README.md`).
-- **Still `[unverified]`:** Linux with the desktop app; any turn with a real
-  model; DeepSeek's own answer to a refused key; an expired account sign-in; MCP
+- **With a real model:** `[verified on macOS]` (2026-12-17, the desktop app
+  0.3.0-rc.3, a DeepSeek account sign-in, DeepSeek's own service), a secretary
+  and two members, everything through the web page:
+  - the secretary used the group's tools by itself: a meeting proposal and a brief
+    with three tasks, naming `deepseek-account/deepseek-flash` and the level `low`
+    exactly. The three tasks were done in about two minutes, with the right files;
+  - a follow-up to one member became a task and was done;
+  - pausing the group stopped every turn in 0.1 s and ended the shell command that
+    was running; after the resume the same sessions went on and remembered;
+  - a member changed to DeepSeek-V4-Pro answered with that model, and a waiting
+    message could jump the queue.
+- **Still `[unverified]`:** Linux with the desktop app; a turn with a real model
+  on Windows; DeepSeek's own answer to a refused key; an expired account sign-in; MCP
   over HTTP; live `usage_update` token counts (`[documented]` in `updates.ts`).
 
 ## 9. Open points and what is not verified
@@ -436,7 +468,7 @@ new model appears without a release of SoloDawn.
 | `codex` | `model/list` on `codex app-server`, after `initialize` `[verified]` (8 models); asked again with `cursor` = the answer's `nextCursor` until there is none; hidden entries are not asked for `[documented]` | `model` (not `id`, the name of the catalog entry), `displayName` | `supportedReasoningEfforts[].reasoningEffort`, in the order given | `serviceTiers` is not empty. `[unverified]` that every such tier is a faster one |
 | `opencode` | `GET /api/model` of `opencode serve`; the same list as `opencode models --verbose` `[documented]`; the fields are `[unverified]` | `provider/model`, its name | the model's variants | — |
 | `qwen` | not read. No listing is documented for headless mode, and its settings file can hold a credential, which the node never reads (`contracts/drivers.md` 1.4, R-50) | — | — | — |
-| `dsh` | start `dsh --profile acp --patch <tmp>` (its sessions go to a temporary folder, and it starts with a model that no provider has), send `initialize` and `session/new`, read the `model` option without that model and without `deepseek-account` (section 8, Models), set each model once to read its `reasoning_effort` option, then `session/close` and close stdin `[verified on macOS]` `[verified on Windows]` | `<provider>/<model>`, its name | `reasoning_effort` option values (`off`, `low`, `high`, `max`) | — |
+| `dsh` | start `dsh --profile acp --patch <tmp>` (its sessions go to a temporary folder, and it starts with a model that no provider has), send `initialize` and `session/new`, set the model in use again and read the `model` option from that answer, without the model in use (section 8, Models), set each model once to read its `reasoning_effort` option, then `session/close` and close stdin `[verified on macOS]` `[verified on Windows]` | `<provider>/<model>`, its name | `reasoning_effort` option values (`off`, `low`, `high`, `max`) | — |
 
 - **A CLI without a listing**, a listing that fails, and a list in a shape
   the driver does not know all give the empty list. The host guesses

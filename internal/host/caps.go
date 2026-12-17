@@ -53,6 +53,15 @@ func checkDriverAccount(agent, account string) error {
 	return nil
 }
 
+// onlyAccount is the account type of an agent whose driver allows no other, nil
+// where its owner has a choice to declare (R-50).
+func onlyAccount(agent string) *string {
+	if accounts := DriverCaps[agent].Accounts; len(accounts) == 1 {
+		return &accounts[0]
+	}
+	return nil
+}
+
 func usesApproveTool(agent string) bool {
 	return DriverCaps[agent].Approvals == ApprovalTool
 }

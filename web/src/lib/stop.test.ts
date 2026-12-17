@@ -189,7 +189,7 @@ describe('statusIn', () => {
     expect(isLoginInvalid(home, 'codex')).toBe(false);
     expect(statusIn(group, rowOf('limited', 'claude'), home)).toEqual({
       st: 'limited',
-      text: 'Limited · sign-in expired',
+      text: 'Limited · no working sign-in or API key',
     });
     expect(statusIn(group, rowOf('limited', 'codex'), home)).toEqual({
       st: 'limited',

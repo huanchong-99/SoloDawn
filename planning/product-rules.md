@@ -40,7 +40,7 @@ By the owner's decision of 2026-11-26
   name its shared repository, as one line of text that the platform stores
   and never uses (R-174) `[B]`.
 - **R-11** `[S1]` Only a connected AI can be added: a CLI that a paired
-  computer of its owner found and whose account type the owner declared
+  computer of its owner found and whose account type is declared
   (R-50), or an external agent (R-166). It joins with a **workspace**: a
   folder on its computer, which its owner chooses when adding it, from the
   folders that CLI was used in on that computer or by typing one. The AI
@@ -209,7 +209,11 @@ By the owner's decision of 2026-11-26
 
 - **R-50** `[S1]` Account type is declared by the owner when registering an
   AI: personal subscription, team plan, or API key. The platform does not
-  verify it and never reads credentials.
+  verify it and never reads credentials. A CLI that allows only one type
+  leaves nothing to ask: the computer declares that type by itself. How DSH
+  is signed in, and what it costs, is DSH's own matter (owner, 2026-12-17):
+  its type is API key only because its owner may then let others direct it
+  (R-53), and no page calls its sign-in an API key.
 - **R-51** `[S2]` Personal subscription or team plan: the AI obeys its owner
   only (a team-plan seat belongs to one named person). When someone else
   mentions it, the platform mentions the owner; if the owner confirms, it is

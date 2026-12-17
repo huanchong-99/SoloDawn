@@ -69,21 +69,30 @@ type dshModel struct {
 	id, value, name, provider string
 }
 
+// dshList has DSH list the models of a session, by setting the one in use,
+// current, again. The answer to session/new and session/resume is not read for
+// them: DSH takes requests before its account service is up, and that answer
+// then lacks the models of the account.
+func dshList(opts []dshConfigOption, set func(model string) (dshConfigReply, error)) (models []dshModel, current string, err error) {
+	current = dshFindConfig(opts, "model").CurrentValue
+	if current == "" {
+		return nil, "", nil
+	}
+	reply, err := set(current)
+	return dshModels(reply.ConfigOptions), current, err
+}
+
 // dshModels lists the models of a session's configuration, the one in use among
-// them, and leaves out those of the account sign-in, which DriverCaps does not
-// declare (planning/contracts/step-3/drivers.md section 8, Terms).
-func dshModels(opts []dshConfigOption) (models []dshModel, current string) {
-	opt := dshFindConfig(opts, "model")
-	for _, provider := range opt.Options {
+// them, of every provider: how its user is signed in there is DSH's own matter.
+func dshModels(opts []dshConfigOption) (models []dshModel) {
+	for _, provider := range dshFindConfig(opts, "model").Options {
 		for _, m := range provider.Options {
 			var route [2]string
 			_ = json.Unmarshal([]byte(m.Value), &route)
-			if route[0] != "deepseek-account" {
-				models = append(models, dshModel{id: route[0] + "/" + route[1], value: m.Value, name: m.Name, provider: provider.Name})
-			}
+			models = append(models, dshModel{id: route[0] + "/" + route[1], value: m.Value, name: m.Name, provider: provider.Name})
 		}
 	}
-	return models, opt.CurrentValue
+	return models
 }
 
 func readDSHModels(from *bufio.Reader, to *json.Encoder) ([]proto.Model, error) {
@@ -95,22 +104,25 @@ func readDSHModels(from *bufio.Reader, to *json.Encoder) ([]proto.Model, error) 
 	if err := dshProbeRPC(from, to, 2, "session/new", params, &created); err != nil {
 		return nil, err
 	}
-	listed, current := dshModels(created.ConfigOptions)
+	id := int64(2)
+	set := func(model string) (reply dshConfigReply, err error) {
+		id++
+		err = dshProbeRPC(from, to, id, "session/set_config_option", dshSetParams(created.SessionID, "model", model), &reply)
+		return reply, err
+	}
+	listed, current, err := dshList(created.ConfigOptions, set)
+	if err != nil {
+		return nil, err
+	}
 	if current == "" {
 		return nil, errors.New("dsh: missing model config option")
 	}
 	listed = slices.DeleteFunc(listed, func(m dshModel) bool { return m.value == current })
 	dshTellApart(listed)
 	models := []proto.Model{}
-	id := int64(2)
 	for _, m := range listed {
-		id++
-		models = append(models, proto.Model{
-			Model:   m.id,
-			Name:    m.name,
-			Efforts: dshQueryEfforts(from, to, id, created.SessionID, m.value),
-			Tier:    modelTier(m.id),
-		})
+		reply, _ := set(m.value) // refused, it has no levels to offer
+		models = append(models, proto.Model{Model: m.id, Name: m.name, Efforts: dshEfforts(reply), Tier: modelTier(m.id)})
 	}
 	_ = dshProbeRPC(from, to, id+1, "session/close", map[string]string{"sessionId": created.SessionID}, nil)
 	return models, nil
@@ -129,12 +141,8 @@ func dshTellApart(models []dshModel) {
 	}
 }
 
-func dshQueryEfforts(from *bufio.Reader, to *json.Encoder, id int64, sid, model string) []string {
-	var reply dshConfigReply
+func dshEfforts(reply dshConfigReply) []string {
 	efforts := []string{}
-	if err := dshProbeRPC(from, to, id, "session/set_config_option", dshSetParams(sid, "model", model), &reply); err != nil {
-		return efforts
-	}
 	for _, effort := range dshFindConfig(reply.ConfigOptions, "reasoning_effort").Options {
 		efforts = append(efforts, effort.Value)
 	}

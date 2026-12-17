@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/huanchong-99/SoloDawn/internal/host"
 )
 
 // TestMain keeps every test from starting a node in the background: that node
@@ -20,9 +22,11 @@ import (
 // in a session of its own, and can start the next. A test of the start sets
 // spawnNode itself. A test that pairs without --rendezvous saves the official
 // rendezvous, which points at a closed local port so that no test dials it.
+// The node knows no CLI, so that no test starts one that this computer has.
 func TestMain(m *testing.M) {
 	spawnNode = func(bool) error { return errors.New("a test started a node in the background") }
 	officialRendezvous = "ws://127.0.0.1:1/official"
+	clear(host.DriverCaps)
 	m.Run()
 }
 

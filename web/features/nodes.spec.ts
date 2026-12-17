@@ -238,12 +238,12 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And(
-        '"workstation" lists "Codex" as "Account type not set" and "Not signed in" with the three account choices',
+        '"workstation" lists "Codex" as "Account type not set" and "No working sign-in or API key" with the three account choices',
         () => {
           const ai = all('.card.node')[0].querySelectorAll('.ai-row')[1];
           expect(ai.textContent).toContain('Codex');
           expect(ai.textContent).toContain('Account type not set');
-          expect(ai.textContent).toContain('Not signed in');
+          expect(ai.textContent).toContain('No working sign-in or API key');
           const choices = [...ai.querySelectorAll('.acct label b')].map((b) => b.textContent);
           expect(choices).toEqual(['Personal subscription', 'Team plan', 'API key']);
         },
@@ -605,18 +605,20 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       });
       Then(
-        '"Claude Code" shows "Sign-in expired" with an "I signed in again — check" button',
+        '"Claude Code" shows "No working sign-in or API key" with a "Done — check" button',
         () => {
-          expect(claudeRow().querySelector('.st')!.textContent!.trim()).toBe('Sign-in expired');
-          expect(claudeRow().querySelector('.note[data-tone="danger"]')?.textContent).toContain(
-            'Claude Code needs to sign in again.',
+          expect(claudeRow().querySelector('.st')!.textContent!.trim()).toBe(
+            'No working sign-in or API key',
           );
-          expect(recheckBtn().textContent!.trim()).toBe('I signed in again — check');
+          expect(claudeRow().querySelector('.note[data-tone="danger"]')?.textContent).toContain(
+            'Claude Code has no working sign-in or API key.',
+          );
+          expect(recheckBtn().textContent!.trim()).toBe('Done — check');
           expect(recheckBtn().disabled).toBe(false);
         },
       );
       When(
-        'the node rejects re-check with "bad_request" and the person presses "I signed in again — check"',
+        'the node rejects re-check with "bad_request" and the person presses "Done — check"',
         () => {
           workstation.home.reply = (payload) => {
             receivedRechecks.push(payload);
@@ -634,7 +636,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         });
       });
       When(
-        'the person presses "I signed in again — check" and the node accepts it and pushes updated info',
+        'the person presses "Done — check" and the node accepts it and pushes updated info',
         async () => {
           workstation.home.reply = (payload) => {
             receivedRechecks.push(payload);

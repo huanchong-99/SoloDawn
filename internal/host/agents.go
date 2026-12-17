@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	agtProbeSeconds     = 5
-	agtUpsertFoundSQL   = `INSERT INTO agent(agent, cli_version) VALUES(?, ?) ON CONFLICT(agent) DO UPDATE SET cli_version = excluded.cli_version`
+	agtProbeSeconds   = 5
+	agtUpsertFoundSQL = `INSERT INTO agent(agent, cli_version, account) VALUES(?, ?, ?)
+		ON CONFLICT(agent) DO UPDATE SET cli_version = excluded.cli_version, account = coalesce(excluded.account, account)`
 	agtUpdateAccountSQL = `UPDATE agent SET account = ? WHERE agent = ?`
 	agtSelectAgentSQL   = `SELECT account, caps FROM agent WHERE agent = ?`
 )
@@ -258,7 +259,7 @@ func agtPersistFound(db *store.Store, found []agtFound) error {
 	}
 	write := func(tx *store.Tx) error {
 		for _, f := range found {
-			if _, err := tx.Exec(agtUpsertFoundSQL, f.agent, f.version); err != nil {
+			if _, err := tx.Exec(agtUpsertFoundSQL, f.agent, f.version, onlyAccount(f.agent)); err != nil {
 				return err
 			}
 		}

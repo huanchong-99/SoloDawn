@@ -16,7 +16,7 @@ The project owner decided on 2026-12-10 that DSH gets a driver of its own (R-1, 
 
 This changes the decision of 2026-11-23 for DSH only. That decision is recorded in R-166 and the driver contract and has no record of its own.
 
-Open, and not decided by this record: whether DeepSeek's terms allow another program to start DSH under an account sign-in (`issues/pending/2026-12-11-dsh-account-terms-check.md`; until it is settled `accounts` stays `["api_key"]` and the driver leaves out account-signed-in models), and two checks that were never run (`issues/pending/2026-12-11-dsh-expired-login-and-http-mcp.md`).
+This record left open whether DeepSeek's terms allow another program to start DSH under an account sign-in, and its driver left out the models of an account. The owner settled that on 2026-12-17: [how DSH is signed in is its own matter](2026-12-17-dsh-any-sign-in.md), and those models are offered. Two checks were never run (`issues/pending/2026-12-11-dsh-expired-login-and-http-mcp.md`).
 
 ## Alternatives considered
 
@@ -27,8 +27,8 @@ Open, and not decided by this record: whether DeepSeek's terms allow another pro
 ## Consequences
 
 - DSH appears in the list of AIs of a node that has it, on `PATH` or, on macOS and Windows, in the desktop app's own folder. Two AIs on DSH with different models can join one group and each finish a task without an adapter script, a scheduled task or a hand-edited DSH configuration.
-- Only DSH's API-key models are offered; a person who signs in to DSH with an account does not get those models through SoloDawn until the terms question is settled.
-- What the interface offers was first read in DSH's documentation; the driver contract records what was then run on macOS, on Windows and in a Linux VM and what stays `[unverified]`: the desktop app on Linux, a turn with a real model, an expired account sign-in, MCP over HTTP, and live usage figures.
+- Until 2026-12-17 only DSH's API-key models were offered. Since then every model that DSH lists is ([record](2026-12-17-dsh-any-sign-in.md)).
+- What the interface offers was first read in DSH's documentation; the driver contract records what was then run on macOS, on Windows and in a Linux VM and what stays `[unverified]`: the desktop app on Linux, a turn with a real model on Windows, an expired account sign-in, MCP over HTTP, and live usage figures.
 - A `dsh --profile acp` run creates `~/.dsh/profiles/acp` on the machine, and a run without network access hangs the next prompt (both in the contract).
 
 ## Verification
@@ -42,5 +42,6 @@ Checked on 2026-12-16 against `main` at `11eb54609`, by reading the code and the
 
 ## Related
 
+- [How DSH is signed in is DSH's own matter](2026-12-17-dsh-any-sign-in.md), which reverses the part about API keys only
 - [The driver contract](../../../../planning/contracts/step-3/drivers.md), section 8
 - [External AIs](../../../../planning/contracts/step-3/external.md)

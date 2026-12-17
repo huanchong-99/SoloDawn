@@ -166,13 +166,18 @@ func TestSyntheticDriverAccountSwitch(t *testing.T) {
 		"personal_only": {Stdout: "0.9.0\n"},
 		"team_only":     {Stdout: "team_only 2.0.0\n"},
 	})
-	h, _ := seamHost(t, seamStore(t))
-	found := agtReadAgents(t, h)
-	var names []string
-	for _, a := range found {
-		names = append(names, a.Agent)
+	db := seamStore(t)
+	seamSQL(t, db, `INSERT INTO agent(agent, cli_version, account) VALUES('api_only', '1', NULL), ('personal_only', '1', 'team')`)
+	h, _ := seamHost(t, db)
+	found := map[string]string{}
+	for _, a := range agtReadAgents(t, h) {
+		found[a.Agent] = "undeclared"
+		if a.Account != nil {
+			found[a.Agent] = *a.Account
+		}
 	}
-	agtEqual(t, names, []string{"api_only", "claude", "personal_only", "team_only", "external"})
+	// A driver with one type has it declared, whatever the node stored before.
+	agtEqual(t, found, map[string]string{"api_only": "api_key", "claude": "undeclared", "personal_only": "personal", "team_only": "team", "external": "undeclared"})
 
 	assertAccountRefusal := func(agent, account string) {
 		t.Helper()

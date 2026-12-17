@@ -39,7 +39,7 @@ The DSH driver was merged with unit tests at 100 % coverage and six green accept
 
 ## Solution
 
-A scenario adds DSH to a group with `agent.set` and `host.join`, gives the member a task through the home, and waits for the task to be done and for the file in the workspace. The fake DSH writes the file only under the permission mode in which the real one does (`dshWrite`, `internal/host/fakecli/dsh.go`). A host test runs the same turn through `Runner.Turn` at the default level, and `assertValidLevels` requires level 3 of every driver.
+A scenario adds DSH to a group with `host.join`, gives the member a task through the home, and waits for the task to be done and for the file in the workspace. The fake DSH writes the file only under the permission mode in which the real one does (`dshWrite`, `internal/host/fakecli/dsh.go`). A host test runs the same turn through `Runner.Turn` at the default level, and `assertValidLevels` requires level 3 of every driver.
 
 ## Why this works
 

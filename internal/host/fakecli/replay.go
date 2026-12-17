@@ -31,6 +31,7 @@ type process struct {
 	stdin          *bufio.Reader
 	stdout, stderr io.Writer
 	session, id    json.RawMessage
+	method         string
 	mcp            *mcp
 	mcpServer      server
 	http           *openCode
@@ -109,7 +110,7 @@ func (p *process) step(dir string, msg []byte) error {
 	case "stdin":
 		return p.request(msg)
 	case "stdout":
-		return send(p.stdout, bytes.ReplaceAll(msg, []byte(`"$id"`), p.id))
+		return send(p.stdout, p.dshEarly(bytes.ReplaceAll(msg, []byte(`"$id"`), p.id)))
 	case "stderr":
 		return p.print(msg)
 	case "eof":
@@ -130,6 +131,7 @@ func (p *process) request(want []byte) error {
 	}
 	var request struct {
 		ID     json.RawMessage
+		Method string
 		Params struct {
 			MCPServers []struct {
 				Name    string
@@ -139,7 +141,7 @@ func (p *process) request(want []byte) error {
 		}
 	}
 	err = json.Unmarshal(line, &request)
-	p.id = request.ID
+	p.id, p.method = request.ID, request.Method
 	for _, srv := range request.Params.MCPServers {
 		if srv.Name == "solodawn" {
 			p.mcpServer = server{srv.Command, srv.Args}

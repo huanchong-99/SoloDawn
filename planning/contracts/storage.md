@@ -189,7 +189,8 @@ CREATE TABLE setting (
 CREATE TABLE agent (              -- AI CLIs registered on this machine
   agent       TEXT PRIMARY KEY,   -- an agent of contracts/step-3/drivers.md
   cli_version TEXT NOT NULL,
-  account     TEXT,               -- personal | team | api_key; NULL until declared
+  account     TEXT,               -- personal | team | api_key; NULL until declared, by the owner
+                                  -- or, where the CLI allows one type only, by the node (R-50)
   caps        TEXT NOT NULL DEFAULT '{}'   -- JSON, as in commands.md section 2
 ) STRICT;
 

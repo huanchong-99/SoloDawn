@@ -251,7 +251,7 @@ func (w *choiceWorld) setup(f fixtures, cleanup func(func()), first, second stri
 		cleanup(func() { host.Drivers[agent] = original })
 	}
 	old, had := os.LookupEnv("PATH")
-	if err := os.Setenv("PATH", f.fakeCLIs+string(os.PathListSeparator)+old); err != nil {
+	if err := os.Setenv("PATH", fakePath(f.fakeCLIs, old)); err != nil {
 		return err
 	}
 	cleanup(func() { restoreVar("PATH", old, had) })

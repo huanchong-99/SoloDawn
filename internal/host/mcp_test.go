@@ -39,6 +39,8 @@ func TestMain(m *testing.M) {
 		os.Exit(RunShim(os.Args[2:], dial, os.Stdin, os.Stdout, os.Stderr))
 	}
 	runRoot, _ = os.MkdirTemp("", "host-test")
+	// No PATH of a test hides the desktop app, whose DSH would run with the account of its user.
+	dshAppCLI = filepath.Join(runRoot, "no app")
 	code := m.Run()
 	os.RemoveAll(runRoot)
 	os.Exit(code)

@@ -4,7 +4,7 @@
   import AgentDefaults from '../components/defaults/AgentDefaults.svelte';
   import Failure from '../components/Failure.svelte';
   import Icon from '../components/Icon.svelte';
-  import { needsKey, offeredAccounts } from '../components/driver/driver';
+  import { asksAccount, offeredAccounts } from '../components/driver/driver';
   import SetupDialog from '../components/external/SetupDialog.svelte';
   import PairBrowserDialog from '../components/nodes/PairBrowserDialog.svelte';
   import Permit from '../components/permit/Permit.svelte';
@@ -306,7 +306,9 @@
                     <b>{label}</b>
                     <span class="mono hint">v{agent.cli_version}</span>
                     <span class="badge" data-tone={agent.account ? undefined : 'dawn'}>
-                      {agent.account ? accountLabel(agent.account) : t('nodes.account.unset')}
+                      {agent.account
+                        ? accountLabel(agent.account, agent.agent)
+                        : t('nodes.account.unset')}
                     </span>
                   </div>
                   {#if !comp.online}
@@ -314,20 +316,12 @@
                   {:else if stopped}
                     <p class="st" data-st="offline"><i></i>{t('stop.ai.offline')}</p>
                   {:else if !agent.login_ok}
-                    <p class="st" data-st="down">
-                      <i></i>{t(
-                        needsKey(agent.driver)
-                          ? 'nodes.ai.nokey'
-                          : agent.account !== null
-                            ? 'nodes.ai.loginExpired'
-                            : 'nodes.ai.notSignedIn',
-                      )}
-                    </p>
+                    <p class="st" data-st="down"><i></i>{t('nodes.ai.notSignedIn')}</p>
                   {:else}
                     <p class="st"><i></i>{t('nodes.ai.signedIn')}</p>
                   {/if}
                 </div>
-                {#if agent.account !== null}
+                {#if agent.account !== null && asksAccount(agent)}
                   <button
                     type="button"
                     class="btn btn-sm btn-ghost turn"
@@ -340,16 +334,15 @@
                 {/if}
               </div>
 
-              {#if comp.online && !stopped && !agent.login_ok && (agent.account !== null || needsKey(agent.driver))}
+              {#if comp.online && !stopped && !agent.login_ok}
                 {@const device = comp.info.device}
                 {@const recheckErr = recheckFailed[acctKey]}
-                {@const texts = needsKey(agent.driver) ? 'nodes.ai.nokey' : 'nodes.ai.reauth'}
                 <div class="note" data-tone="danger" role="status">
                   <Icon name="alert" sm />
                   <div class="grow reauth">
                     <p>
-                      <b>{t(`${texts}.title`).replace('{cli}', label)}</b>
-                      {' '}{t(`${texts}.body`).replace('{name}', comp.info.name)}
+                      <b>{t('nodes.ai.reauth.title').replace('{cli}', label)}</b>
+                      {' '}{t('nodes.ai.reauth.body').replace('{name}', comp.info.name)}
                     </p>
                     <button
                       type="button"
@@ -357,7 +350,7 @@
                       disabled={Boolean(busyRecheck[acctKey])}
                       onclick={() => void recheckAgent(comp.home, device, agent.agent)}
                     >
-                      {t(`${texts}.check`)}
+                      {t('nodes.ai.reauth.check')}
                     </button>
                     {#if recheckErr}
                       <Failure code={recheckErr} />
@@ -383,7 +376,7 @@
                           void chooseAccount(event, comp, agent.agent, agent.account, acct)}
                       />
                       <span>
-                        <b>{accountLabel(acct)}</b>
+                        <b>{accountLabel(acct, agent.agent)}</b>
                         <span>{t(`pairing.acct.${acct}_body`)}</span>
                       </span>
                     </label>

@@ -34,10 +34,10 @@ func hostAgentsExe(name string) string {
 func hostAgentsIsolatedPath(dir string) string {
 	if runtime.GOOS == "windows" {
 		if sysRoot := os.Getenv("SystemRoot"); sysRoot != "" {
-			return dir + string(os.PathListSeparator) + filepath.Join(sysRoot, "System32")
+			return fakePath(dir, filepath.Join(sysRoot, "System32"))
 		}
 	}
-	return dir
+	return fakePath(dir)
 }
 
 func hostAgentsLinkOrCopy(src, dst string) error {

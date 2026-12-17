@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -41,4 +42,29 @@ func (p *process) dshUpdate(update map[string]any) error {
 	frame, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "session/update",
 		"params": map[string]any{"sessionId": json.RawMessage(p.session), "update": update}})
 	return send(p.stdout, frame)
+}
+
+// dshEarly is msg as DSH 0.3.0-rc.3 sends it. It answers session/new and
+// session/resume before its account service is up, so those answers lack the
+// models of the account, and every later one has them.
+func (p *process) dshEarly(msg []byte) []byte {
+	if p.vendor != "dsh" || p.method != "session/new" && p.method != "session/resume" {
+		return msg
+	}
+	var frame map[string]json.RawMessage
+	var result struct {
+		SessionID     string           `json:"sessionId,omitempty"`
+		ConfigOptions []map[string]any `json:"configOptions"`
+	}
+	json.Unmarshal(msg, &frame)
+	if json.Unmarshal(frame["result"], &result) != nil {
+		return msg
+	}
+	for _, option := range result.ConfigOptions {
+		groups, _ := option["options"].([]any)
+		option["options"] = slices.DeleteFunc(groups, func(group any) bool { return group.(map[string]any)["group"] == "deepseek-account" })
+	}
+	frame["result"], _ = json.Marshal(result)
+	msg, _ = json.Marshal(frame)
+	return msg
 }

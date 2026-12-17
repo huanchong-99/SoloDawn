@@ -252,8 +252,7 @@ func (w *hostCapsWorld) setDriverCaps(agent string, caps host.Capabilities) {
 }
 
 func (w *hostCapsWorld) whenConfigureAPIKeyAI(aiName, agent string) error {
-	n := w.m3.node()
-	if _, err := n.Host.Agents(context.Background(), false); err != nil {
+	if _, err := w.m3.node().Host.Agents(context.Background(), false); err != nil {
 		return err
 	}
 	badErr := w.send("agent.set", proto.AgentSet{HostCommand: w.header("agent.set"), Agent: agent, Account: "personal"})
@@ -261,6 +260,15 @@ func (w *hostCapsWorld) whenConfigureAPIKeyAI(aiName, agent string) error {
 		return fmt.Errorf("personal agent.set got %v, want bad_request naming accounts", badErr)
 	}
 	if err := w.send("agent.set", proto.AgentSet{HostCommand: w.header("agent.set"), Agent: agent, Account: "api_key"}); err != nil {
+		return err
+	}
+	return w.joinAI(aiName, agent)
+}
+
+// joinAI has the node find its CLIs and adds agent to the group as aiName.
+func (w *hostCapsWorld) joinAI(aiName, agent string) error {
+	n := w.m3.node()
+	if _, err := n.Host.Agents(context.Background(), false); err != nil {
 		return err
 	}
 	gid := proto.ID(w.m3.groups["Website"])

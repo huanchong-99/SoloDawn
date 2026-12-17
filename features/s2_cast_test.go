@@ -445,7 +445,7 @@ func (c *s2Cast) prepareDirsAndPath(t testing.TB) error {
 		return err
 	}
 	tb := scenarioTB{TB: t, cleanup: c.addUndo}
-	tb.Setenv("PATH", c.BinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	tb.Setenv("PATH", fakePath(c.BinDir, os.Getenv("PATH")))
 	return nil
 }
 

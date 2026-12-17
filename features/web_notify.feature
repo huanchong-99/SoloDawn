@@ -39,7 +39,7 @@ Feature: In-page notifications of the web client
   Scenario: A notice of the home that mentions the reader says in its own words what happened
     Given the person opens the client at "#/settings"
     When task 12, which "Codex" does, stops after repeated failures, and the sign-in of "Claude Code" fails
-    Then the notification layer shows two red notifications: "Task T-12 stopped after repeated failures." for "Website · Codex" and "Claude Code's sign-in is no longer valid." for "Website · Claude Code"
+    Then the notification layer shows two red notifications: "Task T-12 stopped after repeated failures." for "Website · Codex" and "Claude Code has no working sign-in or API key." for "Website · Claude Code"
     When the person clicks "Open" on the stopped task
     Then the board of "Website" opens with focus on task 12's card
 

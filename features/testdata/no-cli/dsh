@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in for a CLI that this computer may have (fakePath in features/acceptance_test.go).
+exit 1

@@ -36,8 +36,6 @@ async function pairAndCreateGroup(page: Page, surface: DirectSurface, node: Node
   await page.locator('input[name="acct-claude"][value="personal"]').check();
   await poll(() => page.locator('fieldset.acct').first().isDisabled()).toBe(false);
   await page.locator('input[name="acct-codex"][value="api_key"]').check();
-  await page.locator('input[name="acct-opencode"][value="api_key"]').check();
-  await page.locator('input[name="acct-qwen"][value="api_key"]').check();
   await finishOnboarding(page, true);
   await poll(() => page.locator('.bar a.conn').getAttribute('data-st')).toBe('ok');
   await createGroup(page, { name: 'Profiles', member: 'Owner' });

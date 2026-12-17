@@ -12,7 +12,7 @@
   "thread.sys.turn_interrupted.balance": "{ai} 所用账户的余额不足，这一轮没有跑完。请先充值，再 @它一次。",
   "thread.sys.turn_interrupted.timeout": "{ai} 的这一轮已超时。",
   "thread.sys.turn_interrupted.stop": "{ai} 的这一轮已停止。",
-  "thread.sys.login_invalid": "{ai} 的登录状态已失效。",
+  "thread.sys.login_invalid": "{ai} 没有可用的登录或 API key。",
   "thread.sys.session_replaced": "{ai} 已根据任务记录开启新会话。",
   "thread.sys.no_secretary": "这个群还没有秘书 AI。",
   "thread.sys.member_joined": "{by} 邀请 {who} 加入了群。",

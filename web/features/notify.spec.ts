@@ -318,11 +318,11 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       Then(
-        'the notification layer shows two red notifications: "Task T-12 stopped after repeated failures." for "Website · Codex" and "Claude Code\'s sign-in is no longer valid." for "Website · Claude Code"',
+        'the notification layer shows two red notifications: "Task T-12 stopped after repeated failures." for "Website · Codex" and "Claude Code has no working sign-in or API key." for "Website · Claude Code"',
         () => {
           expect(toastTexts('b')).toEqual([
             'Task T-12 stopped after repeated failures.',
-            "Claude Code's sign-in is no longer valid.",
+            'Claude Code has no working sign-in or API key.',
           ]);
           expect(toastTexts('p')).toEqual(['Website · Codex', 'Website · Claude Code']);
           expect(activeToasts().map((el) => el.getAttribute('data-tone'))).toEqual([

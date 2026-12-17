@@ -34,12 +34,13 @@ vi.mock('../src/lib/net.svelte', async (actual) => {
 
 const agent = (
   name: string,
+  account: string | null,
   accounts: string[],
   takeover: string,
 ): p.HostInfo['agents'][number] => ({
   agent: name,
   cli_version: '1.0.0',
-  account: null,
+  account,
   login_ok: true,
   caps: {},
   driver: { accounts, takeover },
@@ -48,14 +49,14 @@ const agent = (
 });
 
 const agents = [
-  agent('claude', ['personal', 'team', 'api_key'], 'new'),
-  agent('opencode', ['api_key'], 'none'),
+  agent('claude', null, ['personal', 'team', 'api_key'], 'new'),
+  agent('opencode', 'api_key', ['api_key'], 'none'),
 ];
 
 const choices = () =>
   all('fieldset.acct').map((set) => [...set.querySelectorAll('label b')].map((b) => b.textContent));
 
-const offered = [['Personal subscription', 'Team plan', 'API key'], ['API key']];
+const offered = [['Personal subscription', 'Team plan', 'API key']];
 
 describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   let workstation: OwnedNode;
@@ -71,10 +72,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
   });
 
   Scenario(
-    'A CLI that allows API keys only is offered no other account type',
+    'Nobody is asked for the account type of a CLI that allows only one',
     ({ Given, When, Then }) => {
       Given(
-        'an owned computer "workstation" with "claude" allowing every account type and "opencode" allowing API keys only, neither declared',
+        'an owned computer "workstation" with "claude" allowing every account type and not declared, and "opencode" allowing API keys only',
         async () => {
           workstation = ownedNode('workstation', device, { agents: structuredClone(agents) });
           homes.push(workstation.store);
@@ -85,12 +86,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         openPage('#/nodes');
         await vi.waitFor(() => {
           flushSync();
-          expect(all('fieldset.acct')).toHaveLength(2);
+          expect(all('.ai-row')).toHaveLength(2);
         });
       });
       Then(
-        '"claude" offers "Personal subscription", "Team plan" and "API key", and "opencode" offers "API key" only',
-        () => expect(choices()).toEqual(offered),
+        '"claude" offers "Personal subscription", "Team plan" and "API key", and "opencode" asks nothing',
+        () => {
+          expect(choices()).toEqual(offered);
+          expect(all('.ai-row button.turn')).toHaveLength(0);
+        },
       );
       When('pairing finds the same two AIs', async () => {
         await closePage();
@@ -98,11 +102,10 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         show(StatusPanel, { session: session as unknown as PairingSession });
         flushSync();
       });
-      Then('the pairing page offers the same account types', () => {
+      Then('the pairing page asks only how "claude" signs in, with the same account types', () => {
         expect(texts('section.card h2.kind')).toEqual([
           'Connection status',
           'How does Claude Code sign in?',
-          'How does OpenCode sign in?',
         ]);
         expect(choices()).toEqual(offered);
       });

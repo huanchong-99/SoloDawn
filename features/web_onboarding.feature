@@ -3,7 +3,7 @@ Feature: Onboarding and pairing in the web client
   A fresh browser pairs with a node through a one-time 16-character pairing secret and a 10-minute
   room exchange, shows the node's label and 12-digit fingerprint, enrols the newcomer through the
   signed device log and a second hello, asks the browser to keep its storage, and declares the
-  account type of each AI CLI found on the computer.
+  account type of each AI CLI found on the computer that offers more than one.
 
   Background:
     Given a browser set to English
