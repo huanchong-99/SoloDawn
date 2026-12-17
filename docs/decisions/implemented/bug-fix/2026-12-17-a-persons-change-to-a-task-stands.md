@@ -35,9 +35,15 @@ A person's change to a task is that person's decision, and the secretary is told
 - The host words each of these notices with a line saying that it is the person's decision and what not
   to undo, and words the hand-over with the members' names, in a notice and in `read_thread`
   ([drivers](../../../../planning/contracts/drivers.md) section 3).
+- The new assignee is told too: its `assign` item carries the same `reassigned` message, also when the
+  task starts at once from `queued`, and the host words it as who handed it the task from which AI and
+  that it works in its own folder only, the earlier AI's changes staying in that AI's folder, so that a
+  brief or a thread that names that folder means its own
+  ([datachannel](../../../../planning/contracts/datachannel.md) section 6, drivers section 3).
 - The secretary's instructions say that a person's hand-over, pause, resume or cancel is confirmed, also
   where a brief named another AI, and is never undone; and that a person's own message to an AI is that
-  AI's work, which the secretary does not plan again, also when it changes what a brief confirmed
+  AI's work, which the secretary does not plan again, also when it changes what a brief confirmed, and
+  does not forward or repeat to the AI either: the AI receives it, also after its task has ended
   (`internal/host/instructions/secretary.md`, R-22). That holds only for a person's own message: an
   AI's own `New piece:` request, or a change of what was confirmed, still follows the rule on new pieces
   ([board](../../../../planning/contracts/board.md) 7.2).
@@ -47,6 +53,15 @@ hand-over be visible in the thread and to the secretary as a person's decision, 
 a task's AI stay that AI's work. Extending the notices to a person's pause, resume and cancel, and the
 codes and wording, were chosen in the fix as the same class: each is a person's decision that the
 secretary could otherwise undo without knowing it was one.
+
+A second real-model check the same day (`1634f8845`) showed two more faults of the same change. After a
+person's hand-over, the new AI wrote into the earlier AI's folder, because the confirmed brief named that
+folder and nothing told the new AI that the task had changed hands. And the secretary, finding a
+person's follow-up unanswered in a finished task's thread, repeated it to the AI three seconds after that
+AI had started on it: the follow-up had been queued behind the AI's last turn. The coordinator asked that
+the new assignee be told of the hand-over and its folder, and that the rule on a person's own message
+also forbid forwarding it; carrying the record on the `assign` item and the wording were chosen in the
+fix.
 
 ## Alternatives considered
 
@@ -66,6 +81,23 @@ it.** The secretary saw the follow-up already; what made it act was its rule for
 of information. `start_task` has no field for the message that led to a task
 ([MCP tools](../../../../planning/contracts/mcp-tools.md) section 1), and the instruction is enough.
 
+**Have the host find the hand-over in the task's thread when it composes a first turn.** It would also
+reach a task handed over while it waits (`paused`, `queued` behind a dependency, or for another owner's
+consent), but every first turn of every task would cost one more request to the home, and a page of the
+thread can miss an older record. The `assign` item that the hand-over itself queues names the record at
+no cost; the waiting cases stay an open issue entry.
+
+**A field on the task row that names the earlier assignee.** It would survive the wait as well, but it
+changes the row contract and the web client's schema for a fact the thread already records.
+
+**Rely on the task instructions alone.** They already say to work only in the session's folder; the
+model read a brief that a person confirmed with the earlier AI's folder in it, and had no word that the
+task had changed hands. The brief stays as the person confirmed it: the home does not rewrite criteria.
+
+**Tell the secretary which mentions are still queued for an AI.** The home knows its queue, but the
+secretary would get a new field in its turn for a case that the rule settles: a person's message reaches
+its AI by itself.
+
 ## Consequences
 
 The secretary gets one more turn for each pause, resume, cancel or hand-over a person makes. It is a
@@ -74,11 +106,18 @@ short turn, and it is what keeps the secretary from acting against the change la
 The hand-over is in the thread for people too: the web client words it as "<by> handed T-5 from <AI> to
 <AI>". A task handed over shows one more message in its thread count.
 
-Whether the secretary keeps to its instructions is the model's: the fix gives it the facts and the rule,
-and does not enforce them.
+The new assignee's first turn has two more lines. A task handed over while it waits does not get them
+when it starts, and a paused one handed over starts its new assignee with a bare `resume`: the issue entry
+"A task handed over while it waits starts its new AI without the hand-over, and a paused one without its
+brief" of 2026-12-17 keeps that open.
+
+Whether the secretary and the new assignee keep to their instructions is the model's: the fix gives them
+the facts and the rule, and does not enforce them.
 
 ## Related
 
-- The issue entries "A person's hand-over left no record, and the secretary undid it" and "A person's
-  follow-up to a task's AI was planned again by the secretary" of 2026-12-17
+- The issue entries "A person's hand-over left no record, and the secretary undid it", "A person's
+  follow-up to a task's AI was planned again by the secretary", "After a person's hand-over, the new AI
+  wrote into the earlier AI's folder" and "The secretary repeated a person's follow-up to the AI that was
+  already doing it" of 2026-12-17
 - [How the secretary decides](../feature/2026-12-03-how-the-secretary-decides.md)

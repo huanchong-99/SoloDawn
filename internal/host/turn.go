@@ -459,24 +459,48 @@ func (c *turnCtx) buildAssign(p parsedItem, first bool) (itemBlock, int, error) 
 }
 
 func (c *turnCtx) assignBody(task proto.TaskRow, msg *proto.MsgRow, first bool) (string, error) {
+	handOver, msg := c.handOverLines(msg)
 	if c.isFirstTaskTurn(first) {
-		return c.firstAssignBody(task, msg)
+		return c.firstAssignBody(task, msg, handOver)
 	}
 	if msg != nil && msg.Kind != "task" {
 		return c.formatCarriedMsg(*msg)
 	}
-	return fmt.Sprintf("Task T-%d %q assigned to you. Continue the task.", task.Num, task.Title), nil
+	return strings.Join(append(handOver, fmt.Sprintf("Task T-%d %q assigned to you. Continue the task.", task.Num, task.Title)), "\n"), nil
+}
+
+// handOverLines word the hand-over that the assign item of a task given to
+// this AI carries (contracts/drivers.md section 3): who gave it from which
+// AI, and that the AI works in its own folder only, which a brief or a thread
+// that names the earlier AI's folder means. Another message stays to be
+// carried as it is.
+func (c *turnCtx) handOverLines(msg *proto.MsgRow) ([]string, *proto.MsgRow) {
+	var sys proto.ReassignedBody
+	if msg != nil {
+		proto.Decode(msg.Body, &sys)
+	}
+	if sys.Code != "reassigned" {
+		return nil, msg
+	}
+	from := c.memberLabel(sys.From)
+	return []string{
+		fmt.Sprintf("%s handed this task to you from %s.", c.memberLabel(sys.By), from),
+		fmt.Sprintf("Work only in your own folder. What %s changed stays in its folder; where the brief or the thread names that folder, it means yours.", from),
+	}, nil
 }
 
 func (c *turnCtx) isFirstTaskTurn(first bool) bool {
 	return first && c.s.Kind == TaskSession && c.s.CLISession == ""
 }
 
-func (c *turnCtx) firstAssignBody(task proto.TaskRow, msg *proto.MsgRow) (string, error) {
+// firstAssignBody is the first turn of a task session: the task's lines, the
+// hand-over after its Task and Folder lines, and the message the item carries.
+func (c *turnCtx) firstAssignBody(task proto.TaskRow, msg *proto.MsgRow, handOver []string) (string, error) {
 	lines, err := c.taskStartLines(task)
 	if err != nil {
 		return "", err
 	}
+	lines = slices.Insert(lines, 2, handOver...)
 	if msg != nil && msg.Kind == "task" {
 		msg = nil
 	}

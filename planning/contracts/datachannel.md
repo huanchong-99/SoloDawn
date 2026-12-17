@@ -240,7 +240,7 @@ frame has none.
 | --- | --- | --- | --- |
 | `mention` | when the message is in a thread | the message | `jump`: `true` after the author's `jump` (R-72), else absent |
 | `reply` | when the reply is in a thread | the reply | — |
-| `assign` | always | the `task` message, for a task that starts (task-machine rows 1 and 2b, and a queued task that starts later); `re` of `task start` (row 2, a task that starts at once); absent when there is none | — |
+| `assign` | always | the `task` message, for a task that starts (task-machine rows 1 and 2b, and a queued task that starts later); `re` of `task start` (row 2, a task that starts at once); the `system` message `reassigned`, for a task that `task assign` gave to this AI (row 11), also when it starts at once from `queued`; absent when there is none | — |
 | `resume` | always | — | — |
 | `decided` | when the card names a task | the card | — |
 | `confirmed` | — | the brief; or the meeting card that was skipped | — |

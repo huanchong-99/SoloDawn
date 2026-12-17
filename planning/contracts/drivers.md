@@ -370,6 +370,13 @@ Which fields do you need in the path event?
 
 - **The `Folder:` line** of a task session's first turn names the session's
   folder, in place of a branch: the platform makes none.
+- **A hand-over.** An `assign` item that carries the `system` message
+  `reassigned` (a task given to this AI, `contracts/task-machine.md` row 11)
+  gets two lines, after the `Folder:` line in a first turn and before the
+  task line in a later one:
+  `"<by>" handed this task to you from "<from>" (AI).` and `Work only in
+  your own folder. What "<from>" (AI) changed stays in its folder; where the
+  brief or the thread names that folder, it means yours.`
 - Header per item, in the order of the examples: position, `why`, author,
   place, authority, and the call id when the message is a `call`. Only lines
   that start at the very beginning with `== ` or `-- ` are SoloDawn's headers;
@@ -744,7 +751,9 @@ Contents:
   person's own message to an AI, in the main line or in a task's thread,
   is that AI's work at the person's word: the AI answers it in that task
   or in a task of its own (`task_started`), and the secretary does not
-  plan it again (no brief, no `add_task`, no hand-over); it is no new piece
+  plan it again (no brief, no `add_task`, no hand-over), nor forward or
+  repeat it to the AI, which receives it, also after its task has ended, one
+  not answered yet in its next turn; it is no new piece
   the secretary found, also when it changes what a brief confirmed. This
   holds only for a person's own message: a new piece an AI itself asks for
   (`New piece:`), or a change of what was confirmed, follows the rule on

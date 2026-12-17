@@ -1054,7 +1054,54 @@ func TestNoticesOfAPersonsChange(t *testing.T) {
 	checkInstructionCase(t, Session{Kind: GroupSession, Secretary: true}, []string{
 		"A person's hand-over, pause, resume or cancel of a task",
 		"A person's own message to an AI",
+		"Do not forward or repeat it to the AI either: the AI receives it, also after its task has ended",
 	})
+}
+
+// The assign item of a task given to another AI carries the hand-over: the new
+// assignee is told who gave it the task from which AI, and that it works in
+// its own folder only, also where the brief names the earlier AI's folder
+// (contracts/drivers.md section 3).
+func TestAssignOfAHandedOverTask(t *testing.T) {
+	r := newTurnRig(t)
+	r.notes = nil
+	r.brief.Criteria = []string{"Claude Code's folder has colors.txt"}
+	record := func(code string) json.RawMessage {
+		return mustJSON(t, proto.MessageRow[proto.ReassignedBody, proto.NoCard]{
+			RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 30},
+			Pos:       30, Group: tGroupID, Thread: &tTaskID, By: "system", Kind: "system", Timestamp: seamStart, Mentions: []string{},
+			Body: proto.ReassignedBody{SystemCode: proto.SystemCode{Code: code}, Task: tTaskID, By: tAliceM, From: tAIID, To: tPeerID},
+		})
+	}
+	task := r.baseTask()
+	task.Assignee = tPeerID
+	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
+	s := r.session(TaskSession, false, "")
+	s.Member, s.Name, s.Folder = tPeerID, "Codex", "/home/dev/website-review"
+	raw := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tPeerID), Why: "assign", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID)}, record("reassigned"), nil)
+	const handOver = "\"Alice\" handed this task to you from \"Claude Code\" (AI).\n" +
+		"Work only in your own folder. What \"Claude Code\" (AI) changed stays in its folder; where the brief or the thread names that folder, it means yours."
+	want := strings.Join([]string{
+		`[SoloDawn] group "Website" · you are "Codex" · task session T-12`,
+		`== 1 of 1 · assign · instruction`,
+		`Task T-12 "Node: report connection path changes"`,
+		`Folder: /home/dev/website-review (your workspace in this group)`,
+		handOver,
+		`Goal: Show the connection path and warn when relayed.`,
+		`Acceptance criteria:`,
+		`1. Claude Code's folder has colors.txt`,
+		`In scope: node`,
+		`Out of scope: relay`,
+	}, "\n")
+	assertComposed(t, r.h, s, ItemsTurn, []json.RawMessage{raw}, want, Turn{Kind: ItemsTurn, Thread: tTaskID})
+
+	s.CLISession = "existing-cli"
+	got, _, err := Compose(r.h, s, ItemsTurn, []json.RawMessage{raw})
+	assertSuffix(t, got, err, "== 1 of 1 · assign · instruction\n"+handOver+"\nTask T-12 \"Node: report connection path changes\" assigned to you. Continue the task.")
+
+	other := r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(tPeerID), Why: "assign", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID)}, record("preempted"), nil)
+	got, _, err = Compose(r.h, s, ItemsTurn, []json.RawMessage{other})
+	assertSuffix(t, got, err, "== 1 of 1 · assign · instruction\n-- from the home in T-12 · information\nSystem: preempted")
 }
 
 func TestDependencyCancelledNoticeAndInstructions(t *testing.T) {

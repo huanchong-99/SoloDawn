@@ -46,6 +46,7 @@ Feature: A host composes session instructions and turn text
       | secretary | A person's own message to an AI, in the main line or in a task's thread, is that AI's work at the person's word |
       | secretary | It is no new piece you found, also when it changes what a brief confirmed.                                     |
       | secretary | This holds only for a person's own message: when an AI itself asks you for a new piece (`New piece:`)          |
+      | secretary | Do not forward or repeat it to the AI either: the AI receives it, also after its task has ended               |
       | task      | Choices inside your brief you make yourself and write as a `decision`                                          |
       | group     | do not call `start_task`; reply that the secretary adds it with `add_task`                                     |
 
@@ -138,6 +139,26 @@ Feature: A host composes session instructions and turn text
       A person gave this task to another AI. That is their decision: the new assignee is confirmed, also where a brief named another AI, and its work counts against the brief. Do not give the task back or have its work done again.
       -- from the home in T-12 · information
       System: "owner" handed this task from "Claude Code" (AI) to "Codex" (AI).
+      """
+
+  Scenario: A task handed over starts its new assignee with who gave it from which AI, and in its own folder only
+    Given a host turn fixture
+    When the owner hands task 12 from "Claude Code" to "Codex" and the host composes the first turn of "Codex"
+    Then the composed turn text is:
+      """
+      [SoloDawn] group "Website" · you are "Codex" · task session T-12
+      == 1 of 1 · assign · instruction
+      Task T-12 "Node: report connection path changes"
+      Folder: /home/dev/website-review (your workspace in this group)
+      "owner" handed this task to you from "Claude Code" (AI).
+      Work only in your own folder. What "Claude Code" (AI) changed stays in its folder; where the brief or the thread names that folder, it means yours.
+      Goal: Show the connection path and warn when relayed.
+      Acceptance criteria:
+      1. Indicator follows a path change within 1 s
+      In scope: node
+      Out of scope: relay
+      Notes of this group:
+      - Path events use fields path, rtt_ms, since, limited.
       """
 
   Scenario: Continue and hand-back turns match their session kind

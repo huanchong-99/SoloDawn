@@ -397,7 +397,7 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		res := tskSend(t, s, d, receipts{}, laptop, cmd)
 		equal(t, res.Answer, store.Outcome{OK: true})
 		equal(t, res.Retire, []int64{1})
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taskID, Msg: taskID}})
+		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: taskID, Msg: id(7)}})
 
 		at, by := int64(clock), aiID
 		wantCard := appCard
@@ -407,7 +407,7 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		equal(t, briefRows(res), []any{wantTask, record, wantCard})
 	})
 
-	t.Run("a person's hand-over is recorded in the thread, and the secretary is told with that record", func(t *testing.T) {
+	t.Run("a person's hand-over is recorded in the thread, and the new assignee and the secretary get that record", func(t *testing.T) {
 		s := tskState(t)
 		task := tskActive(taskID, 7)
 		s.Tasks[taskID] = task
@@ -417,7 +417,7 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		equal(t, briefRows(res), []any{wantTask, record})
 		equal(t, res.Items, []home.Item{
 			{AI: aiID, Why: "notice", Task: taskID, Msg: id(9), Code: "reassigned"},
-			{AI: tskC, Why: "assign", Task: taskID, Msg: taskID},
+			{AI: tskC, Why: "assign", Task: taskID, Msg: id(9)},
 		})
 	})
 
@@ -522,7 +522,7 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		}
 	})
 
-	t.Run("an AI in another folder gets it, and the task queued behind it starts with its task message", func(t *testing.T) {
+	t.Run("an AI in another folder gets it with the hand-over, and the task queued behind it starts with its task message", func(t *testing.T) {
 		s := tskState(t)
 		task := tskActive(first, 7)
 		appCard := tskApprovalCard(id(80), first, clock-900, browser.ID())
@@ -538,7 +538,7 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		equal(t, briefRows(res), []any{moved, record, card, started})
 		equal(t, res.Items, []home.Item{
 			{AI: aiID, Why: "notice", Task: first, Msg: id(7), Code: "reassigned"},
-			{AI: tskC, Why: "assign", Task: first, Msg: first}, {AI: tskA, Why: "assign", Task: third, Msg: third},
+			{AI: tskC, Why: "assign", Task: first, Msg: id(7)}, {AI: tskA, Why: "assign", Task: third, Msg: third},
 		})
 	})
 
@@ -553,11 +553,11 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		equal(t, len(res.Rows), 2)
 		equal(t, res.Items, []home.Item{
 			{AI: aiID, Why: "notice", Task: first, Msg: id(7), Code: "reassigned"},
-			{AI: tskB, Why: "assign", Task: first, Msg: first},
+			{AI: tskB, Why: "assign", Task: first, Msg: id(7)},
 		})
 	})
 
-	t.Run("a queued task starts when it is given to an AI whose folder is free", func(t *testing.T) {
+	t.Run("a queued task starts with the hand-over when it is given to an AI whose folder is free", func(t *testing.T) {
 		s := tskState(t)
 		s.Tasks[first], s.Tasks[second] = tskActive(first, 7), tskBehind(second, 8, tskA)
 		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, second, tskC))
@@ -565,7 +565,7 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		want, record := tskHandedOver(tskBehind(second, 8, tskA), 11, 7, aiID, tskC)
 		want.State, want.Wait, want.Stats.Started = "active", nil, clock
 		equal(t, briefRows(res), []any{want, record})
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: second, Msg: second}})
+		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: second, Msg: id(7)}})
 	})
 
 	t.Run("a queued task waits on when it is given to an AI whose folder is busy too", func(t *testing.T) {

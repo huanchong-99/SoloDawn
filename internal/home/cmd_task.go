@@ -109,7 +109,8 @@ func (s *State) tskRoles(p proto.TaskAssign, task proto.TaskRow) *Refusal {
 
 // tskAssigned is what a task assign writes. Another assignee gets a system
 // message in the task's thread that says who gave the task from which AI to
-// which; a person's notice to the secretary carries it.
+// which; the new assignee's assign item and a person's notice to the
+// secretary carry it.
 func (s *State) tskAssigned(c Command, from string, task proto.TaskRow, fx Effects) (Result, *Refusal) {
 	ctx := tskItemCtx{taskID: task.ID, secretary: s.Group.Secretary, assignMsg: task.ID}
 	var rows []Row
@@ -119,7 +120,7 @@ func (s *State) tskAssigned(c Command, from string, task proto.TaskRow, fx Effec
 		}
 		body := proto.ReassignedBody{SystemCode: proto.SystemCode{Code: fx.System}, Task: task.ID, By: c.Who.Member(), From: from, To: task.Assignee}
 		msg := s.tskThreadSystem(c, string(c.Nonce), "system", &task, []string{}, body)
-		ctx.noticeMsg, rows = msg.ID, []Row{RowOf(msg)}
+		ctx.assignMsg, ctx.noticeMsg, rows = msg.ID, msg.ID, []Row{RowOf(msg)}
 	}
 	retire, _ := tskSettleQueue(c.Disk.Queued(), task.ID, fx.Retire)
 	rows = append(append([]Row{RowOf(task)}, rows...), tskCardRows(c, task.ID, fx.Cards)...)
@@ -131,7 +132,7 @@ func (s *State) tskAssigned(c Command, from string, task proto.TaskRow, fx Effec
 // tasks in the order of num, each against the tasks as res and the ones
 // before it leave them, so that a task it starts keeps its folder from the
 // ones after it. It adds to res the rows that changed and the assign item of
-// each task that started, which names its task message.
+// each task that started, which names the message tskStartMsg finds.
 func (s *State) tskRelease(c Command, res Result) Result {
 	tasks := tskAfter(s.Tasks, res.Rows)
 	queued := slices.DeleteFunc(slices.Collect(maps.Values(tasks)), func(t proto.TaskRow) bool { return t.State != taskQueued })
@@ -143,10 +144,22 @@ func (s *State) tskRelease(c Command, res Result) Result {
 		if moved.Wait != t.Wait {
 			tasks[t.ID] = moved
 			cftPutTask(&res, moved)
-			res.Items = append(res.Items, tskItemCtx{taskID: t.ID, assignMsg: t.ID}.items(fx.Items)...)
+			res.Items = append(res.Items, tskItemCtx{taskID: t.ID, assignMsg: tskStartMsg(res.Rows, t.ID)}.items(fx.Items)...)
 		}
 	}
 	return res
+}
+
+// tskStartMsg is the message the assign item of a queued task that starts
+// names: the hand-over that rows wrote in its thread, when the command gave
+// it to this assignee (row 11), else its task message.
+func tskStartMsg(rows []Row, task string) string {
+	for _, row := range rows {
+		if m, ok := row.Value().(proto.MsgRow); ok && m.Kind == "system" && m.Thread != nil && *m.Thread == task {
+			return m.ID
+		}
+	}
+	return task
 }
 
 // tskAfter is the group's tasks as rows leave them.

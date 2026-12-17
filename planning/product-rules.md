@@ -119,7 +119,7 @@ By the owner's decision of 2026-11-26
   pause, a resume or a cancel by a person is told to the secretary as that
   person's decision, the hand-over is written in the task's thread, and the
   secretary does not undo any of them; a person's own message to an AI is
-  that AI's work, which the secretary does not plan again
+  that AI's work, which the secretary does not plan again or pass on to it
   ([record](../docs/decisions/implemented/bug-fix/2026-12-17-a-persons-change-to-a-task-stands.md)).
 - **R-23** `[S1]` Nothing starts before the brief is confirmed. `[B]` This
   holds for the first work of a requirement and for every brief. At most one

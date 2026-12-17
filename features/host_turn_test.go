@@ -92,6 +92,7 @@ func hostTurnSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^the host composes a confirmed brief turn confirmed by the owner$`, w.composeConfirmedBrief)
 	sc.Step(`^the host composes a decided card turn answered by the owner without cause$`, w.composeDecidedCard)
 	sc.Step(`^the host composes the notice that the owner handed task 12 from "Claude Code" to "Codex"$`, w.composeHandOverNotice)
+	sc.Step(`^the owner hands task 12 from "Claude Code" to "Codex" and the host composes the first turn of "Codex"$`, w.composeHandedOverFirstTurn)
 	sc.Step(`^the host composes a "continue" turn and a "handback" turn for task 12$`, w.composeOwnTurns)
 	sc.Step(`^the continue turn instructs the AI to continue the task$`, w.checkContinue)
 	sc.Step(`^the hand-back turn asks for a handback post and to continue the task$`, w.checkHandback)
@@ -276,16 +277,35 @@ func (w *turnStepWorld) composeDecidedCard() (err error) {
 	return err
 }
 
-func (w *turnStepWorld) composeHandOverNotice() (err error) {
+// handOverRecord is the system message reassigned that the home writes when
+// the owner gives task 12 from Claude Code to Codex.
+func handOverRecord() json.RawMessage {
 	thread := turnTaskID
-	record := turnMustJSON(proto.MessageRow[proto.ReassignedBody, proto.NoCard]{
+	return turnMustJSON(proto.MessageRow[proto.ReassignedBody, proto.NoCard]{
 		RowHeader: proto.RowHeader{Type: "msg", ID: turnReport, Seq: 15},
 		Pos:       15, Group: turnGroupID, Thread: &thread, By: "system", Kind: "system", Timestamp: turnTimeMS, Mentions: []string{},
 		Body: proto.ReassignedBody{SystemCode: proto.SystemCode{Code: "reassigned"}, Task: turnTaskID, By: turnOwnerM, From: turnAIID, To: turnPeerID},
 	})
+}
+
+func (w *turnStepWorld) composeHandOverNotice() (err error) {
 	item := proto.Item{Item: 5, AI: proto.ID(turnSecID), Why: "notice", Task: proto.ID(turnTaskID), Msg: proto.ID(turnReport), Code: "reassigned"}
-	raw := turnMustJSON(proto.InboxItem{Item: item, Msg: record})
+	raw := turnMustJSON(proto.InboxItem{Item: item, Msg: handOverRecord()})
 	w.text, w.turn, err = host.Compose(w.h, w.sessionFor("secretary"), host.ItemsTurn, []json.RawMessage{raw})
+	return err
+}
+
+// composeHandedOverFirstTurn writes task 12 as given to Codex and composes
+// the first turn of Codex's new task session from the assign item the home
+// queues for it, which carries the hand-over.
+func (w *turnStepWorld) composeHandedOverFirstTurn() (err error) {
+	task := w.taskRow()
+	task.Seq, task.Assignee = 16, turnPeerID
+	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
+	item := proto.Item{Item: 6, AI: proto.ID(turnPeerID), Why: "assign", Task: proto.ID(turnTaskID), Msg: proto.ID(turnReport)}
+	s := w.sessionFor("task")
+	s.Member, s.Name, s.Folder = turnPeerID, "Codex", turnWorkspaces[turnPeerID]
+	w.text, w.turn, err = host.Compose(w.h, s, host.ItemsTurn, []json.RawMessage{turnMustJSON(proto.InboxItem{Item: item, Msg: handOverRecord()})})
 	return err
 }
 
