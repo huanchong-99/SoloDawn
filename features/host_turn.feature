@@ -45,6 +45,7 @@ Feature: A host composes session instructions and turn text
       | secretary | the new assignee's work counts against the brief. Never undo it yourself                                       |
       | secretary | A person's own message to an AI, in the main line or in a task's thread, is that AI's work at the person's word |
       | secretary | It is no new piece you found, also when it changes what a brief confirmed.                                     |
+      | secretary | This holds only for a person's own message: when an AI itself asks you for a new piece (`New piece:`)          |
       | task      | Choices inside your brief you make yourself and write as a `decision`                                          |
       | group     | do not call `start_task`; reply that the secretary adds it with `add_task`                                     |
 

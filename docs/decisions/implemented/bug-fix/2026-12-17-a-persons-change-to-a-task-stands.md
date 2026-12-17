@@ -38,7 +38,9 @@ A person's change to a task is that person's decision, and the secretary is told
 - The secretary's instructions say that a person's hand-over, pause, resume or cancel is confirmed, also
   where a brief named another AI, and is never undone; and that a person's own message to an AI is that
   AI's work, which the secretary does not plan again, also when it changes what a brief confirmed
-  (`internal/host/instructions/secretary.md`, R-22).
+  (`internal/host/instructions/secretary.md`, R-22). That holds only for a person's own message: an
+  AI's own `New piece:` request, or a change of what was confirmed, still follows the rule on new pieces
+  ([board](../../../../planning/contracts/board.md) 7.2).
 
 The coordinator, to whom the owner has delegated the project's decisions, asked on 2026-12-17 that the
 hand-over be visible in the thread and to the secretary as a person's decision, and that a follow-up to

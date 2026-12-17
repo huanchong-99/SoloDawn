@@ -745,7 +745,10 @@ Contents:
   is that AI's work at the person's word: the AI answers it in that task
   or in a task of its own (`task_started`), and the secretary does not
   plan it again (no brief, no `add_task`, no hand-over); it is no new piece
-  the secretary found, also when it changes what a brief confirmed.
+  the secretary found, also when it changes what a brief confirmed. This
+  holds only for a person's own message: a new piece an AI itself asks for
+  (`New piece:`), or a change of what was confirmed, follows the rule on
+  new pieces below.
   `set_task` gives a new assignee the task and its brief in the task's own
   session, so the secretary does not also mention them in the main line
   about it. Each AI works in a folder on its computer; AIs on one computer

@@ -44,7 +44,9 @@ decision: rows 11, 12, 13 and 15 of `planning/contracts/task-machine.md` queue a
 admin sends them (`told` in `internal/home/machine.go`), the host words each with a line that says
 what not to undo (`noticeGuides` in `internal/host/turn.go`), and the hand-over is also written in the
 task's thread. The secretary's instructions say that a person's change is confirmed and never undone,
-and that a person's own message to an AI is that AI's work.
+and that a person's own message to an AI is that AI's work. That rule is kept to a person's own
+message: an AI's own `New piece:` request, or a change of what was confirmed, still follows the rule
+on new pieces, so the exception does not open a way around a person's confirmation.
 
 When a person gets a new direct way to change work, check two things before calling it done: is the
 secretary told, and does its instruction say the change outranks what was confirmed before? Only the

@@ -257,10 +257,17 @@ func (w *s2ExportWorld) queueMention() error {
 }
 
 // waitSecretaryTurn waits for the secretary's turn on the notice of the
-// owner's pause, so that no row changes while the group is exported.
+// owner's pause, so that no row changes while the group is exported. Rows of
+// an earlier turn may still be in the buffer: only a turn that starts after
+// the task row reads paused counts, as the home sends rows in order.
 func (w *s2ExportWorld) waitSecretaryTurn() error {
-	var working bool
+	var paused, working bool
 	return w.c.readGroupRowsUntil(w.c.P.Conns[w.c.P1.ID()], w.g, func(raw json.RawMessage) (bool, error) {
+		if !paused {
+			var task proto.TaskRow
+			paused = proto.Decode(raw, &task) == nil && proto.ID(task.ID) == w.task && task.State == "paused"
+			return false, nil
+		}
 		return matchS2WorkingThenWaiting(raw, w.secretary, &working), nil
 	})
 }
