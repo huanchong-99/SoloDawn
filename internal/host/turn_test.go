@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -403,7 +404,8 @@ func TestFirstTaskTurnFromBriefAndNotesLimit(t *testing.T) {
 	assertComposed(t, r.h, r.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{assignRaw}, want, Turn{Kind: ItemsTurn, Thread: tTaskID})
 	wantBriefReq := proto.FetchRow{FetchPage: proto.FetchPage{Request: proto.Request{Type: "fetch", ID: 1}, Group: tGroupID, Before: 0, Limit: 1}, Row: "msg", RowID: tBriefID}
 	wantNoteReq := proto.FetchKind{FetchPage: proto.FetchPage{Request: proto.Request{Type: "fetch", ID: 2}, Group: tGroupID, Before: 0, Limit: 100}, Kind: "note"}
-	if len(r.home.asked) != 2 || r.home.asked[0] != wantBriefReq || r.home.asked[1] != wantNoteReq {
+	wantThreadReq := proto.FetchThread{FetchPage: proto.FetchPage{Request: proto.Request{Type: "fetch", ID: 3}, Group: tGroupID, Before: 0, Limit: 100}, Thread: &tTaskID}
+	if len(r.home.asked) != 3 || r.home.asked[0] != wantBriefReq || r.home.asked[1] != wantNoteReq || !reflect.DeepEqual(r.home.asked[2], wantThreadReq) {
 		t.Fatalf("unexpected fetch requests: %+v", r.home.asked)
 	}
 	r.brief.Scope = proto.BriefScope{In: []string{}, Out: []string{"relay", "web"}}
@@ -1058,50 +1060,122 @@ func TestNoticesOfAPersonsChange(t *testing.T) {
 	})
 }
 
-// The assign item of a task given to another AI carries the hand-over: the new
-// assignee is told who gave it the task from which AI, and that it works in
-// its own folder only, also where the brief names the earlier AI's folder
-// (contracts/drivers.md section 3).
-func TestAssignOfAHandedOverTask(t *testing.T) {
+// handOverMsg is the system message reassigned that the home writes in the
+// thread of task 12 when by gives it from one AI to another.
+func handOverMsg(t *testing.T, tag string, pos int64, by, from, to string) proto.MsgRow {
+	return proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: turnID(tag), Seq: pos},
+		Pos:       pos, Group: tGroupID, Thread: &tTaskID, By: "system", Kind: "system", Timestamp: seamStart, Mentions: []string{},
+		Body: mustJSON(t, proto.ReassignedBody{SystemCode: proto.SystemCode{Code: "reassigned"}, Task: tTaskID, By: by, From: from, To: to}),
+	}
+}
+
+// TestFirstTurnOfAHandedOverTask: the first turn of a task session, whether an
+// assign or a resume opens it, is the task's start with the newest hand-over
+// to this AI that the task's thread holds; a later turn is the item alone.
+func TestFirstTurnOfAHandedOverTask(t *testing.T) {
 	r := newTurnRig(t)
 	r.notes = nil
 	r.brief.Criteria = []string{"Claude Code's folder has colors.txt"}
-	record := func(code string) json.RawMessage {
-		return mustJSON(t, proto.MessageRow[proto.ReassignedBody, proto.NoCard]{
-			RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 30},
-			Pos:       30, Group: tGroupID, Thread: &tTaskID, By: "system", Kind: "system", Timestamp: seamStart, Mentions: []string{},
-			Body: proto.ReassignedBody{SystemCode: proto.SystemCode{Code: code}, Task: tTaskID, By: tAliceM, From: tAIID, To: tPeerID},
-		})
+	r.history = []proto.MsgRow{
+		handOverMsg(t, "handover-3", 40, tAliceM, tPeerID, tAIID),
+		{RowHeader: proto.RowHeader{Type: "msg", ID: tMsg2ID, Seq: 35}, Pos: 35, Group: tGroupID, Thread: &tTaskID, By: tOwnerM, Kind: "text", Text: "Codex, go on.", Timestamp: seamStart, Mentions: []string{tPeerID}},
+		handOverMsg(t, "handover-2", 30, tAliceM, tAIID, tPeerID),
+		handOverMsg(t, "handover-1", 20, tOwnerM, tAIID, tPeerID),
 	}
 	task := r.baseTask()
 	task.Assignee = tPeerID
 	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
 	s := r.session(TaskSession, false, "")
 	s.Member, s.Name, s.Folder = tPeerID, "Codex", "/home/dev/website-review"
-	raw := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tPeerID), Why: "assign", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID)}, record("reassigned"), nil)
-	const handOver = "\"Alice\" handed this task to you from \"Claude Code\" (AI).\n" +
-		"Work only in your own folder. What \"Claude Code\" (AI) changed stays in its folder; where the brief or the thread names that folder, it means yours."
-	want := strings.Join([]string{
-		`[SoloDawn] group "Website" · you are "Codex" · task session T-12`,
-		`== 1 of 1 · assign · instruction`,
-		`Task T-12 "Node: report connection path changes"`,
-		`Folder: /home/dev/website-review (your workspace in this group)`,
-		handOver,
-		`Goal: Show the connection path and warn when relayed.`,
-		`Acceptance criteria:`,
-		`1. Claude Code's folder has colors.txt`,
-		`In scope: node`,
-		`Out of scope: relay`,
-	}, "\n")
-	assertComposed(t, r.h, s, ItemsTurn, []json.RawMessage{raw}, want, Turn{Kind: ItemsTurn, Thread: tTaskID})
+	assign := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tPeerID), Why: "assign", Task: proto.ID(tTaskID)}, nil, nil)
+	resume := r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(tPeerID), Why: "resume", Task: proto.ID(tTaskID)}, nil, nil)
+	start := func(why string) string {
+		return strings.Join([]string{
+			`[SoloDawn] group "Website" · you are "Codex" · task session T-12`,
+			`== 1 of 1 · ` + why + ` · instruction`,
+			`Task T-12 "Node: report connection path changes"`,
+			`Folder: /home/dev/website-review (your workspace in this group)`,
+			`"Alice" handed this task to you from "Claude Code" (AI).`,
+			`Work only in your own folder. What "Claude Code" (AI) changed stays in its folder; where the brief or the thread names that folder, it means yours.`,
+			`Goal: Show the connection path and warn when relayed.`,
+			`Acceptance criteria:`,
+			`1. Claude Code's folder has colors.txt`,
+			`In scope: node`,
+			`Out of scope: relay`,
+		}, "\n")
+	}
+	assertComposed(t, r.h, s, ItemsTurn, []json.RawMessage{assign}, start("assign"), Turn{Kind: ItemsTurn, Thread: tTaskID})
+	assertComposed(t, r.h, s, ItemsTurn, []json.RawMessage{resume}, start("resume"), Turn{Kind: ItemsTurn, Thread: tTaskID})
 
 	s.CLISession = "existing-cli"
-	got, _, err := Compose(r.h, s, ItemsTurn, []json.RawMessage{raw})
-	assertSuffix(t, got, err, "== 1 of 1 · assign · instruction\n"+handOver+"\nTask T-12 \"Node: report connection path changes\" assigned to you. Continue the task.")
+	got, _, err := Compose(r.h, s, ItemsTurn, []json.RawMessage{resume})
+	assertSuffix(t, got, err, "task session T-12\n== 1 of 1 · resume · instruction\nTask T-12 resumed. Continue the task.")
+	got, _, err = Compose(r.h, s, ItemsTurn, []json.RawMessage{assign})
+	assertSuffix(t, got, err, "task session T-12\n== 1 of 1 · assign · instruction\nTask T-12 \"Node: report connection path changes\" assigned to you. Continue the task.")
 
-	other := r.makeInboxItem(proto.Item{Item: 2, AI: proto.ID(tPeerID), Why: "assign", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID)}, record("preempted"), nil)
-	got, _, err = Compose(r.h, s, ItemsTurn, []json.RawMessage{other})
-	assertSuffix(t, got, err, "== 1 of 1 · assign · instruction\n-- from the home in T-12 · information\nSystem: preempted")
+	back := r.session(TaskSession, false, "")
+	got, _, err = Compose(r.h, back, ItemsTurn, []json.RawMessage{r.makeInboxItem(proto.Item{Item: 3, Why: "resume", Task: proto.ID(tTaskID)}, nil, nil)})
+	assertContains(t, got, err, "Folder: "+tFolder+" (your workspace in this group)\n\"Alice\" handed this task to you from \"Codex\" (AI).\nWork only in your own folder. What \"Codex\" (AI) changed")
+
+	missing := r.session(TaskSession, false, "")
+	missing.Task = turnID("missing")
+	got, _, err = Compose(r.h, missing, ItemsTurn, []json.RawMessage{r.makeInboxItem(proto.Item{Item: 4, Why: "resume", Task: proto.ID(missing.Task)}, nil, nil)})
+	assertSuffix(t, got, err, "== 1 of 1 · resume · instruction\nTask "+missing.Task+" resumed. Continue the task.")
+}
+
+// TestHandOverReadPageByPage: the hand-over is looked for in the task's
+// thread, newest first, through every page up to the first one to this AI;
+// an error of the fetch is the turn's error.
+func TestHandOverReadPageByPage(t *testing.T) {
+	r := newTurnRig(t)
+	page := func(more bool, msgs ...proto.MsgRow) json.RawMessage {
+		rows := []json.RawMessage{}
+		for _, m := range msgs {
+			rows = append(rows, mustJSON(t, m))
+		}
+		return mustJSON(t, proto.Fetched{Type: "fetched", Success: proto.Success{Re: 1, OK: true}, Rows: rows, More: more})
+	}
+	other := handOverMsg(t, "handover-2", 250, tOwnerM, tPeerID, tAIID)
+	pages := map[int64]json.RawMessage{
+		0:   page(true, proto.MsgRow{RowHeader: proto.RowHeader{Type: "msg", ID: tMsg2ID, Seq: 300}, Pos: 300, Group: tGroupID, Thread: &tTaskID, By: tOwnerM, Kind: "text", Text: "Later.", Timestamp: seamStart, Mentions: []string{}}, other),
+		250: page(false, handOverMsg(t, "handover-1", 120, tAliceM, tAIID, tPeerID)),
+	}
+	r.home.handler = func(req any) (json.RawMessage, error) {
+		if f, ok := req.(proto.FetchThread); ok {
+			return pages[f.Before], nil
+		}
+		return r.defaultHomeHandler(req)
+	}
+	s := r.session(TaskSession, false, "")
+	s.Member, s.Name = tPeerID, "Codex"
+	assign := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(tPeerID), Why: "assign", Task: proto.ID(tTaskID)}, nil, nil)
+	got, _, err := Compose(r.h, s, ItemsTurn, []json.RawMessage{assign})
+	assertContains(t, got, err, "\"Alice\" handed this task to you from \"Claude Code\" (AI).")
+	var asked []proto.FetchThread
+	for _, req := range r.home.asked {
+		if f, ok := req.(proto.FetchThread); ok {
+			asked = append(asked, f)
+		}
+	}
+	if len(asked) != 2 || asked[1].Before != 250 || asked[1].Limit != 100 || *asked[1].Thread != tTaskID {
+		t.Fatalf("thread fetches %+v, want the newest page and the one before 250, 100 at a time", asked)
+	}
+
+	pages[0] = page(true)
+	got, _, err = Compose(r.h, s, ItemsTurn, []json.RawMessage{assign})
+	if err != nil || strings.Contains(got, "handed this task") {
+		t.Fatalf("an empty page that says more: err %v, got:\n%s", err, got)
+	}
+
+	r.home.handler = func(req any) (json.RawMessage, error) {
+		if _, ok := req.(proto.FetchThread); ok {
+			return nil, io.EOF
+		}
+		return r.defaultHomeHandler(req)
+	}
+	_, _, err = Compose(r.h, s, ItemsTurn, []json.RawMessage{assign})
+	seamCode(t, err, "home_unreachable")
 }
 
 func TestDependencyCancelledNoticeAndInstructions(t *testing.T) {

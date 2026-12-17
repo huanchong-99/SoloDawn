@@ -14,7 +14,7 @@ H addresses items to an AI. N chooses the session.
 
 | Item | Session |
 | --- | --- |
-| `assign`, `resume` | the AI's task session for `task`; N creates it on the first `assign` |
+| `assign`, `resume` | the AI's task session for `task`; N creates it on the first of them, whose turn is the task's start (`contracts/drivers.md` section 3) |
 | `decided` about a task | the AI's task session for `task` if it has one; else its group session |
 | `mention` or `reply` whose message is in the thread of a task for which the AI has a task session | that session |
 | any other `mention`, `reply` or `decided` | the AI's group session |

@@ -143,11 +143,31 @@ Feature: A host composes session instructions and turn text
 
   Scenario: A task handed over starts its new assignee with who gave it from which AI, and in its own folder only
     Given a host turn fixture
-    When the owner hands task 12 from "Claude Code" to "Codex" and the host composes the first turn of "Codex"
+    When the owner hands task 12 from "Claude Code" to "Codex" and the host composes the first turn of "Codex" from its "assign" item
     Then the composed turn text is:
       """
       [SoloDawn] group "Website" · you are "Codex" · task session T-12
       == 1 of 1 · assign · instruction
+      Task T-12 "Node: report connection path changes"
+      Folder: /home/dev/website-review (your workspace in this group)
+      "owner" handed this task to you from "Claude Code" (AI).
+      Work only in your own folder. What "Claude Code" (AI) changed stays in its folder; where the brief or the thread names that folder, it means yours.
+      Goal: Show the connection path and warn when relayed.
+      Acceptance criteria:
+      1. Indicator follows a path change within 1 s
+      In scope: node
+      Out of scope: relay
+      Notes of this group:
+      - Path events use fields path, rtt_ms, since, limited.
+      """
+
+  Scenario: A task handed over while paused starts its new assignee on the resume with the task and the hand-over
+    Given a host turn fixture
+    When the owner hands task 12 from "Claude Code" to "Codex" and the host composes the first turn of "Codex" from its "resume" item
+    Then the composed turn text is:
+      """
+      [SoloDawn] group "Website" · you are "Codex" · task session T-12
+      == 1 of 1 · resume · instruction
       Task T-12 "Node: report connection path changes"
       Folder: /home/dev/website-review (your workspace in this group)
       "owner" handed this task to you from "Claude Code" (AI).

@@ -785,14 +785,12 @@ machine). Reports live in `cmd_report.go`, and `task add` in `cmd_taskadd.go`
   `system` `preempted` under id `n` in the task's thread. A `task assign` that changes the
   assignee writes `system` `reassigned` under id `n` in the task's thread (or answers `conflict`
   if `n` is taken), with `by` the member id of the sender and `from` and `to` the AIs
-  (`tskAssigned`); the new assignee's `assign` item and an admin's notice of it name that
-  message. These thread messages advance
+  (`tskAssigned`); an admin's notice of it names that message. These thread messages advance
   `task.thread.count` and `task.thread.last`. A group without a secretary queues no `notice`.
 - **Requirements.** `task assign` also answers `conflict` when the unfinished tasks of the task's
   requirement, with the assignee it sets, would work on more than one computer in a group without a
   `repo` (`repoOK`); a task without a requirement is not checked. `tskRelease` judges a queued task
-  with `tskHeld` and gives a newly started task its task message as `msg`, or the `reassigned`
-  message when the same `task assign` gave it to its assignee (`tskStartMsg`).
+  with `tskHeld` and gives a newly started task its task message as `msg`.
 
 ## Posts, notes and forget
 

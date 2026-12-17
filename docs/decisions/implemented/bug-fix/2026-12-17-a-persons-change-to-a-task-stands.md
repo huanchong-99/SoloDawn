@@ -35,11 +35,12 @@ A person's change to a task is that person's decision, and the secretary is told
 - The host words each of these notices with a line saying that it is the person's decision and what not
   to undo, and words the hand-over with the members' names, in a notice and in `read_thread`
   ([drivers](../../../../planning/contracts/drivers.md) section 3).
-- The new assignee is told too: its `assign` item carries the same `reassigned` message, also when the
-  task starts at once from `queued`, and the host words it as who handed it the task from which AI and
-  that it works in its own folder only, the earlier AI's changes staying in that AI's folder, so that a
-  brief or a thread that names that folder means its own
-  ([datachannel](../../../../planning/contracts/datachannel.md) section 6, drivers section 3).
+- The new assignee is told too. The first turn of a task session, whatever item opens it (an `assign`,
+  or a `resume` of a task given to the AI while it was paused), is the task's start, and the host reads
+  the task's thread from the home for the newest `reassigned` message whose `to` is this AI: it words it
+  as who handed it the task from which AI and that it works in its own folder only, the earlier AI's
+  changes staying in that AI's folder, so that a brief or a thread that names that folder means its own
+  (drivers section 3, [agent turn](../../../../planning/flows/agent-turn.md) section A).
 - The secretary's instructions say that a person's hand-over, pause, resume or cancel is confirmed, also
   where a brief named another AI, and is never undone; and that a person's own message to an AI is that
   AI's work, which the secretary does not plan again, also when it changes what a brief confirmed, and
@@ -60,8 +61,10 @@ folder and nothing told the new AI that the task had changed hands. And the secr
 person's follow-up unanswered in a finished task's thread, repeated it to the AI three seconds after that
 AI had started on it: the follow-up had been queued behind the AI's last turn. The coordinator asked that
 the new assignee be told of the hand-over and its folder, and that the rule on a person's own message
-also forbid forwarding it; carrying the record on the `assign` item and the wording were chosen in the
-fix.
+also forbid forwarding it. The fix first carried the record on the `assign` item that the hand-over
+queues; that missed every task that waited after the hand-over, and the coordinator then asked for one
+rule in the host: the first turn of a task session, whatever item opens it, carries the task and the
+hand-over read from the thread. The wording was chosen in the fix.
 
 ## Alternatives considered
 
@@ -81,11 +84,11 @@ it.** The secretary saw the follow-up already; what made it act was its rule for
 of information. `start_task` has no field for the message that led to a task
 ([MCP tools](../../../../planning/contracts/mcp-tools.md) section 1), and the instruction is enough.
 
-**Have the host find the hand-over in the task's thread when it composes a first turn.** It would also
-reach a task handed over while it waits (`paused`, `queued` behind a dependency, or for another owner's
-consent), but every first turn of every task would cost one more request to the home, and a page of the
-thread can miss an older record. The `assign` item that the hand-over itself queues names the record at
-no cost; the waiting cases stay an open issue entry.
+**Have the home give the record to the `assign` item that the hand-over queues.** It costs no request,
+but only a task that starts in the same command gets it: a task that waits (`queued` behind a
+dependency, for another owner's word, or `paused`) is started by another command, and a paused one by a
+`resume`, so every path that starts a task would have to find the record again. The first version of the
+fix did this and missed them all.
 
 **A field on the task row that names the earlier assignee.** It would survive the wait as well, but it
 changes the row contract and the web client's schema for a fact the thread already records.
@@ -106,10 +109,10 @@ short turn, and it is what keeps the secretary from acting against the change la
 The hand-over is in the thread for people too: the web client words it as "<by> handed T-5 from <AI> to
 <AI>". A task handed over shows one more message in its thread count.
 
-The new assignee's first turn has two more lines. A task handed over while it waits does not get them
-when it starts, and a paused one handed over starts its new assignee with a bare `resume`: the issue entry
-"A task handed over while it waits starts its new AI without the hand-over, and a paused one without its
-brief" of 2026-12-17 keeps that open.
+The new assignee's first turn has two more lines, however the task starts. Every first turn of a task
+session costs one more request to the home, a page of 100 messages of the thread, and one more for each
+further 100 messages it reads back to the newest hand-over, or to the thread's start when there is none. A task handed over while paused now starts its new AI with the
+task's lines on the resume, as an `assign` would; a resume of the AI's own session is unchanged.
 
 Whether the secretary and the new assignee keep to their instructions is the model's: the fix gives them
 the facts and the rule, and does not enforce them.
@@ -118,6 +121,7 @@ the facts and the rule, and does not enforce them.
 
 - The issue entries "A person's hand-over left no record, and the secretary undid it", "A person's
   follow-up to a task's AI was planned again by the secretary", "After a person's hand-over, the new AI
-  wrote into the earlier AI's folder" and "The secretary repeated a person's follow-up to the AI that was
-  already doing it" of 2026-12-17
+  wrote into the earlier AI's folder", "The secretary repeated a person's follow-up to the AI that was
+  already doing it" and "A task handed over while it waits starts its new AI without the hand-over, and a
+  paused one without its brief" of 2026-12-17
 - [How the secretary decides](../feature/2026-12-03-how-the-secretary-decides.md)

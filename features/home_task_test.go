@@ -508,8 +508,8 @@ func (w *homeTaskWorld) formatItem(it home.Item) string {
 	return strings.Join(parts, " ")
 }
 
-// assignMsg names the message an assign item carries: the request, the
-// task's own message, or the hand-over that gave the task to its AI.
+// assignMsg names the message an assign item carries: the request, or the
+// task's own message.
 func (w *homeTaskWorld) assignMsg(it home.Item) string {
 	switch {
 	case it.Why != "assign" || it.Msg == "":
@@ -518,19 +518,8 @@ func (w *homeTaskWorld) assignMsg(it home.Item) string {
 		return "with request"
 	case it.Msg == it.Task:
 		return "with its task message"
-	case w.handsOver(it):
-		return "with the hand-over"
 	}
 	return ""
-}
-
-// handsOver says whether an assign item names the system message reassigned
-// that gave its task to its AI.
-func (w *homeTaskWorld) handsOver(it home.Item) bool {
-	m := w.store.msgs[it.Msg]
-	var b proto.ReassignedBody
-	json.Unmarshal(m.Body, &b)
-	return m.Kind == "system" && b.Code == "reassigned" && b.Task == it.Task && b.To == it.AI
 }
 
 func (w *homeTaskWorld) checkQueued(want string) error {

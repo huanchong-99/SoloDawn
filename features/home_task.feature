@@ -29,7 +29,7 @@ Feature: Task commands in the home
     When the owner assigns task 1 to "ai-two"
     Then the home answers ok to the task command
     And task 1 is "active" with no wait
-    And task 1 has 0 failures and the home queued "notice secretary reassigned, assign ai-two with the hand-over"
+    And task 1 has 0 failures and the home queued "notice secretary reassigned, assign ai-two with its task message"
 
   Scenario Outline: A task handed over to an AI on another CLI keeps of its model and effort what that one offers
     Given a group home for task commands
@@ -57,16 +57,16 @@ Feature: Task commands in the home
     When the owner tries to cancel task 1
     Then the home refuses the task command with "conflict"
 
-  Scenario: A hand-over is written in the task's thread, the new assignee gets it with the task, and the secretary is told of each change a person makes to a task
+  Scenario: A hand-over is written in the task's thread, and the secretary is told of each change a person makes to a task
     Given a group home for task commands
     And task 1 is active for "ai-one" from a confirmed brief
     When the owner assigns task 1 to "ai-two"
     Then the home answers ok to the task command
     And the thread of task 1 records that the owner handed it from "ai-one" to "ai-two"
-    And the home queued "notice secretary reassigned, assign ai-two with the hand-over"
+    And the home queued "notice secretary reassigned, assign ai-two with its task message"
     When the secretary assigns task 1 to "ai-three"
     Then the thread of task 1 records that the secretary handed it from "ai-two" to "ai-three"
-    And the home queued "assign ai-three with the hand-over"
+    And the home queued "assign ai-three with its task message"
     When the owner pauses task 1
     Then the home queued "notice secretary paused"
     When the owner resumes task 1
@@ -146,4 +146,4 @@ Feature: Task commands in the home
     Then the home answers ok to the task command
     And task 1 is "active" with no wait
     And task 3 is "active" with no wait
-    And the home queued "notice secretary reassigned, assign ai-three with the hand-over, assign ai-one with its task message"
+    And the home queued "notice secretary reassigned, assign ai-three with its task message, assign ai-one with its task message"

@@ -140,10 +140,10 @@ func TestRoleDeniedThenGivenByTheOwner(t *testing.T) {
 		return it
 	}
 	send(guest, "act", fmt.Sprintf(`,"msg":%q,"action":"deny"`, cftFind(t, d, briefA).ID))
-	equal(t, give(browser, briefC), []home.Item{told("reassigned", 192), {AI: briefC, Why: "assign", Task: first, Msg: id(192)}})
+	equal(t, give(browser, briefC), []home.Item{told("reassigned", 192), {AI: briefC, Why: "assign", Task: first, Msg: first}})
 	equal(t, len(s.Tasks[first].Asked), 0)
 
-	equal(t, give(guest, briefA), []home.Item{told("reassigned", 193), {AI: briefA, Why: "assign", Task: first, Msg: id(193)}})
+	equal(t, give(guest, briefA), []home.Item{told("reassigned", 193), {AI: briefA, Why: "assign", Task: first, Msg: first}})
 	equal(t, len(s.Tasks[first].Asked), 0)
 	equal(t, task(browser, "pause", ""), []home.Item{told("paused", 0)})
 	equal(t, task(browser, "resume", ""), []home.Item{{AI: briefA, Why: "resume", Task: first}, told("resumed", 0)})

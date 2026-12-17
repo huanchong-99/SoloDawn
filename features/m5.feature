@@ -34,6 +34,13 @@ Feature: Tasks from brief to done
     Then task 2 remains queued with no task session
     When task 1 is submitted
     Then task 1 is done, and task 2 becomes active and runs its task session for "Codex" in the workspace of "Codex"
+    And the first turn of "Codex" in task 2 carries the task in its own folder, and says that "Secretary" (AI) handed it the task from "Claude"
+
+  Scenario: A task paused by hand, handed over and resumed starts its new assignee with the task and the hand-over
+    Given an active brief task assigned to "Claude"
+    When "Claude" works on the task, and the owner pauses it, hands it to "Codex" and resumes it
+    Then the task is active without failures, and "Codex" continues it in its own workspace
+    And the first turn of "Codex" in task 1 carries the task in its own folder, and says that "Owner" handed it the task from "Claude"
 
   Scenario: An owner's direct request leaves the group session read-only and moves the change to a task session in the same folder (A5.7)
     Given a group with a secretary and working AIs "Claude" and "Codex", each in a workspace of its own
