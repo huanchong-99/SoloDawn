@@ -733,7 +733,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
     least one connected owned computer, and shows its reason when disabled. The add-AI dialog reads
     `host.info` from the owner's connected computers, suggests an unused member name in the group,
     offers the secretary switch when the group has none or the reader is an admin, asks for the folder
-    the AI works in (`FolderPicker.svelte`: the folders its CLI has used there, or one typed), signs
+    the AI works in (`FolderPicker.svelte`: the folders its CLI has used there, each with when it was
+    last used unless the CLI gives no time, as DSH does, or one typed), signs
     `host.join` for the chosen computer, and words `home_unreachable`, `conflict` and a lost computer directly
     before falling back to `Failure`.
   - AI profiles (`src/components/profile/`) show on every AI card, first under its name, the tier
@@ -1008,6 +1009,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
   (`features/guide.spec.ts`, "the folded pill covers nothing"). The lane follows `.guide-layer`'s
   `lane` class, not the pill, so it stays while the dock is open: the open dock folds itself
   when the page changes size, and a lane that came and went with the pill folded it at once.
+  A step the person does is announced, and the last one opens the finale ("You're all set"; on
+  a phone the sheet, 1.2 s later), once. Steps that a load of the page or a new connection
+  brings back done are neither announced nor open it: `createAnnouncer` takes a computer whose
+  `host.info` arrives for an arrival, and `arrivals.ts` a home whose groups are read again on a
+  new connection, until the last of them is (`features/guide.spec.ts`, G.9).
 - **Where code goes.** Logic lives in `.ts` and `.svelte.ts` modules, which the gates measure
   (CRAP and mutation); components stay thin. A module that only holds an `import.meta.glob` is
   named `*.glob.ts` and is not mutated; it holds no logic. Stryker would wrap the glob's
@@ -1073,7 +1079,7 @@ Platform limits:
 | `src/lib/payload.ts`           | the payload fields the envelope and log checks read                                                 |
 | `src/lib/prefs.svelte.ts`      | theme, language and `preference`, their persistence, `t`                                            |
 | `src/lib/guide.svelte.ts`      | five-step guide state, step derivation, and brand-new check                                         |
-| `src/components/guide/`        | `Welcome`, `GuideDock` (pill + sheet), `GuideChip`, `GuideCard`, `beacon`, `mounts`                 |
+| `src/components/guide/`        | `Welcome`, `GuideDock` (pill + sheet), `GuideChip`, `GuideCard`, `beacon`, `arrivals`, `mounts`     |
 | `src/messages/texts.ts`        | the one loader of the texts: checks and merges the files                                            |
 | `src/**/*.glob.ts`             | an `import.meta.glob` alone: the areas' texts and mounts                                            |
 | `src/lib/route.svelte.ts`      | route table, `parse`, `href`, the page open, the way it went                                        |
@@ -1174,7 +1180,7 @@ Platform limits:
 | `features/permissions.spec.ts` | steps of `../features/web_permissions.feature` (WP.1–WP.9)                                          |
 | `features/driver.spec.ts`      | steps of `../features/web_driver.feature`                                                           |
 | `features/reminder.spec.ts`    | steps of `../features/web_reminder.feature` (A8.3 browser half)                                     |
-| `features/guide.spec.ts`       | steps of `../features/web_guide.feature` (first-run guide scenarios G.1–G.8)                        |
+| `features/guide.spec.ts`       | steps of `../features/web_guide.feature` (first-run guide scenarios G.1–G.9)                        |
 | `features/a11y.spec.ts`        | steps of `../features/web_a11y.feature`                                                             |
 | `features/home.ts`             | a home and an owned computer in memory for the steps; `page.ts` drives the page                     |
 | `features/chromium.ts`         | a development server and Chromium with a compiled client, for layout steps                          |

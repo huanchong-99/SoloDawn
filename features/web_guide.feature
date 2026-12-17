@@ -79,3 +79,10 @@ Feature: The first-run guide
     Given the person prefers reduced motion
     When a step is done and the beacon is shown
     Then no element of the guide has a running animation
+
+  Scenario: A reload brings a finished guide back folded (G.9)
+    Given every step of the open guide is done, on a page 390 px wide
+    When the page loads and the computer gives its host.info before its group is read
+    Then 1.2 s later the pill says "You're all set", no sheet is open and nothing was announced
+    When the page loads again and the group is read before the computer gives its host.info
+    Then 1.2 s later the pill still says "You're all set", no sheet is open and nothing was announced

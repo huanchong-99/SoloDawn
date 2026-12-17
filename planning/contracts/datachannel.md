@@ -359,7 +359,9 @@ Asked when a dialog needs it, never pushed:
 - `workspaces` lists the folders that CLI was used in on this computer,
   newest use first; `[]` when there is none, and always for `external`.
   `path` is absolute, resolved as `host.join` resolves a folder; `used` is
-  the time of the newest session there. Both are always present.
+  the time of the newest session there, or `0` when the CLI gives no time
+  (DSH: `contracts/local.md` section 7); the client then shows no time for
+  that folder. Both are always present.
 - Where the folders come from, what is left out and where the list is cut
   is in `contracts/local.md` section 7. A source that cannot be read gives
   `[]`, not an error.

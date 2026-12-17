@@ -33,6 +33,7 @@
   import { announcement, t } from '../../lib/prefs.svelte';
   import { groupOnPage, route } from '../../lib/route.svelte';
   import Icon from '../Icon.svelte';
+  import { createArrivals } from './arrivals';
   import { beacon, clearBeacon, setBeaconHost } from './beacon';
 
   /** Persistent checklist dock, collapsed pill, phone bottom sheet, and 4 s closed note. */
@@ -72,9 +73,9 @@
   // Initial mount at phone width when guide is already open should show as pill.
   if (untrack(() => narrow.current && guideState.value === 'open')) collapseGuide();
   const announcer = untrack(() => createAnnouncer(steps, computers));
+  const arrivals = untrack(() => createArrivals(net.homes));
 
   let wasOpen = untrack(() => visible);
-  let wasAllDone = untrack(() => allDone);
   let wasExpanded = untrack(() => visible && guideUi.expanded);
   let returnFocus = false;
   const overlap = untrack(() =>
@@ -99,7 +100,6 @@
   $effect(() => {
     if (visible && !wasOpen) {
       announcer.reset(steps, computers);
-      wasAllDone = allDone;
       toggleAnimated = false;
     }
     if (!visible) {
@@ -110,12 +110,16 @@
     wasOpen = visible;
   });
 
+  // A step the person just did is announced, and the last one opens the finale. Steps that a load
+  // of the page or a new connection brings back done are neither: the announcer tells a computer's
+  // arrival, `arrivals` that of its groups.
   $effect(() => {
-    const done = announcer.next(visible, steps, computers);
+    const arriving = arrivals.next(net.homes);
+    const done = announcer.next(visible && !arriving, steps, computers);
     if (done) {
       announcement.text = t('guide.announce').replace('{step}', t(`guide.step.${done.id}`));
     }
-    if (visible && allDone && !wasAllDone) {
+    if (done && allDone) {
       clearTimeout(finishTimer);
       if (narrow.current) {
         finishTimer = setTimeout(() => {
@@ -125,7 +129,6 @@
         expandGuide();
       }
     }
-    wasAllDone = allDone;
   });
 
   $effect(() => {

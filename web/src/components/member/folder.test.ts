@@ -1,11 +1,12 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { all, closePage, fill, one, show } from '../../../features/page';
+import { all, closePage, fill, one, read, show } from '../../../features/page';
 import { Group, Home } from '../../lib/groups.svelte';
 import { goldens } from '../../lib/mock';
 import { nodes, type Folder } from '../../lib/nodes.svelte';
 import { prefs } from '../../lib/prefs.svelte';
 import * as p from '../../lib/proto';
+import { shortWhen } from '../../lib/when';
 import FolderPicker from './FolderPicker.svelte';
 
 const LONG_PATH =
@@ -123,6 +124,36 @@ it('R8: typing in 其他文件夹 clears radio selection, and clicking a radio c
 
   one<HTMLButtonElement>('dialog[open] footer .btn-primary').click();
   await vi.waitFor(() => expect(state.workspace).toBe(SHORT_PATH));
+});
+
+// DSH gives no time for its sessions, so its folders come with `used` 0 (planning/contracts/
+// local.md section 7): a row then says nothing of when, not a day of 1970.
+it('says no time for a folder whose CLI gives none', async () => {
+  const shared = '/Users/someone/shared';
+  vi.spyOn(nodes, 'holder').mockImplementation((_home, path) =>
+    path === SHORT_PATH || path === shared ? { ais: ['Claude Code'] } : {},
+  );
+  const used = Date.now() - 10_000;
+  mountPicker([
+    { path: LONG_PATH, used: 0 },
+    { path: SHORT_PATH, used: 0 },
+    { path: shared, used },
+  ]);
+  await vi.waitFor(() => expect(one('.folder .path').textContent?.trim()).toBe('还没选文件夹'));
+
+  one<HTMLButtonElement>('.folder button.change').click();
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+
+  const rows = all('dialog[open] fieldset.list .pick-row');
+  expect(
+    rows.map((row) => row.querySelector('small') && read(row.querySelector('small')!)),
+  ).toEqual([
+    null,
+    'Claude Code 也在这里',
+    `上次使用 ${shortWhen(used, Date.now(), 'zh-CN')} · Claude Code 也在这里`,
+  ]);
+  expect(read(one('dialog[open] fieldset.list'))).not.toContain('1970');
 });
 
 it('R8: async folder load does not re-check a radio after the user already started typing', async () => {

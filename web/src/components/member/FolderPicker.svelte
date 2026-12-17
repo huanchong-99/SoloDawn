@@ -126,8 +126,18 @@
   }
 
   const named = (name: string) => ({ name });
-  const used = (folder: Folder) =>
-    t('member.folder.used').replace('{when}', shortWhen(folder.used, now(), prefs.lang));
+  /** What a folder's row says under its path: when the CLI last used it, unless the CLI gives no
+   *  time (`used` is 0, as for DSH: contracts/local.md section 7), and which AIs of the group
+   *  have it. Empty when there is neither. */
+  const about = (folder: Folder) =>
+    [
+      folder.used &&
+        t('member.folder.used').replace('{when}', shortWhen(folder.used, now(), prefs.lang)),
+      folder.ais &&
+        t('member.folder.mine').replace('{ai}', () => names(folder.ais!.map(named), prefs.lang)),
+    ]
+      .filter(Boolean)
+      .join(' · ');
 </script>
 
 <div class="folder">
@@ -182,6 +192,9 @@
         <fieldset class="list">
           <legend class="sr">{t('member.folder.title')}</legend>
           {#each folders as folder (folder.path)}
+            {@const said = folder.other
+              ? t('member.folder.other').replace('{group}', () => folder.other!)
+              : about(folder)}
             <label class="pick-row" class:dim={folder.other}>
               <input
                 type="radio"
@@ -198,16 +211,7 @@
               <Icon name="folder" sm />
               <span class="grow">
                 <code class="path" title={folder.path}><bdi>{folder.path}</bdi></code>
-                <small>
-                  {#if folder.other}
-                    {t('member.folder.other').replace('{group}', () => folder.other!)}
-                  {:else}
-                    {used(folder)}{#if folder.ais}{' '}·
-                      {t('member.folder.mine').replace('{ai}', () =>
-                        names(folder.ais!.map(named), prefs.lang),
-                      )}{/if}
-                  {/if}
-                </small>
+                {#if said}<small>{said}</small>{/if}
               </span>
             </label>
           {/each}
