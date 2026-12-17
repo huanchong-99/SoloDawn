@@ -139,7 +139,9 @@ folder starts at once.
 When a task's assignee changes, the previous assignee's node ends its task
 session; nothing is moved, pushed or removed, and what that AI changed
 stays in its folder. The new assignee starts in its own folder and finds
-out from the thread, or by asking the previous one, where the work is.
+out from the thread, or by asking the previous one, where the work is. Its
+session starts with the task's model and level where that AI offers them,
+else with its own setting (`contracts/step-3/profiles.md` section 9).
 
 An AI cannot leave the group while it is assignee of an unfinished task.
 

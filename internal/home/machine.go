@@ -76,6 +76,8 @@ type Event struct {
 	Commit   string // row 5: the commit of the report's body, or ""
 	Reason   string // row 10: crash or timeout
 	Assignee string // row 11: the assignee to set
+	Model    string // row 11: the task's model when that assignee offers it, or ""
+	Effort   string // row 11: the same of the task's effort
 	Blocked  bool   // rows 1, 2b and OnReleased: a dependency of the task is not done
 	Busy     bool   // rows 1, 2, 2b and OnReleased: another started task has the folder of the assignee; row 11: of the assignee to set
 
@@ -456,14 +458,15 @@ func (m *taskMove) assign() {
 	}
 }
 
-// setAssignee gives the task to another AI: the cards the old one asked with
-// are reassigned, so an approval wait ends, and its queued items are retired.
+// setAssignee gives the task to another AI, with what it offers of the task's
+// model and effort: the cards the old one asked with are reassigned, so an
+// approval wait ends, and its queued items are retired.
 func (m *taskMove) setAssignee() {
 	old := m.t.Assignee
 	if m.e.Assignee == "" || m.e.Assignee == old {
 		return
 	}
-	m.t.Assignee = m.e.Assignee
+	m.t.Assignee, m.t.Model, m.t.Effort = m.e.Assignee, m.e.Model, m.e.Effort
 	m.x.Cards = "reassigned"
 	m.retire(ItemFilter{AI: old})
 	m.forget(func(c PendingCard) bool { return c.Kind == waitApproval })

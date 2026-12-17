@@ -116,3 +116,86 @@ func TestOffersOfABrief(t *testing.T) {
 	equal(t, res.Answer, store.Outcome{OK: true})
 	equal(t, res.Rows[3].Value().(proto.TaskRow).Model, "opus")
 }
+
+// Row 11 of the task machine: a task that gets another assignee keeps of its
+// model and effort what the new one offers. tskA has the task, tskC gets it.
+func TestOffersOfAHandOver(t *testing.T) {
+	claude := []proto.ModelOffer{{Model: "default", Efforts: []string{"low"}}, {Model: "opus", Efforts: []string{"low"}}}
+	type choice struct{ model, effort string }
+	for name, tc := range map[string]struct {
+		same   bool // both AIs run one CLI
+		offers []proto.ModelOffer
+		own    string
+		has    choice
+		keeps  choice
+	}{
+		"another CLI without the model: the effort goes with its model": {
+			offers: offersCodex, own: "gpt-5.4", has: choice{"opus", "low"},
+		},
+		"another CLI that lists both": {
+			offers: offersCodex, has: choice{"gpt-5.4", "low"}, keeps: choice{"gpt-5.4", "low"},
+		},
+		"another CLI that lists the model without the effort": {
+			offers: offersCodex, has: choice{"gpt-5.4", "high"}, keeps: choice{"gpt-5.4", ""},
+		},
+		"another CLI that lists only an id within the model": {
+			offers: claude, has: choice{"anthropic/claude-opus-5-5", "low"},
+		},
+		"another CLI whose list is not known": {has: choice{"opus", "low"}},
+		"another CLI whose list is cut":       {offers: offersLong(24), has: choice{"opus", "low"}},
+
+		"an effort alone that the own model takes": {
+			offers: offersCodex, own: "gpt-5.4", has: choice{"", "low"}, keeps: choice{"", "low"},
+		},
+		"an effort alone that the own model does not take": {
+			offers: offersCodex, own: "gpt-5.4", has: choice{"", "high"},
+		},
+		"an effort alone for a default that another CLI does not list": {
+			offers: offersCodex, has: choice{"", "low"},
+		},
+
+		"the same CLI that lists both": {
+			same: true, offers: claude, has: choice{"opus", "low"}, keeps: choice{"opus", "low"},
+		},
+		"the same CLI without the model": {same: true, offers: claude[:1], has: choice{"opus", "low"}},
+		"the same CLI that lists an id within the model": {
+			same: true, offers: claude, has: choice{"claude-opus-5-5", "high"}, keeps: choice{"claude-opus-5-5", "high"},
+		},
+		"the same CLI whose list is not known": {
+			same: true, has: choice{"opus", "low"}, keeps: choice{"opus", "low"},
+		},
+		"the same CLI whose list is cut": {
+			same: true, offers: offersLong(24), has: choice{"opus", "low"}, keeps: choice{"opus", "low"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := tskState(t)
+			offersState(s, tskC, tc.own, tc.offers)
+			if !tc.same {
+				from := s.AIs[tskA]
+				from.CLI = "another"
+				s.AIs[tskA] = from
+			}
+			task := tskActive(id(77), 7)
+			task.Model, task.Effort = tc.has.model, tc.has.effort
+			s.Tasks[task.ID] = task
+			res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, task.ID, tskC))
+			equal(t, res.Answer, store.Outcome{OK: true})
+			want := task
+			want.Seq, want.Assignee, want.Model, want.Effort = 11, tskC, tc.keeps.model, tc.keeps.effort
+			equal(t, briefRows(res), []any{want})
+		})
+	}
+
+	t.Run("assigned to the AI that has it, the task keeps what a person chose", func(t *testing.T) {
+		s := tskState(t)
+		offersState(s, tskA, "", offersCodex)
+		task := tskActive(id(77), 7)
+		task.State, task.Model, task.Effort = "failed", "opus", "high"
+		s.Tasks[task.ID] = task
+		res := tskSend(t, s, tskDisk{}, receipts{}, browser, tskAssignCmd(7, "", task.ID, tskA))
+		want := task
+		want.Seq, want.State = 11, "active"
+		equal(t, briefRows(res), []any{want})
+	})
+}

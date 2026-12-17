@@ -84,6 +84,8 @@ func homeTaskGivenSteps(sc *godog.ScenarioContext, w *homeTaskWorld) {
 	sc.Step(`^task 1 is active for "([^"]*)" from a confirmed brief$`, w.seedActiveTask)
 	sc.Step(`^task 1 has a pending approval, a queued assign item and queued dependent task 2$`, w.seedCancelFixture)
 	sc.Step(`^"([^"]*)" and "([^"]*)" were added with one folder on one computer$`, w.shareFolder)
+	sc.Step(`^task (\d+) was given the model "([^"]*)" and the effort "([^"]*)"$`, w.giveChoice)
+	sc.Step(`^"([^"]*)" runs another CLI, which offers the model "([^"]*)" with the efforts "([^"]*)"$`, w.offerModel)
 }
 
 func homeTaskActionSteps(sc *godog.ScenarioContext, w *homeTaskWorld) {
@@ -108,6 +110,7 @@ func homeTaskCheckSteps(sc *godog.ScenarioContext, w *homeTaskWorld) {
 		return w.checkTask(num, state, "")
 	})
 	sc.Step(`^task (\d+) is "([^"]*)" waiting for "([^"]*)"$`, w.checkTask)
+	sc.Step(`^task (\d+) has the model "([^"]*)" and the effort "([^"]*)"$`, w.checkChoice)
 	sc.Step(`^task (\d+) has a task card in the main line$`, w.checkTaskCard)
 	sc.Step(`^the home queued "([^"]*)"$`, w.checkQueued)
 	sc.Step(`^task (\d+) has (\d+) failures and the home queued "([^"]*)"$`, w.checkForgiven)
@@ -214,6 +217,27 @@ func (w *homeTaskWorld) shareFolder(first, second string) error {
 	b.Host, b.Workspace = a.Host, a.Workspace
 	w.state.AIs[b.ID] = b
 	w.keys[second] = w.keys[first]
+	return nil
+}
+
+func (w *homeTaskWorld) giveChoice(num int, model, effort string) error {
+	t := w.taskByNum(num)
+	t.Model, t.Effort = model, effort
+	w.state.Tasks[t.ID] = t
+	return nil
+}
+
+func (w *homeTaskWorld) offerModel(aiName, model, efforts string) error {
+	row := w.state.AIs[w.members[aiName]]
+	row.CLI, row.Offers = "codex", []proto.ModelOffer{{Model: model, Efforts: strings.Split(efforts, ", ")}}
+	w.state.AIs[row.ID] = row
+	return nil
+}
+
+func (w *homeTaskWorld) checkChoice(num int, model, effort string) error {
+	if t := w.taskByNum(num); t.Model != model || t.Effort != effort {
+		return fmt.Errorf("task %d has the model %q and the effort %q, want %q and %q", num, t.Model, t.Effort, model, effort)
+	}
 	return nil
 }
 

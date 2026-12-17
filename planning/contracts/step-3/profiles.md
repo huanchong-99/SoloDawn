@@ -320,7 +320,8 @@ that the sections after it keep theirs.
 - No check of a person's model or level against the list, no automatic
   change of any member field. Since rc.16 a member row stores what its host
   reported of the list (`offers`), for people and the secretary to choose
-  from; only the secretary's choice is checked against it (section 9).
+  from; only the secretary's choice, and that of a task which gets another
+  assignee, is checked against it (section 9).
 - No new inbox item, message kind, card, command, error code, limit or
   storage table. (Rc.16 adds the card state `asked`, two actions of `act`
   and one notice code: `contracts/messages.md` 3.3.)
@@ -405,11 +406,12 @@ for when it is spoken to.
 
   The host reads the task row it holds when it starts the process, the
   same moment it reads the member row today (section 2,
-  `contracts/step-3/drivers.md` 10.4). The values never change on a task
-  row, so a resume starts with the same ones. A value the CLI refuses
-  fails the turn like a member's own that it refuses (10.4 there): the
-  task counts a failure (row 10), the notice names the model, and the
-  secretary or a person reassigns or adds the task again with another.
+  `contracts/step-3/drivers.md` 10.4). The values of a task row stay as
+  long as its assignee does, so a resume starts with the same ones. A
+  value the CLI refuses fails the turn like a member's own that it
+  refuses (10.4 there): the task counts a failure (row 10), the notice
+  names the model, and the secretary or a person reassigns or adds the
+  task again with another.
 - **What it does not touch.** The member's group session, where it is
   mentioned and asked, runs with the member row's setting. A takeover of a
   task session starts the interactive CLI with the same model and level as
@@ -438,6 +440,21 @@ for when it is spoken to.
 
   What a person chooses is not compared: the `arg` of a `confirm`, a
   member's own setting and the defaults of a CLI on a computer.
+- **A task that gets another assignee** (2026-12-17) keeps its `model` and
+  `effort`, whoever chose them, when the new assignee offers them by the
+  comparison above. The home removes from the task row what it does not
+  offer, so that the task runs with the new AI's own setting
+  (`contracts/task-machine.md` row 11). Nobody is asked, and nothing is
+  refused:
+  - A `model` that is removed takes the `effort` with it: a level belongs
+    to its model. An `effort` that the model the task then runs with does
+    not take is removed alone.
+  - The comparison lets pass what it cannot judge: a list that is empty or
+    cut, a name that only contains a listed id, a level for a model that
+    is not listed. Here that is not enough, because the choice was made
+    for the CLI of the assignee before. So when the model the task would
+    run with is not itself an offer of the new assignee, what the
+    comparison lets pass stays only if both have the same `cli`.
 - **Looked up online.** The platform does nothing for it. The secretary
   uses the web search of its own CLI, as its instructions say (section
   3), and states in `lookup` whether it could

@@ -532,7 +532,8 @@ function that moves a task calls it and adds nothing to its rules.
   cards, oldest first: every row that sets or clears a card wait reads it. `Report` is the report
   message of a submission (row 5). `Blocked` and `Busy` are
   what a task that may start needs to know of the other tasks: a dependency is not done, and
-  another started task has the folder of its assignee.
+  another started task has the folder of its assignee. `Model` and `Effort` are what the
+  task keeps of its own when it gets another assignee (row 11).
 - **The effects**, in the order to apply them. `Retire` selects queued items of the task to
   withdraw; an empty field selects every value. `Items` are the items to queue. Each is a
   `TaskItem`, which the function completes into an `Item`: the task and the message its
@@ -754,7 +755,9 @@ machine). Reports live in `cmd_report.go`, and `task add` in `cmd_taskadd.go`
 - **Assign.** `assignee` must be sent (`bad_request` otherwise). After `Step` checks the
   sender, the state, and that a started task does not go to an assignee
   whose folder is busy with another task (`conflict`), `assignee` must name a working AI of
-  the group, else `conflict`. On a `queued` or `paused` task `Step` queues no work item. Then the queued tasks are looked
+  the group, else `conflict`. When the assignee changes, the task keeps of its `model` and
+  `effort` what the new one offers (`offersKept`, "What the assignee offers" below).
+  On a `queued` or `paused` task `Step` queues no work item. Then the queued tasks are looked
   at: giving a started task to an AI in another folder starts the task that was queued behind it,
   and a queued task that got another assignee starts when its new folder is free.
 - **Cards and queue.** Every step over an existing task passes the task's pending `approval` and
@@ -1139,7 +1142,7 @@ its file's name; `homeBoard…` and the step set `home_board_fixture` are the fi
 | `board_wake.go` | `bwake` | `TestBwake…` | the same file | the finisher `board` |
 | `brief_req.go` | `breq` | `TestBreq…` | `homeBrief…`, as `features/home_brief_test.go` has | what a brief says of its requirement; `cmd_brief.go` keeps `brief` |
 | `cmd_taskadd.go` | `tadd` | `TestTadd…` | `homeTadd…` (`features/home_req_test.go`) | `task add` |
-| `offers.go` | `offers` | `TestOffers…` | in the steps of a brief and of `task add` | what the assignee of a task offers |
+| `offers.go` | `offers` | `TestOffers…` | in the steps of a brief, of `task add` and of `task assign` | what the assignee of a task offers |
 | `cmd_meeting.go`, `meeting_timer.go` | `meet` | `TestMeet…` | `homeMeet…` (`features/home_meeting_test.go`) | the design meeting, its finisher and its timer |
 | `board_timers.go` | `btimer` | `TestBtimer…` | `homeBtimer…` (`features/home_board_timers_test.go`) | the timers `claims` and `board_stale` |
 | `req_cost.go` | `rcost` | `TestRcost…` | `homeRcost…` (`features/home_req_cost_test.go`) | the finisher `cost` |
@@ -1225,6 +1228,9 @@ field out takes the AI's default. `offersFault` lets a model pass that is listed
 id, checks an effort only against a model that is listed itself, and refuses no model while the list
 is empty or has `offersMost` entries, where a host cuts it. The choices of a person (`confirm`,
 `member set`) do not go through it: a person may name what a CLI takes without listing it.
+`task assign` refuses nothing for it: when the assignee changes, `offersKept` gives the row what the
+new one offers of the task's `model` and `effort`, and an AI on another CLI keeps nothing when its
+list does not have the model the task would run with.
 
 **Briefs in a requirement** (`brief_req.go`). `cmd_brief.go` calls it for what a brief says of its
 requirement (`req`, `agreements`, and `after` of a task) and what a confirmed brief
@@ -1436,7 +1442,8 @@ card transition, retirement filter, thread-feedback page boundary and system mes
 home half of A5.20: a task queued behind a busy folder, what counts as one folder, the refusal of
 a started task for a busy folder, the tasks that start when a folder is free, and their order; and
 `cmd_task_internal_test.go` pins `tskSender`. `features/home_task.feature` holds acceptance tests
-A5.5, A5.7 (home half), A5.15 (`task fail` twice) and A5.18 (home commands) through `Commands.Apply`.
+A5.5, A5.7 (home half), A5.15 (`task fail` twice) and A5.18 (home commands) through `Commands.Apply`,
+and the `model` and `effort` of a task handed over to another CLI, whose cases are in `offers_test.go`.
 
 `cmd_post_test.go` and `cmd_note_test.go` cover every branch and boundary of the four `post` kinds,
 `note` and `forget` through `Commands.Apply`, including the 200-character UTF-8 thread preview, the
