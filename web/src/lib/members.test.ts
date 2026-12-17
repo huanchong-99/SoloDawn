@@ -1631,7 +1631,7 @@ describe('AIs that cannot be added now', () => {
     ...changes,
   });
 
-  it('say why: no account type, a computer away, a sign-in no longer valid', () => {
+  it('say why: no account type, a computer away, no working sign-in or API key', () => {
     expect(unavailable(candidate())).toBeUndefined();
     expect(unavailable(candidate({ agent: 'external', account: null }))).toBeUndefined();
     expect(unavailable(candidate({ account: null }))).toBe(
@@ -1641,7 +1641,7 @@ describe('AIs that cannot be added now', () => {
       'Its computer cannot be reached now',
     );
     expect(unavailable(candidate({ loginOk: false }))).toBe(
-      'It cannot run now: sign in again on its computer, or give it a valid API key there',
+      'It cannot run now: sign in on its computer, or give it a valid API key there',
     );
   });
 

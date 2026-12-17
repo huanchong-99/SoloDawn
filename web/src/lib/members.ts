@@ -340,7 +340,7 @@ export function candidatesOf(
 }
 
 /** Why an AI cannot be added now: its account type is not declared, its computer cannot be
- *  reached, or its sign-in is no longer valid (contracts/commands.md section 2). */
+ *  reached, or it has no working sign-in or API key (contracts/commands.md section 2). */
 export function unavailable(candidate: Candidate): string | undefined {
   if (candidate.agent !== 'external' && candidate.account === null)
     return t('member.join.unconfigured');

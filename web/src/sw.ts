@@ -80,7 +80,7 @@ const labels: Record<ReminderLang, Record<string, string>> = {
     meeting: 'Design meeting',
     login: 'A new device is signing in to your account',
     task_failed: 'Task stopped',
-    login_invalid: 'Sign-in no longer valid',
+    login_invalid: 'No working sign-in or API key',
   },
   'zh-CN': {
     approval: '审批申请',
@@ -92,7 +92,7 @@ const labels: Record<ReminderLang, Record<string, string>> = {
     meeting: '设计会议',
     login: '有新设备正在登录你的账号',
     task_failed: '任务已停下',
-    login_invalid: '登录状态已失效',
+    login_invalid: '没有可用的登录或 API key',
   },
 };
 

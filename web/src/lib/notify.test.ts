@@ -204,7 +204,7 @@ describe('classify, whoOf, titleOf and targetIdOf', () => {
       'System',
     ]);
     expect(titleOf(group, failed)).toBe('Task T-12 stopped after repeated failures.');
-    expect(titleOf(group, login)).toBe("Secretary's sign-in is no longer valid. · a");
+    expect(titleOf(group, login)).toBe('Secretary has no working sign-in or API key. · a');
   });
 
   it('classifies summaries, mentions from others, and ignores own messages', () => {

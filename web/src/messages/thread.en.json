@@ -12,7 +12,7 @@
   "thread.sys.turn_interrupted.balance": "The account {ai} works with has no credit left, so this turn did not finish. Top it up, then @ the AI again.",
   "thread.sys.turn_interrupted.timeout": "{ai}'s turn timed out.",
   "thread.sys.turn_interrupted.stop": "{ai}'s turn was stopped.",
-  "thread.sys.login_invalid": "{ai}'s sign-in is no longer valid.",
+  "thread.sys.login_invalid": "{ai} has no working sign-in or API key.",
   "thread.sys.session_replaced": "{ai} started a new session from the task notes.",
   "thread.sys.no_secretary": "This group has no secretary AI.",
   "thread.sys.member_joined": "{who} joined, invited by {by}.",

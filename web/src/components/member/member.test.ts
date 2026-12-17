@@ -222,12 +222,12 @@ it('prompts the owner to re-sign in when a limited AI has login_ok false on its 
   nodes.infos.set(home, expiredInfo);
   await vi.waitFor(() => {
     flushSync();
-    expect(one('.member p.st').textContent!.trim()).toBe('Limited · sign-in expired');
+    expect(one('.member p.st').textContent!.trim()).toBe('Limited · no working sign-in or API key');
   });
   const note = one('.member .note[data-tone="danger"]');
-  expect(note.textContent).toContain('The sign-in or API key of Claude Code is no longer valid.');
+  expect(note.textContent).toContain('Claude Code has no working sign-in or API key.');
   expect(note.textContent).toContain(
-    'On Studio, sign in again, or give it a valid key if it uses an API key, then press “Done — check” below.',
+    'On Studio, sign in, or give it a valid key if it uses an API key, then press “Done — check” below.',
   );
   expect(note.querySelector('a')).toBeNull();
   const checkBtn = note.querySelector<HTMLButtonElement>('button')!;

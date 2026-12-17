@@ -133,8 +133,8 @@ describe('formatReminder', () => {
       ).title;
     expect(of('task_failed', 'Login page', 'en')).toBe('Website · Task stopped');
     expect(of('task_failed', 'Login page', 'zh-CN')).toBe('Website · 任务已停下');
-    expect(of('login_invalid', '', 'en')).toBe('Website · Sign-in no longer valid');
-    expect(of('login_invalid', '', 'zh-CN')).toBe('Website · 登录状态已失效');
+    expect(of('login_invalid', '', 'en')).toBe('Website · No working sign-in or API key');
+    expect(of('login_invalid', '', 'zh-CN')).toBe('Website · 没有可用的登录或 API key');
     expect(of('unheard_of', '', 'en')).toBe('Website · Mention');
     expect(of('unheard_of', 'Login page', 'en')).toBe('Website · Mention');
     expect(of('unheard_of', 'Login page', 'zh-CN')).toBe('Website · 提及');

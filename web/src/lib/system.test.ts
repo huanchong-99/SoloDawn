@@ -149,15 +149,15 @@ describe('systemText', () => {
     ],
     [
       { code: 'login_invalid', ai: codex, detail: 'expired token' },
-      "Codex $& $''s sign-in is no longer valid. · expired token",
+      "Codex $& $' has no working sign-in or API key. · expired token",
     ],
     [
       { code: 'login_invalid', ai: codex, detail: '\n  oauth expired \nplease run /login' },
-      "Codex $& $''s sign-in is no longer valid. · oauth expired",
+      "Codex $& $' has no working sign-in or API key. · oauth expired",
     ],
     [
       { code: 'login_invalid', ai: codex, detail: '{"type":"error","status":401}' },
-      "Codex $& $''s sign-in is no longer valid.",
+      "Codex $& $' has no working sign-in or API key.",
     ],
     [
       {
@@ -165,9 +165,9 @@ describe('systemText', () => {
         ai: codex,
         detail: 'Failed to authenticate. API Error: 401 {"error":{"message":"expired"}}',
       },
-      "Codex $& $''s sign-in is no longer valid. · Failed to authenticate. API Error: 401",
+      "Codex $& $' has no working sign-in or API key. · Failed to authenticate. API Error: 401",
     ],
-    [{ code: 'login_invalid', ai: 'gone' }, "Former member's sign-in is no longer valid."],
+    [{ code: 'login_invalid', ai: 'gone' }, 'Former member has no working sign-in or API key.'],
     [
       { code: 'session_replaced', ai: codex, task },
       "Codex $& $' started a new session from the task notes. · T-12",

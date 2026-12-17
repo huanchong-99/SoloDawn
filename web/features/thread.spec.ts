@@ -555,7 +555,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         expect(rendered).toContain("Codex's turn crashed. · T-12 · signal 9");
         expect(rendered).toContain("Codex's turn timed out.");
         expect(rendered).toContain("Codex's turn was stopped.");
-        expect(rendered).toContain("Codex's sign-in is no longer valid. · expired token");
+        expect(rendered).toContain('Codex has no working sign-in or API key. · expired token');
         expect(rendered).toContain('Codex started a new session from the task notes. · T-12');
         expect(rendered).toContain('This group has no secretary AI.');
         expect(rows.slice(8)).toEqual(

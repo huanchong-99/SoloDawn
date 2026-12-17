@@ -171,18 +171,18 @@ describe('V1: turn failures and OAuth expiration surface visibly', () => {
       await sendChatMessage(page, '@Claude Code try again');
 
       await poll(() => page.locator('.line').textContent()).toContain(
-        "Claude Code's sign-in is no longer valid.",
+        'Claude Code has no working sign-in or API key.',
       );
       await poll(() => page.locator('.line').textContent()).toContain('Failed to authenticate.');
       await poll(() => claudeCard.locator('header .st').textContent()).toBe(
-        'Limited · sign-in expired',
+        'Limited · no working sign-in or API key',
       );
       const memberAlert = claudeCard.locator('.note[data-tone="danger"]');
       await poll(() => memberAlert.textContent()).toContain(
-        'The sign-in or API key of Claude Code is no longer valid.',
+        'Claude Code has no working sign-in or API key.',
       );
       await poll(() => memberAlert.textContent()).toContain(
-        'On studio, sign in again, or give it a valid key if it uses an API key, then press “Done — check” below.',
+        'On studio, sign in, or give it a valid key if it uses an API key, then press “Done — check” below.',
       );
       await poll(() => memberAlert.getByRole('button', { name: 'Done — check' }).count()).toBe(1);
       await saveShot(page, 'v1-reauth-member.png');
