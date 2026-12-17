@@ -24,10 +24,14 @@ function boxesOverlap(
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+/** Brings each target into view, as a person scrolls to reach it, then expects `dock` to lie over
+ *  none of it. A box alone is not enough: a target scrolled below the page's edge is hidden
+ *  there, yet its box can reach into the folded pill's lane. */
 async function expectAllDisjoint(dock: Locator, targets: Locator): Promise<void> {
-  const dockBox = await boxOf(dock);
   const count = await targets.count();
   for (let i = 0; i < count; i++) {
+    await targets.nth(i).scrollIntoViewIfNeeded();
+    const dockBox = await boxOf(dock);
     const tBox = await targets.nth(i).boundingBox();
     if (tBox && tBox.width > 0 && tBox.height > 0) {
       expect(boxesOverlap(dockBox, tBox)).toBe(false);
@@ -166,7 +170,7 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       await page.locator('#chat-side .members button', { hasText: 'Add AI' }).waitFor();
       // The collapsed pill says what the group still lacks, numbered as the list numbers it, and
       // a press takes the action: Add AI opens the dialog, and the list stays folded.
-      const collapsed = page.locator('.guide-pill.over-chat');
+      const collapsed = page.locator('.guide-pill');
       await poll(() => collapsed.locator('.say').textContent()).toBe('1 more working AI needed');
       expect((await collapsed.locator('.go').textContent())?.trim()).toBe('Add AI');
       expect(await collapsed.locator('.ring-num').textContent()).toBe('4');
@@ -175,7 +179,7 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       await page.locator('dialog.dlg[open] .btn-ghost').click();
       await poll(() => page.locator('dialog.dlg[open]').count()).toBe(0);
       expect(await page.locator('.guide-dock').count()).toBe(0);
-      await page.locator('.guide-pill.over-chat .guide-more').click();
+      await page.locator('.guide-pill .guide-more').click();
       expect(await page.locator('.guide-dock .count').textContent()).toContain('Step 4 of 5');
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).waitFor();
       expect(await page.locator('.guide-dock .step.cur .body p').textContent()).toBe(
@@ -188,9 +192,9 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       await poll(() => page.locator('dialog.dlg[open]').count()).toBe(0);
 
       await page.setViewportSize({ width: 768, height: 900 });
-      await page.locator('.guide-pill.over-chat').waitFor();
-      await expectAllDisjoint(page.locator('.guide-pill.over-chat'), page.locator('.need-ais'));
-      await page.locator('.guide-pill.over-chat .guide-more').click();
+      await page.locator('.guide-pill').waitFor();
+      await expectAllDisjoint(page.locator('.guide-pill'), page.locator('.need-ais'));
+      await page.locator('.guide-pill .guide-more').click();
       await page.locator('.guide-dock .step.cur button', { hasText: 'Add AI' }).click();
       await page.locator('dialog.dlg[open] h2', { hasText: 'Add an AI' }).waitFor();
       await page.locator('dialog.dlg[open] .btn-ghost').click();
@@ -205,15 +209,14 @@ describe('First-run guide overlap auto-collapse E2E', () => {
       await poll(() => addDlg.count()).toBe(0);
       await page.locator('.composer .send').waitFor();
       if (width === 1440) {
-        const pill = page.locator('.guide-pill.over-chat');
+        const pill = page.locator('.guide-pill');
         await pill.waitFor();
         await poll(() => page.locator('#chat-side .member').count()).toBeGreaterThanOrEqual(2);
-        const padBottom = await page.locator('#chat-side').evaluate((el) => {
-          const bottom = parseFloat(getComputedStyle(el).paddingBottom);
-          el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
-          return bottom;
-        });
-        expect(padBottom).toBeGreaterThanOrEqual(76);
+        // The side column ends in the pill's lane: scrolled to its end, its last parts stand
+        // above the pill.
+        await page
+          .locator('#chat-side')
+          .evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
         await expectAllDisjoint(pill, page.locator('#chat-side .member').last());
         await expectAllDisjoint(pill, page.locator('#chat-side > section').last());
       }
@@ -223,11 +226,8 @@ describe('First-run guide overlap auto-collapse E2E', () => {
         [1279, 900],
       ]) {
         await page.setViewportSize({ width: chatWidth, height: chatHeight });
-        await page.locator('.guide-pill.over-chat').waitFor();
-        await expectAllDisjoint(
-          page.locator('.guide-pill.over-chat'),
-          page.locator('.composer .send'),
-        );
+        await page.locator('.guide-pill').waitFor();
+        await expectAllDisjoint(page.locator('.guide-pill'), page.locator('.composer .send'));
       }
     },
   );

@@ -11,7 +11,7 @@
     sameChoice,
   } from '../../lib/secretary';
   import { reqTag } from '../../lib/system';
-  import { clock, now, shortWhen } from '../../lib/when';
+  import { clock, lookupDay, now } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
   import Failure from '../Failure.svelte';
   import { changed } from '../changed';
@@ -61,7 +61,7 @@
             .replace('{m}', String(assigneeCount)),
   );
 
-  /** Whether the secretary read the models' notes online: only with the time it did. The words,
+  /** Whether the secretary read the models' notes online: only with the day it did. The words,
    *  the glyph and the tone all follow this one value. */
   const lookedUp = $derived.by(() => {
     const lookup = msg.body.lookup;
@@ -70,7 +70,8 @@
   const lookupText = $derived.by(() => {
     if (!msg.body.lookup) return '';
     if (lookedUp === undefined) return t('brief.lookup.offline');
-    return t('brief.lookup.online').replace('{date}', () => shortWhen(lookedUp, now(), prefs.lang));
+    const day = lookupDay(lookedUp, msg.ts, now(), prefs.lang);
+    return t('brief.lookup.online').replace('{date}', () => day);
   });
 
   const keyOf = (i: number) => `${msg.id} ${i}`;

@@ -12,7 +12,7 @@ import {
   type AccountNet,
   type TurnRelay,
 } from './accounts-fixture';
-import { launch, type BrowserName } from './config';
+import { launch, noCLIs, type BrowserName } from './config';
 import {
   chooseFolder,
   makeFolder,
@@ -57,7 +57,7 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
   /** Boots a rendezvous with or without `--relay-terminal` behind a forced TURN relay proxy
    *  (`dropDirect`), pairs, binds, creates a group with an AI, and opens its member card. */
   async function openAiCardOverRelay(relayTerminal: boolean): Promise<Page> {
-    const PATH = [cliBinDir, inject('e2e').bin, process.env.PATH].join(delimiter);
+    const PATH = [cliBinDir, inject('e2e').bin, noCLIs, process.env.PATH].join(delimiter);
     const acctNet = await startAccountNet({ nodes: 1, relayTerminal, env: () => ({ PATH }) });
     nets.push(acctNet);
 

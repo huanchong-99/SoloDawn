@@ -114,17 +114,23 @@ describeFeature(
           await vi.waitFor(() => expect(existsSync(node.dataDir)).toBe(true));
         }
       });
-      And('each node finds the built solodawn and the fake CLIs first on its PATH', async () => {
-        for (const node of net!.nodes) {
-          expect(await node.run('solodawn', 'version')).toStrictEqual({
-            code: 0,
-            stdout: 'dev\n',
-            stderr: '',
-          });
-          expect((await node.run('claude', '--version')).stdout).toBe('2.1.311 (Claude Code)\n');
-          expect((await node.run('codex', '--version')).stdout).toBe('codex-cli 0.164.0\n');
-        }
-      });
+      And(
+        "each node finds the built solodawn and the fake CLIs first on its PATH, and none of the computer's own CLIs",
+        async () => {
+          for (const node of net!.nodes) {
+            expect(await node.run('solodawn', 'version')).toStrictEqual({
+              code: 0,
+              stdout: 'dev\n',
+              stderr: '',
+            });
+            expect((await node.run('claude', '--version')).stdout).toBe('2.1.311 (Claude Code)\n');
+            expect((await node.run('codex', '--version')).stdout).toBe('codex-cli 0.164.0\n');
+            for (const cli of ['dsh', 'opencode', 'qwen']) {
+              expect((await node.run(cli, '--version')).code).toBe(1);
+            }
+          }
+        },
+      );
       When('the test stops them', () => net!.stop());
       Then('none of their processes runs and their directory is gone', () => {
         expect(net!.pids()).toHaveLength(3);

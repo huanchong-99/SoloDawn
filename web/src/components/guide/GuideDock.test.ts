@@ -35,11 +35,11 @@ it.each([
   expect(all('.guide-pill')).toHaveLength(pills);
 });
 
-// From 1024 px a group's side column, beside its chat or its board, keeps room for the folded
-// guide; only above the chat's composer does the pill stand higher.
+// From 1024 px a group's side column, beside its chat or its board, keeps the lane of the folded
+// guide at its foot; elsewhere the page ends above the lane (the layout: features/guide.spec.ts).
 it.each([
   ['#/groups', []],
-  [`#/groups/${g}`, ['over-chat', 'over-side']],
+  [`#/groups/${g}`, ['over-side']],
   [`#/groups/${g}/board`, ['over-side']],
 ])('on a wide screen at %s the folded pill keeps clear of %j', (hash, kept) => {
   guideState.value = 'open';
@@ -47,6 +47,28 @@ it.each([
   openPage(hash, 1440);
   const pill = all('.guide-pill')[0];
   expect([...pill.classList].filter((name) => name.startsWith('over-'))).toEqual(kept);
+});
+
+// The page keeps the guide's lane wherever the pill can show, open or folded alike, so that it
+// does not change size as the guide opens or folds; beside a group the lane is the side column's.
+it.each([
+  ['#/nodes', 1440, ['lane'], ['lane']],
+  [`#/groups/${g}`, 1440, ['lane', 'over-side'], ['lane', 'over-side']],
+  ['#/groups', 390, ['lane'], ['lane']],
+  [`#/groups/${g}`, 390, [], []],
+])('at %s on %i px the layer keeps %j folded and %j open', (hash, width, folded, open) => {
+  const lane = () =>
+    [...one('.guide-layer').classList].filter((name) => name === 'lane' || name === 'over-side');
+  guideState.value = 'open';
+  guideUi.expanded = false;
+  openPage(hash, width);
+  expect(lane()).toEqual(folded);
+  guideUi.expanded = true;
+  flushSync();
+  expect(lane()).toEqual(open);
+  guideState.value = 'closed';
+  flushSync();
+  expect(lane()).toEqual([]);
 });
 
 it('hides GuideDock, pill, and GuideChip while net.loading is true', () => {

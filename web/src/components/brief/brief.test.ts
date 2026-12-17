@@ -6,7 +6,7 @@ import { goldens } from '../../lib/mock';
 import { nodes } from '../../lib/nodes.svelte';
 import { prefs } from '../../lib/prefs.svelte';
 import * as p from '../../lib/proto';
-import { now, shortWhen } from '../../lib/when';
+import { lookupDay, now } from '../../lib/when';
 import BriefCard from './BriefCard.svelte';
 
 type BriefMsg = Extract<p.MsgRow, { kind: 'brief' }>;
@@ -142,8 +142,8 @@ describe('BriefCard task choices', () => {
     return { group, request, done };
   }
 
-  const pendingBrief = (lookup?: { online: boolean; at?: number }) => {
-    const base = row<BriefMsg>('row-msg-brief-pending');
+  const pendingBrief = (lookup?: { online: boolean; at?: number }, ts?: number) => {
+    const base = row<BriefMsg>('row-msg-brief-pending', ts === undefined ? {} : { ts });
     return { ...base, body: { ...base.body, tasks: choiceTasks, ...(lookup ? { lookup } : {}) } };
   };
   const settings = (i: number) => all('.split li')[i].querySelector('.settings')!;
@@ -152,22 +152,52 @@ describe('BriefCard task choices', () => {
 
   it('shows each task with its model, level, reason, and the lookup note', () => {
     const { group, done } = setup();
-    show(BriefCard, { group, msg: pendingBrief({ online: true, at: lookupAt }) });
+    const msg = pendingBrief({ online: true, at: lookupAt });
+    const msgTs = msg.ts;
+    show(BriefCard, { group, msg });
     expect(read(settings(0))).toBe('Model GPT-5.4 Thinking level high');
     expect(read(settings(1))).toBe("Model Sonnet Thinking level Not set The CLI's default");
     expect(texts('.split .why')).toEqual(['Careful work.', 'Try it in the page.']);
     expect(read(one('.lookup'))).toBe(
-      `Read the models' notes online · ${shortWhen(lookupAt, now(), 'en')}`,
+      `Read the models' notes online · ${lookupDay(lookupAt, msgTs, now(), 'en')}`,
     );
     expect(one('.lookup').classList.contains('offline')).toBe(false);
     expect(one('.lookup svg').innerHTML).toContain('M20 6L9 17l-5-5');
     prefs.lang = 'zh-CN';
     flushSync();
     expect(read(one('.lookup'))).toBe(
-      `已联网查过模型说明 · ${shortWhen(lookupAt, now(), 'zh-CN')}`,
+      `已联网查过模型说明 · ${lookupDay(lookupAt, msgTs, now(), 'zh-CN')}`,
     );
     prefs.lang = 'en';
     done();
+  });
+
+  // At 10:07 in Bangkok the secretary named the day; the card said it read the notes at 07:00,
+  // that day's 00:00 UTC (issues/pending/2026-12-17-brief-card-shows-a-day-as-a-time.md).
+  // Midday UTC is the same date from UTC-11 to UTC+11, so the card reads alike in the zone of any
+  // machine that runs it; lookupDay's own tests name their zones.
+  it('says the day the secretary read the notes on, never a time of day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 17, 12, 7));
+    const posted = Date.UTC(2026, 11, 17, 12, 6);
+    try {
+      const { group, done } = setup();
+      show(BriefCard, {
+        group,
+        msg: pendingBrief({ online: true, at: Date.UTC(2026, 11, 17) }, posted),
+      });
+      expect(read(one('.lookup'))).toBe("Read the models' notes online · Dec 17");
+      prefs.lang = 'zh-CN';
+      flushSync();
+      expect(read(one('.lookup'))).toBe('已联网查过模型说明 · 12月17日');
+      await closePage();
+      prefs.lang = 'en';
+      show(BriefCard, { group, msg: pendingBrief({ online: true, at: posted }, posted) });
+      expect(read(one('.lookup'))).toBe("Read the models' notes online · Dec 17");
+      done();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([{ online: false }, { online: true }])(

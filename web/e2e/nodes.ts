@@ -9,7 +9,7 @@ import { delimiter, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inject } from 'vitest';
 import type { TestProject } from 'vitest/node';
-import { build } from './config';
+import { build, noCLIs } from './config';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -195,10 +195,11 @@ export async function writeInteractiveClaudeCli(dir: string) {
   return dir;
 }
 
-/** Nothing else of the test process: PATH starts with the binaries, everything else is the net's. */
+/** Nothing else of the test process: PATH starts with the binaries, then the stand-ins that hide
+ *  the computer's own CLIs; everything else is the net's. */
 function environment(bin: string, home: string): Env {
   return {
-    PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+    PATH: [bin, noCLIs, process.env.PATH ?? ''].join(delimiter),
     HOME: home,
     XDG_DATA_HOME: join(home, '.local/share'),
     XDG_CONFIG_HOME: join(home, '.config'),

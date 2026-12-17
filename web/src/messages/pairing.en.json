@@ -31,7 +31,7 @@
   "pairing.howto.3.title_local": "Your AI runs the pairing command",
   "pairing.howto.3.body_local": "The node is already running, so it only runs the pairing command to connect. It asks you before installing anything else.",
   "pairing.howto.4.title": "Come back here",
-  "pairing.howto.4.body": "The status on the right updates by itself. Once connected, choose the account types and carry on from there.",
+  "pairing.howto.4.body": "The connection status updates by itself. Once connected, follow the page: it asks for an AI's account type only where there is more than one to choose from.",
   "pairing.which.title": "Which AIs can join",
   "pairing.which.auto.title": "Found by itself: Claude Code, Codex, OpenCode, Qwen Code and DSH.",
   "pairing.which.auto.body": "The secretary is one of these.",

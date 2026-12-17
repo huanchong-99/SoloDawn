@@ -59,16 +59,31 @@ export function dayLabel(ts: number, now: number, lang: string) {
     : format(ts, lang, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+/** The year of a time in `timeZone`, the reader's zone when none is given. */
+const yearIn = (ts: number, timeZone?: string) => format(ts, 'en', { year: 'numeric', timeZone });
+
+/** The date of a time, "Nov 22", with its year for another year: in `timeZone`, the reader's
+ *  zone when none is given. */
+const dateOf = (ts: number, now: number, lang: string, timeZone?: string) =>
+  yearIn(ts, timeZone) === yearIn(now, timeZone)
+    ? format(ts, lang, { month: 'short', day: 'numeric', timeZone })
+    : format(ts, lang, { year: 'numeric', month: 'short', day: 'numeric', timeZone });
+
 /** When something happened, in a few characters, for a list: the time today, "yesterday", the
  *  weekday within the last week, then the date, with its year for another year. */
 export function shortWhen(ts: number, now: number, lang: string) {
   const ago = daysAgo(ts, now);
-  if (ago < 0 || ago > 6)
-    return sameYear(ts, now)
-      ? format(ts, lang, { month: 'short', day: 'numeric' })
-      : format(ts, lang, { year: 'numeric', month: 'short', day: 'numeric' });
+  if (ago < 0 || ago > 6) return dateOf(ts, now, lang);
   if (ago > 1) return format(ts, lang, { weekday: 'short' });
   return ago ? relative(ago, lang) : clock(ts, lang);
+}
+
+/** The day a brief's `lookup.at` names, as a date (contracts/board.md 8.3). The secretary names
+ *  a day, and it arrives as that day's 00:00 UTC: its date is the one in UTC, wherever the
+ *  reader is. When it named none, `at` is the `ts` of the post itself, a moment, whose date is
+ *  the one in the reader's zone (`zone`, the reader's own when none is given). */
+export function lookupDay(at: number, posted: number, now: number, lang: string, zone?: string) {
+  return dateOf(at, now, lang, at === posted ? zone : 'UTC');
 }
 
 /** How long after a message the next one of the same author still belongs to it. */

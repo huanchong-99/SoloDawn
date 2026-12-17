@@ -853,11 +853,6 @@
       gap: var(--sp-2);
     }
   }
-  @media (min-width: 768px) and (max-width: 1023px) {
-    :global(body:has(.guide-pill.over-chat)) .line {
-      padding-bottom: 68px;
-    }
-  }
   @media (max-width: 767px) {
     .chat-head {
       padding: 0 var(--sp-2) 0 var(--sp-1);

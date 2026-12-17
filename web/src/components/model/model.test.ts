@@ -3,7 +3,7 @@ import { Home } from '../../lib/groups.svelte';
 import { goldens } from '../../lib/mock';
 import { nodes } from '../../lib/nodes.svelte';
 import { AIMemberRow, decode, HostInfoPush } from '../../lib/proto';
-import { listedModels, modelChanges, offeredModels } from './model';
+import { listedModels, modelChanges, offeredModels, offeredName } from './model';
 
 const ai = decode(AIMemberRow, goldens['row-member-ai']);
 const home = new Home({ user: ai.user, sign: () => new Promise(() => {}) });
@@ -57,6 +57,13 @@ describe('model helpers', () => {
     expect(offeredModels(home, { ...ai, offers: [offer] })).toEqual([{ ...offer, tier: '' }]);
     lists([listed]);
     expect(offeredModels(home, { ...ai, offers: [offer] })).toEqual([listed]);
+  });
+
+  it('names a model as the AI offers it, and nothing it does not offer', () => {
+    const offer = { model: 'opus', name: 'Opus', efforts: ['low'] };
+    expect(offeredName(undefined, { ...ai, offers: [offer] }, 'opus')).toBe('Opus');
+    expect(offeredName(undefined, { ...ai, offers: [offer] }, 'sonnet')).toBeUndefined();
+    expect(offeredName(undefined, { ...ai, offers: undefined }, 'opus')).toBeUndefined();
   });
 
   it('sends only changed model and effort including clearing either field', () => {

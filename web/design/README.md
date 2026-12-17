@@ -273,7 +273,9 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
 - **The time of a joined message** shows beside its bubble under the pointer, and for all of them
   while keyboard focus is on the main line.
 - **The composer** is one raised container of radius 18: the text on top and a row with the
-  mention button and the send circle under it; one row on a phone and in a thread.
+  mention button and the send circle under it; one row on a phone and in a thread. Its hint fits
+  one line of a 375 px phone in both languages; in a narrower field it wraps and the field grows
+  to show it whole: a hint is never cut.
 - **Threads**: rows of 13/1.5 with a 20 px picture, 8 px apart, no boxes. While a turn on the
   task runs, the thread ends with the AI's picture, three small dots and "… is working".
 - **An AI that is replying** stands where its answer will: under the newest message, on the left,
@@ -283,7 +285,12 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
 - **The guide pill** (the folded guide, bottom right) is one raised capsule with two buttons. The
   first holds the ring of the five steps with the number of the current step, what is missing in
   `--text` and the action in the accent with an arrow: the words that can be acted on. A hairline,
-  then a 32 px round button with a chevron that points up, where the list opens.
+  then a 32 px round button with a chevron that points up, where the list opens. It stands in a
+  lane of its own, 12 px from its edges: the page ends above the lane on a hairline (on a phone
+  the lane sits on the bottom navigation, which then drops its own hairline), and beside a
+  group's side column the lane is an opaque band at the foot of that column, with the pill
+  within it. Nothing scrolls under the pill. The lane stays while the guide is open, so the page
+  does not move when the guide opens or folds.
 
 ### 3.6 Cards
 
@@ -324,8 +331,8 @@ primary first and a quiet note after them. The kind is told by glyph and words, 
   same in full; typed fields say it once under them. The lists are what the AI's CLI lists on
   the person's own computer, else what its member row offers (`offers`); with neither, the
   fields are typed. Whether the secretary read the
-  models' notes online is a key-value row with a tick (`--ok`), or an info glyph when it could
-  not.
+  models' notes online is a key-value row with a tick (`--ok`) and the day it read them (a day,
+  never a time of day), or an info glyph when it could not.
 - **A question the secretary has first** (`asked`, `planning/contracts/messages.md` 3.3) is open
   but waits for nobody: no dawn border, no dawn pill, and it is not in the waiting strip or any
   count. Its pill is neutral, "With the secretary" (「秘书正在看」), led by a 6 px accent dot that
@@ -430,12 +437,12 @@ task strip: a task is an entry of the board.
   drawn. In a narrow column the title keeps its line and the rest goes under it; on a phone a row
   is a card of three lines.
 - **A section** is named by its head: the number in mono, the title in 16/600, the stage as a pill
-  (the accent while something runs, ok when accepted), the wake-ups as a ghost button in mono
+  (the accent while something runs, ok when ready to archive), the wake-ups as a ghost button in mono
   (dawn-soft with a dot once over the reminder), the menu of the requester and admins, and the
   chevron. Inside, in this order: the stage track, the plan, the six groups, and "Write on the
   board". On a phone the head is two lines: number, title and chevron; then the rest.
-- **The stage track** is the segment row of the task card with five steps: Meeting, Plan, Work,
-  Acceptance, Archive. Done is `--ok`, current the accent, later `--surface-3`; a meeting that was
+- **The stage track** is the segment row of the task card with four steps: Meeting, Plan, Work,
+  Archive. Done is `--ok`, current the accent, later `--surface-3`; a meeting that was
   not held is a hollow segment with "not held". The words stand under the segments in a section,
   the current stage beside them in the overview and on a phone.
 - **The plan** mounts the cards of the requirement as the chat does: a card that waits, and a

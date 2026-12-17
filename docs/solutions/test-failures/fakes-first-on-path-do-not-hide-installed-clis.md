@@ -38,7 +38,7 @@ Three ways lead past a fake on `PATH`:
 
 ## Solution
 
-Take the installed programs away from the whole test binary, not from one test: `TestMain` sets the fixed place to a file that does not exist (`internal/host/mcp_test.go`) or leaves the node without CLIs to look for (`internal/node/cmd_test.go`). Where tests start the built binary, put a program that always fails behind the fakes for every other CLI (`fakePath` in `features/acceptance_test.go`): a node takes it for a CLI that is not there, and since it is on `PATH`, the fixed place is not tried.
+Take the installed programs away from the whole test binary, not from one test: `TestMain` sets the fixed place to a file that does not exist (`internal/host/mcp_test.go`) or leaves the node without CLIs to look for (`internal/node/cmd_test.go`). Where tests start the built binary, put a program that always fails behind the fakes for every other CLI (`fakePath` in `features/acceptance_test.go`): a node takes it for a CLI that is not there, and since it is on `PATH`, the fixed place is not tried. The browser end-to-end tests do the same with the same programs (`noCLIs` in `web/e2e/config.ts`, put on every node's `PATH` by `environment()` in `web/e2e/nodes.ts` and by each spec that sets a `PATH` of its own). Before that, a node there found the DSH app, and `web/e2e/guide.spec.ts` counted three AIs instead of two on a Mac with the app installed.
 
 ## Prevention
 

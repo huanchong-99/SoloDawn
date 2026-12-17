@@ -480,7 +480,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: on a chat page (`route.page === 'chat'`), at `768-1023 px` the collapsed guide pill overlaps the end of an empty group's help text; at `1024-1279 px` it sits over `"Group details"` in the side column and covers its two `"Change"` links.
 - Cause: `web/src/components/guide/GuideDock.svelte:279,593` lifts `.guide-pill.over-chat` to fixed `bottom: 124px` between `768 px` and `1279 px` so it stays clear of `.composer .send`.
-- Status: open, cosmetic. The pill can be collapsed/closed by the user; tying offset dynamically to composer height is left for later.
+- Status: resolved 2026-12-17: the folded pill now keeps a lane of its own at the foot of the screen (or of a group's side column), so it covers no content at any width; see `issues/pending/2026-12-17-guide-pill-covers-content.md`.
 
 ### 2026-11-28 · deviation · `web_guide.feature` B.5 duplicate step wording and guide UI structure
 

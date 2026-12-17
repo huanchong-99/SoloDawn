@@ -18,6 +18,16 @@ export function offeredModels(host: Home | undefined, ai: AIMemberRow): Listed[]
   return listed?.length ? listed : ai.offers?.map((offer) => ({ ...offer, tier: '' }));
 }
 
+/** The name under which `ai` offers `model`, as `offeredModels` knows it; `undefined` when its
+ *  offers are not known or do not hold that model. */
+export function offeredName(
+  host: Home | undefined,
+  ai: AIMemberRow,
+  model: string,
+): string | undefined {
+  return offeredModels(host, ai)?.find((each) => each.model === model)?.name;
+}
+
 /** The model and level of `draft` that differ from `ai`. */
 export function modelChanges(
   ai: AIMemberRow,

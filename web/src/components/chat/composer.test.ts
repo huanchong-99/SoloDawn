@@ -1,5 +1,6 @@
 import { flushSync, tick } from 'svelte';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { devChromium } from '../../../features/chromium';
 import { closePage, one, show } from '../../../features/page';
 import { draftOf } from '../../lib/drafts';
 import { Group, Home, homes } from '../../lib/groups.svelte';
@@ -197,4 +198,70 @@ it('keeps the thread hint in the field of a task that is not done', () => {
   expect(field.disabled).toBe(false);
   expect(field.placeholder).toContain(`T-${task!.num}`);
   expect(field.placeholder).not.toContain('is done');
+});
+
+describe('in Chromium', () => {
+  const dev = devChromium('?nomock', 'nav', `import('/features/demo.ts')`);
+
+  /** The field of the main line of a demo group with a secretary, as a phone shows it. */
+  async function field(width: number, touch: boolean, lang: 'en' | 'zh-CN') {
+    const context = await dev.browser.newContext({
+      viewport: { width, height: 844 },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    const page = await context.newPage();
+    await page.goto(dev.url);
+    await page.evaluate(`(async () => {
+      const { prefs } = await import('/src/lib/prefs.svelte.ts');
+      const { ids } = await (await import('/features/demo.ts')).demo();
+      prefs.lang = ${JSON.stringify(lang)};
+      location.hash = '#/groups/' + ids.rebuild;
+    })()`);
+    await page.locator('.composer:not(.in-thread) textarea').waitFor();
+    const size = await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((frame) => requestAnimationFrame(frame));
+      const el = document.querySelector<HTMLTextAreaElement>('.composer:not(.in-thread) textarea')!;
+      const css = getComputedStyle(el);
+      const inner = el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+      return {
+        hint: el.placeholder,
+        lines: Math.round(inner / parseFloat(css.lineHeight)),
+        cutAcross: el.scrollWidth > el.clientWidth,
+        cutBelow: el.scrollHeight > el.clientHeight,
+      };
+    });
+    await context.close();
+    return size;
+  }
+
+  it.each([
+    { width: 390, touch: false },
+    { width: 390, touch: true },
+    { width: 375, touch: true },
+  ])(
+    'shows the whole hint of the main line on one line at $width px (touch: $touch)',
+    async ({ width, touch }) => {
+      for (const lang of ['zh-CN', 'en'] as const) {
+        const size = await field(width, touch, lang);
+        expect(size).toEqual({
+          hint: lang === 'en' ? 'Ask the secretary, or @ your AI' : '发需求给 @秘书，或 @ 你的 AI',
+          lines: 1,
+          cutAcross: false,
+          cutBelow: false,
+        });
+      }
+    },
+  );
+
+  it('wraps a hint too long for the field, and the field grows to show it whole', async () => {
+    const size = await field(320, true, 'zh-CN');
+    expect(size).toEqual({
+      hint: '发需求给 @秘书，或 @ 你的 AI',
+      lines: 2,
+      cutAcross: false,
+      cutBelow: false,
+    });
+  });
 });

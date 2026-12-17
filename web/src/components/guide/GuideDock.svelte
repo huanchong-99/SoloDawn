@@ -57,6 +57,9 @@
   const hidePill = $derived(
     narrow.current && (groupOnPage() !== undefined || route.page === 'terminal'),
   );
+  // The page keeps a lane for the guide wherever its pill can show, open or folded alike: the
+  // page does not move when the guide opens or folds (the open dock watches the page's size).
+  const lane = $derived(visible && !hidePill);
 
   let beaconLayer = $state<HTMLElement>();
   let dock = $state<HTMLElement>();
@@ -220,7 +223,13 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-<div class="guide-layer" aria-hidden="true" bind:this={beaconLayer}></div>
+<div
+  class="guide-layer"
+  class:lane
+  class:over-side={lane && !narrow.current && groupOnPage() !== undefined}
+  aria-hidden="true"
+  bind:this={beaconLayer}
+></div>
 
 {#snippet body(headingId: string, inSheet: boolean)}
   {#if !inSheet}
@@ -327,7 +336,6 @@
   <div
     class="guide-pill"
     class:phone
-    class:over-chat={!phone && route.page === 'chat'}
     class:over-side={!phone && groupOnPage() !== undefined}
     role="group"
     aria-label={t('guide.pill')}
@@ -631,11 +639,12 @@
     justify-self: end;
   }
   /* The pill is two buttons on one raised capsule: the larger says the next action and takes it,
-     the small one after the hairline opens the list of steps. */
+     the small one after the hairline opens the list of steps. It stands in a lane of its own at
+     the foot of the screen (see below), 12 px from its edges. */
   .guide-pill {
     position: fixed;
     right: 24px;
-    bottom: 24px;
+    bottom: 12px;
     z-index: 4;
     display: inline-flex;
     align-items: center;
@@ -719,11 +728,6 @@
   .guide-more :global(.i) {
     transform: rotate(180deg);
   }
-  @media (min-width: 768px) and (max-width: 1279px) {
-    .guide-pill.over-chat {
-      bottom: 124px;
-    }
-  }
   @media (pointer: coarse) {
     .guide-pill {
       height: 44px;
@@ -733,26 +737,49 @@
       height: 36px;
     }
   }
-  /* A group's side column, beside its chat or its board, ends clear of the pill; above the chat's
-     composer the pill stands higher. */
+  /* The pill's lane: the page ends above it, on a hairline, so that nothing scrolls under the
+     pill. The lane is the pill's height and 12 px above and below it. On a phone it stands on the
+     bottom navigation, which then leaves its own hairline to the lane. */
+  :global(.app:has(.guide-layer.lane) > main) {
+    margin-bottom: 64px;
+    border-bottom: 1px solid var(--line);
+  }
+  @media (pointer: coarse) {
+    :global(.app:has(.guide-layer.lane) > main) {
+      margin-bottom: 68px;
+    }
+  }
+  @media (max-width: 767px) {
+    :global(.app:has(.guide-layer.lane) > .rail) {
+      border-top-color: transparent;
+    }
+  }
+  /* Beside a group's side column the lane is the foot of that column alone: the chat and the
+     board keep their height, the column's own content ends above the pill, and the pill keeps
+     within the column. */
   @media (min-width: 1024px) {
-    :global(body:has(.guide-pill.over-side) .side) {
-      padding-bottom: 76px;
+    :global(.app:has(.guide-layer.over-side):has(.chat.sided) > main) {
+      margin-bottom: 0;
+      border-bottom: 0;
+    }
+    :global(body:has(.guide-layer.over-side) .chat.sided > .side::after) {
+      content: '';
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      flex: none;
+      height: 64px;
+      margin-top: auto;
+      border-top: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .guide-pill.over-side {
+      max-width: calc(var(--side-w) - 48px);
     }
   }
   @media (min-width: 1024px) and (pointer: coarse) {
-    :global(body:has(.guide-pill.over-side) .side) {
-      padding-bottom: 80px;
-    }
-  }
-  @media (min-width: 1024px) and (max-width: 1279px) {
-    :global(body:has(.guide-pill.over-chat) .side) {
-      padding-bottom: 176px;
-    }
-  }
-  @media (min-width: 1024px) and (max-width: 1279px) and (pointer: coarse) {
-    :global(body:has(.guide-pill.over-chat) .side) {
-      padding-bottom: 180px;
+    :global(body:has(.guide-layer.over-side) .chat.sided > .side::after) {
+      height: 68px;
     }
   }
   .ring {

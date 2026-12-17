@@ -12,6 +12,11 @@ import { defineConfig } from 'vitest/config';
 const web = resolve(import.meta.dirname, '..');
 const repo = resolve(web, '..');
 const webdist = join(repo, 'internal/node/webdist');
+/** Programs that always fail, named as the CLIs a computer may have installed (DSH, OpenCode,
+ *  Qwen Code): behind the fakes on a node's PATH, they keep a node from finding the computer's
+ *  own CLIs, and the DSH app at its fixed place, which it looks for only when `dsh` is not on
+ *  PATH (`internal/host/dsh.go`). On Windows they are not programs, and change nothing. */
+export const noCLIs = join(repo, 'features/testdata/no-cli');
 
 const browsers = ['chromium', 'firefox', 'webkit'] as const;
 export type BrowserName = (typeof browsers)[number];

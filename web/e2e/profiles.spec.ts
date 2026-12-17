@@ -4,7 +4,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, test } from 'vitest';
 import type {} from '../features/s2_cast';
-import { launch } from './config';
+import { launch, noCLIs } from './config';
 import {
   chooseFolder,
   createGroup,
@@ -96,7 +96,7 @@ describe('AI profiles with fake CLIs', () => {
     net = await startNet({
       nodes: 1,
       env: () => ({
-        PATH: [bin, inject('e2e').bin, process.env.PATH ?? ''].join(delimiter),
+        PATH: [bin, inject('e2e').bin, noCLIs, process.env.PATH ?? ''].join(delimiter),
         SOLODAWN_FAKE_CLAUDE_SCRIPT: claude,
         SOLODAWN_FAKE_CODEX_SCRIPT: codex,
         SOLODAWN_FAKE_OPENCODE_SCRIPT: opencode,

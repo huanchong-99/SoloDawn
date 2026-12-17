@@ -78,7 +78,10 @@ Code and Codex beside it, once per run into a short directory under `/tmp`; a Go
 build, so nothing is written into `internal/node/webdist/`. A test calls `startNet({ nodes })`: a
 rendezvous on a free 127.0.0.1 port and nodes, each process the leader of its own process group,
 each node with a HOME, a data directory and a `SOLODAWN_FAKECLI_LOG` of its own and the binaries
-first on its PATH. It waits until every node answers on its local socket, unless `awaitNodes` is
+first on its PATH. Behind them comes `noCLIs` (`e2e/config.ts`, `../features/testdata/no-cli`):
+programs that always fail, named `dsh`, `opencode` and `qwen`, so a node finds none of the CLIs the
+computer has installed, nor the DSH app at its fixed place; a test that sets its own PATH puts
+`noCLIs` in it too. It waits until every node answers on its local socket, unless `awaitNodes` is
 false, and hands over the addresses: the rendezvous's `url` and `signal`, each node's `home`,
 `dataDir`, `socket` and `env`, and `run` for any program on the node's PATH. The test stops them in
 an after-hook (`AfterEachScenario`, `afterEach`), which also runs when it fails or times out:
@@ -257,7 +260,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   level and refreshes its computer's list (editing is in `Profile.svelte`), and `AddModel`
   supplies the chosen candidate's model/level fields. `offeredModels` (`model.ts`) is what an AI
   may take and how its model is named, on its card and on a task of a brief: the list of the
-  person's own computer, else the `offers` of the member row.
+  person's own computer, else the `offers` of the member row. `offeredName` gives one model's
+  name from that list, for the member's card and panel and for the task the secretary added
+  (`SummaryCard`); a model the AI does not offer shows as sent.
 
   The external AI area adds an account type and optional tool label to the same draft. A part
   at `member.joined` receives `{ group, candidate, name }` after a successful `host.join`; the
@@ -996,6 +1001,12 @@ file in `src/routes/`. It edits neither the shell nor another area:
   it. With no action to take (the computer is offline, or all is done) a press opens the list.
   The small one opens the list. The head of the open dock says the same step ("Step 4 of 5"), and
   step 4 is titled by what the first group still lacks once that group exists (`stepTitle`).
+  Wherever the pill can show, `GuideDock`'s styles keep it a lane: `main` ends above it, or,
+  beside a group's side column at 1024 px and wider, the column ends in an opaque sticky band
+  (`.side` `::after`) and the pill keeps within the column, so the pill covers no part of a page
+  (`features/guide.spec.ts`, "the folded pill covers nothing"). The lane follows `.guide-layer`'s
+  `lane` class, not the pill, so it stays while the dock is open: the open dock folds itself
+  when the page changes size, and a lane that came and went with the pill folded it at once.
 - **Where code goes.** Logic lives in `.ts` and `.svelte.ts` modules, which the gates measure
   (CRAP and mutation); components stay thin. A module that only holds an `import.meta.glob` is
   named `*.glob.ts` and is not mutated; it holds no logic. Stryker would wrap the glob's

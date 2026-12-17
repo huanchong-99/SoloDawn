@@ -29,7 +29,7 @@
   "board.stage.meeting": "开会中",
   "board.stage.planning": "出方案",
   "board.stage.working": "进行中",
-  "board.stage.ready": "待验收",
+  "board.stage.ready": "待归档",
   "board.stage.archived": "已归档",
   "board.step.meeting": "设计会议",
   "board.step.plan": "方案",

@@ -29,7 +29,7 @@
   "board.stage.meeting": "Meeting",
   "board.stage.planning": "Planning",
   "board.stage.working": "Working",
-  "board.stage.ready": "Ready",
+  "board.stage.ready": "Ready to archive",
   "board.stage.archived": "Archived",
   "board.step.meeting": "Meeting",
   "board.step.plan": "Plan",

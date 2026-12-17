@@ -1,7 +1,16 @@
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from '../../features/watch.svelte';
-import { clock, clockOn, dayLabel, dayOf, days, now as timeNow, shortWhen } from './when';
+import {
+  clock,
+  clockOn,
+  dayLabel,
+  dayOf,
+  days,
+  lookupDay,
+  now as timeNow,
+  shortWhen,
+} from './when';
 
 /** A local time, so that the tests read the same in every time zone. */
 const at = (year: number, month: number, day: number, hour = 12, minute = 0) =>
@@ -86,6 +95,30 @@ describe('shortWhen', () => {
 
   it('is the date for a day to come', () => {
     expect(shortWhen(at(2026, 11, 21, 9, 0), now, 'en')).toBe('Nov 21');
+  });
+});
+
+describe('lookupDay', () => {
+  // The reader's time zone decides what a moment's day is; each test names the zone it reads in.
+  it('is the day the secretary named, sent as its 00:00 UTC, wherever the reader is', () => {
+    const named = Date.UTC(2026, 11, 17);
+    const posted = Date.UTC(2026, 11, 17, 3, 7);
+    expect(lookupDay(named, posted, posted, 'en', 'America/New_York')).toBe('Dec 17');
+    expect(lookupDay(named, posted, posted, 'zh-CN', 'Asia/Bangkok')).toBe('12月17日');
+  });
+
+  it("is the reader's day of the post when the secretary named no day", () => {
+    const posted = Date.UTC(2026, 11, 17, 20, 0);
+    expect(lookupDay(posted, posted, posted, 'en', 'Asia/Bangkok')).toBe('Dec 18');
+    expect(lookupDay(posted, posted, posted, 'en', 'America/New_York')).toBe('Dec 17');
+  });
+
+  it('gives the year of a day of another year', () => {
+    const posted = Date.UTC(2026, 0, 2, 5, 0);
+    expect(lookupDay(Date.UTC(2025, 11, 30), posted, posted, 'en', 'Asia/Bangkok')).toBe(
+      'Dec 30, 2025',
+    );
+    expect(lookupDay(posted, posted, posted, 'en', 'Asia/Bangkok')).toBe('Jan 2');
   });
 });
 
