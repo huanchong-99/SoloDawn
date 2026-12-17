@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { all, closePage, one, show } from '../../features/page';
+import { all, closePage, one, show, texts } from '../../features/page';
 import { creating, Group, Home, homes } from '../lib/groups.svelte';
 import { goldens } from '../lib/mock';
 import type { Net } from '../lib/net.svelte';
@@ -120,16 +120,16 @@ it('distinguishes expired login from unconfigured account across pushed host.inf
   const cards = all('.card.node .ai-row');
   const claudeRow = cards.find((el) => el.textContent?.includes('Claude Code'))!;
   const codexRow = cards.find((el) => el.textContent?.includes('Codex'))!;
-  expect(claudeRow.querySelector('.st')!.textContent!.trim()).toBe('Sign-in expired');
-  expect(claudeRow.querySelector('.note[data-tone="danger"]')?.textContent).toContain(
-    'Claude Code needs to sign in again.',
-  );
-  expect(claudeRow.querySelector('.note[data-tone="danger"]')?.textContent).toContain(
-    'Run it directly on workstation',
-  );
-  // Codex has account: null and login_ok: false -> stays Not signed in without reauth alert.
-  expect(codexRow.querySelector('.st')!.textContent!.trim()).toBe('Not signed in');
-  expect(codexRow.querySelector('.note[data-tone="danger"]')).toBeNull();
+  // Codex has no account type yet, which changes nothing about its sign-in.
+  for (const [row, cli] of [
+    [claudeRow, 'Claude Code'],
+    [codexRow, 'Codex'],
+  ] as const) {
+    expect(row.querySelector('.st')!.textContent!.trim()).toBe('No working sign-in or API key');
+    const note = row.querySelector('.note[data-tone="danger"]')!.textContent;
+    expect(note).toContain(`${cli} has no working sign-in or API key.`);
+    expect(note).toContain('On workstation, sign in, or give it a valid key');
+  }
 
   // Pushing updated host.info with login_ok = true clears the alert immediately.
   nodes.receive(box, {
@@ -182,7 +182,7 @@ it('re-checks an expired AI sign-in on Nodes, handles bad_request, and clears on
     expect(claudeRow()?.querySelector('.note[data-tone="danger"]')).toBeInstanceOf(HTMLElement);
   });
 
-  expect(checkBtn().textContent!.trim()).toBe('I signed in again — check');
+  expect(checkBtn().textContent!.trim()).toBe('Done — check');
 
   // First click: disabled while in flight, sends signed agent.recheck, does not re-read host.info.
   checkBtn().click();
@@ -230,34 +230,29 @@ it('re-checks an expired AI sign-in on Nodes, handles bad_request, and clears on
   expect(claudeRow().querySelector('.st')!.textContent!.trim()).toBe('No sign-in problem seen');
 });
 
-it('says that a CLI which runs with an API key only has none, not that it must sign in', async () => {
+it('names the sign-in of DSH as its own and offers no other type to a CLI that has one', async () => {
   prefs.lang = 'en';
-  const box = computer('node-nokey', 'Workstation');
+  const box = computer('node-one-type', 'Workstation');
   const { permissions: _permissions, ...answer } = p.decode(
     p.HostInfo,
     goldens['host-info-answer'],
   );
-  box.ctl = {
-    request: vi.fn(async () => ({
-      ...answer,
-      agents: answer.agents.map((a) =>
-        a.agent === 'claude'
-          ? { ...a, account: null, login_ok: false, driver: { ...a.driver, accounts: ['api_key'] } }
-          : a,
-      ),
-    })) as unknown as p.Ctl['request'],
-  };
+  const codex = answer.agents.find((each) => each.agent === 'codex')!;
+  const declared = { ...codex, account: 'api_key' };
+  const keyed = { ...declared, driver: { accounts: ['api_key'], takeover: 'none' } };
+  const agents = [declared, { ...keyed, agent: 'qwen' }, { ...keyed, agent: 'dsh' }];
+  box.ctl = { request: vi.fn(async () => ({ ...answer, agents })) as unknown as p.Ctl['request'] };
   homes.push(box);
   show(Nodes, { net: { source: 'mock', homes, path: () => undefined } });
-  const row = () => all('.card.node .ai-row').find((el) => el.textContent?.includes('Claude Code'));
   await vi.waitFor(() => {
     flushSync();
-    expect(row()?.querySelector('.st')?.textContent?.trim()).toBe('No working API key');
+    expect(all('.card.node .ai-row')).toHaveLength(3);
   });
-  const note = row()!.querySelector('.note[data-tone="danger"]')!;
-  expect(note.textContent).toContain('Claude Code has no working API key.');
-  expect(note.textContent).not.toContain('sign in again');
-  expect(note.querySelector('button')!.textContent!.trim()).toBe('I added a key — check');
+  expect(texts('.card.node .ai-title .badge')).toEqual(['API key', 'API key', "DSH's own sign-in"]);
+  expect(
+    all('.card.node .ai-row').map((row) => row.querySelectorAll('button.turn').length),
+  ).toEqual([1, 0, 0]);
+  expect(all('.card.node fieldset.acct')).toHaveLength(0);
 });
 
 it("lists the owner's browsers, each with its fingerprint and when it was added", async () => {

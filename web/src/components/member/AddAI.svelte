@@ -220,9 +220,10 @@
                   {:else if candidate.account === null}
                     {t('member.join.unconfigured')}
                   {:else}
-                    {accountLabel(candidate.account)}{#if !candidate.loginOk}{' '}<span
-                        class="warn"
-                      >
+                    {accountLabel(
+                      candidate.account,
+                      candidate.agent,
+                    )}{#if !candidate.loginOk}{' '}<span class="warn">
                         · {t('member.join.nologin')}
                       </span>{/if}
                   {/if}

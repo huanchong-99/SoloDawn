@@ -310,8 +310,9 @@ and without `re` and `ok` (`contracts/conventions.md` section 3):
   section 2), so they survive a restart.
 - `relay`: the `quota` answer of the rendezvous the node is connected to
   (`contracts/rendezvous.md` section 2), without its `t`; `null` while the
-  node has no such answer. `account` is `null` until the
-  owner has declared it. `agents` lists every supported CLI found here.
+  node has no such answer. `account` is `null` until it
+  is declared, by the owner or, for a CLI that allows one type only, by the node
+  (R-50). `agents` lists every supported CLI found here.
 - `permissions`: only from a node that runs from its macOS app (`contracts/local.md` section 11);
   no other node has it. `local_network`, `incoming` and `full_disk` say what macOS let the node do
   at its last check, each `true` or `false`, all three always there. Optional `helper` is `true`

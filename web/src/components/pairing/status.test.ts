@@ -313,23 +313,48 @@ it('still asks for an undeclared AI account when a browser joins a computer by l
   expect(one<HTMLAnchorElement>('.done-btn').getAttribute('href')).toBe('#/nodes');
 });
 
-it('says before the first request that a CLI which runs with an API key only has none', () => {
+it('asks only where there is a choice, and says which AI has neither a sign-in nor a key', () => {
   prefs.lang = 'en';
   const keyed = { accounts: ['api_key'] };
+  const choice = { accounts: ['personal', 'team', 'api_key'] };
   const agents = [
-    { agent: 'dsh', account: null, login_ok: false, driver: keyed },
-    { agent: 'qwen', account: null, login_ok: true, driver: keyed },
-    { agent: 'claude', account: null, login_ok: false, driver: { accounts: ['personal'] } },
+    { agent: 'dsh', account: 'api_key', login_ok: false, driver: keyed },
+    { agent: 'qwen', account: 'api_key', login_ok: true, driver: keyed },
+    { agent: 'claude', account: null, login_ok: false, driver: choice },
+    { agent: 'codex', account: 'team', login_ok: true, driver: choice },
+  ];
+  const node = { name: 'Work Mac $&' };
+  show(StatusPanel, {
+    session: { stage: 'accounts', role: 'a', node, agents } as unknown as PairingSession,
+  });
+  const cards = 'section.card[aria-labelledby^=acct-h]';
+  expect(texts(`${cards} h2`)).toEqual([
+    'DSH',
+    'How does Claude Code sign in?',
+    'How does Codex sign in?',
+  ]);
+  const [dsh, claude, codex] = all(cards);
+  const [parts, note] = ['fieldset, .hint', '.note[data-tone="danger"]'];
+  expect(dsh.querySelectorAll(parts)).toHaveLength(0);
+  expect(dsh.querySelector(note)!.textContent!.trim().replace(/\s+/g, ' ')).toBe(
+    'DSH has no working sign-in or API key. On Work Mac $&, sign in, or give it a valid key if it uses an API key.',
+  );
+  expect(claude.querySelectorAll(parts)).toHaveLength(2);
+  expect(claude.querySelector(note)).not.toBeNull();
+  expect(codex.querySelectorAll(parts)).toHaveLength(2);
+  expect(codex.querySelector(note)).toBeNull();
+});
+
+it('lets the owner of an older node answer for a CLI of one type, in words that fit DSH', () => {
+  prefs.lang = 'en';
+  const agents = [
+    { agent: 'dsh', account: null, login_ok: true, driver: { accounts: ['api_key'] } },
   ];
   show(StatusPanel, {
-    session: { stage: 'ready', role: 'a', enrolled: true, agents } as unknown as PairingSession,
+    session: { stage: 'accounts', role: 'a', agents } as unknown as PairingSession,
   });
-  const notes = texts('section.card[aria-labelledby^=acct-h] .note[data-tone="danger"]');
-  expect(notes).toHaveLength(1);
-  expect(notes[0]).toContain('DSH has no working API key.');
-  expect(notes[0]).toContain('an account sign-in does not count');
-  expect(notes[0]).toContain('Then check again on the Computers page');
-  expect(all('.note button')).toHaveLength(0);
+  expect(texts('fieldset.acct label b')).toEqual(["DSH's own sign-in"]);
+  expect(all('.note')).toHaveLength(0);
 });
 
 it('reminds to answer the AI in its own chat, which can be put away', async () => {

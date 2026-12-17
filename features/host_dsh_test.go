@@ -123,10 +123,13 @@ func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the host probes its agents$`, w.whenProbeAgents)
 	sc.Step(`^DSH is discovered with version "([^"]+)", api_key only, takeover none, and (\d+) models$`, w.thenDiscovered)
 
-	sc.Step(`^a fake DSH binary on PATH with an account sign-in and no API key$`, w.givenNoKey)
-	sc.Step(`^DSH offers no model and is reported as not usable$`, w.thenNoKey)
+	sc.Step(`^a fake DSH binary on PATH with an account sign-in and no API key$`, w.givenAccount)
+	sc.Step(`^DSH offers "([^"]+)" and is reported as usable$`, w.thenUsableWith)
 
-	sc.Step(`^a fake DSH session that has lost its API key$`, w.givenLostKey)
+	sc.Step(`^a fake DSH binary on PATH without a sign-in and without an API key$`, w.givenNotSignedIn)
+	sc.Step(`^DSH offers no model and is reported as not usable$`, w.thenNotUsable)
+
+	sc.Step(`^a fake DSH session that has lost its sign-in and its API key$`, w.givenLostSignIn)
 	sc.Step(`^a turn runs with the model "([^"]+)"$`, w.whenChosenModel)
 	sc.Step(`^the turn is refused as a sign-in problem$`, w.thenLoginInvalid)
 
@@ -155,32 +158,44 @@ func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^the DSH secretary receives the secretary instructions and completes$`, w.thenSecretaryCompleted)
 }
 
-// dshListed is what DSH lists for a user with a key, beside the model that the
-// session is started with: that one is in no provider's list.
-const dshListed = `{"value":"[\"deepseek-official\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"},{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]","name":"DeepSeek-V4-Pro"}`
+// dshListed is what DSH lists for a user with a key, and dshAccountListed what
+// it lists for one with an account. The model that a session is started with is
+// in neither list.
+const (
+	dshListed        = `{"value":"[\"deepseek-official\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"},{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]","name":"DeepSeek-V4-Pro"}`
+	dshAccountListed = `{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}`
+)
 
 // dshModelOption is the model option of a session that uses current.
-func dshModelOption(current, listed string) string {
+func dshModelOption(current, listed, account string) string {
 	return fmt.Sprintf(`{"id":"model","currentValue":%q,"options":[
 		{"group":"deepseek-official","name":"DeepSeek API","options":[%s]},
-		{"group":"deepseek-account","name":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]}
-	]}`, current, listed)
+		{"group":"deepseek-account","name":"DeepSeek Account","options":[%s]}
+	]}`, current, listed, account)
+}
+
+// dshSetSteps is DSH told to use value, with option as its models afterwards.
+func dshSetSteps(value, option, efforts string) string {
+	return fmt.Sprintf(`{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":%q}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[%s,{"id":"reasoning_effort","currentValue":"high","options":[%s]}]}}},`,
+		value, option, efforts)
 }
 
 func dshSetModelSteps(value, efforts string) string {
-	return fmt.Sprintf(`{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":%q}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[%s,{"id":"reasoning_effort","currentValue":"high","options":[%s]}]}}},`,
-		value, dshModelOption(value, dshListed), efforts)
+	return dshSetSteps(value, dshModelOption(value, dshListed, dshAccountListed), efforts)
 }
 
-// dshProbeScript is DSH asked for its models, which lists those of listed.
-func dshProbeScript(listed, sets string) string {
+// dshProbeScript is DSH asked for its models, which lists those of listed and
+// account.
+func dshProbeScript(listed, account, sets string) string {
 	const none = `["deepseek-official","none"]`
+	option := dshModelOption(none, `{"value":"[\"deepseek-official\",\"none\"]","name":"none"}`+listed, account)
 	return `{"session":"dsh-models","steps":[
 		{"dir":"stdin","msg":{"method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/new"}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[` + dshModelOption(none, `{"value":"[\"deepseek-official\",\"none\"]","name":"none"}`+listed) + `]}}},` + sets + `
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[` + option + `]}}},
+		` + dshSetSteps(none, option, "") + sets + `
 		{"dir":"stdin","msg":{"method":"session/close","params":{"sessionId":"$session"}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{}}},
 		{"dir":"eof"}
@@ -188,19 +203,29 @@ func dshProbeScript(listed, sets string) string {
 }
 
 func (w *hostDSHWorld) givenModels() error {
-	return w.setupEnv(dshProbeScript(","+dshListed,
+	return w.setupEnv(dshProbeScript(","+dshListed, "",
 		dshSetModelSteps(`["deepseek-official","deepseek-flash"]`, `{"value":"off"},{"value":"max"}`)+
 			dshSetModelSteps(`["deepseek-official","deepseek-v4-pro"]`, `{"value":"low"},{"value":"high"},{"value":"max"}`)))
 }
 
-func (w *hostDSHWorld) givenNoKey() error { return w.setupEnv(dshProbeScript("", "")) }
+func (w *hostDSHWorld) givenAccount() error {
+	return w.setupEnv(dshProbeScript("", dshAccountListed, dshSetModelSteps(`["deepseek-account","deepseek-flash"]`, `{"value":"max"}`)))
+}
 
-func (w *hostDSHWorld) thenNoKey() error {
-	i := slices.IndexFunc(w.found, func(a proto.HostAgent) bool { return a.Agent == "dsh" })
-	if i < 0 || w.found[i].LoginOK || len(w.found[i].Models) != 0 {
-		return fmt.Errorf("dsh without a key is reported as %+v", w.found)
+func (w *hostDSHWorld) givenNotSignedIn() error { return w.setupEnv(dshProbeScript("", "", "")) }
+
+func (w *hostDSHWorld) thenUsableWith(model string) error { return w.offers(true, model) }
+
+func (w *hostDSHWorld) thenNotUsable() error { return w.offers(false) }
+
+// offers checks whether DSH is reported as usable and which models it offers.
+func (w *hostDSHWorld) offers(usable bool, models ...string) error {
+	for _, a := range w.found {
+		if a.Agent == "dsh" && a.LoginOK == usable && slices.EqualFunc(a.Models, models, func(m proto.Model, id string) bool { return m.Model == id }) {
+			return nil
+		}
 	}
-	return nil
+	return fmt.Errorf("want dsh usable=%t with the models %q, got %+v", usable, models, w.found)
 }
 
 func (w *hostDSHWorld) whenProbeAgents() error {
@@ -232,6 +257,7 @@ func (w *hostDSHWorld) thenDiscovered(version string, count int) error {
 }
 
 func dshSimpleTurnScript(sid, model, effort, text string) string {
+	const current = `["deepseek-official","deepseek-v4-flash"]`
 	return fmt.Sprintf(`{"session":%q,"steps":[
 		{"dir":"stdin","msg":{"method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
@@ -242,9 +268,9 @@ func dshSimpleTurnScript(sid, model, effort, text string) string {
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[]}}},
 		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":%q}]}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"收到"}}}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":6,"result":{"stopReason":"end_turn"}}},
 		{"dir":"eof"}
-	]}`, sid, dshModelOption(`["deepseek-official","deepseek-v4-flash"]`, dshListed), dshSetModelSteps(model, ""), effort, text)
+	]}`, sid, dshModelOption(current, dshListed, dshAccountListed), dshSetModelSteps(current, "")+dshSetModelSteps(model, ""), effort, text)
 }
 
 func runOneDSHTurn(l host.Launch, text string) ([]host.Event, error) {
@@ -347,8 +373,8 @@ func (w *hostDSHWorld) givenOtherModel() error {
 		{"dir":"stdin","msg":{"method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/resume","params":{"sessionId":"dsh-persist-1"}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[` + dshModelOption(pro, dshListed) + `]}}},
-		` + dshSetModelSteps(flash, "") + dshSetModelSteps(flash, "") + `
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[` + dshModelOption(pro, dshListed, dshAccountListed) + `]}}},
+		` + dshSetModelSteps(pro, "") + dshSetModelSteps(flash, "") + dshSetModelSteps(flash, "") + `
 		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"dsh-persist-1"}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"stopReason":"end_turn"}}},
 		{"dir":"eof"}
@@ -360,14 +386,15 @@ func (w *hostDSHWorld) whenDefaultModel() (err error) {
 	return err
 }
 
-func (w *hostDSHWorld) givenLostKey() error {
+func (w *hostDSHWorld) givenLostSignIn() error {
 	const leftover = `["deepseek-official","deepseek-v4-flash"]`
-	return w.setupEnv(`{"session":"dsh-no-key","steps":[
+	option := dshModelOption(leftover, `{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"}`, "")
+	return w.setupEnv(`{"session":"dsh-signed-out","steps":[
 		{"dir":"stdin","msg":{"method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/new"}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[` +
-		dshModelOption(leftover, `{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]","name":"deepseek-v4-flash"}`) + `]}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[` + option + `]}}},
+		` + dshSetSteps(leftover, option, "") + `
 		{"dir":"eof"}
 	]}`)
 }
@@ -378,7 +405,7 @@ func (w *hostDSHWorld) whenChosenModel(model string) error {
 		return err
 	}
 	if err := proc.Turn("hello"); err == nil {
-		return fmt.Errorf("the turn began without a key")
+		return fmt.Errorf("the turn began without a sign-in")
 	}
 	for e := range proc.Events() {
 		w.events = append(w.events, e)
@@ -482,8 +509,9 @@ func (w *hostDSHWorld) thenPermissionCompleted() error {
 	return nil
 }
 
-// givenGroupMember adds DSH to a group the way a person does: the account is
-// set on the node, then the member joins. The turns of these scenarios start in
+// givenGroupMember adds DSH to a group the way a person does: the node finds the
+// CLI, then the member joins. Nobody is asked for its account type, since its
+// driver allows only one. The turns of these scenarios start in
 // the host runtime, which picks the level; the others here start the driver.
 func (w *hostDSHWorld) givenGroupMember(f fixtures, name string) error {
 	dir, err := ensureFakeDSH()
@@ -496,7 +524,7 @@ func (w *hostDSHWorld) givenGroupMember(f fixtures, name string) error {
 	return s3Run(
 		w.group.startCluster,
 		func() error { return w.group.createGroup("Website") },
-		func() error { return caps.whenConfigureAPIKeyAI(name, "dsh") },
+		func() error { return caps.joinAI(name, "dsh") },
 	)
 }
 

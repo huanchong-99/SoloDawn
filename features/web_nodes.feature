@@ -33,7 +33,7 @@ Feature: Connection indicator and my computers and AIs
     Then the page lists "workstation" as "Online" on "macOS 15.2 · Node v0.3.1 · 2 of 4 AIs open" with link "Direct · 4 ms"
     And "workstation" warns "This computer is the home of 1 group — keep it on."
     And "workstation" lists "Claude Code" as "Personal subscription" and "No sign-in problem seen", working in "Website" in the folder "/home/dev/website"
-    And "workstation" lists "Codex" as "Account type not set" and "Not signed in" with the three account choices
+    And "workstation" lists "Codex" as "Account type not set" and "No working sign-in or API key" with the three account choices
     When the person chooses "Team plan" for "Codex" on "workstation"
     Then "workstation" receives a signed "agent.set" command setting "codex" to "team" and lists "Codex" as "Team plan"
     And the page lists "windows-box" as "Online" with link "Relay · 210 ms · 26 min", relay notice "Using a relay — speed and data are limited." and "Limited" AI state in the folder "/home/dev/office" of "Website"
@@ -71,10 +71,10 @@ Feature: Connection indicator and my computers and AIs
     Given an owned computer "workstation" on "macOS 15.2" running "v0.3.1" with direct path 4 ms and group "Website"
     And "Claude Code" on "workstation" has an expired sign-in
     When the browser opens "#/nodes"
-    Then "Claude Code" shows "Sign-in expired" with an "I signed in again — check" button
-    When the node rejects re-check with "bad_request" and the person presses "I signed in again — check"
+    Then "Claude Code" shows "No working sign-in or API key" with a "Done — check" button
+    When the node rejects re-check with "bad_request" and the person presses "Done — check"
     Then the card shows "Not sent: the home refused it as too long or malformed."
-    When the person presses "I signed in again — check" and the node accepts it and pushes updated info
+    When the person presses "Done — check" and the node accepts it and pushes updated info
     Then "workstation" receives a signed "agent.recheck" for "claude" and "Claude Code" shows "No sign-in problem seen" without the warning
 
   Scenario: A computer being dialled for the first time shows Connecting until welcome or the 10-second timeout

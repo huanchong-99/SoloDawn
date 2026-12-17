@@ -81,15 +81,14 @@ func TestDSHDriverBinaryAndInteractive(t *testing.T) {
 	}
 	binDir := buildFakeDSH(t)
 	t.Setenv("PATH", t.TempDir())
-	prev := dshAppCLI
-	t.Cleanup(func() { dshAppCLI = prev })
-	dshAppCLI = filepath.Join(t.TempDir(), "missing")
 	codexEqual(t, (dshDriver{}).Binary(), "dsh")
 	codexEqual(t, driverBinary("dsh"), "dsh")
 	codexEqual(t, driverBinary("unknown"), "unknown")
 
 	fakeApp := filepath.Join(t.TempDir(), "dsh")
 	codexNoErr(t, os.WriteFile(fakeApp, []byte("#!/bin/sh\n"), 0o700))
+	prev := dshAppCLI
+	t.Cleanup(func() { dshAppCLI = prev })
 	dshAppCLI = fakeApp
 	codexEqual(t, (dshDriver{}).Binary(), fakeApp)
 
@@ -114,9 +113,6 @@ func TestDSHStartValidationAndErrors(t *testing.T) {
 		t.Fatal("expected patch write error")
 	}
 	t.Setenv("PATH", t.TempDir())
-	prev := dshAppCLI
-	dshAppCLI = filepath.Join(t.TempDir(), "missing")
-	t.Cleanup(func() { dshAppCLI = prev })
 	if _, err := (dshDriver{}).Start(t.Context(), Launch{Level: 1}); err == nil {
 		t.Fatal("expected missing binary error")
 	}
@@ -147,6 +143,7 @@ func TestDSHAuthErrorKnowsTheTextsOfARefusedSignIn(t *testing.T) {
 		"llm-deepseek: the API key resolved from DEEPSEEK_API_KEY contains characters no HTTP header can carry":                   true,
 		"Authentication Fails (auth header format should be Bearer sk-...)":                                                       true,
 		"Authentication Fails, Your api key: ****0000 is invalid":                                                                 true,
+		`dsh: no sign-in and no API key for model "deepseek-flash"`:                                                               true,
 		"Invalid API key provided": true,
 		"401 Unauthorized":         true,
 		"Sign in to DeepSeek to use the account provider. The request destination must allow account authentication.":    true,
@@ -169,20 +166,26 @@ const (
 	dshPro     = `["deepseek-official","deepseek-v4-pro"]`
 	dshDefault = `["deepseek-official","deepseek-v4-flash"]`
 
+	dshAccount = `["deepseek-account","deepseek-flash"]` // the same model, paid by another account
 	dshOpenAI  = `["openai","gpt-5.1"]`
 	dshGateway = `["gateway","openai/gpt-5.1"]` // another account's way to the same model
 )
 
-// dshOptions is the configuration of a session with the model current and a
-// provider that lists models.
+// dshOptions is the configuration of a session that uses the model current.
 func dshOptions(current string, models ...string) string {
-	entries := []map[string]string{}
+	providers := []any{}
 	for _, m := range models {
-		entries = append(entries, map[string]string{"value": m, "name": m})
+		var route [2]string
+		_ = json.Unmarshal([]byte(m), &route)
+		providers = append(providers, map[string]any{"group": route[0], "name": route[0], "options": []any{map[string]string{"value": m, "name": m}}})
 	}
-	return marshalWire([]any{
-		map[string]any{"id": "model", "currentValue": current, "options": []any{map[string]any{"group": "deepseek-official", "name": "DeepSeek API", "options": entries}}},
-	})
+	return marshalWire([]any{map[string]any{"id": "model", "currentValue": current, "options": providers}})
+}
+
+// dshSetModel is a request for model and its answer.
+func dshSetModel(model, reply string) string {
+	return `{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":` + marshalWire(model) + `}}},
+		{"dir":"stdout","msg":{"id":"$id",` + reply + `}}`
 }
 
 // Every start gives the session a model that its user can use: the one chosen,
@@ -190,37 +193,41 @@ func dshOptions(current string, models ...string) string {
 func TestDSHGivesEverySessionItsModel(t *testing.T) {
 	for name, c := range map[string]struct {
 		session, model string
-		options        string
-		sets           []string // the models that DSH is told to use, in this order
+		current        string   // the model that the session is opened with
+		listed         []string // what DSH lists while it is in use
+		sets           []string // the models that DSH is told to use after that one, in this order
 		refuse         bool     // DSH refuses the last of them
 		err            string
 		signIn         bool // the sign-in is at fault
 	}{
-		"default of a new session":          {options: dshOptions(dshDefault, dshDefault, dshFlash, dshPro), sets: []string{dshFlash, dshFlash}},
-		"default of a session with another": {session: "s1", options: dshOptions(dshPro, dshFlash, dshPro), sets: []string{dshFlash, dshFlash}},
-		"default of a session with it":      {session: "s1", options: dshOptions(dshFlash, dshFlash, dshPro), sets: []string{dshPro, dshFlash}},
-		"default without a key":             {options: dshOptions(dshDefault, dshDefault)},
-		"chosen":                            {model: "deepseek-official/deepseek-v4-pro", options: dshOptions(dshDefault, dshDefault, dshFlash, dshPro), sets: []string{dshPro}},
-		"chosen without its provider":       {session: "s1", model: "deepseek-flash", options: dshOptions(dshPro, dshFlash, dshPro), sets: []string{dshFlash}},
+		"default of a new session":          {current: dshDefault, listed: []string{dshDefault, dshFlash, dshPro}, sets: []string{dshFlash, dshFlash}},
+		"default of a session with another": {session: "s1", current: dshPro, listed: []string{dshFlash, dshPro}, sets: []string{dshFlash, dshFlash}},
+		"default of a session with it":      {session: "s1", current: dshFlash, listed: []string{dshFlash, dshPro}, sets: []string{dshPro, dshFlash}},
+		"default with an account alone":     {current: dshDefault, listed: []string{dshDefault, dshAccount}, sets: []string{dshAccount, dshAccount}},
+		"default without a sign-in":         {current: dshDefault, listed: []string{dshDefault}},
+		"chosen":                            {model: "deepseek-official/deepseek-v4-pro", current: dshDefault, listed: []string{dshDefault, dshFlash, dshPro}, sets: []string{dshPro}},
+		"chosen without its provider":       {session: "s1", model: "deepseek-flash", current: dshPro, listed: []string{dshFlash, dshPro}, sets: []string{dshFlash}},
+		"chosen of an account":              {session: "s1", model: "deepseek-account/deepseek-flash", current: dshPro, listed: []string{dshFlash, dshPro, dshAccount}, sets: []string{dshAccount}},
 		"not in the list": {
-			model: "flash", options: dshOptions(dshFlash, dshFlash, dshPro),
+			model: "flash", current: dshFlash, listed: []string{dshFlash, dshPro},
 			err: `dsh: no model "flash", only deepseek-official/deepseek-flash, deepseek-official/deepseek-v4-pro`,
 		},
-		"chosen without a key": {
-			model: "deepseek-official/deepseek-flash", options: dshOptions(dshDefault, dshDefault),
-			err: `dsh: no API key for model "deepseek-official/deepseek-flash"`, signIn: true,
+		"chosen without a sign-in": {
+			model: "deepseek-official/deepseek-flash", current: dshDefault, listed: []string{dshDefault},
+			err: `dsh: no sign-in and no API key for model "deepseek-official/deepseek-flash"`, signIn: true,
 		},
-		"chosen by an id that ends another": {model: "openai/gpt-5.1", options: dshOptions(dshDefault, dshGateway, dshOpenAI), sets: []string{dshOpenAI}},
+		"chosen by an id that ends another": {model: "openai/gpt-5.1", current: dshDefault, listed: []string{dshGateway, dshOpenAI}, sets: []string{dshOpenAI}},
 		"an id that only ends another": {
-			model: "openai/gpt-5.1", options: dshOptions(dshFlash, dshFlash, dshGateway),
+			model: "openai/gpt-5.1", current: dshFlash, listed: []string{dshFlash, dshGateway},
 			err: `dsh: no model "openai/gpt-5.1", only deepseek-official/deepseek-flash, gateway/openai/gpt-5.1`,
 		},
 		"a name that two providers have": {
-			model: "gpt-5.1", options: dshOptions(dshDefault, dshGateway, dshOpenAI),
+			model: "gpt-5.1", current: dshDefault, listed: []string{dshGateway, dshOpenAI},
 			err: `dsh: model "gpt-5.1" is offered by more than one provider: gateway/openai/gpt-5.1, openai/gpt-5.1`,
 		},
-		"chosen and refused":  {model: "deepseek-flash", options: dshOptions(dshPro, dshFlash, dshPro), sets: []string{dshFlash}, refuse: true, err: "refused"},
-		"default and refused": {options: dshOptions(dshPro, dshFlash, dshPro), sets: []string{dshFlash}, refuse: true, err: "refused"},
+		"chosen and refused":  {model: "deepseek-flash", current: dshPro, listed: []string{dshFlash, dshPro}, sets: []string{dshFlash}, refuse: true, err: "refused"},
+		"default and refused": {current: dshPro, listed: []string{dshFlash, dshPro}, sets: []string{dshFlash}, refuse: true, err: "refused"},
+		"no list":             {current: dshPro, refuse: true, err: "refused"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			method := "session/new"
@@ -231,16 +238,16 @@ func TestDSHGivesEverySessionItsModel(t *testing.T) {
 				`{"dir":"stdin","msg":{"method":"initialize"}}`,
 				`{"dir":"stdout","msg":{"id":"$id","result":{}}}`,
 				`{"dir":"stdin","msg":{"method":"` + method + `"}}`,
-				`{"dir":"stdout","msg":{"id":"$id","result":{"sessionId":"s1","configOptions":` + c.options + `}}}`,
+				`{"dir":"stdout","msg":{"id":"$id","result":{"sessionId":"s1","configOptions":` + dshOptions(c.current, c.listed...) + `}}}`,
 			}
-			for i, model := range c.sets {
-				reply := `"result":{"configOptions":` + dshOptions(model, dshFlash, dshPro) + `}`
-				if c.refuse && i == len(c.sets)-1 {
+			for i, model := range append([]string{c.current}, c.sets...) {
+				// The leftover is listed only while it is in use.
+				listed := slices.DeleteFunc(slices.Clone(c.listed), func(m string) bool { return m == dshDefault && m != model })
+				reply := `"result":{"configOptions":` + dshOptions(model, listed...) + `}`
+				if c.refuse && i == len(c.sets) {
 					reply = `"error":{"message":"refused"}`
 				}
-				steps = append(steps,
-					`{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":`+marshalWire(model)+`}}}`,
-					`{"dir":"stdout","msg":{"id":"$id",`+reply+`}}`)
+				steps = append(steps, dshSetModel(model, reply))
 			}
 			if c.err == "" {
 				steps = append(steps,
@@ -319,9 +326,9 @@ func TestDSHFullTurnPermissionUsageCancelAndUTF8(t *testing.T) {
 		{"dir":"stdin","msg":{"jsonrpc":"2.0","method":"initialize"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/new"}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":` + dshOptions(dshFlash, dshFlash, dshPro) + `}}},
-		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"model","value":` + marshalWire(dshPro) + `}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[]}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":` + dshOptions(dshFlash) + `}}},
+		` + dshSetModel(dshFlash, `"result":{"configOptions":`+dshOptions(dshFlash, dshFlash, dshPro)+`}`) + `,
+		` + dshSetModel(dshPro, `"result":{"configOptions":[]}`) + `,
 		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"reasoning_effort","value":"high"}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[]}}},
 		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":"Be concise."},{"type":"text","text":"你好，请检查文件"}]}}},
@@ -332,10 +339,10 @@ func TestDSHFullTurnPermissionUsageCancelAndUTF8(t *testing.T) {
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"已完成检查"}}}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"usage_update","used":420,"size":128000}}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":6,"result":{"stopReason":"end_turn"}}},
 		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":"second"}]}}},
 		{"dir":"stdin","msg":{"method":"session/cancel","params":{"sessionId":"$session"}}},
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":6,"result":{"stopReason":"cancelled"}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":7,"result":{"stopReason":"cancelled"}}},
 		{"dir":"eof"}
 	]}`
 	useFakeDSH(t, script)
@@ -555,54 +562,58 @@ func TestDSHOpenErrorsAndHelpers(t *testing.T) {
 // The probe starts its session with a model that no provider has, so what DSH
 // lists beside it is what its user has a credential for.
 func TestDSHModelsAndWorkspaces(t *testing.T) {
+	const none = `["deepseek-official","none"]`
+	// probe is DSH asked for its models, which lists those of providers.
 	probe := func(providers string, rest ...string) string {
-		return `{"session":"m1","steps":[
-			{"dir":"stdin","msg":{"method":"initialize"}},
-			{"dir":"stdout","msg":{"id":"$id","result":{"protocolVersion":1}}},
-			{"dir":"stdin","msg":{"method":"session/new"}},
-			{"dir":"stdout","msg":{"id":"$id","result":{"sessionId":"$session","configOptions":[
-				{"id":"model","currentValue":"[\"deepseek-official\",\"none\"]","options":[` + providers + `]},
-				{"id":"reasoning_effort","currentValue":"high","options":[{"value":"low"}]}
-			]}}},` + strings.Join(rest, "") + `
-			{"dir":"stdin","msg":{"id":` + strconv.Itoa(3+len(rest)) + `,"method":"session/close","params":{"sessionId":"$session"}}},
+		options := `"configOptions":[
+			{"id":"model","currentValue":` + marshalWire(none) + `,"options":[{"group":"deepseek-official","name":"DeepSeek API","options":[{"value":` + marshalWire(none) + `,"name":"none"}]}` + providers + `]},
+			{"id":"reasoning_effort","currentValue":"high","options":[{"value":"low"}]}
+		]`
+		steps := append([]string{
+			`{"dir":"stdin","msg":{"method":"initialize"}}`,
+			`{"dir":"stdout","msg":{"id":"$id","result":{"protocolVersion":1}}}`,
+			`{"dir":"stdin","msg":{"method":"session/new"}}`,
+			`{"dir":"stdout","msg":{"id":"$id","result":{"sessionId":"m1",` + options + `}}}`,
+			dshSetModel(none, `"result":{`+options+`}`),
+		}, rest...)
+		return `{"session":"m1","steps":[` + strings.Join(steps, ",") + `,
+			{"dir":"stdin","msg":{"id":` + strconv.Itoa(4+len(rest)) + `,"method":"session/close","params":{"sessionId":"m1"}}},
 			{"dir":"stdout","msg":{"id":"$id","result":{}}},
 			{"dir":"eof"}
 		]}`
 	}
-	set := func(id int, model, reply string) string {
-		return `{"dir":"stdin","msg":{"id":` + strconv.Itoa(id) + `,"method":"session/set_config_option","params":{"sessionId":"$session","configId":"model","value":` + marshalWire(model) + `}}},
-			{"dir":"stdout","msg":{"id":"$id",` + reply + `}},`
-	}
-	const (
-		none    = `{"value":"[\"deepseek-official\",\"none\"]","name":"none"}`
-		account = `{"group":"deepseek-account","name":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]}`
-	)
+	const account = `,{"group":"deepseek-account","name":"DeepSeek Account","options":[{"value":"[\"deepseek-account\",\"deepseek-flash\"]","name":"DeepSeek-V4.1-Flash"}]}`
+	levels := `"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"","name":"Provider default"},{"value":"off"},{"value":"max"}]}]}`
 
-	// An account sign-in, and no key: no model that SoloDawn may use.
-	useFakeDSH(t, probe(`{"group":"deepseek-official","name":"DeepSeek API","options":[`+none+`]},`+account))
+	// Neither a sign-in nor a key.
+	useFakeDSH(t, probe(""))
 	models, usable := agtModels(t.Context(), "dsh")
 	codexEqual(t, models, []proto.Model{})
 	codexEqual(t, usable, false)
 
-	// A key, and a second provider with a model of the same name.
+	// An account alone is as good as a key.
+	useFakeDSH(t, probe(account, dshSetModel(dshAccount, levels)))
+	models, usable = agtModels(t.Context(), "dsh")
+	codexEqual(t, models, []proto.Model{{Model: "deepseek-account/deepseek-flash", Name: "DeepSeek-V4.1-Flash", Efforts: []string{"off", "max"}, Tier: "light"}})
+	codexEqual(t, usable, true)
+
+	// An account, and a provider of the user's own with a model of the same name.
 	const other = `["my-route","deepseek/flash"]`
-	useFakeDSH(t, probe(
-		`{"group":"deepseek-official","name":"DeepSeek API","options":[`+none+`,
-			{"value":`+marshalWire(dshFlash)+`,"name":"DeepSeek-V4.1-Flash"},{"value":`+marshalWire(dshPro)+`,"name":"DeepSeek-V4-Pro"}]},`+account+`,
-		{"group":"my-route","name":"My route","options":[{"value":`+marshalWire(other)+`,"name":"DeepSeek-V4.1-Flash"}]}`,
-		set(3, dshFlash, `"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"","name":"Provider default"},{"value":"off"},{"value":"max"}]}]}`),
-		set(4, dshPro, `"error":{"message":"refused"}`),
-		set(5, other, `"result":{"configOptions":[]}`),
+	useFakeDSH(t, probe(account+`,{"group":"my-route","name":"My route","options":[
+			{"value":`+marshalWire(other)+`,"name":"DeepSeek-V4.1-Flash"},{"value":`+marshalWire(dshOpenAI)+`,"name":"GPT-5.1"}]}`,
+		dshSetModel(dshAccount, levels),
+		dshSetModel(other, `"result":{"configOptions":[]}`),
+		dshSetModel(dshOpenAI, `"error":{"message":"refused"}`),
 	))
 	models, usable = agtModels(t.Context(), "dsh")
 	codexEqual(t, models, []proto.Model{
-		{Model: "deepseek-official/deepseek-flash", Name: "DeepSeek-V4.1-Flash · DeepSeek API", Efforts: []string{"off", "max"}, Tier: "light"},
-		{Model: "deepseek-official/deepseek-v4-pro", Name: "DeepSeek-V4-Pro", Efforts: []string{}, Tier: "standard"},
+		{Model: "deepseek-account/deepseek-flash", Name: "DeepSeek-V4.1-Flash · DeepSeek Account", Efforts: []string{"off", "max"}, Tier: "light"},
 		{Model: "my-route/deepseek/flash", Name: "DeepSeek-V4.1-Flash · My route", Efforts: []string{}, Tier: "light"},
+		{Model: "openai/gpt-5.1", Name: "GPT-5.1", Efforts: []string{}, Tier: "standard"},
 	})
 	codexEqual(t, usable, true)
 
-	// A DSH that does not answer is not one without a key.
+	// A DSH that does not answer is not one without a sign-in.
 	useFakeDSH(t, `{"session":"m1","steps":[],"exit":1}`)
 	models, usable = agtModels(t.Context(), "dsh")
 	codexEqual(t, models, []proto.Model{})
@@ -628,6 +639,10 @@ func TestDSHModelsAndWorkspaces(t *testing.T) {
 		// Failed session/new
 		if _, err := readDSHModels(bufio.NewReader(strings.NewReader("{\"id\":1,\"result\":{}}\n")), json.NewEncoder(&out)); err == nil {
 			t.Fatal("expected session/new error")
+		}
+		// No answer to the request that lists the models
+		if _, err := readDSHModels(bufio.NewReader(strings.NewReader("{\"id\":1,\"result\":{}}\n{\"id\":2,\"result\":{\"configOptions\":[{\"id\":\"model\",\"currentValue\":\"m\"}]}}\n")), json.NewEncoder(&out)); err == nil {
+			t.Fatal("expected list error")
 		}
 		// dshProbeRPC encode error
 		r, w, _ := os.Pipe()

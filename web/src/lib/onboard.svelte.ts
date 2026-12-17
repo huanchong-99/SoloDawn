@@ -58,9 +58,14 @@ const accountKeys: Record<string, `pairing.acct.${AccountKind}`> = {
   api_key: 'pairing.acct.api_key',
 };
 
-/** Localized label of a declared AI account type, or `account` as given when unknown. */
-export const accountLabel = (account: string) =>
-  account in accountKeys ? t(accountKeys[account]) : account;
+/** Localized label of the account type `account` of `cli`, as given when unknown. DSH signs in in
+ *  its own way, which `api_key` does not tell (planning/contracts/step-3/drivers.md section 8). */
+export const accountLabel = (account: string, cli?: string) =>
+  cli === 'dsh'
+    ? t('pairing.acct.dsh')
+    : account in accountKeys
+      ? t(accountKeys[account])
+      : account;
 
 /** Signalling WebSocket URL of the page's own origin (`contracts/rendezvous.md` section 1). */
 export const signalUrlOf = (loc: Pick<Location, 'protocol' | 'host'> = location) =>

@@ -85,7 +85,7 @@ func TestFeatures(t *testing.T) {
 	}
 	fakes := buildFakeCLIs(t)
 	handFolder = t.TempDir()
-	t.Setenv("PATH", fakes+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", fakePath(fakes, os.Getenv("PATH")))
 	f := fixtures{t: t, bin: bin, fakeCLIs: fakes, stamped: map[string]string{}}
 	names := slices.Sorted(maps.Keys(stepSets))
 	dir, err := os.Getwd()
@@ -121,6 +121,16 @@ func TestFeatures(t *testing.T) {
 	if suite.Run() != 0 {
 		t.Fatal("acceptance scenarios failed")
 	}
+}
+
+var noCLIs, _ = filepath.Abs(filepath.Join("testdata", "no-cli"))
+
+// fakePath is a PATH with the fake CLIs of dir, then rest. Between them noCLIs has
+// a program that fails for every CLI that dir may lack, which a node takes for one
+// that is not there: no test starts a CLI that this computer has, nor the desktop
+// app of DSH, which would run with the account of its user.
+func fakePath(dir string, rest ...string) string {
+	return strings.Join(append([]string{dir, noCLIs}, rest...), string(os.PathListSeparator))
 }
 
 func buildFakeCLIs(t *testing.T) string {

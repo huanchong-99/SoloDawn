@@ -22,13 +22,18 @@ Feature: DSH fifth built-in driver
     When the host probes its agents
     Then DSH is discovered with version "0.2.2-rc.5", api_key only, takeover none, and 2 models
 
-  Scenario: A DSH without an API key is known before its first turn
+  Scenario: A DSH that is signed in with an account needs no API key
     Given a fake DSH binary on PATH with an account sign-in and no API key
+    When the host probes its agents
+    Then DSH offers "deepseek-account/deepseek-flash" and is reported as usable
+
+  Scenario: A DSH without a sign-in and without an API key is known before its first turn
+    Given a fake DSH binary on PATH without a sign-in and without an API key
     When the host probes its agents
     Then DSH offers no model and is reported as not usable
 
-  Scenario: A DSH session with a chosen model and no API key left blames the sign-in
-    Given a fake DSH session that has lost its API key
+  Scenario: A DSH session with a chosen model and no sign-in left blames the sign-in
+    Given a fake DSH session that has lost its sign-in and its API key
     When a turn runs with the model "deepseek-official/deepseek-flash"
     Then the turn is refused as a sign-in problem
 

@@ -30,3 +30,23 @@ func TestDSHReplaysACPAndStartsSessionMCPServer(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 	}
 }
+
+func TestDSHListsTheModelsOfAnAccountOnlyAfterItsFirstAnswer(t *testing.T) {
+	const reply = `{"dir":"stdout","msg":{"id":"$id","result":{"sessionId":"s1","configOptions":[{"id":"model","options":[{"group":"deepseek-official"},{"group":"deepseek-account"}]}]}}}`
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "script.json"), []byte(`{"session":"s1","steps":[
+		{"dir":"stdin","msg":{"method":"session/new"}},`+reply+`,
+		{"dir":"stdin","msg":{"method":"session/set_config_option"}},`+reply+`
+	]}`), 0600)
+	t.Setenv("SOLODAWN_FAKE_DSH_SCRIPT", filepath.Join(dir, "script.json"))
+	t.Setenv("SOLODAWN_FAKECLI_LOG", filepath.Join(dir, "log"))
+	var stdout, stderr bytes.Buffer
+	in := strings.NewReader(`{"id":2,"method":"session/new"}` + "\n" + `{"id":3,"method":"session/set_config_option"}` + "\n")
+	if code := Run("dsh", "", nil, in, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	first, later, _ := strings.Cut(stdout.String(), "\n")
+	if strings.Contains(first, "deepseek-account") || !strings.Contains(first, "deepseek-official") || !strings.Contains(later, "deepseek-account") {
+		t.Fatalf("first answer %q, later %q", first, later)
+	}
+}

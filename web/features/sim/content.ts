@@ -44,7 +44,7 @@ export function agents(accounts: Record<string, string | null>): Agent[] {
   const found = (agent: string, cli_version: string, driver: Agent['driver'], models = []) => ({
     agent,
     cli_version,
-    account: accounts[agent] ?? null,
+    account: accounts[agent] ?? (driver.accounts.length === 1 ? driver.accounts[0] : null),
     login_ok: true,
     caps: {},
     driver,

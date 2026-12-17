@@ -350,13 +350,17 @@ func (p *dshProcess) resumeSession(in *bufio.Reader, mcp []map[string]any) ([]ds
 // session gets one: DSH resumes with the last model and effort of the session,
 // and starts a new one with a model that its user may have no credential for.
 func (p *dshProcess) setModel(in *bufio.Reader, opts []dshConfigOption) error {
-	models, current := dshModels(opts)
+	set := func(model string) (dshConfigReply, error) { return p.set(in, "model", model) }
+	models, current, err := dshList(opts, set)
+	if err != nil {
+		return err
+	}
 	if p.launch.Model == "" {
-		return p.setDefaultModel(in, models, current)
+		return dshSetDefault(models, current, set)
 	}
 	value, err := dshChosen(models, p.launch.Model)
 	if err == nil {
-		_, err = p.set(in, "model", value)
+		_, err = set(value)
 	}
 	return err
 }
@@ -364,7 +368,8 @@ func (p *dshProcess) setModel(in *bufio.Reader, opts []dshConfigOption) error {
 // dshChosen is DSH's value of the model with the id name. A person who types a
 // model may leave its provider out when only one has it; with more the choice is
 // theirs, since it is also one of the account that pays. DSH lists a provider's
-// models only with a credential, so nothing but the model in use means no key.
+// models only with a credential, so nothing but the model in use means neither a
+// sign-in nor a key.
 func dshChosen(models []dshModel, name string) (string, error) {
 	fits := slices.DeleteFunc(slices.Clone(models), func(m dshModel) bool { return m.id != name && path.Base(m.id) != name })
 	switch {
@@ -373,7 +378,7 @@ func dshChosen(models []dshModel, name string) (string, error) {
 	case len(fits) != 0:
 		return "", fmt.Errorf("dsh: model %q is offered by more than one provider: %s", name, dshIDs(fits))
 	case len(models) < 2:
-		return "", fmt.Errorf("dsh: no API key for model %q", name)
+		return "", fmt.Errorf("dsh: no sign-in and no API key for model %q", name)
 	}
 	return "", fmt.Errorf("dsh: no model %q, only %s", name, dshIDs(models))
 }
@@ -386,20 +391,19 @@ func dshIDs(models []dshModel) string {
 	return strings.Join(ids, ", ")
 }
 
-// setDefaultModel chooses the first model of DSH's list. The one in use may be
+// dshSetDefault chooses the first model of DSH's list. The one in use may be
 // there only because it is in use, so the list is read while another one is.
 // With no other one, the model in use stays.
-func (p *dshProcess) setDefaultModel(in *bufio.Reader, models []dshModel, current string) error {
+func dshSetDefault(models []dshModel, current string, set func(model string) (dshConfigReply, error)) error {
 	other := slices.IndexFunc(models, func(m dshModel) bool { return m.value != current })
 	if other < 0 {
 		return nil
 	}
-	reply, err := p.set(in, "model", models[other].value)
+	reply, err := set(models[other].value)
 	if err != nil {
 		return err
 	}
-	listed, _ := dshModels(reply.ConfigOptions)
-	_, err = p.set(in, "model", append(listed, models[other])[0].value)
+	_, err = set(append(dshModels(reply.ConfigOptions), models[other])[0].value)
 	return err
 }
 

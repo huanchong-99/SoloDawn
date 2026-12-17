@@ -143,16 +143,17 @@ func TestModelProbeCancellationWhileReading(t *testing.T) {
 	agtEqual(t, ctx.Err(), context.Canceled)
 }
 
-func modelBinaries(t *testing.T) string {
+// modelBinaries puts the fakes of Claude Code and Codex on a PATH of their own,
+// with which no test starts a CLI that this computer has installed.
+func modelBinaries(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
 	out, err := exec.Command("go", "build", "-o", dir+string(os.PathSeparator), "./fakecli/claude", "./fakecli/codex").CombinedOutput()
 	if err != nil {
 		t.Fatalf("build fake CLIs: %s: %v", out, err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", agtIsolatedPath(dir))
 	t.Setenv("SOLODAWN_FAKECLI_LOG", filepath.Join(t.TempDir(), "log"))
-	return dir
 }
 
 func modelScript(t *testing.T, agent, text string) {
@@ -195,8 +196,7 @@ func TestModelProbeFailures(t *testing.T) {
 }
 
 func TestModelDiscoveryCacheAndRefresh(t *testing.T) {
-	dir := modelBinaries(t)
-	t.Setenv("PATH", agtIsolatedPath(dir))
+	modelBinaries(t)
 	modelScript(t, "claude", `{"session":"models","steps":[{"dir":"stdin","msg":{"type":"control_request"}},{"dir":"stdout","msg":`+claudeModelReply+`},{"dir":"eof"}]}`)
 	modelScript(t, "codex", `{"session":"models","exit":1}`)
 	h, _ := seamHost(t, seamStore(t))
@@ -276,8 +276,7 @@ func TestOffersGoWithTheFirstStatusOfEachConnection(t *testing.T) {
 func TestOffersPushOnRefreshAndReprobe(t *testing.T) {
 	h, rh, _, _ := setupRunEnv(t)
 	Drivers = map[string]Driver{"claude": claudeDriver{}, "codex": codexDriver{}}
-	dir := modelBinaries(t)
-	t.Setenv("PATH", agtIsolatedPath(dir))
+	modelBinaries(t)
 	claudeWith := `{"session":"models","steps":[{"dir":"stdin","msg":{"type":"control_request"}},{"dir":"stdout","msg":` + claudeModelReply + `},{"dir":"eof"}]}`
 	modelScript(t, "claude", claudeWith)
 	modelScript(t, "codex", `{"session":"models","exit":1}`)

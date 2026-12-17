@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  import { needsKey, offeredAccounts } from '../driver/driver';
+  import { asksAccount, offeredAccounts } from '../driver/driver';
   import Permit from '../permit/Permit.svelte';
   import { accountLabel, cliName, type PairingSession, type Stage } from '../../lib/onboard.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -15,7 +15,10 @@
       Boolean(session.agents?.length) &&
       session.agents!.every((each) => each.account !== null),
   );
-  const declaring = $derived(rejoined ? [] : (session.agents ?? []));
+  // An AI gets a card for its question, or to say that it cannot sign in.
+  const cards = $derived(
+    rejoined ? [] : (session.agents ?? []).filter((each) => asksAccount(each) || !each.login_ok),
+  );
 
   const tones: Partial<Record<Stage, string>> = {
     linking: 'sky',
@@ -208,43 +211,47 @@
   open
 />
 
-{#each declaring as item (item.agent)}
+{#each cards as item (item.agent)}
   {@const label = cliName(item.agent)}
+  {@const asked = asksAccount(item)}
   <section class="card" class:need={item.account === null} aria-labelledby={`acct-h-${item.agent}`}>
     <header class="card-head">
       <h2 class="kind" id={`acct-h-${item.agent}`}>
-        {t('pairing.acct.title').replace('{name}', label)}
+        {asked ? t('pairing.acct.title').replace('{name}', label) : label}
       </h2>
     </header>
-    <fieldset class="acct" disabled={session.busy}>
-      <legend class="sr">{t('pairing.acct.legend')} · {label}</legend>
-      {#each offeredAccounts(item.driver) as acct (acct)}
-        <label>
-          <input
-            type="radio"
-            name={`acct-${item.agent}`}
-            value={acct}
-            checked={item.account === acct}
-            onchange={() => void session.setAccount(item.agent, acct)}
-          />
-          <span>
-            <b>{accountLabel(acct)}</b>
-            <span>{t(`pairing.acct.${acct}_body`)}</span>
-          </span>
-        </label>
-      {/each}
-    </fieldset>
-    {#if !item.login_ok && needsKey(item.driver)}
+    {#if asked}
+      <fieldset class="acct" disabled={session.busy}>
+        <legend class="sr">{t('pairing.acct.legend')} · {label}</legend>
+        {#each offeredAccounts(item.driver) as acct (acct)}
+          <label>
+            <input
+              type="radio"
+              name={`acct-${item.agent}`}
+              value={acct}
+              checked={item.account === acct}
+              onchange={() => void session.setAccount(item.agent, acct)}
+            />
+            <span>
+              <b>{accountLabel(acct, item.agent)}</b>
+              <span>{t(`pairing.acct.${acct}_body`)}</span>
+            </span>
+          </label>
+        {/each}
+      </fieldset>
+    {/if}
+    {#if !item.login_ok}
       <p class="note" data-tone="danger" role="status">
         <Icon name="alert" sm />
         <span>
-          <b>{t('nodes.ai.nokey.title').replace('{cli}', label)}</b>
-          {t('nodes.ai.nokey.body')}
-          {t('pairing.nokey.next')}
+          <b>{t('nodes.ai.reauth.title').replace('{cli}', label)}</b>
+          {t('nodes.ai.reauth.body').replace('{name}', () => session.node?.name ?? '')}
         </span>
       </p>
     {/if}
-    <p class="hint">{t('pairing.acct.hint')}</p>
+    {#if asked}
+      <p class="hint">{t('pairing.acct.hint')}</p>
+    {/if}
   </section>
 {/each}
 

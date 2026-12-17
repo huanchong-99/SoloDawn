@@ -66,8 +66,8 @@ rendezvous.
 11. The node registers itself to start at login (on a Mac it already is,
     from step 6), then reports the AI CLIs it found on the machine in
     `host.info` (`contracts/datachannel.md` section 7).
-12. For each CLI the owner picks an account type (R-50); the browser sends
-    `agent.set`. The page moves on to "create your first group".
+12. For each CLI that allows more than one account type the owner picks one
+    (R-50); the browser sends `agent.set`. The page moves on to "create your first group".
 13. `solodawn pair` prints the result (label, fingerprint, path in use) and
     exits 0. The AI reports it to the owner.
 

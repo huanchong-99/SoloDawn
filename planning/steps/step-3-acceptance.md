@@ -19,7 +19,8 @@ If spike S-9 shows a clear benefit, its tests are written with its plan.
   each switch of its section 5 holds, A3.1 passes, and in the browser what
   is switched off is not offered.
 - **A10.2** For a CLI whose terms allow API keys only, `agent.set` takes
-  `api_key`; any other type is refused, and the browser offers none (R-54).
+  `api_key`; any other type is refused. The node declares `api_key` by itself
+  when it finds the CLI, so the browser asks nothing (R-50, R-54).
 - **A10.3** For each CLI added, the M3, M4 and M7 tests of step 1 that are not
   `live` pass with its fake CLI, except those of a feature its table switches
   off. The fake's message shapes are copied from captures of the real program;
