@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/cucumber/godog"
@@ -31,13 +32,10 @@ var (
 	fakeDSHErr  error
 )
 
-func ensureFakeDSH() (string, error) {
+// ensureFakeDSH builds the fake DSH once, into a folder of t, the test of the whole suite.
+func ensureFakeDSH(t *testing.T) (string, error) {
 	fakeDSHOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "solodawn-fake-dsh-")
-		if err != nil {
-			fakeDSHErr = err
-			return
-		}
+		dir := t.TempDir()
 		bin := filepath.Join(dir, hostAgentsExe("dsh"))
 		if out, err := exec.Command("go", "build", "-o", bin, "../internal/host/fakecli/dsh").CombinedOutput(); err != nil {
 			fakeDSHErr = fmt.Errorf("build fake dsh: %w\n%s", err, out)
@@ -49,6 +47,7 @@ func ensureFakeDSH() (string, error) {
 }
 
 type hostDSHWorld struct {
+	t        *testing.T
 	cleanup  func(func())
 	dir      string
 	logPath  string
@@ -62,7 +61,7 @@ type hostDSHWorld struct {
 }
 
 func (w *hostDSHWorld) setupEnv(script string) error {
-	binDir, err := ensureFakeDSH()
+	binDir, err := ensureFakeDSH(w.t)
 	if err != nil {
 		return err
 	}
@@ -100,7 +99,7 @@ func (w *hostDSHWorld) setScript(script string) error {
 }
 
 func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
-	w := &hostDSHWorld{}
+	w := &hostDSHWorld{t: f.t}
 	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		if w.group != nil && w.group.activeHost != nil {
 			waitHostDormant(w.group.activeHost)
@@ -514,7 +513,7 @@ func (w *hostDSHWorld) thenPermissionCompleted() error {
 // driver allows only one. The turns of these scenarios start in
 // the host runtime, which picks the level; the others here start the driver.
 func (w *hostDSHWorld) givenGroupMember(f fixtures, name string) error {
-	dir, err := ensureFakeDSH()
+	dir, err := ensureFakeDSH(f.t)
 	if err != nil {
 		return err
 	}

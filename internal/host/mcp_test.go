@@ -38,20 +38,27 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(RunShim(os.Args[2:], dial, os.Stdin, os.Stdout, os.Stderr))
 	}
-	runRoot, _ = os.MkdirTemp("", "host-test")
 	// No PATH of a test hides the desktop app, whose DSH would run with the account of its user.
-	dshAppCLI = filepath.Join(runRoot, "no app")
+	dshAppCLI = filepath.Join(string(filepath.Separator), "no app", "dsh")
 	code := m.Run()
-	os.RemoveAll(runRoot)
+	// Only a run that started a session made runRoot: a helper that re-executes
+	// this binary leaves through os.Exit before this line and must make nothing.
+	if runRoot != "" {
+		os.RemoveAll(runRoot)
+	}
 	os.Exit(code)
 }
 
 // runRoot holds the folders of the sessions the tests start, since nothing
-// starts in a folder that is gone.
-var runRoot string
+// starts in a folder that is gone. It is made on first use.
+var (
+	runRoot     string
+	runRootOnce sync.Once
+)
 
 // runFolder returns the folder name under runRoot, made if it is not there.
 func runFolder(name string) string {
+	runRootOnce.Do(func() { runRoot, _ = os.MkdirTemp("", "host-test") })
 	path := filepath.Join(runRoot, name)
 	os.MkdirAll(path, 0o700)
 	return path

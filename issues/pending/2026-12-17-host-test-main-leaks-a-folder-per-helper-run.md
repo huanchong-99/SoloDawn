@@ -1,0 +1,5 @@
+### 2026-12-17 · bug · The host tests leave one empty `host-test*` folder in the system temp folder for every helper re-execution
+
+- Symptom: 12,869 empty `host-test*` folders piled up in the system temp folder, 4,620 of them in one day.
+- Cause: `internal/host/mcp_test.go` (`TestMain`, line 41) made `runRoot` with `os.MkdirTemp("", "host-test")` before `m.Run()` and removed it after. Many tests re-execute the test binary as a helper (`claude_test.go:770` runs `-test.run=^TestClaudeMCPShim$ -- mcp ...`; `claude_test.go:64`, `claude_test.go:69`, `codex_test.go:30-36`, `agents_test.go:30`, `pty_test.go`, `tree_windows_test.go:22`). Each helper passes through `TestMain`, makes the folder, and leaves through `os.Exit` before the removal.
+- Status: resolved in branch `fix/temp-leaks`: `runRoot` is made on the first `runFolder` call (`sync.Once`) and `TestMain` removes it only when it was made; `dshAppCLI` points at a path that never exists, so nothing is created for it. A full `go test ./internal/host/...` leaves no `host-test*` folder. Lesson: `docs/solutions/test-failures/test-main-must-not-make-resources-for-helper-reexecs.md`.
