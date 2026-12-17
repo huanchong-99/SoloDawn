@@ -22,6 +22,7 @@ Feature: The board tools of the host
     Then the to sent is the member id of "Birch"
     And a call with refs ["E-999"] fails with "not_found" and nothing is sent
     And a call with neither kind nor entry fails with "bad_request" and nothing is sent
+    And a call with entry "T-12" fails with "bad_request", which says that T-12 is a task, and nothing is sent
     And a call whose text holds a line "AWS_SECRET_ACCESS_KEY=abc" fails with "secret" and nothing is sent
     And an answer "limit" of the home is the tool's error "limit: …"
 
@@ -43,6 +44,8 @@ Feature: The board tools of the host
     Then E-700 is among the entries
     When "Atlas" calls board_read with entry "E-812"
     Then the host sends a fetch of kind "rev" for the id of E-812 and the result holds its versions, newest first
+    When "Atlas" calls board_read with entry "T-12"
+    Then the result is T-12 as the section lists it, "claim" and "working", with no versions, and nothing is fetched
     When "Atlas" calls board_read with req "REQ-1", which is archived
     Then the host sends fetches of kind "board" for REQ-1 until "more" is false
     And the tool lists of the five kinds of session are those of tools.json

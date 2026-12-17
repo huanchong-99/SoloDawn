@@ -1374,8 +1374,8 @@ of the secretary, `answer_decision` (`contracts/mcp-tools.md` section 2).
 
 | Tool | Arguments | Returns | Maps to |
 | --- | --- | --- | --- |
-| `board_put` | `kind` (for a new entry); `text`; `entry` (to change one); `status` = `open` (default) or `closed`; `what`; `refs` (`E-…`, `T-…`); `to` (names of AIs, sent as the command's `named`); `card` (the id of a decided decision card); `req` | `{"entry":"E-812","rev":1,"status":"open"}`; a claim that must wait: `{"entry":"E-813","rev":1,"status":"waiting","holder":"Birch"}`. Read from the entry row, which the host holds before the command's answer | `board put` |
-| `board_read` | `req`; `closed` (default false); `entry` (one written entry with its versions) | `{"req":{"id":"REQ-3","title":…,"stage":…},"entries":[{"id","kind","status","text","by","at","task","what","refs","to","approved","branch","commit"}]}`: the written entries and the tasks as entries (3.1), in the order of the groups of a turn (`contracts/drivers.md` section 3). With `entry`: `{"entry":{…},"versions":[{"rev","by","at","status","text"}]}` | the rows the host holds; `fetch` kind `rev`; `fetch` kind `board` for an archived requirement |
+| `board_put` | `kind` (for a new entry); `text`; `entry` (the `E-…` of a written entry, to change it); `status` = `open` (default) or `closed`; `what`; `refs` (`E-…`, `T-…`); `to` (names of AIs, sent as the command's `named`); `card` (the id of a decided decision card); `req` | `{"entry":"E-812","rev":1,"status":"open"}`; a claim that must wait: `{"entry":"E-813","rev":1,"status":"waiting","holder":"Birch"}`. Read from the entry row, which the host holds before the command's answer | `board put` |
+| `board_read` | `req`; `closed` (default false); `entry` (one entry: a written entry `E-…` with its versions, or a task `T-…`) | `{"req":{"id":"REQ-3","title":…,"stage":…},"entries":[{"id","kind","status","text","by","at","task","what","refs","to","approved","branch","commit"}]}`: the written entries and the tasks as entries (3.1), in the order of the groups of a turn (`contracts/drivers.md` section 3). With `entry`: `{"entry":{…},"versions":[{"rev","by","at","status","text"}]}` | the rows the host holds; `fetch` kind `rev`; `fetch` kind `board` for an archived requirement |
 
 - The order of `entries` is that of a turn: the groups Agreements,
   Decisions, Questions, Blocked, Claims, Done, and in a group the tasks
@@ -1389,6 +1389,13 @@ of the secretary, `answer_decision` (`contracts/mcp-tools.md` section 2).
     are the Done group.
 - `board_put` with neither `kind` nor `entry` is `bad_request`, and nothing
   is sent. A change sends the entry's own `kind`, `req`, `task` and `what`.
+- Every id that `board_read` lists is taken where an entry is named. In
+  `board_read`, `entry` `T-12` answers the task as its section shows it,
+  with `versions` `[]` and no fetch: a task row keeps no versions. In
+  `board_put`, and in an agreement `{"entry":…}` of `propose_brief`, `entry`
+  names a written entry: a task's id there is `bad_request`, with a message
+  that says it is a task, and nothing is sent. A task is moved with the
+  task tools (3.5), and `refs` name it.
 - `req` defaults to the requirement of the session's task. **In a group
   session it must be given**, as `read_thread` needs `task` there: the turn
   names it.

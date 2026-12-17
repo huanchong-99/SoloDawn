@@ -517,6 +517,33 @@ func TestBoardReadLiveGeneralArchivedAndHistory(t *testing.T) {
 	}
 }
 
+// A task's id that board_read lists is taken wherever an entry is named:
+// board_read answers the task as an entry, and board_put refuses it with a
+// bad_request that says what a task is, not with "unknown entry".
+func TestBoardToolsTakeTheTaskIDsBoardReadShows(t *testing.T) {
+	h, _ := seamHost(t, seamStore(t))
+	seedTBGroup(t, h)
+	home := newTBHome(h)
+	h.Attach("home-device", home)
+	taskC := tbCaller(TaskSession, tbAtlasID, tbTask12, false, false)
+	grpC := tbCaller(GroupSession, tbSecID, "", true, false)
+
+	section := mustCallTalk[boardReadResult](t, h, taskC, "board_read", `{}`)
+	assertEqual(t, section.Entries[3].ID, "T-12")
+
+	one := mustCallTalk[boardEntryHistoryResult](t, h, taskC, "board_read", `{"entry":"T-12"}`)
+	assertEqual(t, one, boardEntryHistoryResult{Entry: section.Entries[3], Versions: []boardReadVersion{}})
+	assertNoNulls(t, []byte(marshalWire(one)))
+	archived := mustCallTalk[boardEntryHistoryResult](t, h, grpC, "board_read", `{"req":"REQ-1","entry":"T-13"}`)
+	assertEqual(t, []string{archived.Entry.ID, archived.Entry.Kind, archived.Entry.Text}, []string{"T-13", "blocked", `T-13 "Web: indicator" · "Birch" · waits for T-12`})
+	_, err := Tools["board_read"].Call(t.Context(), h, taskC, json.RawMessage(`{"entry":"T-99"}`))
+	assertEqual(t, err.Error(), `not_found: unknown task "T-99" (valid: T-11, T-12, T-13, T-15)`)
+
+	_, err = Tools["board_put"].Call(t.Context(), h, taskC, json.RawMessage(`{"entry":"T-12","status":"closed","text":"Done."}`))
+	assertEqual(t, err.Error(), `bad_request: entry "T-12" is a task, not a written entry: a task changes only through the task tools (submit_task ends your own), and refs can name it; entry takes the E-… of a written entry`)
+	assertEqual(t, len(home.asked), 0)
+}
+
 func TestMeetingPassToolAndErrors(t *testing.T) {
 	h, _ := seamHost(t, seamStore(t))
 	seedTBGroup(t, h)

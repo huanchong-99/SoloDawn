@@ -283,7 +283,7 @@ section 8.
 | Tool | Does | Maps to | Listed for |
 | --- | --- | --- | --- |
 | `board_put` | writes an entry of the board, or a new version of one | `board put` | every kind of session |
-| `board_read` | reads a requirement's section: the written entries and the tasks as entries; or one entry with its versions | the rows the host holds; `fetch` kind `rev`, and kind `board` for an archived requirement | every kind of session |
+| `board_read` | reads a requirement's section: the written entries and the tasks as entries; or one entry: a written entry with its versions, or a task | the rows the host holds; `fetch` kind `rev`, and kind `board` for an archived requirement | every kind of session |
 | `meeting_pass` | ends the caller's part of a round of a design meeting | `req pass` | `secretary`, `group`, `external` |
 | `offer_meeting` | asks the requester whether to hold a design meeting with the secretary's recommendation and reason, or starts a meeting immediately (`start: true`) when not splitting | `post` kind `meeting` | `secretary` |
 | `add_task` | adds a task to a requirement, with the model and level the secretary chose and why; the home reports it in the main line | `task add` | `secretary` |

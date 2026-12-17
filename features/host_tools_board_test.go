@@ -81,6 +81,8 @@ type htbState struct {
 	caller  host.Caller
 	out     any
 	err     error
+	// askedBefore is how many requests the home had before the last board_read with entry.
+	askedBefore int
 
 	groupID string
 	req1ID  string
@@ -127,6 +129,7 @@ func registerHTBPutSteps(sc *godog.ScenarioContext, st *htbState) {
 	sc.Step(`^the to sent is the member id of "([^"]+)"$`, st.checkSentTo)
 	sc.Step(`^a call with refs \["([^"]+)"\] fails with "([^"]+)" and nothing is sent$`, st.checkBadRefsCall)
 	sc.Step(`^a call with neither kind nor entry fails with "([^"]+)" and nothing is sent$`, st.checkNeitherKindNorEntry)
+	sc.Step(`^a call with entry "([^"]+)" fails with "([^"]+)", which says that T-12 is a task, and nothing is sent$`, st.checkTaskEntryPut)
 	sc.Step(`^a call whose text holds a line "([^"]+)" fails with "([^"]+)" and nothing is sent$`, st.checkSecretLineCall)
 	sc.Step(`^an answer "([^"]+)" of the home is the tool's error "([^"]+)"$`, st.checkHomeError)
 	sc.Step(`^board_put with kind "([^"]+)" and text "([^"]+)" fails with "([^"]+)" and nothing is sent$`, st.checkMissingReqInGroup)
@@ -145,6 +148,7 @@ func registerHTBReadAndPassSteps(sc *godog.ScenarioContext, st *htbState) {
 	sc.Step(`^E-700 is among the entries$`, st.checkE700Present)
 	sc.Step(`^"([^"]+)" calls board_read with entry "([^"]+)"$`, st.callBoardReadHistory)
 	sc.Step(`^the host sends a fetch of kind "rev" for the id of E-812 and the result holds its versions, newest first$`, st.checkRevHistoryResult)
+	sc.Step(`^the result is T-12 as the section lists it, "([^"]+)" and "([^"]+)", with no versions, and nothing is fetched$`, st.checkTaskEntryRead)
 	sc.Step(`^"([^"]+)" calls board_read with req "([^"]+)", which is archived$`, st.callBoardReadArchived)
 	sc.Step(`^the host sends fetches of kind "board" for REQ-1 until "more" is false$`, st.checkArchivedFetches)
 	sc.Step(`^the tool lists of the five kinds of session are those of tools\.json$`, st.checkFiveSessionToolLists)
@@ -498,6 +502,16 @@ func (st *htbState) checkNeitherKindNorEntry(code string) error {
 	return st.checkUnsentFailure(map[string]any{"text": "x"}, code)
 }
 
+func (st *htbState) checkTaskEntryPut(entry, code string) error {
+	if err := st.checkUnsentFailure(map[string]any{"entry": entry, "status": "closed", "text": "x"}, code); err != nil {
+		return err
+	}
+	if want := fmt.Sprintf("entry %q is a task, not a written entry", entry); !strings.Contains(st.err.Error(), want) {
+		return fmt.Errorf("got err %v, want it to say %q", st.err, want)
+	}
+	return nil
+}
+
 func (st *htbState) checkSecretLineCall(line, code string) error {
 	return st.checkUnsentFailure(map[string]any{"kind": "question", "text": "MODE=test\n" + line + "\nPORT=8000"}, code)
 }
@@ -667,7 +681,24 @@ func (st *htbState) callBoardReadHistory(_, entry string) {
 	rev2, _ := json.Marshal(proto.RevRow{RowHeader: proto.RowHeader{Type: "rev", ID: st.entries[entry].ID + ":2", Seq: 31}, Pos: 31, Group: st.groupID, Entry: st.entries[entry].ID, Req: st.req3ID, N: 2, Kind: "claim", Status: "open", Text: "v2", By: st.atlasID, Timestamp: 200, Refs: []string{}, To: []string{}, What: "internal/conn/switch.go"})
 	resp, _ := json.Marshal(proto.Fetched{Type: "fetched", Success: proto.Success{Re: 1, OK: true}, Rows: []json.RawMessage{rev2, rev1}, More: false})
 	st.home.steps = append(make([]htbStep, len(st.home.asked)), htbStep{reply: string(resp)})
+	st.askedBefore = len(st.home.asked)
 	st.callTool("board_read", map[string]any{"entry": entry})
+}
+
+func (st *htbState) checkTaskEntryRead(kind, words string) error {
+	m, err := st.readResultMap()
+	if err != nil {
+		return err
+	}
+	entry, versions := m["entry"].(map[string]any), m["versions"].([]any)
+	want := `T-12 "Node: report path changes" · "Atlas" · ` + words
+	if entry["id"] != "T-12" || entry["kind"] != kind || entry["text"] != want || len(versions) != 0 {
+		return fmt.Errorf("result = %v", m)
+	}
+	if len(st.home.asked) != st.askedBefore {
+		return fmt.Errorf("fetched %v", st.home.asked[st.askedBefore:])
+	}
+	return nil
 }
 
 func (st *htbState) checkRevHistoryResult() error {
