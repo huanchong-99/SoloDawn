@@ -23,7 +23,7 @@
   "chat.replying.many": "{name} and {n} other AIs are replying",
   "chat.replying.since": " · {n} min",
   "chat.compose": "Message",
-  "chat.compose.hint": "Send a request to the secretary, or @ one of your AIs",
+  "chat.compose.hint": "Ask the secretary, or @ your AI",
   "chat.compose.hint.solo": "@ an AI to give it work",
   "chat.compose.hint.people": "Message the people of this group",
   "chat.compose.done": "{task} is done: its thread can be read, not written to",

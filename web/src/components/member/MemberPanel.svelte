@@ -30,7 +30,7 @@
   import AllowEditor from '../allow/AllowEditor.svelte';
   import Mount from '../Mount.svelte';
   import { offersTerminal } from '../driver/driver';
-  import { offeredModels } from '../model/model';
+  import { offeredName } from '../model/model';
   import InvitationDialog from '../people/InvitationDialog.svelte';
   import PersonActions from '../people/PersonActions.svelte';
   import Profile from '../profile/Profile.svelte';
@@ -101,9 +101,7 @@
    *  model by the name its CLI lists, else as stored, else that it is the CLI's default. */
   function runs(host: Home | undefined, ai: AIMemberRow) {
     const cli = cliName(ai.cli);
-    const model =
-      offeredModels(host, ai)?.find((each) => each.model === ai.model)?.name ??
-      (ai.model || t('member.model.default'));
+    const model = offeredName(host, ai, ai.model) ?? (ai.model || t('member.model.default'));
     return [ai.name !== cli && cli, model].filter(Boolean).join(' · ');
   }
 

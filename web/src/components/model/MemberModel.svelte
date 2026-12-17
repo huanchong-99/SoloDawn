@@ -5,7 +5,7 @@
   import type { AIMemberRow } from '../../lib/proto';
   import { hostHomeOf } from '../../lib/terminal.svelte';
   import Icon from '../Icon.svelte';
-  import { listedModels, offeredModels } from './model';
+  import { listedModels, offeredName } from './model';
 
   /** Model and level of an AI member card, and the refresh of its computer's list; its owner
    *  changes both in the profile editor (contracts/step-3/profiles.md section 2a). */
@@ -16,9 +16,7 @@
   const host = $derived(hostHomeOf(homes, ai.host));
   const models = $derived(listedModels(host, ai.cli));
   const listed = $derived(models?.find((model) => model.model === ai.model));
-  const name = $derived(
-    offeredModels(host, ai)?.find((model) => model.model === ai.model)?.name ?? ai.model,
-  );
+  const name = $derived(offeredName(host, ai, ai.model) ?? ai.model);
   const mine = $derived(ai.user === group.home.me.user);
   const emptyValue = $derived(t(ai.cli === 'external' ? 'model.unset' : 'model.default'));
 

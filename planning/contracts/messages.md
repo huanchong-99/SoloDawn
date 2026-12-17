@@ -73,7 +73,7 @@ ids of the people in `body.approvers` (R-42).
 | `tasks[].after` | optional: ids of tasks that exist already and that this task comes after |
 | `tasks[].model`, `tasks[].effort` | optional: the model and the thinking level the secretary chose for this task, which the task's session of its assignee starts with in place of the member's own (`contracts/step-3/profiles.md` section 9). Text within the bounds of the member's `model` and `effort` (section 1 of that file), never `""` |
 | `tasks[].why` | optional: the secretary's reason for the model and level, one line of at most 200 Unicode code points, without `\r` or `\n` |
-| `lookup` | optional: `{"online":true,"at":<time>}` when the secretary read the models' notes online before it chose, `at` being when it read them; `{"online":false}` when it could not. `at` is there exactly when `online` is `true` |
+| `lookup` | optional: `{"online":true,"at":<time>}` when the secretary read the models' notes online before it chose, `at` being the day it read them, as `contracts/board.md` 8.3 has the host send it (00:00 UTC of that day, or the post's `ts` when the secretary named no day); `{"online":false}` when it could not. `at` is there exactly when `online` is `true` |
 | `req` | optional on `post`: the requirement the brief belongs to. When absent on `post`, the home finds or opens it (`contracts/board.md` 7.1) and writes its id into `body.req` |
 | `agreements` | optional: the interface agreements of the requirement, each `{"text":…,"to":[…]}` or (when `req` was passed on `post`) `{"entry":"<id>"}` |
 | `replaces` | id of the brief this one replaces, or `null` |

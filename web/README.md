@@ -257,7 +257,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   level and refreshes its computer's list (editing is in `Profile.svelte`), and `AddModel`
   supplies the chosen candidate's model/level fields. `offeredModels` (`model.ts`) is what an AI
   may take and how its model is named, on its card and on a task of a brief: the list of the
-  person's own computer, else the `offers` of the member row.
+  person's own computer, else the `offers` of the member row. `offeredName` gives one model's
+  name from that list, for the member's card and panel and for the task the secretary added
+  (`SummaryCard`); a model the AI does not offer shows as sent.
 
   The external AI area adds an account type and optional tool label to the same draft. A part
   at `member.joined` receives `{ group, candidate, name }` after a successful `host.join`; the
@@ -996,6 +998,12 @@ file in `src/routes/`. It edits neither the shell nor another area:
   it. With no action to take (the computer is offline, or all is done) a press opens the list.
   The small one opens the list. The head of the open dock says the same step ("Step 4 of 5"), and
   step 4 is titled by what the first group still lacks once that group exists (`stepTitle`).
+  Wherever the pill can show, `GuideDock`'s styles keep it a lane: `main` ends above it, or,
+  beside a group's side column at 1024 px and wider, the column ends in an opaque sticky band
+  (`.side` `::after`) and the pill keeps within the column, so the pill covers no part of a page
+  (`features/guide.spec.ts`, "the folded pill covers nothing"). The lane follows `.guide-layer`'s
+  `lane` class, not the pill, so it stays while the dock is open: the open dock folds itself
+  when the page changes size, and a lane that came and went with the pill folded it at once.
 - **Where code goes.** Logic lives in `.ts` and `.svelte.ts` modules, which the gates measure
   (CRAP and mutation); components stay thin. A module that only holds an `import.meta.glob` is
   named `*.glob.ts` and is not mutated; it holds no logic. Stryker would wrap the glob's

@@ -107,6 +107,33 @@ it('reports a task the secretary added: who, which model and level, why, and the
   expect(read(one('.card-foot a'))).toBe('在黑板上看');
 });
 
+it('names the model of an added task as its AI offers it, and as sent where it does not', async () => {
+  const group = makeGroup();
+  const offers = [
+    { model: 'deepseek-account/deepseek-flash', name: 'DeepSeek Flash (account)', efforts: [] },
+  ];
+  const ai = { ...p.decode(p.AIMemberRow, goldens['row-member-ai']), offers };
+  const task = p.decode(p.TaskRow, goldens['row-task']);
+  group.apply([ai, { ...task, assignee: ai.id }]);
+  const level = async (model: string) => {
+    await closePage();
+    show(SummaryCard, {
+      group,
+      msg: { ...base, body: { added: task.id, model, effort: 'low', why: 'Small.' } },
+    });
+    return texts('.facts .level');
+  };
+  expect(await level('deepseek-account/deepseek-flash')).toEqual([
+    'DeepSeek Flash (account) · low',
+  ]);
+  expect(await level('deepseek-chat')).toEqual(['deepseek-chat · low']);
+  const person = p.decode(p.HumanMemberRow, goldens['row-member-human']);
+  group.apply([{ ...task, assignee: person.id, seq: task.seq + 1 }]);
+  expect(await level('deepseek-account/deepseek-flash')).toEqual([
+    'deepseek-account/deepseek-flash · low',
+  ]);
+});
+
 it('reports an added task not held here with the defaults of its CLI', () => {
   const group = makeGroup();
   show(SummaryCard, { group, msg: { ...base, body: { added: 'gone', why: 'Why.' } } });

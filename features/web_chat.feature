@@ -29,7 +29,7 @@ Feature: Chat main line of the web client
     And the message shows "@Codex" as a mention
 
   Scenario: The composer suggests a request to the secretary only while the group has one
-    Then the composer suggests "Send a request to the secretary, or @ one of your AIs"
+    Then the composer suggests "Ask the secretary, or @ your AI"
     When the group no longer has a secretary
     Then the composer suggests "@ an AI to give it work"
 

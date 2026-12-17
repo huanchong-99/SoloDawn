@@ -1381,7 +1381,7 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     await ctx.close();
   });
 
-  it('1279 px chat pill rule keeps collapsed pill clear of composer send button', async () => {
+  it('1279 px chat keeps the collapsed pill in its lane, clear of the composer send button', async () => {
     const ctx = await dev.browser.newContext({
       viewport: { width: 1279, height: 900 },
       locale: 'en-US',
@@ -1389,7 +1389,7 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     const page = await ctx.newPage();
     await page.goto(`${dev.base}?nomock#/groups/rZNvy-1jH6Z-BcPqA5U5BQ`);
     await seedBrowserGuide(page, { defaultsSet: true, hasGroup: true, collapsed: false });
-    await page.locator('.guide-pill.over-chat').waitFor();
+    await page.locator('.guide-pill').waitFor();
     await page.locator('.composer .send').waitFor();
 
     const rects = await page.evaluate(() => {
@@ -1408,6 +1408,69 @@ describe('guide layout, focus, and reduced motion in Chromium', () => {
     expect(disjoint).toBe(true);
     await ctx.close();
   });
+
+  /** What lies under the folded pill, beneath its own parts, at six points inside it: the frame
+   *  of the app in the pill's lane, or the band at the foot of a group's side column; never a part
+   *  of the page, wherever the page and the column are scrolled to. */
+  async function underPill(page: Page) {
+    return page.evaluate(() => {
+      const pill = document.querySelector('.guide-pill')!;
+      const main = document.querySelector('main')!;
+      for (const box of [main, ...document.querySelectorAll('.chat.sided > .side')]) {
+        box.scrollTop = (box.scrollHeight - box.clientHeight) / 2;
+      }
+      const at = pill.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].flatMap((x) =>
+        [0.2, 0.8].map((y) => {
+          const below = document
+            .elementsFromPoint(at.left + at.width * x, at.top + at.height * y)
+            .find((el) => !pill.contains(el))!;
+          const lane = !main.contains(below) || below.matches('.chat.sided > .side');
+          return lane ? 'lane' : `${below.tagName.toLowerCase()}.${below.className}`;
+        }),
+      );
+    });
+  }
+
+  it.each([
+    { width: 1360, height: 860, touch: false, hash: '#/nodes', group: false },
+    { width: 390, height: 844, touch: true, hash: '#/nodes', group: false },
+    { width: 768, height: 900, touch: false, hash: '#/groups/rZNvy-1jH6Z-BcPqA5U5BQ', group: true },
+    {
+      width: 1360,
+      height: 640,
+      touch: false,
+      hash: '#/groups/rZNvy-1jH6Z-BcPqA5U5BQ',
+      group: true,
+    },
+    {
+      width: 1024,
+      height: 640,
+      touch: true,
+      hash: '#/groups/rZNvy-1jH6Z-BcPqA5U5BQ/board',
+      group: true,
+    },
+  ])(
+    'the folded pill covers nothing of $hash at $width x $height (touch: $touch)',
+    async ({ width, height, touch, hash, group }) => {
+      const ctx = await dev.browser.newContext({
+        viewport: { width, height },
+        hasTouch: touch,
+        isMobile: touch,
+        locale: 'en-US',
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${dev.base}?nomock${hash}`);
+      await seedBrowserGuide(page, { defaultsSet: group, hasGroup: group, collapsed: true });
+      await page.locator('.guide-pill').waitFor();
+      if (!group) {
+        await page.locator('[data-guide="defaults"][data-unset]').first().click();
+        await page.locator('.defaults .editor').waitFor();
+      }
+      expect(await underPill(page)).toEqual(Array(6).fill('lane'));
+      await ctx.close();
+    },
+  );
 
   it.each([768, 1440])(
     'step 4 Add AI opens AddAI dialog visibly at %d px even when .side is hidden',

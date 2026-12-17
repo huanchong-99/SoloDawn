@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { homes } from '../../lib/groups.svelte';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
+  import { hostHomeOf } from '../../lib/terminal.svelte';
   import Avatar from '../Avatar.svelte';
   import Icon from '../Icon.svelte';
+  import { offeredName } from '../model/model';
 
   /** The secretary's summary card after a task or requirement is done (contracts/messages.md 2.5,
    *  contracts/board.md 4.2). */
@@ -35,10 +38,15 @@
   const minutes = $derived('minutes' in msg.body ? msg.body.minutes : 0);
   const duration = $derived(formatDuration(minutes, false));
   const reqDuration = $derived(formatDuration(minutes, true));
-  const addedLevel = $derived(
-    [added?.model || t('model.default'), added?.effort || t('model.default')].join(' · '),
-  );
   const assignee = $derived(taskRow ? group.member(taskRow.assignee) : undefined);
+  /** The model by the name its AI offers it under, as the other cards name it; as sent when
+   *  that is not known. */
+  const addedModel = $derived.by(() => {
+    if (!added?.model) return t('model.default');
+    if (assignee?.kind !== 'ai') return added.model;
+    return offeredName(hostHomeOf(homes, assignee.host), assignee, added.model) ?? added.model;
+  });
+  const addedLevel = $derived([addedModel, added?.effort || t('model.default')].join(' · '));
   const boardHref = $derived(
     href('board', { g: group.g, num: taskRow ? String(taskRow.num) : undefined }),
   );

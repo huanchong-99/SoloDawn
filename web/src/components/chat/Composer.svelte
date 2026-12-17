@@ -77,9 +77,12 @@
     return intoThread('thread.reply.hint') ?? t(mainHint);
   });
 
-  // The field is as tall as its text, up to its limit in the styles.
+  // The field is as tall as its text, up to its limit in the styles; while it is empty, as tall
+  // as its hint, which wraps where the field is too narrow for it: browsers count the hint in the
+  // height they give, as they count text.
   $effect(() => {
     void text;
+    void hint;
     field.style.height = 'auto';
     field.style.height = `${field.scrollHeight}px`;
   });
@@ -296,14 +299,6 @@
     resize: none;
     outline: none;
     line-height: 1.6;
-  }
-  /* The hint is one line, cut at the edge of a narrow field. */
-  /* It ends clear of the button beside it: where it is too long, its last characters thin out
-     (a browser draws no ellipsis in a multi-line field). */
-  textarea:placeholder-shown {
-    white-space: nowrap;
-    overflow: hidden;
-    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
   }
   form > .icon-btn {
     grid-area: at;

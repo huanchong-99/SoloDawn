@@ -470,9 +470,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     'The composer suggests a request to the secretary only while the group has one',
     ({ When, Then }) => {
       const hint = () => one<HTMLTextAreaElement>('.composer textarea').placeholder;
-      Then('the composer suggests "Send a request to the secretary, or @ one of your AIs"', () => {
+      Then('the composer suggests "Ask the secretary, or @ your AI"', () => {
         expect(group.info?.secretary).toBeDefined();
-        expect(hint()).toBe('Send a request to the secretary, or @ one of your AIs');
+        expect(hint()).toBe('Ask the secretary, or @ your AI');
       });
       When('the group no longer has a secretary', () => {
         const { secretary: _, ...info } = group.info!;

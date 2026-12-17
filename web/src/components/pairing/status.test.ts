@@ -106,6 +106,24 @@ it('shows local node copy on Onboarding when served from a local origin and keep
   expect(text('#prompt')).not.toContain('pair-browser');
 });
 
+// The page asks for an account type only of a CLI that offers more than one (PR 629), so the
+// last step promises the question only where there is one.
+it('says on the last step that the page asks for an account type only where there is a choice', () => {
+  vi.stubGlobal('navigator', { userAgentData: { platform: 'macOS' }, platform: '', userAgent: '' });
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  prefs.lang = 'zh-CN';
+  show(Onboarding, { params: {}, net: { source: 'mock', homes: [], path: () => undefined } });
+  expect(texts('.howto li b')[3]).toBe('回到这个页面');
+  expect(texts('.howto li > div > span')[3]).toBe(
+    '连接状态会自己更新。接上以后按页面提示继续：只有能选几种账号类型的 AI，页面才会问你选哪种。',
+  );
+  prefs.lang = 'en';
+  flushSync();
+  expect(texts('.howto li > div > span')[3]).toBe(
+    "The connection status updates by itself. Once connected, follow the page: it asks for an AI's account type only where there is more than one to choose from.",
+  );
+});
+
 it('shows link_expired on step 1 for an unpaired browser without Go to chats, and shows already_paired + link when paired', async () => {
   prefs.lang = 'zh-CN';
   show(StatusPanel, {

@@ -323,8 +323,18 @@ describe('the stage track', () => {
     expect(stageTone('planning')).toBeUndefined();
     expect(stageWord('working')).toBe('Working');
     expect(stageWord('accepting')).toBe('Working');
-    expect(stageWord('accepted')).toBe('Ready');
+    expect(stageWord('accepted')).toBe('Ready to archive');
     expect(stageWord('open')).toBe('');
+  });
+
+  // Every task final: what is left is the archive step, which the track marks as now. There is
+  // no acceptance since the review step went (PR 606).
+  it('words a requirement whose tasks are all final as waiting for its archive step', () => {
+    expect(stageWord('ready')).toBe('Ready to archive');
+    prefs.lang = 'zh-CN';
+    expect(stageWord('ready')).toBe('待归档');
+    expect(stageWord('accepted')).toBe('待归档');
+    expect(stageWord('archived')).toBe('已归档');
   });
 });
 

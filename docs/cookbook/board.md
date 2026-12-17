@@ -31,7 +31,7 @@ Each requirement shows a track of four steps and, beside it, the stage in words:
 | **Meeting** | The secretary offered a design meeting (stage **Offered**), or it runs (**Meeting**). A skipped meeting shows "Meeting · not held", and a requirement opened directly by a brief starts at **Plan**. |
 | **Plan** | The secretary writes a task brief and you confirm it (**Planning**). Once confirmed, the plan folds into one line: "Plan · confirmed by Alex · 3 tasks · 2 agreements · 4 criteria". |
 | **Work** | Tasks are running or waiting (**Working**). |
-| **Archive** | Every task is final (**Ready**), then the requirement is archived (**Archived**). |
+| **Archive** | Every task is final (**Ready to archive**): the secretary adds a closing task if the work needs one, then posts the summary and archives the requirement (**Archived**). |
 
 ### What changed in the chat
 
