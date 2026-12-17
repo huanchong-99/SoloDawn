@@ -181,9 +181,9 @@ func TestOffersOfAHandOver(t *testing.T) {
 			s.Tasks[task.ID] = task
 			res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, task.ID, tskC))
 			equal(t, res.Answer, store.Outcome{OK: true})
-			want := task
-			want.Seq, want.Assignee, want.Model, want.Effort = 11, tskC, tc.keeps.model, tc.keeps.effort
-			equal(t, briefRows(res), []any{want})
+			want, record := tskHandedOver(task, 11, 7, aiID, tskC)
+			want.Model, want.Effort = tc.keeps.model, tc.keeps.effort
+			equal(t, briefRows(res), []any{want, record})
 		})
 	}
 

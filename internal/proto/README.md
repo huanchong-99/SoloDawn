@@ -42,7 +42,8 @@ A submission is a `post` of kind `report`, and a host sends no task command
 but `fail` and `preempted`. The body of `handback` is `EmptyBody`: its text
 is the account. A manual
 pause's `TaskWait` and the `reassigned` state of an approval card
-(`ReassignedState`) carry `by`, the member who did it.
+(`ReassignedState`) carry `by`, the member who did it. So does the `system`
+message of a hand-over, `ReassignedBody`, with `from` and `to`, the AIs.
 
 Moved errors carry the destination device in `err.home`; codes remain text.
 

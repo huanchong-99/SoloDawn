@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -1021,6 +1022,39 @@ func TestTaskOfASeveralTaskBriefIsScopedToItsPart(t *testing.T) {
 	assign := r.makeInboxItem(proto.Item{Item: 1, Why: "assign", Task: proto.ID(tTaskID)}, nil, nil)
 	got, _, err := Compose(r.h, r.session(TaskSession, false, ""), ItemsTurn, []json.RawMessage{assign})
 	assertContains(t, got, err, part+"Notes of this group:\n")
+}
+
+// A person's change to a task is their decision: the secretary is told so,
+// and a hand-over names who gave the task from which AI to which
+// (contracts/task-machine.md section 5).
+func TestNoticesOfAPersonsChange(t *testing.T) {
+	r := newTurnRig(t)
+	sec := r.session(GroupSession, true, "c1")
+	record := mustJSON(t, proto.MessageRow[proto.ReassignedBody, proto.NoCard]{
+		RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 30},
+		Pos:       30, Group: tGroupID, Thread: &tTaskID, By: "system", Kind: "system", Timestamp: seamStart, Mentions: []string{},
+		Body: proto.ReassignedBody{SystemCode: proto.SystemCode{Code: "reassigned"}, Task: tTaskID, By: tAliceM, From: tAIID, To: tPeerID},
+	})
+	head := "== 1 of 1 · notice · information\nNotice (%s) on task T-12 \"Node: report connection path changes\"\n"
+	for code, want := range map[string]string{
+		"reassigned": "A person gave this task to another AI. That is their decision: the new assignee is confirmed, also where a brief named another AI, and its work counts against the brief. Do not give the task back or have its work done again.\n" +
+			"-- from the home in T-12 · information\nSystem: \"Alice\" handed this task from \"Claude Code\" (AI) to \"Codex\" (AI).",
+		"paused":    "A person paused this task. That is their decision: do not resume it yourself.",
+		"resumed":   "A person resumed this task. That is their decision: do not pause it again yourself.",
+		"cancelled": "A person cancelled this task. That is their decision: do not add its work again unless a person asks for it.",
+	} {
+		var msg json.RawMessage
+		item := proto.Item{Item: 1, AI: proto.ID(tSecID), Why: "notice", Task: proto.ID(tTaskID), Code: code}
+		if code == "reassigned" {
+			msg, item.Msg = record, proto.ID(tMsg1ID)
+		}
+		got, _, err := Compose(r.h, sec, ItemsTurn, []json.RawMessage{r.makeInboxItem(item, msg, nil)})
+		assertContains(t, got, err, fmt.Sprintf(head, code)+want)
+	}
+	checkInstructionCase(t, Session{Kind: GroupSession, Secretary: true}, []string{
+		"A person's hand-over, pause, resume or cancel of a task",
+		"A person's own message to an AI",
+	})
 }
 
 func TestDependencyCancelledNoticeAndInstructions(t *testing.T) {

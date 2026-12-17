@@ -163,7 +163,9 @@ func s2ExportSecretaryScript() string {
 		args["requester"] = s2PName
 		return []m5ToolCallSpec{{Name: "propose_brief", Args: args}}
 	}
-	return strings.TrimSuffix(m5ClaudeScript(brief("first task"), nil, brief("second task"), nil), "]}") + `,{"dir":"eof"}]}`
+	// The third and fourth turns are the notices of the owner's pause and
+	// resume (task-machine rows 12 and 13).
+	return strings.TrimSuffix(m5ClaudeScript(brief("first task"), nil, nil, nil, brief("second task"), nil), "]}") + `,{"dir":"eof"}]}`
 }
 
 func (w *s2ExportWorld) createTask(home *s2Node, title string, num int) error {
@@ -235,6 +237,9 @@ func (w *s2ExportWorld) queueMention() error {
 	if err := w.taskOp(c.P1, "pause"); err != nil {
 		return err
 	}
+	if err := w.waitSecretaryTurn(); err != nil {
+		return err
+	}
 	h := w.header("post")
 	if _, err := c.SendCmd(c.Q, c.Q.Conns[c.P1.ID()].conn, proto.Post[proto.EmptyBody]{
 		HomeCommand: h, Kind: "text", Text: "Carry this over to P2", Thread: &w.task,
@@ -249,6 +254,36 @@ func (w *s2ExportWorld) queueMention() error {
 		return fmt.Errorf("pending mentions on P1 = %v, want 1: %v", rows, err)
 	}
 	return nil
+}
+
+// waitSecretaryTurn waits for the secretary's turn on the notice of the
+// owner's pause, so that no row changes while the group is exported. Rows of
+// an earlier turn may still be in the buffer: only a turn that starts after
+// the task row reads paused counts, as the home sends rows in order.
+func (w *s2ExportWorld) waitSecretaryTurn() error {
+	var paused, working bool
+	return w.c.readGroupRowsUntil(w.c.P.Conns[w.c.P1.ID()], w.g, func(raw json.RawMessage) (bool, error) {
+		if !paused {
+			var task proto.TaskRow
+			paused = proto.Decode(raw, &task) == nil && proto.ID(task.ID) == w.task && task.State == "paused"
+			return false, nil
+		}
+		return matchS2WorkingThenWaiting(raw, w.secretary, &working), nil
+	})
+}
+
+// noticeTaken waits until the secretary's host has taken the notice of the
+// owner's resume, so that the next mention is a turn of its own. Its member
+// state is no sign here: its host still reports to P1 for a while.
+func (w *s2ExportWorld) noticeTaken(home *s2Node) error {
+	return waitUntilCtx(w.c.Ctx, 50*time.Millisecond, "the secretary's notice taken", func() error {
+		rows, err := readS2SQLiteRows(w.c.Ctx, s2ExportDB(home),
+			"SELECT count(*) FROM inbox WHERE g=? AND ai=? AND why='notice'", w.g, w.secretary)
+		if err != nil || !reflect.DeepEqual(rows, [][]any{{int64(0)}}) {
+			return fmt.Errorf("notices for the secretary = %v: %v", rows, err)
+		}
+		return nil
+	})
 }
 
 func s2ExportDB(node *s2Node) string {
@@ -529,6 +564,9 @@ func (w *s2ExportWorld) deliverMention() error {
 	if err := c.readGroupRowsUntil(c.P.Conns[c.P2.ID()], w.g, func(json.RawMessage) (bool, error) {
 		return w.resumedMentionTurn()
 	}); err != nil {
+		return err
+	}
+	if err := w.noticeTaken(c.P2); err != nil {
 		return err
 	}
 	return w.checkDelivery()

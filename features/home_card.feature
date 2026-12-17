@@ -59,12 +59,12 @@ Feature: Approval and decision cards in the home
     Then the card home answers ok
     And the approval card ended "reassigned" by "<member>"
     And the card task waits for "nothing"
-    And the card home has queued "assign ai-three task 1"
+    And the card home has queued "<queued>"
 
     Examples:
-      | who           | member    |
-      | the owner     | owner     |
-      | the secretary | secretary |
+      | who           | member    | queued                                          |
+      | the owner     | owner     | notice secretary task 1, assign ai-three task 1 |
+      | the secretary | secretary | assign ai-three task 1                          |
 
   Scenario Outline: Unauthorized signers and malformed card actions are refused
     Given a card home with an active task assigned to "ai-one"

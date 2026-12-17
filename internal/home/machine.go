@@ -355,6 +355,14 @@ func (m *taskMove) queue(it TaskItem) {
 
 func (m *taskMove) notice(code string) { m.queue(TaskItem{Why: itemNotice, Code: code}) }
 
+// told is the notice of a person's change to the task (section 5): the
+// secretary takes what a person decided and does not undo it.
+func (m *taskMove) told(code string) {
+	if m.by&ByAdmin != 0 {
+		m.notice(code)
+	}
+}
+
 func (m *taskMove) retire(f ItemFilter) { m.x.Retire = append(m.x.Retire, f) }
 
 // activate makes the task active with the wait it has then.
@@ -459,15 +467,16 @@ func (m *taskMove) assign() {
 }
 
 // setAssignee gives the task to another AI, with what it offers of the task's
-// model and effort: the cards the old one asked with are reassigned, so an
-// approval wait ends, and its queued items are retired.
+// model and effort: the thread records it, the cards the old one asked with
+// are reassigned, so an approval wait ends, and its queued items are retired.
 func (m *taskMove) setAssignee() {
 	old := m.t.Assignee
 	if m.e.Assignee == "" || m.e.Assignee == old {
 		return
 	}
 	m.t.Assignee, m.t.Model, m.t.Effort = m.e.Assignee, m.e.Model, m.e.Effort
-	m.x.Cards = "reassigned"
+	m.x.Cards, m.x.System = "reassigned", "reassigned"
+	m.told("reassigned")
 	m.retire(ItemFilter{AI: old})
 	m.forget(func(c PendingCard) bool { return c.Kind == waitApproval })
 	m.settle(waitApproval)
@@ -477,6 +486,7 @@ func (m *taskMove) setAssignee() {
 func (m *taskMove) pauseByHand() {
 	m.pause(waitManual)
 	m.t.Wait.By = m.e.Member
+	m.told("paused")
 }
 
 // resume is row 13; row 13b is activate alone.
@@ -489,12 +499,14 @@ func (m *taskMove) resume() {
 	}
 	m.activate()
 	m.queue(TaskItem{Why: itemResume, AI: m.t.Assignee})
+	m.told("resumed")
 }
 
 // cancel is row 15 for the cancelled task.
 func (m *taskMove) cancel() {
 	m.end(taskCancelled)
 	m.retire(ItemFilter{})
+	m.told("cancelled")
 }
 
 // orphaned is row 15 for a queued task that depends on the cancelled one.

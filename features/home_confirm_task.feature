@@ -13,9 +13,9 @@ Feature: A task role needs its owner's word
   Scenario: Denying the role notifies the secretary and later activation cannot bypass it
     When the first owner confirms a brief assigning two tasks to the other AI
     And the other owner denies the role card
-    Then the role delivery is "notice"
+    Then the role delivery is "notice confirm_denied"
     When the first owner pauses and resumes the role task
-    Then the role delivery is ""
+    Then the role delivery is "notice resumed"
 
   Scenario: An admin's reassignment to another owner's AI asks that owner
     When the first owner assigns the existing task to the other AI
@@ -25,7 +25,7 @@ Feature: A task role needs its owner's word
 
   Scenario: The owner's own reassignment is sufficient without a card
     When the other owner assigns the existing task to their AI
-    Then the role delivery is "assign"
+    Then the role delivery is "notice reassigned,assign"
     And no role-confirmation card was created
 
   Scenario: A replacement brief requires a new confirmation (A9.13)

@@ -113,7 +113,7 @@ func homeRoleSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the role delivery is "([^"]*)"$`, func(want string) error {
 		var kinds []string
 		for _, it := range w.queued {
-			kinds = append(kinds, it.Why)
+			kinds = append(kinds, strings.TrimSpace(it.Why+" "+it.Code))
 		}
 		if strings.Join(kinds, ",") != want {
 			return fmt.Errorf("delivery %+v, want %q", w.queued, want)

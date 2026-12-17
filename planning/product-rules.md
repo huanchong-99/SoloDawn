@@ -115,6 +115,12 @@ By the owner's decision of 2026-11-26
   the secretary coordinates with; mentioned in the chat, every AI answers with
   its own setting
   ([record](../docs/decisions/implemented/feature/2026-12-03-how-the-secretary-decides.md)).
+  (2026-12-17) What a person decides about a task stands: a hand-over, a
+  pause, a resume or a cancel by a person is told to the secretary as that
+  person's decision, the hand-over is written in the task's thread, and the
+  secretary does not undo any of them; a person's own message to an AI is
+  that AI's work, which the secretary does not plan again
+  ([record](../docs/decisions/implemented/bug-fix/2026-12-17-a-persons-change-to-a-task-stands.md)).
 - **R-23** `[S1]` Nothing starts before the brief is confirmed. `[B]` This
   holds for the first work of a requirement and for every brief. At most one
   brief of a requirement is pending: a newer brief of the same requirement, or

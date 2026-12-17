@@ -760,6 +760,11 @@ machine). Reports live in `cmd_report.go`, and `task add` in `cmd_taskadd.go`
   On a `queued` or `paused` task `Step` queues no work item. Then the queued tasks are looked
   at: giving a started task to an AI in another folder starts the task that was queued behind it,
   and a queued task that got another assignee starts when its new folder is free.
+- **A person's change is told.** `told` in the machine queues a `notice` for the secretary when an
+  admin sends row 11 with another assignee (`reassigned`), row 12 (`paused`), row 13 (`resumed`)
+  or row 15 (`cancelled`); the secretary's own commands and a host's queue none. `tskItems` gives
+  pause, resume and cancel the group's secretary for it; the cancel's notice comes before the
+  `dependency_cancelled` notices of the tasks that depended on it.
 - **Cards and queue.** Every step over an existing task passes the task's pending `approval` and
   `decision` cards from `c.Disk.Pending()`, oldest first. `Retire` withdraws matching items of that
   task from `c.Disk.Queued()`. `Cards` `reassigned` updates the
@@ -777,7 +782,10 @@ machine). Reports live in `cmd_report.go`, and `task add` in `cmd_taskadd.go`
   task's thread (or answers `conflict` if `n` is taken), mentioning the brief's requester when still
   a member and the assignee's owner without duplicates, and sets the `task_failed` notice's `msg` to
   that message. `task preempted` reads the jump message `msg` (`not_found` if absent) and writes
-  `system` `preempted` under id `n` in the task's thread. Both thread messages advance
+  `system` `preempted` under id `n` in the task's thread. A `task assign` that changes the
+  assignee writes `system` `reassigned` under id `n` in the task's thread (or answers `conflict`
+  if `n` is taken), with `by` the member id of the sender and `from` and `to` the AIs
+  (`tskAssigned`); an admin's notice of it names that message. These thread messages advance
   `task.thread.count` and `task.thread.last`. A group without a secretary queues no `notice`.
 - **Requirements.** `task assign` also answers `conflict` when the unfinished tasks of the task's
   requirement, with the assignee it sets, would work on more than one computer in a group without a

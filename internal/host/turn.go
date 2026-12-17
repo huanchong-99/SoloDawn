@@ -84,7 +84,6 @@ var itemBuilders = map[string]itemBuilder{
 
 var msgFormatters = map[string]func(proto.MsgRow) (string, error){
 	"brief":    formatBriefMsg,
-	"system":   formatSystemMsg,
 	"decision": formatDecisionMsg,
 	"approval": formatApprovalMsg,
 }
@@ -352,14 +351,19 @@ func (c *turnCtx) msgWho(msg *proto.MsgRow, thread string) string {
 	return c.place(thread)
 }
 
-func (c *turnCtx) memberLabel(id string) string {
+func (c *turnCtx) memberLabel(id string) string { return memberLabel(c.h.Rows, c.s.Group, id) }
+
+// memberLabel names a member of the group the way turn text does.
+func memberLabel(rows *Rows, group, id string) string {
 	switch id {
 	case "":
 		return "unknown"
 	case "system":
 		return "the home"
 	}
-	if m, ok := c.lookupMember(id); ok {
+	raw, _ := rows.Get(group, "member", id)
+	var m proto.MemberRow
+	if proto.Decode(raw, &m) == nil {
 		return formatSpeaker(m.Name, m.Kind == "ai")
 	}
 	return formatSpeaker(id, false)
@@ -602,7 +606,7 @@ func (c *turnCtx) buildDecided(p parsedItem, _ bool) (itemBlock, int, error) {
 	if p.msg == nil {
 		return itemBlock{why: "decided", authority: auth}, 0, nil
 	}
-	content, err := formatMsgContent(*p.msg)
+	content, err := formatMsgContent(*p.msg, c.memberLabel)
 	if err != nil {
 		return itemBlock{}, 0, err
 	}
@@ -710,13 +714,23 @@ func (c *turnCtx) buildNotice(p parsedItem, _ bool) (itemBlock, int, error) {
 	return itemBlock{why: "notice", authority: "information", body: body}, 0, nil
 }
 
+// noticeGuides end the headline of a notice whose case needs a word on what
+// the secretary does, or must not do (contracts/task-machine.md section 5).
+var noticeGuides = map[string]string{
+	"dependency_cancelled": "A task it depended on was cancelled, so it will stay queued and never start. set_task cannot clear its dependency or start it: cancel it with set_task, and if the work is still needed, replace it with add_task or a new brief.",
+	"reassigned":           "A person gave this task to another AI. That is their decision: the new assignee is confirmed, also where a brief named another AI, and its work counts against the brief. Do not give the task back or have its work done again.",
+	"paused":               "A person paused this task. That is their decision: do not resume it yourself.",
+	"resumed":              "A person resumed this task. That is their decision: do not pause it again yourself.",
+	"cancelled":            "A person cancelled this task. That is their decision: do not add its work again unless a person asks for it.",
+}
+
 func (c *turnCtx) noticeBody(it proto.Item, thread string, msg *proto.MsgRow) (string, error) {
 	lines := c.noticeHeadline(it, thread)
 	if it.Detail != "" {
 		lines = append(lines, oneLine(it.Detail))
 	}
-	if it.Code == "dependency_cancelled" {
-		lines = append(lines, "A task it depended on was cancelled, so it will stay queued and never start. set_task cannot clear its dependency or start it: cancel it with set_task, and if the work is still needed, replace it with add_task or a new brief.")
+	if guide, ok := noticeGuides[it.Code]; ok {
+		lines = append(lines, guide)
 	}
 	body, err := c.appendCarriedMsg(lines, msg)
 	if err != nil || msg == nil || it.Code != "decision_asked" {
@@ -756,7 +770,12 @@ func (c *turnCtx) taskNoticeHeadline(code, thread string) string {
 	return fmt.Sprintf("Notice (%s) on task %s", code, thread)
 }
 
-func formatMsgContent(msg proto.MsgRow) (string, error) {
+// formatMsgContent is the content of a message in turn text; label names
+// the members a system message names.
+func formatMsgContent(msg proto.MsgRow, label func(string) string) (string, error) {
+	if msg.Kind == "system" {
+		return formatSystemMsg(msg, label)
+	}
 	if fn, ok := msgFormatters[msg.Kind]; ok {
 		return fn(msg)
 	}
@@ -766,12 +785,18 @@ func formatMsgContent(msg proto.MsgRow) (string, error) {
 	return "(" + msg.Kind + ")", nil
 }
 
-func formatSystemMsg(msg proto.MsgRow) (string, error) {
-	var sys proto.SystemCode
-	if proto.Decode(msg.Body, &sys) != nil {
+// formatSystemMsg is a system message's code; a hand-over says who gave the
+// task from which AI to which (contracts/messages.md 2.11).
+func formatSystemMsg(msg proto.MsgRow, label func(string) string) (string, error) {
+	var sys proto.ReassignedBody
+	if proto.Decode(msg.Body, &sys.SystemCode) != nil {
 		return "", &Error{"bad_request", "invalid system body"}
 	}
-	return "System: " + sys.Code, nil
+	if sys.Code != "reassigned" {
+		return "System: " + sys.Code, nil
+	}
+	proto.Decode(msg.Body, &sys)
+	return fmt.Sprintf("System: %s handed this task from %s to %s.", label(sys.By), label(sys.From), label(sys.To)), nil
 }
 
 func (c *turnCtx) replacedContext() (string, error) {
@@ -822,7 +847,7 @@ func (c *turnCtx) formatHistory(msgs []proto.MsgRow) ([]string, error) {
 }
 
 func (c *turnCtx) formatHistoryEntry(m proto.MsgRow) (string, error) {
-	content, err := historyContent(m)
+	content, err := c.historyContent(m)
 	if err != nil {
 		return "", err
 	}
@@ -833,11 +858,11 @@ func (c *turnCtx) formatHistoryEntry(m proto.MsgRow) (string, error) {
 	return fmt.Sprintf("-- %s · %s · %s\n%s", m.Kind, c.fromIn(m.By, strVal(m.Thread)), authorityLabel(instruct), content), err
 }
 
-func historyContent(m proto.MsgRow) (string, error) {
+func (c *turnCtx) historyContent(m proto.MsgRow) (string, error) {
 	if m.Kind == "brief" && resolvedOutcome(m) {
 		return formatConfirmedBrief(m)
 	}
-	return formatMsgContent(m)
+	return formatMsgContent(m, c.memberLabel)
 }
 
 func resolvedOutcome(m proto.MsgRow) bool {

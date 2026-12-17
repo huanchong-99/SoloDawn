@@ -131,7 +131,7 @@ func (c *turnCtx) decisionInstruct(msg proto.MsgRow) bool {
 }
 
 func (c *turnCtx) formatCarriedMsg(msg proto.MsgRow) (string, error) {
-	content, err := formatMsgContent(msg)
+	content, err := formatMsgContent(msg, c.memberLabel)
 	if err != nil {
 		return "", err
 	}

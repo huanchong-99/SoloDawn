@@ -41,6 +41,11 @@ Feature: A host composes session instructions and turn text
       | secretary | one sent back with "Don't split" or other changes is answered by a new brief that has `replaces` at once |
       | secretary | only from the `models:` line of its assignee                                                                   |
       | secretary | answer it with `answer_decision`                                                                               |
+      | secretary | A person's hand-over, pause, resume or cancel of a task is their decision                                      |
+      | secretary | the new assignee's work counts against the brief. Never undo it yourself                                       |
+      | secretary | A person's own message to an AI, in the main line or in a task's thread, is that AI's work at the person's word |
+      | secretary | It is no new piece you found, also when it changes what a brief confirmed.                                     |
+      | secretary | This holds only for a person's own message: when an AI itself asks you for a new piece (`New piece:`)          |
       | task      | Choices inside your brief you make yourself and write as a `decision`                                          |
       | group     | do not call `start_task`; reply that the secretary adds it with `add_task`                                     |
 
@@ -116,6 +121,23 @@ Feature: A host composes session instructions and turn text
       Decision (id Zk3m8vN2pQ5rT7wX9yB1cA): Where should the notice go?
       Choice: A (Top bar)
       Keep it subtle.
+      """
+
+  Scenario: A person's hand-over reaches the secretary as their decision, with who gave the task from which AI to which
+    Given a host turn fixture
+    When the host composes the notice that the owner handed task 12 from "Claude Code" to "Codex"
+    Then the composed turn text is:
+      """
+      [SoloDawn] group "Website" · you are "Secretary" · secretary session
+      AI members (CLI on computer · folder · tier · state · skills):
+      - "Claude Code" · claude on node · /home/dev/website · standard · waiting
+      - "Codex" · codex on node · /home/dev/website-review · standard · waiting
+      - "Secretary" · claude on node · /home/dev/website · standard · waiting
+      == 1 of 1 · notice · information
+      Notice (reassigned) on task T-12 "Node: report connection path changes"
+      A person gave this task to another AI. That is their decision: the new assignee is confirmed, also where a brief named another AI, and its work counts against the brief. Do not give the task back or have its work done again.
+      -- from the home in T-12 · information
+      System: "owner" handed this task from "Claude Code" (AI) to "Codex" (AI).
       """
 
   Scenario: Continue and hand-back turns match their session kind

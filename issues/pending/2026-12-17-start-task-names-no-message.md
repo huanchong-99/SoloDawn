@@ -1,0 +1,5 @@
+### 2026-12-17 · limitation · a task an AI starts itself cannot name the message it came from
+
+- Symptom: in a real-model test of `main` (`bf128e918`, DeepSeek through DSH), AI 甲 made task T-4 from a person's follow-up in T-3's thread. The secretary's `task_started` notice of T-4 carried T-4's `task` message and nothing that linked it to the follow-up, so the secretary could not tell from the notice that 甲 was already doing the change it was about to brief.
+- Cause: `task start` has a `re` field (`planning/contracts/commands.md` 1.5), but the `start_task` tool takes only `title` and `plan` (`planning/contracts/mcp-tools.md` section 1), and the host always sends `Re: nil` (`internal/host/tools_task.go:95`). The task row and its `task` message therefore never name the message that led to the task.
+- Status: open. The secretary's instructions now say that a person's own message to an AI is that AI's work, which covers the case without the link; whether `start_task` should take `re` is not decided.

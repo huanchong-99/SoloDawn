@@ -96,7 +96,7 @@ func TestRoleReassignmentWait(t *testing.T) {
 	cardCommit(s, d, res)
 	card := cftFind(t, d, calB)
 	equal(t, s.Tasks[calTaskID].Wait.Kind, "confirm")
-	equal(t, len(res.Items), 0)
+	equal(t, res.Items, []home.Item{{AI: s.Group.Secretary, Why: "notice", Task: calTaskID, Msg: id(185), Code: "reassigned"}})
 	res = cardApply(t, s, d, receipts{}, guest, cfmAct(guest, 186, card.ID, "confirm", ""))
 	cardCommit(s, d, res)
 	equal(t, res.Answer.OK, true)
@@ -131,19 +131,27 @@ func TestRoleDeniedThenGivenByTheOwner(t *testing.T) {
 		t.Helper()
 		return task(by, "assign", fmt.Sprintf(`,"assignee":%q`, ai))
 	}
+	// The secretary is told of each of these, whoever's AI does the work.
+	told := func(code string, msg byte) home.Item {
+		it := home.Item{AI: s.Group.Secretary, Why: "notice", Task: first, Code: code}
+		if msg != 0 {
+			it.Msg = id(msg)
+		}
+		return it
+	}
 	send(guest, "act", fmt.Sprintf(`,"msg":%q,"action":"deny"`, cftFind(t, d, briefA).ID))
-	equal(t, give(browser, briefC), []home.Item{{AI: briefC, Why: "assign", Task: first, Msg: first}})
+	equal(t, give(browser, briefC), []home.Item{told("reassigned", 192), {AI: briefC, Why: "assign", Task: first, Msg: first}})
 	equal(t, len(s.Tasks[first].Asked), 0)
 
-	equal(t, give(guest, briefA), []home.Item{{AI: briefA, Why: "assign", Task: first, Msg: first}})
+	equal(t, give(guest, briefA), []home.Item{told("reassigned", 193), {AI: briefA, Why: "assign", Task: first, Msg: first}})
 	equal(t, len(s.Tasks[first].Asked), 0)
-	equal(t, task(browser, "pause", ""), []home.Item(nil))
-	equal(t, task(browser, "resume", ""), []home.Item{{AI: briefA, Why: "resume", Task: first}})
+	equal(t, task(browser, "pause", ""), []home.Item{told("paused", 0)})
+	equal(t, task(browser, "resume", ""), []home.Item{{AI: briefA, Why: "resume", Task: first}, told("resumed", 0)})
 	equal(t, s.Tasks[second].Asked, []string{briefB})
 
 	give(browser, briefC)
-	equal(t, give(browser, briefA), []home.Item{})
+	equal(t, give(browser, briefA), []home.Item{told("reassigned", 197)})
 	equal(t, s.Tasks[first].Asked, []string{briefA})
 	task(browser, "pause", "")
-	equal(t, task(browser, "resume", ""), []home.Item{})
+	equal(t, task(browser, "resume", ""), []home.Item{told("resumed", 0)})
 }
