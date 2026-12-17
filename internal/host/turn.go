@@ -25,6 +25,7 @@ var (
 const (
 	maxNoteBytes     = 8192
 	notePageLimit    = 100
+	threadPageLimit  = 100
 	historyLimit     = 20
 	readOwnerSetting = `SELECT coalesce((SELECT json_extract(value, '$') FROM setting WHERE key = 'owner'), '')`
 )
@@ -460,7 +461,7 @@ func (c *turnCtx) buildAssign(p parsedItem, first bool) (itemBlock, int, error) 
 
 func (c *turnCtx) assignBody(task proto.TaskRow, msg *proto.MsgRow, first bool) (string, error) {
 	if c.isFirstTaskTurn(first) {
-		return c.firstAssignBody(task, msg)
+		return c.firstTaskBody(task, msg)
 	}
 	if msg != nil && msg.Kind != "task" {
 		return c.formatCarriedMsg(*msg)
@@ -472,15 +473,83 @@ func (c *turnCtx) isFirstTaskTurn(first bool) bool {
 	return first && c.s.Kind == TaskSession && c.s.CLISession == ""
 }
 
-func (c *turnCtx) firstAssignBody(task proto.TaskRow, msg *proto.MsgRow) (string, error) {
+// firstTaskBody is the first turn of a task session, whatever item starts it,
+// assign or resume (contracts/drivers.md section 3): the task's lines, the
+// hand-over that gave the task to this AI after its Task and Folder lines,
+// and the message the item carries.
+func (c *turnCtx) firstTaskBody(task proto.TaskRow, msg *proto.MsgRow) (string, error) {
 	lines, err := c.taskStartLines(task)
 	if err != nil {
 		return "", err
 	}
+	handOver, err := c.handOverLines(task.ID)
+	if err != nil {
+		return "", err
+	}
+	lines = slices.Insert(lines, 2, handOver...)
 	if msg != nil && msg.Kind == "task" {
 		msg = nil
 	}
 	return c.appendCarriedMsg(lines, msg)
+}
+
+// handOverLines word the newest hand-over in the task's thread that gave the
+// task to this AI: who gave it from which AI, and that the AI works in its
+// own folder only, which a brief or a thread that names the earlier AI's
+// folder means. None when no person or AI handed the task to it.
+func (c *turnCtx) handOverLines(task string) ([]string, error) {
+	sys, err := c.latestHandOver(task)
+	if err != nil || sys.Code == "" {
+		return nil, err
+	}
+	from := c.memberLabel(sys.From)
+	return []string{
+		fmt.Sprintf("%s handed this task to you from %s.", c.memberLabel(sys.By), from),
+		fmt.Sprintf("Work only in your own folder. What %s changed stays in its folder; where the brief or the thread names that folder, it means yours.", from),
+	}, nil
+}
+
+// latestHandOver reads the task's thread from the home, newest first, page by
+// page, up to the first system message reassigned whose to is this AI; its
+// Code is "" when the thread holds none.
+func (c *turnCtx) latestHandOver(task string) (proto.ReassignedBody, error) {
+	var before int64
+	for {
+		page, err := c.fetchThreadPage(task, before)
+		if err != nil {
+			return proto.ReassignedBody{}, err
+		}
+		sys, last := c.handOverIn(page.Rows)
+		if sys.Code != "" || !page.More || last == 0 {
+			return sys, nil
+		}
+		before = last
+	}
+}
+
+// handOverIn is the first message of rows, newest first, that hands the task
+// to this AI, else nothing and the position of the last row, before which the
+// next page starts.
+func (c *turnCtx) handOverIn(rows []json.RawMessage) (proto.ReassignedBody, int64) {
+	var last int64
+	for _, raw := range rows {
+		var msg proto.MsgRow
+		var sys proto.ReassignedBody
+		proto.Decode(raw, &msg)
+		proto.Decode(msg.Body, &sys)
+		if sys.Code == "reassigned" && sys.To == c.s.Member {
+			return sys, 0
+		}
+		last = msg.Pos
+	}
+	return proto.ReassignedBody{}, last
+}
+
+func (c *turnCtx) fetchThreadPage(task string, before int64) (proto.Fetched, error) {
+	build := func(id int64) any {
+		return proto.FetchThread{FetchPage: c.fetchPage(id, before, threadPageLimit), Thread: &task}
+	}
+	return fetchFrom(context.Background(), c.h, c.s.Home, build)
 }
 
 func (c *turnCtx) taskStartLines(task proto.TaskRow) ([]string, error) {
@@ -595,9 +664,20 @@ func formatBriefMsg(msg proto.MsgRow) (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
-func (c *turnCtx) buildResume(p parsedItem, _ bool) (itemBlock, int, error) {
-	body := fmt.Sprintf("Task %s resumed. Continue the task.", c.taskRef(string(p.item.Task)))
-	return itemBlock{why: "resume", authority: "instruction", body: body}, 0, nil
+func (c *turnCtx) buildResume(p parsedItem, first bool) (itemBlock, int, error) {
+	body, err := c.resumeBody(p, first)
+	return itemBlock{why: "resume", authority: "instruction", body: body}, 0, err
+}
+
+// resumeBody is the first turn of a task session that a resume opens, as an
+// assign opens one: a task handed to this AI while it was paused; else the
+// resume of the session's own work.
+func (c *turnCtx) resumeBody(p parsedItem, first bool) (string, error) {
+	task, ok := c.lookupTask(string(p.item.Task))
+	if ok && c.isFirstTaskTurn(first) {
+		return c.firstTaskBody(task, p.msg)
+	}
+	return fmt.Sprintf("Task %s resumed. Continue the task.", c.taskRef(string(p.item.Task))), nil
 }
 
 func (c *turnCtx) buildDecided(p parsedItem, _ bool) (itemBlock, int, error) {

@@ -20,6 +20,7 @@ const (
 	m5Crash      = "a crash"
 	m5Submission = "a submission"
 	m5TakenUp    = "Continuing T-1."
+	m5Working    = "Working on T-1."
 )
 
 type m5Failures struct {
@@ -37,6 +38,55 @@ func m5RegisterFailureSteps(sc *godog.ScenarioContext, w *m5World) {
 	sc.Step(`^the task is active without failures, and "(Claude|Codex)" continues it in its own workspace$`, func(name string) error {
 		return m5FinalStep(w, func() error { return x.verifyTakenUp(name) })()
 	})
+	sc.Step(`^"Claude" works on the task, and the owner pauses it, hands it to "Codex" and resumes it$`, x.stepPauseHandOverResume)
+	sc.Step(`^the first turn of "(Claude|Codex)" in task (\d+) carries the task in its own folder, and says that (.+) handed it the task from "(Claude|Codex)"$`, w.verifyHandedOverFirstTurn)
+}
+
+// stepPauseHandOverResume has Claude work one turn on the task; the owner
+// then pauses it, gives it to Codex and resumes it, and Codex posts once.
+func (x *m5Failures) stepPauseHandOverResume() error {
+	w := x.w
+	w.writeScriptFile("claude", m5ClaudeScript(m5PostCall(m5Working)))
+	w.release(w.claudeM)
+	if err := w.waitFor("Claude to work on the task", func() bool { return w.hasMsgWithText(m5Working) }); err != nil {
+		return err
+	}
+	if err := m5WaitAllDormant(w.cluster.Nodes[0].Host); err != nil {
+		return err
+	}
+	w.writeScriptFile("codex", m5CodexScript("codex-resumes", m5PostCall(m5TakenUp)))
+	for _, fields := range []map[string]any{{"op": "pause"}, {"op": "assign", "assignee": w.codexM}, {"op": "resume"}} {
+		if err := x.ownerTaskCmd(fields); err != nil {
+			return fmt.Errorf("task %s: %w", fields["op"], err)
+		}
+	}
+	return nil
+}
+
+// verifyHandedOverFirstTurn checks the first turn of name's session of the
+// task: the task's start in its own folder, with the hand-over that by made
+// from the earlier AI after the Folder line (contracts/drivers.md section 3).
+func (w *m5World) verifyHandedOverFirstTurn(name string, num int, by, from string) error {
+	t, _ := w.taskByNum(num)
+	key := host.SessionKey{Group: w.groupID, Member: w.findMemberByName(name), Task: t.ID}
+	w.mu.Lock()
+	i := slices.IndexFunc(w.turnTrace, func(tr m5TurnTrace) bool { return tr.Key == key })
+	var text string
+	if i >= 0 {
+		text = w.turnTrace[i].Text
+	}
+	w.mu.Unlock()
+	want := strings.Join([]string{
+		fmt.Sprintf("Task T-%d %q", num, t.Title),
+		fmt.Sprintf("Folder: %s (your workspace in this group)", w.workspaces[name]),
+		fmt.Sprintf("%s handed this task to you from %q (AI).", by, from),
+		fmt.Sprintf("Work only in your own folder. What %q (AI) changed stays in its folder; where the brief or the thread names that folder, it means yours.", from),
+		"Goal: ",
+	}, "\n")
+	if !strings.Contains(text, want) {
+		return fmt.Errorf("the first turn of %s in T-%d:\n%s\nwant it to hold:\n%s", name, num, text, want)
+	}
+	return nil
 }
 
 // stepEndings gives Claude one turn for each ending, and checks after each

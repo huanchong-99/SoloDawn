@@ -1307,7 +1307,8 @@ into a new brief for the same requirement, which the requester confirms.
 What a person asked an AI for themselves, in the main line or in a task's
 thread, is no piece the secretary judges: it is that AI's work, in that
 task or in a task of its own, and the secretary plans it neither here nor
-in a brief (`flows/task.md` G). This holds only for a person's own
+in a brief (`flows/task.md` G), nor forwards or repeats it to that AI, which
+receives it, also after its task has ended. This holds only for a person's own
 message: a new piece an AI itself asks for (`New piece:`), or a change of
 what was confirmed, is judged as above.
 The last step of a requirement is not fixed either: whether its work is

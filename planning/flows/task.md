@@ -141,7 +141,12 @@ session; nothing is moved, pushed or removed, and what that AI changed
 stays in its folder. The new assignee starts in its own folder and finds
 out from the thread, or by asking the previous one, where the work is. Its
 session starts with the task's model and level where that AI offers them,
-else with its own setting (`contracts/step-3/profiles.md` section 9).
+else with its own setting (`contracts/step-3/profiles.md` section 9). Its
+first turn, whether the task starts at once, after its dependencies, after
+another owner's word or on a resume, words the hand-over that the thread
+holds: who gave it the task from which AI, that it works in its own folder
+only, and that a brief or a thread naming the previous AI's folder means
+its own (`contracts/drivers.md` section 3).
 
 H writes the hand-over in the task's thread: who gave the task from which
 AI to which (`contracts/messages.md` 2.11). When a person did, SEC is told
@@ -188,7 +193,9 @@ Every outcome is a row of `contracts/task-machine.md`; this is only the map.
   starts a task of its own for a change. SEC learns of that task from its
   `task_started` notice and does not plan the follow-up again, also when
   it changes what a brief confirmed: the person who asked for it is the
-  person who decides it.
+  person who decides it. Nor does SEC forward or repeat it to the AI: the
+  mention reaches the AI by itself, and one queued behind a turn of the AI
+  waits for its next turn, though SEC may already see it unanswered.
 
 ## H. Follow-up by the secretary (R-22)
 
