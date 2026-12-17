@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -25,12 +26,12 @@ var (
 
 func init() {
 	Register(Tools, "board_put", Tool{
-		Description: "Write a new entry on a requirement's section of the group board, or update or close an existing one.",
+		Description: "Write a new entry on a requirement's section of the group board, or update or close a written entry (E-…). A task (T-…) is not changed here: it moves with the task tools, and refs can name it.",
 		Schema:      boardPutSchema,
 		Call:        callBoardPut,
 	})
 	Register(Tools, "board_read", Tool{
-		Description: "Read a requirement's section of the group board, or one written entry with its version history.",
+		Description: "Read a requirement's section of the group board, or one entry by its id: a written entry (E-…) with its version history, or a task (T-…).",
 		Schema:      boardReadSchema,
 		Call:        callBoardRead,
 	})
@@ -260,7 +261,7 @@ func resolveBoardRef(h *Host, group, ref string) (proto.ID, error) {
 		row, err := resolveBoardEntry(h, group, ref)
 		return proto.ID(row.ID), err
 	}
-	if strings.HasPrefix(ref, "T-") {
+	if isTaskLabel(ref) {
 		return resolveTaskID(h, group, ref)
 	}
 	return "", missingTargetError("ref", ref, validBoardRefs(h, group))
@@ -391,6 +392,9 @@ func loadSectionEntries(ctx context.Context, h *Host, c Caller, reqRow proto.Req
 }
 
 func readBoardEntryHistory(ctx context.Context, h *Host, c Caller, reqRow proto.ReqRow, label string) (boardEntryHistoryResult, error) {
+	if isTaskLabel(label) {
+		return readTaskAsEntry(h, c.Group, label)
+	}
 	row, err := resolveHistoryTarget(ctx, h, c, reqRow, label)
 	if err != nil {
 		return boardEntryHistoryResult{}, err
@@ -404,6 +408,21 @@ func readBoardEntryHistory(ctx context.Context, h *Host, c Caller, reqRow proto.
 	return boardEntryHistoryResult{
 		Entry:    toBoardReadEntry(entry),
 		Versions: versions,
+	}, nil
+}
+
+// readTaskAsEntry answers board_read for a task's label ("T-<num>"): the task
+// as its section shows it (contracts/board.md 3.1), with no versions, as a
+// task row keeps none.
+func readTaskAsEntry(h *Host, group, label string) (boardEntryHistoryResult, error) {
+	id, err := resolveTaskID(h, group, label)
+	if err != nil {
+		return boardEntryHistoryResult{}, err
+	}
+	snap := loadBoardSnapshot(h, group, nil, false)
+	return boardEntryHistoryResult{
+		Entry:    toBoardReadEntry(mapTaskEntry(snap, snap.tasksByID[string(id)])),
+		Versions: []boardReadVersion{},
 	}, nil
 }
 
@@ -587,10 +606,19 @@ func generalReqRow(reqs []proto.ReqRow, group string) proto.ReqRow {
 	}
 }
 
-// resolveBoardEntry finds a live written board entry by label ("E-<pos>").
+// resolveBoardEntry finds a live written board entry by label ("E-<pos>"). A
+// task's label names no written entry: it is refused as such, so that an AI
+// that read it on the board learns what to use instead.
 func resolveBoardEntry(h *Host, group, ref string) (proto.BoardRow, error) {
+	if isTaskLabel(ref) {
+		return proto.BoardRow{}, badBoardRequest(fmt.Sprintf("entry %q is a task, not a written entry: a task changes only through the task tools (submit_task ends your own), and refs can name it; entry takes the E-… of a written entry", ref))
+	}
 	rows, _, _ := loadLiveBoards(h.Rows, group)
 	return findBoardByLabel(rows, ref)
+}
+
+func isTaskLabel(ref string) bool {
+	return strings.HasPrefix(ref, "T-")
 }
 
 func findBoardByLabel(boards []proto.BoardRow, label string) (proto.BoardRow, error) {

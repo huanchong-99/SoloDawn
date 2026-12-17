@@ -222,7 +222,8 @@ Additions to `features/home_brief.feature`.
   and for a claim that waits its status and holder.
 - **A12.50** `board_put` resolves labels to ids (the entry to change,
   `refs`, `to`) and refuses what it cannot send: an unknown label with
-  `not_found`, neither `kind` nor `entry` with `bad_request`, a secret
+  `not_found`, neither `kind` nor `entry` with `bad_request`, a task's
+  `T-…` as `entry` with `bad_request` that says it is a task, a secret
   pattern with `secret`, each before anything is sent; the home's `limit`
   is the tool's error.
 - **A12.51** In a group session the requirement is named: `board_put`
@@ -230,7 +231,8 @@ Additions to `features/home_brief.feature`.
   and no task; `meeting_pass` sends `req pass`.
 - **A12.52** `board_read` returns the written entries and the tasks as
   entries, in the order of the groups, with `approved`, and without closed
-  entries unless asked; with `entry` it fetches the versions; for an
+  entries unless asked; with `entry` it fetches the versions, and for a
+  task's `T-…` answers the task as listed, with no versions; for an
   archived requirement it fetches the entries page by page. The tool lists
   of the five kinds of session are those of `tools.json`.
 

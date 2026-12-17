@@ -1050,6 +1050,7 @@ func TestProposeBriefReqAgreementsAfterAndErrors(t *testing.T) {
 		{func(m map[string]any) { m["agreements"] = []map[string]any{{"text": secTestToken}} }, "secret", ""},
 		{func(m map[string]any) { m["req"] = "REQ-99" }, "not_found", `unknown requirement "REQ-99"`},
 		{func(m map[string]any) { m["agreements"] = []map[string]any{{"entry": "E-999"}} }, "not_found", `valid: E-640, E-825)`},
+		{func(m map[string]any) { m["agreements"] = []map[string]any{{"entry": "T-12"}} }, "bad_request", `entry "T-12" is a task, not a written entry`},
 		{func(m map[string]any) {
 			m["agreements"] = []map[string]any{{"text": "Rule", "to": []string{"owner"}}}
 		}, "not_found", `unknown AI member "owner" (valid: Claude Code, Codex, Secretary)`},
