@@ -31,6 +31,20 @@ Feature: Task commands in the home
     And task 1 is "active" with no wait
     And task 1 has 0 failures and the home queued "assign ai-two with its task message"
 
+  Scenario Outline: A task handed over to an AI on another CLI keeps of its model and effort what that one offers
+    Given a group home for task commands
+    And task 1 is active for "ai-one" from a confirmed brief
+    And task 1 was given the model "<model>" and the effort "high"
+    And "ai-two" runs another CLI, which offers the model "gpt-5.4" with the efforts "low, high"
+    When the secretary assigns task 1 to "ai-two"
+    Then the home answers ok to the task command
+    And task 1 has the model "<kept model>" and the effort "<kept effort>"
+
+    Examples:
+      | model   | kept model | kept effort |
+      | opus    |            |             |
+      | gpt-5.4 | gpt-5.4    | high        |
+
   Scenario: Cancelling a task expires its pending approval, retires its items and tells the secretary of a dependent task
     Given a group home for task commands
     And task 1 is active for "ai-one" from a confirmed brief

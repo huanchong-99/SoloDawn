@@ -208,11 +208,13 @@ Optional:
 
 The last five follow `created` on the wire, in this order; the examples
 and rules of the first three are in `contracts/board.md` 2.7 and section 7.
-The last two are written when the task is created and never change: from
-its entry of the brief or, when the person changed them, from the `arg` of
-the `confirm` (`contracts/commands.md` 1.4); for an added task, from its
-`task add`. A direct task has none. `row-task-choice.json` is an added task
-with `model` and `effort`.
+The last two are written when the task is created: from its entry of the
+brief or, when the person changed them, from the `arg` of the `confirm`
+(`contracts/commands.md` 1.4); for an added task, from its `task add`. A
+direct task has none. Afterwards they change only when the task gets an
+assignee that does not offer them, which removes them
+(`contracts/task-machine.md` row 11). `row-task-choice.json` is an added
+task with `model` and `effort`.
 
 What the mock-up badges map to. A task shows one badge: the first row,
 from the top, whose condition holds. This is the badge of the task card; on

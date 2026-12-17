@@ -80,8 +80,10 @@ func tskAssign(s *State, c Command) (Result, *Refusal) {
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
-	busy := s.tskBusy(s.Tasks, string(p.ID), string(p.Assignee))
-	task, fx, refusal := s.tskStep(c, p.ID, Event{Kind: OnAssign, Assignee: string(p.Assignee), Busy: busy})
+	was, to := s.Tasks[string(p.ID)], string(p.Assignee)
+	ev := Event{Kind: OnAssign, Assignee: to, Busy: s.tskBusy(s.Tasks, string(p.ID), to)}
+	ev.Model, ev.Effort = offersKept(s.AIs[was.Assignee], s.AIs[to], was.Model, was.Effort)
+	task, fx, refusal := s.tskStep(c, p.ID, ev)
 	if refusal != nil {
 		return Result{}, refusal
 	}
