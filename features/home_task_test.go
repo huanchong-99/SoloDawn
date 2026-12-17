@@ -115,6 +115,7 @@ func homeTaskCheckSteps(sc *godog.ScenarioContext, w *homeTaskWorld) {
 	sc.Step(`^the home queued "([^"]*)"$`, w.checkQueued)
 	sc.Step(`^task (\d+) has (\d+) failures and the home queued "([^"]*)"$`, w.checkForgiven)
 	sc.Step(`^the thread of task (\d+) holds a "([^"]*)" system message (mentioning|for) the owner$`, w.checkSystemMsg)
+	sc.Step(`^the thread of task (\d+) records that the (secretary|owner) handed it from "([^"]*)" to "([^"]*)"$`, w.checkHandOver)
 	sc.Step(`^task (\d+) is "([^"]*)" waiting for "([^"]*)" set by the (secretary|owner)$`, w.checkPausedBy)
 	sc.Step(`^the pending approval of task (\d+) is "([^"]*)" and its queued item is retired$`, w.checkCancelledEffects)
 }
@@ -353,6 +354,7 @@ func (w *homeTaskWorld) assignBy(who string, num int, target string) error {
 }
 
 func (w *homeTaskWorld) pauseBy(who string, num int) error {
+	w.items = nil
 	by, as := w.actor(who)
 	cmd := proto.TaskCommand{
 		HomeCommand: proto.HomeCommand{Type: "task", Nonce: w.nextID(), Timestamp: w.now.UnixMilli(), Group: proto.ID(w.state.ID), As: as},
@@ -554,6 +556,30 @@ func (w *homeTaskWorld) checkSystemMsg(num int, code, mode string) error {
 		}
 	}
 	return fmt.Errorf("no %s system message (%s owner) in thread of task %d", code, mode, num)
+}
+
+// checkHandOver finds the system message of a hand-over in the task's thread,
+// and sees that a notice of it names it.
+func (w *homeTaskWorld) checkHandOver(num int, who, from, to string) error {
+	t := w.taskByNum(num)
+	want := proto.ReassignedBody{SystemCode: proto.SystemCode{Code: "reassigned"}, Task: t.ID, By: w.members[who], From: w.members[from], To: w.members[to]}
+	for _, m := range w.store.msgs {
+		var b proto.ReassignedBody
+		json.Unmarshal(m.Body, &b)
+		if m.Kind == "system" && m.Thread != nil && *m.Thread == t.ID && b == want {
+			return w.noticeNames(m.ID)
+		}
+	}
+	return fmt.Errorf("no system message in the thread of task %d says the %s handed it from %s to %s", num, who, from, to)
+}
+
+func (w *homeTaskWorld) noticeNames(record string) error {
+	for _, it := range w.items {
+		if it.Code == "reassigned" && it.Msg != record {
+			return fmt.Errorf("the notice names %q, not the hand-over %q", it.Msg, record)
+		}
+	}
+	return nil
 }
 
 func homeTaskMatchesSys(m proto.MsgRow, taskID, code, mode, owner string) bool {

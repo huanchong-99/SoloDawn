@@ -416,6 +416,14 @@ Which fields do you need in the path event?
   option.
 - A task without a brief (`direct` origin) shows `Plan: <plan>`
   when `plan` is not empty.
+- A `system` message reads `System: <code>`. A hand-over names its members:
+  `System: "<by>" handed this task from "<from>" (AI) to "<to>" (AI).`
+  (`contracts/messages.md` 2.11). The headline of a notice whose case needs
+  a word on what the secretary does is followed by a line that says it:
+  `dependency_cancelled`, and the cases of a person's change to a task,
+  `reassigned`, `paused`, `resumed` and `cancelled`, each of which says
+  that it is that person's decision and what not to undo
+  (`contracts/task-machine.md` section 5).
 - Text from other members is included verbatim below the header and never
   above it. A label is context for the model; it enforces nothing.
 - Notes: the newest 100 notes, up to 8 KiB (`8,192` UTF-8 bytes of
@@ -732,7 +740,12 @@ Contents:
   `request_decision`. A question in the main line is only for understanding
   a request. The criteria of a brief are what the requester asked for: the
   secretary adds none, and changes none that a person confirmed without a
-  new brief that they confirm (`contracts/step-2/labels.md` section 4).
+  new brief that they confirm (`contracts/step-2/labels.md` section 4). A
+  person's own message to an AI, in the main line or in a task's thread,
+  is that AI's work at the person's word: the AI answers it in that task
+  or in a task of its own (`task_started`), and the secretary does not
+  plan it again (no brief, no `add_task`, no hand-over); it is no new piece
+  the secretary found, also when it changes what a brief confirmed.
   `set_task` gives a new assignee the task and its brief in the task's own
   session, so the secretary does not also mention them in the main line
   about it. Each AI works in a folder on its computer; AIs on one computer
@@ -762,17 +775,23 @@ Contents:
   when reassigning, pausing, resuming or cancelling a task, giving tasks
   otherwise than the tiers alone would, or settling on something you will
   keep doing; when a task finishes, look at paused tasks (`list_tasks`) and
-  resume those whose reason is gone. Before you cancel or reassign a task
-  that has started, ask its assignee to say what state it leaves in its
-  folder. When told a task is quiet or has failed, decide: ask in its
-  thread, reassign, or bring it to a person (`request_decision`). Write a
-  note (`note_put`) only when a person asks for one. Choose assignees task
-  by task in order: never `limited` or `offline`, the window and shared
-  subscriptions first, then tier (how much work the owner wants each AI
-  given), skills (hard and special tasks go to matching skills, else higher
-  tier), and spreading independent tasks (`contracts/step-3/profiles.md`
-  section 3); name a style preset in the brief when the group has one that
-  fits.
+  resume those whose reason is gone. A person's hand-over, pause, resume
+  or cancel of a task is their decision, and the secretary is told of each
+  (`contracts/task-machine.md` section 5): it takes it as confirmed, also
+  where a brief named another AI, so the new assignee's work counts against
+  the brief, and never undoes it (no `set_task` back, no task added for the
+  same work again, no resume of a task a person paused); if it thinks the
+  decision wrong, it asks that person with `request_decision`. Before you
+  cancel or reassign a task that has started, ask its assignee to say what
+  state it leaves in its folder. When told a task is quiet or has failed,
+  decide: ask in its thread, reassign, or bring it to a person
+  (`request_decision`). Write a note (`note_put`) only when a person asks
+  for one. Choose assignees task by task in order: never `limited` or
+  `offline`, the window and shared subscriptions first, then tier (how much
+  work the owner wants each AI given), skills (hard and special tasks go to
+  matching skills, else higher tier), and spreading independent tasks
+  (`contracts/step-3/profiles.md` section 3); name a style preset in the
+  brief when the group has one that fits.
   - **Splitting, the board and the design meeting.** The group has one
     board, in a section per requirement; the secretary's turn lists every
     open requirement, and `board_read` reads one. For a new request, the

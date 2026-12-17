@@ -1304,6 +1304,10 @@ with no new confirmation.
 
 The secretary judges small from large (R-2): small goes here, large goes
 into a new brief for the same requirement, which the requester confirms.
+What a person asked an AI for themselves, in the main line or in a task's
+thread, is no piece the secretary judges: it is that AI's work, in that
+task or in a task of its own, and the secretary plans it neither here nor
+in a brief (`flows/task.md` G).
 The last step of a requirement is not fixed either: whether its work is
 merged, handed over or left as it is depends on the project, and the
 secretary arranges that step with `add_task` inside the requirement, so

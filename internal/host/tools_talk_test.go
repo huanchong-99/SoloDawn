@@ -493,6 +493,8 @@ func TestReadThreadShowsWhatABodyHolds(t *testing.T) {
 			Question: "Where?", Options: []proto.DecisionOption{{ID: "A", Label: "Top", Effect: "Visible."}, {ID: "B", Label: "Foot", Effect: "Quiet."}}, To: []string{"u1"},
 		}, "Decision (id m): Where?\n- A (Top): Visible.\n- B (Foot): Quiet."},
 		{"approval", "approved", proto.ApprovalBody{Tool: "Bash", Command: "pnpm install", Category: "command", Approvers: []string{"u1"}}, "Approval (approved) of Bash:\npnpm install"},
+		{"system", "", proto.ReassignedBody{SystemCode: proto.SystemCode{Code: "reassigned"}, Task: talkTask2ID, By: talkOwnerID, From: talkAI1ID, To: talkAI2ID},
+			"System: \"owner\" handed this task from \"Claude Code\" (AI) to \"Codex\" (AI)."},
 		{"approval", "pending", proto.EmptyBody{}, ""},
 		{"brief", "pending", proto.EmptyBody{}, ""},
 	}

@@ -90,7 +90,11 @@ func tskAssign(s *State, c Command) (Result, *Refusal) {
 	if refusal := s.tskRoles(p, task); refusal != nil {
 		return Result{}, refusal
 	}
-	return s.tskRelease(c, s.tskAssigned(c, task, fx)), nil
+	res, refusal := s.tskAssigned(c, was.Assignee, task, fx)
+	if refusal != nil {
+		return Result{}, refusal
+	}
+	return s.tskRelease(c, res), nil
 }
 
 // tskRoles checks the assignee that a task assign leaves: a working AI of the
@@ -103,11 +107,23 @@ func (s *State) tskRoles(p proto.TaskAssign, task proto.TaskRow) *Refusal {
 	return s.repoOK(tskAfter(s.Tasks, []Row{RowOf(task)}), task.Req)
 }
 
-func (s *State) tskAssigned(c Command, task proto.TaskRow, fx Effects) Result {
+// tskAssigned is what a task assign writes. Another assignee gets a system
+// message in the task's thread that says who gave the task from which AI to
+// which; a person's notice to the secretary carries it.
+func (s *State) tskAssigned(c Command, from string, task proto.TaskRow, fx Effects) (Result, *Refusal) {
+	ctx := tskItemCtx{taskID: task.ID, secretary: s.Group.Secretary, assignMsg: task.ID}
+	var rows []Row
+	if fx.System != "" {
+		if refusal := tskNonceFree(c); refusal != nil {
+			return Result{}, refusal
+		}
+		body := proto.ReassignedBody{SystemCode: proto.SystemCode{Code: fx.System}, Task: task.ID, By: c.Who.Member(), From: from, To: task.Assignee}
+		msg := s.tskThreadSystem(c, string(c.Nonce), "system", &task, []string{}, body)
+		ctx.noticeMsg, rows = msg.ID, []Row{RowOf(msg)}
+	}
 	retire, _ := tskSettleQueue(c.Disk.Queued(), task.ID, fx.Retire)
-	rows := append([]Row{RowOf(task)}, tskCardRows(c, task.ID, fx.Cards)...)
-	items := tskItemCtx{taskID: task.ID, secretary: s.Group.Secretary, assignMsg: task.ID}.items(fx.Items)
-	return Result{Rows: rows, Items: items, Retire: retire}
+	rows = append(append([]Row{RowOf(task)}, rows...), tskCardRows(c, task.ID, fx.Cards)...)
+	return Result{Rows: rows, Items: ctx.items(fx.Items), Retire: retire}, nil
 }
 
 // tskRelease is "Starting a queued task" (task-machine.md section 2), after
@@ -171,11 +187,11 @@ func tskPause(s *State, c Command) (Result, *Refusal) {
 	if refusal := c.Decode(&p); refusal != nil {
 		return Result{}, refusal
 	}
-	task, _, refusal := s.tskStep(c, p.ID, Event{Kind: OnPause})
+	task, fx, refusal := s.tskStep(c, p.ID, Event{Kind: OnPause})
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	return Result{Rows: []Row{RowOf(task)}}, nil
+	return Result{Rows: []Row{RowOf(task)}, Items: s.tskItems(task.ID, fx)}, nil
 }
 
 // tskResume activates a paused or failed task through row 13 or row 13b of the
@@ -189,8 +205,12 @@ func tskResume(s *State, c Command) (Result, *Refusal) {
 	if refusal != nil {
 		return Result{}, refusal
 	}
-	items := tskItemCtx{taskID: task.ID}.items(fx.Items)
-	return Result{Rows: []Row{RowOf(task)}, Items: items}, nil
+	return Result{Rows: []Row{RowOf(task)}, Items: s.tskItems(task.ID, fx)}, nil
+}
+
+// tskItems are the items of a task's step that name no message.
+func (s *State) tskItems(taskID string, fx Effects) []Item {
+	return tskItemCtx{taskID: taskID, secretary: s.Group.Secretary}.items(fx.Items)
 }
 
 // tskCancel cancels an unfinished task through row 15 of the task machine,
@@ -207,7 +227,8 @@ func tskCancel(s *State, c Command) (Result, *Refusal) {
 	}
 	retire, _ := tskSettleQueue(c.Disk.Queued(), task.ID, fx.Retire)
 	rows := append([]Row{RowOf(task)}, tskCardRows(c, task.ID, fx.Cards)...)
-	return s.tskRelease(c, Result{Rows: rows, Items: s.tskOrphaned(task.ID), Retire: retire}), nil
+	items := append(s.tskItems(task.ID, fx), s.tskOrphaned(task.ID)...)
+	return s.tskRelease(c, Result{Rows: rows, Items: items, Retire: retire}), nil
 }
 
 func (s *State) tskOrphaned(cancelled string) []Item {

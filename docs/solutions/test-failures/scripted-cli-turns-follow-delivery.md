@@ -50,6 +50,7 @@ Three facts make the count of turns differ from the count of steps:
 - Before a step replaces a script, name the turn that ended the last one and wait for it. Before a step sends what a later turn of a script answers, wait for the turn before.
 - To find such a race, do not only repeat the scenario; change the order. Make the step wait for the suspected item first, or delay the line `"type":"result"` of the fake Claude Code, and run the scenarios that use a script. The second showed the same fault in the `Secretary` row of A9.43.
 - A scenario can pass for a wrong reason: check in the log which turn made the row a step waits for.
+- A change that gives the secretary a new notice adds a turn to every scripted secretary of a scenario that sends that command. On 2026-12-17 the notices of a person's pause and resume shifted the turns of the secretary in A9.27 and A9.49 (`features/s2_export_test.go`): its turn on the pause changed rows while the group was exported, and its turn on the resume spent the brief meant for the next mention. After the move the secretary's host still sent its state to the old home (`member/status` answered `moved`), so a wait for its `waiting` on the new home never ended; the fixture waits until the new home's inbox holds no notice for it. Run the whole acceptance suite after such a change.
 
 ## Related
 - `issues/pending/2026-12-16-scripted-secretary-woken-by-a-cancel.md`.

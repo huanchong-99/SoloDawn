@@ -91,6 +91,7 @@ func hostTurnSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^the noted turn has depth (\d+) and thread of task 12$`, w.checkTurnMeta)
 	sc.Step(`^the host composes a confirmed brief turn confirmed by the owner$`, w.composeConfirmedBrief)
 	sc.Step(`^the host composes a decided card turn answered by the owner without cause$`, w.composeDecidedCard)
+	sc.Step(`^the host composes the notice that the owner handed task 12 from "Claude Code" to "Codex"$`, w.composeHandOverNotice)
 	sc.Step(`^the host composes a "continue" turn and a "handback" turn for task 12$`, w.composeOwnTurns)
 	sc.Step(`^the continue turn instructs the AI to continue the task$`, w.checkContinue)
 	sc.Step(`^the hand-back turn asks for a handback post and to continue the task$`, w.checkHandback)
@@ -271,6 +272,19 @@ func (w *turnStepWorld) composeDecidedCard() (err error) {
 	})
 	item := proto.Item{Item: 4, AI: proto.ID(turnSecID), Why: "decided", Msg: proto.ID(turnCallID)}
 	raw := turnMustJSON(proto.InboxItem{Item: item, Msg: card})
+	w.text, w.turn, err = host.Compose(w.h, w.sessionFor("secretary"), host.ItemsTurn, []json.RawMessage{raw})
+	return err
+}
+
+func (w *turnStepWorld) composeHandOverNotice() (err error) {
+	thread := turnTaskID
+	record := turnMustJSON(proto.MessageRow[proto.ReassignedBody, proto.NoCard]{
+		RowHeader: proto.RowHeader{Type: "msg", ID: turnReport, Seq: 15},
+		Pos:       15, Group: turnGroupID, Thread: &thread, By: "system", Kind: "system", Timestamp: turnTimeMS, Mentions: []string{},
+		Body: proto.ReassignedBody{SystemCode: proto.SystemCode{Code: "reassigned"}, Task: turnTaskID, By: turnOwnerM, From: turnAIID, To: turnPeerID},
+	})
+	item := proto.Item{Item: 5, AI: proto.ID(turnSecID), Why: "notice", Task: proto.ID(turnTaskID), Msg: proto.ID(turnReport), Code: "reassigned"}
+	raw := turnMustJSON(proto.InboxItem{Item: item, Msg: record})
 	w.text, w.turn, err = host.Compose(w.h, w.sessionFor("secretary"), host.ItemsTurn, []json.RawMessage{raw})
 	return err
 }

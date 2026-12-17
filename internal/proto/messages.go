@@ -187,6 +187,17 @@ type PreemptedBody struct {
 	By   string `json:"by"`
 }
 
+// ReassignedBody is the system message of a task given to another AI
+// (planning/contracts/task-machine.md row 11): by is the member who gave it,
+// from and to are the AIs.
+type ReassignedBody struct {
+	SystemCode
+	Task string `json:"task"`
+	By   string `json:"by"`
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
 type CapReachedBody struct {
 	SystemCode
 	AI   string  `json:"ai"`

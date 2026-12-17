@@ -16,6 +16,7 @@ func TestSystemBodies(t *testing.T) {
 		{GroupPauseBody{SystemCode{"group_paused"}, "m"}, `{"code":"group_paused","by":"m"}`},
 		{GroupPauseBody{SystemCode{"group_resumed"}, "m"}, `{"code":"group_resumed","by":"m"}`},
 		{PreemptedBody{SystemCode{"preempted"}, "t", "m"}, `{"code":"preempted","task":"t","by":"m"}`},
+		{ReassignedBody{SystemCode{"reassigned"}, "t", "m", "a1", "a2"}, `{"code":"reassigned","task":"t","by":"m","from":"a1","to":"a2"}`},
 		{CapReachedBody{SystemCode{"cap_reached"}, "a", "day", new("t")}, `{"code":"cap_reached","ai":"a","cap":"day","task":"t"}`},
 		{RateLimitedBody{SystemCode{"rate_limited"}, "a", 42}, `{"code":"rate_limited","ai":"a","resets":42}`},
 		{LoginInvalidBody{SystemCode{"login_invalid"}, "a", new("signed out")}, `{"code":"login_invalid","ai":"a","detail":"signed out"}`},

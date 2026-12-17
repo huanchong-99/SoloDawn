@@ -175,6 +175,23 @@ func tskAssignCmd(n byte, as, taskID, assignee string) proto.TaskAssign {
 	}
 }
 
+// tskHandedOver is what a task assign that gives the task to another AI
+// writes first (row 11): the task, as the row with seq leaves it, and the
+// system message reassigned in its thread, which records who gave it from
+// which AI to which.
+func tskHandedOver(task proto.TaskRow, seq int64, nonce byte, by, to string) (proto.TaskRow, proto.MsgRow) {
+	taskID := task.ID
+	msg := proto.MsgRow{
+		RowHeader: proto.RowHeader{Type: "msg", ID: id(nonce), Seq: seq + 1}, Pos: seq + 1, Group: groupID,
+		Thread: &taskID, By: "system", Kind: "system", Timestamp: clock, Mentions: []string{},
+		Body: json.RawMessage(fmt.Sprintf(`{"code":"reassigned","task":%q,"by":%q,"from":%q,"to":%q}`, taskID, by, task.Assignee, to)),
+	}
+	task.Seq, task.Assignee = seq, to
+	task.Thread.Count++
+	task.Thread.Last = &proto.ThreadMessage{By: "system", Kind: "system", Timestamp: clock}
+	return task, msg
+}
+
 // A5.7, home half, A5.20 and row 2: a working AI starts a direct task,
 // receives the group's next task number, writes the task row and its main-line
 // task message, and queues assign and task_started. While its folder is busy
@@ -384,11 +401,31 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 
 		at, by := int64(clock), aiID
 		wantCard := appCard
-		wantCard.Seq, wantCard.State = 12, &proto.CardState{Status: "reassigned", At: &at, By: &by}
-		wantTask := task
-		wantTask.Seq, wantTask.Assignee = 11, tskC
+		wantCard.Seq, wantCard.State = 13, &proto.CardState{Status: "reassigned", At: &at, By: &by}
+		wantTask, record := tskHandedOver(task, 11, 7, aiID, tskC)
 		wantTask.Wait = &proto.TaskWait{Kind: "decision", Msg: decCard.ID, Who: []string{browser.ID()}, Since: clock - 800}
-		equal(t, briefRows(res), []any{wantTask, wantCard})
+		equal(t, briefRows(res), []any{wantTask, record, wantCard})
+	})
+
+	t.Run("a person's hand-over is recorded in the thread, and the secretary is told with that record", func(t *testing.T) {
+		s := tskState(t)
+		task := tskActive(taskID, 7)
+		s.Tasks[taskID] = task
+		res := tskSend(t, s, tskDisk{}, receipts{}, browser, tskAssignCmd(9, "", taskID, tskC))
+		equal(t, res.Answer, store.Outcome{OK: true})
+		wantTask, record := tskHandedOver(task, 11, 9, ownerID, tskC)
+		equal(t, briefRows(res), []any{wantTask, record})
+		equal(t, res.Items, []home.Item{
+			{AI: aiID, Why: "notice", Task: taskID, Msg: id(9), Code: "reassigned"},
+			{AI: tskC, Why: "assign", Task: taskID, Msg: taskID},
+		})
+	})
+
+	t.Run("a hand-over whose command id a message has already is refused", func(t *testing.T) {
+		s := tskState(t)
+		s.Tasks[taskID] = tskActive(taskID, 7)
+		d := tskDisk{msgs: map[string]proto.MsgRow{id(9): {RowHeader: proto.RowHeader{Type: "msg", ID: id(9)}}}}
+		briefRefused(t, tskSend(t, s, d, receipts{}, browser, tskAssignCmd(9, "", taskID, tskC)), "conflict")
 	})
 
 	t.Run("assigned to the AI that has it, the task keeps its wait, its cards and its queued items", func(t *testing.T) {
@@ -425,16 +462,17 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		res := tskSend(t, s, d, receipts{}, tskPeer, cmd)
 		equal(t, res.Answer, store.Outcome{OK: true})
 		equal(t, res.Retire, []int64{12})
-		equal(t, len(res.Rows), 2)
-		equal(t, res.Items, []home.Item{})
+		equal(t, len(res.Rows), 3)
+		equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Task: taskID, Msg: id(8), Code: "reassigned"}})
 		card := cfmCard(t, res)
 		equal(t, card.Kind, "confirm")
 		equal(t, card.Re, &task.Brief)
 		equal(t, card.Body, briefRaw(t, proto.ConfirmBody{What: "direct", AI: tskC, To: []string{browser.ID()}}))
-		want := task
-		want.Seq, want.Assignee, want.Asked = 11, tskC, []string{tskC}
+		want, record := tskHandedOver(task, 11, 8, tskAdmin, tskC)
+		want.Asked = []string{tskC}
 		want.Wait = &proto.TaskWait{Kind: "confirm", Msg: card.ID, Who: []string{browser.ID()}, Since: clock}
 		equal(t, res.Rows[0].Value(), want)
+		equal(t, res.Rows[1].Value(), record)
 	})
 
 	t.Run("queued task that still waits for a dependency is reassigned without an assign item", func(t *testing.T) {
@@ -452,9 +490,8 @@ func TestTaskCmdAssignTransitionsAndEffects(t *testing.T) {
 		}
 		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, cmd)
 		equal(t, res.Answer, store.Outcome{OK: true})
-		want := task
-		want.Seq, want.Assignee = 11, tskC
-		equal(t, briefRows(res), []any{want})
+		want, record := tskHandedOver(task, 11, 10, aiID, tskC)
+		equal(t, briefRows(res), []any{want, record})
 		equal(t, len(res.Items), 0)
 	})
 }
@@ -494,12 +531,15 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		equal(t, res.Answer, store.Outcome{OK: true})
 
 		at, by := int64(clock), ownerID
-		moved, card, started := task, appCard, tskBehind(third, 8, tskA)
-		moved.Seq, moved.Assignee = 11, tskC
-		card.Seq, card.State = 12, &proto.CardState{Status: "reassigned", At: &at, By: &by}
-		started.Seq, started.State, started.Wait, started.Stats.Started = 13, "active", nil, clock
-		equal(t, briefRows(res), []any{moved, card, started})
-		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: first, Msg: first}, {AI: tskA, Why: "assign", Task: third, Msg: third}})
+		moved, record := tskHandedOver(task, 11, 7, ownerID, tskC)
+		card, started := appCard, tskBehind(third, 8, tskA)
+		card.Seq, card.State = 13, &proto.CardState{Status: "reassigned", At: &at, By: &by}
+		started.Seq, started.State, started.Wait, started.Stats.Started = 14, "active", nil, clock
+		equal(t, briefRows(res), []any{moved, record, card, started})
+		equal(t, res.Items, []home.Item{
+			{AI: aiID, Why: "notice", Task: first, Msg: id(7), Code: "reassigned"},
+			{AI: tskC, Why: "assign", Task: first, Msg: first}, {AI: tskA, Why: "assign", Task: third, Msg: third},
+		})
 	})
 
 	t.Run("an AI that shares the folder gets it, and the folder stays busy", func(t *testing.T) {
@@ -510,8 +550,11 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		s.Tasks[first], s.Tasks[second] = task, tskBehind(second, 8, tskB)
 		res := tskSend(t, s, tskDisk{}, receipts{}, browser, tskAssignCmd(7, "", first, tskB))
 		equal(t, res.Answer, store.Outcome{OK: true})
-		equal(t, len(res.Rows), 1)
-		equal(t, res.Items, []home.Item{{AI: tskB, Why: "assign", Task: first, Msg: first}})
+		equal(t, len(res.Rows), 2)
+		equal(t, res.Items, []home.Item{
+			{AI: aiID, Why: "notice", Task: first, Msg: id(7), Code: "reassigned"},
+			{AI: tskB, Why: "assign", Task: first, Msg: first},
+		})
 	})
 
 	t.Run("a queued task starts when it is given to an AI whose folder is free", func(t *testing.T) {
@@ -519,9 +562,9 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		s.Tasks[first], s.Tasks[second] = tskActive(first, 7), tskBehind(second, 8, tskA)
 		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, second, tskC))
 		equal(t, res.Answer, store.Outcome{OK: true})
-		want := tskBehind(second, 8, tskC)
-		want.Seq, want.State, want.Wait, want.Stats.Started = 11, "active", nil, clock
-		equal(t, briefRows(res), []any{want})
+		want, record := tskHandedOver(tskBehind(second, 8, tskA), 11, 7, aiID, tskC)
+		want.State, want.Wait, want.Stats.Started = "active", nil, clock
+		equal(t, briefRows(res), []any{want, record})
 		equal(t, res.Items, []home.Item{{AI: tskC, Why: "assign", Task: second, Msg: second}})
 	})
 
@@ -532,9 +575,8 @@ func TestTaskCmdAssignAndTheBusyFolder(t *testing.T) {
 		s.Tasks[first], s.Tasks[second], s.Tasks[third] = tskActive(first, 7), tskBehind(second, 8, tskA), holder
 		res := tskSend(t, s, tskDisk{}, receipts{}, laptop, tskAssignCmd(7, aiID, second, tskC))
 		equal(t, res.Answer, store.Outcome{OK: true})
-		want := tskBehind(second, 8, tskC)
-		want.Seq = 11
-		equal(t, briefRows(res), []any{want})
+		want, record := tskHandedOver(tskBehind(second, 8, tskA), 11, 7, aiID, tskC)
+		equal(t, briefRows(res), []any{want, record})
 		equal(t, len(res.Items), 0)
 	})
 }
@@ -622,7 +664,7 @@ func TestTaskCmdPauseAndResume(t *testing.T) {
 		resumed := tskSend(t, s, tskDisk{}, receipts{}, browser, adminResume)
 		equal(t, resumed.Answer, store.Outcome{OK: true})
 		equal(t, resumed.Rows[0].Value().(proto.TaskRow).Wait, (*proto.TaskWait)(nil))
-		equal(t, resumed.Items, []home.Item{{AI: tskA, Why: "resume", Task: taskID}})
+		equal(t, resumed.Items, []home.Item{{AI: tskA, Why: "resume", Task: taskID}, {AI: aiID, Why: "notice", Task: taskID, Code: "resumed"}})
 	})
 
 	t.Run("a person's pause names the person", func(t *testing.T) {
@@ -634,6 +676,7 @@ func TestTaskCmdPauseAndResume(t *testing.T) {
 		}
 		res := tskSend(t, s, tskDisk{}, receipts{}, tskPeer, cmd)
 		equal(t, res.Rows[0].Value().(proto.TaskRow).Wait, &proto.TaskWait{Kind: "manual", Since: clock, By: tskAdmin})
+		equal(t, res.Items, []home.Item{{AI: aiID, Why: "notice", Task: taskID, Code: "paused"}})
 	})
 
 	t.Run("host resumes pre-empted task without resume item and restores pending card wait", func(t *testing.T) {
@@ -743,6 +786,22 @@ func TestTaskCmdCancelAndOrphanedDependencies(t *testing.T) {
 		equal(t, briefRows(res), []any{wantTask, expApp, expDec, started})
 	})
 
+	t.Run("a person cancels: the secretary is told, before the dependents", func(t *testing.T) {
+		s := tskState(t)
+		s.Tasks[taskID] = tskActive(taskID, 1)
+		s.Tasks[dep1] = waiting(dep1, "queued", taskID)
+		cmd := proto.TaskCommand{
+			HomeCommand: proto.HomeCommand{Type: "task", Nonce: proto.ID(id(27)), Timestamp: clock, Group: proto.ID(groupID)},
+			Op:          "cancel", ID: proto.ID(taskID),
+		}
+		res := tskSend(t, s, tskDisk{}, receipts{}, browser, cmd)
+		equal(t, res.Answer, store.Outcome{OK: true})
+		equal(t, res.Items, []home.Item{
+			{AI: aiID, Why: "notice", Task: taskID, Code: "cancelled"},
+			{AI: aiID, Why: "notice", Task: dep1, Code: "dependency_cancelled"},
+		})
+	})
+
 	t.Run("the host of the assignee cancels nothing; a secretaryless group queues no orphan notice", func(t *testing.T) {
 		s := tskState(t)
 		s.Group.Secretary = ""
@@ -788,7 +847,10 @@ func TestTaskCmdReleaseStartsTheLowestNumber(t *testing.T) {
 	equal(t, len(res.Rows), 2)
 	started := res.Rows[1].Value().(proto.TaskRow)
 	equal(t, []any{started.ID, started.Num, started.State}, []any{id(78), 22, "active"})
-	equal(t, res.Items, []home.Item{{AI: tskA, Why: "assign", Task: id(78), Msg: id(78)}})
+	equal(t, res.Items, []home.Item{
+		{AI: aiID, Why: "notice", Task: id(70), Code: "cancelled"},
+		{AI: tskA, Why: "assign", Task: id(78), Msg: id(78)},
+	})
 }
 
 // Rows 10 and 14, A5.5 and A5.15: task fail counts once per receipt, sends

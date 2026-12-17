@@ -143,6 +143,15 @@ out from the thread, or by asking the previous one, where the work is. Its
 session starts with the task's model and level where that AI offers them,
 else with its own setting (`contracts/step-3/profiles.md` section 9).
 
+H writes the hand-over in the task's thread: who gave the task from which
+AI to which (`contracts/messages.md` 2.11). When a person did, SEC is told
+with that message (`reassigned`, `contracts/task-machine.md` section 5),
+and takes it as the person's decision: the new assignee is confirmed, also
+where the brief named another AI, and its work counts against the brief.
+SEC does not give the task back or have its work done again; if it thinks
+the choice wrong, it asks that person. A person's pause, resume and cancel
+of a task are told to SEC the same way.
+
 An AI cannot leave the group while it is assignee of an unfinished task.
 
 ## F. Failures
@@ -173,6 +182,13 @@ Every outcome is a row of `contracts/task-machine.md`; this is only the map.
   task is created `queued` with wait `busy`, and `start_task` says so. Its
   `assign` is queued when it starts, carrying the `task` message: the first
   turn then holds the title and the plan.
+- A person's follow-up to a task's assignee in that task's thread is the
+  same: it is that AI's work. The AI answers it in that task, or, when the
+  task is done before the mention reaches it, in its group session, which
+  starts a task of its own for a change. SEC learns of that task from its
+  `task_started` notice and does not plan the follow-up again, also when
+  it changes what a brief confirmed: the person who asked for it is the
+  person who decides it.
 
 ## H. Follow-up by the secretary (R-22)
 

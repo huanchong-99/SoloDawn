@@ -321,23 +321,28 @@ func TestMachineAssign(t *testing.T) {
 	admin := func(e home.Event) home.Event { return on(home.OnAssign, home.ByAdmin, e) }
 	base := machineTask()
 	failed := base.at("failed")
-	moved := home.Effects{Cards: "reassigned", Retire: []home.ItemFilter{{AI: mcA}}}
+	moved := home.Effects{Cards: "reassigned", Retire: []home.ItemFilter{{AI: mcA}}, System: "reassigned"}
 	movedTo := func(items ...home.TaskItem) home.Effects {
 		fx := moved
 		fx.Items = items
 		return fx
 	}
 	assign := func(ai string) home.TaskItem { return home.TaskItem{Why: "assign", AI: ai} }
+	told := mcNotice("reassigned")
 	machineRun(t, []machineCase{
-		{name: "another assignee: its cards are reassigned, its items retired, the new one gets the task",
+		{name: "another assignee: its cards are reassigned, its items retired, the new one gets the task, the thread records it",
 			in: base, ev: sec(home.Event{Assignee: mcB}),
 			out: func(t *proto.TaskRow) { t.Assignee = mcB },
 			fx:  movedTo(assign(mcB))},
+		{name: "another assignee by a person: the secretary is told too",
+			in: base, ev: admin(home.Event{Assignee: mcB}),
+			out: func(t *proto.TaskRow) { t.Assignee = mcB },
+			fx:  movedTo(told, assign(mcB))},
 		{name: "another assignee: an approval wait ends with its card, a pending decision takes its place",
 			in:  base.set(func(t *proto.TaskRow) { t.Wait = mcCardWait(mcApproval1) }),
 			ev:  admin(home.Event{Assignee: mcB, Pending: []home.PendingCard{mcApproval1, mcDecision, mcApproval2}}),
 			out: func(t *proto.TaskRow) { t.Assignee, t.Wait = mcB, mcCardWait(mcDecision) },
-			fx:  movedTo(assign(mcB))},
+			fx:  movedTo(told, assign(mcB))},
 		{name: "another assignee: an approval wait ends with nothing else pending",
 			in: base.set(func(t *proto.TaskRow) { t.Wait = mcCardWait(mcApproval1) }), ev: sec(home.Event{Assignee: mcB, Pending: []home.PendingCard{mcApproval1}}),
 			out: func(t *proto.TaskRow) { t.Assignee, t.Wait = mcB, nil },
@@ -364,11 +369,15 @@ func TestMachineAssign(t *testing.T) {
 			in: base.at("paused").wait("manual"), ev: sec(home.Event{Assignee: mcB}),
 			out: func(t *proto.TaskRow) { t.Assignee = mcB },
 			fx:  moved},
+		{name: "a queued task a person reassigns: the secretary is told, no work item",
+			in: base.at("queued").wait("depends"), ev: admin(home.Event{Assignee: mcB}),
+			out: func(t *proto.TaskRow) { t.Assignee = mcB },
+			fx:  movedTo(told)},
 
 		{name: "from failed: an admin gives it to another AI, active with the failures at zero",
 			in: failed, ev: admin(home.Event{Assignee: mcB}),
 			out: func(t *proto.TaskRow) { t.Assignee, t.State, t.Failures = mcB, "active", 0 },
-			fx:  movedTo(assign(mcB))},
+			fx:  movedTo(told, assign(mcB))},
 		{name: "from failed: the same assignee gets the task again",
 			in: failed, ev: admin(home.Event{Assignee: mcA}),
 			out: func(t *proto.TaskRow) { t.State, t.Failures = "active", 0 },
@@ -418,6 +427,10 @@ func TestMachinePauseAndResume(t *testing.T) {
 		{name: "row 12: the secretary pauses a task, and the wait says so",
 			in: base, ev: sec(home.OnPause),
 			out: func(t *proto.TaskRow) { t.State, t.Wait = "paused", manual(mcSec) }},
+		{name: "row 12: an admin pauses a task, and the secretary is told",
+			in: base, ev: admin(home.OnPause),
+			out: func(t *proto.TaskRow) { t.State, t.Wait = "paused", manual("person") },
+			fx:  mcItems(mcNotice("paused"))},
 		{name: "row 12: the pause keeps no card wait",
 			in: base.wait("approval"), ev: sec(home.OnPause),
 			out: func(t *proto.TaskRow) { t.State, t.Wait = "paused", manual(mcSec) }},
@@ -453,14 +466,14 @@ func TestMachinePauseAndResume(t *testing.T) {
 			in: paused.wait("preempted"), ev: sec(home.OnResume),
 			out: func(t *proto.TaskRow) { t.State, t.Wait = "active", nil },
 			fx:  mcItems(resume)},
-		{name: "row 13: an admin ends the round limit, and the rounds start again",
+		{name: "row 13: an admin ends the round limit, the rounds start again, and the secretary is told",
 			in: paused.wait("rounds"), ev: admin(home.OnResume),
 			out: func(t *proto.TaskRow) { t.State, t.Wait, t.Thread.Rounds = "active", nil, 0 },
-			fx:  mcItems(resume)},
+			fx:  mcItems(resume, mcNotice("resumed"))},
 		{name: "row 13: an admin resumes a failed task with its failures at zero",
 			in: base.at("failed"), ev: admin(home.OnResume),
 			out: func(t *proto.TaskRow) { t.State, t.Failures = "active", 0 },
-			fx:  mcItems(resume)},
+			fx:  mcItems(resume, mcNotice("resumed"))},
 		{name: "row 13: refused: the secretary does not end the round limit",
 			in: paused.wait("rounds"), ev: sec(home.OnResume), err: home.RefusedForbidden},
 		{name: "row 13: refused: the secretary does not resume a failed task",
@@ -497,8 +510,9 @@ func TestMachineCancel(t *testing.T) {
 	machineRun(t, []machineCase{
 		{name: "the secretary cancels an active task",
 			in: base.wait("approval"), ev: cancel(home.BySecretary), out: cancelled, fx: gone},
-		{name: "an admin cancels a queued task",
-			in: base.at("queued").wait("depends"), ev: cancel(home.ByAdmin), out: cancelled, fx: gone},
+		{name: "an admin cancels a queued task, and the secretary is told",
+			in: base.at("queued").wait("depends"), ev: cancel(home.ByAdmin), out: cancelled,
+			fx: home.Effects{Cards: "expired", Retire: []home.ItemFilter{{}}, Items: []home.TaskItem{mcNotice("cancelled")}}},
 		{name: "a paused task is cancelled",
 			in: base.at("paused").wait("manual"), ev: cancel(home.BySecretary), out: cancelled, fx: gone},
 		{name: "the secretary cancels a failed task",

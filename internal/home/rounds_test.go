@@ -345,7 +345,7 @@ func TestRoundsTenExchangesPauseAndResume(t *testing.T) {
 				s.Commit(resumed)
 			} else {
 				resumed := briefApply(t, s, d, receipts{}, laptop, rndResumeEnv(browser, 44, "", taskID))
-				equal(t, resumed.Items, []home.Item{{AI: briefA, Why: "resume", Task: taskID}})
+				equal(t, resumed.Items, []home.Item{{AI: briefA, Why: "resume", Task: taskID}, {AI: aiID, Why: "notice", Task: taskID, Code: "resumed"}})
 				s.Commit(resumed)
 			}
 			after := s.Tasks[taskID]
