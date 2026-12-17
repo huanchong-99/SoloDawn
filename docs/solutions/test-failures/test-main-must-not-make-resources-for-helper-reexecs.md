@@ -33,6 +33,8 @@ Removing the folder after `m.Run()` is correct for the run itself. It does not c
 
 Make the resource at its first use (`runFolder` with a `sync.Once`) and remove it in `TestMain` only if it was made. A helper that never asks for it never makes it. A path that must exist only as a name (`dshAppCLI`) is a constant that nothing creates.
 
+A resource built once per process behind a `sync.Once` (the fake DSH of `features/`) must not live in `t.TempDir()`: that folder goes with the first top-level test, the `Once` never rebuilds it, and `-count=2` or a second test then gets a deleted path. Make it with `os.MkdirTemp` inside the `Once` and remove it in `TestMain` after `m.Run()`.
+
 ## Prevention
 
 - Put nothing before `m.Run()` in `TestMain` that needs a removal; make it lazily.
