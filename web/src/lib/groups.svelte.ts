@@ -127,6 +127,9 @@ export class Group {
   name = $state('');
   /** The group has been read: what is not held now, the read did not bring. */
   live = $state(false);
+  /** A read of the group waits for its answer. Whatever the answer, or none when the connection is
+   *  gone, the read has ended; one that another read overtook leaves it to that one. */
+  reading = $state(false);
   // What the answer to a read or a page must still find when it arrives: each read of the group
   // makes a new one, so an answer that was overtaken changes nothing.
   #read = {};
@@ -276,9 +279,11 @@ export class Group {
     const read = (this.#read = {});
     const cold = this.cursor === 0;
     this.live = false;
+    this.reading = true;
     const answer = await ctl
       .request({ t: 'sync', g: this.g, since: this.cursor, state_only: false })
       .catch(lost);
+    if (read === this.#read) this.reading = false;
     if (this.#late(read, ctl)) return;
     if (answer.err) {
       this.home.refused(this, answer.err);

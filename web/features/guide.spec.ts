@@ -1022,6 +1022,91 @@ describeFeature(feature, ({ Scenario, AfterEachScenario }) => {
       await unmountFresh?.();
     });
   });
+
+  Scenario('A reload brings a finished guide back folded (G.9)', ({ Given, When, Then }) => {
+    // A load of the page: the computer is dialled, its connection comes, and then its host.info
+    // and the read of its group, in the order given. Nothing reads host.info but the test here,
+    // so that the order is the test's.
+    async function load(hostInfoFirst: boolean) {
+      await closePage();
+      resetGuideUi();
+      nodes.infos.clear();
+      announcement.text = '';
+      workstation = ownedNode('workstation', 'J3Uuh-y1z2AX536yAFlGHJL5sjxVpWVJavvVphvdm5Q', {
+        homes: [],
+        agents: [makeAgent({ account: 'personal', defaults: { ...readyDefaults } })],
+      });
+      addStarterGroup(workstation);
+      workstation.home.say(websiteId, owner, 'First request', { id: newId() });
+      const store = workstation.store;
+      // The computer as this browser knows it from before, being dialled.
+      Object.assign(store, { device: workstation.device, name: 'workstation', owner: true });
+      store.reaching = true;
+      homes.push(store);
+      vi.spyOn(nodes, 'sync').mockImplementation(() => {});
+      openPage('#/groups', 390, 'coarse');
+      expect(all('.guide-pill .say').at(-1)?.textContent).toBe('"workstation" · Connecting');
+
+      // The answer to host.info, taken in as `Nodes` takes it.
+      const info = () => {
+        const { re: _re, ok: _ok, ...answer } = structuredClone(workstation!.info);
+        nodes.infos.set(store, answer);
+        flushSync();
+      };
+      const read = () => waitDone(() => expect(find(websiteId)?.live).toBe(true));
+      await workstation.connect();
+      flushSync();
+      if (hostInfoFirst) {
+        info();
+        expect(find(websiteId)?.live).toBe(false);
+        await read();
+      } else {
+        await read();
+        expect(nodes.list(currentNet)[0]?.info).toBeUndefined();
+        info();
+      }
+      expect(all('.guide-pill .say').at(-1)?.textContent).toBe("You're all set");
+    }
+
+    async function settled() {
+      await new Promise((later) => setTimeout(later, 1300));
+      flushSync();
+      expect(all('dialog.guide-sheet[open]')).toHaveLength(0);
+      expect(all('.guide-pill .say').at(-1)?.textContent).toBe("You're all set");
+      expect(announcement.text).toBe('');
+      expect(guideState.value).toBe('open');
+    }
+
+    Given('every step of the open guide is done, on a page 390 px wide', async () => {
+      await clearSolodawnIdb();
+      await seedOwnerRecord();
+      guideState.value = 'open';
+    });
+
+    When(
+      'the page loads and the computer gives its host.info before its group is read',
+      async () => {
+        await load(true);
+      },
+    );
+
+    Then(
+      '1.2 s later the pill says "You\'re all set", no sheet is open and nothing was announced',
+      settled,
+    );
+
+    When(
+      'the page loads again and the group is read before the computer gives its host.info',
+      async () => {
+        await load(false);
+      },
+    );
+
+    Then(
+      '1.2 s later the pill still says "You\'re all set", no sheet is open and nothing was announced',
+      settled,
+    );
+  });
 });
 
 describe('guide layout, focus, and reduced motion in Chromium', () => {
