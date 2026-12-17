@@ -75,6 +75,12 @@ column's content, so nothing can scroll under the pill.
   page's size will otherwise react to the control's own change.
 - Run the check once against the old layout before trusting it. Injecting the old styles with
   `page.addStyleTag` made all five sizes fail.
+- A box check (`boundingBox` of the control against a target's) must first scroll the target
+  into view. A target below the edge of `main` is hidden there, yet its box can reach into the
+  lane: `web/e2e/guide.spec.ts` failed in every CI browser at 1280 × 800 on a Save button at
+  y 785-815 under a pill at y 748-788, while `main` ended at y 736. The old test had passed only
+  because it never scrolled to the button, which then lay under the old pill.
+  (`issues/pending/2026-12-17-guide-e2e-measured-a-button-below-the-page.md`)
 
 ## Related
 
@@ -91,4 +97,5 @@ column's content, so nothing can scroll under the pill.
 - **Observed outcome:** with the lane, the six points under the pill held only the lane at all
   five sizes. With the old layout, all five sizes found page content there (the Save button's
   row, inputs, the composer, side-column buttons).
-- **Limits:** checked in Chromium only. WebKit and Firefox were not run for this layout.
+- **Limits:** the "covers nothing" check runs in Chromium only. `web/e2e/guide.spec.ts`, with
+  its box checks scrolled into view, passes in Chromium and Firefox; Apple WebKit only in CI.

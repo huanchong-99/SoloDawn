@@ -11,7 +11,7 @@ Feature: End-to-end harness
     When a test starts a rendezvous and two nodes
     Then the browser loads the web client from the rendezvous at its 127.0.0.1 address
     And each node has made its data directory in a HOME of its own
-    And each node finds the built solodawn and the fake CLIs first on its PATH
+    And each node finds the built solodawn and the fake CLIs first on its PATH, and none of the computer's own CLIs
     When the test stops them
     Then none of their processes runs and their directory is gone
     And the test process has the HOME, PATH and working directory it had before

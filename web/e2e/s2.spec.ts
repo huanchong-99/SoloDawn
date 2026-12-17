@@ -6,7 +6,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, test } from 'vitest';
 import type {} from '../features/s2_cast';
-import { launch } from './config';
+import { launch, noCLIs } from './config';
 import {
   chooseFolder,
   createGroup,
@@ -226,7 +226,7 @@ describe('watching a terminal, with real nodes', () => {
     { timeout: 180_000 },
     async () => {
       const bin = await writeInteractiveClaudeCli(join(inject('e2e').root, 'watch-bin'));
-      const PATH = [bin, inject('e2e').bin, process.env.PATH].join(delimiter);
+      const PATH = [bin, inject('e2e').bin, noCLIs, process.env.PATH].join(delimiter);
       const active = (net = await startNet({ nodes: 3, env: () => ({ PATH }) }));
       const direct = (surface = await startDirectSurface(active.rendezvous, inject('browser')));
       const open = async () => (await openDirectContext(browser, contexts, direct)).newPage();

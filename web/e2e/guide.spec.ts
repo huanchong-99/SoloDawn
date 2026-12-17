@@ -24,10 +24,14 @@ function boxesOverlap(
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+/** Brings each target into view, as a person scrolls to reach it, then expects `dock` to lie over
+ *  none of it. A box alone is not enough: a target scrolled below the page's edge is hidden
+ *  there, yet its box can reach into the folded pill's lane. */
 async function expectAllDisjoint(dock: Locator, targets: Locator): Promise<void> {
-  const dockBox = await boxOf(dock);
   const count = await targets.count();
   for (let i = 0; i < count; i++) {
+    await targets.nth(i).scrollIntoViewIfNeeded();
+    const dockBox = await boxOf(dock);
     const tBox = await targets.nth(i).boundingBox();
     if (tBox && tBox.width > 0 && tBox.height > 0) {
       expect(boxesOverlap(dockBox, tBox)).toBe(false);

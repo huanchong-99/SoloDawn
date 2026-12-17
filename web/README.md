@@ -78,7 +78,10 @@ Code and Codex beside it, once per run into a short directory under `/tmp`; a Go
 build, so nothing is written into `internal/node/webdist/`. A test calls `startNet({ nodes })`: a
 rendezvous on a free 127.0.0.1 port and nodes, each process the leader of its own process group,
 each node with a HOME, a data directory and a `SOLODAWN_FAKECLI_LOG` of its own and the binaries
-first on its PATH. It waits until every node answers on its local socket, unless `awaitNodes` is
+first on its PATH. Behind them comes `noCLIs` (`e2e/config.ts`, `../features/testdata/no-cli`):
+programs that always fail, named `dsh`, `opencode` and `qwen`, so a node finds none of the CLIs the
+computer has installed, nor the DSH app at its fixed place; a test that sets its own PATH puts
+`noCLIs` in it too. It waits until every node answers on its local socket, unless `awaitNodes` is
 false, and hands over the addresses: the rendezvous's `url` and `signal`, each node's `home`,
 `dataDir`, `socket` and `env`, and `run` for any program on the node's PATH. The test stops them in
 an after-hook (`AfterEachScenario`, `afterEach`), which also runs when it fails or times out:

@@ -6,7 +6,7 @@ import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, test } from 'vitest';
-import { launch } from './config';
+import { launch, noCLIs } from './config';
 import {
   chooseFolder,
   claudeInitSteps,
@@ -611,7 +611,7 @@ describe('E-M5: full main-line task lifecycle and approval/decision round-trip',
       const active = await startNet({
         nodes: 1,
         env: () => ({
-          PATH: `${wrapperDir}${delimiter}${bin}${delimiter}${process.env.PATH ?? ''}`,
+          PATH: [wrapperDir, bin, noCLIs, process.env.PATH ?? ''].join(delimiter),
           SOLODAWN_FAKE_CLAUDE_SCRIPT: claudePath,
         }),
       });
