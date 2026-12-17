@@ -109,6 +109,12 @@ const words: { [B in Body as B['code']]?: Wording<B> } = {
     t('thread.sys.preempted')
       .replace('{task}', taskTag(group, task))
       .replace('{by}', () => who(group, by)),
+  reassigned: (group, { task, by, from, to }) =>
+    t('thread.sys.reassigned')
+      .replace('{task}', taskTag(group, task))
+      .replace('{by}', () => who(group, by))
+      .replace('{from}', () => who(group, from))
+      .replace('{to}', () => who(group, to)),
   rate_limited: (group, { ai, resets }, ts) =>
     t('thread.sys.rate_limited')
       .replace('{time}', clockOn(resets, ts, prefs.lang))

@@ -21,6 +21,7 @@
     member_removed: { icon: 'users' },
     rate_limited: { icon: 'clock' },
     preempted: { icon: 'clock' },
+    reassigned: { icon: 'users' },
     group_paused: { icon: 'alert' },
     group_resumed: { icon: 'arrow' },
     req_over: { icon: 'alert', tone: 'dawn' },
