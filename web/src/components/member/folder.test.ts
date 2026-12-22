@@ -258,3 +258,23 @@ it('unlocks a folder as soon as nodes.infos clears its former group', async () =
   await vi.waitFor(() => expect(workspace).toBe(SHORT_PATH));
   expect(document.querySelector('dialog[open]')).toBeNull();
 });
+
+it('keeps the Enter of an input method from the outer form without taking the folder', async () => {
+  const state = mountPicker([{ path: SHORT_PATH, used: Date.now() }]);
+  await vi.waitFor(() => expect(one('.folder .path').textContent?.trim()).toBe('还没选文件夹'));
+  one<HTMLButtonElement>('.folder button.change').click();
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+
+  const enter = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    keyCode: 229,
+    bubbles: true,
+    cancelable: true,
+  });
+  one('dialog[open] input.mono').dispatchEvent(enter);
+  flushSync();
+  expect(enter.defaultPrevented).toBe(true);
+  expect(document.querySelector('dialog[open]')).not.toBeNull();
+  expect(state.workspace).toBe('');
+});

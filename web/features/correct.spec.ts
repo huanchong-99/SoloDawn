@@ -258,6 +258,20 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     await about('.docs [data-n]', 'by heads', 'By dishes.');
   };
 
+  Scenario('Accepting a candidate of an input method in Safari', ({ Given, When, Then }) => {
+    Given('Alex writes about "by heads" in the document of Ke', writes);
+    When('Alex presses the Enter that accepts a candidate, as Safari reports it', () =>
+      key({ key: 'Enter', isComposing: false, keyCode: 229 }),
+    );
+    Then('nothing is sent', () => {
+      // A send disables the button at once; the home hears of it only later.
+      expect(button('.box', 'Send to Ke').disabled).toBe(false);
+      expect(came()).toEqual([]);
+    });
+    When('Alex presses Enter again', () => key({ key: 'Enter' }));
+    Then('the correction is sent', () => settled(() => expect(came()).toHaveLength(1)));
+  });
+
   Scenario('Leaving the box', ({ Given, When, Then }) => {
     const gone = () => {
       expect(boxes()).toEqual([]);

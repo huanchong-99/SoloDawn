@@ -14,6 +14,7 @@
   import { draftOf, keepDraft } from '../../lib/drafts';
   import type { Group, Member } from '../../lib/groups.svelte';
   import { focusingComposer, takeFocusComposer } from '../../lib/guide.svelte';
+  import { imeKey } from '../../lib/ime';
   import { release } from '../../lib/jump';
   import { hasAI } from '../../lib/members';
   import type { Net } from '../../lib/net.svelte';
@@ -148,7 +149,7 @@
 
   function keydown(event: KeyboardEvent) {
     // A key pressed while an input method composes a character belongs to the input method.
-    if (event.isComposing) return;
+    if (imeKey(event)) return;
     if (found.length) return listKey(event);
     if (event.key === 'Enter' && !event.shiftKey && !touch.current) {
       event.preventDefault();
