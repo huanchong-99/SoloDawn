@@ -92,5 +92,5 @@ export function nowLine(group: Group, ai: AIMemberRow, steps: LiveStep[]) {
 }
 
 /** The CLIs that tell what they do as they work. */
-const telling = ['claude', 'codex'];
+const telling = ['claude', 'codex', 'dsh'];
 export const tells = ({ cli }: AIMemberRow) => telling.includes(cli);

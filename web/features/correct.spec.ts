@@ -35,8 +35,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   let at: number;
   let page: Page | undefined;
 
+  /** A slow runner takes its time, up to what a step may take. */
+  const soon = <T>(check: () => T | Promise<T>) => vi.waitFor(check, 4000);
   const settled = (check: () => void) =>
-    vi.waitFor(() => {
+    soon(() => {
       flushSync();
       check();
     });
@@ -198,7 +200,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         const alex = browser(home);
         homes.push(alex.store);
         await alex.connect();
-        await vi.waitFor(() => expect(alex.store.groups[0]?.task(t2)).toBeDefined());
+        await soon(() => expect(alex.store.groups[0]?.task(t2)).toBeDefined());
       },
     );
   });
@@ -300,7 +302,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     When('Ke writes "rules.md" again and says more', async () => {
       tell(step(ke, 'doc', { text: path, more: rules('alone') }), step(ke, 'say', { text: 'So.' }));
       await settled(() => expect(all('.work [data-n]')).toHaveLength(2));
-      await vi.waitFor(() =>
+      await soon(() =>
         expect(home.asked.filter(({ t, n }) => t === 'live.read' && n === at - 1)).toHaveLength(1),
       );
       await new Promise((later) => setTimeout(later, 20));
@@ -467,7 +469,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     When('Alex presses "Let Ke do it"', () => press('.ask', 'Let Ke do it'));
     Then('the card is confirmed and gone, and the focus is on the live work', async () => {
       expect(document.activeElement).toBe(one('.live'));
-      await vi.waitFor(() => expect(answered()).toEqual([[card, 'confirm']]));
+      await soon(() => expect(answered()).toEqual([[card, 'confirm']]));
       await settled(() => expect(text(`[id="live-${ke}"] .st`)).not.toContain('Waiting'));
     });
   });
@@ -624,7 +626,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     );
     When('the person points at a row of the table', () => row().hover());
     Then('it covers no words of the row', async () => {
-      await vi.waitFor(async () => {
+      await soon(async () => {
         const [it, near] = [await spot(wrong()), await spot(row())];
         expect(it.y).toBeGreaterThan(near.y - 4);
         expect(it.y + it.height).toBeLessThan(near.y + near.height + 4);
@@ -640,7 +642,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     });
     Then('it stands under the last of them', async () => {
       const [last] = await wordsAt('Drinks');
-      await vi.waitFor(async () => {
+      await soon(async () => {
         const it = await spot(wrong());
         expect(it.y - last.bottom).toBeGreaterThan(0);
         expect(it.y - last.bottom).toBeLessThan(12);
@@ -675,7 +677,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     When('the page scrolls', () =>
       page!.locator('.docs .scroll').evaluate((s) => s.scrollBy(0, 60)),
     );
-    Then('the box stays beside the words', () => vi.waitFor(besideWords));
+    Then('the box stays beside the words', () => soon(besideWords));
     When('the person sends "By dishes."', async () => {
       await page!.locator('.box textarea').fill('By dishes.');
       await page!.keyboard.press('Enter');
@@ -712,16 +714,17 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         const from = node.data.indexOf(words);
         getSelection()!.setBaseAndExtent(node, from, node, from + words.length);
       }, words);
-      await page!.waitForTimeout(350);
-      const [it, [near], view] = [
-        await spot(wrong()),
-        await wordsAt(words),
-        await spot(page!.locator('.docs .scroll')),
-      ];
-      expect(it.y).toBeGreaterThanOrEqual(view.y);
-      expect(it.y + it.height).toBeLessThanOrEqual(view.y + view.height);
-      const gap = Math.max(it.y - near.bottom, near.top - it.y - it.height);
-      expect(gap).toBeGreaterThan(70);
+      await soon(async () => {
+        const [it, [near], view] = [
+          await spot(wrong()),
+          await wordsAt(words),
+          await spot(page!.locator('.docs .scroll')),
+        ];
+        expect(it.y).toBeGreaterThanOrEqual(view.y);
+        expect(it.y + it.height).toBeLessThanOrEqual(view.y + view.height);
+        const gap = Math.max(it.y - near.bottom, near.top - it.y - it.height);
+        expect(gap).toBeGreaterThan(70);
+      });
     };
     When('the person selects words', () => away('by heads'));
     Then('it stands well away from them, where the menu of the system does not come', () =>

@@ -6,11 +6,12 @@ import { blocks, compare } from '../../lib/doc';
 import type { Correcting } from '../../lib/confirm';
 import type { LiveStep } from '../../lib/live_shapes';
 import { prefs } from '../../lib/prefs.svelte';
+import type { AIMemberRow } from '../../lib/proto';
 import Blocks from './Blocks.svelte';
 import { marked, plain, type Span } from './changes';
 import { Follow } from './follow.svelte';
 import { find, selected, stepOf, thingAt, wordsIn } from './pick';
-import { base, lines, saying } from './steps';
+import { base, lines, saying, tells } from './steps';
 import { rewrite, words, write } from './typing';
 
 beforeEach(() => {
@@ -396,6 +397,13 @@ describe('staying at the end', () => {
     flushSync();
     expect(follow.on).toBe(false);
   });
+});
+
+it('knows the CLIs that tell what they do as they work', () => {
+  const told = ['claude', 'codex', 'dsh', 'opencode'].filter((cli) =>
+    tells({ cli } as AIMemberRow),
+  );
+  expect(told).toEqual(['claude', 'codex', 'dsh']);
 });
 
 describe('the words that a person means', () => {
