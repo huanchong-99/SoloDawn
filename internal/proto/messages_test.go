@@ -436,7 +436,7 @@ func reportRow(t *testing.T) MessageRow[EmptyBody, NoCard] {
 }
 
 func TestNonCardGoldens(t *testing.T) {
-	nonCard(t, messageExample{kind: "text", author: agent, text: "The path is direct."}, EmptyBody{})
+	nonCard(t, messageExample{kind: "text", author: agent, text: "The path is direct."}, TextBody{})
 	nonCard(t, messageExample{kind: "progress", author: agent, thread: &taskID, text: "Added the path indicator."}, EmptyBody{})
 	nonCard(t, messageExample{kind: "question", author: agent, text: "Should the path include latency?"}, EmptyBody{})
 	nonCard(t, messageExample{kind: "reply", author: reviewer, thread: &taskID, replyTo: new(id("call")), text: "Use the path change event."}, EmptyBody{})
@@ -533,7 +533,7 @@ func TestOnlyACardHasAState(t *testing.T) {
 	if err := Decode(withState(t, "row-msg-approval-pending", nil), &card); err != errNull {
 		t.Errorf("a pending approval without a state: %v, want %v", err, errNull)
 	}
-	var text MessageRow[EmptyBody, NoCard]
+	var text MessageRow[TextBody, NoCard]
 	if err := Decode(withState(t, "row-msg-text", map[string]any{"status": "pending"}), &text); err != errCard {
 		t.Errorf("a text message with a state: %v, want %v", err, errCard)
 	}

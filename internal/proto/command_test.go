@@ -367,7 +367,7 @@ func TestCommandExamplesAreNamedByWhatSelectsThem(t *testing.T) {
 			continue
 		}
 		trimmed := name
-		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req", "-effort", "-offers", "-choice", "-recommend", "-deleted"} {
+		for _, suffix := range []string{"-external", "-tool", "-host", "-repo", "-branch", "-task", "-req", "-effort", "-offers", "-choice", "-recommend", "-deleted", "-at"} {
 			trimmed = strings.TrimSuffix(trimmed, suffix)
 		}
 		if trimmed != want {

@@ -178,6 +178,12 @@ of any other group this node does not home, and of a deleted one to anyone
 else, `not_found`; and a peer the group does not serve (section 8) is
 answered `forbidden`.
 
+### `live.put`, `live.watch`, `live.read` (requests), `live` (push)
+
+What the AIs of a group say and do while they work: `contracts/live.md`. It is
+read beside the rows: it has no `seq`, and neither `sync` nor `fetch` carries
+it.
+
 ## 5. Commands
 
 `{"t":"cmd","id":4,"env":{"p":"…","k":"…","s":"…"}}` is answered
@@ -238,7 +244,7 @@ frame has none.
 
 | `why` | `task` | `msg` | Other |
 | --- | --- | --- | --- |
-| `mention` | when the message is in a thread | the message | `jump`: `true` after the author's `jump` (R-72), else absent |
+| `mention` | when the message is in a thread | the message | `jump`: `true` after the author's `jump` (R-72), and for a correction from the start (`contracts/commands.md` 1.3); else absent |
 | `reply` | when the reply is in a thread | the reply | — |
 | `assign` | always | the `task` message, for a task that starts (task-machine rows 1 and 2b, and a queued task that starts later); `re` of `task start` (row 2, a task that starts at once); absent when there is none | — |
 | `resume` | always | — | — |
@@ -419,8 +425,8 @@ the table itself is in `contracts/storage.md` section 3.
 | --- | --- |
 | a device of the node's owner | everything: host surface, and home surface for groups homed here |
 | a device that passed the pairing exchange and is not yet in the owner's log | `hello` and `devlog` only, until a log entry makes it an owner device (`flows/pairing.md`); any other request is answered `forbidden` |
-| a device of another member of a group homed here (step 2) | home surface for that group; `devlog` |
-| the host of an AI member of a group homed here | home surface for that group, `ack` for its own items |
+| a device of another member of a group homed here (step 2) | home surface for that group, `live.watch` and `live.read` included; `devlog` |
+| the host of an AI member of a group homed here | home surface for that group; `ack` for its own items and `live.put` for its own AIs |
 | a joining peer: a device that passed the room exchange of an invitation or a code and is not yet a member (step 2) | `hello` (`groups: []`, `owner: false`, `join`), `devlog` for one person's log and `cmd` with a `join` for its group; every other request is `forbidden` (`contracts/step-2/people.md` section 5) |
 | a device of a person who holds a watch grant on this host (step 2) | `hello`, `devlog`, `watch.start` and the `watch` channel of that grant (`contracts/step-2/watch-team.md` sections 3 and 4) |
 | a device of a person who was in a group deleted here and is served by no other row | `hello` alone: the home answers `welcome` with `groups` `[]` and `deleted`, sends no device log, and closes the connection. The person learns that the group is gone and nothing else |

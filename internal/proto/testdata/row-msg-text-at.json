@@ -1,0 +1,35 @@
+{
+  "r": "msg",
+  "id": "gtxZsI9nOvxl5DLb_m2nzg",
+  "seq": 821,
+  "pos": 818,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "thread": "DrtCn6htSBwmMPrFPbHJHA",
+  "main": true,
+  "by": "4xq2Q8RPeg7IJLWdEZTWDQ",
+  "kind": "text",
+  "ts": 1763599999500,
+  "text": "No: each person pays for what they ordered.",
+  "mentions": [
+    "1PC8WineBrUQ-apCjx7tug"
+  ],
+  "re": null,
+  "body": {
+    "at": {
+      "n": 1763599940000,
+      "doc": "docs/rules.md",
+      "quote": "Split the total evenly."
+    }
+  },
+  "state": null,
+  "env": {
+    "p": "{\"t\":\"post\",\"n\":\"gtxZsI9nOvxl5DLb_m2nzg\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"kind\":\"text\",\"thread\":\"DrtCn6htSBwmMPrFPbHJHA\",\"main\":false,\"text\":\"No: each person pays for what they ordered.\",\"mentions\":[\"1PC8WineBrUQ-apCjx7tug\"],\"re\":null,\"body\":{\"at\":{\"n\":1763599940000,\"doc\":\"docs/rules.md\",\"quote\":\"Split the total evenly.\"}}}",
+    "k": "akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs",
+    "s": "vSrKbdyQ_8pK3RTZ2hOjMRzc4KFf16Yo0xeQS1qvCfAu6L-cJVKgbqTNsk572NcMIGMOdvFtJhBOOfGPuxZnAw"
+  },
+  "fix": {
+    "s": "done",
+    "n": 1763600012000,
+    "edits": 2
+  }
+}

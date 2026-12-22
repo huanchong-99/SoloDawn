@@ -71,6 +71,13 @@ text from forging a header, lines in it that begin with `==`, `--` or
   message is `instruction` (R-52; section 9, point 4, of that file). A
   message from anyone else there, listed persons included, is
   `information`. It goes at once to that task's session, with no card.
+- **A correction**, a person's message with `body.at`
+  (`contracts/messages.md` 2.12), follows the rule for a person's message
+  everywhere, in such a thread too: `instruction` when that person's word is
+  enough for the AI, the allow list included, or when a confirmed `direct`
+  card covers it. The home queues it for no other case
+  (`contracts/step-2/confirm.md` section 2), so a host labels every correction
+  it is given `instruction`.
 - **On the board** the rule of the thread holds, for a `board` item and for
   every entry a turn shows: an entry is `instruction` only when the AI's
   own owner wrote or approved the version it carries. What an AI wrote,
@@ -95,8 +102,9 @@ labels, and the owner's own messages and choices keep `instruction`.
 
 ## 4. What follows
 
-- After a task has started, direction changes in three ways only: the
-  owner writes in the thread; the task is cancelled and a new brief is
+- After a task has started, direction changes in four ways only: the
+  owner writes in the thread; someone's correction is given to the AI, with the
+  owner's word where it needs one; the task is cancelled and a new brief is
   confirmed (a brief replaces another only while that one is pending or sent
   back, `contracts/commands.md` 1.3); or, for added work, a mention outside the thread (a new `direct` card unless the
   person's word is enough).

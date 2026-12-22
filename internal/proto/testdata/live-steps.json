@@ -1,0 +1,37 @@
+{
+  "t": "live.steps",
+  "re": 23,
+  "ok": true,
+  "steps": [
+    {
+      "n": 1763600012000,
+      "ai": "1PC8WineBrUQ-apCjx7tug",
+      "task": "DrtCn6htSBwmMPrFPbHJHA",
+      "k": "end",
+      "text": "completed",
+      "msgs": [
+        "gtxZsI9nOvxl5DLb_m2nzg"
+      ],
+      "edits": 2
+    },
+    {
+      "n": 1763600009500,
+      "ai": "1PC8WineBrUQ-apCjx7tug",
+      "task": "DrtCn6htSBwmMPrFPbHJHA",
+      "k": "act",
+      "text": "internal/bill/split.go",
+      "act": "read"
+    },
+    {
+      "n": 1763600009000,
+      "ai": "1PC8WineBrUQ-apCjx7tug",
+      "task": "DrtCn6htSBwmMPrFPbHJHA",
+      "k": "act",
+      "text": "go test ./...",
+      "act": "run",
+      "ok": false,
+      "has": true
+    }
+  ],
+  "more": true
+}

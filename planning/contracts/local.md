@@ -207,7 +207,8 @@ the newest session in each (zero when the CLI gives no timestamp).
 One fixed list of patterns, in one source file, used for the text
 arguments of tools, the texts of approvals and the text the host writes
 (all below). It reads what an AI sends to the group and what the host
-writes into a row; it reads no folder and no diff.
+writes into a row; it reads no folder, and a diff, an output or a document
+only as part of live work (below).
 
 Patterns:
 
@@ -252,6 +253,13 @@ each match is replaced by `[redacted]`. A private key goes through its
 footer, or to the end of the text without one; a private-key footer without
 its header, as in a tail cut inside a key, from the start of the text
 through that footer.
+
+**Live work** (`contracts/live.md`). The `text` and `more` of every step go
+through the same patterns, each match replaced in the same way. Of a file that
+is read the step holds only the name. Of a file whose name begins with `.env`
+or ends in `.pem` or `.key` it holds only the name when it is changed, too:
+neither the change nor its counts. A password in no known form, inside the
+output of a command, is not recognised.
 
 This is a net for accidents, not a guarantee. It has no configuration and
 is not applied to what people type.

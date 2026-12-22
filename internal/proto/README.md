@@ -14,9 +14,18 @@ can mix row types, so its elements stay as JSON until the consumer reads `r`
 shape, e.g. an answered call, use `MessageRow[CallBody, CallAnsweredState]`;
 a card's state is never `null`. A message that is not a card has the state
 `NoCard`, which is `null` and nothing else. The body is fixed at creation; only
-the card state changes. One body gains two fields later: the home adds `opinion`
-and `settled` to a `DecisionBody` when the secretary answers the card, and rewrites
-nothing that was signed.
+the card state changes, and two things the home writes: `opinion` and `settled` on a
+`DecisionBody` when the secretary answers the card, and `Fix` on the row of a
+correction. It rewrites nothing that was signed.
+
+Live work ([`live.go`](live.go); [live.md](../../planning/contracts/live.md)) is no
+row. A `LiveStep` is one flat struct for every kind of step: `Kind` says which of its
+optional fields it has, and a kind the reader does not know is still read, so that one
+new step does not cost a whole frame. `OK`, `Add`, `Del` and `Edits` are pointers
+because `false` and `0` are values there. `LivePut` is answered with a plain success,
+`LiveWatch` with `LiveWatching`, and `LiveRead`, a page or with `N` one step, with
+`LiveSteps`; `Live` is the push. The body of a `text` is a `TextBody`, `{}` unless the
+message corrects an AI, and `Fix` on its row says how far the AI is.
 
 ## Commands and items
 
@@ -100,7 +109,7 @@ the examples, so a changed tag shows as a changed line of that file:
   reverse, a text for a number and the reverse, a fraction, 2^53, a text that is
   no id) and expect what these lists say.
 - `cases`: examples with one value replaced, and whether they are read: which
-  booleans may be `false`.
+  booleans may be `false`, and a kind of step that nobody knows.
 
 Two things are outside this agreement. A member kept as JSON here (`opaque`) is
 judged by whoever decodes it. And the web client's schemas name `t`, `op`, a
@@ -130,7 +139,7 @@ alone reads four things differently from a browser. An error from `Decode` is
   `ai` of `ConfirmSigned`.
   The host and rendezvous surfaces use it too: `n` of `HostCommand` and `Beacon`, `g` of `Home`,
   `PTYResize`, `WatchStart`, `WatchEnd`, `HostJoin`, `HostLeave`, `HomeAdd`, `PermSet`,
-  `Takeover` and `Reminder`, `ai` of `PTYResize`, `member` of `WatchStart`,
+  `Takeover` and `Reminder`, `ai` of `PTYResize`, every id of the live frames and of a `LiveStep`, `member` of `WatchStart`,
   `WatchEnd`, `HostLeave` and `Takeover`, `task` of `TakeoverStart`, and `g`, `member` and
   `task` of `AgentGroup`.
   Rows, the other message bodies and the frames that read

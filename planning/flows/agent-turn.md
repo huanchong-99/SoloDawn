@@ -96,6 +96,8 @@ that is waiting for them.
    delivered a second time.
 8. The AI works. Whatever it wants the group to see it sends with tools
    (`post`, `ask`, …). Text the AI prints outside tool calls is not posted.
+   Who watches the group's live work sees it there, with what the AI does: N
+   sends the steps of the turn to H (`contracts/live.md`).
 9. The CLI signals the end of the turn. N records usage from that event,
    sets state `waiting`, reports `member status`.
 10. N looks at all held items of this AI in this group, across its sessions,
@@ -105,7 +107,8 @@ that is waiting for them.
 
 11. The owner chooses "jump the queue" on their message (`jump`). H sends
     every unacknowledged `mention` item of that message again with
-    `jump: true` (`contracts/commands.md` 1.4).
+    `jump: true` (`contracts/commands.md` 1.4). A correction
+    (`contracts/commands.md` 1.3, R-181) has it from the start.
 12. If the AI is running a turn in the group, N interrupts it (the CLI's
     interrupt request) and waits for the turn-end event.
     - The jump item is for the **same** session: nothing is reported; the

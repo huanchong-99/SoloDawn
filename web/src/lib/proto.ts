@@ -4,6 +4,7 @@
 // field is an error. A Go field tagged omitempty is optional here; a Go pointer without omitempty
 // is required and may be null. json.RawMessage fields are any JSON until a contract types them.
 import * as v from 'valibot';
+import { Fix, Live, LiveRead, LiveSteps, LiveWatch, LiveWatching, TextAt } from './live_shapes';
 
 const str = v.string();
 // A number on the wire is an integer, as a Go integer field reads it (contracts/conventions.md
@@ -405,6 +406,8 @@ export const TaskRow = v.object({
 export type TaskRow = v.InferOutput<typeof TaskRow>;
 
 const EmptyBody = record({});
+/** `at` is there when the message corrects an AI at a place in its work (messages.md 2.12). */
+const TextBody = record({ at: v.optional(TextAt) });
 
 const BriefAgreement = record({
   text: optionalText,
@@ -582,6 +585,7 @@ const MsgFields = {
   mentions: strs,
   re: v.nullable(str),
   env: v.optional(Envelope),
+  fix: v.optional(Fix),
 };
 
 function message<K extends string, B extends v.GenericSchema, S extends v.GenericSchema>(
@@ -594,7 +598,7 @@ function message<K extends string, B extends v.GenericSchema, S extends v.Generi
 
 const noCard = v.null();
 export const MsgRow = v.variant('kind', [
-  message('text', EmptyBody, noCard),
+  message('text', TextBody, noCard),
   message('progress', EmptyBody, noCard),
   message('question', EmptyBody, noCard),
   message('reply', EmptyBody, noCard),
@@ -1050,7 +1054,7 @@ function post<K extends string, B extends v.GenericSchema>(kind: K, body: B) {
 /** The message a person or an AI sends; its id is `n`. `body` holds what the author signs of the
  *  body of its kind (messages.md section 2). */
 export const Post = v.variant('kind', [
-  post('text', EmptyBody),
+  post('text', TextBody),
   post('progress', EmptyBody),
   post('question', EmptyBody),
   post('reply', EmptyBody),
@@ -1629,9 +1633,18 @@ export type ToolLists = v.InferOutput<typeof ToolLists>;
 /** What a client can receive on `ctl` without asking: every push, which has no `re`, and the
  *  error answer. A frame with `re` is the answer to a request: read it with `decodeAnswer`, by the
  *  type of the request whose `id` it names. */
-export const Frame = v.union([ErrorResponse, Rows, Reset, Devlog, Groups, HostInfoPush, PTYResize]);
+export const Frame = v.union([
+  ErrorResponse,
+  Rows,
+  Reset,
+  Devlog,
+  Groups,
+  HostInfoPush,
+  PTYResize,
+  Live,
+]);
 export type Frame = v.InferOutput<typeof Frame>;
-export type Push = Rows | Reset | Devlog | Groups | HostInfoPush | PTYResize;
+export type Push = Rows | Reset | Devlog | Groups | HostInfoPush | PTYResize | Live;
 
 /** The schema of the answer to each request, by the request's `t`. An answer is read with the
  *  schema of the request it answers, not by what it holds: the answer to `cmd` has no
@@ -1646,6 +1659,8 @@ export const AnswerOf = {
   'host.workspaces': HostWorkspaces,
   'host.permit': CmdResult,
   'watch.start': CmdResult,
+  'live.watch': LiveWatching,
+  'live.read': LiveSteps,
 } as const;
 export type RequestType = keyof typeof AnswerOf;
 export type AnswerTo<T extends RequestType> = v.InferOutput<(typeof AnswerOf)[T]>;
@@ -1698,6 +1713,8 @@ export interface Ctl {
   request(req: Ask<HostWorkspacesRequest>): Promise<AnswerTo<'host.workspaces'> | ErrorResponse>;
   request(req: Ask<HostPermitRequest>): Promise<AnswerTo<'host.permit'> | ErrorResponse>;
   request(req: Ask<WatchStart>): Promise<AnswerTo<'watch.start'> | ErrorResponse>;
+  request(req: Ask<LiveWatch>): Promise<AnswerTo<'live.watch'> | ErrorResponse>;
+  request(req: Ask<LiveRead>): Promise<AnswerTo<'live.read'> | ErrorResponse>;
   send?(frame: Devlog | PTYResize): void;
   channel?(label: string): PtyChannel | undefined;
 }

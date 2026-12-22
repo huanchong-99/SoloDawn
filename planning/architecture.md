@@ -216,6 +216,7 @@ AI calling an AI on another machine is two ordinary messages through the home
 | CLI session transcript | the vendor CLI's own files | nobody |
 | audit record | the node that acted | nobody in version 1 (R-139) |
 | pending inbox of an AI | group home | the AI's host |
+| live work: what an AI says and does, with changes, outputs and Markdown documents | group home, as long as messages | the members who watch or read it (`contracts/live.md`) |
 | source code | the workspace of each AI, a folder of its owner on that AI's computer | nowhere by the platform: the project shares it its own way (R-111) |
 | accounts, bindings, copies of bound people's device logs, session hashes, device last-connected times | rendezvous with accounts (`--accounts`, optional; `contracts/account.md` section 9) | the bound person's devices (`devlog` and `acct.me`) |
 

@@ -278,6 +278,7 @@ const variants: [string, (row: p.MsgRow) => boolean][] = [
     'ended-self',
     (row) => row.kind === 'meeting' && row.body.start === true && row.state.status === 'ended',
   ],
+  ['at', (row) => row.kind === 'text' && row.body.at !== undefined],
   ['settled', (row) => row.kind === 'decision' && row.body.settled === true],
   ['opinion', (row) => row.kind === 'decision' && row.body.opinion !== undefined],
   ['req_over', (row) => row.kind === 'system' && row.body.code === 'req_over'],
@@ -464,8 +465,17 @@ describe('decode', () => {
     ['host-info-answer', 'host.info'],
     ['host-workspaces-answer', 'host.workspaces'],
     ['cmd-ok', 'host.permit'],
+    ['live-watch-answer', 'live.watch'],
+    ['live-steps', 'live.read'],
+    ['live-steps-one', 'live.read'],
   ];
-  const pushes = ['rows', 'reset', 'devlog', 'groups', 'host-info-push'];
+  const pushes = ['rows', 'reset', 'devlog', 'groups', 'host-info-push', 'live', 'live-who'];
+
+  it('reads the steps of live work, also one of a kind it does not know', () => {
+    const push = JSON.parse(goldens.live);
+    push.steps.push({ n: 1, ai: push.steps[0].ai, k: 'later' });
+    expect(p.decode(p.Frame, JSON.stringify(push))).toStrictEqual(push);
+  });
 
   it('has an answer example for every request type', () => {
     expect([...new Set(answers.map(([, t]) => t))].toSorted()).toEqual(
@@ -596,7 +606,11 @@ describe('commands', () => {
     'post-meeting-recommend',
     'post-meeting-start',
   ];
-  const posts = examples.filter((name) => name.startsWith('post-') && !boardPosts.includes(name));
+  // A text that corrects an AI (messages.md 2.12), which its own test reads.
+  const correction = 'post-text-at';
+  const posts = examples.filter(
+    (name) => name.startsWith('post-') && ![...boardPosts, correction].includes(name),
+  );
   // The rows of the secretary's examples, each of which carries a post of its own.
   const secretaryRows = [
     'row-msg-brief-choice',
@@ -681,6 +695,23 @@ describe('commands', () => {
     ).toBe(false);
   });
 
+  it('reads a correction: its place in the work, on the main line too, and how far the AI is', () => {
+    const post = p.decode(p.Post, goldens[correction]);
+    const row = p.decode(p.MsgRow, goldens['row-msg-text-at']);
+    expect(post.kind === 'text' && post.body.at).toStrictEqual({
+      n: 1763599940000,
+      doc: 'docs/rules.md',
+      quote: 'Split the total evenly.',
+    });
+    expect(row.body).toStrictEqual(post.body);
+    // The author signs `main` false, and the home shows the message on the main line.
+    expect([post.main, row.main]).toEqual([false, true]);
+    expectCarries({ ...row, main: false }, post);
+    expect(row.fix).toStrictEqual({ s: 'done', n: 1763600012000, edits: 2 });
+    const push = JSON.stringify({ t: 'rows', g: row.g, rows: [row] });
+    expect(p.decode(p.Frame, push)).toStrictEqual(JSON.parse(push));
+  });
+
   it('keeps the post of a decision as its AI signed it, whatever the home wrote into the body', () => {
     const [asked, opinion, settled] = secretaryRows
       .slice(2)
@@ -710,6 +741,7 @@ describe('commands', () => {
         (row) =>
           row.kind !== 'brief' || (row.body.preset === undefined && row.body.req === undefined),
       )
+      .filter((row) => row.kind !== 'text' || row.body.at === undefined)
       .filter((row) => row.kind !== 'meeting' || row.body.start !== true)
       .filter((row) => row.kind !== 'summary' || 'task' in row.body);
     expect(rows.length).toBeGreaterThan(0);

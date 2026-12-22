@@ -1,0 +1,16 @@
+{
+  "t": "live.steps",
+  "re": 25,
+  "ok": true,
+  "steps": [
+    {
+      "n": 1763600002101,
+      "ai": "1PC8WineBrUQ-apCjx7tug",
+      "task": "DrtCn6htSBwmMPrFPbHJHA",
+      "k": "doc",
+      "text": "docs/rules.md",
+      "more": "# Rules\n\nEach person pays for what they ordered.\n"
+    }
+  ],
+  "more": false
+}

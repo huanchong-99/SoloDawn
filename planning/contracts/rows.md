@@ -264,16 +264,21 @@ failed turn in the main line has its notice there and no badge.
 | --- | --- |
 | `pos` | the group sequence number when the message was created. It never changes. Messages are shown and paged in `pos` order; `seq` moves when a card's `state` changes and is only for sync |
 | `thread` | task id, or `null` for a main-line message |
-| `main` | `true` if it also appears in the main line (cards raised from a thread) |
+| `main` | `true` if it also appears in the main line (cards raised from a thread, and corrections) |
 | `by` | member id, or `"system"` for rows written by the home |
 | `text` | plain text with Markdown code spans; `""` when the message is only a card. How long it can be is below |
 | `mentions` | member ids |
 | `re` | the message this one answers, or `null` |
 | `body` | always an object, fixed after creation; its shape depends on `kind`, and it is `{}` for kinds without one. One exception: the home writes the secretary's word into a `decision` (`contracts/messages.md` 2.4) |
-| `state` | the only mutable part, changed by `act` commands and by the home; `null` for a message that is not a card. A decided card keeps the signed `act` that decided it in `state.act` |
+| `state` | changed by `act` commands and by the home; `null` for a message that is not a card. With `fix` the only mutable part. A decided card keeps the signed `act` that decided it in `state.act` |
 | `env` | the author's envelope |
 
-Optional: `env`, absent on rows written by the home.
+Optional:
+
+| Field | Present |
+| --- | --- |
+| `env` | on a row that someone signed; absent on rows written by the home |
+| `fix` | on a correction, a `text` with `body.at`, once its AI has been given it: how far the AI is. Written and changed only by the home (`contracts/live.md` section 6) |
 
 The kinds, the body of each, and the states of cards are in
 `contracts/messages.md`.
