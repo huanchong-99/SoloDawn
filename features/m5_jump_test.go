@@ -35,6 +35,8 @@ func m5RegisterJumpSteps(sc *godog.ScenarioContext, w *m5World) {
 	sc.Step(`^"Claude" is running its task turn and the owner corrects it in the task thread, with a message waiting there$`, j.stepCorrectInThread)
 	sc.Step(`^the running turn is interrupted and the jumped message goes first in the next turn of the same session$`, j.stepVerifyWentFirst)
 	sc.Step(`^the session continues by itself with one turn of its own, before the message that waited$`, j.stepVerifyContinuedInSession)
+	sc.Step(`^"Claude" has ended its task turn and the owner pauses the group, writes a message and then a correction in the task thread, and resumes the group$`, j.stepCorrectWhilePaused)
+	sc.Step(`^"Claude" gets the correction alone in its next turn, and the message that waited in the turn after it$`, j.stepVerifyCorrectionAlone)
 	sc.Step(`^the task was never paused, and nothing is reported as a failure$`, m5FinalStep(w, j.stepVerifyNeverPaused))
 }
 
@@ -282,24 +284,74 @@ func (j *m5Jump) stepJumpThreadMessage() error {
 // stepCorrectInThread corrects Claude without a jump command: the correction
 // jumps by itself. The scripted CLI reads its turn word for word.
 func (j *m5Jump) stepCorrectInThread() error {
-	w := j.w
-	text, at := "Split it by person.", proto.TextAt{N: 1, Doc: "docs/rules.md", Quote: "Split the total evenly."}
-	turn := "[SoloDawn] group \"Proj\" · you are \"Claude\" · task session T-1\n== 1 of 1 · mention · from \"Owner\" in T-1 · instruction\nAbout these words in \"docs/rules.md\": \"Split the total evenly.\"\n" + text
+	turn := "[SoloDawn] group \"Proj\" · you are \"Claude\" · task session T-1\n== 1 of 1 · mention · from \"Owner\" in T-1 · instruction\nAbout these words in \"docs/rules.md\": \"Split the total evenly.\"\n" + m5Correction
 	corrected := m5JumpTurn{m5ClaudeUserTurn(map[string]string{"type": "text", "text": turn}), "Answered first."}
 	if err := j.startTaskTurn(m5InterruptedClaudeScript(corrected, m5ContinuedTurn(), m5JumpTurn{m5ClaudeUserTurn(), "Noted."})); err != nil {
 		return err
 	}
+	return j.noteAndCorrect()
+}
+
+const m5Correction = "Split it by person."
+
+// noteAndCorrect writes a message to Claude in the task's thread, and then a
+// correction there.
+func (j *m5Jump) noteAndCorrect() error {
+	w := j.w
 	var err error
 	if j.waiting, err = j.ownerMentionsClaude("@Claude a note for later.", j.task, 1); err != nil {
 		return err
 	}
-	if err := w.ownerPostBody(text, j.task, []string{w.claudeM}, proto.TextBody{At: &at}); err != nil {
+	at := proto.TextAt{N: 1, Doc: "docs/rules.md", Quote: "Split the total evenly."}
+	if err := w.ownerPostBody(m5Correction, j.task, []string{w.claudeM}, proto.TextBody{At: &at}); err != nil {
 		return err
 	}
 	return w.waitFor("the correction to show", func() bool {
-		j.jumped = j.message(func(m proto.MsgRow) bool { return m.Text == text && m.Main }).ID
+		j.jumped = j.message(func(m proto.MsgRow) bool { return m.Text == m5Correction && m.Main }).ID
 		return j.jumped != ""
 	})
+}
+
+// stepCorrectWhilePaused resumes the group when the host holds the message
+// and the correction.
+func (j *m5Jump) stepCorrectWhilePaused() error {
+	w := j.w
+	if err := j.startTaskTurn(m5ClaudeScript(m5PostCall("Started."), m5PostCall("Answered first."), m5PostCall("Noted."))); err != nil {
+		return err
+	}
+	key := host.SessionKey{Group: w.groupID, Member: w.claudeM, Task: j.task}
+	h := w.cluster.Nodes[0].Host
+	if err := w.waitFor("Claude's task turn to end", func() bool {
+		s, _ := h.Sessions.Get(key)
+		return s.State == host.Waiting
+	}); err != nil {
+		return err
+	}
+	if err := j.groupOp("pause"); err != nil {
+		return err
+	}
+	if err := j.noteAndCorrect(); err != nil {
+		return err
+	}
+	if err := w.waitFor("the host to hold both", func() bool { return h.QueuedCount(w.groupID, w.claudeM) == 2 }); err != nil {
+		return err
+	}
+	return j.groupOp("resume")
+}
+
+func (j *m5Jump) groupOp(op string) error {
+	w := j.w
+	_, err := w.ownerCmd(map[string]any{
+		"t": "group", "n": w.nextID(), "ts": w.cluster.Nodes[0].Host.Now().UnixMilli(), "g": w.groupID, "op": op,
+	})
+	return err
+}
+
+func (j *m5Jump) stepVerifyCorrectionAlone() error {
+	if err := j.waitPost("Noted."); err != nil {
+		return err
+	}
+	return j.verifyTurns([]string{"items task", "items task " + j.jumped, "items task " + j.waiting})
 }
 
 func (j *m5Jump) stepVerifyWentFirst() error {

@@ -49,12 +49,13 @@ that is waiting for them.
    section 2); the target session is in `takeover`; the AI is already running a
    turn in this group, in any of its sessions — except that a `decided` item
    for the session currently running a turn is delivered mid-turn when its
-   CLI supports mid-turn input (`contracts/drivers.md` 1.2; Claude Code does not, 1.1) and no
-   pause, hold or pre-emption blocks the session; if the CLI does not
-   support mid-turn input or rejects it, the item stays held until the turn
-   ends. A steered item is recorded `delivered` only after the CLI took it,
-   so a node that stops in between gets it again from the home: at least
-   once, not at most once. The home queues `decided` and
+   CLI supports mid-turn input (`contracts/drivers.md` 1.2; Claude Code does not, 1.1), no
+   pause, hold or pre-emption blocks the session, and the turn is not that of
+   a jump item (step 6); if the CLI does not support mid-turn input or
+   rejects it, the item stays held until the turn ends. A steered item is
+   recorded `delivered` only after the CLI took it, so a node that stops in
+   between gets it again from the home: at least once, not at most once. The
+   home queues `decided` and
    `mention` items for a paused or failed task too; N holds every item of
    such a task and delivers them when the task is `active` again. N starts
    no turn in the session of a `failed` task.
@@ -78,8 +79,12 @@ that is waiting for them.
       kind (`contracts/drivers.md`). A folder that is gone is the first row
       of section E, with the path in `detail`;
    3. state becomes `working`; N reports `member status`.
-6. N takes **all** held items for S, in order. Each item that asks for work
-   on a task is checked now against the task as N holds it after reading the
+6. N takes **all** held items for S, in order; when the first of them is a
+   jump item (section C), only the jump items for S. The others stay held
+   and go in the next turn of S, in their order: an AI may end its turn when
+   it has done what came first, and step 7 delivers nothing twice. Each item
+   that asks for work on a task is checked now against the task as N holds
+   it after reading the
    group's state: still active, the AI still its assignee; one that no
    longer fits is refused (`contracts/datachannel.md` section 6). A `notice`
    is always delivered. From the rest N composes one turn

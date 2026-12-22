@@ -752,8 +752,10 @@ func activeSteerer(h *Host, key SessionKey) Steerer {
 	return steerer
 }
 
+// canSteerSession reports whether the running turn of key takes a decided item.
+// The turn of a jump item takes none, as none is composed into it.
 func canSteerSession(h *Host, key SessionKey) bool {
-	return activeSteerer(h, key) != nil
+	return !h.Sessions.Turn(key).Jump && activeSteerer(h, key) != nil
 }
 
 // steerSessionTurn delivers text into the running turn of key when its open

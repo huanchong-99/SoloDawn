@@ -832,6 +832,57 @@ func TestJumpInAGroupPausedMeanwhileWaitsForTheResume(t *testing.T) {
 	})
 }
 
+// What a group pause held goes at the resume, the jump items first: those of
+// one session in a turn of their own, then the others in their order. Each
+// turn starts when the one before has ended, with nothing new from the home.
+func TestTurnOfAJumpTakesTheJumpItemsAlone(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		task := r.work(1, runTask1, "work")
+		r.end(task, "completed")
+		r.pushGroup(true, 2)
+		r.push(jumpMention(2, testMsg1, "", false))
+		r.push(jumpMention(3, testMsg1, runTask1, false))
+		r.push(jumpMention(4, testMsg2, "", true))
+		r.push(jumpMention(5, testMsg1, "", false))
+		r.push(jumpMention(6, testMsg2, runTask1, true))
+		r.push(jumpMention(7, testMsg2, "", true))
+		r.wantHeld(2, 3, 4, 5, 6, 7)
+
+		r.pushGroup(false, 3)
+		group := r.drv.lastProc()
+		r.wantTurns(group, "items 4,7")
+		r.wantHeld(2, 3, 5, 6)
+		r.end(group, "completed")
+		r.wantTurns(task, "items 1", "items 6")
+		r.wantHeld(2, 3, 5)
+		r.end(task, "completed")
+		r.wantTurns(group, "items 4,7", "items 2,5")
+		r.end(group, "completed")
+		r.wantTurns(task, "items 1", "items 6", "items 3")
+		r.end(task, "completed")
+		r.wantAcked(2, 3, 4, 5, 6, 7)
+		r.wantSettled()
+	})
+}
+
+// A jump item that its paused task holds leaves the turn to the others, which
+// go together as before.
+func TestHeldJumpLeavesTheTurnToTheOthers(t *testing.T) {
+	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		task := r.work(1, runTask1, "work")
+		r.end(task, "completed")
+		r.putTask(runTask1, "paused", "work", "manual")
+		r.push(jumpMention(2, testMsg1, runTask1, true))
+		r.putGroup(true)
+		r.push(jumpMention(3, testMsg1, "", false))
+		r.push(jumpMention(4, testMsg2, "", false))
+		r.putGroup(false)
+		r.deliver()
+		r.wantTurns(r.drv.lastProc(), "items 3,4")
+		r.wantHeld(2)
+	})
+}
+
 // The turn of its own is held as a delivery is. When the hold lifts, delivery
 // gives it although no item is held for the AI.
 func TestInterruptedSessionContinuesWhenItsHoldLifts(t *testing.T) {
@@ -1389,14 +1440,14 @@ func TestItemTakenBackMeetsItsCopyInTheQueue(t *testing.T) {
 	again := jumpMention(5, testMsg1, "", false)
 	for name, c := range map[string]struct {
 		meanwhile []proto.Item
-		turn      string
+		turns     []string
 		acked     []int64
 	}{
-		"sent again":                   {[]proto.Item{jumpMention(6, testMsg2, "", false), again}, "items 5,6", []int64{5, 6}},
-		"sent again as a jump":         {[]proto.Item{jumpMention(5, testMsg1, "", true)}, "items 5", []int64{5}},
-		"a jump of another message":    {[]proto.Item{jumpMention(6, testMsg2, "", true)}, "items 6,5", []int64{5, 6}},
-		"an item that came after it":   {[]proto.Item{jumpMention(6, testMsg2, "", false)}, "items 5,6", []int64{5, 6}},
-		"nothing while it is prepared": {nil, "items 5", []int64{5}},
+		"sent again":                   {[]proto.Item{jumpMention(6, testMsg2, "", false), again}, []string{"items 5,6"}, []int64{5, 6}},
+		"sent again as a jump":         {[]proto.Item{jumpMention(5, testMsg1, "", true)}, []string{"items 5"}, []int64{5}},
+		"a jump of another message":    {[]proto.Item{jumpMention(6, testMsg2, "", true)}, []string{"items 6", "items 5"}, []int64{5, 6}},
+		"an item that came after it":   {[]proto.Item{jumpMention(6, testMsg2, "", false)}, []string{"items 5,6"}, []int64{5, 6}},
+		"nothing while it is prepared": {nil, []string{"items 5"}, []int64{5}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			jumpTest(t, func(t *testing.T, r *jumpRig) {
@@ -1410,10 +1461,12 @@ func TestItemTakenBackMeetsItsCopyInTheQueue(t *testing.T) {
 				r.push(again)
 				r.deliver()
 				group := r.drv.lastProc()
-				r.wantTurns(group, c.turn)
+				for i := range c.turns {
+					r.wantTurns(group, c.turns[:i+1]...)
+					r.end(group, "completed")
+				}
+				r.wantTurns(group, c.turns...)
 				r.wantAcked(c.acked...)
-				r.end(group, "completed")
-				r.wantTurns(group, c.turn)
 				r.wantSettled()
 			})
 		})
