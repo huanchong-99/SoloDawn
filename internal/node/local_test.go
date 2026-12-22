@@ -573,6 +573,10 @@ func checkBadRequests(t *testing.T, rig *localRig, link *LocalLink) {
 			ids = append(ids, id)
 			return map[string]any{"t": "nope", "id": id, "g": localGroupID, "before": 0, "limit": 10, "thread": nil}
 		},
+		func(id int64) any {
+			ids = append(ids, id)
+			return map[string]any{"t": "nope", "id": id, "g": localGroupID, "steps": []any{}}
+		},
 		func(id int64) any { ids = append(ids, id); return map[string]any{"id": id} },
 	}
 	for _, build := range cases {
@@ -582,7 +586,27 @@ func checkBadRequests(t *testing.T, rig *localRig, link *LocalLink) {
 		mustNoErr(t, proto.Decode(ans, &errResp))
 		mustEqual(t, errResp.Err.Code, "bad_request")
 	}
-	mustEqual(t, ids, []int64{3, 4, 5, 6, 7, 8})
+	mustEqual(t, ids, []int64{3, 4, 5, 6, 7, 8, 9})
+}
+
+func TestLocalLinkHandsLiveWorkToTheHome(t *testing.T) {
+	aiID := testNonce(50)
+	rig := newLocalRig(t, jumpTable(aiID))
+	link := AttachLocal(rig.host, rig.loop)
+	ctx := context.Background()
+	for _, command := range []string{`"t":"group","op":"create","name":"Live"`, `"t":"jump"`} {
+		_, err := rig.host.Command(ctx, rig.device.ID(), rig.payload(command))
+		mustNoErr(t, err)
+	}
+	ans, err := link.Request(ctx, func(id int64) any {
+		return proto.LivePut{Request: proto.Request{Type: "live.put", ID: id}, Group: localGroupID,
+			Steps: []proto.LiveStep{{N: 1, AI: proto.ID(aiID), Kind: "say", Text: "a"}}}
+	})
+	mustNoErr(t, err)
+	mustEqual(t, strings.HasSuffix(string(ans), `"ok":true}`), true)
+	var kept int
+	mustNoErr(t, rig.db.Write(func(tx *store.Tx) error { return tx.QueryRow("SELECT count(*) FROM live").Scan(&kept) }))
+	mustEqual(t, kept, 1)
 }
 
 func TestLocalLinkFetchMainLineAndThread(t *testing.T) {

@@ -23,6 +23,7 @@ type runGroup struct {
 	seats       map[*Conn]*runSeat // the connections of the node
 	next        int64              // when the first held inbox item is due, runNever when none is held
 	tickPending bool               // a tick job is queued, guarded by loop.mu
+	who         []string           // the people who watch its live work, as last told (liveTell)
 }
 
 // runSeat is what a group knows of one connection.
@@ -32,6 +33,7 @@ type runSeat struct {
 	stateOnly bool           // of those, only the state rows
 	inbox     bool           // it takes the inbox items of its device
 	sent      map[int64]bool // the queued items it was sent already
+	live      bool           // it is pushed the steps of the AIs
 }
 
 // run does the jobs of the group, one after the other.
@@ -71,6 +73,7 @@ func (g *runGroup) detach(c *Conn) {
 		g.state.Online[other.device] = true
 	}
 	g.publish()
+	g.liveTell(nil)
 }
 
 // watch subscribes a seated connection to the rows of the group.
@@ -186,6 +189,7 @@ func (g *runGroup) settle(res Result, now time.Time, answer func()) {
 	g.pushRows(res.Rows)
 	answer()
 	g.tell(res, now)
+	g.liveTell(nil)
 }
 
 func (g *runGroup) finishDelete(res Result, answer func()) {

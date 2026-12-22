@@ -421,6 +421,23 @@ with `runBatches` within the 61,440-byte `ctl` limit
 ([conventions](../../planning/contracts/conventions.md), section 4) without `gone` markers, and
 queues the `fetched` or error answer on `conn`.
 
+**Live work.** `live.go` answers the three requests of
+[live work](../../planning/contracts/live.md): `LivePut(conn, req)`, `LiveWatch(conn, req)` and
+`LiveRead(conn, req)`. They wait for the group and refuse as `Fetch` does, with the same codes
+(`askHome`, `fetAdmit`). `LivePut` keeps the steps of the AIs whose `host` is the connection's
+device in the table `live` of the store and leaves out the others and those it has. In the same
+transaction it writes `fix` on the corrections that the new steps name (`liveFixes`): a `text` with
+`body.at` that mentions the AI of the step. No finisher runs on these rows, and a row without room
+for its `fix` stays as it was while the steps are kept. Then the new steps are pushed without their
+`more`, then the rows, then `LivePut` is answered. A connection watches from its `live.watch`
+(`runSeat.live`), apart from what `Sync` subscribes it to. `liveTell` works out who watches after
+each `live.watch`, after each result that changed something and when a connection ends: one whose
+device the group no longer serves stops watching there, and when the list of people differs from
+the one last told (`runGroup.who`), the others are pushed it. `LiveRead` reads a snapshot and packs
+its page as `Fetch` does (`fetRun`, `fetCut`). The file and its tests take the names that start
+with `live`, its test functions start with `TestLive`, and `features/home_live.feature` holds the
+scenarios.
+
 **The wake-up cap.** `inboxPace` enforces `limits.wakes_per_hour` before items are written, and
 `State.Wakes[ai]` holds one time for each item under the cap queued for that AI: when the item is
 due, which is the home's time when its result was committed, or its `NotBefore` when that is

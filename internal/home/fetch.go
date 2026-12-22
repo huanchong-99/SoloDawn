@@ -48,7 +48,9 @@ func (l *Loop) Fetch(c *Conn, req Fetch) {
 		}
 		return
 	}
-	l.askHome(c, req.ID, req.Group, func(g *runGroup) { g.fetRun(c, req, read) })
+	l.askHome(c, req.ID, req.Group, func(g *runGroup) {
+		g.fetRun(c, req.ID, func(snap *store.Snapshot) (any, error) { return read(req, snap) })
+	})
 }
 
 func fetSelectRead(req Fetch) (func(Fetch, *store.Snapshot) (proto.Fetched, error), bool) {
@@ -75,14 +77,16 @@ func fetNamed(req Fetch) bool {
 	return (req.Kind == fetBoard) == (req.Req != "") && (req.Kind == fetRev) == (req.Entry != "")
 }
 
-func (g *runGroup) fetRun(c *Conn, req Fetch, read func(Fetch, *store.Snapshot) (proto.Fetched, error)) {
-	if !g.fetAdmit(c, req.ID) {
+// fetRun answers request re of c with the frame that read makes from a
+// snapshot of the group.
+func (g *runGroup) fetRun(c *Conn, re int64, read func(*store.Snapshot) (any, error)) {
+	if !g.fetAdmit(c, re) {
 		return
 	}
-	frame, err := g.fetRead(req, read)
+	frame, err := g.fetRead(read)
 	if err != nil {
 		g.loop.cfg.Report(fmt.Errorf("group %s, a fetch of %s: %w", g.state.ID, c.device, err))
-		c.send(runErr(req.ID, "internal", "the home could not read the group; the cause is in its log"))
+		c.send(runErr(re, "internal", "the home could not read the group; the cause is in its log"))
 		return
 	}
 	c.send(frame)
@@ -100,13 +104,13 @@ func (g *runGroup) fetAdmit(c *Conn, re int64) bool {
 	return true
 }
 
-func (g *runGroup) fetRead(req Fetch, read func(Fetch, *store.Snapshot) (proto.Fetched, error)) (proto.Fetched, error) {
+func (g *runGroup) fetRead(read func(*store.Snapshot) (any, error)) (any, error) {
 	snap, err := g.loop.cfg.Store.Snapshot(g.state.ID)
 	if err != nil {
-		return proto.Fetched{}, err
+		return nil, err
 	}
 	defer snap.Close()
-	return read(req, snap)
+	return read(snap)
 }
 
 func fetPageRead(req Fetch, snap *store.Snapshot) (proto.Fetched, error) {
@@ -151,15 +155,22 @@ func fetOneRow(req Fetch, snap *store.Snapshot) (proto.Fetched, error) {
 }
 
 func fetPack(re int64, rows []json.RawMessage, limit int) proto.Fetched {
-	empty, _ := runJSON(fetFetched(re, []json.RawMessage{}, true))
+	page := fetCut(fetFetched(re, []json.RawMessage{}, true), rows, limit)
+	return fetFetched(re, page, len(page) < len(rows))
+}
+
+// fetCut returns the first rows, at most limit, that fit the answer empty,
+// which has no rows and "more":true.
+func fetCut(empty any, rows []json.RawMessage, limit int) []json.RawMessage {
+	frame, _ := runJSON(empty)
 	// 61,440 bytes is the ctl message limit (planning/contracts/conventions.md section 4).
-	room := 61_440 - len(empty)
+	room := 61_440 - len(frame)
 	page := fetFirst(runBatches(rows[:min(len(rows), limit)], room))
 	if len(page) == len(rows) {
 		// "more":false is one byte longer than "more":true.
 		page = fetFirst(runBatches(page, room-1))
 	}
-	return fetFetched(re, page, len(page) < len(rows))
+	return page
 }
 
 func fetFirst(batches [][]json.RawMessage) []json.RawMessage {
