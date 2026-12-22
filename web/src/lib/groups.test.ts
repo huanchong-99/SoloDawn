@@ -1147,6 +1147,7 @@ describe('a home', () => {
     home.groups[0].onwork = (push) => heard.push(push);
     const live = (g: string): p.Push => ({ t: 'live', g, steps: [] });
     for (const g of ['gone', 'two', 'one']) link.push(live(g));
+    link.push({ t: 'rows', g: 'one', rows: [text('a', 5)] });
     expect(heard).toEqual([live('one')]);
   });
 
