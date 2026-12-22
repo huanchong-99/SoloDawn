@@ -3,9 +3,10 @@
   import type { Correcting } from '../../lib/confirm';
   import type { Group } from '../../lib/groups.svelte';
   import Avatar, { hue } from '../Avatar.svelte';
+  import { prefs } from '../../lib/prefs.svelte';
   import { going, saysFar, stateOf } from './corrections.svelte';
   import Far from './Far.svelte';
-  import { boxes, find, roomBy, thingAt } from './pick';
+  import { boxes, find, roomBy, scrollerOf, thingAt } from './pick';
   import type { Picking } from './picking.svelte';
 
   /** A text of an AI with the words that are talked about marked behind it, and beside them how far
@@ -36,6 +37,7 @@
     flag?: string;
     lit?: boolean;
   }
+  let whole = $state<HTMLElement>();
   let page = $state<HTMLElement>();
   let marks = $state.raw<Mark[]>([]);
   let notes = $state.raw<{ thing: Element; msgs: Correcting[] }[]>([]);
@@ -113,18 +115,43 @@
   });
   $effect(measure);
 
-  /** Puts the notes of a paragraph beside its words, where they cover none. */
-  const beside = (thing: Element) => (node: HTMLElement) => {
-    void notes;
+  // The notes of a paragraph stand beside its words and never on any: in words where there is room
+  // after the last one, else without them, and else as a small pile of pictures in the margin, where
+  // no page has words. The text gives way to none of them, so it does not move.
+  $effect(() => {
+    void prefs.lang;
     const from = page!.getBoundingClientRect();
-    const { left, middle } = roomBy(thing, node.offsetWidth);
-    const most = page!.offsetWidth - node.offsetWidth;
-    node.style.left = `${Math.max(0, Math.min(left - from.left, most))}px`;
-    node.style.top = `${middle - from.top}px`;
-  };
+    const put = ({ style }: HTMLElement, left: number, top: number) => {
+      style.left = `${left}px`;
+      style.top = `${top}px`;
+    };
+    const aside: { node: HTMLElement; top: number }[] = [];
+    const nodes = whole!.querySelectorAll<HTMLElement>(':scope > .notes');
+    for (const [i, { thing }] of notes.entries()) {
+      const node = nodes[i];
+      for (const fold of ['words', 'glyphs', 'margin']) {
+        node.dataset.fold = fold;
+        const { offsetWidth: width, offsetHeight: height } = node;
+        const { left, middle } = roomBy(thing, width);
+        const top = middle - from.top - height / 2;
+        if (fold === 'margin') aside.push({ node, top });
+        else if (left === undefined || left + width > from.right) continue;
+        else put(node, left - from.left, top);
+        break;
+      }
+    }
+    const scroller = scrollerOf(page!)!;
+    const margin = scroller.getBoundingClientRect().left + scroller.clientWidth - from.right;
+    let free = 0;
+    for (const { node, top } of aside.sort((a, b) => a.top - b.top)) {
+      const at = Math.max(free, top);
+      put(node, page!.offsetWidth + Math.min(12, (margin - node.offsetWidth) / 2), at);
+      free = at + node.offsetHeight + 3;
+    }
+  });
 </script>
 
-<div class="marks">
+<div class="marks" bind:this={whole}>
   <div class="under" aria-hidden="true">
     {#each marks as { key, boxes: each, how, hue: h, flag, lit } (key)}
       {#each each as { left, top, width, height }, i (i)}
@@ -142,11 +169,20 @@
     {/each}
   </div>
   <div bind:this={page}>{@render children()}</div>
-  {#each notes as { thing, msgs } (msgs.at(-1)!.id)}
-    <span class="notes" {@attach beside(thing)}>
+  {#each notes as { msgs } (msgs.at(-1)!.id)}
+    <span class="notes">
       {#each msgs as msg, i (msg.id)}
         {@const person = group.member(msg.by)}
-        <span class="chip" class:brief={i} class:you={saysFar(group, stateOf(group, msg)).you}>
+        {@const far = stateOf(group, msg)}
+        {@const says = saysFar(group, far)}
+        <span
+          class="chip"
+          class:brief={i}
+          class:you={says.you}
+          style:z-index={-i}
+          data-s={far.s}
+          title="{group.nameOf(msg.by)} · {says.text}"
+        >
           <Avatar
             id={person?.kind === 'human' ? person.user : msg.by}
             name={group.nameOf(msg.by)}
@@ -242,7 +278,6 @@
     z-index: 2;
     display: inline-flex;
     gap: 5px;
-    translate: 0 -50%;
     user-select: none;
     -webkit-user-select: none;
   }
@@ -271,5 +306,43 @@
     .chip {
       height: 24px;
     }
+  }
+  /* What there is no room for is still read to who cannot see it. */
+  .notes:global([data-fold='glyphs']) :global(.says > span),
+  .notes:global([data-fold='margin']) :global(.far) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .notes:global([data-fold='glyphs']) .chip {
+    padding-right: 3px;
+  }
+  /* In the margin a picture has a ring that says how far the AI is, and the newest is on top. */
+  .notes:global([data-fold='margin']) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .notes:global([data-fold='margin']) .chip {
+    --av-sm: 14px;
+    position: relative;
+    height: 18px;
+    padding: 2px;
+    background: var(--line-strong);
+    box-shadow: none;
+  }
+  .notes:global([data-fold='margin']) .chip + .chip {
+    margin-top: -7px;
+  }
+  .notes:global([data-fold='margin']) :is([data-s='got'], [data-s='changing']) {
+    background: var(--sky);
+  }
+  .notes:global([data-fold='margin']) [data-s='changed'] {
+    background: var(--ok);
+  }
+  .notes:global([data-fold='margin']) .you {
+    background: var(--dawn);
   }
 </style>

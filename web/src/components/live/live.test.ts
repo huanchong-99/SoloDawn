@@ -3,15 +3,15 @@ import { prefersReducedMotion } from 'svelte/motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { all, closePage, one, read, show, texts } from '../../../features/page';
 import { blocks, compare } from '../../lib/doc';
-import type { Correcting } from '../../lib/confirm';
 import type { LiveStep } from '../../lib/live_shapes';
 import { prefs } from '../../lib/prefs.svelte';
 import type { AIMemberRow } from '../../lib/proto';
 import Blocks from './Blocks.svelte';
 import { marked, plain, type Span } from './changes';
+import type { Told } from './corrections.svelte';
 import { Follow } from './follow.svelte';
-import { find, selected, stepOf, thingAt, wordsIn } from './pick';
-import { base, lines, saying, tells } from './steps';
+import { find, roomBy, selected, stepOf, thingAt, wordsIn } from './pick';
+import { base, called, lines, saying, tells } from './steps';
 import { rewrite, words, write } from './typing';
 
 beforeEach(() => {
@@ -43,7 +43,8 @@ describe('the lines of the work', () => {
       step(7, 'end', { text: 'failed' }),
       step(8, 'end'),
     ]);
-    expect(drawn.map((line) => [line.k, line.key - day, 'about' in line && line.about])).toEqual([
+    const from = ({ key }: (typeof drawn)[number]) => Number(key) - day;
+    expect(drawn.map((line) => [line.k, from(line), 'about' in line && line.about])).toEqual([
       ['acts', 1, 'look'],
       ['acts', 3, 'edit'],
       ['say', 4, false],
@@ -52,13 +53,13 @@ describe('the lines of the work', () => {
     ]);
   });
 
-  it('puts what a person said is wrong where they said it, also among actions', () => {
-    const told = (n: number, id: string) => ({ ts: day + n, id }) as Correcting;
+  it('puts what a person said is wrong after the step it belongs to, also among actions', () => {
+    const told = (n: number, id: string) => ({ n: day + n, msg: { id } }) as Told;
     const drawn = lines(
       [step(2, 'act', { act: 'read' }), step(4, 'act', { act: 'read' }), step(6, 'say')],
-      [told(1, 'a'), told(2, 'b'), told(3, 'c'), told(7, 'd')],
+      [told(1, 'a'), told(2, 'b'), told(3, 'c'), { ...told(0, 'd'), n: Infinity }],
     );
-    expect(drawn.map((line) => (line.k === 'told' ? line.msg.id : line.k))).toEqual([
+    expect(drawn.map(({ k, key }) => (k === 'told' ? key : k))).toEqual([
       'a',
       'acts',
       'b',
@@ -67,6 +68,18 @@ describe('the lines of the work', () => {
       'say',
       'd',
     ]);
+  });
+
+  it('calls a document by as much of its path as tells it from the others', () => {
+    const paths = ['docs/rules.md', 'rules.md', 'a/docs/rules.md', 'src/notes.md'];
+    expect(paths.map((path) => called(path, paths))).toEqual([
+      'docs/rules.md',
+      'rules.md',
+      'a/docs/rules.md',
+      'notes.md',
+    ]);
+    expect(called('docs/rules.md', ['docs/rules.md', 'plan/rules.md'])).toBe('docs/rules.md');
+    expect(called('a/docs/rules.md', ['a/docs/rules.md', 'a/plan/rules.md'])).toBe('docs/rules.md');
   });
 
   it('says that the work goes on with another task or on another day, once there is some', () => {
@@ -467,5 +480,60 @@ describe('the words that a person means', () => {
     expect(spots[0][0].data.slice(spots[0][1])).toBe('pay ');
     expect(find(root(), 2, 'heads')).toBeUndefined();
     expect(find(root(), 3, 'heads')).toBeUndefined();
+  });
+
+  describe('leave room beside them', () => {
+    /** Draws a thing from 0 to 400, with a line for each list, 30 apart and 20 high, and its
+     *  words at these places. */
+    const drawn = (selector: string, ...places: [from: number, to: number][][]) => {
+      const boxes = places.flatMap((line, i) =>
+        line.map(([from, to]) => new DOMRect(from, i * 30, to - from, 20)),
+      );
+      vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(
+        () => boxes.splice(0, 1) as unknown as DOMRectList,
+      );
+      const thing = one(selector);
+      thing.getBoundingClientRect = () => new DOMRect(0, 0, 400, places.length * 30);
+      return thing;
+    };
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('after the last word, by what stands on its line alone', () => {
+      expect(roomBy(drawn('p', [[0, 390]], [[0, 100]]), 292)).toEqual({ left: 108, middle: 40 });
+      expect(roomBy(drawn('p', [[0, 390]], [[0, 100]]), 293)).toEqual({ middle: 40 });
+      expect(roomBy(drawn('p', [[0, 390]]), 20)).toEqual({ middle: 10 });
+    });
+
+    it('in a row where it is widest, clear of a cell that takes two lines', () => {
+      const cells: [number, number][][] = [
+        [
+          [0, 90],
+          [200, 230],
+          [370, 390],
+        ],
+      ];
+      expect(roomBy(drawn('tr', ...cells), 100)).toEqual({ left: 250, middle: 15 });
+      expect(roomBy(drawn('tr', ...cells), 121)).toEqual({ middle: 15 });
+      const two: [number, number][][] = [
+        [
+          [0, 180],
+          [220, 260],
+        ],
+        [[10, 40]],
+      ];
+      expect(roomBy(drawn('tr', ...two), 100)).toEqual({ left: 280, middle: 30 });
+    });
+
+    it('but not in what scrolls sideways', () => {
+      const code = document.createElement('pre');
+      one('p').replaceWith(code);
+      code.append(document.createElement('p'));
+      code.firstElementChild!.append('make test');
+      vi.spyOn(code, 'scrollWidth', 'get').mockReturnValue(500);
+      vi.spyOn(code, 'clientWidth', 'get').mockReturnValue(400);
+      expect(roomBy(drawn('pre p', [[0, 90]]), 20)).toEqual({ middle: 10 });
+    });
   });
 });

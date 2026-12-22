@@ -491,6 +491,33 @@ func TestLiveDocumentsOfAStoppedCommand(t *testing.T) {
 	})
 }
 
+// The home folder of the user, and a folder that holds it, are not searched:
+// what the file tool did not name stays unseen there.
+func TestLiveDocumentsInTheHomeFolder(t *testing.T) {
+	for _, home := range []string{".", "people/kim"} {
+		t.Run(home, func(t *testing.T) {
+			liveBubble(t, func(r *liveRig) {
+				dir := filepath.Join(r.folder, home)
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range []string{"HOME", "USERPROFILE"} {
+					r.t.Setenv(name, dir)
+				}
+				run, ran := liveRan("make")
+				r.began(Turn{Kind: ItemsTurn})
+				r.write("letter.md", "Not the AI's.\n")
+				edit := did(Action{Act: "edit", Path: r.write("plan.md", "One.\n"), OK: true})
+				r.report(edit, run)
+				r.want(`{"k":"act","text":"plan.md","act":"edit","ok":true}`, `{"k":"doc","text":"plan.md","more":"One.\n"}`, ran)
+				r.write("plan.md", "Two of them.\n")
+				r.report(run, ended("completed"))
+				r.want(ran, `{"k":"doc","text":"plan.md","more":"Two of them.\n"}`, liveEnd(2))
+			})
+		})
+	}
+}
+
 func TestListDocs(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), ".project")
 	for _, name := range []string{

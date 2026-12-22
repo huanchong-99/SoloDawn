@@ -427,7 +427,8 @@ queues the `fetched` or error answer on `conn`.
 (`askHome`, `fetAdmit`). `LivePut` keeps the steps of the AIs whose `host` is the connection's
 device in the table `live` of the store and leaves out the others and those it has. In the same
 transaction it writes `fix` on the corrections that the new steps name (`liveFixes`): a `text` with
-`body.at` that mentions the AI of the step. No finisher runs on these rows, and a row without room
+`body.at` that mentions the AI of the step. The edits of the turns that had it add up there, from
+the `fix` the row has (`liveFix`); a step comes in once, so none is counted twice. No finisher runs on these rows, and a row without room
 for its `fix` stays as it was while the steps are kept. Then the new steps are pushed without their
 `more`, then the rows, then `LivePut` is answered. A connection watches from its `live.watch`
 (`runSeat.live`), apart from what `Sync` subscribes it to. `liveTell` works out who watches after

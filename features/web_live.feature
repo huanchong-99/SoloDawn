@@ -28,6 +28,23 @@ Feature: The live work of the AIs of a group
     Then the words come one after the other, and the line of the file waits for them
     And in the end both are there, and the page says that Ke is working
 
+  Scenario: A paragraph that is being written out when the connection is lost
+    Given Alex watches while something that Ke said is being written out
+    When the home cannot be reached for a while, and Ke says 60 things meanwhile
+    Then the last 50 of these are there, and nothing waits to be written
+
+  Scenario: How long nothing has come of an AI at work
+    Given Alex watches Ke, whose computer has a clock that is an hour ahead
+    When Ke says something
+    Then the page says "Working"
+    When nothing comes for 45 seconds, and then not until 2 minutes and 10 seconds
+    Then it says "Working · 45 s", and then "Working · 2 min 10 s" with a line that it may think or write
+    And a screen reader hears no seconds, and the lines above are not drawn again
+    When Ke says more
+    Then the page says "Working" alone again
+    When Alex opens the page anew 30 seconds later, and the clock of Ke's computer is right
+    Then it says "Working · 30 s"
+
   Scenario: A person who reads back waits for nothing
     Given Alex reads back in the live work of Ke
     When Ke says something
@@ -82,6 +99,16 @@ Feature: The live work of the AIs of a group
     When Alex picks "rules.md"
     Then "rules.md" is open, and stays open when Ke changes "notes.md"
 
+  Scenario: A document that was last written further back than the page has read
+    Given Ke has written "rules.md", and then "notes.md" 110 times
+    When Alex opens the live work of Ke, and there the list of the documents
+    Then the list has "notes.md" and "rules.md"
+
+  Scenario: Documents of one name
+    Given Ke has written "docs/rules.md", "plan/rules.md" and "src/notes.md"
+    When Alex opens the live work of Ke
+    Then the documents are called "notes.md", "plan/rules.md" and "docs/rules.md"
+
   Scenario: What cannot be had any more
     Given Ke has run "make test" and written "old.md", and the home has cleared both since
     When Alex opens the live work of Ke, and in it "Ran make test"
@@ -90,6 +117,8 @@ Feature: The live work of the AIs of a group
     Then the page says "This document is too long to show here"
     When Ke writes "rules.md" while the home cannot read it
     Then the page says that it could not be read, asks no more by itself, and shows it when Alex tries again
+    When Ke writes so much more in "rules.md" that it is too long as well
+    Then the page says so in the place of the version before
 
   Scenario: A finished task
     Given Ke has said one thing for T-1 and one for T-3, and both are done
@@ -104,6 +133,20 @@ Feature: The live work of the AIs of a group
     Then the tab of Ma has a dot, and its line says what Ma said
     When Alex moves to the tab of Ma with the arrow key
     Then the address names Ma, the focus is on that tab, and its dot is gone
+
+  Scenario: An AI that the address names leaves the group
+    Given Alex watches Ke
+    When Ke is removed from the group
+    Then the page says "Ke is not in this group any more", with the tab of Ma above, which the keys reach
+    When Alex opens the live work of an AI that nobody knows
+    Then the page says "This AI is not in this group any more"
+
+  Scenario: An AI leaves the group whose work was shown to somebody who asked for none
+    Given Ma has said something, and Alex has opened "Live" and sees the work of Ke
+    When Ke is removed from the group
+    Then the work of Ma is shown
+    When Ma is removed as well
+    Then the page says "No AI in this group yet"
 
   Scenario: The people who are looking
     When Alex opens the live work of Ke
@@ -130,7 +173,6 @@ Feature: The live work of the AIs of a group
       | the home is from before live work     | The computer that keeps this group needs an update first |
       | the home cannot read it               | This could not be read                                 |
       | the home cannot be reached            | The computer that keeps this group cannot be reached   |
-      | the group has no AI                   | No AI in this group yet                                |
 
   Scenario: What was read stays when the home cannot be reached
     Given Ke has said something and Alex watches

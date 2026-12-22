@@ -10,11 +10,12 @@
   import Icon from '../Icon.svelte';
   import Acts from './Acts.svelte';
   import Blocks from './Blocks.svelte';
-  import { arrive, correctionsOf, type Way } from './corrections.svelte';
+  import Busy from './Busy.svelte';
+  import { arrive, toldIn, type Way } from './corrections.svelte';
   import { Follow } from './follow.svelte';
   import Marks from './Marks.svelte';
   import type { Picking } from './picking.svelte';
-  import { lines } from './steps';
+  import { lines, type Line } from './steps';
   import Told from './Told.svelte';
   import { write, type Writing } from './typing';
 
@@ -54,25 +55,30 @@
       scroller!.focus({ preventScroll: true });
   });
 
-  // The corrections made since the first step that is here; older ones come with older steps.
-  const told = $derived(
-    correctionsOf(group, ai.id).filter(({ re, ts }) => {
-      const since = work.paging.more ? work.steps.at(0)?.n : 0;
-      return (!task || re === task) && ts >= (since ?? 0);
-    }),
-  );
+  const told = $derived(toldIn(group, ai.id, work, task));
   const all = $derived(lines(work.steps, told));
+  /** As `--dur-3` and `--ease-out`; a slide that is under way goes on. */
+  const slide = {
+    duration: 320,
+    easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    composite: 'add',
+  } as const;
   /** More paragraphs than this at once are no longer written out: the person would wait. */
   const many = 3;
   /** The last line to draw. The ones after it wait until the paragraph before them is written. */
   let upto = $state(-1);
-  /** The paragraph that is being written. */
+  /** The paragraph that was last begun to be written, until it is. */
   let writing = $state<number>();
+  /** It is being written: it may also go from the page before it is, with the steps held. */
+  const pending = $derived(all.some(({ key }) => key === writing));
   let pen: Writing | undefined;
-  const drawn = $derived(all.filter(({ key }) => key <= upto));
+  /** Whether a line waits for its turn. What a person said is wrong never does: it is there from
+   *  when they said it, also when words that came before it arrive. */
+  const later = (line: Line) => line.k !== 'told' && line.key > upto;
+  const drawn = $derived(all.filter((line) => !later(line)));
   let unseen = $state(false);
 
-  const writes = (waiting: typeof all) =>
+  const writes = (waiting: Line[]) =>
     follow.on &&
     upto >= 0 &&
     !prefersReducedMotion.current &&
@@ -80,7 +86,7 @@
     waiting.filter(({ k }) => k === 'say').length <= many;
 
   function advance() {
-    const waiting = all.filter(({ key }) => key > upto);
+    const waiting = all.filter((line) => line.k !== 'told').filter(later);
     if (!waiting.length) return;
     const next = writes(waiting) ? waiting.find(({ k }) => k === 'say') : undefined;
     if (upto >= 0 && !follow.on) unseen = true;
@@ -88,7 +94,7 @@
     upto = (next ?? waiting.at(-1)!).key;
   }
   $effect(() => {
-    if (all.length && writing === undefined) untrack(advance);
+    if (all.length && !pending) untrack(advance);
   });
   // A person who reads back waits for nothing: what is being written is there at once.
   $effect(() => {
@@ -140,13 +146,34 @@
     if (atEdge && work.state === 'ready' && work.paging.ready) untrack(() => void work.older());
   });
   // Older work goes in above what is read, which stays where it is.
-  const first = $derived(all.at(0)?.key);
+  const first = $derived(work.steps.at(0)?.n);
   $effect.pre(() => {
     void first;
     untrack(() => void follow.above(tick()));
   });
 
-  const busy = $derived(ai.state === 'working' && writing === undefined);
+  // What the AI said before it got a correction goes in above it, also when it comes later. The
+  // correction makes room for it and slides to its place.
+  $effect.pre(() => {
+    void drawn;
+    // Where it is laid out, wherever a slide has it at the moment.
+    const top = (card: HTMLElement) => card.offsetTop - scroller!.scrollTop;
+    const cards = [...(scroller?.querySelectorAll<HTMLElement>('[data-told]') ?? [])];
+    const tops = cards.map(top);
+    void tick().then(() => {
+      if (prefersReducedMotion.current) return;
+      cards.forEach((card, i) => {
+        const by = tops[i] - top(card);
+        if (by) card.animate({ transform: [`translateY(${by}px)`, 'none'] }, slide);
+      });
+    });
+  });
+
+  const busy = $derived(ai.state === 'working' && !pending);
+  /** Since when nothing came of it, by the clock here: since its last step, of any task, or since it
+   *  went to work after that. */
+  const went = $derived(ai.since);
+  const since = $derived(Math.max(live.work(ai.id).got, Math.min(Date.now(), went)));
   const turnOf = (id?: string) => {
     const task = group.task(id);
     return task && `T-${task.num} ${task.title}`;
@@ -175,7 +202,11 @@
           <span class="busy"></span><span class="sr">{t('live.older.busy')}</span>
         {/if}
       </p>
-      <Marks {group} {picking} corrections={told.filter(({ body }) => !body.at.doc)}>
+      <Marks
+        {group}
+        {picking}
+        corrections={told.map(({ msg }) => msg).filter(({ body }) => !body.at.doc)}
+      >
         {#each drawn as line, i (line.key)}
           {#if line.k === 'say'}
             <!-- Read once: the lines are made anew with each step, and what is drawn stays. -->
@@ -207,7 +238,7 @@
       {:else if taken}
         <p class="quiet"><Icon name="terminal" sm />{taken.title} · {taken.body}</p>
       {:else if busy}
-        <p class="quiet"><span class="busy"></span>{t('live.busy')}</p>
+        <Busy {since} />
       {/if}
     </div>
   </div>
@@ -257,14 +288,14 @@
   .edge:not(:empty) {
     min-height: 36px;
   }
-  .busy {
+  .inner :global(.busy) {
     display: grid;
     place-items: center;
     flex: none;
     width: 16px;
     height: 16px;
   }
-  .busy::before {
+  .inner :global(.busy)::before {
     content: '';
     width: 8px;
     height: 8px;
@@ -272,7 +303,7 @@
     background: var(--sky);
     animation: pulse 1.2s ease-in-out infinite;
   }
-  .quiet {
+  .inner :global(.quiet) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -283,7 +314,7 @@
     line-height: 1.5;
     animation: appear var(--dur-3) var(--ease-out);
   }
-  .quiet :global(.i) {
+  .inner :global(.quiet .i) {
     flex: none;
   }
   /* The work goes on with another task, or on another day. */

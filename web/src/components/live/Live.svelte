@@ -47,18 +47,40 @@
   $effect(() => page!.focus({ preventScroll: true }));
 
   const ais = $derived(aiMembers(group));
-  /** Whose work is shown when the address names nobody: an AI at work when the page opened. */
+  /** The group has been read since the page opened: who is not in it then is not in it. */
+  let read = $state(false);
+  $effect.pre(() => {
+    if (group.live) read = true;
+  });
+  /** Whose work is shown when the address names nobody: an AI at work when the page opened, or when
+   *  the one that was shown left the group. */
   let first = $state<string>();
   $effect.pre(() => {
-    if (first || !ais.length) return;
+    if (!ais.length || ais.some(({ id }) => id === first)) return;
     first = (ais.find(({ state }) => state === 'working') ?? ais[0]).id;
   });
-  const ai = $derived(ais.find(({ id }) => id === named) ?? ais.find(({ id }) => id === first));
+  /** One that the address names and that is not in the group stays the one that is asked for. */
+  const ai = $derived(ais.find(({ id }) => id === (named ?? first)));
+  /** The tab that the keys start from. */
+  const stop = $derived(ai ?? ais.at(0));
   const task = $derived(group.task(only));
   const work = $derived(ai && live.work(ai.id, task?.id));
   const docs = $derived(ai && live.work(ai.id, task?.id, 'doc'));
   $effect(() => work?.follow());
   $effect(() => docs?.follow());
+
+  // The steps name the messages that the AI was given. One that the chat has not read back to is
+  // fetched by itself, so that a correction stands where the AI got it: once in each read of the
+  // group.
+  const given = $derived(work?.steps.flatMap(({ msg }) => msg ?? []) ?? []);
+  const sought = new Set<string>();
+  $effect(() => {
+    if (!group.live) return sought.clear();
+    for (const id of given) {
+      if (!sought.has(id)) untrack(() => void group.seek(id));
+      sought.add(id);
+    }
+  });
 
   const panes = $derived<Pane[]>(phone ? ['work', 'docs', 'chat'] : ['work', 'docs']);
   const shown = $derived(panes.includes(pane) ? pane : 'work');
@@ -77,8 +99,18 @@
     going.to?.msg.mentions[0] === ai?.id && docs?.state !== 'reading' ? going.to : undefined,
   );
   const path = $derived(to && docs && docOf(group, to, docs.docs));
+  /** The document may be an older one than are read: they are read back to the step that the
+   *  correction is about. */
+  const further = $derived.by(() => {
+    if (!to || path || !docs?.paging.more || docs.paging.failed) return false;
+    const { doc, n } = to.msg.body.at;
+    return (to.change || doc !== undefined) && (docs.steps.at(0)?.n ?? 0) > n;
+  });
   $effect(() => {
-    if (to) pane = path ? 'docs' : 'work';
+    if (further && docs!.paging.ready) untrack(() => void docs!.older());
+  });
+  $effect(() => {
+    if (to && !further) pane = path ? 'docs' : 'work';
   });
   $effect(() => () => (going.to = undefined));
 
@@ -109,7 +141,7 @@
     return { title, body: t('live.taken.body') };
   });
 
-  type Word = { icon: IconName; title: string; body: string; onretry?: () => void };
+  type Word = { icon: IconName; title: string; body?: string; onretry?: () => void };
   const withName = (text: string) => text.replace('{name}', () => ai!.name);
   function silent(): Word {
     if (taken) return { icon: 'terminal', ...taken };
@@ -132,9 +164,15 @@
     }),
     silent,
   };
+  function nobody(): Word {
+    if (!named) return { icon: 'chat', title: t('live.none'), body: t('live.none.body') };
+    const name = group.nameOf(named);
+    if (name === t('chat.gone')) return { icon: 'users', title: t('live.left.unknown') };
+    return { icon: 'users', title: t('live.left').replace('{name}', () => name) };
+  }
   /** What is said in place of the work when there is none to show. */
   const word = $derived.by(() => {
-    if (!work) return { icon: 'chat', title: t('live.none'), body: t('live.none.body') } as Word;
+    if (!work) return read ? nobody() : undefined;
     const held = work.steps.length > 0 && ['offline', 'reading'].includes(work.state);
     return held ? undefined : words[work.state]?.();
   });
@@ -146,7 +184,7 @@
     End: () => -1,
   };
   async function move(event: KeyboardEvent) {
-    const to = moves[event.key]?.(ais.indexOf(ai!));
+    const to = moves[event.key]?.(ais.indexOf(stop!));
     if (to === undefined) return;
     event.preventDefault();
     const { id } = ais.at(to % ais.length)!;
@@ -161,7 +199,7 @@
     <!-- The tabs take the arrow keys as one; each is a link and takes its own focus. -->
     <div class="ais" role="tablist" aria-label={t('live.ais')} tabindex="-1" onkeydown={move}>
       {#each ais as each (each.id)}
-        <Tab {group} {live} ai={each} on={each === ai} panel={uid} />
+        <Tab {group} {live} ai={each} on={each === ai} stop={each === stop} panel={uid} />
       {/each}
     </div>
   {/if}
@@ -206,7 +244,7 @@
   >
     {#if word}
       <div class="word"><Blank {...word} /></div>
-    {:else if work!.state === 'reading' && !work!.steps.length}
+    {:else if !work || (work.state === 'reading' && !work.steps.length)}
       <p class="word reading" role="status">{t('live.reading')}</p>
     {:else if ai}
       {#key `${ai.id} ${task?.id}`}
@@ -226,10 +264,10 @@
             {group}
             {live}
             {ai}
-            work={work!}
+            {work}
             task={task?.id}
             {picking}
-            to={path ? undefined : to}
+            to={path || further ? undefined : to}
             {taken}
           />
         </div>

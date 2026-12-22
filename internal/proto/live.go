@@ -93,9 +93,9 @@ type TextAt struct {
 }
 
 // Fix is how far an AI is with a correction, on the row of its message: got,
-// done or stopped. N is the step that says so, and Edits the count of the
-// turn's end when it is done. The home writes it from the steps of the AI's
-// host (contracts/live.md section 6).
+// done or stopped. N is the step that says so, and Edits the sum of the edits
+// of the turns that had the message and have ended. The home writes it from
+// the steps of the AI's host (contracts/live.md section 6).
 type Fix struct {
 	Status string `json:"s"`
 	N      int64  `json:"n"`

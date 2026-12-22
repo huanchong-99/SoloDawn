@@ -55,6 +55,30 @@ Feature: The live work of an AI between two people's computers
       | end completed, 0 edits            |
     And Pat opens the document and reads "Split the total by person."
 
+  Scenario: A second correction interrupts the first, and what Nova changed for the first still counts
+    Given Alex has Nova start a task, in which it writes the rules, changes them for Pat and works on until it is interrupted again
+    And Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."
+    And Alex agrees
+    When Nova has changed the document, and Alex corrects "Split the total by person." in it with "Say what a person owes."
+    And Nova ends its task
+    Then Pat was sent this work of the task:
+      | step                          |
+      | say I write the rules.        |
+      | edit docs/rules.md +3 -0      |
+      | doc docs/rules.md             |
+      | end interrupted, 1 edits      |
+      | msg the correction            |
+      | edit docs/rules.md +3 -3      |
+      | doc docs/rules.md             |
+      | end interrupted, 1 edits      |
+      | msg Alex's correction         |
+      | say The rules say so already. |
+      | end completed, 0 edits        |
+      | say I go on with the program. |
+      | end completed, 0 edits        |
+    And the correction is done with 1 edit
+    And Alex's correction is done with 0 edits
+
   Scenario: Pat's correction that Alex refuses never reaches the AI
     Given Alex has Nova start a task, in which it runs its program, writes down the rules and holds
     When Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."

@@ -112,10 +112,10 @@
   const within = (at: number, from: number, to: number) => Math.max(from, Math.min(at, to));
 
   function besideThing(thing: Element, w: number, h: number) {
-    const { right, top } = thing.getBoundingClientRect();
+    const { right, top, bottom } = thing.getBoundingClientRect();
     if (thing.matches('tr')) {
       const { left, middle } = roomBy(thing, w);
-      return { left, top: middle - h / 2 };
+      return { left: left ?? right - w, top: (left === undefined ? bottom : middle) - h / 2 };
     }
     return { left: right + 4 - w, top: top - 13 - h / 2 };
   }

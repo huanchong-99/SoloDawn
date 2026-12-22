@@ -2,7 +2,7 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import { asksToCorrect, corrects, type Confirm, type Correcting } from '../../lib/confirm';
 import type { Group } from '../../lib/groups.svelte';
-import { correction, type Correction, type Doc } from '../../lib/live.svelte';
+import { correction, type Correction, type Doc, type Work } from '../../lib/live.svelte';
 import { t, type Key } from '../../lib/prefs.svelte';
 import type { AIMemberRow, MsgRow } from '../../lib/proto';
 import { href } from '../../lib/route.svelte';
@@ -31,6 +31,7 @@ export const letsDo = (group: Group, { body }: Confirm) =>
 const glyphs: Partial<Record<Correction['s'], IconName>> = {
   asked: 'clock',
   denied: 'x',
+  expired: 'x',
   sent: 'send',
   changed: 'check',
   answered: 'chat',
@@ -62,13 +63,21 @@ class Going {
 }
 export const going = new Going();
 
+/** Which steps came of a correction, by their numbers: those after the AI got it, until the turn
+ *  in which it did was over. Where the step that gave it is not held, the words that are corrected
+ *  stand for it: they came before. */
+function cameOf(group: Group, msg: Correcting) {
+  const { from = msg.body.at.n, n, over } = stateOf(group, msg);
+  return (step: number) => n !== undefined && step > from && !(over && step > n);
+}
+
 /** The document that a way leads to, of those the AI wrote: the one that is corrected, and else
  *  the last one that it changed after the correction. */
 export function docOf(group: Group, { msg, change }: Way, docs: Doc[]) {
-  const { n = 0 } = stateOf(group, msg);
   const about = docs.find(({ path }) => path === msg.body.at.doc);
   if (!change) return about?.path;
-  const after = (doc: Doc) => doc.versions.some((step) => step.n > msg.ts && step.n < n);
+  const came = cameOf(group, msg);
+  const after = (doc: Doc) => doc.versions.some(({ n }) => came(n));
   return (about && after(about) ? about : docs.find(after))?.path;
 }
 
@@ -92,7 +101,38 @@ export function arrive(msg: Correcting, place?: Element) {
 /** How far a correction is, and whether it is over: nothing more comes of it by itself. */
 export function stateOf(group: Group, msg: Correcting) {
   const far = correction(group, msg)!;
-  return { ...far, over: !['asked', 'sent', 'got'].includes(far.s) };
+  return { ...far, over: !['asked', 'sent', 'got', 'changing'].includes(far.s) };
+}
+
+/** A correction, and the number of the step after which it stands in the process. */
+export interface Told {
+  msg: Correcting;
+  n: number;
+}
+
+/** Whether a turn that was over at a step began before the steps that are held. */
+const began = ({ steps, paging }: Work, n: number) => paging.more && n <= (steps.at(-1)?.n ?? 0);
+
+/** Where a correction stands in a work: where the AI got it, and until it does at the end. One that
+ *  the AI will not get stands by the words it is about. Steps are compared with steps alone: the
+ *  time of the message is that of another computer. */
+function placeIn(work: Work, group: Group, msg: Correcting) {
+  const { over, n } = stateOf(group, msg);
+  if (n === undefined) return over ? msg.body.at.n : Infinity;
+  const got = work.steps.find((step) => step.msg === msg.id);
+  if (got) return got.n;
+  return over && began(work, n) ? 0 : n;
+}
+
+/** The corrections in a work, of one task when it is that of one, but for those that stand among
+ *  older steps than are held: they come with these. */
+export function toldIn(group: Group, ai: string, work: Work, task?: string): Told[] {
+  const first = work.paging.more ? (work.steps.at(0)?.n ?? 0) : 0;
+  return correctionsOf(group, ai)
+    .filter(({ re }) => !task || re === task)
+    .map((msg) => ({ msg, n: placeIn(work, group, msg) }))
+    .filter(({ n }) => n >= first)
+    .sort((a, b) => a.n - b.n);
 }
 
 /** The corrections that a version of a document still shows: those that are not over, and those
@@ -105,8 +145,4 @@ export const shownIn = (group: Group, msgs: Correcting[], path: string, version:
 
 /** The correction that a version of a document was written after: what its changes are for. */
 export const causeOf = (group: Group, msgs: Correcting[], version: number) =>
-  msgs.findLast((msg) => {
-    const { s, n = 0 } = stateOf(group, msg);
-    if (s === 'got') return version > n;
-    return ['changed', 'stopped'].includes(s) && msg.ts < version && version <= n;
-  });
+  msgs.findLast((msg) => cameOf(group, msg)(version));

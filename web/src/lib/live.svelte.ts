@@ -2,7 +2,7 @@
 // far an AI is with a correction (planning/contracts/live.md). The home keeps the work: a page
 // reads it from there and hears what comes, and nothing of it stays when the page is gone.
 import { untrack } from 'svelte';
-import { corrects, type Confirm } from './confirm';
+import { corrects, type Confirm, type Correcting } from './confirm';
 import { lost, Paging, type Group } from './groups.svelte';
 import type { Fix, Live, LiveRead, LiveStep, LiveSteps } from './live_shapes';
 import { humanMembers } from './members';
@@ -44,6 +44,9 @@ function entry<T>(map: Map<string, T>, key: string, make: () => T) {
   return map.get(key)!;
 }
 
+/** The live work that this browser has open: one page shows some at a time. */
+let onPage = $state.raw<LiveWork>();
+
 /** The live work of one group. A page makes one and hands `watch` to an effect. */
 export class LiveWork {
   readonly group: Group;
@@ -67,7 +70,12 @@ export class LiveWork {
   watch() {
     const { home, live } = this.group;
     void this.#again;
-    return home.ctl && live ? this.#watch(home.ctl) : undefined;
+    const stop = home.ctl && live ? this.#watch(home.ctl) : undefined;
+    onPage = this;
+    return () => {
+      stop?.();
+      if (untrack(() => onPage) === this) onPage = undefined;
+    };
   }
 
   #watch(ctl: p.Ctl) {
@@ -155,6 +163,9 @@ export class Work {
   /** Where reading back has got to: whether older steps exist (`more`), are on their way (`busy`)
    *  or could not be read (`failed`). */
   readonly paging = new Paging();
+  /** When this page got the last of the steps, by its own clock. Of one that it read it knows only
+   *  the time that the step has itself, by the clock of the AI's computer. */
+  got = $state.raw(0);
   readonly #live: LiveWork;
   readonly #of: Of;
   /** The newest page. */
@@ -197,7 +208,10 @@ export class Work {
     }
     this.#join(answer);
     this.#newest = 'ready';
+    const last = this.steps.at(-1);
     this.#merge([...this.#mine(answer.steps), ...this.#early]);
+    const newest = this.steps.at(-1);
+    if (newest !== last && !this.#early.length) this.got = Math.min(Date.now(), newest!.n);
   }
 
   /** Makes room for the newest page. When it does not reach down to the last step held, what is
@@ -248,6 +262,8 @@ export class Work {
   take(steps: LiveStep[]) {
     if (this.#under !== this.#live.watched) return;
     const mine = this.#mine(steps);
+    if (!mine.length) return;
+    this.got = Date.now();
     if (this.#newest === 'ready') this.#merge(mine);
     else this.#early.push(...mine);
   }
@@ -313,26 +329,58 @@ export class Detail {
 }
 
 /** How far an AI is with a correction, by what the rows hold and no further:
- *  - `asked`, `denied`: its owner has not answered, or refused. `card` is the question.
+ *  - `asked`, `denied`, `expired`: its owner has not answered, refused, or did not answer while it
+ *    could be answered. `card` is the question.
  *  - `sent`: the AI has not been given it yet. It may be starting, paused, offline or taken over.
  *  - `got`: the AI has it and is working.
+ *  - `changing`: the same, and it has changed what the correction is about. Only the steps say so:
+ *    it is known where a page shows the live work.
  *  - `changed`: the AI changed files after it, `edits` of them. Whether that is right, a person
  *    judges.
  *  - `answered`: the AI's turn ended, and no change of a file was seen.
  *  - `stopped`: the turn ended before it was finished. */
 export interface Correction {
-  s: 'asked' | 'denied' | 'sent' | 'got' | 'changed' | 'answered' | 'stopped';
+  s:
+    | 'asked'
+    | 'denied'
+    | 'expired'
+    | 'sent'
+    | 'got'
+    | 'changing'
+    | 'changed'
+    | 'answered'
+    | 'stopped';
   /** The AI that is corrected. */
   ai: string;
   card?: Confirm;
   /** The step of its work that says so. */
   n?: number;
+  /** The step that gave it to the AI, when that is known here. */
+  from?: number;
   edits?: number;
 }
 
-function reached({ s, edits }: Fix) {
+/** What a card says of a correction that the AI was not given. */
+const unsaid = { pending: 'asked', denied: 'denied', expired: 'expired' } as const;
+
+/** The steps that the open page holds of an AI: its tab follows all of them. */
+const held = (group: Group, ai: string) => (onPage?.group === group ? onPage.work(ai).steps : []);
+
+/** Whether a step changed what a correction is about: its document, or else any file. */
+const changes = ({ k, act, ok, text }: LiveStep, doc?: string) =>
+  k === 'doc' ? !doc || text === doc : !doc && act === 'edit' && ok !== false;
+
+function reached({ s, n, edits }: Fix, steps: LiveStep[], doc?: string) {
   if (s === 'done') return edits ? 'changed' : 'answered';
-  return s === 'stopped' ? 'stopped' : 'got';
+  if (s === 'stopped') return 'stopped';
+  return steps.some((step) => step.n > n && changes(step, doc)) ? 'changing' : 'got';
+}
+
+/** What the home noted on a correction, and the steps that the page holds say beyond it. */
+function noted(fix: Fix, msg: Correcting, steps: LiveStep[]) {
+  const { s, n, edits } = fix;
+  const from = s === 'got' ? n : steps.find((step) => step.msg === msg.id)?.n;
+  return { s: reached(fix, steps, msg.body.at.doc), n, from, edits } as const;
 }
 
 /** How far the AI is with a message that corrects it; undefined for any other message. */
@@ -342,8 +390,7 @@ export function correction(group: Group, msg: p.MsgRow): Correction | undefined 
   const card = group.main.find(
     (each): each is Confirm => each.kind === 'confirm' && each.re === msg.id,
   );
-  if (card?.state.status === 'pending') return { s: 'asked', ai, card };
-  if (card?.state.status === 'denied') return { s: 'denied', ai, card };
-  const { fix } = msg;
-  return fix ? { s: reached(fix), ai, card, n: fix.n, edits: fix.edits } : { s: 'sent', ai, card };
+  const status = card?.state.status ?? 'confirmed';
+  if (status !== 'confirmed') return { s: unsaid[status], ai, card };
+  return { ai, card, ...(msg.fix ? noted(msg.fix, msg, held(group, ai)) : { s: 'sent' }) };
 }

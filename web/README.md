@@ -623,15 +623,19 @@ file in `src/routes/`. It edits neither the shell nor another area:
   - `work(ai, task?, k?)` is the work of one AI. Its `follow()`, in an effect of the part that
     shows it, reads the newest 50 steps after each start of the push, so nothing falls between
     the two; `older()` reads the 50 before. `steps` has no gap: when the newest page does not
-    reach the steps held before a break, those are dropped and read back from the page on.
+    reach the steps held before a break, those are dropped and read back from the page on. `got`
+    is when the last step came, by the clock of this browser; a step that was read and not pushed
+    has only its own time, and is then never later than now.
   - `state` is `offline`, `reading`, `old` (the home answered `forbidden` or `bad_request`: its
     computer needs an update), `failed` (`retry()` tries again), `silent` (the AI has sent nothing
     of what it says and does) or `ready`.
   - `docs` groups the `doc` steps by path. `detail(step)` reads what is behind one step when it is
     asked to. `people` are the members who watch now.
   - `correction(group, msg)` says how far the AI is with a correction, as the table of section 6
-    has it: a value and the step it comes from, never words. That table has no row for a confirm
-    card that expired: the value is then `sent`, with the `card` beside it.
+    has it: a value and the steps it comes from, never words. Only the steps tell that an AI made
+    the change and goes on (`changing`), so it is said where the live work of the group is open, on
+    the page and in the chat beside it; the chat alone, the board and the group list hold no steps
+    and say `got` until the turn ends.
 - **Documents.** `src/lib/doc.ts` turns Markdown into blocks for a page to draw: HTML in it is
   text, a picture is a link to it, and only `http`, `https` and `mailto` make a link.
   `compare(drawn, next)` marks the blocks of the next version `same`, `new`, `changed` (with what
@@ -975,11 +979,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
   1180 px, a drawer below, and below 768 px the third choice of `Live.svelte`'s switch. The switch
   parts the process and the documents below 860 px. `steps.ts` makes lines of steps (`lines`) and
   says them in words (`saying`, `nowLine`); `tells` names the CLIs that send their work, and the
-  page of any other says that it cannot be shown yet. `Process.svelte` draws the lines. A paragraph
+  page of any other says that it cannot be shown yet. An address that names an AI which is not in
+  the group says so in the place of the work, under the tabs of the others; one that names nobody
+  shows an AI that is there, chosen anew when that one leaves. `Process.svelte` draws the lines. A paragraph
   that arrives is written out by `typing.ts`, which hides words already drawn and brings them in,
   and what comes after it waits; nothing is written out for a person who has read back, on opening,
   in a hidden tab, when more than three paragraphs wait or under reduced motion. `Follow` keeps
   the end in view while the person is there, and what they read in place when they are not.
+  A CLI sends nothing while its model thinks or writes one long message, so `Busy.svelte` counts
+  from the last step on (`Work.got`), from 5 seconds, and says from a minute on what that may mean;
+  the seconds are hidden from a screen reader.
+  `Paper.svelte` calls documents of one name by as much of their paths as tells them apart
+  (`called`), and reads the older ones back while its menu is open.
   `Sheet.svelte` draws a document, marks what its last change changed (`changes.ts`) and writes a
   version that arrives into the page. The process is no live region: a screen reader reads it when
   its user goes there.
@@ -990,10 +1001,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
   document keeps the version that is drawn and the process does not follow. `Group.correct` sends
   the message, with the task of the step in `re`. `corrections.svelte.ts` puts how far the AI is
   into words (`saysFar`, from `correction`) and leads to the words or to the change from anywhere
-  (`leads`, `going`). `Marks.svelte` lays the marks and notes over the text as boxes, so the text
-  itself is never cut into and a version can be written into it. A correction and the confirm card
-  about it are one entry in the main line (`asOne`), and `Quote.svelte` shows the document's name
-  and all the words wherever the owner decides: the card over the work (`Ask.svelte`), the entry in
+  (`leads`, `going`). In the process a correction stands after the `msg` step that gave it to the
+  AI, and at the end until that is here (`toldIn`): steps are compared with steps, for the time of
+  the message is of another clock, and words that the AI wrote before it knew may come later. The
+  card then makes room for them and slides. One that the AI never gets stands by the words it is
+  about. `Live.svelte` fetches the messages that `msg` steps name and the chat does not hold.
+  `Marks.svelte` lays the marks and signs over the text as boxes, so the text
+  itself is never cut into and a version can be written into it. The signs of a paragraph stand
+  after its last word where there is room, in words or else as glyphs, and else in the margin
+  beside it, as pictures with a ring in the colour of the state: never on words, and the text gives
+  way to none. A correction and the confirm card
+  about it are one entry in the main line (`asOne`), and `Quote.svelte` shows the path of the
+  document and all the words wherever the owner decides: the card over the work (`Ask.svelte`), the entry in
   the chat, the confirm card, the waiting strip and the group list. While the live page is open its
   own card asks, and the strip and the notification stay quiet (`askedBesideWork`).
 - **In-page notifications.** `src/components/notify/` mounts `Notifications.svelte` at `layer`
@@ -1004,6 +1023,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
   (a task that stopped, an AI whose sign-in failed), in the words of its row (`src/lib/system.ts`)
   and the red of its mark. The 8 seconds are held while focus or the pointer is on the notification
   and start again in full when both leave. Main-line messages of the chat open on screen stay quiet,
+  also where it is in view beside the live work of its group (`besideWork`, set by `Chat.svelte`),
   as does a request to watch the takeover whose terminal page is open (`onOpenTerminal`): that page
   shows the card, and leaving it would hand the terminal back;
   thread mentions and other groups still notify. Open jumps to the card or message. At most three are shown: a

@@ -111,7 +111,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
 
   Background(({ Given, And }) => {
     Given('a group "Dinner" of Alex and Bob, in a browser of Alex, in English', () => {
-      at = Date.now() - 60_000;
+      at = Date.now() - 1000;
       vi.stubGlobal(
         'ResizeObserver',
         class {
@@ -251,6 +251,93 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       expect(all('.unwritten, .pen')).toEqual([]);
       expect(lines()).toEqual(['First.', 'One two three four.', 'Changed calc.ts +1', 'Working']);
     });
+  });
+
+  Scenario(
+    'A paragraph that is being written out when the connection is lost',
+    ({ Given, When, Then }) => {
+      Given('Alex watches while something that Ke said is being written out', async () => {
+        tell(say('First.'));
+        await open();
+        tell(say('One two three four five six seven eight.'));
+        expect(hidden()).toBeGreaterThan(0);
+      });
+      When('the home cannot be reached for a while, and Ke says 60 things meanwhile', async () => {
+        alex.drop();
+        flushSync();
+        tell(...Array.from({ length: 60 }, (_, i) => say(`Thing ${i}.`)));
+        await alex.connect();
+      });
+      Then('the last 50 of these are there, and nothing waits to be written', async () => {
+        await settled(() => expect(all('.work [data-n]')).toHaveLength(50));
+        expect(lines().slice(-2)).toEqual(['Thing 59.', 'Working']);
+        expect(hidden()).toBe(0);
+      });
+    },
+  );
+
+  Scenario('How long nothing has come of an AI at work', ({ Given, When, Then, And }) => {
+    const hour = 3600_000;
+    const said: string[] = [];
+    let drawn: Element[];
+    /** The time goes on, and the page with it. */
+    const pass = (seconds: number) => {
+      vi.advanceTimersByTime(seconds * 1000);
+      flushSync();
+    };
+    const busy = () => texts('.work .inner > .quiet');
+    Given('Alex watches Ke, whose computer has a clock that is an hour ahead', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+      at += hour;
+      tell(say('First.'));
+      await open();
+      vi.spyOn(prefersReducedMotion, 'current', 'get').mockReturnValue(true);
+    });
+    When('Ke says something', () => tell(say('Now I plan.')));
+    Then('the page says "Working"', () => {
+      drawn = all('.work [data-n]');
+      pass(4);
+      expect(busy()).toEqual(['Working']);
+    });
+    When('nothing comes for 45 seconds, and then not until 2 minutes and 10 seconds', () => {
+      // The page counts whole seconds, at its own beat.
+      pass(41.999);
+      said.push(...busy());
+      pass(85);
+    });
+    Then(
+      'it says "Working · 45 s", and then "Working · 2 min 10 s" with a line that it may think or write',
+      () => {
+        expect(said).toEqual(['Working · 45 s']);
+        expect(busy()).toEqual([
+          'Working · 2 min 10 s',
+          'It is thinking, or writing something long. That shows up here once it is written.',
+        ]);
+      },
+    );
+    And('a screen reader hears no seconds, and the lines above are not drawn again', () => {
+      expect(texts('.work .inner [aria-hidden=true]')).toContain('· 2 min 10 s');
+      expect(all('.work [data-n]')).toEqual(drawn);
+      for (const [i, each] of drawn.entries()) expect(all('.work [data-n]')[i]).toBe(each);
+    });
+    When('Ke says more', () => tell(say('Planned.')));
+    Then('the page says "Working" alone again', () => {
+      pass(4);
+      expect(busy()).toEqual(['Working']);
+    });
+    When(
+      "Alex opens the page anew 30 seconds later, and the clock of Ke's computer is right",
+      async () => {
+        await closePage();
+        vi.useRealTimers();
+        homes.push(alex.store);
+        at = Date.now() - 30_500;
+        home.live.clear();
+        tell(say('Planned.'));
+        await open();
+      },
+    );
+    Then('it says "Working · 30 s"', () => expect(busy()).toEqual(['Working · 30 s']));
   });
 
   Scenario('A person who reads back waits for nothing', ({ Given, When, Then }) => {
@@ -427,6 +514,41 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     });
   });
 
+  /** The names in the list of the documents. */
+  const listed = () => texts('.paper .item .cut');
+
+  Scenario(
+    'A document that was last written further back than the page has read',
+    ({ Given, When, Then }) => {
+      Given('Ke has written "rules.md", and then "notes.md" 110 times', () =>
+        tell(
+          doc('rules.md', '# Rules'),
+          ...Array.from({ length: 110 }, (_, i) => doc('notes.md', `# Notes ${i}`)),
+        ),
+      );
+      When('Alex opens the live work of Ke, and there the list of the documents', async () => {
+        await open();
+        await settled(() => expect(all('.paper .pick')).toHaveLength(1));
+        expect(listed()).toEqual(['notes.md']);
+        const opens = Object.assign(new Event('beforetoggle'), { newState: 'open' });
+        one('.paper .menu').dispatchEvent(opens);
+      });
+      Then('the list has "notes.md" and "rules.md"', () =>
+        settled(() => expect(listed()).toEqual(['notes.md', 'rules.md'])),
+      );
+    },
+  );
+
+  Scenario('Documents of one name', ({ Given, When, Then }) => {
+    Given('Ke has written "docs/rules.md", "plan/rules.md" and "src/notes.md"', () =>
+      tell(...['docs/rules.md', 'plan/rules.md', 'src/notes.md'].map((path) => doc(path, '# It'))),
+    );
+    When('Alex opens the live work of Ke', () => open());
+    Then('the documents are called "notes.md", "plan/rules.md" and "docs/rules.md"', () =>
+      settled(() => expect(listed()).toEqual(['notes.md', 'plan/rules.md', 'docs/rules.md'])),
+    );
+  });
+
   Scenario('What cannot be had any more', ({ Given, When, Then }) => {
     const title = (words: string) => settled(() => expect(text('.paper .blank h3')).toBe(words));
     Given('Ke has run "make test" and written "old.md", and the home has cleared both since', () =>
@@ -462,6 +584,12 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         press('.paper .blank', 'Try again');
         await settled(() => expect(text('.paper .h1')).toBe('Rules'));
       },
+    );
+    When('Ke writes so much more in "rules.md" that it is too long as well', () =>
+      tell(step('doc', { text: 'rules.md' })),
+    );
+    Then('the page says so in the place of the version before', () =>
+      title('This document is too long to show here'),
     );
   });
 
@@ -526,6 +654,55 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     });
   });
 
+  const leaves = (id: string) => {
+    home.remove(g, 'member', id);
+    flushSync();
+  };
+  const blank = (title: string) => settled(() => expect(texts('.live .blank h3')).toEqual([title]));
+
+  Scenario('An AI that the address names leaves the group', ({ Given, When, Then }) => {
+    Given('Alex watches Ke', async () => {
+      tell(say('First.'));
+      await open();
+    });
+    When('Ke is removed from the group', () => leaves(ke));
+    Then(
+      'the page says "Ke is not in this group any more", with the tab of Ma above, which the keys reach',
+      async () => {
+        await blank('Ke is not in this group any more');
+        expect(tabs('.name')).toEqual(["Ma Bob's AI"]);
+        expect(all('[role=tab][aria-selected=true], .pane.work, .pane.docs')).toEqual([]);
+        expect(one('[role=tab]').tabIndex).toBe(0);
+      },
+    );
+    When('Alex opens the live work of an AI that nobody knows', () => go(`${live}/${newId()}`));
+    Then('the page says "This AI is not in this group any more"', () =>
+      blank('This AI is not in this group any more'),
+    );
+  });
+
+  Scenario(
+    'An AI leaves the group whose work was shown to somebody who asked for none',
+    ({ Given, When, Then }) => {
+      const chosen = () => all('[role=tab][aria-selected=true]').map(({ id }) => id);
+      Given(
+        'Ma has said something, and Alex has opened "Live" and sees the work of Ke',
+        async () => {
+          tell(say('Nearly done.', { ai: ma }), say('First.'));
+          await open(live);
+          expect(chosen()).toEqual([`live-${ke}`]);
+        },
+      );
+      When('Ke is removed from the group', () => leaves(ke));
+      Then('the work of Ma is shown', async () => {
+        await settled(() => expect(lines()).toEqual(['Nearly done.', 'Working']));
+        expect(chosen()).toEqual([`live-${ma}`]);
+      });
+      When('Ma is removed as well', () => leaves(ma));
+      Then('the page says "No AI in this group yet"', () => blank('No AI in this group yet'));
+    },
+  );
+
   Scenario('The people who are looking', ({ When, Then }) => {
     const people = () => text('.watching .sr');
     When('Alex opens the live work of Ke', () => open());
@@ -572,9 +749,6 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       'the home is from before live work': () => (home.refuseLive = 'bad_request'),
       'the home cannot read it': () => (home.refuseLive = 'internal'),
       'the home cannot be reached': () => alex.drop(),
-      'the group has no AI': () => {
-        for (const id of [ke, ma]) home.remove(g, 'member', id);
-      },
     };
     Given('<state>', () => states[variables.state]());
     When('Alex opens the live work of Ke', () => open());

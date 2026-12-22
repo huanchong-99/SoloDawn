@@ -106,9 +106,14 @@ export function targetIdOf(group: Group, msg: MsgRow): string {
 
 const isMainLine = (msg: MsgRow): boolean => msg.thread === null || msg.main;
 
-/** True when `msg` sits on the main line of the chat currently open on screen. */
+/** The group whose main line is in view beside its live work, as the page says that draws both
+ *  (`Chat.svelte`): how much is shown of it goes by the width and by what the person opened. */
+export const besideWork = $state<{ g?: string }>({});
+
+/** True when `msg` sits on the main line of the chat currently open on screen, as a page of its own
+ *  or beside the live work. */
 export const inOpenChat = (g: string, msg: MsgRow): boolean =>
-  route.page === 'chat' && route.params.g === g && isMainLine(msg);
+  isMainLine(msg) && (besideWork.g === g || (route.page === 'chat' && route.params.g === g));
 
 const takenOver = (group: Group, id: string): boolean => {
   const ai = group.member(id);

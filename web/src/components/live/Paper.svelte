@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Group } from '../../lib/groups.svelte';
   import type { LiveWork, Work } from '../../lib/live.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -9,7 +10,7 @@
   import type { Way } from './corrections.svelte';
   import type { Picking } from './picking.svelte';
   import Sheet from './Sheet.svelte';
-  import { base } from './steps';
+  import { called } from './steps';
 
   /** The documents of an AI, one at a time: the one it changed last, until the person picks
    *  another or reads in the one that is open. */
@@ -41,6 +42,14 @@
   const doc = $derived(docs.find(({ path }) => path === held) ?? docs.at(0));
   /** Another document changed after the one that is open. */
   const other = $derived(doc !== docs.at(0));
+  const paths = $derived(docs.map(({ path }) => path));
+  const name = (path: string) => called(path, paths);
+
+  // The menu has all of them: while it is open, the older ones are read back.
+  let choosing = $state(false);
+  $effect(() => {
+    if (choosing && work.state === 'ready' && work.paging.ready) untrack(() => void work.older());
+  });
 
   // A document that is written about, or that a link leads to, is the one that is open.
   const wanted = $derived(picking.open?.step.k === 'doc' ? picking.open.step.text : to?.path);
@@ -60,7 +69,8 @@
   });
 
   function place(event: ToggleEvent) {
-    if (event.newState !== 'open') return;
+    choosing = event.newState === 'open';
+    if (!choosing) return;
     const { bottom, left } = button!.getBoundingClientRect();
     menu!.style.left = `${Math.max(12, Math.min(left, innerWidth - 292))}px`;
     menu!.style.top = `${bottom + 4}px`;
@@ -75,16 +85,16 @@
   {#if doc}
     <header>
       <Icon name="doc" sm />
-      {#if docs.length > 1}
+      {#if docs.length > 1 || work.paging.more || choosing}
         <button
           type="button"
           class="pick"
           bind:this={button}
           popovertarget={uid}
           title={doc.path}
-          aria-label="{base(doc.path)} · {t('live.doc.pick')}"
+          aria-label="{name(doc.path)} · {t('live.doc.pick')}"
         >
-          <span class="cut">{base(doc.path)}</span>
+          <span class="cut">{name(doc.path)}</span>
           {#if other}<i class="news"></i><span class="sr">{t('live.news')}</span>{/if}
           <Icon name="down" sm />
         </button>
@@ -104,13 +114,23 @@
               aria-current={path === doc.path ? 'true' : undefined}
               onclick={() => pick(path)}
             >
-              <span class="cut" title={path}>{base(path)}</span>
+              <span class="cut" title={path}>{name(path)}</span>
               <small>{shortWhen(versions[0].n, now(), prefs.lang)}</small>
             </button>
           {/each}
+          {#if work.paging.failed}
+            <p>
+              {t('live.doc.older.failed')}
+              <button type="button" class="btn btn-sm btn-ghost" onclick={() => work.retry()}>
+                {t('live.retry')}
+              </button>
+            </p>
+          {:else if work.paging.busy}
+            <p role="status">{t('live.doc.older')}</p>
+          {/if}
         </div>
       {:else}
-        <h3 class="cut" title={doc.path}>{base(doc.path)}</h3>
+        <h3 class="cut" title={doc.path}>{name(doc.path)}</h3>
       {/if}
       <span class="st" data-st="ok">
         {#key written}<i></i><span class="when">{written}</span>{/key}
@@ -223,6 +243,16 @@
   }
   .item[aria-current] {
     font-weight: 600;
+  }
+  .menu p {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 0 10px;
+    color: var(--text-3);
+    font-size: var(--fs-sm);
   }
   small {
     flex: none;

@@ -3,6 +3,8 @@ import { describeFeature, loadFeature } from '@amiceli/vitest-cucumber';
 import { flushSync } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { expect, vi } from 'vitest';
+// The chat loads this page when it is opened: loaded here, no step waits for it to compile.
+import '../src/components/live/Live.svelte';
 import { homes } from '../src/lib/groups.svelte';
 import type { Net, Source } from '../src/lib/net.svelte';
 import { autoDismissMs } from '../src/lib/notify.svelte';
@@ -493,6 +495,68 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(toastTexts('p')).toEqual(['Docs · Mina']);
         },
       );
+    },
+  );
+
+  const mentions = (words: string) => {
+    home.say(website, codex, words, { mentions: [owner] });
+    flushSync();
+  };
+  const openLive = async (width: number) => {
+    openPage(`#/groups/${website}/live`, width);
+    await vi.waitFor(() => {
+      flushSync();
+      expect(all('.live')).toHaveLength(1);
+    });
+  };
+  const inThread = () => {
+    const about = { by: codex, thread: taskId, main: false, mentions: [owner] };
+    const text = '@Alex keep fallback?';
+    home.write(website, example('row-msg-question', { id: 'thread-live', text, ...about }));
+    flushSync();
+  };
+
+  Scenario(
+    'Main-line arrivals stay quiet beside the live work, where the chat of the group is in view',
+    ({ Given, When, Then }) => {
+      Given(
+        'the person opens the live work of "Website" on a screen that has the chat beside it',
+        () => openLive(1360),
+      );
+      When(
+        '"Codex" posts a pending approval in "Website" and mentions the owner in the main line of "Website"',
+        () => {
+          home.write(website, example('row-msg-approval-pending', { id: 'ap-live', by: codex }));
+          mentions('@Alex main line ping');
+        },
+      );
+      Then('no notification is shown', () => expect(activeToasts()).toEqual([]));
+      When('"Codex" mentions the owner inside task 12\'s thread in "Website"', inThread);
+      Then('the notification layer shows the thread mention alone', () =>
+        expect(toastTexts('b')).toEqual(['Mentioned you · @Alex keep fallback?']),
+      );
+    },
+  );
+
+  Scenario(
+    'On a phone the live work has the chat as a tab, and main-line arrivals notify until it is open',
+    ({ Given, When, Then }) => {
+      Given('the person opens the live work of "Website" on a phone', () => openLive(390));
+      When('"Codex" mentions the owner in the main line of "Website"', () =>
+        mentions('@Alex look here'),
+      );
+      Then('the notification layer shows that mention', () =>
+        expect(toastTexts('b')).toEqual(['Mentioned you · @Alex look here']),
+      );
+      When('the person chooses "Group chat" there', () => {
+        one<HTMLInputElement>('.switch input[value=chat]').click();
+        flushSync();
+      });
+      Then('no notification is shown', () => expect(activeToasts()).toEqual([]));
+      When('"Codex" mentions the owner in the main line of "Website" again', () =>
+        mentions('@Alex and here'),
+      );
+      Then('still no notification is shown', () => expect(activeToasts()).toEqual([]));
     },
   );
 

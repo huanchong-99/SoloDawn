@@ -6,6 +6,7 @@ import { goldens } from './mock';
 import {
   autoDismissMs,
   classify,
+  besideWork,
   inOpenChat,
   maxNotices,
   Notifier,
@@ -329,7 +330,7 @@ describe('classify, whoOf, titleOf and targetIdOf', () => {
     expect(targetIdOf(group, mainNoThread)).toBe('main-msg');
   });
 
-  it('matches inOpenChat only for main-line messages of the open chat route', () => {
+  it('matches inOpenChat only for main-line messages of a chat that is on the screen', () => {
     const mainMsg = row<p.MsgRow>('row-msg-text', { thread: null, main: false });
     const raisedMsg = row<p.MsgRow>('row-msg-approval-pending', { thread: taskId, main: true });
     const threadOnly = row<p.MsgRow>('row-msg-question', { thread: taskId, main: false });
@@ -342,6 +343,14 @@ describe('classify, whoOf, titleOf and targetIdOf', () => {
 
     setRoute(`#/terminal/${website}/m`);
     expect(inOpenChat(website, mainMsg)).toBe(false);
+
+    setRoute(`#/groups/${website}/live`);
+    expect(inOpenChat(website, mainMsg)).toBe(false);
+    besideWork.g = website;
+    expect(inOpenChat(website, mainMsg)).toBe(true);
+    expect(inOpenChat(website, threadOnly)).toBe(false);
+    expect(inOpenChat(otherGroup, mainMsg)).toBe(false);
+    besideWork.g = undefined;
   });
 });
 
