@@ -236,6 +236,13 @@ describe('Id', () => {
     expect(is(text)).toBe(false);
   });
 
+  it('is the type of the ids of live work, whose schemas have a pattern of their own', () => {
+    const live = JSON.parse(goldens.live);
+    expect(accepts('live', { ...live, g: id })).toBe(true);
+    expect(accepts('live', { ...live, g: 'A' + id })).toBe(false);
+    expect(accepts('live', { ...live, g: id + 'A' })).toBe(false);
+  });
+
   it('is the type of n, g and conn in a signed payload, and not of every field', () => {
     const offer = JSON.parse(goldens.offer);
     expect(accepts('offer', offer)).toBe(true);
