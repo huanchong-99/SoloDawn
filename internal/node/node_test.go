@@ -1358,7 +1358,7 @@ func TestStopIsNoticedAtOnce(t *testing.T) {
 	n.syncRendezvous()
 	waitCond(t, func() bool { return len(n.remoteRVPaths()) == 1 })
 	browser, path := newTestBrowserPeer(t, owner, rvURL)
-	go path.Serve(t.Context(), browser, nil)
+	go path.Serve(t.Context(), browser, func(string, []byte) error { return nil })
 	conn := dialTestRTC(t, browser, n.key.ID())
 	mustNoErr(t, conn.Send(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "b1", Addrs: []string{}}))
 	<-inHello
@@ -1622,7 +1622,7 @@ func TestNodeWatchGrantAdmission(t *testing.T) {
 			n.syncRendezvous()
 			waitCond(t, func() bool { return len(n.remoteRVPaths()) == 1 })
 			browser, path := newTestBrowserPeer(t, guest, rvURL)
-			go path.Serve(t.Context(), browser, nil)
+			go path.Serve(t.Context(), browser, func(string, []byte) error { return nil })
 			conn := dialTestRTC(t, browser, n.key.ID())
 			checkWatchWelcome(t, conn)
 			entry := sesAddEntry(guest, guest.ID(), 1, guest.ID(), "browser", "Watcher")
