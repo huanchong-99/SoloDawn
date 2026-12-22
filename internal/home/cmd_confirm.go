@@ -42,7 +42,7 @@ func (s *State) cfmGateItems(c Command, what string, msg proto.MsgRow, rows []Ro
 	var kept []Item
 	var cards []proto.MsgRow
 	for _, it := range items {
-		if s.cfmAllowed(c.Disk, c.Who.User, msg.Thread, it.AI) {
+		if s.cfmAllowed(c.Disk, c.Who.User, msg, it.AI) {
 			kept = append(kept, it)
 			continue
 		}
@@ -51,14 +51,18 @@ func (s *State) cfmGateItems(c Command, what string, msg proto.MsgRow, rows []Ro
 	return Result{Rows: cfmAppendCards(rows, cards), Items: kept}
 }
 
-func (s *State) cfmAllowed(d Disk, user string, thread *string, aiID string) bool {
+// cfmAllowed reports whether a message goes to an AI without its owner being
+// asked: the word behind it is enough, or it is a remark in the thread of a
+// task the AI takes part in. A correction there changes what the AI does and
+// is no remark (planning/contracts/step-2/confirm.md section 2).
+func (s *State) cfmAllowed(d Disk, user string, msg proto.MsgRow, aiID string) bool {
 	if cfmEnough(user, s.AIs[aiID]) {
 		return true
 	}
-	if thread == nil {
+	if msg.Thread == nil || postAt(msg) != nil {
 		return false
 	}
-	return cfmInTask(d, s.Tasks[*thread], aiID)
+	return cfmInTask(d, s.Tasks[*msg.Thread], aiID)
 }
 
 // cfmInTask reports whether an AI takes part in a task
@@ -251,7 +255,7 @@ func (s *State) cfmConfirmedItems(d Disk, card proto.MsgRow, body proto.ConfirmB
 	if req.Kind == cfmMeeting {
 		return nil // the attendee joins at its next turn in the order of the meeting
 	}
-	return []Item{{AI: body.AI, Why: postMentionWhy, Task: postTaskID(req.Thread), Msg: req.ID}}
+	return []Item{{AI: body.AI, Why: postMentionWhy, Task: postTaskID(req.Thread), Msg: req.ID, Jump: postAt(req) != nil}}
 }
 
 func (s *State) cfmDeniedResult(c Command, card proto.MsgRow, body proto.ConfirmBody) Result {

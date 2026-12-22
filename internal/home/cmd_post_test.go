@@ -186,6 +186,24 @@ func TestPostThreadSummaryAndPreviewBoundary(t *testing.T) {
 	equal(t, res.Rows[1].Value().(proto.TaskRow).Thread.Last.Text, "")
 }
 
+func postAtQuote(quote string) proto.TextBody {
+	return proto.TextBody{At: &proto.TextAt{N: clock - 900, Doc: "docs/rules.md", Quote: quote}}
+}
+
+// A person's correction of an AI (planning/contracts/commands.md 1.3).
+func TestPostCorrection(t *testing.T) {
+	s, thread, quote := postState(t), postTask, strings.Repeat("平", 500)
+	env, res := postSend(t, s, disk{}, browser, postMake(83, "", "text", &thread, []string{postA}, nil, "By person.", postAtQuote(quote)))
+	want := postExpectedMsg(83, 11, ownerID, "text", &thread, "By person.", []string{postA}, nil, postRawJSON(t, postAtQuote(quote)), env)
+	want.Main = true
+	equal(t, []any{len(res.Rows), res.Rows[0].Value()}, []any{2, want})
+	equal(t, res.Rows[1].Value().(proto.TaskRow).Thread.Count, 4)
+	equal(t, res.Items, []home.Item{{AI: postA, Why: "mention", Task: postTask, Msg: id(83), Jump: true}})
+
+	_, res = postSend(t, s, disk{}, browser, postMake(84, "", "text", nil, []string{postA}, nil, "By person.", postAtQuote("x")))
+	equal(t, res.Items, []home.Item{{AI: postA, Why: "mention", Msg: id(84), Jump: true}})
+}
+
 func TestPostProgressAndQuestion(t *testing.T) {
 	s := postState(t)
 	thread := postTask
@@ -280,6 +298,21 @@ func TestPostRefusals(t *testing.T) {
 		}},
 		"report by the secretary": {code: "forbidden", setup: func(e *postRefusalEnv) {
 			e.payload = postJSONText(postMake(95, aiID, "report", &thread, nil, nil, "", report))
+		}},
+		"correction by an AI": {code: "bad_request", setup: func(e *postRefusalEnv) {
+			e.payload = postJSONText(postMake(95, postA, "text", nil, []string{postB}, nil, "x", postAtQuote("y")))
+		}},
+		"correction of an AI and a person": {code: "bad_request", setup: func(e *postRefusalEnv) {
+			e.by, e.payload = browser, postJSONText(postMake(95, "", "text", nil, []string{postA, postGuest}, nil, "x", postAtQuote("y")))
+		}},
+		"correction of a person": {code: "bad_request", setup: func(e *postRefusalEnv) {
+			e.by, e.payload = browser, postJSONText(postMake(95, "", "text", nil, []string{postGuest}, nil, "x", postAtQuote("y")))
+		}},
+		"correction without a quote": {code: "bad_request", setup: func(e *postRefusalEnv) {
+			e.by, e.payload = browser, postJSONText(postMake(95, "", "text", nil, []string{postA}, nil, "x", postAtQuote("")))
+		}},
+		"correction with too long a quote": {code: "bad_request", setup: func(e *postRefusalEnv) {
+			e.by, e.payload = browser, postJSONText(postMake(95, "", "text", nil, []string{postA}, nil, "x", postAtQuote(strings.Repeat("平", 501))))
 		}},
 		"mentioning no member of the group": {code: "conflict", setup: func(e *postRefusalEnv) {
 			e.by, e.payload = browser, postJSONText(postMake(95, "", "text", nil, []string{missing}, nil, "x", proto.EmptyBody{}))

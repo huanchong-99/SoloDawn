@@ -203,6 +203,67 @@ func TestSessionMemberWatchStart(t *testing.T) {
 	mustEqual(t, refusal.Err.Message, "watch grant required")
 }
 
+// A member who is not the owner of the home's node reaches the live work of
+// the group, as the host of an AI and as a person who watches.
+func TestSessionLiveWorkOfAMember(t *testing.T) {
+	db := sesOpenStore(t)
+	nodeKey, owner, member := sesKey("live-node"), sesKey("live-owner"), sesKey("live-member")
+	logs := seedOwnedLogs(t, db, nodeKey, owner)
+	entry := sesAddEntry(member, member.ID(), 1, member.ID(), "browser", "Member")
+	log, err := identity.Replay(member.ID(), []proto.Envelope{entry})
+	mustNoErr(t, err)
+	logs.dvlKeep(log, nil)
+	groupID, aiID := string(sesID("live-group")), string(sesID("live-ai"))
+	mustNoErr(t, db.Write(func(tx *store.Tx) error {
+		header := func(r, id string) proto.RowHeader {
+			seq, err := tx.NextSeq(groupID)
+			mustNoErr(t, err)
+			return proto.RowHeader{Type: r, ID: id, Seq: seq}
+		}
+		return errors.Join(
+			store.Put(tx, groupID, 1, proto.GroupRow{RowHeader: header("group", groupID), Name: "Proj", Home: nodeKey.ID()}),
+			store.Put(tx, groupID, 1, proto.HumanMemberRow{MemberRow: proto.MemberRow{RowHeader: header("member", "m-member"), Kind: "human", User: member.ID()}, Role: "member"}),
+			store.Put(tx, groupID, 1, proto.AIMemberRow{MemberRow: proto.MemberRow{RowHeader: header("member", aiID), Kind: "ai", User: member.ID()}, Host: member.ID()}),
+			store.Put(tx, groupID, 1, proto.DeviceRow{RowHeader: header("device", member.ID()),
+				DeviceChange: proto.DeviceChange{User: member.ID(), Version: 1, Op: "add", Device: member.ID(), Kind: "browser", Name: "Member"}, Env: entry}),
+		)
+	}))
+	loop, h := newTestHomeAndHost(t, db, nodeKey, logs, time.Now(), nil)
+	s := NewSessions(SessionConfig{ID: nodeKey.ID(), Store: db, Logs: logs, Home: loop, Host: h})
+	fc := serveConn(t, s, member.ID(), false)
+	fc.push(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "Member", Addrs: []string{}})
+	fc.next(t)
+
+	step := proto.LiveStep{N: 7, AI: proto.ID(aiID), Kind: "say", Text: "a"}
+	text := func(v any) string {
+		raw, err := encodeCtl(v)
+		mustNoErr(t, err)
+		return string(raw)
+	}
+	// The device logs follow the welcome.
+	expect := func(want any) {
+		t.Helper()
+		raw := string(fc.next(t))
+		for strings.HasPrefix(raw, `{"t":"devlog"`) {
+			raw = string(fc.next(t))
+		}
+		mustEqual(t, raw, text(want))
+	}
+	fc.push(proto.LiveWatch{Request: proto.Request{Type: "live.watch", ID: 2}, Group: proto.ID(groupID), On: true})
+	expect(proto.LiveWatching{Success: proto.Success{Re: 2, OK: true}, Who: []string{member.ID()}})
+	fc.push(proto.LivePut{Request: proto.Request{Type: "live.put", ID: 3}, Group: proto.ID(groupID), Steps: []proto.LiveStep{step}})
+	expect(proto.Live{Type: "live", Group: proto.ID(groupID), Steps: []proto.LiveStep{step}})
+	expect(proto.Success{Re: 3, OK: true})
+	fc.push(proto.LiveRead{Request: proto.Request{Type: "live.read", ID: 4}, Group: proto.ID(groupID), AI: proto.ID(aiID), Limit: 1})
+	expect(proto.LiveSteps{Type: "live.steps", Success: proto.Success{Re: 4, OK: true}, Steps: []proto.LiveStep{step}})
+	for i, typ := range []string{"live.put", "live.watch", "live.read"} {
+		fc.pushRaw(fmt.Sprintf(`{"t":%q,"id":%d,"g":5}`, typ, 5+i))
+		expectErr(t, fc.next(t), int64(5+i), "bad_request")
+	}
+	fc.pushRaw(`{"t":"host.info","id":8}`)
+	expectErr(t, fc.next(t), 8, "forbidden")
+}
+
 func TestSessionDefaultsAndWelcomeOrdering(t *testing.T) {
 	db := sesOpenStore(t)
 	nodeKey, browserKey, b2Key := sesKey("node"), sesKey("browser"), sesKey("b2")

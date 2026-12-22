@@ -36,6 +36,9 @@ func hostTurnInfoSteps(sc *godog.ScenarioContext, _ fixtures) {
 	cleanup := afterScenario(sc)
 	sc.Step(`^a two-owner host turn fixture on "(P1|Q1)"$`, func(node string) error { return w.setup(cleanup, node) })
 	sc.Step(`^"(P|Q)" mentions "(Q-personal|Q-team)" in the thread of task 12 saying "([^"]+)"$`, w.mentionInThread)
+	sc.Step(`^"P" corrects "([^"]+)" of "([^"]+)" at "Q-personal" in the thread of task 12 saying "([^"]+)"$`, func(quote, doc, text string) error {
+		return w.writeInThread("P", "Q-personal", text, proto.TextBody{At: &proto.TextAt{N: turnTimeMS, Doc: doc, Quote: quote}})
+	})
 	sc.Step(`^"Q" lists "P" on "Q-team" and "P" mentions "Q-team" in the thread of task 12 saying "([^"]+)"$`, w.listAndMentionInThread)
 	sc.Step(`^"Q" posts in the thread of task 12 to "Q-personal" saying "([^"]+)"$`, func(text string) error {
 		return w.mentionInThread("Q", "Q-personal", text)
@@ -115,7 +118,11 @@ func (w *turnInfoWorld) secSession() host.Session {
 	return s
 }
 
-func (w *turnInfoWorld) mentionInThread(who, aiName, text string) (err error) {
+func (w *turnInfoWorld) mentionInThread(who, aiName, text string) error {
+	return w.writeInThread(who, aiName, text, proto.TextBody{})
+}
+
+func (w *turnInfoWorld) writeInThread(who, aiName, text string, body proto.TextBody) (err error) {
 	by := tiPMemID
 	if who == "Q" {
 		by = tiQMemID
@@ -130,10 +137,10 @@ func (w *turnInfoWorld) mentionInThread(who, aiName, text string) (err error) {
 	task.Assignee = aiID
 	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
 	th := turnTaskID
-	msg := turnMustJSON(proto.MessageRow[proto.EmptyBody, proto.NoCard]{
+	msg := turnMustJSON(proto.MessageRow[proto.TextBody, proto.NoCard]{
 		RowHeader: proto.RowHeader{Type: "msg", ID: turnCallID, Seq: 10},
 		Pos:       10, Group: turnGroupID, Thread: &th, By: by, Kind: "text",
-		Timestamp: turnTimeMS, Text: text, Mentions: []string{aiID}, Body: proto.EmptyBody{},
+		Timestamp: turnTimeMS, Text: text, Mentions: []string{aiID}, Body: body,
 	})
 	raw := turnMustJSON(proto.InboxItem{Item: proto.Item{Item: 1, AI: proto.ID(aiID), Why: "mention", Task: proto.ID(turnTaskID), Msg: proto.ID(turnCallID)}, Msg: msg})
 	w.text, _, err = host.Compose(w.h, w.taskSession(aiID, aiName), host.ItemsTurn, []json.RawMessage{raw})

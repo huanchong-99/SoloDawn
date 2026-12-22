@@ -1,16 +1,18 @@
 package home
 
 import (
+	"encoding/json"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 )
 
 // Messages in the main line and in task threads: post of kinds text, progress,
 // question and handback (planning/contracts/commands.md 1.3;
-// planning/contracts/messages.md 1 and 2.10). A message in a thread advances
-// the task's thread summary (planning/contracts/rows.md section 4). The body
-// of each of these kinds is empty.
+// planning/contracts/messages.md 1, 2.10 and 2.12). A message in a thread
+// advances the task's thread summary (planning/contracts/rows.md section 4).
+// The body of each of these kinds is empty, but for a text that corrects an AI.
 
 func init() {
 	Commands.Add("post/text", postText)
@@ -28,18 +30,44 @@ const (
 
 	postMentionWhy   = "mention"
 	postPreviewLimit = 200
+	postQuoteLimit   = 500
 )
 
 func postText(s *State, c Command) (Result, *Refusal) {
-	rows, msg, refusal := postWrite(s, c, postKindText, false, false)
+	rows, msg, refusal := postWrite[proto.TextBody](s, c, postKindText, false, false)
 	if refusal != nil {
 		return Result{}, refusal
+	}
+	if at := postAt(msg); at != nil {
+		return s.postCorrection(c, msg, *at)
 	}
 	items := s.postWakes(msg)
 	if len(items) == 0 && s.postReachSecretary(c.Who, msg) {
 		items = []Item{{AI: s.Group.Secretary, Why: postMentionWhy, Msg: msg.ID}}
 	}
 	return s.cfmGateItems(c, cfmWhatDirect, msg, rows, items), nil
+}
+
+// postAt returns the place in an AI's work that a message corrects
+// (planning/contracts/messages.md 2.12), nil for any other message.
+func postAt(msg proto.MsgRow) *proto.TextAt {
+	var body proto.TextBody
+	json.Unmarshal(msg.Body, &body)
+	return body.At
+}
+
+// postCorrection is a person's correction of one AI: it stands in the main
+// line too, and its item jumps the queue once the AI's owner agrees
+// (planning/contracts/commands.md 1.3).
+func (s *State) postCorrection(c Command, msg proto.MsgRow, at proto.TextAt) (Result, *Refusal) {
+	msg.Main = true
+	items := s.postWakes(msg)
+	quoted := utf8.RuneCountInString(at.Quote)
+	if c.Who.AI != "" || len(msg.Mentions) != 1 || len(items) != 1 || quoted == 0 || quoted > postQuoteLimit {
+		return Result{}, &Refusal{"bad_request", "a correction is a person's, mentions one AI alone and quotes 1 to 500 characters"}
+	}
+	items[0].Jump = true
+	return s.cfmGateItems(c, cfmWhatDirect, msg, s.postRows(msg), items), nil
 }
 
 // postReachSecretary reports whether a message without AI mentions goes to the
@@ -57,7 +85,7 @@ func postQuestion(s *State, c Command) (Result, *Refusal) {
 }
 
 func postTalk(s *State, c Command, kind string, inThreadOnly bool) (Result, *Refusal) {
-	rows, msg, refusal := postWrite(s, c, kind, true, inThreadOnly)
+	rows, msg, refusal := postWrite[proto.EmptyBody](s, c, kind, true, inThreadOnly)
 	if refusal != nil {
 		return Result{}, refusal
 	}
@@ -68,7 +96,7 @@ func postTalk(s *State, c Command, kind string, inThreadOnly bool) (Result, *Ref
 // or in the main line for a session without one. One in a thread is a notice
 // for the secretary.
 func postHandback(s *State, c Command) (Result, *Refusal) {
-	rows, msg, refusal := postWrite(s, c, postKindHandback, true, false)
+	rows, msg, refusal := postWrite[proto.EmptyBody](s, c, postKindHandback, true, false)
 	if refusal != nil {
 		return Result{}, refusal
 	}
@@ -79,11 +107,12 @@ func postHandback(s *State, c Command) (Result, *Refusal) {
 	return Result{Rows: rows, Items: items}, nil
 }
 
-func postWrite(s *State, c Command, kind string, aiOnly, inThreadOnly bool) ([]Row, proto.MsgRow, *Refusal) {
+// postWrite checks a post whose body is a B and makes its rows.
+func postWrite[B any](s *State, c Command, kind string, aiOnly, inThreadOnly bool) ([]Row, proto.MsgRow, *Refusal) {
 	if aiOnly && c.Who.AI == "" {
 		return nil, proto.MsgRow{}, &Refusal{"forbidden", "only an AI posts this kind of message"}
 	}
-	var p proto.Post[proto.EmptyBody]
+	var p proto.Post[B]
 	if refusal := c.Decode(&p); refusal != nil {
 		return nil, proto.MsgRow{}, refusal
 	}

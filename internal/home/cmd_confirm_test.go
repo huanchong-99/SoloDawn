@@ -126,6 +126,22 @@ func TestConfirmMultipleCardsThreadAndSecretary(t *testing.T) {
 	equal(t, res.Items, []home.Item{{AI: calB, Why: "mention", Task: calOtherT, Msg: id(134)}})
 }
 
+// A correction asks the AI's owner also in the thread of the AI's own task,
+// where a remark needs no card, and jumps the queue once the owner agrees.
+func TestConfirmCorrectionInTheThreadOfTheAIsTask(t *testing.T) {
+	s, d := cfmState(t), cardDisk{}
+	task := s.Tasks[calOtherT]
+	task.Assignee = calB
+	s.Tasks[calOtherT] = task
+	_, res := postSend(t, s, d, browser, postMake(135, "", "text", &calOtherT, []string{calB}, nil, "By person.", postAtQuote("evenly")))
+	equal(t, res.Items, []home.Item(nil))
+	card := cfmCard(t, res)
+	equal(t, []any{card.Thread, card.Main, *card.Re}, []any{&calOtherT, true, id(135)})
+	cardCommit(s, d, res)
+	act := cardApply(t, s, d, receipts{}, guest, cfmAct(guest, 136, card.ID, "confirm", ""))
+	equal(t, act.Items, []home.Item{{AI: calB, Why: "mention", Task: calOtherT, Msg: id(135), Jump: true}})
+}
+
 func TestConfirmCallsAndAIMentions(t *testing.T) {
 	for _, tc := range []struct {
 		kind    string

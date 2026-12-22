@@ -46,7 +46,7 @@ AIs do not carry a tool label.
 | read the payload in a function | `c.Decode(&p)`, with `p` the wire type of the command; the refusal it returns is the function's answer |
 | ask who sent it | `c.Who`, `c.Who.Member()`, `s.Admin(c.Who)`, `s.Secretary(c.Who)`, `s.Hosts(c.Who, ai)` |
 | change rows | `Result.Rows`, each made with `RowOf(row)` from a row type of `internal/proto` |
-| queue or withdraw inbox items | `Result.Items`, with `Item.NotBefore` to hold one back; `Result.Retire`; `Result.Jump` to send some again as jumps |
+| queue or withdraw inbox items | `Result.Items`, with `Item.NotBefore` to hold one back and `Item.Jump` for one that jumps the queue from the start; `Result.Retire`; `Result.Jump` to send some again as jumps |
 | change something that is no row | `Result.Writes`, values with `Put(tx)` |
 | have every peer pushed its `groups` again | `Result.GroupsChanged` |
 | show the group an accepted device-log entry | a `proto.DeviceRow` in `Result.Rows`; `Commit` applies its entry to the state's log |
@@ -421,6 +421,23 @@ with `runBatches` within the 61,440-byte `ctl` limit
 ([conventions](../../planning/contracts/conventions.md), section 4) without `gone` markers, and
 queues the `fetched` or error answer on `conn`.
 
+**Live work.** `live.go` answers the three requests of
+[live work](../../planning/contracts/live.md): `LivePut(conn, req)`, `LiveWatch(conn, req)` and
+`LiveRead(conn, req)`. They wait for the group and refuse as `Fetch` does, with the same codes
+(`askHome`, `fetAdmit`). `LivePut` keeps the steps of the AIs whose `host` is the connection's
+device in the table `live` of the store and leaves out the others and those it has. In the same
+transaction it writes `fix` on the corrections that the new steps name (`liveFixes`): a `text` with
+`body.at` that mentions the AI of the step. No finisher runs on these rows, and a row without room
+for its `fix` stays as it was while the steps are kept. Then the new steps are pushed without their
+`more`, then the rows, then `LivePut` is answered. A connection watches from its `live.watch`
+(`runSeat.live`), apart from what `Sync` subscribes it to. `liveTell` works out who watches after
+each `live.watch`, after each result that changed something and when a connection ends: one whose
+device the group no longer serves stops watching there, and when the list of people differs from
+the one last told (`runGroup.who`), the others are pushed it. `LiveRead` reads a snapshot and packs
+its page as `Fetch` does (`fetRun`, `fetCut`). The file and its tests take the names that start
+with `live`, its test functions start with `TestLive`, and `features/home_live.feature` holds the
+scenarios.
+
 **The wake-up cap.** `inboxPace` enforces `limits.wakes_per_hour` before items are written, and
 `State.Wakes[ai]` holds one time for each item under the cap queued for that AI: when the item is
 due, which is the home's time when its result was committed, or its `NotBefore` when that is
@@ -624,10 +641,10 @@ function that moves a task calls it and adds nothing to its rules.
 `cmd_confirm.go` gates mention and call delivery by the AI owner's word
 ([step-2 confirmations](../../planning/contracts/step-2/confirm.md) sections 2–5).
 Personal and team accounts require the owner; API-key accounts also accept their allow list.
-Task participants receive thread messages without a new card. Otherwise each AI gets a pending
-`direct` or `ask` card, on the main line and also in the request's thread. Only its owner may
-confirm or deny it; a confirmation delivers once. A denied call becomes `denied` and gives its
-caller a `reply` carrying the card, plus a secretary notice. Denied direct requests from current
+Task participants receive thread messages without a new card, except a correction (Posts, notes and
+forget, below). Otherwise each AI gets a pending `direct` or `ask` card, on the main line and also
+in the request's thread. Only its owner may confirm or deny it; a confirmation delivers once. A
+denied call becomes `denied` and gives its caller a `reply` carrying the card, plus a secretary notice. Denied direct requests from current
 AI members also notify the secretary. Human `post/confirm` requests create `watch` cards; confirming one
 queues a host-only `watch` item, outside the wake cap. The confirmation timer expires cards when
 the AI, watch requester or retained request disappears. Approval decisions require both the
@@ -808,7 +825,14 @@ this:
   line for a session without one, which the home cannot tell apart and so takes either. None of
   the four is
   raised from a thread, and the row is written with `main` `false`. The body of each is `{}`:
-  whatever a `post` carries there is not read, and the row's `body` is `{}`.
+  whatever a `post` carries there is not read, and the row's `body` is `{}`. A correction is the
+  exception.
+- **Correction.** A `text` with `body.at` (`postAt`) is a person's correction of the one AI it
+  mentions ([commands](../../planning/contracts/commands.md) 1.3). `postCorrection` keeps `at` on
+  the row, sets `main`, and gives its item `Item.Jump`. `cfmAllowed` asks the AI's owner for it also
+  in the thread of the AI's own task, where a remark needs no card, and `cfmConfirmedItems` queues
+  the item of a confirmed one as a jump too. The home does not look up the step `at.n`, and takes a
+  `thread` that names a finished task as for any post.
 - **Thread and mentions.** A non-null `thread` must name a task in `State.Tasks`, else `not_found`.
   `(*State).postMentions`,
   shared with `cmd_brief.go`, checks the `mentions` rule of
@@ -1458,7 +1482,9 @@ and the `model` and `effort` of a task handed over to another CLI, whose cases a
 shared `mentions` rule and `UnexpectedNulls` on the rows written. `features/home_post.feature` holds
 acceptance tests A2.1 (message and item push across connected browsers and a host) and A5.14
 (retention keeping notes, and `forget` replacing a note with a `gone` marker) on
-`StartLoop` over an in-memory store.
+`StartLoop` over an in-memory store. `features/home_correct.feature` holds corrections: of the
+owner's own AI, of another owner's AI (confirmed and denied), by a listed person, and of a finished
+task.
 
 `cmd_card_test.go` exercises `post/approval`, `post/decision`, `act/approve`, `act/deny` and
 `act/choose` through `Commands.Apply` with fakes of `Receipts` and `Disk`, covering main-line and

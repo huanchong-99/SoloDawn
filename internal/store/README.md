@@ -12,12 +12,13 @@ Receipts and session rows are not copied. The file's `PRAGMA user_version` is th
 version; `ExportedGroup` and `ImportGroup` refuse a file of another version in one line (a file of
 `v3.0.0-rc.1` has 0).
 
-`Open(path)` migrates the node database and enables WAL for files. Four migrations run in order,
+`Open(path)` migrates the node database and enables WAL for files. Five migrations run in order,
 saved as `PRAGMA user_version`: `schema.sql` (the tables of
 [storage](../../planning/contracts/storage.md)), `processed_offer` (`offers.go`), the
 knowledge-base index, and `forget.go`, which deletes every group of the model before 2026-11-26
 with its sessions, approvals, levels and the devices and push subscriptions of everyone but the
-node's owner, and replaces `session.takeover_at` by `session.report` (storage section 7). A
+node's owner, and replaces `session.takeover_at` by `session.report` (storage section 7), and
+the table `live` (`live.go`). A
 database with a higher version is refused. Use
 `:memory:` for isolated tests. Each `Write` callback runs on the one writer;
 return its first error to roll back counters, rows, inbox items and receipts
@@ -73,6 +74,13 @@ each group's oldest first, each an `Invited` (`id`, `user`, `devs`, `name`, `acc
 `expires`), without those whose `expires` is not after `now`; `SetInvited(group, list, now)`
 replaces a group's list, drops a group whose list is empty and every entry that has ended;
 `EndInvited(group, user, now)` ends one person's invitations to a group.
+
+`live.go` keeps the steps of the AIs' work ([live work](../../planning/contracts/live.md) section 5).
+`PutLive(group, step, more)` stores a step as it is passed on, beside its `more`, and reports false
+for one that is there already, by group, AI and `n`. From a `Snapshot`, `PageLive` reads the steps
+of one AI, newest first, optionally of one task or one kind, and `LiveStep` one step with its
+`more`. The steps leave with the group, whether it is moved or deleted, and in `Retain` by their
+`n`; an export does not hold them.
 
 `offers.go` remembers applied signalling offers across restarts: `RememberOffer(signer, conn, ts, now)`
 claims one offer and reports false when it was already claimed, and `HasOffer` asks. A claim

@@ -27,7 +27,7 @@ var repCommit = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 // expires its pending cards, writes the task_done system message, notifies the
 // secretary, and releases queued tasks waiting on it or its folder.
 func repPost(s *State, c Command) (Result, *Refusal) {
-	_, msg, refusal := postWrite(s, c, postKindReport, true, true)
+	_, msg, refusal := postWrite[proto.EmptyBody](s, c, postKindReport, true, true)
 	if refusal != nil {
 		return Result{}, refusal
 	}

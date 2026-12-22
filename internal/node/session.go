@@ -111,8 +111,11 @@ func NewSessions(cfg SessionConfig) *Sessions {
 		Commands: map[string]CmdFunc{}, Replays: map[string]CmdFunc{},
 		cfg: sesDefaultConfig(cfg), inflight: map[string]chan struct{}{}, conns: map[*sesConn]bool{},
 	}
-	s.Requests["sync"] = RequestHandler{Async: true, Run: s.sesSync}
+	s.Requests["sync"] = sesHome("sync", cfg.Home.Sync)
 	s.Requests["fetch"] = RequestHandler{Async: true, Run: s.sesFetch}
+	s.Requests["live.put"] = sesHome("live.put", cfg.Home.LivePut)
+	s.Requests["live.watch"] = sesHome("live.watch", cfg.Home.LiveWatch)
+	s.Requests["live.read"] = sesHome("live.read", cfg.Home.LiveRead)
 	s.Commands["home.add"] = s.cmdHomeAdd
 	cfg.Logs.mu.Lock()
 	cfg.Logs.onChange = s.sesLogChanged
@@ -278,17 +281,24 @@ func (s *Sessions) sesRunRequest(ctx context.Context, c *sesConn, id int64, typ 
 	}
 }
 
+// sesOpenRequests are the requests of every enrolled device; the others are
+// for the owner's devices.
+var sesOpenRequests = []string{"sync", "fetch", "watch.start", "live.put", "live.watch", "live.read"}
+
 func (s *Sessions) sesAllowsRequest(c *sesConn, typ string) bool {
-	return typ == "sync" || typ == "fetch" || typ == "watch.start" || s.cfg.Logs.IsOwner(c.device)
+	return slices.Contains(sesOpenRequests, typ) || s.cfg.Logs.IsOwner(c.device)
 }
 
-func (s *Sessions) sesSync(_ context.Context, conn *home.Conn, _ Ctl, _ string, _ int64, data json.RawMessage) (any, error) {
-	var req proto.Sync
-	if proto.Decode(data, &req) != nil {
-		return nil, &host.Error{Code: "bad_request", Message: "invalid sync frame"}
-	}
-	s.cfg.Home.Sync(conn, req)
-	return nil, nil
+// sesHome hands a request to the home, which answers it on the connection.
+func sesHome[R any](typ string, ask func(*home.Conn, R)) RequestHandler {
+	return RequestHandler{Async: true, Run: func(_ context.Context, conn *home.Conn, _ Ctl, _ string, _ int64, data json.RawMessage) (any, error) {
+		var req R
+		if proto.Decode(data, &req) != nil {
+			return nil, &host.Error{Code: "bad_request", Message: "invalid " + typ + " frame"}
+		}
+		ask(conn, req)
+		return nil, nil
+	}}
 }
 
 func (s *Sessions) sesFetch(_ context.Context, conn *home.Conn, _ Ctl, _ string, _ int64, data json.RawMessage) (any, error) {

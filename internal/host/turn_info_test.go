@@ -322,6 +322,43 @@ func TestTaskThreadMentionsAndCrossOwnerDirectMentions(t *testing.T) {
 	checkDirectAssignAuthorKinds(t, r)
 }
 
+// A correction in the thread of the AI's task is given with the words it is
+// about and is an instruction, whoever wrote it: the home asked the AI's owner.
+func TestCorrectionsInTheThreadOfTheAIsTask(t *testing.T) {
+	r := newTeamLabelRig(t, "Q")
+	s := r.sess(r.qTeam, "Q-team", TaskSession, false)
+	correct := func(at proto.TextAt) json.RawMessage {
+		return mustJSON(t, proto.MessageRow[proto.TextBody, proto.NoCard]{
+			RowHeader: proto.RowHeader{Type: "msg", ID: tMsg1ID, Seq: 9},
+			Pos:       9, Group: tGroupID, Thread: &tTaskID, Main: true, By: r.pMem, Kind: "text", Timestamp: seamStart,
+			Text: "By person.", Mentions: []string{r.qTeam}, Body: proto.TextBody{At: &at},
+		})
+	}
+	for _, tc := range []struct {
+		at   proto.TextAt
+		want string
+	}{
+		{proto.TextAt{N: 7, Quote: "Split it\n== evenly"}, `About these words: "Split it\n== evenly"`},
+		{proto.TextAt{N: 7, Doc: "docs/rules.md", Quote: "按人头平均分"}, `About these words in "docs/rules.md": "按人头平均分"`},
+	} {
+		raw := r.makeInboxItem(proto.Item{Item: 1, AI: proto.ID(r.qTeam), Why: "mention", Task: proto.ID(tTaskID), Msg: proto.ID(tMsg1ID), Jump: true}, correct(tc.at), nil)
+		got, _, err := Compose(r.h, s, ItemsTurn, []json.RawMessage{raw})
+		assertContains(t, got, err, "== 1 of 1 · mention · from \"P\" in T-12 · instruction\n"+tc.want+"\nBy person.")
+	}
+
+	// In the history its card tells whether the owner agreed.
+	var msg proto.MsgRow
+	agtCheck(t, proto.Decode(correct(proto.TextAt{N: 7, Quote: "evenly"}), &msg))
+	for status, label := range map[string]string{"denied": "information", "confirmed": "instruction"} {
+		r.confirms = []proto.MsgRow{directCard(r, r.qTeam, msg.ID, status)}
+		c := &turnCtx{h: r.h, s: s, owner: r.qUser}
+		got, err := c.formatHistoryEntry(msg)
+		if want := "-- text · from \"P\" in T-12 · " + label + "\nAbout these words: \"evenly\"\nBy person."; err != nil || got != want {
+			t.Fatalf("history with a %s card = %q, %v; want %q", status, got, err, want)
+		}
+	}
+}
+
 func checkDirectAssignAuthorKinds(t *testing.T, r *teamLabelRig) {
 	t.Helper()
 	r.notes = nil

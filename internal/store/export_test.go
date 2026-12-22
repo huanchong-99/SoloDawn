@@ -47,6 +47,7 @@ func TestGroupExportTransfer(t *testing.T) {
 	equal(t, scalar[int](t, source.db, "SELECT count(*) FROM row"), 1)
 	equal(t, scalar[int](t, source.db, "SELECT count(*) FROM receipt"), 1)
 	equal(t, scalar[int](t, source.db, "SELECT count(*) FROM kb"), 0)
+	equal(t, scalar[string](t, source.db, "SELECT group_concat(g) FROM live"), "b")
 	_, err = target.db.Exec("INSERT INTO inbox(id,g,ai,host,why,env,created) VALUES(9,'b','ai','host','msg','{}',0)")
 	check(t, err)
 	check(t, target.ImportGroup("a", path, "owner", "P2", load))
@@ -72,7 +73,8 @@ func seedExport(tx *Tx) error {
 		INSERT INTO inbox(g,ai,host,why,env,created) VALUES ('a','ai','host','msg','{"item":1}',0),
 			('b','ai','host','msg','{"item":2}',0);
 		INSERT INTO receipt VALUES ('device','nonce',0,'{}');
-		INSERT INTO kb(g,id,name,text) VALUES ('a','n2','Plan','Notes');`)
+		INSERT INTO kb(g,id,name,text) VALUES ('a','n2','Plan','Notes');
+		INSERT INTO live VALUES ('a','ai',1,NULL,'say','{}',NULL),('b','ai',1,NULL,'say','{}',NULL);`)
 	return err
 }
 
@@ -81,7 +83,7 @@ func verifyExportFile(t *testing.T, path string) {
 	db, err := sql.Open("sqlite", transferURI(path, "ro"))
 	check(t, err)
 	defer db.Close()
-	equal(t, scalar[int](t, db, "PRAGMA user_version"), 4)
+	equal(t, scalar[int](t, db, "PRAGMA user_version"), 5)
 	equal(t, scalar[string](t, db, "SELECT group_concat(name,',' ORDER BY name) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"),
 		"device_log,grp,inbox,push_sub,row")
 	equal(t, scalar[int](t, db, "SELECT count(*) FROM row"), 6)
@@ -121,7 +123,7 @@ func TestImportRefusesAFileOfAnotherVersion(t *testing.T) {
 	_, err = file.Exec("PRAGMA user_version=0")
 	check(t, err)
 	check(t, file.Close())
-	const refused = "the file was written by another version of SoloDawn (file version 0, this node 4)"
+	const refused = "the file was written by another version of SoloDawn (file version 0, this node 5)"
 	_, err = ExportedGroup(path)
 	equal(t, err.Error(), refused)
 	equal(t, target.ImportGroup("a", path, "owner", "P2", func(*Tx) error { return nil }).Error(), refused)
@@ -223,6 +225,7 @@ func TestDeleteGroupAndReimport(t *testing.T) {
 	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM grp WHERE g='a'"), 0)
 	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM inbox WHERE g='a'"), 0)
 	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM kb WHERE g='a'"), 0)
+	equal(t, scalar[string](t, db.db, "SELECT group_concat(g) FROM live"), "b")
 	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM row WHERE g='b'"), 2)
 	equal(t, scalar[int](t, db.db, "SELECT count(*) FROM receipt"), 1)
 	equal(t, scalar[string](t, db.db, "SELECT group_concat(user,',' ORDER BY user) FROM device_log"), "other,owner,person")

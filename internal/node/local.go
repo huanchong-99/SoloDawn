@@ -171,6 +171,11 @@ func decodeFetch(data []byte) (home.Fetch, bool) {
 	return req, proto.Decode(data, &req) == nil && req.Type == "fetch"
 }
 
+func decodeLivePut(data []byte) (proto.LivePut, bool) {
+	var req proto.LivePut
+	return req, proto.Decode(data, &req) == nil && req.Type == "live.put"
+}
+
 func decodeAck(data []byte) (proto.Ack, bool) {
 	var ack proto.Ack
 	return ack, proto.Decode(data, &ack) == nil && ack.Type == "ack"
@@ -203,6 +208,10 @@ func (l *LocalLink) dispatchHomeReq(data []byte) bool {
 	}
 	if req, ok := decodeFetch(data); ok {
 		l.loop.Fetch(l.conn, req)
+		return true
+	}
+	if req, ok := decodeLivePut(data); ok {
+		l.loop.LivePut(l.conn, req)
 		return true
 	}
 	return false
