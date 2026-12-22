@@ -1,14 +1,19 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import type { Group } from '../../lib/groups.svelte';
+  import { asksToCorrect, type Confirm } from '../../lib/confirm';
   import type { LiveWork, State } from '../../lib/live.svelte';
   import { aiMembers } from '../../lib/members';
   import { t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
   import type { IconName } from '../Icon.svelte';
+  import Ask from './Ask.svelte';
   import Blank from './Blank.svelte';
+  import Correct from './Correct.svelte';
+  import { correctionsOf, docOf, going, saysFar, stateOf } from './corrections.svelte';
   import type { Pane } from './pane';
   import Paper from './Paper.svelte';
+  import { Picking } from './picking.svelte';
   import Process from './Process.svelte';
   import { tells } from './steps';
   import Tab from './Tab.svelte';
@@ -66,6 +71,34 @@
     if (shown === 'docs' || !(ai.id in untrack(() => seenDoc))) seenDoc[ai.id] = lastDoc;
   });
   const newDoc = $derived(ai !== undefined && lastDoc > (seenDoc[ai.id] ?? lastDoc));
+
+  // What the page is asked to show: the words of a correction, or what was changed after it.
+  const to = $derived(
+    going.to?.msg.mentions[0] === ai?.id && docs?.state !== 'reading' ? going.to : undefined,
+  );
+  const path = $derived(to && docs && docOf(group, to, docs.docs));
+  $effect(() => {
+    if (to) pane = path ? 'docs' : 'work';
+  });
+  $effect(() => () => (going.to = undefined));
+
+  const picking = new Picking();
+  let panesAt = $state<HTMLElement>();
+  /** The questions to this person about a correction of an AI of theirs, whichever AI is open. */
+  const asks = $derived(
+    group.waiting.flatMap((card) => {
+      const msg = asksToCorrect(group, card);
+      return msg ? [{ card: card as Confirm, msg }] : [];
+    }),
+  );
+  /** How far the last correction of this person is, for a screen reader. */
+  const mine = $derived(
+    ais
+      .flatMap(({ id }) => correctionsOf(group, id))
+      .filter(({ by }) => by === group.me?.id)
+      .sort((a, b) => b.ts - a.ts)
+      .at(0),
+  );
 
   const taken = $derived.by(() => {
     if (ai?.state !== 'takeover') return undefined;
@@ -132,6 +165,10 @@
       {/each}
     </div>
   {/if}
+  <div class="asks">
+    {#each asks as { card, msg } (card.id)}<Ask {group} {card} {msg} />{/each}
+  </div>
+  <p class="sr" role="status">{mine && saysFar(group, stateOf(group, mine)).text}</p>
   {#if !word || phone}
     <div class="switch">
       <div
@@ -160,7 +197,13 @@
       </div>
     </div>
   {/if}
-  <div class="panes" id={uid} role="tabpanel" aria-labelledby={ai && `live-${ai.id}`}>
+  <div
+    class="panes"
+    id={uid}
+    role="tabpanel"
+    aria-labelledby={ai && `live-${ai.id}`}
+    bind:this={panesAt}
+  >
     {#if word}
       <div class="word"><Blank {...word} /></div>
     {:else if work!.state === 'reading' && !work!.steps.length}
@@ -179,18 +222,44 @@
               </span>
             {/if}
           </header>
-          <Process {group} {live} {ai} work={work!} {taken} />
+          <Process
+            {group}
+            {live}
+            {ai}
+            work={work!}
+            task={task?.id}
+            {picking}
+            to={path ? undefined : to}
+            {taken}
+          />
         </div>
-        <div class="pane docs"><Paper {live} work={docs!} writer={ai.name} /></div>
+        <div class="pane docs">
+          <Paper
+            {group}
+            {live}
+            work={docs!}
+            writer={ai}
+            {picking}
+            to={to && path ? { ...to, path } : undefined}
+          />
+        </div>
       {/key}
     {/if}
   </div>
+  {#if panesAt}
+    <Correct
+      {group}
+      {picking}
+      page={panesAt}
+      steps={[...(work?.steps ?? []), ...(docs?.steps ?? [])]}
+    />
+  {/if}
 </section>
 
 <style>
   .live {
     display: grid;
-    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
     outline: none;
@@ -208,7 +277,14 @@
   .ais > :global(:only-child) {
     max-width: 480px;
   }
+  /* What waits for the person stands over the work, and leaves it half the page at least. */
+  .asks {
+    grid-row: 2;
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
   .switch {
+    grid-row: 3;
     display: none;
     padding: 10px 16px 0 12px;
   }
@@ -230,7 +306,7 @@
     animation: land var(--dur-4) var(--spring);
   }
   .panes {
-    grid-row: 3;
+    grid-row: 4;
     display: grid;
     grid-template: minmax(0, 1fr) / 42fr 58fr;
     min-height: 0;

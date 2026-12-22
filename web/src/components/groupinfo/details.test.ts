@@ -806,3 +806,17 @@ it('shows delete group only to the owner, explains offline state, and confirms b
   await vi.waitFor(() => expect(document.querySelector('dialog')).toBeNull());
   expect(sent(request, 1)).toEqual({ t: 'group', g: group.g, op: 'delete' });
 });
+
+it('leaves the keys of an input method to it: Escape keeps the edit, Enter sends nothing', () => {
+  const { group, request } = setup();
+  show(GroupDetails, { group });
+  edit('Change group name').click();
+  flushSync();
+  const field = one<HTMLInputElement>('input[aria-label="Group name"]');
+  fill(field, 'Docs');
+  press(field, 'Escape', { keyCode: 229 });
+  press(field, 'Enter', { keyCode: 229, ctrlKey: true });
+  flushSync();
+  expect([field.isConnected, field.value]).toEqual([true, 'Docs']);
+  expect(request).not.toHaveBeenCalled();
+});

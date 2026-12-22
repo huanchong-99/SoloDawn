@@ -1,11 +1,17 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { corrects } from '../../lib/confirm';
   import { subject, type Group } from '../../lib/groups.svelte';
+  import { correction } from '../../lib/live.svelte';
   import { card as cardOf } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
   import type { MsgRow } from '../../lib/proto';
   import { clock } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
+  import Decide from '../confirm/Decide.svelte';
+  import { letsDo } from '../live/corrections.svelte';
+  import Far from '../live/Far.svelte';
+  import Quote from '../live/Quote.svelte';
   import Rich from '../Rich.svelte';
   import Waits from '../queue/Waits.svelte';
 
@@ -27,6 +33,10 @@
   const Card = $derived(cardOf(msg.kind));
   const card = $derived(msg.state !== null || msg.kind === 'summary');
   const needsMe = $derived(group.waiting.includes(msg));
+  // A correction of an AI's work, and the card that asks the AI's owner about it: one entry, which
+  // links to either of the two find.
+  const told = $derived(corrects(msg) ? msg : undefined);
+  const asks = $derived(told && correction(group, told)?.card);
   // The person's own messages stand on the right, without a picture.
   const mine = $derived(author !== undefined && author.id === group.me?.id);
   // Drawn within a moment of being written: it arrived while the chat was open, and comes in from
@@ -37,7 +47,11 @@
 {#snippet body()}
   {#if msg.text && !(msg.kind === 'call' && Card)}
     <div class="said">
-      <p class="text"><Rich {group} text={msg.text} mentions={msg.mentions} /></p>
+      <p class="text">
+        {#if told}<Quote at={told.body.at} /><span class="at">
+            @{group.nameOf(told.mentions[0])}
+          </span>{' '}{/if}<Rich {group} text={msg.text} mentions={msg.mentions} />
+      </p>
       {#if joined}<time class="aside" datetime={new Date(msg.ts).toISOString()}>{time}</time>{/if}
     </div>
   {:else if joined}
@@ -74,7 +88,14 @@
     <time datetime={new Date(msg.ts).toISOString()}>{time}</time>
   </p>
 {:else}
-  <article class="msg" class:joined class:mine class:live class:above id={`m-${msg.id}`}>
+  <article
+    class="msg"
+    class:joined
+    class:mine
+    class:live
+    class:above
+    id={`m-${asks?.id ?? msg.id}`}
+  >
     {#if !joined}
       {#if !mine}
         <Avatar
@@ -95,9 +116,15 @@
         <time datetime={new Date(msg.ts).toISOString()}>{time}</time>
       </p>
     {/if}
-    <div class="msg-body">
+    <div class="msg-body" id={asks && `m-${msg.id}`}>
       {@render body()}
-      <Waits {group} {msg} />
+      {#if asks && group.waiting.includes(asks)}
+        <Decide {group} msg={asks} yes={letsDo(group, asks)} no={t('live.fix.no')} />
+      {:else if told}
+        <Far {group} msg={told} on />
+      {:else}
+        <Waits {group} {msg} />
+      {/if}
     </div>
   </article>
 {/if}

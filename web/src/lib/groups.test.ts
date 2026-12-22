@@ -1332,7 +1332,7 @@ describe('commands', () => {
         main: false,
         text: 'By dishes, not by people.',
         mentions: [codex],
-        re: null,
+        re: task,
         body: { at: { n: rules.n, doc: 'docs/rules.md', quote: 'split by people' } },
       });
       const example = JSON.parse(goldens['post-text-at']);
@@ -1346,16 +1346,19 @@ describe('commands', () => {
       expect(post.body).toEqual({ at: { n: rules.n, quote: 'by people' } });
     });
 
-    it('go to the thread of a task only while the AI is at it', async () => {
+    it('go to the thread of a task only while the AI is at it, and always name the task', async () => {
       const of = (changes: object) => row('row-task', { ...at, id: at.task, ...changes });
-      const thread = async (step: LiveStep, ...held: p.Row[]) =>
-        (await corrected(step, 'words', ...held)).thread;
-      expect(await thread(rules, of({ state: 'review' }))).toBe(task);
-      expect(await thread(rules, of({ state: 'done' }))).toBeNull();
-      expect(await thread(rules, of({ state: 'cancelled' }))).toBeNull();
-      expect(await thread(rules, of({ state: 'running', assignee: user }))).toBeNull();
-      expect(await thread(rules)).toBeNull();
-      expect(await thread({ ...rules, task: undefined }, of({ state: 'running' }))).toBeNull();
+      const sent = async (step: LiveStep, ...held: p.Row[]) => {
+        const { thread, re } = await corrected(step, 'words', ...held);
+        return [thread, re];
+      };
+      expect(await sent(rules, of({ state: 'review' }))).toEqual([task, task]);
+      expect(await sent(rules, of({ state: 'done' }))).toEqual([null, task]);
+      expect(await sent(rules, of({ state: 'cancelled' }))).toEqual([null, task]);
+      expect(await sent(rules, of({ state: 'running', assignee: user }))).toEqual([null, task]);
+      expect(await sent(rules)).toEqual([null, task]);
+      const none = { ...rules, task: undefined };
+      expect(await sent(none, of({ state: 'running' }))).toEqual([null, null]);
     });
 
     it('quote the beginning of many words, and no half of a character', async () => {

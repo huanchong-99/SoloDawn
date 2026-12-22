@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { confirmSentence, confirmStatus, isWatch } from './confirm';
+import {
+  askedBesideWork,
+  asksToCorrect,
+  confirmSentence,
+  confirmStatus,
+  corrects,
+  isWatch,
+} from './confirm';
 import { Group, Home } from './groups.svelte';
 import { goldens } from './mock';
 import { prefs } from './prefs.svelte';
 import * as p from './proto';
+import { route } from './route.svelte';
 
 type Confirm = Extract<p.MsgRow, { kind: 'confirm' }>;
 
@@ -95,6 +103,42 @@ describe('the sentence of a confirm card', () => {
       row('row-msg-text', { id: 'request', by: 'sam' }),
     );
     expect(confirmSentence(group, card('direct'))).toBe("Let $& act on the request from $& $'.");
+  });
+});
+
+describe('a card about a correction', () => {
+  const told = row('row-msg-text-at', { id: 'request', by: 'pat' }) as p.MsgRow;
+
+  it('says who wants to correct whom', () => {
+    const group = groupWith(told);
+    prefs.lang = 'en';
+    expect(confirmSentence(group, card('direct'))).toBe('Pat wants to correct Codex.');
+    prefs.lang = 'zh-CN';
+    expect(confirmSentence(group, card('direct'))).toBe('Pat 想纠正 Codex。');
+  });
+
+  it('is told from a card about any other message, and only a card asks', () => {
+    expect(corrects(told)).toBe(true);
+    expect(corrects(row('row-msg-text') as p.MsgRow)).toBe(false);
+    expect(corrects(card('direct'))).toBe(false);
+    expect(asksToCorrect(groupWith(told), card('direct'))).toBe(told);
+    expect(asksToCorrect(groupWith(row('row-msg-text', { id: 'request' })), card('direct'))).toBe(
+      undefined,
+    );
+    expect(asksToCorrect(groupWith(), card('direct'))).toBeUndefined();
+    const answer = row('row-msg-text', { re: 'request' }) as p.MsgRow;
+    expect(asksToCorrect(groupWith(told), answer)).toBeUndefined();
+  });
+
+  it('is asked beside the work while the live work of its group is open', () => {
+    const group = groupWith(told);
+    Object.assign(route, { page: 'live', params: { g: 'g' } });
+    expect(askedBesideWork(group, card('direct'))).toBe(true);
+    expect(askedBesideWork(group, card('direct', { re: null }))).toBe(false);
+    Object.assign(route, { page: 'live', params: { g: 'other' } });
+    expect(askedBesideWork(group, card('direct'))).toBe(false);
+    Object.assign(route, { page: 'board', params: { g: 'g' } });
+    expect(askedBesideWork(group, card('direct'))).toBe(false);
   });
 });
 

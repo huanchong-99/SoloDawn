@@ -3,6 +3,7 @@
   // invitation, and the invitations of the group still waiting. It sits inside the invitation
   // dialog's form, so it has none of its own: Enter in the field finds, never submits that form.
   import { accounts, daysLeft, shortLabel, type Person } from '../../lib/account';
+  import { imeKey } from '../../lib/ime';
   import { t } from '../../lib/prefs.svelte';
   import { now } from '../../lib/when';
   import Avatar from '../Avatar.svelte';
@@ -32,7 +33,7 @@
   function enter(event: KeyboardEvent) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    void find();
+    if (!imeKey(event)) void find();
   }
 
   async function send(person: Person) {

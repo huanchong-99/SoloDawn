@@ -2,25 +2,38 @@
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { blocks, compare, type Block } from '../../lib/doc';
+  import type { Group } from '../../lib/groups.svelte';
   import type { Doc, LiveWork } from '../../lib/live.svelte';
   import { t } from '../../lib/prefs.svelte';
+  import type { AIMemberRow } from '../../lib/proto';
+  import Avatar from '../Avatar.svelte';
   import Blank from './Blank.svelte';
   import Blocks from './Blocks.svelte';
+  import { arrive, causeOf, correctionsOf, shownIn, type Way } from './corrections.svelte';
+  import Marks from './Marks.svelte';
+  import { find } from './pick';
+  import type { Picking } from './picking.svelte';
   import { rewrite } from './typing';
 
   /** One document as a finished page. What its last change changed is marked, and opens what
    *  stood there before. A version that arrives while it is read is written into it. */
   let {
+    group,
     live,
     doc,
     writer,
+    picking,
+    to,
     held,
     onhold,
   }: {
+    group: Group;
     live: LiveWork;
     doc: Doc;
-    /** The name of the AI that wrote it. */
-    writer: string;
+    /** The AI that wrote it. */
+    writer: AIMemberRow;
+    picking: Picking;
+    to?: Way & { path: string };
     /** The person reads here: the page is not scrolled to a change. */
     held: boolean;
     onhold: () => void;
@@ -28,7 +41,7 @@
 
   let drawn = $state.raw<Block[]>();
   /** The version that is drawn. */
-  let at = 0;
+  let at = $state(0);
   let paper = $state<HTMLElement>();
   let box = $state<HTMLElement>();
   let was = $state('');
@@ -46,8 +59,13 @@
   $effect(() => {
     if (!untrack(() => drawn)) before?.read();
   });
+  const told = $derived(correctionsOf(group, writer.id));
+  /** The correction that the changes on the page are for. */
+  const cause = $derived(causeOf(group, told, at));
+  // A version that comes while words of the page are written about waits until that is done.
   $effect(() => {
     if (detail?.state !== 'ready' || newest.n === at) return;
+    if (drawn && picking.holds) return;
     if (!drawn && before && ['none', 'reading'].includes(before.state)) return;
     untrack(() => void draw(detail.text, before?.text));
   });
@@ -64,6 +82,17 @@
     if (!first && !prefersReducedMotion.current)
       stop = rewrite(marks.filter((mark) => 'was' in mark.dataset));
   }
+
+  // To the words of a correction, or to what the AI changed after it.
+  $effect(() => {
+    if (!drawn || newest.n !== at || to?.path !== doc.path) return;
+    const { msg, change } = to;
+    void tick().then(() => {
+      const words = change ? undefined : find(paper!, at, msg.body.at.quote);
+      const place = words?.spots[0][0].parentElement ?? paper!.querySelector('.chg, [data-gone]');
+      arrive(msg, place ?? undefined);
+    });
+  });
 
   /** Beside what was opened: under it, or over it in the lower half of the screen. */
   function show(beside: HTMLElement, text: string) {
@@ -82,6 +111,7 @@
   <div
     class="scroll"
     role="region"
+    tabindex="-1"
     aria-label={doc.path}
     bind:this={paper}
     onwheel={onhold}
@@ -89,13 +119,17 @@
     onpointerdown={onhold}
     onscroll={() => box!.hidePopover()}
   >
-    <div class="inner"><Blocks blocks={drawn} onshow={show} /></div>
+    <div class="inner">
+      <Marks {group} {picking} corrections={shownIn(group, told, doc.path, at)} version={at}>
+        <div data-n={at}><Blocks blocks={drawn} onshow={show} /></div>
+      </Marks>
+    </div>
   </div>
 {:else if !detail}
   <Blank
     icon="doc"
     title={t('live.doc.long')}
-    body={t('live.doc.long.body').replace('{name}', () => writer)}
+    body={t('live.doc.long.body').replace('{name}', () => writer.name)}
   />
 {:else if detail.state === 'gone'}
   <Blank icon="doc" title={t('live.doc.gone')} body={t('live.doc.gone.body')} />
@@ -105,10 +139,29 @@
 <div class="box" popover="auto" bind:this={box}>
   <h4>{t(was ? 'live.change.was' : 'live.change.none')}</h4>
   {#if was}<p>{was}</p>{/if}
+  {#if cause}
+    {@const who = group.member(cause.by)}
+    <div class="why">
+      <Avatar
+        id={who?.kind === 'human' ? who.user : cause.by}
+        name={group.nameOf(cause.by)}
+        size="sm"
+      />
+      <span>
+        <b>
+          {t(cause.by === group.me?.id ? 'live.fix.why.you' : 'live.fix.why').replace('{who}', () =>
+            group.nameOf(cause.by),
+          )}
+        </b>
+        {cause.text}
+      </span>
+    </div>
+  {/if}
 </div>
 
 <style>
   .scroll {
+    outline: none;
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -182,6 +235,18 @@
     text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent);
     white-space: pre-line;
     overflow-wrap: anywhere;
+  }
+  .why {
+    --av-sm: 20px;
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  .why b {
+    font-weight: 500;
   }
   @media (max-width: 1040px) {
     .inner {

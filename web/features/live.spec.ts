@@ -3,6 +3,8 @@ import type { Page } from 'playwright';
 import { flushSync } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
 import { expect, vi } from 'vitest';
+// The chat loads this page when it is opened: loaded here, no step waits for it to compile.
+import '../src/components/live/Live.svelte';
 import { homes, newId } from '../src/lib/groups.svelte';
 import type { LiveStep } from '../src/lib/live_shapes';
 import { devChromium } from './chromium';
@@ -75,7 +77,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     openPage(hash);
     await settled(() => expect(all('.live .panes > *')).not.toEqual([]));
   };
-  const lines = () => texts('.work .inner > :not(.edge)');
+  const lines = () => [...texts('.work .marks > div > *'), ...texts('.work .inner > .quiet')];
   const words = () => read(one('.work .inner'));
   /** What the tabs say, without the letter that stands in for a person's picture. */
   const tabs = (part: string) =>
@@ -286,7 +288,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   });
 
   Scenario('Earlier work is read back by scrolling up', ({ Given, When, Then }) => {
-    const count = () => all('.work .inner > div').length;
+    const count = () => all('.work [data-n]').length;
     Given('Ke has said 70 things', () =>
       tell(...Array.from({ length: 70 }, (_, i) => say(`Thing ${i}.`))),
     );
@@ -418,7 +420,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       const href = button('.kv', 'Watch live').getAttribute('href')!;
       expect(href).toBe(`${live}/${ke}?task=${t1}`);
       go(href);
-      await settled(() => expect(all('.work .inner > div')).toHaveLength(1));
+      await settled(() => expect(all('.work [data-n]')).toHaveLength(1));
     });
     Then('only what Ke said for T-1 is there, under "Only T-1 Write the rules"', () => {
       expect(lines()).toEqual(['About the rules.']);
@@ -426,7 +428,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     });
     When('Alex presses "Show everything"', async () => {
       go(button('.work header', 'Show everything').getAttribute('href')!);
-      await settled(() => expect(all('.work .inner > div')).toHaveLength(2));
+      await settled(() => expect(all('.work [data-n]')).toHaveLength(2));
     });
     Then('both are there, with a line that names T-3 between them', () => {
       expect(lines()[1]).toContain('T-3 Print the bill');
@@ -688,7 +690,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     let top: number;
     const place = () =>
       page!
-        .locator('.work .inner > div')
+        .locator('.work [data-n]')
         .nth(8)
         .evaluate((each) => each.getBoundingClientRect().top);
     Given(

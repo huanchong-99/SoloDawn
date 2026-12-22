@@ -970,7 +970,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
     board, expands the requirement section and task entry, and focuses the card or thread when
     jumping to a task card, pending task-bound approval/decision/confirmation or thread message.
 - **Live page.** `src/components/live/` renders `#/groups/<g>/live[/<ai>][?task=]`: what each AI
-  says, does and writes as it works, read only. `Chat.svelte` loads it (with `doc.ts`) on first use,
+  says, does and writes as it works. `Chat.svelte` loads it (with `doc.ts`) on first use,
   makes the page's `LiveWork` and keeps the main line and the composer beside it: a column from
   1180 px, a drawer below, and below 768 px the third choice of `Live.svelte`'s switch. The switch
   parts the process and the documents below 860 px. `steps.ts` makes lines of steps (`lines`) and
@@ -983,6 +983,19 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `Sheet.svelte` draws a document, marks what its last change changed (`changes.ts`) and writes a
   version that arrives into the page. The process is no live region: a screen reader reads it when
   its user goes there.
+- **Correcting an AI on the live page.** `pick.ts` turns a selection, or the paragraph or table row
+  that a person points at, into the words they read, and finds the words of a quote again; the
+  texts it looks in carry the number of their step in `data-n`. `Correct.svelte` offers "This is
+  wrong" there and holds the box; `Picking` says whether a box is open, and until it closes a
+  document keeps the version that is drawn and the process does not follow. `Group.correct` sends
+  the message, with the task of the step in `re`. `corrections.svelte.ts` puts how far the AI is
+  into words (`saysFar`, from `correction`) and leads to the words or to the change from anywhere
+  (`leads`, `going`). `Marks.svelte` lays the marks and notes over the text as boxes, so the text
+  itself is never cut into and a version can be written into it. A correction and the confirm card
+  about it are one entry in the main line (`asOne`), and `Quote.svelte` shows the document's name
+  and all the words wherever the owner decides: the card over the work (`Ask.svelte`), the entry in
+  the chat, the confirm card, the waiting strip and the group list. While the live page is open its
+  own card asks, and the strip and the notification stay quiet (`askedBesideWork`).
 - **In-page notifications.** `src/components/notify/` mounts `Notifications.svelte` at `layer`
   (`order: 10`), backed by `Notifier` in `src/lib/notify.svelte.ts`. After a group's first sync it
   shows the live events for the reader: `approval`, `decision`, `brief` and `confirm` waiting on the
@@ -1194,7 +1207,7 @@ Platform limits:
 | `src/components/nodes/`        | top-bar and phone-chat indicator, add-browser pairing dialog                                        |
 | `src/components/stop/`         | "Stop AIs" and its panel, the paused notice, the offline banner and card strip                      |
 | `src/components/queue/`        | `Waits.svelte`: a message waits for a busy AI, and can go first                                     |
-| `src/components/live/`         | the live page: process, documents, tabs of the AIs, who is watching                                 |
+| `src/components/live/`         | the live page: process, documents, tabs of the AIs, who is watching, correcting an AI               |
 | `src/components/notify/`       | live in-page notifications mounted at `layer`                                                       |
 | `src/components/driver/`       | what an AI's `driver` offers: account types, whether there is one to choose, the terminal action    |
 | `src/components/pairing/`      | onboarding status and CLI account cards, `#pair=` mount                                             |
@@ -1231,6 +1244,7 @@ Platform limits:
 | `features/stop.spec.ts`        | steps of `../features/web_stop.feature`                                                             |
 | `features/queue.spec.ts`       | steps of `../features/web_queue.feature`                                                            |
 | `features/live.spec.ts`        | steps of `../features/web_live.feature`                                                             |
+| `features/correct.spec.ts`     | steps of `../features/web_correct.feature`                                                          |
 | `features/notify.spec.ts`      | steps of `../features/web_notify.feature`                                                           |
 | `features/onboarding.spec.ts`  | steps of `../features/web_onboarding.feature`                                                       |
 | `features/permissions.spec.ts` | steps of `../features/web_permissions.feature` (WP.1–WP.9)                                          |

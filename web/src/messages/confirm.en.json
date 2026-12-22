@@ -3,6 +3,7 @@
   "confirm.request.task": "Let {ai} take part in {task} “{title}”.",
   "confirm.request.ask": "Let {ai} answer the call from {who}.",
   "confirm.request.watch": "Let {who} watch {ai}’s terminal.",
+  "confirm.request.correct": "{who} wants to correct {ai}.",
   "confirm.requester_unknown": "an unknown requester",
   "confirm.needs_you": "Needs you",
   "confirm.waiting": "Waiting for {who}",

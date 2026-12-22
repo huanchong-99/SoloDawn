@@ -943,6 +943,29 @@ kbd,
   a:active::before {
     opacity: 1;
   }
+  /* What somebody wants to tell the person's AI is read whole before it is answered: its chip
+     wraps, the strip with it, and one that grows too tall scrolls up and down. */
+  .whole {
+    display: block;
+    height: auto;
+    max-width: min(420px, 100%);
+    padding: 5px 12px 7px;
+    border-radius: var(--r-lg);
+    line-height: 1.55;
+    white-space: normal;
+  }
+  &:has(.whole) {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    max-height: 40vh;
+    overflow: hidden auto;
+  }
+  &:has(.whole) a:not(.whole, .lead) {
+    height: auto;
+    min-height: 28px;
+    max-width: 100%;
+    white-space: normal;
+  }
 }
 @media (hover: hover) {
   .needbar a:hover::before {
@@ -960,7 +983,7 @@ kbd,
   .needbar {
     min-height: 44px;
   }
-  .needbar a::after {
+  .needbar:not(:has(.whole)) a::after {
     content: '';
     position: absolute;
     inset: -8px 0;

@@ -387,6 +387,9 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | An AI at work                                            | a dot that breathes; with the dots of a running turn and the dot of a decision the secretary has first, the one motion that loops                                                        |
 | A paragraph an AI writes (live page)                     | its words come one after the other, 42 ms each, longer after a comma or a stop, a pen after the last; at once for who reads back and under reduced motion                                |
 | A document changes while it is open                      | what goes is struck through (`leave`, 620 ms), then the new words are written; several changes 380 ms apart                                                                              |
+| A correction is sent (live page)                         | the picture of the person flies in an arc from the box to the AI, 620 ms, or to its owner when their word is needed, and the picture it reaches swells once                              |
+| Somebody's correction waits for the reader (live page)   | the card slides in over the work, 320 ms, and one dawn ring lights and fades around it (1.8 s)                                                                                           |
+| A way to the words or to the change is taken             | the page scrolls there and the marks are lit for 1.6 s                                                                                                                                   |
 | The panel over the chat below 1024 px                    | slides in over a scrim in 320 ms, out in 140 ms                                                                                                                                          |
 | A dialog; a sheet on a phone                             | fade and scale from 0.97; up from the bottom edge                                                                                                                                        |
 | A menu, the stop panel, the mention list                 | fade and scale from 0.96 from the trigger's corner, 160 ms                                                                                                                               |
@@ -508,6 +511,19 @@ with a line under it, and opens a small layer with what was there before. The pe
 pictures at the right of the head, with a green dot. Below 1180 px the chat is a drawer behind
 "Group chat", below 860 px "Work" and "Documents" are a segmented control, and on a phone the chat
 is its third choice. Names and lines end in an ellipsis; at no width does one break.
+
+To correct an AI a person selects words, or points at a paragraph, which takes a soft ground: "This
+is wrong" is a small raised pill in `--sky` at the paragraph's right edge, under the last selected
+word, or in the empty middle of a table row. On a touch screen a selection puts it at the bottom of
+the page, or at its top when the words are down there, away from the system's own menu. It opens a
+box of 348 px beside the words, over none of them, which quotes them and asks one thing. The words
+then stand on a soft `--sky` with a dotted line under them, somebody else's in the hue of their
+picture, with their name as a small flag for six seconds; when the correction is over only a quiet
+dotted line stays. Beside them, over no words, stands a chip with the person's picture and how far
+the AI is. In the work the correction is an inset where it was said, and in the chat a message. The
+states are words with a glyph, never a colour alone: only the one that waits for the reader is
+dawn, and none is red. Where the owner decides, the document's name and the words stand in full and
+wrap; they are never cut.
 
 ### 3.9 Creating a group, the AI card's foot and the computers page
 
