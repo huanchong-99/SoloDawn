@@ -251,6 +251,8 @@ export class AccountService implements AccountServer, Listener {
   #shown!: AccountDevice[];
   #serverDevices?: AcctDevice[];
   #leaving = false;
+  /** Settles when the `devlog` frames heard so far are taken. */
+  #taken = Promise.resolve();
   #retryDelays: readonly number[];
   #ignoredStore: () => Storage;
   #joinWait: number;
@@ -690,7 +692,7 @@ export class AccountService implements AccountServer, Listener {
 
   hear(frame: Devlog | RVLogin | RVLoginDone) {
     if (frame.t === 'login') void this.#ask(frame);
-    else if (frame.t === 'devlog') void this.#devlog(frame);
+    else if (frame.t === 'devlog') this.#take(frame);
     else if (frame.id === this.#request()?.id) void this.#done(frame);
   }
 
@@ -732,12 +734,20 @@ export class AccountService implements AccountServer, Listener {
     this.heard!.state(statePatch(await this.#find()));
   }
 
+  /** One frame after the other: each reads the stored log and writes it back, and the next frame
+   *  may go on from it. */
+  #take(frame: Devlog) {
+    const take = () => this.#devlog(frame);
+    this.#taken = this.#taken.then(take, take);
+  }
+
   async #devlog(frame: Devlog) {
     if (this.#leaving) return;
     const { log } = await loadOwner(this.env.crypto, this.env.idb);
     if (frame.user !== log?.user) return;
     if (!(await this.#absorb(log, frame.entries))) return;
-    if (this.#kind === 'pending') this.heard!.state(statePatch(await this.#find()));
+    // This one asks the service, and no frame waits for its answer.
+    if (this.#kind === 'pending') void this.#reconcileLog();
     else await this.refreshDevices(log);
   }
 

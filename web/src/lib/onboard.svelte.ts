@@ -608,16 +608,16 @@ export class PairingSession {
     );
   }
 
+  /** The entries of a frame take their places in the log before the next frame is heard, which may
+   *  go on from them. While they were checked, a frame before this one may have completed the log,
+   *  and the pairing may have ended. */
   async #onDevlog(run: symbol, frame: Devlog) {
     if (!this.#canAdopt()) return;
     const log = (this.#candidateLog ??= new DeviceLog(crypto, frame.user));
-    for (const env of frame.entries) {
-      try {
-        await log.apply(env);
-      } catch {
-        return this.#fail(run, 3, 'unadopted');
-      }
-    }
+    const checked = Promise.all(frame.entries.map((env) => log.apply(env)));
+    const accepted = await checked.catch(() => undefined);
+    if (!this.#active(run) || !this.#canAdopt()) return;
+    if (!accepted) return this.#fail(run, 3, 'unadopted');
     if (log.valid(this.#device!.id)) {
       this.#pendingLog = log;
       this.stage = 'confirm';

@@ -140,12 +140,10 @@ async function entry(crypto: Crypto, env: Envelope): Promise<Entry> {
   return e;
 }
 
-/** Applies entries one by one, as any peer passes them on: refused ones are dropped. Whether one of
- *  them changed the log. */
+/** Applies entries as any peer passes them on: refused ones are dropped. Whether one of them
+ *  changed the log. They take their places in the log at once, so entries that are given while
+ *  these are checked come after them. */
 export async function appendEntries(log: DeviceLog, entries: Envelope[]): Promise<boolean> {
-  let changed = false;
-  for (const env of entries) {
-    if (await log.apply(env).catch(() => undefined)) changed = true;
-  }
-  return changed;
+  const added = await Promise.all(entries.map((env) => log.apply(env).catch(() => undefined)));
+  return added.includes(true);
 }
