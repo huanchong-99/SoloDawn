@@ -69,6 +69,19 @@
   $effect(() => work?.follow());
   $effect(() => docs?.follow());
 
+  // The steps name the messages that the AI was given. One that the chat has not read back to is
+  // fetched by itself, so that a correction stands where the AI got it: once in each read of the
+  // group.
+  const given = $derived(work?.steps.flatMap(({ msg }) => msg ?? []) ?? []);
+  const sought = new Set<string>();
+  $effect(() => {
+    if (!group.live) return sought.clear();
+    for (const id of given) {
+      if (!sought.has(id)) untrack(() => void group.seek(id));
+      sought.add(id);
+    }
+  });
+
   const panes = $derived<Pane[]>(phone ? ['work', 'docs', 'chat'] : ['work', 'docs']);
   const shown = $derived(panes.includes(pane) ? pane : 'work');
 
@@ -86,8 +99,18 @@
     going.to?.msg.mentions[0] === ai?.id && docs?.state !== 'reading' ? going.to : undefined,
   );
   const path = $derived(to && docs && docOf(group, to, docs.docs));
+  /** The document may be an older one than are read: they are read back to the step that the
+   *  correction is about. */
+  const further = $derived.by(() => {
+    if (!to || path || !docs?.paging.more || docs.paging.failed) return false;
+    const { doc, n } = to.msg.body.at;
+    return (to.change || doc !== undefined) && (docs.steps.at(0)?.n ?? 0) > n;
+  });
   $effect(() => {
-    if (to) pane = path ? 'docs' : 'work';
+    if (further && docs!.paging.ready) untrack(() => void docs!.older());
+  });
+  $effect(() => {
+    if (to && !further) pane = path ? 'docs' : 'work';
   });
   $effect(() => () => (going.to = undefined));
 
@@ -244,7 +267,7 @@
             {work}
             task={task?.id}
             {picking}
-            to={path ? undefined : to}
+            to={path || further ? undefined : to}
             {taken}
           />
         </div>

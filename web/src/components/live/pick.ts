@@ -124,21 +124,52 @@ export function boxes({ spots }: Picked) {
   return out;
 }
 
-/** Where something as wide as `width` can stand by a thing without covering its words: after the
- *  last of them, in a row in the empty room between its words and its figures, and else under the
- *  thing, at its right edge. The middle of its height, and its left edge. */
-export function roomBy(thing: Element, width: number) {
-  const box = thing.getBoundingClientRect();
-  const all = boxes(wordsIn(thing));
-  const under = { left: box.right - width, middle: box.bottom + (thing.matches('tr') ? 0 : 7) };
-  if (thing.matches('tr')) {
-    const gaps = all.slice(1).map((next, i) => ({ from: all[i].right, to: next.left }));
-    const widest = gaps.sort((a, b) => b.to - b.from - (a.to - a.from)).at(0);
-    if (!widest || widest.to - widest.from < width + 20) return under;
-    const left = (widest.from + widest.to - width) / 2;
-    return { left, middle: (box.top + box.bottom) / 2 };
+/** The boxes of all text that is seen in a thing: also of what stands in it for a moment, as words
+ *  on their way out. */
+function filled(thing: Element) {
+  const walk = document.createTreeWalker(thing, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  const out: DOMRect[] = [];
+  while (walk.nextNode()) {
+    range.selectNodeContents(walk.currentNode);
+    out.push(...range.getClientRects());
   }
-  const last = all.at(-1);
-  if (!last || last.right + 8 + width > box.right + 8) return under;
-  return { left: last.right + 8, middle: (last.top + last.bottom) / 2 };
+  return out;
+}
+
+/** The left edge of something as wide as `width` in the middle of the widest room between the words
+ *  of a row. */
+function amid(row: DOMRect, words: DOMRect[], width: number) {
+  const line = words.toSorted((a, b) => a.left - b.left);
+  let end = row.left;
+  let widest = { from: end, room: 0 };
+  line.forEach(({ right }, i) => {
+    end = Math.max(end, right);
+    const room = (line[i + 1]?.left ?? row.right) - end;
+    if (room > widest.room) widest = { from: end, room };
+  });
+  const { from, room } = widest;
+  return room < width + 20 ? undefined : from + (room - width) / 2;
+}
+
+/** The left edge of something as wide as `width` after the words on the line around `middle`. */
+function after(thing: DOMRect, words: DOMRect[], middle: number, width: number) {
+  const beside = words.filter(({ top, bottom }) => bottom > middle - 12 && top < middle + 12);
+  const left = Math.max(thing.left, ...beside.map(({ right }) => right)) + 8;
+  return left + width > thing.right ? undefined : left;
+}
+
+/** Where something as wide as `width`, and as high as a line, can stand beside the words of a thing
+ *  and cover none: after the last of them, and in a row in the widest room between them. `middle` is
+ *  that of its height. Without `left` there is no such room; there never is in what scrolls
+ *  sideways, where the words move and what stands beside them does not. */
+export function roomBy(thing: Element, width: number): { left?: number; middle: number } {
+  const row = thing.matches('tr');
+  const box = thing.getBoundingClientRect();
+  const words = filled(thing);
+  const line = row ? box : (words.at(-1) ?? box);
+  const middle = (line.top + line.bottom) / 2;
+  const wide = thing.closest('.table, pre');
+  if (wide && wide.scrollWidth > wide.clientWidth) return { middle };
+  return { left: row ? amid(box, words, width) : after(box, words, middle, width), middle };
 }

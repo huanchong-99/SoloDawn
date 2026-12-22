@@ -26,7 +26,7 @@
       </span>
     </span>
   {/key}
-  {#if on && far.s === 'changed'}
+  {#if on && ['changing', 'changed'].includes(far.s)}
     <a {...leads(group, msg, true)}>{t('live.fix.see')}</a>
   {/if}
 </span>
@@ -65,10 +65,11 @@
     border-radius: 50%;
     background: currentColor;
   }
-  [data-s='got'] {
+  [data-s='got'],
+  [data-s='changing'] {
     color: var(--sky);
   }
-  [data-s='got'] i {
+  :is([data-s='got'], [data-s='changing']) i {
     animation: pulse 1.2s ease-in-out infinite;
   }
   [data-s='changed'] {

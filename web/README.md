@@ -632,8 +632,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
   - `docs` groups the `doc` steps by path. `detail(step)` reads what is behind one step when it is
     asked to. `people` are the members who watch now.
   - `correction(group, msg)` says how far the AI is with a correction, as the table of section 6
-    has it: a value and the step it comes from, never words. That table has no row for a confirm
-    card that expired: the value is then `sent`, with the `card` beside it.
+    has it: a value and the steps it comes from, never words. Only the steps tell that an AI made
+    the change and goes on (`changing`), so it is said where the live work of the group is open, on
+    the page and in the chat beside it; the chat alone, the board and the group list hold no steps
+    and say `got` until the turn ends.
 - **Documents.** `src/lib/doc.ts` turns Markdown into blocks for a page to draw: HTML in it is
   text, a picture is a link to it, and only `http`, `https` and `mailto` make a link.
   `compare(drawn, next)` marks the blocks of the next version `same`, `new`, `changed` (with what
@@ -999,10 +1001,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
   document keeps the version that is drawn and the process does not follow. `Group.correct` sends
   the message, with the task of the step in `re`. `corrections.svelte.ts` puts how far the AI is
   into words (`saysFar`, from `correction`) and leads to the words or to the change from anywhere
-  (`leads`, `going`). `Marks.svelte` lays the marks and notes over the text as boxes, so the text
-  itself is never cut into and a version can be written into it. A correction and the confirm card
-  about it are one entry in the main line (`asOne`), and `Quote.svelte` shows the document's name
-  and all the words wherever the owner decides: the card over the work (`Ask.svelte`), the entry in
+  (`leads`, `going`). In the process a correction stands after the `msg` step that gave it to the
+  AI, and at the end until that is here (`toldIn`): steps are compared with steps, for the time of
+  the message is of another clock, and words that the AI wrote before it knew may come later. The
+  card then makes room for them and slides. One that the AI never gets stands by the words it is
+  about. `Live.svelte` fetches the messages that `msg` steps name and the chat does not hold.
+  `Marks.svelte` lays the marks and signs over the text as boxes, so the text
+  itself is never cut into and a version can be written into it. The signs of a paragraph stand
+  after its last word where there is room, in words or else as glyphs, and else in the margin
+  beside it, as pictures with a ring in the colour of the state: never on words, and the text gives
+  way to none. A correction and the confirm card
+  about it are one entry in the main line (`asOne`), and `Quote.svelte` shows the path of the
+  document and all the words wherever the owner decides: the card over the work (`Ask.svelte`), the entry in
   the chat, the confirm card, the waiting strip and the group list. While the live page is open its
   own card asks, and the strip and the notification stay quiet (`askedBesideWork`).
 - **In-page notifications.** `src/components/notify/` mounts `Notifications.svelte` at `layer`

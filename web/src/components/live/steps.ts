@@ -1,11 +1,12 @@
 // The steps of an AI's work as the lines of a page (planning/contracts/live.md section 2).
-import { asksToCorrect, type Correcting } from '../../lib/confirm';
+import { asksToCorrect } from '../../lib/confirm';
 import type { Group } from '../../lib/groups.svelte';
 import type { LiveStep } from '../../lib/live_shapes';
 import { statusOf } from '../../lib/members';
 import { t, type Key } from '../../lib/prefs.svelte';
 import type { AIMemberRow, MsgRow } from '../../lib/proto';
 import { dayOf } from '../../lib/when';
+import type { Told } from './corrections.svelte';
 
 /** What a line of actions is about: looking, changing files, or running commands. */
 export type About = 'look' | 'edit' | 'run';
@@ -19,32 +20,45 @@ export type Line =
   /** The work goes on with another task, or on another day. */
   | { k: 'turn'; key: number; task?: string }
   /** What a person said is wrong. */
-  | { k: 'told'; key: number; msg: Correcting };
+  | { k: 'told'; key: string; msg: Told['msg'] };
 
 const about = ({ act }: LiveStep): About => (act === 'edit' || act === 'run' ? act : 'look');
 
-/** The lines that steps are drawn as, oldest first, with the corrections where they were made. The
- *  key of a line is the number of its first step, so a line that more actions join stays the same;
- *  a step has its time as its number, so a correction stands between two of them. */
-export function lines(steps: LiveStep[], corrections: Correcting[] = []) {
+/** Whether the work goes on with another task, or on another day. */
+const turns = (last: LiveStep, step: LiveStep) =>
+  last.task !== step.task || dayOf(last.n) !== dayOf(step.n);
+
+/** Adds a step to the lines: as one of its own, or to the actions before it. */
+function add(out: Line[], step: LiveStep) {
+  const last = out.at(-1);
+  if (step.k === 'say') out.push({ k: 'say', key: step.n, step });
+  else if (step.k === 'act') {
+    if (last?.k === 'acts' && last.about === about(step)) last.steps.push(step);
+    else out.push({ k: 'acts', key: step.n, about: about(step), steps: [step] });
+  } else if (step.k === 'end' && step.text === 'failed') out.push({ k: 'stop', key: step.n });
+}
+
+/** The lines that steps are drawn as, oldest first, with the corrections in their places. The key
+ *  of a line is the number of its first step, so a line that more actions join stays the same, and
+ *  that of a correction its message, so it stays the same wherever it stands. */
+export function lines(steps: LiveStep[], corrections: Told[] = []) {
   const out: Line[] = [];
-  const told = corrections.map((msg): Line => ({ k: 'told', key: msg.ts + 0.25, msg }));
-  let before: LiveStep | undefined;
+  const told = [...corrections];
+  const tell = (here: Told[]) =>
+    out.push(...here.map(({ msg }): Line => ({ k: 'told', key: msg.id, msg })));
+  const before = (step: number) => told.splice(0, told.findLastIndex(({ n }) => n < step) + 1);
+  let last: LiveStep | undefined;
   for (const step of steps) {
-    out.push(...told.splice(0, told.findLastIndex(({ key }) => key < step.n) + 1));
-    if (before && (before.task !== step.task || dayOf(before.n) !== dayOf(step.n)))
-      out.push({ k: 'turn', key: step.n - 0.5, task: step.task });
-    before = step;
-    const last = out.at(-1);
-    if (step.k === 'say') out.push({ k: 'say', key: step.n, step });
-    else if (step.k === 'act') {
-      if (last?.k === 'acts' && last.about === about(step)) last.steps.push(step);
-      else out.push({ k: 'acts', key: step.n, about: about(step), steps: [step] });
-    } else if (step.k === 'end' && step.text === 'failed') out.push({ k: 'stop', key: step.n });
+    tell(before(step.n));
+    if (last && turns(last, step)) out.push({ k: 'turn', key: step.n - 0.5, task: step.task });
+    last = step;
+    add(out, step);
   }
+  if (last) tell(before(last.n + 1));
   // A new stretch with nothing in it yet is not announced.
   while (out.at(-1)?.k === 'turn') out.pop();
-  return [...out, ...told];
+  tell(told);
+  return out;
 }
 
 /** The last part of a path. */

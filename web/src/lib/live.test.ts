@@ -710,7 +710,8 @@ describe('a correction', () => {
     ['stopped', { s: 'stopped', n: 8 }],
   ])('is %s when the home says %j', (s, fix) => {
     const correcting = msg({ fix });
-    const said = { s, ai: codex, card: undefined, n: fix?.n, edits: fix?.edits };
+    const from = s === 'got' ? fix?.n : undefined;
+    const said = { s, ai: codex, card: undefined, n: fix?.n, from, edits: fix?.edits };
     expect(correction(group(correcting), correcting)).toEqual(said);
   });
 
@@ -727,10 +728,60 @@ describe('a correction', () => {
       ai: codex,
       card: denied,
     });
+    const expired = card('pending', { state: { status: 'expired', at: 5 } });
+    expect(correction(group(msg(), expired), msg())).toEqual({
+      s: 'expired',
+      ai: codex,
+      card: expired,
+    });
     const yes = card('confirmed');
     expect(correction(group(yes), msg())).toEqual({ s: 'sent', ai: codex, card: yes });
     const got = msg({ fix: { s: 'got', n: 5 } });
-    expect(correction(group(yes), got)).toEqual({ s: 'got', ai: codex, card: yes, n: 5 });
+    expect(correction(group(yes), got)).toEqual({ s: 'got', ai: codex, card: yes, n: 5, from: 5 });
+  });
+
+  describe('while its turn goes on, on a page of the live work', () => {
+    const doc = 'docs/rules.md';
+    const at = (changes: object) => ({ n: 1, quote: 'by heads', ...changes });
+    const wrote = (n: number, text: string) => say(n, { k: 'doc', text });
+    const edited = (n: number, changes: object = {}) =>
+      say(n, { k: 'act', act: 'edit', text: 'src/calc.ts', ...changes });
+    /** What is said of a correction that the AI got at step 5, after these steps. */
+    const far = async (about: object, ...steps: LiveStep[]) => {
+      const { group, asked, link, close } = await followed([]);
+      asked[2].answer({ ...page, steps: [], more: false });
+      await settle();
+      const correcting = msg({ fix: { s: 'got', n: 5 }, body: { at: at(about) } });
+      link.push(push([say(5, { k: 'msg', text: undefined, msg: correcting.id }), ...steps]));
+      flushSync();
+      const { s } = correction(group, correcting)!;
+      close();
+      flushSync();
+      expect(correction(group, correcting)!.s).toBe('got');
+      return s;
+    };
+
+    it('is changing once the document that it is about has changed after it', async () => {
+      expect(await far({ doc }, wrote(6, doc))).toBe('changing');
+      expect(await far({ doc }, wrote(4, doc), wrote(6, 'notes.md'), edited(7))).toBe('got');
+    });
+
+    it('is changing once any file has, when it is about no document', async () => {
+      expect(await far({}, edited(6))).toBe('changing');
+      expect(await far({}, wrote(6, 'notes.md'))).toBe('changing');
+      const others = [say(7), say(8, { k: 'act', act: 'run', text: 'make' })];
+      expect(await far({}, edited(4), edited(6, { ok: false }), ...others)).toBe('got');
+    });
+
+    it('is over when the turn is, and knows the step that gave it', async () => {
+      const { group, asked, link } = await followed([]);
+      asked[2].answer({ ...page, steps: [], more: false });
+      await settle();
+      const done = msg({ fix: { s: 'done', n: 8, edits: 1 }, body: { at: at({ doc }) } });
+      const gave = say(5, { k: 'msg', text: undefined, msg: done.id });
+      link.push(push([gave, wrote(6, doc), say(8, { k: 'end', text: 'completed' })]));
+      expect(correction(group, done)).toMatchObject({ s: 'changed', from: 5, n: 8 });
+    });
   });
 
   it('has no card of another message, nor another card that answers it', () => {

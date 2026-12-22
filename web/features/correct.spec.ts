@@ -104,7 +104,14 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   const entries = () => all('.line article.msg');
 
   /** Somebody's correction, as the home writes it. */
-  const told = (id: string, by: string, ai: string, about: object, words: string) =>
+  const told = (
+    id: string,
+    by: string,
+    ai: string,
+    about: object,
+    words: string,
+    changes: object = {},
+  ) =>
     write('row-msg-text-at', {
       id,
       by,
@@ -116,6 +123,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       re: ai === ke ? t1 : t2,
       body: { at: about },
       fix: undefined,
+      ...changes,
     });
   const asked = (id: string, ai: string, to: string, state: object = { status: 'pending' }) =>
     write('row-msg-confirm-pending', {
@@ -246,7 +254,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       async () => {
         await settled(() => expect(all('.told')).toHaveLength(1));
         expect(text('.told .head')).toBe('You corrected Ke Sent to Ke');
-        expect(text('.told .place')).toBe('rules.md “by heads”');
+        expect(text('.told .place')).toBe('docs/rules.md “by heads”');
         expect(text('.told .text')).toBe('By dishes.');
         expect(texts('.docs .chip')).toEqual(['A Alex Sent to Ke']);
       },
@@ -363,6 +371,166 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     },
   );
 
+  const byHeads = () => ({ n: at, doc: path, quote: 'by heads' });
+  /** Says in both places, and to a screen reader, how far the AI is. */
+  const says = async (words: string) => {
+    await settled(() => expect(text('.told .says')).toBe(words));
+    expect(text('.line .says')).toBe(words);
+    expect(text('.live > [role=status]')).toBe(words);
+  };
+  const ways = () =>
+    ['.told', '.line'].filter((scope) => button(scope, 'See the change') !== undefined);
+
+  Scenario('An AI that made the change and goes on with its task', ({ Given, When, Then }) => {
+    const gets = (n: number) => fixed(c1, { s: 'got', n });
+    Given('Alex has corrected "rules.md" of Ke, who has got it', async () => {
+      await opened(ke);
+      told(c1, owner, ke, byHeads(), 'By dishes.');
+      gets(tell(step(ke, 'msg', { msg: c1 })));
+    });
+    When('Ke changes "notes.md"', () => {
+      tell(
+        step(ke, 'act', { act: 'edit', text: 'notes.md', ok: true }),
+        step(ke, 'doc', { text: 'notes.md', more: '# Notes' }),
+      );
+    });
+    Then('the chat and the live work say "Ke has it and is working on it"', async () => {
+      await says('Ke has it and is working on it');
+      expect(ways()).toEqual([]);
+    });
+    When('Ke changes "rules.md" and goes on', () => {
+      tell(
+        step(ke, 'doc', { text: path, more: rules('by dishes') }),
+        step(ke, 'say', { text: 'Now the rest.' }),
+      );
+    });
+    Then(
+      'the chat and the live work say "Ke changed it, still working", with the way to the change',
+      async () => {
+        await says('Ke changed it, still working');
+        expect(ways()).toEqual(['.told', '.line']);
+      },
+    );
+    When('the turn of Ke ends', () => {
+      const n = tell(step(ke, 'end', { text: 'completed', edits: 2, msgs: [c1] }));
+      fixed(c1, { s: 'done', n, edits: 2 });
+    });
+    Then(
+      'the chat and the live work say "Ke made the change", with the way to the change',
+      async () => {
+        await says('Ke made the change');
+        expect(ways()).toEqual(['.told', '.line']);
+      },
+    );
+  });
+
+  /** What the work reads, with its corrections in brackets. */
+  const order = () =>
+    all('.work .marks > div > *').map((line) =>
+      line.matches('.told') ? `[${read(line.querySelector('.text')!)}]` : read(line),
+    );
+  const stands = (...lines: string[]) => settled(() => expect(order()).toEqual(lines));
+
+  Scenario('Where a correction stands in the work', ({ Given, When, Then }) => {
+    let card: Element;
+    const moved: [Element, unknown][] = [];
+    const slides = () => moved.filter(([each]) => each === card).map(([, frames]) => frames);
+    Given('Alex has corrected Ke, by a clock that is an hour behind', async () => {
+      await opened(ke);
+      // The test DOM lays nothing out: each line is 40 px tall here.
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return 40 * [...this.parentElement!.children].indexOf(this);
+      });
+      const { animate } = Element.prototype;
+      vi.spyOn(Element.prototype, 'animate').mockImplementation(function (
+        this: Element,
+        ...how: Parameters<typeof animate>
+      ) {
+        moved.push([this, how[0]]);
+        return animate.apply(this, how);
+      });
+      told(c1, owner, ke, byHeads(), 'By dishes.', { ts: at - 3600_000 });
+    });
+    Then('the correction stands at the end of the work', async () => {
+      await stands('I split by heads.', '[By dishes.]');
+      card = one('.told');
+    });
+    When('the words arrive that Ke wrote before it got the correction', () => {
+      tell(step(ke, 'say', { text: 'I do it strictly.' }));
+    });
+    Then('the same card makes room for them and slides to its place after them', async () => {
+      await stands('I split by heads.', 'I do it strictly.', '[By dishes.]');
+      expect(one('.told')).toBe(card);
+      const slide = { transform: ['translateY(-40px)', 'none'] };
+      await settled(() => expect(slides()).toEqual([slide]));
+    });
+    When('Ke gets the correction, and says more', () => {
+      tell(step(ke, 'end', { text: 'interrupted', edits: 0 }));
+      fixed(c1, { s: 'got', n: tell(step(ke, 'msg', { msg: c1 })) });
+      tell(step(ke, 'say', { text: 'Then by dishes.' }));
+    });
+    const between = ['I split by heads.', 'I do it strictly.', '[By dishes.]', 'Then by dishes.'];
+    Then('the correction stands between the two', async () => {
+      await stands(...between);
+      expect(one('.told')).toBe(card);
+      expect(slides()).toHaveLength(1);
+    });
+    When('Alex opens the work anew', () => {
+      go(chat);
+      go(`${chat}/live/${ke}`);
+    });
+    Then('the correction stands between the two there as well', () => stands(...between));
+  });
+
+  Scenario('A correction that the chat has not read back to', ({ Given, When, Then }) => {
+    Given(
+      'Alex has corrected Ke, who has got it, and 60 messages came to the chat since',
+      async () => {
+        await closePage();
+        told(c1, owner, ke, byHeads(), 'By dishes.');
+        fixed(c1, { s: 'got', n: tell(step(ke, 'msg', { msg: c1 })) });
+        tell(step(ke, 'say', { text: 'Then by dishes.' }));
+        for (let i = 0; i < 60; i++) home.say(g, bob, `Message ${i}.`);
+        const alex = browser(home);
+        homes.push(alex.store);
+        await alex.connect();
+        await soon(() => expect(alex.store.groups[0]?.task(t2)).toBeDefined());
+        expect(alex.store.groups[0].main.some(({ id }) => id === c1)).toBe(false);
+      },
+    );
+    When('Alex opens the live work of Ke', () => opened(ke));
+    Then('the correction stands where Ke got it', () =>
+      stands('I split by heads.', '[By dishes.]', 'Then by dishes.'),
+    );
+  });
+
+  Scenario('To a document that is further back than the page has read', ({ Given, When, Then }) => {
+    Given('Alex has corrected "rules.md" of Ke, who has written "notes.md" 60 times since', () => {
+      told(c1, owner, ke, byHeads(), 'By dishes.');
+      tell(
+        ...Array.from({ length: 60 }, (_, i) =>
+          step(ke, 'doc', { text: 'notes.md', more: `# Notes ${i}` }),
+        ),
+        step(ke, 'say', { text: 'Noted.' }),
+      );
+    });
+    When('Alex opens the live work of Ke and presses the quote in it', async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      await opened(ke);
+      expect(text('.docs header')).toContain('notes.md');
+      one('.told .place').click();
+      flushSync();
+    });
+    Then('"rules.md" is open', () =>
+      settled(() => {
+        expect(text('.docs header')).toContain('rules.md');
+        expect(text('.docs [data-n]')).toContain('Everybody pays by heads.');
+      }),
+    );
+  });
+
   Scenario('To what the AI changed', ({ Given, When, Then }) => {
     const gone: Element[] = [];
     Given('Alex has corrected Ke, who wrote "rules.md" again and is done', async () => {
@@ -444,13 +612,27 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     );
   });
 
+  Scenario('An owner who does not answer in time', ({ Given, When, Then }) => {
+    Given('Alex has corrected Ma, and the home has asked Bob', async () => {
+      await opened(ma);
+      told(c1, owner, ma, { n: at, quote: 'Nearly done.' }, 'Is it?');
+      asked(c1, ma, 'bob');
+      await says('Waiting for Bob to agree');
+    });
+    When('the time to answer is over', () => {
+      asked(c1, ma, 'bob', { status: 'expired', at: Date.now() });
+    });
+    Then('the chat and the live work say "Nobody agreed in time, Ma was not given it"', () =>
+      says('Nobody agreed in time, Ma was not given it'),
+    );
+  });
+
   const bobAsks = () => {
     told(c2, bob, ke, { n: at, doc: 'docs/plans/rules.md', quote: passage }, remark);
     asked(c2, ke, user);
   };
   const whole = (scope: string) => {
-    expect(text(`${scope} .quote`)).toBe(`rules.md “${passage}”`);
-    expect(one(`${scope} .quote strong`).title).toBe('docs/plans/rules.md');
+    expect(text(`${scope} .quote`)).toBe(`docs/plans/rules.md “${passage}”`);
   };
   const answered = () =>
     home.asked
@@ -705,6 +887,131 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       );
       expect(covers(await spot(note), words)).toEqual([]);
     });
+  });
+
+  Scenario('The signs beside the words', ({ Given, When, Then, And }) => {
+    const about = [
+      ['Everybody pays by heads', 'the end of it', 'by heads'],
+      ['Drinks are shared', 'Drinks'],
+      ['Bob Noodles 160'],
+      ['Ann Curry 160', 'Curry', 'Ann'],
+      ['part 0', 'More to read'],
+      ['part 1'],
+    ];
+    const many = about.flat().length;
+    /** Where every text of the document stands. */
+    const places = () =>
+      page!.evaluate(() => {
+        const walk = document.createTreeWalker(
+          document.querySelector('.docs [data-n]')!,
+          NodeFilter.SHOW_TEXT,
+        );
+        const out: number[][] = [];
+        while (walk.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(walk.currentNode);
+          const { left, top, right, bottom } = range.getBoundingClientRect();
+          out.push([left, top, right, bottom]);
+        }
+        return out;
+      });
+    /** What the signs cover, and those that leave the page. */
+    const wrongSigns = () =>
+      page!.evaluate(() => {
+        const root = document.querySelector('.docs .scroll')!;
+        const box = (each: Element) => each.getBoundingClientRect();
+        const meet = (a: DOMRect, b: DOMRect, into = 0) =>
+          a.left < b.right &&
+          a.right > b.left &&
+          a.top < b.bottom - into &&
+          a.bottom > b.top + into;
+        const signs = [...root.querySelectorAll('.notes')];
+        const walk = document.createTreeWalker(
+          root.querySelector('[data-n]')!,
+          NodeFilter.SHOW_TEXT,
+        );
+        const words: DOMRect[] = [];
+        while (walk.nextNode()) {
+          if (!(walk.currentNode as Text).data.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walk.currentNode);
+          words.push(...range.getClientRects());
+        }
+        const end = box(root).left + root.clientWidth;
+        return signs
+          .map((sign) => ({ sign, at: box(sign) }))
+          .filter(
+            ({ sign, at }) =>
+              words.some((each) => meet(at, each, 3)) ||
+              signs.some((other) => other !== sign && meet(at, box(other))) ||
+              at.left < box(root).left ||
+              at.right > end,
+          )
+          .map(({ sign }) => sign.textContent);
+      });
+    const signs = () => page!.locator('.docs .chip').count();
+    let before: number[][];
+    Given(
+      'the simulated world of a development server in Chromium, with the live work of an AI of the reader',
+      () => dinner(1360, false),
+    );
+    When(
+      'there are one, two and three corrections of the paragraphs and rows of its document',
+      async () => {
+        before = await places();
+        await page!.evaluate(
+          ([group, ai, about]) => {
+            const { world } = window as unknown as { world: World };
+            const rows = world.rows(group);
+            const said = rows.find((row) => row.r === 'msg' && row.kind === 'text')!;
+            const people = rows.filter((row) => row.r === 'member' && row.kind === 'human');
+            const n = Number(document.querySelector<HTMLElement>('.docs [data-n]')!.dataset.n);
+            about.flat().forEach((quote, i) =>
+              world.write(group, {
+                ...said,
+                id: `told-${i}`,
+                by: people[i % 2].id,
+                text: 'No.',
+                main: true,
+                thread: null,
+                ts: Date.now(),
+                mentions: [ai],
+                body: { at: { n, doc: 'rules.md', quote } },
+                fix: i % 3 ? { s: 'got', n: n + 1 } : undefined,
+              }),
+            );
+          },
+          [ids.meal, ids.ke, about] as const,
+        );
+      },
+    );
+    Then('each has its sign, and no word stands elsewhere than before', async () => {
+      await soon(async () => expect(await signs()).toBe(many));
+      expect(await places()).toEqual(before);
+    });
+    And(
+      'at 1360, 1024, 768 and 375 px, in English and in Chinese, no sign covers a word or a sign beside other words, or leaves the page',
+      async () => {
+        for (const width of [1360, 1024, 768, 375]) {
+          await page!.setViewportSize({ width, height: 800 });
+          if (width < 860) await page!.locator('.switch label').nth(1).click();
+          for (const lang of ['zh-CN', 'en']) {
+            await page!.evaluate(
+              `import('/src/lib/prefs.svelte.ts').then(({ prefs }) => void (prefs.lang = '${lang}'))`,
+            );
+            await page!.waitForTimeout(50);
+            await soon(async () =>
+              expect([width, lang, await signs(), await wrongSigns()]).toEqual([
+                width,
+                lang,
+                many,
+                [],
+              ]),
+            );
+          }
+        }
+      },
+    );
   });
 
   Scenario('On a phone', ({ Given, When, Then }) => {

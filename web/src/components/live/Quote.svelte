@@ -2,14 +2,14 @@
   import type { TextAt } from '../../lib/live_shapes';
   import { t } from '../../lib/prefs.svelte';
   import Icon from '../Icon.svelte';
-  import { base } from './steps';
 
-  /** The words that a correction is about, whole, and the document they stand in. */
+  /** The words that a correction is about and the path of the document they stand in, both whole:
+   *  the AI gets them so, and its owner agrees to what is shown. */
   let { at }: { at: TextAt } = $props();
 </script>
 
 <span class="quote">
-  {#if at.doc}<strong title={at.doc}><Icon name="doc" sm />{base(at.doc)}</strong>{/if}
+  {#if at.doc}<strong><Icon name="doc" sm />{at.doc}</strong>{/if}
   {t('live.quote').replace('{quote}', () => at.quote)}
 </span>
 

@@ -233,8 +233,10 @@ What a client can say of a correction, and nothing beyond it:
 | What the rows hold | It means |
 | --- | --- |
 | a `direct` card for the message, `pending` or `denied` | the AI's owner has not answered, or refused |
+| that card `expired` | nobody agreed while it could be answered, and the AI was not given it |
 | no `fix` | the message was sent, and the AI has not been given it yet: it may be starting, paused, offline or taken over |
 | `got` | the AI has it and is working |
+| `got`, and in the steps after `n` a change of what the correction is about: a `doc` step of its document, or without one any `doc` step or `edit` that worked | the AI made a change after it, and its turn goes on. Only a client that holds the steps can say so |
 | `done` with `edits` | the AI changed files after it. Whether that is right, the person judges |
 | `done` without `edits` | the AI's turn ended, and no change of a file was seen |
 | `stopped` | the turn ended before it was finished |

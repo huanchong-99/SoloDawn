@@ -276,6 +276,9 @@
   .mine .said {
     flex-direction: row-reverse;
   }
+  .mine .msg-body > :global(.far) {
+    justify-content: flex-end;
+  }
   .mine .text {
     background: var(--mine);
   }

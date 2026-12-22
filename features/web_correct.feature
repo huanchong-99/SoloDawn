@@ -61,6 +61,35 @@ Feature: Correcting an AI in its live work
       | done    | 0     | Ke answered, no file change seen  | no  |
       | stopped | 0     | Ke did not finish this turn       | no  |
 
+  Scenario: An AI that made the change and goes on with its task
+    Given Alex has corrected "rules.md" of Ke, who has got it
+    When Ke changes "notes.md"
+    Then the chat and the live work say "Ke has it and is working on it"
+    When Ke changes "rules.md" and goes on
+    Then the chat and the live work say "Ke changed it, still working", with the way to the change
+    When the turn of Ke ends
+    Then the chat and the live work say "Ke made the change", with the way to the change
+
+  Scenario: Where a correction stands in the work
+    Given Alex has corrected Ke, by a clock that is an hour behind
+    Then the correction stands at the end of the work
+    When the words arrive that Ke wrote before it got the correction
+    Then the same card makes room for them and slides to its place after them
+    When Ke gets the correction, and says more
+    Then the correction stands between the two
+    When Alex opens the work anew
+    Then the correction stands between the two there as well
+
+  Scenario: A correction that the chat has not read back to
+    Given Alex has corrected Ke, who has got it, and 60 messages came to the chat since
+    When Alex opens the live work of Ke
+    Then the correction stands where Ke got it
+
+  Scenario: To a document that is further back than the page has read
+    Given Alex has corrected "rules.md" of Ke, who has written "notes.md" 60 times since
+    When Alex opens the live work of Ke and presses the quote in it
+    Then "rules.md" is open
+
   Scenario: To what the AI changed
     Given Alex has corrected Ke, who wrote "rules.md" again and is done
     When Alex presses "See the change" in the chat
@@ -78,6 +107,11 @@ Feature: Correcting an AI in its live work
     Then the chat shows one entry, "Waiting for Bob to agree", and does not offer to go first
     When Bob refuses
     Then it says "Bob did not agree"
+
+  Scenario: An owner who does not answer in time
+    Given Alex has corrected Ma, and the home has asked Bob
+    When the time to answer is over
+    Then the chat and the live work say "Nobody agreed in time, Ma was not given it"
 
   Scenario: Somebody wants to correct an AI of the reader
     Given Bob has written 40 lines about a long passage of "docs/plans/rules.md", and the home asks Alex
@@ -116,6 +150,12 @@ Feature: Correcting an AI in its live work
     Then the box stays beside the words
     When the person sends "By dishes."
     Then a note beside the paragraph says "Sent to Ke" and covers no words
+
+  Scenario: The signs beside the words
+    Given the simulated world of a development server in Chromium, with the live work of an AI of the reader
+    When there are one, two and three corrections of the paragraphs and rows of its document
+    Then each has its sign, and no word stands elsewhere than before
+    And at 1360, 1024, 768 and 375 px, in English and in Chinese, no sign covers a word or a sign beside other words, or leaves the page
 
   Scenario: On a phone
     Given the simulated world on a phone, with the live work of an AI of the reader
