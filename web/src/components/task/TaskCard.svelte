@@ -61,16 +61,6 @@
           <span class="name cut">{assigneeName}</span>
         </span>
         <span class="words cut" data-tone={view.tone}>{words}</span>
-        {#if assignee?.kind === 'ai'}
-          <a
-            class="link to-live"
-            href={href('live', { g: group.g, ai: assignee.id, task: task.id })}
-            aria-describedby={`${uid}-num ${uid}-title`}
-          >
-            {t('live.open')}
-            <Icon name="arrow" sm />
-          </a>
-        {/if}
         <a
           class="link board-link"
           href={boardHref}
@@ -104,13 +94,24 @@
         {/if}
         <span>{steps.line}</span>
       </span>
+      {#if assignee?.kind === 'ai'}
+        <a
+          class="link to-live"
+          href={href('live', { g: group.g, ai: assignee.id, task: task.id })}
+          aria-describedby={`${uid}-num ${uid}-title`}
+        >
+          {t('live.open')}
+          <Icon name="arrow" sm />
+        </a>
+      {/if}
     </div>
   </div>
 {/if}
 
 <style>
   /* The task as one framed object in the main line: its row, and under it a line of its own with
-     the board card's three steps as a track and, at its end, where the task is in words. */
+     the board card's three steps as a track, where the task is in words and, at its end, the way
+     to watch it, under the way to the board. */
   .hold {
     width: 100%;
     container-type: inline-size;
@@ -126,9 +127,9 @@
   }
   .task {
     display: grid;
-    /* The words take the room they need, whole; the track keeps at least 120 px (72 where it is narrow)
+    /* The words take the room they need, whole; the track keeps at least 88 px (56 where it is narrow)
        and the words wrap beside it when they need more. */
-    grid-template-columns: minmax(120px, 1fr) auto;
+    grid-template-columns: minmax(88px, 1fr) auto auto;
     align-items: center;
     overflow: hidden;
 
@@ -346,11 +347,12 @@
     overflow-wrap: anywhere;
   }
 
-  .to-live :global(.i) {
-    display: none;
+  .to-live {
+    align-self: stretch;
+    padding-right: 12px;
   }
 
-  @container (max-width: 560px) {
+  @container (max-width: 440px) {
     .task-row {
       gap: 6px;
       padding: 0 10px;
@@ -380,23 +382,18 @@
       white-space: normal;
     }
 
-    .link {
+    .board-link {
       grid-area: 1 / 4;
-      justify-self: end;
     }
-
-    /* With two ways on, the second stands under the first. */
-    .to-live ~ .board-link {
-      grid-area: 2 / 4;
-      align-self: start;
-      line-height: 20px;
+    .to-live {
+      padding-right: 10px;
     }
-    .task-row:has(.to-live) .words {
-      grid-column-end: 4;
+    .to-live :global(.i) {
+      display: none;
     }
 
     .task {
-      grid-template-columns: minmax(72px, 1fr) auto;
+      grid-template-columns: minmax(56px, 1fr) auto auto;
     }
 
     .task-steps {
@@ -404,12 +401,12 @@
     }
 
     .step-words {
-      padding: 7px 10px 7px 12px;
+      padding: 7px 8px 7px 10px;
     }
   }
 
-  /* In the column beside the live work the one way on is there; the state is said under it. */
-  .task > .task-row.beside:has(.to-live) {
+  /* In the column beside the live work the one way on is there, under the task; so is its state. */
+  .task:has(.to-live) > .task-row.beside {
     display: flex;
     height: 40px;
     padding: 0 12px;
@@ -417,18 +414,17 @@
     > :is(.st, .words, .board-link) {
       display: none;
     }
+    /* The title gives way before the name does. */
+    .title {
+      flex-shrink: 9999;
+    }
     .who {
       flex-shrink: 1;
       min-width: 20px;
+      margin-left: auto;
     }
     .who .name {
       display: inline;
-    }
-    .to-live {
-      margin-left: auto;
-    }
-    .to-live :global(.i) {
-      display: block;
     }
   }
 </style>

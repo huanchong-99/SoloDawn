@@ -250,12 +250,12 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
 - **The day** is a small pill on a band of the page colour that stays at the top of the line.
 - **Notes of the home** are centred lines of 12 px.
 - **A task** is one framed line of 40 px on `--surface-2` (state glyph, `T-12` in mono, title,
-  assignee, the task's words, "Open board" in the accent; on a phone the picture and the words
-  stand under the number and the title, and the words wrap), and under a hairline, a line of its own
-  for its progress: the three steps of its board card as 6 px segments, 4 px apart (done ok,
+  assignee, the task's words, "Open board" in the accent; in a card of 440 px or less, as on a
+  phone, the picture and the words stand under the number and the title, and the words wrap), and
+  under a hairline, a line of its own for its progress: the three steps of its board card as 6 px segments, 4 px apart (done ok,
   current accent, waiting for the person dawn in diagonal stripes, failed red, later an empty
-  groove of 20% `--text-3`), and at the line's end where the task is in words, 12/600 after a
-  14 px glyph. Only a step that moves says what is being done ("Step 2 of 3 · In review",
+  groove of 20% `--text-3`), then where the task is in words, 12/600 after a 14 px glyph, and at
+  the line's end "Watch live" for a task of an AI, under "Open board". Only a step that moves says what is being done ("Step 2 of 3 · In review",
   「第 2 / 3 步 · 评审中」), in the accent with a live dot; every other step says the task's
   status, the badge's words ("Step 1 of 3 · Sent back · round 1"). The glyph tells them apart
   without colour: a bell when it waits on the person (dawn), a clock when it waits on someone
@@ -263,8 +263,9 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
   AI's turn failed (red), arrows when its review sent it back (red), a terminal while the AI's
   owner drives, pause bars when paused, a cross when stopped (red) or cancelled, a tick when
   done (ok). The words are never cut: they take the room they need and the track shrinks to
-  120 px (96 on a phone), then they wrap beside it. It follows the task live; "Open board"
-  leads to the task's card (`?task=`).
+  88 px (56 in a narrow card), then they wrap beside it. It follows the task live; "Open board"
+  leads to the task's card (`?task=`). In the column beside the live work the first line is the
+  number, the title and the assignee alone.
 - **The waiting strip** under the head, while something waits for the person: 48 px of
   `--dawn-soft` with a `--need-line` edge; first the count, "Waiting on you · 3", as a 32 px
   filled dawn pill with a dot, which stays at the start while the chips scroll under it; then a

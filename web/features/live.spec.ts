@@ -488,7 +488,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     Then(
       'the line of T-1 and the card of Ke lead to the live work of Ke, and the line to that of T-1',
       () => {
-        expect(one('.task-row .to-live').getAttribute('href')).toBe(`${live}/${ke}?task=${t1}`);
+        expect(one('.task .to-live').getAttribute('href')).toBe(`${live}/${ke}?task=${t1}`);
         const card = one('.member .to-live');
         expect(card.getAttribute('href')).toBe(`${live}/${ke}`);
         expect(card.getAttribute('aria-label')).toBe('Watch Ke live');

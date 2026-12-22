@@ -163,9 +163,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
     When('Alex opens the thread of a task on the board', async () => {
       home.write(g, example('row-task', { g }));
       home.write(g, example('row-msg-task', { g }));
-      await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
+      await settled(() => expect(all('.line .task-row .board-link')).toHaveLength(1));
       expect(text('.line .task-row .words')).toBe('group paused');
-      one<HTMLAnchorElement>('.line .task-row a').click();
+      one<HTMLAnchorElement>('.line .task-row .board-link').click();
       // On the board the thread's composer stands alone, and has the focus's place.
       await settled(() => expect(all('.tray .card .in-thread textarea')).toHaveLength(1));
       expect(all('.composer textarea')).toHaveLength(1);
