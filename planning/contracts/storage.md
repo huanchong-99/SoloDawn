@@ -108,6 +108,24 @@ of the task makes it pointless (`contracts/task-machine.md` section 2).
 from the first migration's text and filled by column position
 (`contracts/step-2/export.md` section 2).
 
+### `live`: the steps of the AIs' work
+
+```sql
+CREATE TABLE live (
+  g    TEXT    NOT NULL,
+  ai   TEXT    NOT NULL,   -- member id
+  n    INTEGER NOT NULL,   -- the time of the step: its order, and with ai its key
+  task TEXT,               -- task id, NULL for a step of a group session
+  k    TEXT    NOT NULL,
+  data TEXT    NOT NULL,   -- the step as JSON as it is passed on: has, and no more
+  more TEXT,               -- the output, the diff or the document; NULL without one
+  PRIMARY KEY (g, ai, n)
+) STRICT;
+```
+
+Written by `live.put` alone and never changed (`contracts/live.md`). The
+rows of a group go when the group is deleted here or moves away.
+
 ### `push_sub`: reminders for browsers
 
 ```sql
@@ -298,6 +316,7 @@ DELETE FROM row   WHERE r = 'task' AND final = 1 AND mt < :cutoff
                                     WHERE t.g = row.g AND t.r = 'task' AND t.final = 0
                                       AND d.value = row.id);
 DELETE FROM inbox WHERE created < :cutoff;
+DELETE FROM live  WHERE n < :cutoff;
 DELETE FROM audit WHERE ts < :cutoff;
 DELETE FROM usage WHERE day < :cutoff_day;
 DELETE FROM peer  WHERE ok_at < :cutoff;
@@ -355,7 +374,8 @@ DELETE FROM receipt WHERE ts < :now - 86400000;
 
 A message row is about 0.5 to 2 KiB, at most 16 KiB. A busy
 group may write a few thousand rows a day; ninety days stay well under a
-gigabyte. No sharding, no archive tables, no compaction beyond SQLite's own.
+gigabyte. Live work adds an estimated 1 MB for each hour an AI works
+(`contracts/live.md` section 9). No sharding, no archive tables, no compaction beyond SQLite's own.
 
 ## 7. Migrations
 
@@ -381,6 +401,10 @@ People who were in its groups are invited again by code or by link: the node has
 forgotten their devices. An export file carries the schema version of the
 node that wrote it, and a file of another version is refused
 (`contracts/step-2/export.md` section 5).
+
+**Migration 5** (live work, 2026-12-22) adds the table `live` and changes
+nothing else. As after every migration, an earlier version does not open the
+database any more, and the two versions do not read each other's export files.
 
 **No migration for the simpler task flow (2026-12-10).** People finish or
 cancel running tasks before upgrading; no SQLite migration is run, and

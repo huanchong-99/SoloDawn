@@ -2,8 +2,8 @@ package proto
 
 import "errors"
 
-// EmptyBody is shared by text, progress, question, reply, handback and a
-// report without branch and commit.
+// EmptyBody is shared by progress, question, reply, handback and a report
+// without branch and commit.
 type EmptyBody struct{}
 
 type BriefBody struct {

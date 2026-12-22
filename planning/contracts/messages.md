@@ -2,9 +2,10 @@
 
 A message is a `msg` row (`contracts/rows.md` section 5). Its `kind` selects
 the shape of `body`, which never changes after creation, and of `state`,
-which is the only part that changes. One body gains two fields later: the
-home adds the secretary's word to a `decision` (2.4), and changes nothing
-that was signed. Presence follows
+which changes. Two other things change, both written by the home: the
+secretary's word is added to the body of a `decision` (2.4), and the row of a
+correction says in `fix` how far the AI is (2.12). Nothing that was signed
+changes. Presence follows
 `contracts/conventions.md` section 2: every field below is always present
 unless marked optional. Section 5 of that file says which task freezes
 these shapes.
@@ -13,7 +14,7 @@ these shapes.
 
 | `kind` | Where | Signed by | `body` | `state` |
 | --- | --- | --- | --- | --- |
-| `text` | main, thread | a person, or an AI | `{}` | `null` |
+| `text` | main, thread; a correction: main, or thread + main | a person, or an AI | 2.12 | `null` |
 | `progress` | thread | an AI | `{}` | `null` |
 | `question` | main, thread | an AI | `{}` | `null` |
 | `reply` | where its call is: thread, or main | an AI (`re` is the call) | `{}` | `null` |
@@ -349,6 +350,28 @@ another model on that AI's member card and mention it again. One that holds `Ins
 low`, in upper or lower case (2026-12-16), is worded as "The account <AI>
 works with has no credit left", with what to do: top it up and mention the
 AI again; the prose of `detail` follows as in every notice.
+
+### 2.12 `text`
+
+`{}`, or, when a person corrects an AI at a place in its work (R-181):
+
+```json
+{"at":{"n":1798000002101,"doc":"docs/rules.md","quote":"Split the total evenly."}}
+```
+
+| Field | Value |
+| --- | --- |
+| `at` | optional: the place that is wrong. The `text` of the message says what is wrong with it |
+| `at.n` | the step of the AI's work the person was looking at (`contracts/live.md` section 2) |
+| `at.doc` | optional, there when that step is a `doc`: the path of the document, the step's `text` |
+| `at.quote` | the words the person selected, or the paragraph they pointed at: 1 to 500 Unicode code points, the beginning when there are more |
+
+The AI is the one in `mentions`. What the home does with `at` is in
+`contracts/commands.md` 1.3, how far the AI is with it in `contracts/live.md`
+section 6. The home does not look the step up: it may be gone, and the quote
+says enough.
+
+Signed: every field. Added by the home: nothing.
 
 ## 3. Card states
 

@@ -48,6 +48,7 @@ enough for that AI, the home does this instead:
 | queue `mention` for a message that mentions the AI, or for a main-line message of a person that goes to the secretary (`contracts/commands.md` 1.3) | writes a `direct` card; no item |
 | queue `mention` for a `call` | writes an `ask` card; no item. The call stays `waiting` until the card is decided (section 5), and the caller's `ask` returns its receipt as in `flows/ask.md` B |
 | do either in the thread of a task the AI takes part in | no card. The item is queued as in step 1 and is labelled `information` (`contracts/step-2/labels.md`, R-52) |
+| queue `mention` for a correction, a `text` with `body.at` (`contracts/commands.md` 1.3), wherever it stands, the thread of a task the AI takes part in included | writes a `direct` card; no item. A correction is meant to change what the AI does, which needs the owner (R-52, R-181) |
 | give the AI a role in a task (`contracts/task-machine.md` rows 1 and 11) | writes a `direct` card unless the AI already has one for that request; section 7 |
 | queue `reply`, `decided`, `resume`, `confirmed` or `notice` | nothing new: these follow from what the AI asked itself or already takes part in |
 | queue `board` for an entry of the board | no card. Who the home queues it for is `contracts/board.md` 5.4; the owners of those AIs gave their word with the AI's role, and the item is labelled as `contracts/step-2/labels.md` section 3 says |
@@ -143,7 +144,7 @@ Two rows for the table of `contracts/commands.md` 1.4. No new action name:
 
 | `what` | Confirmed | Denied |
 | --- | --- | --- |
-| `direct` | the home queues what the request gives this AI: the `mention`, when the request mentions the AI or is a main-line message that goes to it as secretary; and the items of section 7, when a task from the request names it | section 7 for a role. `notice` (`code: confirm_denied`) for the secretary when the request was written by an AI or gave a role |
+| `direct` | the home queues what the request gives this AI: the `mention`, when the request mentions the AI or is a main-line message that goes to it as secretary, with `jump: true` when the request is a correction; and the items of section 7, when a task from the request names it | section 7 for a role. `notice` (`code: confirm_denied`) for the secretary when the request was written by an AI or gave a role |
 | `ask` | `mention` for the callee with the call as `msg`. From there `flows/ask.md` step 4 | the home answers the call with the denial: the call's `state` becomes `denied` with `at`, and a `reply` item for the caller carries the card as `msg`. The caller's open `ask` returns `{"denied":true}`; after the wait the denial is its turn. `notice` (`code: confirm_denied`) for the secretary |
 | `watch` | one item `watch` for the AI's host, with the card as `msg`; the host keeps the grant (`contracts/step-2/watch-team.md` section 2) | nothing |
 
@@ -227,11 +228,13 @@ and the `act` on the card.
    a personal or team-plan AI (section 2), not a refusal.
 2. A change of direction after a task started: no card for a message in
    the thread; a mention outside it is a new card
-   (`contracts/step-2/labels.md` section 4).
+   (`contracts/step-2/labels.md` section 4). Since the decision of 2026-12-22
+   a correction asks in the thread too (section 2).
 3. Only a message a person wrote is `instruction` (section 3 there).
 4. A listed person's message in the thread of a running task is
    `information`: R-52 governs there, R-53 outside it
-   (`contracts/step-2/labels.md` section 3).
+   (`contracts/step-2/labels.md` section 3). Since 2026-12-22 their
+   correction is `instruction` there.
 5. Every task has a request (the brief, or its `task` message), so its
    owner can be asked about any task.
 

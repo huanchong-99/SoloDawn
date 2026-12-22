@@ -1,0 +1,21 @@
+{
+  "t": "post",
+  "n": "gtxZsI9nOvxl5DLb_m2nzg",
+  "ts": 1763599999500,
+  "g": "rZNvy-1jH6Z-BcPqA5U5BQ",
+  "kind": "text",
+  "thread": "DrtCn6htSBwmMPrFPbHJHA",
+  "main": false,
+  "text": "No: each person pays for what they ordered.",
+  "mentions": [
+    "1PC8WineBrUQ-apCjx7tug"
+  ],
+  "re": null,
+  "body": {
+    "at": {
+      "n": 1763599940000,
+      "doc": "docs/rules.md",
+      "quote": "Split the total evenly."
+    }
+  }
+}

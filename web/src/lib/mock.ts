@@ -2,6 +2,7 @@
 // be built with no node. Development only: import it dynamically behind `import.meta.env.DEV`, so
 // that the production build leaves it and the examples out.
 import type { GenericSchema } from 'valibot';
+import * as live from './live_shapes';
 import * as p from './proto';
 
 const files = import.meta.glob<string>('@testdata/*.json', {
@@ -130,6 +131,16 @@ export const schemaOf: Record<string, GenericSchema> = {
   'item-watch': p.Item,
   join: p.Join,
   jump: p.Jump,
+  live: live.Live,
+  'live-put': live.LivePut,
+  'live-read': live.LiveRead,
+  'live-read-docs': live.LiveRead,
+  'live-read-step': live.LiveRead,
+  'live-steps': live.LiveSteps,
+  'live-steps-one': live.LiveSteps,
+  'live-watch': live.LiveWatch,
+  'live-watch-answer': live.LiveWatching,
+  'live-who': live.Live,
   'member-add_ai': p.MemberAddAI,
   'member-add_ai-external': p.MemberAddAI,
   'member-add_ai-follow': p.MemberAddAI,
@@ -175,6 +186,7 @@ export const schemaOf: Record<string, GenericSchema> = {
   'post-summary': p.Post,
   'post-summary-req': p.Post,
   'post-text': p.Post,
+  'post-text-at': p.Post,
   'pty-resize': p.PTYResize,
   'push-off': p.PushOff,
   'push-on': p.PushOn,
@@ -249,6 +261,7 @@ export const schemaOf: Record<string, GenericSchema> = {
   'row-msg-system-req_over': p.MsgRow,
   'row-msg-task': p.MsgRow,
   'row-msg-text': p.MsgRow,
+  'row-msg-text-at': p.MsgRow,
   'row-note': p.NoteRow,
   'row-note-kb': p.NoteRow,
   'row-note-preset': p.NoteRow,
@@ -317,6 +330,8 @@ const answers = {
   'host.workspaces': 'host-workspaces-answer',
   'host.permit': 'cmd-ok',
   'watch.start': 'cmd-ok',
+  'live.watch': 'live-watch-answer',
+  'live.read': 'live-steps',
 } as const satisfies Record<p.RequestType, string>;
 
 type CmdFields = { t: string; op?: string; type?: string };

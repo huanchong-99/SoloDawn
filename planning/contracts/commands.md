@@ -194,7 +194,7 @@ The message id is `n`.
 
 | `kind` | By | Extra checks | Effect beyond storing the row |
 | --- | --- | --- | --- |
-| `text` | a person, or an AI | — | item `mention` for each mentioned AI; a main-line message from a person that mentions no AI produces one for the secretary |
+| `text` | a person, or an AI | with `body.at`: below the table | item `mention` for each mentioned AI; a main-line message from a person that mentions no AI produces one for the secretary |
 | `progress`, `question` | an AI | `progress` only in a thread | item `mention` for each mentioned AI |
 | `report` | an AI | `thread` is a task whose assignee is `as`; task-machine row 5; `body.commit`, when there, is 7 to 40 hexadecimal characters; in a group with `repo`, a body without `branch` or `commit` is `bad_request` | the submission of the task: task-machine row 5, which writes `branch` and `commit` into the task row |
 | `confirm` | a person, for `body.what` `watch`; otherwise the home alone | `contracts/step-2/confirm.md` section 3 | `state.status = pending`; `main = true` |
@@ -206,6 +206,21 @@ The message id is `n`.
 | `call` | an AI | the callee is another AI member; `body.depth` ≤ `limits.ask_depth` | `state.status = waiting`; item `mention` for the callee |
 | `reply` | an AI | `re` is a `call` addressed to `as` whose `state.status` is still `waiting`, else `conflict`: a call is answered once | the call's `state` becomes `answered` with `reply` and `ms`; item `reply` for the caller |
 | `handback` | an AI | in a thread, or in the main line for a session without a task | item `notice` (`code: handback`) for the secretary when posted in a thread |
+
+**A correction** is a `text` with `body.at` (`contracts/messages.md` 2.12,
+R-181):
+
+- Checks: a person sends it, `mentions` is exactly one AI member, and
+  `at.quote` is within its bounds; else `bad_request`.
+- The home sets `main = true`: the group sees it in the main line, wherever it
+  belongs. The client sends `thread` with the step's `task` while that AI is
+  its assignee and it is not final, else `null`.
+- When the person's word is enough for the AI (`contracts/step-2/confirm.md`
+  section 2), its `mention` item is queued with `jump: true`: it interrupts the
+  turn that is running (`flows/agent-turn.md` C).
+- When it is not, the home writes a `direct` card, also in the thread of a task
+  the AI takes part in. The `confirm` of that card queues the same item, with
+  `jump: true`.
 
 Rules for every `post`:
 
@@ -313,7 +328,8 @@ referred keeps none of the `refer`.
 unacknowledged `mention` item that `msg` produced gets `jump: true` under
 its number, is no longer held back by the wake-up cap, and is sent again;
 when there is none, `conflict`.
-The host does the rest (`flows/agent-turn.md` C).
+The host does the rest (`flows/agent-turn.md` C). The item of a correction
+(1.3) jumps from the start and needs no `jump`.
 
 ### 1.5 `task`
 

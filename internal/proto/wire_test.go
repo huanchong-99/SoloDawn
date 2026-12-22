@@ -131,6 +131,10 @@ func wireCases() []wireCase {
 	add("start that is false", "post-meeting-start", false, false, "body", "start")
 	add("start that is false on row", "row-msg-meeting-started-self", false, false, "body", "start")
 	add("online that is false", "row-msg-brief-choice", true, false, "body", "lookup", "online")
+	add("on that is false", "live-watch", true, false, "on")
+	add("ok of a step that is true", "live-put", true, true, "steps", "5", "ok")
+	add("has that is false", "live", false, false, "steps", "2", "has")
+	add("a kind of step nobody knows", "live", true, "later", "steps", "0", "k")
 
 	for _, c := range []struct {
 		file string

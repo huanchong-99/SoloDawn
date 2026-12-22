@@ -31,7 +31,8 @@ One SQLite file with the schema of the home tables (`contracts/storage.md`
 section 1) and `device_log`, holding only that group: its `row` rows,
 `gone` markers included; its `grp` counters; its unacknowledged `inbox`
 items; the device logs and `push_sub` rows of its people. The file holds no
-invitation code. The node writes it in one read transaction, so the file is
+invitation code and no live work (`contracts/live.md`): a new home has none
+from before the move, and a restored copy none at all. The node writes it in one read transaction, so the file is
 one consistent state of the group.
 Receipts are not in the file (section 5, limit 2). The file's
 `user_version` is the schema version of the node that wrote it

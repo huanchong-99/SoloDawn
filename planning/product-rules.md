@@ -9,7 +9,7 @@ owner's delegation; the question and the decision are in `risks.md`.
 
 Tags: `[S1]` applies from step 1 (one person, several machines), `[S2]` from
 step 2 (teams), `[S3]` from step 3 (extensions), `[B]` from the group board
-(2026-11-29).
+(2026-11-29), `[L]` from live work (2026-12-22).
 
 ## Principles
 
@@ -156,7 +156,8 @@ By the owner's decision of 2026-11-26
   that belong to no task. `[B]` It also carries meeting cards (R-175), the
   summary of a requirement and the cost reminder (R-178). A task is one
   line there, with its state and a link to its entry on the board; its card
-  and its thread are on the board (R-170).
+  and its thread are on the board (R-170). `[L]` A correction of an AI's work
+  is one line there, with its state (R-181).
 - **R-31** `[S1]` Progress goes in the thread of the task it belongs to.
   `[B]` What AIs settle among themselves while they work goes on the board
   (R-170, R-171); the thread keeps short progress for people, the completion
@@ -227,7 +228,8 @@ By the owner's decision of 2026-11-26
   given person.
 - **R-52** `[S2]` After a task has started, remarks added by others are
   information, not orders. Changing direction or adding work needs the owner
-  again.
+  again. `[L]` A correction (R-181) changes direction, so it asks the owner,
+  and is an order once they agree.
 - **R-53** `[S2]` API key: the owner may list members who can direct the AI
   without per-request confirmation.
 - **R-54** `[S3]` Google models are supported through API keys only.
@@ -396,7 +398,8 @@ By the owner's decision of 2026-11-26
 - **R-132** `[S1]` Relay is a bridge and a last resort. A relayed connection
   moves to a direct pair only when ICE finds one or at its next reconnect;
   no separate attempt is made (cut 2026-11-21). Relay carries small data
-  only (chat, tasks); terminal streams are direct only. Relay content is
+  only (chat, tasks, and `[L]` live work, R-180); terminal streams are direct
+  only. Relay content is
   end-to-end encrypted. The user is told when relayed. (2026-12-03) A
   rendezvous service that someone runs themselves may let the terminal
   pass its relay, by a switch at its start; the official service does not,
@@ -417,7 +420,8 @@ By the owner's decision of 2026-11-26
   exempt (R-102), and so is the board of a requirement that is not archived
   (R-179) `[B]`. Moving a group to another home, and copies for
   safekeeping, are `solodawn group export` and `group import`
-  (`contracts/step-2/export.md`, Q-12).
+  (`contracts/step-2/export.md`, Q-12). Live work (R-180) is kept as long as
+  messages are, and goes into neither `[L]`.
 - **R-136** `[S1]` A node acts only on instructions signed by its owner, and
   on the items of the homes of its groups. From step 2 a home may belong to
   another member, whom the owner trusts by joining the group (2026-11-22: no
@@ -425,7 +429,10 @@ By the owner's decision of 2026-11-26
 - **R-137** `[S1]` Secrets never leave the machine. The node reads no AI
   credential, and project secret files are never posted to a group. An
   outbound check refuses what an AI sends to the group when it matches
-  common secret formats or looks like an environment file (Q-11). The node
+  common secret formats or looks like an environment file (Q-11). `[L]` What
+  the group sees of an AI's work (R-180) passes the same check, with each
+  match blanked; of a file that is only read, and of an environment or key
+  file, it sees the name alone. The node
   runs no `git`, no `gh` and no command of a project or a forge.
 - **R-138** `[S1]` Every computer and every browser has its own identity key.
   A lost device can be revoked from another device.
@@ -480,7 +487,8 @@ By the owner's decision of 2026-11-26
   group, a second view beside its chat: every requirement with how far it
   is, who works on what, what is stuck and who must decide, on a phone
   too. Task cards and their threads open there; the chat has no task
-  strip.
+  strip. `[L]` And live work (R-180), a third view: an AI's words and actions,
+  its documents, and the chat, side by side, and one at a time on a phone.
 - **R-162** `[S1]` Chinese and English. Dark and light themes.
 - **R-163** `[S1]` Notifications use the browser's permission prompt; the
   user chooses. Reminders while the page is closed go through the browser
@@ -577,6 +585,29 @@ delegation of that day. Contract: `contracts/board.md`.
   The board of a requirement that is not archived is exempt from retention;
   an archived one follows it (R-135). The numbers of the board are
   constants (`contracts/board.md` section 13), except the cost reminder.
+
+## Live work
+
+By the owner's decision of 2026-12-22
+([record](../docs/decisions/proposed/feature/2026-12-22-live-work.md)); shapes
+and limits in `contracts/live.md`.
+
+- **R-180** `[L]` Every member of a group can watch each of its AIs work: what
+  it says while it works, whole, and what it does, one line for each action
+  that opens to the change or the end of the output. The Markdown documents it
+  writes stand beside that as finished pages, with the last change marked and
+  the earlier text one click away. Who comes later, or opens a finished task,
+  reads the same back (R-135). The page shows who else is watching. There is no
+  switch: where an AI is added, one sentence says that the group sees its
+  work. It is not the terminal, which nobody reads (R-81, R-85). Claude Code
+  and Codex come first.
+- **R-181** `[L]` Anyone in the group can point at words in an AI's work and
+  say what is wrong. Whose word an AI follows stays as it is (R-50 to R-53):
+  when the person's word is enough, the correction interrupts the AI at once,
+  without the question of R-72; otherwise its owner is asked first, also while
+  a task runs. Everybody sees its state, which says only what is known: waiting
+  for the owner, refused, sent, received, files changed, answered with no
+  change seen, not finished. That it is now right, only a person can say.
 
 ## Not rebuilt
 

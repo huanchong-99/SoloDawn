@@ -23,3 +23,8 @@ A live "watch it work" view in which the person follows an AI's work as it happe
 The process already on the board task card (its topics: progress, report, arrangement) satisfies
 the owner; it does not need to look identical to the terminal. The only change is that a finished
 card can still be expanded, so its process stays visible.
+
+## Related
+
+- Reversed by the owner on 2026-12-22:
+  [Live work](../../proposed/feature/2026-12-22-live-work.md).

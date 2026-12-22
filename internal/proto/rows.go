@@ -163,6 +163,7 @@ type MessageRow[B, S any] struct {
 	Body      B         `json:"body"`
 	State     S         `json:"state"`
 	Env       *Envelope `json:"env,omitempty"`
+	Fix       *Fix      `json:"fix,omitempty"` // of a text that corrects an AI (contracts/live.md section 6)
 }
 
 // CardState reads the state of any card. A decision card that waits for the

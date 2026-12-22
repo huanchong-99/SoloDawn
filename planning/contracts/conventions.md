@@ -38,7 +38,8 @@ No field is both: a field is either always present or optional.
 - The complete list of optional fields of each row type is in
   `contracts/rows.md`; of each message body and card state, in
   `contracts/messages.md`; of each command, in `contracts/commands.md`; of
-  each inbox item, in `contracts/datachannel.md` section 6; of the rows,
+  each inbox item, in `contracts/datachannel.md` section 6; of the steps and
+  frames of live work, in `contracts/live.md`; of the rows,
   commands and messages of the group board, in `contracts/board.md`.
 - **Tests are strict in both directions.** A golden example with a field the
   types do not know fails; a type with an always-present field the example
@@ -113,7 +114,7 @@ On `ctl` (`contracts/datachannel.md`):
 | Kind | Shape |
 | --- | --- |
 | request | has `t` and `id` (an integer, unique per connection, chosen by the sender) |
-| success | has `re` (that `id`) and `"ok": true`, then its result fields. It has `t` where the contract names one: `welcome`, `synced`, `fetched`, `host.info`. The answer to `cmd` has no `t` |
+| success | has `re` (that `id`) and `"ok": true`, then its result fields. It has `t` where the contract names one: `welcome`, `synced`, `fetched`, `live.steps`, `host.info`. The answer to `cmd` has no `t` |
 | error | exactly `{"re": <id>, "err": {"code": "…", "msg": "…"}}`, for **every** request type. No `t`, no `ok`, nothing else. `msg` is an English sentence for logs; clients show their own text for `code` |
 | push | has `t`; no `id`, no `re` |
 
@@ -138,6 +139,9 @@ A client tells a success from an error by the presence of `err`, never by
   most 1 KiB (`contracts/messages.md` section 3).
 - An entry of the board is written smaller still: its text is at most
   1,200 bytes, so its row is under 2.5 KiB (`contracts/board.md` 2.3, 2.6).
+- The `fix` the home adds to the row of a correction (`contracts/rows.md`
+  section 5) takes under 60 bytes. A correction is a quote and a few
+  sentences, far from the limit.
 - Nothing else makes a row outgrow its limit later. What a task row shows
   of its thread's last message is a short preview (`contracts/rows.md`
   section 4), and what an approval card shows of a long request is its
@@ -147,8 +151,8 @@ A client tells a success from an error by the presence of `err`, never by
   (`contracts/datachannel.md` section 6) carries at most one message row
   and one task row beside its small plain `item` object, well under 50 KiB.
 - Whoever builds a list fills a frame only as far as it fits, and sends
-  the rest in another frame (`rows`, `devlog`) or as another page
-  (`fetched`).
+  the rest in another frame (`rows`, `devlog`, `live.put`) or as another page
+  (`fetched`, `live.steps`).
 - A node that writes free text into a command of its own (the `detail` of
   a failure, of a host event) shortens it so that the row
   fits, and keeps the end of an output.
@@ -162,7 +166,8 @@ The limit of a signalling frame is in `contracts/rendezvous.md` section 2.
 "Frozen" means: a struct in `internal/proto`, a golden file in
 `internal/proto/testdata/`, and the same file parsed by the web client's
 tests. All three change in one pull request: whoever adds or changes a
-golden file also updates the schema in `web/src/lib/proto.ts` and the file
+golden file also updates the schema in `web/src/lib/proto.ts`, or in
+`web/src/lib/live_shapes.ts` for live work, and the file
 map `schemaOf` in `web/src/lib/mock.ts`, because the web client's golden test fails on a file
 it has no mapping for and the web job of CI runs on every pull request
 (decided by coordinator). In step 1, P-1 and P-2 freeze the shapes assigned
@@ -207,6 +212,7 @@ hold them as text and only the schemas name them.
 | the shapes of the group board, listed with their golden files in `contracts/board.md` section 14: the row types `req`, `board` and `rev`; `reqs` and `repo` on the `group` row and `repo` in `group set`; `req`, `accept`, `fixes`, `branch`, `commit` and the origin `added` on the `task` row; the message kind `meeting` with its four states, a brief with `req`, the summary of a requirement and `system` `req_over`; the payloads of `board` (`put`, `ok`, `veto`), `req` (`set`, `archive`, `pass`) and `task add`, a `post` of kind `meeting`, a report with `branch` and `commit`, a review whose item names a task, the `post` of a requirement's summary, and `act` `start`, `skip` and `stop`; the items `board` and `meet` with `req` and `entry`; `fetch` of kind `board` and `rev`; `hello` and `welcome` with `v` 4; the six board tools and the changed arguments in `tools.json` | unit P of the board |
 | the account shapes, listed with their golden files in `contracts/account.md` section 12: `acct` and `pty` in `ready` and in the answer to `ice`; the frames `acct`, `login` and `login.done`; the signed payloads `acct.me`, `acct.bind`, `acct.login` and `acct.deny` with the body that carries them; the answers of the account requests, the lookup and the error; `invite` with `op` `person`, `off` and `list`, its result `invites` and the signalling payload `invited`; `acct` on a person's `member` row and in `member set` | unit K-A of rc.16 |
 | changed for the decisions of 2026-12-10 ([record](../../docs/decisions/implemented/feature/2026-12-10-simpler-task-flow-and-group-deletion.md)), listed with their golden files in `contracts/board.md` section 14: the review and acceptance shapes named in rows above are removed; `reason` on a brief; `start` on a meeting card; `group delete`, `deleted` in `welcome` and `groups`, and the error `deleted`; `hello` and `welcome` with `v` 6 | the code packages of that decision; the first that merges makes the step to `v` 6 |
+| the shapes of live work, listed with their golden files in `contracts/live.md` section 8: the step; `live.put`, `live.watch`, `live` and `live.read` with their answers; `at` in the body of a `text` message and post; `fix` on a message row. `hello` and `welcome` keep `v` 6 | unit 1 of live work |
 
 **Feature files of the parallel plan** (`steps/parallel-plan.md` section 2).
 The module's seam unit owns `features/<module>.feature`. A Go slice puts

@@ -148,6 +148,7 @@ Change: <files and sections edited, or the reason for rejecting>
 | `contracts/storage.md` | SQLite schema draft |
 | `contracts/task-machine.md` | the one table of task transitions |
 | `contracts/board.md` | the group board: requirements, entries and their versions, tasks shown as entries, the design meeting, the board tools and what a turn carries (R-170 to R-179) |
+| `contracts/live.md` | live work: the steps of an AI's work, how they reach the people who watch, and how far an AI is with a correction (R-180, R-181) |
 | `contracts/drivers.md` | how each CLI is started, levels, turn format, instructions: what every session is told about its folder, testing and publishing |
 | `contracts/local.md` | local interfaces: command line, MCP shim socket, workspaces (the folder of a session, the folders a CLI was used in), outbound secret check, self-update |
 | `contracts/diagnostics.md` | what a node logs and what a failing test leaves behind, so that one occurrence of a failure names its cause |
