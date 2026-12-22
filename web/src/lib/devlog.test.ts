@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DeviceLog, Refused } from './devlog';
+import { appendEntries, DeviceLog, Refused } from './devlog';
 import { Device, ed25519, encode, verifyEnvelope } from './identity';
 
 const newDevice = async () =>
@@ -362,5 +362,29 @@ describe('DeviceLog.adopts', () => {
     const log = await logWith(genesis(), signed(first, 2, 'revoke', second));
     expect(log.adopts(second.id, first.id)).toBe(false);
     expect(log.adopts(third.id, first.id)).toBe(false);
+  });
+});
+
+describe('appendEntries', () => {
+  it('takes the frames of a log that come at once in their order', async () => {
+    const log = new DeviceLog(crypto, first.id);
+    const entries = [
+      await genesis(),
+      await signed(first, 2, 'add', second),
+      await signed(second, 3, 'add', third),
+    ];
+    const frames = [entries.slice(0, 2), entries.slice(2), entries];
+    const changed = await Promise.all(frames.map((frame) => appendEntries(log, frame)));
+    expect(log.entries).toStrictEqual(entries);
+    expect(changed).toEqual([true, true, false]);
+  });
+
+  it('drops each refused entry and keeps the ones around it', async () => {
+    const log = await logWith(genesis());
+    const add = await signed(first, 2, 'add', second);
+    const refused = await signed(third, 2, 'add', third);
+    expect(await appendEntries(log, [refused, add, refused])).toBe(true);
+    expect(log.entries.slice(1)).toStrictEqual([add]);
+    expect(await appendEntries(log, [refused])).toBe(false);
   });
 });

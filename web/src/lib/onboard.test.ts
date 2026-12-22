@@ -715,6 +715,25 @@ describe('PairingSession mock, countdown and storage checks', () => {
   });
 });
 
+/** A browser opened a node's `#pair=` link and dialled the node. */
+async function followLink(node: Device, open = () => new PairingSession('live')) {
+  const link = newSecret(crypto);
+  location.hash = `#pair=${shown(link)}`;
+  const s = open();
+  const count = hubs.length + 1;
+  await until(() => expect(hubs).toHaveLength(count));
+  const hub = hubs.at(-1)!;
+  const roomId = await room(crypto, link);
+  const self = { role: 'a' as const, k: node.id, kind: 'node' as const, name: 'desk' };
+  hub.options.heard!(hub.options.urls[0], {
+    t: 'room',
+    room: roomId,
+    data: { t: 'pair', ...self, mac: await mac(crypto, link, self) },
+  });
+  await until(() => expect(hub.peers).toHaveLength(1));
+  return { session: s, peer: hub.peers[0] };
+}
+
 describe('PairingSession live role a and role b flows', () => {
   it('enrols a first node and then a second node, filtering room messages and known keys', async () => {
     let persistCalls = 0;
@@ -951,9 +970,6 @@ describe('PairingSession live role a and role b flows', () => {
     const e2 = await signDeviceAdd(owner, owner.id, 2, node.id, 'node', 'desk');
     const e3 = await signDeviceAdd(owner, owner.id, 3, browserDev.id, 'browser', 'Browser');
     peer.listener.push({ t: 'devlog', user: owner.id, entries: [e1, e2] });
-    await new Promise((r) => setTimeout(r, 15));
-    expect(session.enrolled).toBe(false);
-
     peer.listener.push({ t: 'devlog', user: owner.id, entries: [e3] });
     await until(() => expect(session.stage).toBe('confirm'));
     expect((await loadOwner(crypto, () => idb)).log).toBeUndefined();
@@ -1024,28 +1040,129 @@ describe('PairingSession live role a and role b flows', () => {
     session.destroy();
   });
 
+  describe('a device log that comes in several frames', () => {
+    const { subtle } = crypto;
+    const broken = { p: '{}', k: 'x', s: 'y' };
+
+    /** A browser at the end of a link, connected to the node, and the log that adds both. */
+    async function linked() {
+      const [owner, node] = [await newDevice(), await newDevice()];
+      const { session, peer } = await followLink(node);
+      const me = await loadDevice({ crypto, idb: () => idb });
+      const log = [
+        await signDeviceAdd(owner, owner.id, 1, owner.id, 'browser', 'main'),
+        await signDeviceAdd(owner, owner.id, 2, node.id, 'node', 'desk'),
+        await signDeviceAdd(owner, owner.id, 3, me.id, 'browser', 'Browser'),
+      ];
+      const ctl = makeCtl(async (req) =>
+        req.t === 'hello' ? welcomeOf(node.id, true) : hostInfoOf(node.id, []),
+      );
+      peer.listener.online(ctl, welcomeOf(node.id, false));
+      const push = (...entries: Devlog['entries']) =>
+        peer.listener.push({ t: 'devlog', user: owner.id, entries });
+      return { session, peer, log, push };
+    }
+
+    /** Holds the check of each signature until it is let go. `rest` lets go of all, and is over
+     *  when what waited for them has run. */
+    function checks() {
+      const verify = subtle.verify.bind(subtle);
+      const held: (() => void)[] = [];
+      const spy = vi.spyOn(subtle, 'verify').mockImplementation(async (...args) => {
+        const ok = await verify(...args);
+        if (args[0] !== 'HMAC') await new Promise<void>((go) => held.push(go));
+        return ok;
+      });
+      const next = async () => {
+        await until(() => expect(held).not.toHaveLength(0));
+        held.shift()!();
+      };
+      const rest = async (count: number) => {
+        for (let i = 0; i < count; i++) await next();
+        spy.mockRestore();
+        await new Promise((resolve) => setTimeout(resolve));
+      };
+      return { next, rest };
+    }
+
+    it('is not adopted before the frame that adds this browser', async () => {
+      const { session, log, push } = await linked();
+      const { rest } = checks();
+      push(log[0], log[1]);
+      await rest(2);
+      expect([session.stage, session.enrolled]).toEqual(['linking', false]);
+      push(log[2]);
+      await until(() => expect(session.stage).toBe('confirm'));
+      session.destroy();
+    });
+
+    it('fails for one refused entry, whatever is right around it', async () => {
+      const { session, log, push } = await linked();
+      push(log[0], broken, log[2]);
+      push(log[1], broken);
+      await until(() => expect(session.stage).toBe('failed'));
+      expect(session.error).toStrictEqual({ step: 3, key: 'unadopted', code: undefined });
+    });
+
+    it('asks once, and what is still on its way then changes nothing', async () => {
+      const { session, log, push } = await linked();
+      const { next, rest } = checks();
+      push(...log);
+      push(...log);
+      push(broken);
+      for (let i = 0; i < 3; i++) await next();
+      await until(() => expect(session.stage).toBe('confirm'));
+      await session.trustComputer();
+      await until(() => expect(session.stage).toBe('ready'));
+      await rest(3);
+      expect([session.stage, session.error]).toEqual(['ready', undefined]);
+      session.destroy();
+    });
+
+    it('does not bring back a pairing that ended while it was checked', async () => {
+      const lost = await linked();
+      const first = checks();
+      lost.push(...lost.log);
+      lost.peer.listener.offline();
+      await first.rest(3);
+      expect(lost.session.stage).toBe('failed');
+      expect(lost.session.error).toStrictEqual({ step: 3, key: 'lost', code: undefined });
+
+      const left = await linked();
+      const second = checks();
+      left.push(...left.log);
+      left.session.destroy();
+      await second.rest(3);
+      expect(left.session.stage).toBe('linking');
+    });
+
+    it('does not take the log of one link for that of the next', async () => {
+      const { session, log, push } = await linked();
+      const { rest } = checks();
+      push(...log);
+      const next = await newDevice();
+      const { peer } = await followLink(next, () => {
+        void session.start();
+        return session;
+      });
+      peer.listener.online(
+        makeCtl(async () => ({})),
+        welcomeOf(next.id, false),
+      );
+      await rest(3);
+      expect([session.stage, session.node?.id]).toEqual(['linking', next.id]);
+      session.destroy();
+    });
+  });
+
   it('reports peer refusals, bad devlogs, confirmOwner failures, offline drops and host.info errors', async () => {
     const node = await newDevice();
 
-    async function dialRoleB() {
+    const dialRoleB = () => {
       idb = new IDBFactory();
       vi.stubGlobal('indexedDB', idb);
-      const link = newSecret(crypto);
-      location.hash = `#pair=${shown(link)}`;
-      const s = new PairingSession('live');
-      const count = hubs.length + 1;
-      await until(() => expect(hubs).toHaveLength(count));
-      const hub = hubs.at(-1)!;
-      const roomId = await room(crypto, link);
-      const self = { role: 'a' as const, k: node.id, kind: 'node' as const, name: 'desk' };
-      hub.options.heard!(hub.options.urls[0], {
-        t: 'room',
-        room: roomId,
-        data: { t: 'pair', ...self, mac: await mac(crypto, link, self) },
-      });
-      await until(() => expect(hub.peers).toHaveLength(1));
-      return { session: s, peer: hub.peers[0] };
-    }
+      return followLink(node);
+    };
 
     // 1. setAccount before agents or node are known is a no-op; peer refusal fails step 3.
     {

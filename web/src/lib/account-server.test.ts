@@ -564,6 +564,23 @@ describe('signing in', () => {
     );
   });
 
+  it('takes the entries that come while the service is asked', async () => {
+    const { fake, a, log } = await person();
+    const c = await browser(fake);
+    const e3 = await entry(a.device, log.user, 3, 'add', c.device.id, 'tablet · Firefox');
+    const e4 = await entry(a.device, log.user, 4, 'add', (await newDevice()).id, 'phone');
+    await log.apply(e3);
+    await saveOwner(() => c.idb, log, {});
+    expect((await c.service.start(false)).phase).toBe('login');
+    const asked = vi.spyOn(fake, 'fetch').mockReturnValue(new Promise(() => {}));
+    for (const env of [e3, e4]) {
+      c.hear(url, { t: 'devlog', user: log.user, entries: [env] } as Frame);
+    }
+    await vi.waitFor(async () => expect((await ownerOf(c))!.entries.at(-1)).toStrictEqual(e4));
+    expect(asked).toHaveBeenCalled();
+    expect(c.heard.state).not.toHaveBeenCalled();
+  });
+
   it('shows the conflict without a rebind when the log forked, and does not pull back on later ready', async () => {
     const { fake, a, log } = await person();
     const c = await browser(fake);
@@ -933,6 +950,31 @@ describe('the device log the service passes on', () => {
       [node.id]: ['ws://192.168.1.5:7777/rv'],
     });
     expect(a.heard.state).not.toHaveBeenCalled();
+  });
+
+  it('is taken whole when it comes in frames close together', async () => {
+    const { a, log } = await person();
+    const [phone, tablet] = [await newDevice(), await newDevice()];
+    const adds = [
+      await entry(a.device, log.user, 3, 'add', phone.id, 'phone · Safari'),
+      await entry(a.device, log.user, 4, 'add', tablet.id, 'tablet · Firefox'),
+    ];
+    for (const add of adds) a.hear(url, { t: 'devlog', user: log.user, entries: [add] } as Frame);
+    await vi.waitFor(() => expect(a.applied).toHaveLength(2));
+    expect((await ownerOf(a))!.entries.slice(2)).toStrictEqual(adds);
+    expect(a.applied.flatMap(({ entries }) => entries)).toStrictEqual(adds);
+  });
+
+  it('is taken after a frame that could not be', async () => {
+    const { a, log } = await person();
+    const add = await entry(a.device, log.user, 3, 'add', (await newDevice()).id, 'phone');
+    const frame = { t: 'devlog', user: log.user, entries: [add] } as Frame;
+    vi.spyOn(a.idb, 'open').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    a.hear(url, frame);
+    a.hear(url, frame);
+    await vi.waitFor(() => expect(a.applied).toStrictEqual([frame]));
   });
 
   it('starts no log for a browser that keeps none', async () => {
