@@ -59,7 +59,7 @@ Feature: The live work of the AIs of a group
   Scenario: A command changed a document whose earlier text nobody has
     Given Ke has changed "rules.md", which was there before, with a command
     When Alex opens the live work of Ke
-    Then "rules.md" is open as just changed, and nothing in it is marked
+    Then "rules.md" is open as just updated, and nothing in it is marked
     When Ke changes a number in it with a command
     Then only that number is marked, and it says what it was before
 
@@ -68,12 +68,12 @@ Feature: The live work of the AIs of a group
     When Alex opens the live work of Ke
     Then "rules.md" is open as just written
     When Alex opens the work for T-1 alone, which leaves out what other tasks wrote
-    Then "rules.md" is open as just changed
+    Then "rules.md" is open as just updated
 
   Scenario: A document whose first version is further back than the page has read
     Given Ke has written "rules.md", then "notes.md" 49 times, and "rules.md" again
     When Alex opens the live work of Ke
-    Then "rules.md" is open as just changed, and nothing in it is marked
+    Then "rules.md" is open as just updated, and nothing in it is marked
 
   Scenario: An AI with several documents
     Given Ke has written "rules.md" and then "notes.md"

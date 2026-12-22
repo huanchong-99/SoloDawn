@@ -45,7 +45,7 @@
   "live.doc.none": "No document from {name} yet",
   "live.doc.pick": "Choose another document",
   "live.doc.new": "Just written",
-  "live.doc.just": "Just changed",
+  "live.doc.just": "Just updated",
   "live.doc.at": "Written {time}",
   "live.doc.long": "This document is too long to show here",
   "live.doc.long.body": "{name} wrote it; the file is in its folder.",

@@ -322,7 +322,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       });
       Then('only the changed words are marked', () => {
         expect(marks()).toEqual(['for himself', 'Service is 10%.', '132']);
-        expect(text('.paper .st')).toBe('Just changed');
+        expect(text('.paper .st')).toBe('Just updated');
       });
       When('Alex opens the changed sentence', () => show('for himself'));
       Then('it says what the sentence was before', () => {
@@ -358,9 +358,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         tell(doc('rules.md'), ...sed(132)),
       );
       When('Alex opens the live work of Ke', () => open());
-      Then('"rules.md" is open as just changed, and nothing in it is marked', async () => {
+      Then('"rules.md" is open as just updated, and nothing in it is marked', async () => {
         await settled(() => expect(text('.paper .h1')).toBe('Rules'));
-        expect(text('.paper .st')).toBe('Just changed');
+        expect(text('.paper .st')).toBe('Just updated');
         expect(marks()).toEqual([]);
       });
       When('Ke changes a number in it with a command', () => tell(...sed(145)));
@@ -383,7 +383,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     When('Alex opens the work for T-1 alone, which leaves out what other tasks wrote', () =>
       go(`${live}/${ke}?task=${t1}`),
     );
-    Then('"rules.md" is open as just changed', () => isOpen('Just changed'));
+    Then('"rules.md" is open as just updated', () => isOpen('Just updated'));
   });
 
   Scenario(
@@ -397,9 +397,9 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         ),
       );
       When('Alex opens the live work of Ke', () => open());
-      Then('"rules.md" is open as just changed, and nothing in it is marked', async () => {
+      Then('"rules.md" is open as just updated, and nothing in it is marked', async () => {
         await settled(() => expect(text('.paper .h1')).toBe('Rules again'));
-        await isOpen('Just changed');
+        await isOpen('Just updated');
         expect(marks()).toEqual([]);
       });
     },
