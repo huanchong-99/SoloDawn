@@ -18,6 +18,7 @@
     live,
     work,
     writer,
+    task,
     picking,
     to,
   }: {
@@ -25,6 +26,8 @@
     live: LiveWork;
     work: Work;
     writer: AIMemberRow;
+    /** The one task whose documents are shown. */
+    task?: string;
     picking: Picking;
     /** The place that a person asked for, in the document `path`. */
     to?: Way & { path: string };
@@ -50,7 +53,9 @@
   const written = $derived.by(() => {
     if (!doc) return '';
     const [{ n }, before] = doc.versions;
-    if (now() - n < recent) return t(before ? 'live.doc.just' : 'live.doc.new');
+    // One that is not here may be older than what was read, or of another task.
+    const there = before || task || work.paging.more;
+    if (now() - n < recent) return t(there ? 'live.doc.just' : 'live.doc.new');
     return t('live.doc.at').replace('{time}', () => shortWhen(n, now(), prefs.lang));
   });
 

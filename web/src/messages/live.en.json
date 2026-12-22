@@ -42,7 +42,7 @@
   "live.taken": "{owner} is working with {name} directly",
   "live.taken.you": "You are working with {name} directly",
   "live.taken.body": "What it does meanwhile does not show up here. It goes on once the AI is handed back.",
-  "live.doc.none": "{name} has not written anything yet",
+  "live.doc.none": "No document from {name} yet",
   "live.doc.pick": "Choose another document",
   "live.doc.new": "Just written",
   "live.doc.just": "Just changed",
@@ -90,11 +90,11 @@
   "live.fix.asked": "Waiting for {owner} to agree",
   "live.fix.asked.you": "Waiting for you to agree",
   "live.fix.denied": "{owner} did not agree",
-  "live.fix.denied.you": "You said no, {ai} changed nothing",
+  "live.fix.denied.you": "You said no, {ai} was not given it",
   "live.fix.sent": "Sent to {ai}",
   "live.fix.got": "{ai} has it and is working on it",
   "live.fix.changed": "{ai} made the change",
-  "live.fix.answered": "{ai} answered and changed no file",
+  "live.fix.answered": "{ai} answered, no file change seen",
   "live.fix.stopped": "{ai} did not finish this turn",
   "live.added": "Everyone in the group can see what it says, the files it changes and the commands it runs."
 }

@@ -55,11 +55,11 @@ Feature: Correcting an AI in its live work
     And the way to the change is there: "<way>"
 
     Examples:
-      | fix     | edits | words                            | way |
-      | got     | 0     | Ke has it and is working on it   | no  |
-      | done    | 1     | Ke made the change               | yes |
-      | done    | 0     | Ke answered and changed no file  | no  |
-      | stopped | 0     | Ke did not finish this turn      | no  |
+      | fix     | edits | words                             | way |
+      | got     | 0     | Ke has it and is working on it    | no  |
+      | done    | 1     | Ke made the change                | yes |
+      | done    | 0     | Ke answered, no file change seen  | no  |
+      | stopped | 0     | Ke did not finish this turn       | no  |
 
   Scenario: To what the AI changed
     Given Alex has corrected Ke, who wrote "rules.md" again and is done
@@ -95,7 +95,7 @@ Feature: Correcting an AI in its live work
     When Alex follows the strip
     Then the focus is on "Let Ke do it"
     When Alex presses "No"
-    Then the entry says "You said no, Ke changed nothing"
+    Then the entry says "You said no, Ke was not given it"
 
   Scenario: What is waited for in all groups
     Given Bob has written 40 lines about a long passage of "docs/plans/rules.md", and the home asks Alex

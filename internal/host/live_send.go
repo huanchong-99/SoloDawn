@@ -43,7 +43,8 @@ type livePart struct {
 	cancel  context.CancelFunc
 	given   map[SessionKey]liveGiven
 	turns   map[SessionKey][]proto.ID // the turns that run, with the messages their end names
-	edits   map[SessionKey]int        // the edits of a turn that worked
+	edits   map[SessionKey]int        // the edits of a turn that worked, and the documents its commands changed
+	docs    map[SessionKey]docList    // of the turns of tasks that run: the documents in the folder at the last look
 	owed    map[SessionKey][]proto.ID // the messages of turns that did not complete, for the turn that goes on
 	last    map[aiGroupKey]int64      // the n of each AI's last step
 	queues  map[liveQueueKey]*liveQueue
@@ -58,6 +59,7 @@ func liveOf(h *Host) *livePart {
 		lp.ctx, lp.cancel = context.WithCancel(context.Background())
 		lp.given, lp.edits = map[SessionKey]liveGiven{}, map[SessionKey]int{}
 		lp.turns, lp.owed = map[SessionKey][]proto.ID{}, map[SessionKey][]proto.ID{}
+		lp.docs = map[SessionKey]docList{}
 		lp.last, lp.queues, lp.sending = map[aiGroupKey]int64{}, map[liveQueueKey]*liveQueue{}, map[string]bool{}
 	}
 	return lp

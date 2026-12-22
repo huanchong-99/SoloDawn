@@ -3,6 +3,8 @@ package host
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -274,6 +276,8 @@ func TestLiveDocuments(t *testing.T) {
 		const ran = `{"k":"act","text":"make","act":"run","ok":true}`
 
 		// A new document has no earlier text, and one that was there has.
+		r.write("a.md", "old\n")
+		r.began(Turn{Kind: ItemsTurn})
 		r.write("notes.md", "one\n")
 		r.write("a.md", "new\n")
 		r.report(edit("notes.md", "", "+one\n"), edit("a.md", "old\n", "@@ -1 +1 @@\n-old\n+new\n"))
@@ -313,11 +317,13 @@ func TestLiveDocuments(t *testing.T) {
 		r.report(run)
 		r.want(ran, `{"k":"doc","text":"notes.md","more":"`+text+`"}`)
 
-		// Another AI's commands say nothing of these documents.
-		r.session(makeRunSession(SessionKey{Group: runGroup1, Member: runAI2}, GroupSession, r.folder))
+		// A group session changes no file, so its commands say nothing of what
+		// the task beside it writes.
+		r.h.Report(liveGroup, Event{Kind: TurnBegan})
 		r.write("notes.md", "five\n")
-		r.h.Report(SessionKey{Group: runGroup1, Member: runAI2}, run)
-		r.want(ran)
+		r.h.Report(liveGroup, run)
+		r.h.Report(liveGroup, ended("completed"))
+		r.want(ran, `{"k":"end","text":"completed","edits":0}`)
 
 		// No documents: a file of another kind, one outside the folder, one an
 		// edit left as it was, and one with a secret's name.
@@ -337,6 +343,171 @@ func TestLiveDocuments(t *testing.T) {
 			`{"k":"act","text":".env.md","act":"edit","ok":true}`,
 		)
 	})
+}
+
+func liveRan(name string) (event Event, step string) {
+	return did(Action{Act: "run", Name: name, OK: true}), `{"k":"act","text":"` + name + `","act":"run","ok":true}`
+}
+
+func liveEnd(edits int) string {
+	return fmt.Sprintf(`{"k":"end","text":"completed","edits":%d}`, edits)
+}
+
+// A document that a command wrote follows its step. One that was there before
+// is not taken for a new one: a step without a text goes ahead.
+func TestLiveDocumentsOfCommands(t *testing.T) {
+	liveBubble(t, func(r *liveRig) {
+		run, ran := liveRan("make")
+		if err := os.MkdirAll(filepath.Join(r.folder, "docs"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r.write("docs/old.md", "Old.\n")
+		r.write("same.md", "Same.\n")
+		r.began(Turn{Kind: ItemsTurn})
+		r.write("docs/new.md", "New.\n")
+		r.write("docs/old.md", "Changed.\n")
+		r.write("bill.py", "print()\n")
+		r.report(run)
+		r.want(
+			`{"k":"doc","text":"docs/old.md"}`, ran,
+			`{"k":"doc","text":"docs/new.md","more":"New.\n"}`,
+			`{"k":"doc","text":"docs/old.md","more":"Changed.\n"}`,
+		)
+
+		// The home knows both by now. A command that failed can have written
+		// too, and one that wrote nothing gives nothing.
+		r.write("docs/old.md", "Changed again.\n")
+		r.report(did(Action{Act: "run", Name: "make"}), run, ended("completed"))
+		r.want(`{"k":"act","text":"make","act":"run","ok":false}`, `{"k":"doc","text":"docs/old.md","more":"Changed again.\n"}`, ran, liveEnd(3))
+
+		// What somebody changes between two turns is not the AI's.
+		r.write("docs/new.md", "Not by the AI.\n")
+		r.began(Turn{Kind: ItemsTurn})
+		r.report(run, ended("completed"))
+		r.want(ran, liveEnd(0))
+	})
+}
+
+// A file that is moved or copied keeps its time, which may be long ago.
+func TestLiveDocumentsThatKeepTheirTime(t *testing.T) {
+	liveBubble(t, func(r *liveRig) {
+		run, ran := liveRan("mv")
+		past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+		aged := func(name, text string) string {
+			file := r.write(name, text)
+			if err := os.Chtimes(file, past, past); err != nil {
+				t.Fatal(err)
+			}
+			return file
+		}
+		draft, sameTime := aged("draft.md", "Draft.\n"), aged("notes.txt", "Longer notes.\n")
+		aged("notes.md", "Notes.\n")
+		r.began(Turn{Kind: ItemsTurn})
+		for from, to := range map[string]string{draft: "rules.md", sameTime: "notes.md"} {
+			if err := os.Rename(from, filepath.Join(r.folder, to)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.report(run)
+		r.want(
+			`{"k":"doc","text":"notes.md"}`, ran,
+			`{"k":"doc","text":"notes.md","more":"Longer notes.\n"}`, `{"k":"doc","text":"rules.md","more":"Draft.\n"}`,
+		)
+	})
+}
+
+// The file tool and the search know of each other's documents.
+func TestLiveDocumentsOfBothWays(t *testing.T) {
+	liveBubble(t, func(r *liveRig) {
+		run, ran := liveRan("sed")
+		edit := func(name, before string) Event {
+			return did(Action{Act: "edit", Path: filepath.Join(r.folder, name), OK: true, Before: before})
+		}
+		if err := os.Mkdir(filepath.Join(r.folder, ".github"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r.write("there.md", "There.\n")
+		r.write(".github/help.md", "Help.\n")
+		r.began(Turn{Kind: ItemsTurn})
+
+		// The command after an edit finds nothing. The CLI did not tell the
+		// text before; that there was one is known all the same.
+		r.write("there.md", "Edited.\n")
+		r.write(".github/help.md", "More help.\n")
+		r.report(edit("there.md", ""), edit(".github/help.md", "Help.\n"), run, ended("completed"))
+		r.want(
+			`{"k":"doc","text":"there.md"}`, `{"k":"act","text":"there.md","act":"edit","ok":true}`, `{"k":"doc","text":"there.md","more":"Edited.\n"}`,
+			`{"k":"doc","text":".github/help.md","more":"Help.\n"}`, `{"k":"act","text":".github/help.md","act":"edit","ok":true}`, `{"k":"doc","text":".github/help.md","more":"More help.\n"}`,
+			ran, liveEnd(2),
+		)
+
+		// A document the home was told of is looked at also where the search
+		// does not go.
+		r.began(Turn{Kind: ItemsTurn})
+		r.write(".github/help.md", "Even more help.\n")
+		r.report(run, ended("completed"))
+		r.want(ran, `{"k":"doc","text":".github/help.md","more":"Even more help.\n"}`, liveEnd(1))
+
+		// The look after a command finds what an edit beside it wrote. That is
+		// one change.
+		r.began(Turn{Kind: ItemsTurn})
+		r.write("beside.md", "Beside.\n")
+		r.report(run, edit("beside.md", ""), ended("completed"))
+		r.want(ran, `{"k":"act","text":"beside.md","act":"edit","ok":true}`, `{"k":"doc","text":"beside.md","more":"Beside.\n"}`, liveEnd(1))
+	})
+}
+
+// A command that changed many documents checked them out. Only those the home
+// was told of are sent and counted.
+func TestLiveDocumentsOfACheckout(t *testing.T) {
+	liveBubble(t, func(r *liveRig) {
+		run, ran := liveRan("git pull")
+		checkout := func(from, to int, text string) (steps []string) {
+			for i := from; i <= to; i++ {
+				r.write(fmt.Sprintf("%d.md", i), text+"\n")
+				steps = append(steps, fmt.Sprintf(`{"k":"doc","text":"%d.md","more":"%s\n"}`, i, text))
+			}
+			return steps
+		}
+		r.began(Turn{Kind: ItemsTurn})
+		few := checkout(1, liveDocsAtOnce, "One.")
+		r.report(run)
+		r.want(append([]string{ran}, few...)...)
+		known := len(few) - 1
+		many := checkout(2, liveDocsAtOnce+2, "Two of them.")
+		r.report(run, ended("completed"))
+		r.want(slices.Concat([]string{ran}, many[:known], []string{liveEnd(len(few) + known)})...)
+	})
+}
+
+// A command that was stopped with its turn may not be reported. What it wrote
+// is sent with the end of the turn, before the next one takes it for old.
+func TestLiveDocumentsOfAStoppedCommand(t *testing.T) {
+	liveBubble(t, func(r *liveRig) {
+		r.began(Turn{Kind: ItemsTurn})
+		r.write("plan.md", "Plan.\n")
+		r.report(ended("interrupted"), ended("interrupted"))
+		r.want(`{"k":"doc","text":"plan.md","more":"Plan.\n"}`, `{"k":"end","text":"interrupted","edits":1}`)
+	})
+}
+
+func TestListDocs(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), ".project")
+	for _, name := range []string{
+		"a.md", "docs/b.md", "docs/deep/c.md", "a.txt", ".env.md", ".hidden.md", "folder.md/d.md",
+		".git/e.md", "docs/.cache/f.md", "web/node_modules/g/h.md", ".github/told.md", ".github/untold.md",
+	} {
+		file := filepath.Join(folder, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(name), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	docs := listDocs(folder, []string{"a.md", ".github/told.md", "gone.md"})
+	assertEqual(t, slices.Sorted(maps.Keys(docs)), []string{".github/told.md", ".hidden.md", "a.md", "docs/b.md", "docs/deep/c.md", "folder.md/d.md"})
+	if size := docs["docs/b.md"].size; size != int64(len("docs/b.md")) {
+		t.Errorf("docs/b.md has %d bytes in the list", size)
+	}
+	assertEqual(t, listDocs(filepath.Join(folder, "gone"), nil), docList{})
 }
 
 func TestLiveMasksSecrets(t *testing.T) {

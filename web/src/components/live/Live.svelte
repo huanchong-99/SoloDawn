@@ -239,6 +239,7 @@
             {live}
             work={docs!}
             writer={ai}
+            task={task?.id}
             {picking}
             to={to && path ? { ...to, path } : undefined}
           />

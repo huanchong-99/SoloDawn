@@ -93,6 +93,7 @@ func (lp *livePart) give(key SessionKey, batch []verifiedItem) {
 // leaves them for the turn after it, and any other turn drops them.
 func (lp *livePart) began(h *Host, s Session, turn Turn) {
 	key := s.SessionKey
+	docs := lp.list(s)
 	lp.mu.Lock()
 	defer lp.mu.Unlock()
 	var given liveGiven
@@ -107,15 +108,17 @@ func (lp *livePart) began(h *Host, s Session, turn Turn) {
 	case !turn.Jump:
 		delete(lp.owed, key)
 	}
-	lp.turns[key], lp.edits[key] = msgs, 0
+	lp.turns[key], lp.edits[key], lp.docs[key] = msgs, 0, docs
 	for _, id := range given.msgs {
 		lp.addLocked(h, s, liveStep{LiveStep: proto.LiveStep{Kind: "msg", Msg: id}})
 	}
 }
 
-// ended closes the turn that runs, if one does.
+// ended closes the turn that runs, if one does. It looks at the folder once
+// more: a command that was stopped with its turn may not be reported.
 func (lp *livePart) ended(h *Host, s Session, status string) {
 	key := s.SessionKey
+	steps := lp.wrote(s, nil)
 	lp.mu.Lock()
 	defer lp.mu.Unlock()
 	msgs, open := lp.turns[key]
@@ -123,11 +126,13 @@ func (lp *livePart) ended(h *Host, s Session, status string) {
 		return
 	}
 	delete(lp.turns, key)
+	delete(lp.docs, key)
 	if status != "completed" {
 		lp.owed[key] = append(lp.owed[key], msgs...)
 	}
 	edits := lp.edits[key]
-	lp.addLocked(h, s, liveStep{LiveStep: proto.LiveStep{Kind: "end", Text: status, Msgs: msgs, Edits: &edits}})
+	end := liveStep{LiveStep: proto.LiveStep{Kind: "end", Text: status, Msgs: msgs, Edits: &edits}}
+	lp.addLocked(h, s, append(steps, end)...)
 }
 
 // exited closes the turn that a CLI was running when it exited without an end
@@ -148,41 +153,28 @@ func (lp *livePart) exited(h *Host, rt *runtimePart, p *liveProc) {
 	}
 }
 
-// did adds the step of an action. A document that was changed follows it, and
-// for its first change the text it had before goes ahead. After a command
-// every document the home was told of is looked at again.
+// did adds the step of an action, and those of the documents it changed.
 func (lp *livePart) did(h *Host, s Session, a Action) {
 	name, inside := liveFile(s.Folder, a.Path)
 	steps := []liveStep{{LiveStep: actStep(a, name)}}
-	lp.mu.Lock()
-	defer lp.mu.Unlock()
-	q := lp.queueLocked(s)
 	switch {
 	case a.Act == "run":
-		steps = append(steps, q.known(s.Member)...)
+		steps = lp.wrote(s, steps)
 	case a.Act == "edit" && a.OK:
+		lp.mu.Lock()
 		lp.edits[s.SessionKey]++
+		lp.mu.Unlock()
 		if inside && documentFile(name) {
-			steps = q.changed(s, name, a.Before, steps)
+			steps = lp.edited(s, name, a.Before, steps)
 		}
 	}
-	lp.addLocked(h, s, steps...)
+	lp.add(h, s, steps...)
 }
 
-// known is a step for each document of an AI, in the order of their names.
-func (q *liveQueue) known(member string) []liveStep {
-	var steps []liveStep
-	for key, doc := range q.docs {
-		if key.member == member {
-			steps = append(steps, docStep(doc))
-		}
-	}
-	slices.SortFunc(steps, func(a, b liveStep) int { return cmp.Compare(a.doc.name, b.doc.name) })
-	return steps
-}
-
-// changed puts the steps of a changed document around that of its edit.
-func (q *liveQueue) changed(s Session, name, before string, edit []liveStep) []liveStep {
+// changed puts the text that a document has now after the steps of its change.
+// For the first change of one that was there already, a step with the text
+// before goes ahead: without a text when nobody has it.
+func (q *liveQueue) changed(s Session, name string, there bool, before string, steps []liveStep) []liveStep {
 	key := liveDocKey{s.Member, name}
 	doc, known := q.docs[key]
 	if !known {
@@ -190,12 +182,14 @@ func (q *liveQueue) changed(s Session, name, before string, edit []liveStep) []l
 		q.docs[key] = doc
 	}
 	after := docStep(doc)
-	if known || before == "" {
-		return append(edit, after)
+	if known || !there {
+		return append(steps, after)
 	}
 	first := liveStep{LiveStep: after.LiveStep}
-	first.More = docText(before)
-	return append([]liveStep{first}, append(edit, after)...)
+	if before != "" {
+		first.More = docText(before)
+	}
+	return append([]liveStep{first}, append(steps, after)...)
 }
 
 func docStep(doc *liveDoc) liveStep {
