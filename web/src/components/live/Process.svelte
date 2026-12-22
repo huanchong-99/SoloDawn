@@ -10,8 +10,12 @@
   import Icon from '../Icon.svelte';
   import Acts from './Acts.svelte';
   import Blocks from './Blocks.svelte';
+  import { arrive, correctionsOf, type Way } from './corrections.svelte';
   import { Follow } from './follow.svelte';
+  import Marks from './Marks.svelte';
+  import type { Picking } from './picking.svelte';
   import { lines } from './steps';
+  import Told from './Told.svelte';
   import { write, type Writing } from './typing';
 
   /** What an AI says and does, as it goes: its words as a text to read, its actions as quiet lines
@@ -22,12 +26,20 @@
     live,
     ai,
     work,
+    task,
+    picking,
+    to,
     taken,
   }: {
     group: Group;
     live: LiveWork;
     ai: AIMemberRow;
     work: Work;
+    /** The one task whose work is shown. */
+    task?: string;
+    picking: Picking;
+    /** The place in it that a person asked for. */
+    to?: Way;
     /** Says that the AI's owner works with it directly. */
     taken?: { title: string; body: string };
   } = $props();
@@ -42,7 +54,14 @@
       scroller!.focus({ preventScroll: true });
   });
 
-  const all = $derived(lines(work.steps));
+  // The corrections made since the first step that is here; older ones come with older steps.
+  const told = $derived(
+    correctionsOf(group, ai.id).filter(({ re, ts }) => {
+      const since = work.paging.more ? work.steps.at(0)?.n : 0;
+      return (!task || re === task) && ts >= (since ?? 0);
+    }),
+  );
+  const all = $derived(lines(work.steps, told));
   /** More paragraphs than this at once are no longer written out: the person would wait. */
   const many = 3;
   /** The last line to draw. The ones after it wait until the paragraph before them is written. */
@@ -81,6 +100,33 @@
     pen = write(node, () => (writing = undefined));
     return () => pen?.stop();
   }
+
+  // Words that are being written about stay where they are; a person who was at the end is taken
+  // back to it after that.
+  let there = false;
+  $effect(() => {
+    if (picking.holds)
+      untrack(() => {
+        there ||= follow.on;
+        follow.leave();
+      });
+    else if (there) {
+      there = false;
+      untrack(() => follow.toEnd());
+    }
+  });
+  // To the words of a correction, reading back until they are here, or to where it was made.
+  $effect(() => {
+    if (!to || !drawn.length) return;
+    const { id, body } = to.msg;
+    const made = to.change || body.at.doc;
+    const place = scroller!.querySelector(
+      made ? `[data-told="${CSS.escape(id)}"]` : `[data-n="${body.at.n}"]`,
+    );
+    if (!place && work.paging.more) return untrack(() => void work.older());
+    follow.leave();
+    arrive(to.msg, place ?? undefined);
+  });
 
   $effect(() => {
     const seen = new IntersectionObserver((looks) => (atEdge = looks.at(-1)!.isIntersecting), {
@@ -129,25 +175,33 @@
           <span class="busy"></span><span class="sr">{t('live.older.busy')}</span>
         {/if}
       </p>
-      {#each drawn as line, i (line.key)}
-        {#if line.k === 'say'}
-          <!-- Read once: the lines are made anew with each step, and what is drawn stays. -->
-          {@const text = line.step.text!}
-          {@const said = blocks(text)}
-          <div {@attach line.key === writing && typed}><Blocks blocks={said} /></div>
-        {:else if line.k === 'acts'}
-          <Acts {live} steps={line.steps} about={line.about} onopen={() => follow.leave()} />
-        {:else if line.k === 'stop'}
-          <p class="quiet"><Icon name="alert" sm />{t('live.stopped')}</p>
-        {:else if i}
-          <p class="turn">
-            <span class="cut">
-              {turnOf(line.task) ?? dayLabel(line.key, now(), prefs.lang)}
-              <time datetime={new Date(line.key).toISOString()}>{clock(line.key, prefs.lang)}</time>
-            </span>
-          </p>
-        {/if}
-      {/each}
+      <Marks {group} {picking} corrections={told.filter(({ body }) => !body.at.doc)}>
+        {#each drawn as line, i (line.key)}
+          {#if line.k === 'say'}
+            <!-- Read once: the lines are made anew with each step, and what is drawn stays. -->
+            {@const text = line.step.text!}
+            {@const said = blocks(text)}
+            <div data-n={line.key} {@attach line.key === writing && typed}>
+              <Blocks blocks={said} />
+            </div>
+          {:else if line.k === 'acts'}
+            <Acts {live} steps={line.steps} about={line.about} onopen={() => follow.leave()} />
+          {:else if line.k === 'told'}
+            <Told {group} msg={line.msg} />
+          {:else if line.k === 'stop'}
+            <p class="quiet"><Icon name="alert" sm />{t('live.stopped')}</p>
+          {:else if i}
+            <p class="turn">
+              <span class="cut">
+                {turnOf(line.task) ?? dayLabel(line.key, now(), prefs.lang)}
+                <time datetime={new Date(line.key).toISOString()}>
+                  {clock(line.key, prefs.lang)}
+                </time>
+              </span>
+            </p>
+          {/if}
+        {/each}
+      </Marks>
       {#if work.state === 'offline'}
         <p class="quiet"><Icon name="alert" sm />{t('live.offline.held')}</p>
       {:else if taken}

@@ -3,11 +3,13 @@ import { prefersReducedMotion } from 'svelte/motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { all, closePage, one, read, show, texts } from '../../../features/page';
 import { blocks, compare } from '../../lib/doc';
+import type { Correcting } from '../../lib/confirm';
 import type { LiveStep } from '../../lib/live_shapes';
 import { prefs } from '../../lib/prefs.svelte';
 import Blocks from './Blocks.svelte';
 import { marked, plain, type Span } from './changes';
 import { Follow } from './follow.svelte';
+import { find, selected, stepOf, thingAt, wordsIn } from './pick';
 import { base, lines, saying } from './steps';
 import { rewrite, words, write } from './typing';
 
@@ -46,6 +48,23 @@ describe('the lines of the work', () => {
       ['say', 4, false],
       ['acts', 5, 'edit'],
       ['stop', 7, false],
+    ]);
+  });
+
+  it('puts what a person said is wrong where they said it, also among actions', () => {
+    const told = (n: number, id: string) => ({ ts: day + n, id }) as Correcting;
+    const drawn = lines(
+      [step(2, 'act', { act: 'read' }), step(4, 'act', { act: 'read' }), step(6, 'say')],
+      [told(1, 'a'), told(2, 'b'), told(3, 'c'), told(7, 'd')],
+    );
+    expect(drawn.map((line) => (line.k === 'told' ? line.msg.id : line.k))).toEqual([
+      'a',
+      'acts',
+      'b',
+      'c',
+      'acts',
+      'say',
+      'd',
     ]);
   });
 
@@ -376,5 +395,69 @@ describe('staying at the end', () => {
     scroller.scrollTop = 0;
     flushSync();
     expect(follow.on).toBe(false);
+  });
+});
+
+describe('the words that a person means', () => {
+  const page = `<div class="scroll">
+    <div data-n="1"><h3>How to split</h3><p>By <b>heads</b>: the sum,\n shared.</p></div>
+    <span>5 lines</span>
+    <div data-n="2"><p>All pay <span class="chg">160</span><del class="old">90</del>.</p>
+      <table><tbody>
+        <tr><td>Bob</td><td>90</td><td>160</td></tr>
+        <tr><td>Ann</td><td>70</td><td>160</td></tr>
+      </tbody></table>
+    </div>
+  </div><p id="chat">Hello.</p>`;
+  const root = () => one('.scroll');
+  /** From the first place of some words to the end of others. */
+  function range(from: string, to: string, nth = 0) {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode as Text);
+    const at = (words: string) => nodes.filter(({ data }) => data.includes(words));
+    const [a, b] = [at(from)[from === to ? nth : 0], at(to)[nth]];
+    const out = document.createRange();
+    out.setStart(a, a.data.indexOf(from));
+    out.setEnd(b, b.data.indexOf(to) + to.length);
+    return out;
+  }
+  const quote = (from: string, to = from, nth = 0) => selected(range(from, to, nth))?.text;
+  beforeEach(() => {
+    document.body.innerHTML = page;
+  });
+
+  it('are read as they stand, over what is marked in them', () => {
+    expect(quote('sum')).toBe('sum');
+    expect(quote('By', 'shared.')).toBe('By heads: the sum, shared.');
+    expect(wordsIn(thingAt(range('160', '160').startContainer)!).text).toBe('All pay 160.');
+  });
+
+  it('run on from one paragraph to the next, without what stands between two texts', () => {
+    expect(quote('split', 'heads')).toBe('split By heads');
+    const over = selected(range('shared', 'pay'))!;
+    expect(over.text).toBe('shared. All pay');
+    expect(stepOf(over)).toBe(1);
+    expect(find(root(), 1, over.text)?.spots).toEqual(over.spots);
+  });
+
+  it('are a whole row for a figure that stands in the table twice', () => {
+    expect(quote('70')).toBe('70');
+    expect(quote('160', '160', 2)).toBe('Ann 70 160');
+    expect(quote('Bob', '160', 1)).toBe('Bob 90 160');
+  });
+
+  it('end where the text ends, and are none outside of it', () => {
+    expect(quote('Ann', 'Hello')).toBe('Ann 70 160');
+    expect(quote('Hello')).toBeUndefined();
+    expect(quote('5 lines')).toBeUndefined();
+    expect(thingAt(one('#chat'))).toBeUndefined();
+  });
+
+  it('are found again in the text of their step, unless they are gone', () => {
+    const { spots } = find(root(), 2, 'pay 160')!;
+    expect(spots[0][0].data.slice(spots[0][1])).toBe('pay ');
+    expect(find(root(), 2, 'heads')).toBeUndefined();
+    expect(find(root(), 3, 'heads')).toBeUndefined();
   });
 });

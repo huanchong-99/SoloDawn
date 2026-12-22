@@ -943,6 +943,22 @@ kbd,
   a:active::before {
     opacity: 1;
   }
+  /* What somebody wants to tell the person's AI is read whole before it is answered: its chip
+     wraps, and a strip that grows too tall scrolls. */
+  .whole {
+    display: block;
+    height: auto;
+    max-width: min(420px, 74vw);
+    padding: 5px 12px 7px;
+    border-radius: var(--r-lg);
+    line-height: 1.55;
+    white-space: normal;
+  }
+  &:has(.whole) {
+    align-items: flex-start;
+    max-height: 40vh;
+    overflow-y: auto;
+  }
 }
 @media (hover: hover) {
   .needbar a:hover::before {

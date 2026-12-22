@@ -85,7 +85,10 @@ export class Director extends Scene implements Hands {
   applied(node: SimNode, payload: Fields) {
     const g = payload.g as string;
     const after: Record<string, () => void> = {
-      post: () => this.talk.heard(g, payload.n as string),
+      post: () => {
+        const id = payload.n as string;
+        if (!this.work.heard(g, id)) this.talk.heard(g, id);
+      },
       act: () => this.#acted(g, payload),
       group: () => this.#group(node, payload),
       member: () => this.people.added(g, payload),
@@ -129,7 +132,7 @@ export class Director extends Scene implements Hands {
       brief: () => this.#brief(g, card),
       approval: () => this.tasks.acted(g, card),
       decision: () => this.tasks.acted(g, card),
-      confirm: () => this.people.decided(g, card),
+      confirm: () => void (this.work.decided(g, card) || this.people.decided(g, card)),
     };
     by[card.kind]?.();
   }

@@ -15,6 +15,7 @@
   import BoardView from '../board/BoardView.svelte';
   import { boardNeeds, counted } from '../board/view';
   import Icon from '../Icon.svelte';
+  import { asOne, going } from '../live/corrections.svelte';
   import type { Pane } from '../live/pane';
   import Watching from '../live/Watching.svelte';
   import Mount from '../Mount.svelte';
@@ -82,7 +83,7 @@
   const over = $derived(live && drawer && !beside.current && !phone.current);
   const lineShown = $derived(!live || beside.current || (phone.current ? pane === 'chat' : drawer));
   $effect(() => {
-    if (!live) drawer = false;
+    if (!live || going.to) drawer = false;
     else side.open = false;
   });
   // What came to the main line while it was out of view.
@@ -90,7 +91,8 @@
   $effect(() => {
     if (lineShown || !group.live) readTo = group.main.at(-1)?.pos ?? 0;
   });
-  const unread = $derived(group.main.filter(({ pos }) => pos > readTo).length);
+  const main = $derived(asOne(group, group.main));
+  const unread = $derived(main.filter(({ pos }) => pos > readTo).length);
 
   async function turnDrawer(open: boolean) {
     drawer = open;
@@ -126,7 +128,7 @@
   }
 
   const paging = $derived(group.paging());
-  const line = $derived(days(withoutInlineReplies(group.main, Boolean(cardOf('call')))));
+  const line = $derived(days(withoutInlineReplies(main, Boolean(cardOf('call')))));
   // A group of people only has nobody to turn a request into a brief.
   const emptyBody = $derived(hasAI(group) ? 'chat.empty.body' : 'chat.empty.people');
   const workingCount = $derived(workingAis(group).length);

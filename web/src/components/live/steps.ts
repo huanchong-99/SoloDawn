@@ -1,9 +1,10 @@
 // The steps of an AI's work as the lines of a page (planning/contracts/live.md section 2).
+import { asksToCorrect, type Correcting } from '../../lib/confirm';
 import type { Group } from '../../lib/groups.svelte';
 import type { LiveStep } from '../../lib/live_shapes';
 import { statusOf } from '../../lib/members';
 import { t, type Key } from '../../lib/prefs.svelte';
-import type { AIMemberRow } from '../../lib/proto';
+import type { AIMemberRow, MsgRow } from '../../lib/proto';
 import { dayOf } from '../../lib/when';
 
 /** What a line of actions is about: looking, changing files, or running commands. */
@@ -16,16 +17,21 @@ export type Line =
   /** A turn that failed. */
   | { k: 'stop'; key: number }
   /** The work goes on with another task, or on another day. */
-  | { k: 'turn'; key: number; task?: string };
+  | { k: 'turn'; key: number; task?: string }
+  /** What a person said is wrong. */
+  | { k: 'told'; key: number; msg: Correcting };
 
 const about = ({ act }: LiveStep): About => (act === 'edit' || act === 'run' ? act : 'look');
 
-/** The lines that steps are drawn as, oldest first. The key of a line is the number of its first
- *  step, so a line that more actions join stays the same. */
-export function lines(steps: LiveStep[]) {
+/** The lines that steps are drawn as, oldest first, with the corrections where they were made. The
+ *  key of a line is the number of its first step, so a line that more actions join stays the same;
+ *  a step has its time as its number, so a correction stands between two of them. */
+export function lines(steps: LiveStep[], corrections: Correcting[] = []) {
   const out: Line[] = [];
+  const told = corrections.map((msg): Line => ({ k: 'told', key: msg.ts + 0.25, msg }));
   let before: LiveStep | undefined;
   for (const step of steps) {
+    out.push(...told.splice(0, told.findLastIndex(({ key }) => key < step.n) + 1));
     if (before && (before.task !== step.task || dayOf(before.n) !== dayOf(step.n)))
       out.push({ k: 'turn', key: step.n - 0.5, task: step.task });
     before = step;
@@ -38,7 +44,7 @@ export function lines(steps: LiveStep[]) {
   }
   // A new stretch with nothing in it yet is not announced.
   while (out.at(-1)?.k === 'turn') out.pop();
-  return out;
+  return [...out, ...told];
 }
 
 /** The last part of a path. */
@@ -73,8 +79,11 @@ export function saying(steps: LiveStep[]) {
 /** The words of a step without the marks of Markdown, for one line. */
 const plain = (text: string) => text.replace(/^[#>\s-]+|[*`]/g, '').split('\n')[0];
 
-/** What an AI does now, in one line: at work the last thing it said or did, else its status. */
+/** What an AI does now, in one line: that somebody's correction of it waits for the person; at work
+ *  the last thing it said or did, else its status. */
 export function nowLine(group: Group, ai: AIMemberRow, steps: LiveStep[]) {
+  const asks = (msg: MsgRow) => asksToCorrect(group, msg)?.mentions[0] === ai.id;
+  if (group.waiting.some(asks)) return { st: 'needyou', text: t('live.fix.asked.you') };
   const status = statusOf(group, ai);
   const last = steps.findLast(({ k }) => k !== 'msg' && k !== 'end');
   if (ai.state !== 'working' || !last || last.n < ai.since) return status;

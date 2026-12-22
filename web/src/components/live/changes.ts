@@ -77,7 +77,9 @@ export function marked(words: Inline[], how: Block['mark'], before: Inline[] = [
 
 /** What makes an element a button that shows what stood there before. */
 export function opens(show: Show | undefined, was: string) {
-  const open = (event: Event) => show?.(event.currentTarget as HTMLElement, was);
+  // A press that ends a selection is not one on the mark.
+  const open = (event: Event) =>
+    getSelection()?.isCollapsed === false || show?.(event.currentTarget as HTMLElement, was);
   return {
     role: 'button',
     tabindex: 0,
