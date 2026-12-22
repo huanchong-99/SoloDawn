@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { imeKey } from '../../lib/ime';
   import { t } from '../../lib/prefs.svelte';
   import Failure from '../Failure.svelte';
 
@@ -53,7 +54,7 @@
   /** Keys wait while a save is in flight: its answer closes or keeps this edit. */
   function keydown(event: KeyboardEvent) {
     if (busy) return;
-    const send = event.key === 'Enter' && (event.ctrlKey || event.metaKey);
+    const send = event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !imeKey(event);
     if (event.key !== 'Escape' && !send) return;
     event.preventDefault();
     if (send) form.requestSubmit();

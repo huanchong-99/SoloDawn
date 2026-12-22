@@ -4,6 +4,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { room } from '../../lib/compose';
   import type { Group } from '../../lib/groups.svelte';
+  import { imeKey } from '../../lib/ime';
   import type { LiveStep } from '../../lib/live_shapes';
   import { t } from '../../lib/prefs.svelte';
   import Avatar from '../Avatar.svelte';
@@ -217,7 +218,7 @@
     close();
   }
   function keydown(event: KeyboardEvent) {
-    if (event.isComposing) return;
+    if (imeKey(event)) return;
     if (event.key === 'Escape') close();
     else if (event.key === 'Enter' && !event.shiftKey && !touch.current) void send();
     else return;

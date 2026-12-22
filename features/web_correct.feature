@@ -17,6 +17,13 @@ Feature: Correcting an AI in its live work
     And the box is gone, and the keys scroll the document again
     And the work shows "You corrected Ke" with the document, the words and "Sent to Ke"
 
+  Scenario: Accepting a candidate of an input method in Safari
+    Given Alex writes about "by heads" in the document of Ke
+    When Alex presses the Enter that accepts a candidate, as Safari reports it
+    Then nothing is sent
+    When Alex presses Enter again
+    Then the correction is sent
+
   Scenario: Leaving the box
     Given Alex writes about "by heads" in the document of Ke
     When Alex presses Enter while an input method composes

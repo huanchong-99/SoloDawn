@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import type { Group, Home } from '../../lib/groups.svelte';
+  import { imeKey } from '../../lib/ime';
   import { joinError } from '../../lib/members';
   import { nodes, type Folder } from '../../lib/nodes.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -120,7 +121,7 @@
 
   // Enter in the field takes the folder: the dialog sits in another dialog's form.
   function enter(event: KeyboardEvent) {
-    if (event.key !== 'Enter') return;
+    if (event.key !== 'Enter' || imeKey(event)) return;
     event.preventDefault();
     void use();
   }
