@@ -5,6 +5,7 @@
   import ConfirmCard from '../components/confirm/ConfirmCard.svelte';
   import Failure from '../components/Failure.svelte';
   import Icon from '../components/Icon.svelte';
+  import PartMissing from '../components/PartMissing.svelte';
   import TerminalInfo from '../components/terminal/TerminalInfo.svelte';
   import AskToWatch from '../components/watch/AskToWatch.svelte';
   import Watchers from '../components/watch/Watchers.svelte';
@@ -45,6 +46,7 @@
   let termHost = $state<HTMLElement>();
   let exit = $state<HTMLElement>();
   let term = $state.raw<import('@xterm/xterm').Terminal>();
+  let missing = $state(false);
   let barHeight = $state(0);
   let askedHeight = $state(0);
   // What the computer sends before xterm has loaded.
@@ -137,12 +139,14 @@
   onMount(() => {
     let cancelled = false;
     let observer: ResizeObserver | undefined;
-    void Promise.all([
+    const parts = Promise.all([
       import('@xterm/xterm'),
       import('@xterm/addon-fit'),
       import('@xterm/xterm/css/xterm.css'),
-    ]).then(([{ Terminal: XTerm }, { FitAddon }]) => {
-      if (cancelled || !termHost) return;
+    ]).catch(() => void (missing = true));
+    void parts.then((loaded) => {
+      if (!loaded || cancelled || !termHost) return;
+      const [{ Terminal: XTerm }, { FitAddon }] = loaded;
       XTerm.strings.tooMuchOutput = t('terminal.reader.long');
       const instance = new XTerm({
         cursorBlink: !watching,
@@ -252,7 +256,9 @@
           bind:this={termHost}
           role="region"
           aria-label={t('terminal.aria.term').replace('{ai}', ai?.name ?? t('terminal.title'))}
-        ></div>
+        >
+          {#if missing}<PartMissing />{/if}
+        </div>
       </div>
 
       {#if !watching}<div
@@ -405,6 +411,10 @@
     overflow: hidden;
     background: var(--term-bg);
     color: var(--term-fg);
+  }
+  /* On the terminal's ground, which is dark in both themes. */
+  .term > :global(.blank) {
+    color-scheme: dark;
   }
   /* FitAddon counts the padding of .xterm, not of its parent. xterm.css paints the viewport
      black, and it spans that padding. */

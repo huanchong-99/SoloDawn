@@ -1,0 +1,9 @@
+### 2026-12-23 · bug · A part that cannot be loaded leaves an empty area
+
+- Symptom: found by a walk through an update of the server. A page of the web client was open when the server was updated, and "Live" had not been opened in it yet. A click on "Live" then left the place of the live work empty, without a word, until the page was reloaded.
+- Cause: the client loads the live page with `import()` when it is first opened, and after the update the server no longer has the file of the old build (404). `{#await import('../live/Live.svelte') then …}` in `web/src/components/chat/Chat.svelte` had nothing for a failure. `Promise.all([import('@xterm/xterm'), …]).then(…)` in `web/src/routes/Terminal.svelte` had the same gap: an empty black panel under "Owner is driving". A lost network leads to both as well.
+- The class: the build has no other `import()`. Those of `main.ts`, `AccountFlow.svelte`, `net.svelte.ts` and `onboard.svelte.ts` are for a development server or the mock, and none of them is in the built files.
+- Resolution: `web/src/components/PartMissing.svelte` stands in the place of the part, with one sentence that is true of an update and of a lost network, and a button that reloads the page. Tests: `web/src/components/part.test.ts`; both cases of a failure fail on the old code. Walked with real programs in Chromium: a page of one build, the server replaced by another build, "Live", the button, and the live work was there at the same address; the terminal likewise, with the file of xterm answered with 404 by the test, since its name was the same in both builds.
+- What stays: the page never reloads by itself, and a message that is typed and not sent is lost when the person presses the button, as with every reload.
+- Lesson: `docs/solutions/ui-bugs/an-open-page-asks-for-files-of-the-old-build.md`.
+- Status: resolved

@@ -5,6 +5,8 @@
   "app.otherTab": "SoloDawn is open in another tab.",
   "app.otherTab.body": "Only one tab can use SoloDawn at a time. Choose “Use here” to move it to this tab.",
   "app.useHere": "Use here",
+  "app.part": "This part could not be loaded: this page may be from before an update of SoloDawn, or the network may be down.",
+  "app.part.reload": "Reload the page",
   "nav.label": "Main",
   "nav.groups": "Chats",
   "nav.nodes": "Computers",
