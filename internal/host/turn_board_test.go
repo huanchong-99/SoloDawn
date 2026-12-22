@@ -265,7 +265,7 @@ func TestBoardChangesInALaterTurn(t *testing.T) {
 	b.commit(s)
 	quiet := bTaskHead + "\n== 1 of 1 · mention · from \"Codex\" (AI) in T-12 · information\nNext?"
 	assertComposed(t, b.h, s, ItemsTurn, []json.RawMessage{b.mention("Next?")}, quiet, Turn{Kind: ItemsTurn, Thread: tTaskID})
-	assertComposed(t, b.h, s, ContinueTurn, nil, bTaskHead+"\n== 1 of 1 · continue · instruction\nYou were interrupted by a direct request from your owner. Continue the task.", Turn{Kind: ContinueTurn, Thread: tTaskID})
+	assertComposed(t, b.h, s, ContinueTurn, nil, bTaskHead+"\n== 1 of 1 · continue · instruction\nYou were interrupted by a message that came first. Continue the task.", Turn{Kind: ContinueTurn, Thread: tTaskID})
 }
 
 func TestBoardChangesKeepTheNewestWithinTheirBudget(t *testing.T) {

@@ -144,7 +144,8 @@ answer without one is exit 3.
   out once and never again.
 - Nothing is handed out while a run of this member is open, the group is
   paused, the item's task is `paused` or `failed`, or the owner took all
-  AIs offline. A `jump` item goes first and interrupts nothing.
+  AIs offline. A `jump` item goes first, in a run of jump items only, and
+  interrupts nothing.
 - A `reply` to an `ask` that is still open, and a `decided` for an
   `approve` that is still open, go to that call, as today.
 

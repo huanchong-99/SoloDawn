@@ -161,7 +161,7 @@
   "post-summary": {"optional":["as"],"nullable":["re","thread"],"fraction":[],"id":["as","g","n","thread"],"opaque":[]},
   "post-summary-req": {"optional":["as","body.req"],"nullable":["re","thread"],"fraction":[],"id":["as","body.req","g","n"],"opaque":[]},
   "post-text": {"optional":["as"],"nullable":["re","thread"],"fraction":[],"id":["as","g","n"],"opaque":[]},
-  "post-text-at": {"optional":["body.at","body.at.doc"],"nullable":["re","thread"],"fraction":[],"id":["g","mentions","n","thread"],"opaque":[]},
+  "post-text-at": {"optional":["body.at","body.at.doc"],"nullable":["re","thread"],"fraction":[],"id":["g","mentions","n","re","thread"],"opaque":[]},
   "pty-resize": {"optional":[],"nullable":[],"fraction":[],"id":["ai","g"],"opaque":[]},
   "push-off": {"optional":[],"nullable":[],"fraction":[],"id":["g","n"],"opaque":[]},
   "push-on": {"optional":[],"nullable":[],"fraction":[],"id":["g","n"],"opaque":[]},

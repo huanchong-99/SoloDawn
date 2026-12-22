@@ -1286,7 +1286,7 @@ func verifyWorkingJumpAndTakeoverRelease(t *testing.T, r *deliverRig, gKey Sessi
 
 func verifyReentrantDrain(t *testing.T, r *deliverRig, gKey SessionKey) {
 	t.Helper()
-	// Finish Working and test re-entrant Deliver draining the GroupSession batch of the jump (606+604) then the TaskSession batch (601+602).
+	// Finish Working and test re-entrant Deliver draining the jump (606), then the TaskSession batch (601+602), then the GroupSession item (604).
 	var reentered atomic.Bool
 	r.runtime.mu.Lock()
 	r.runtime.keepRun = false
@@ -1298,10 +1298,10 @@ func verifyReentrantDrain(t *testing.T, r *deliverRig, gKey SessionKey) {
 	r.runtime.mu.Unlock()
 	r.h.Sessions.Move(gKey, Working, Waiting)
 	Deliver(r.h, testGroup1, testAI1)
-	r.waitUntil("4 turns drained", func() bool { return len(r.runtime.recorded()) == 4 })
+	r.waitUntil("5 turns drained", func() bool { return len(r.runtime.recorded()) == 5 })
 	turns := r.runtime.recorded()
-	if turns[2].text != "group:2" || !turns[2].turn.Jump || turns[3].text != "task:2" || r.home.ackCountFor(606) != 1 {
-		t.Fatalf("expected the jump's group:2 then task:2 turns, got %+v", turns)
+	if turns[2].text != "group:1" || !turns[2].turn.Jump || turns[3].text != "task:2" || turns[4].text != "group:1" || r.home.ackCountFor(606) != 1 {
+		t.Fatalf("expected the jump's group:1, then task:2 and group:1 turns, got %+v", turns)
 	}
 }
 

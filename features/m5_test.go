@@ -1051,14 +1051,17 @@ func (w *m5World) ownerPost(text, thread string, mentions []string) error {
 }
 
 func (w *m5World) ownerPostBody(text, thread string, mentions []string, body proto.TextBody) error {
-	var in any
+	var in, re any
 	if thread != "" {
 		in = thread
+	}
+	if body.At != nil {
+		re = in
 	}
 	_, err := w.ownerCmd(map[string]any{
 		"t": "post", "n": w.nextID(), "ts": w.cluster.Nodes[0].Host.Now().UnixMilli(), "g": w.groupID,
 		"kind": "text", "text": text, "thread": in, "main": thread == "",
-		"mentions": append([]string{}, mentions...), "re": nil, "body": body,
+		"mentions": append([]string{}, mentions...), "re": re, "body": body,
 	})
 	return err
 }

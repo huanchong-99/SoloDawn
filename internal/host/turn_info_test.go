@@ -359,6 +359,37 @@ func TestCorrectionsInTheThreadOfTheAIsTask(t *testing.T) {
 	}
 }
 
+// A correction names the task whose work it is about to every session but that
+// of the task, and only a task the host knows.
+func TestCorrectionsNameTheirTask(t *testing.T) {
+	r := newTeamLabelRig(t, "Q")
+	task := r.baseTask()
+	task.State, task.Assignee = "done", r.qTeam
+	r.h.Rows.Put(tGroupID, "task", tTaskID, mustJSON(t, task))
+	own, group := r.sess(r.qTeam, "Q-team", TaskSession, false), r.sess(r.qTeam, "Q-team", GroupSession, false)
+	other := own
+	other.Task = turnID("other-task")
+	for _, tc := range []struct {
+		s         Session
+		re        *string
+		doc, want string
+	}{
+		{own, &tTaskID, "", `About these words: "evenly"`},
+		{own, &tTaskID, "a.md", `About these words in "a.md": "evenly"`},
+		{group, &tTaskID, "", `About these words in T-12: "evenly"`},
+		{group, &tTaskID, "a.md", `About these words in "a.md" of T-12: "evenly"`},
+		{other, &tTaskID, "", `About these words in T-12: "evenly"`},
+		{group, nil, "", `About these words: "evenly"`},
+		{group, &tMsg2ID, "", `About these words: "evenly"`},
+	} {
+		msg := proto.MsgRow{Kind: "text", Text: "By person.", Re: tc.re, Body: mustJSON(t, proto.TextBody{At: &proto.TextAt{N: 7, Doc: tc.doc, Quote: "evenly"}})}
+		got, err := (&turnCtx{h: r.h, s: tc.s}).threadMsgText(msg)
+		if want := tc.want + "\nBy person."; err != nil || got != want {
+			t.Errorf("in the session of task %q: %q, %v; want %q", tc.s.Task, got, err, want)
+		}
+	}
+}
+
 func checkDirectAssignAuthorKinds(t *testing.T, r *teamLabelRig) {
 	t.Helper()
 	r.notes = nil

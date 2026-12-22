@@ -358,6 +358,27 @@ func TestDecidedItemMidTurnDeliveryBranches(t *testing.T) {
 		})
 	})
 
+	t.Run("a decided item held behind a jump waits for the jump turn to end", func(t *testing.T) {
+		jumpTest(t, func(t *testing.T, r *jumpRig) {
+			sd := &steerableDriver{}
+			Drivers["claude"] = sd
+			r.putGroup(true)
+			r.push(proto.Item{Item: 1, Why: "decided", Msg: testMsg1})
+			r.push(jumpMention(2, testMsg2, "", true))
+			r.putGroup(false)
+			r.deliver()
+			proc := sd.last()
+			if got := proc.steeredTexts(); len(got) != 0 {
+				t.Fatalf("steered into the jump turn: %q", got)
+			}
+			r.wantTurns(proc.fakeProc, "items 2")
+			r.wantHeld(1)
+			r.end(proc.fakeProc, "completed")
+			r.wantTurns(proc.fakeProc, "items 2", "items 1")
+			r.wantAcked(1, 2)
+		})
+	})
+
 	t.Run("commit error after steer logs without acking", func(t *testing.T) {
 		jumpTest(t, func(t *testing.T, r *jumpRig) {
 			sd := &steerableDriver{}

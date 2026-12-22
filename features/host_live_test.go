@@ -106,6 +106,12 @@ func hostLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 		s.did(host.Event{Kind: host.Did, Action: &host.Action{Act: "run", Name: "show-key", OK: true, Out: "key: " + key + "\n"}},
 			s.edit(file, "", "+KEY="+key+"\n"))
 	})
+	sc.Step(`^the AI runs a command with (\d+) lines of output, once with success and once without$`, func(lines int) {
+		for _, ok := range []bool{true, false} {
+			s.did(host.Event{Kind: host.Did, Action: &host.Action{Act: "run", Name: "make", OK: ok, Out: strings.Repeat("ok\n", lines) + "end"}})
+		}
+	})
+	sc.Step(`^the outputs the home has are the last (\d+) and the last (\d+) bytes$`, s.hasOutputs)
 	sc.Step(`^the AI says "([^"]+)"$`, func(words string) {
 		s.did(host.Event{Kind: host.Said, Words: words})
 		time.Sleep(time.Second) // twice as long as a step waits
@@ -188,6 +194,21 @@ func (s *liveScene) wait(what string, done func() bool) error {
 		}
 		return nil
 	})
+}
+
+// hasOutputs counts an output in bytes of JSON text. A line counts 4 bytes
+// there, so a cut between two characters may leave out up to 3.
+func (s *liveScene) hasOutputs(worked, failed int) error {
+	if err := s.wait("the two commands", func() bool { return len(s.home.steps()) == 2 }); err != nil {
+		return err
+	}
+	for i, limit := range []int{worked, failed} {
+		more := s.home.steps()[i].More
+		if n := len(accJSON(more)); n > limit || n < limit-3 || !strings.HasSuffix(more, "ok\nend") {
+			return fmt.Errorf("output %d has %d bytes, want %d: %.20q", i+1, n, limit, more)
+		}
+	}
+	return nil
 }
 
 func (s *liveScene) hasSteps(table *godog.Table) error {

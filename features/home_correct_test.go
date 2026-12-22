@@ -61,6 +61,12 @@ func homeCorrectSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	sc.Step(`^the correction names the task$`, func() error {
+		if m := w.disk[w.correction]; m.Re == nil || *m.Re != w.taskID {
+			return fmt.Errorf("the correction is %+v", m)
+		}
+		return nil
+	})
 	sc.Step(`^the task is still active and waits for nobody$`, func() error {
 		if state := w.state.Tasks[w.taskID].State; state != "active" {
 			return fmt.Errorf("the task is %s", state)
@@ -76,11 +82,13 @@ func (w *homeCorrectWorld) setTask(ai, state string) error {
 	return nil
 }
 
+// correct names the task the words come from, wherever the correction goes.
 func (w *homeCorrectWorld) correct(ai string, thread *proto.ID) error {
+	task := proto.ID(w.taskID)
 	p := proto.Post[proto.TextBody]{
 		HomeCommand: w.command("post", ""), Kind: "text", Thread: thread, Text: "Each person pays for what they ordered.",
-		Mentions: []proto.ID{proto.ID(w.members[ai])},
-		Body:     proto.TextBody{At: &proto.TextAt{N: w.now.UnixMilli() - 5000, Doc: "docs/rules.md", Quote: "Split the total evenly."}},
+		Mentions: []proto.ID{proto.ID(w.members[ai])}, Re: &task,
+		Body: proto.TextBody{At: &proto.TextAt{N: w.now.UnixMilli() - 5000, Doc: "docs/rules.md", Quote: "Split the total evenly."}},
 	}
 	w.correction = string(p.Nonce)
 	return w.send(w.devices["first"], p)
