@@ -15,6 +15,7 @@ import {
   takeAddAI,
   takeCreate,
 } from './groups.svelte';
+import type { LiveStep } from './live_shapes';
 import { goldens } from './mock';
 import * as p from './proto';
 import { lastChat, route } from './route.svelte';
@@ -1139,6 +1140,17 @@ describe('a home', () => {
     expect([...home.terminalSizes]).toEqual([]);
   });
 
+  it('gives live work to who watches the group it names, and drops the rest', () => {
+    const home = new Home(me);
+    const { link } = connect(home, [listed('one'), listed('two')]);
+    const heard: unknown[] = [];
+    home.groups[0].onwork = (push) => heard.push(push);
+    const live = (g: string): p.Push => ({ t: 'live', g, steps: [] });
+    for (const g of ['gone', 'two', 'one']) link.push(live(g));
+    link.push({ t: 'rows', g: 'one', rows: [text('a', 5)] });
+    expect(heard).toEqual([live('one')]);
+  });
+
   it('keeps a group that is listed again before the home has said where it went', async () => {
     const { home, group, link, asked } = await read(815);
     link.push({ t: 'groups', groups: [] });
@@ -1285,6 +1297,71 @@ describe('commands', () => {
     await vi.waitFor(() => expect(asked).toHaveLength(4));
     asked[3].answer({ re: 4, err: { code: 'conflict', msg: 'nothing to jump' } });
     expect(await refused).toEqual({ re: 4, err: { code: 'conflict', msg: 'nothing to jump' } });
+  });
+
+  describe('that correct an AI', () => {
+    const rules = {
+      n: 1798000002101,
+      ai: codex,
+      task,
+      k: 'doc',
+      text: 'docs/rules.md',
+      has: true as const,
+    };
+    const at = { task: rules.task, assignee: codex };
+
+    /** The post that says what is wrong with a step while the group holds the rows. */
+    async function corrected(step: LiveStep, quote: string, ...held: p.Row[]) {
+      const { group } = joined();
+      group.apply(held);
+      void group.correct(step, quote, 'By dishes, not by people.');
+      await vi.waitFor(() => expect(signed).toHaveLength(1));
+      return JSON.parse(signed.splice(0)[0]);
+    }
+
+    it('say which words of which step are wrong, as the wire example does', async () => {
+      const running = row('row-task', { id: at.task, assignee: at.assignee, state: 'running' });
+      const post = await corrected(rules, 'split by people', running);
+      expect(post).toEqual({
+        t: 'post',
+        n: expect.any(String),
+        ts: 1763600000000,
+        g: website,
+        kind: 'text',
+        thread: task,
+        main: false,
+        text: 'By dishes, not by people.',
+        mentions: [codex],
+        re: null,
+        body: { at: { n: rules.n, doc: 'docs/rules.md', quote: 'split by people' } },
+      });
+      const example = JSON.parse(goldens['post-text-at']);
+      expect(Object.keys(post)).toEqual(Object.keys(example));
+      expect(Object.keys(post.body.at)).toEqual(Object.keys(example.body.at));
+      p.decode(p.Post, JSON.stringify(post));
+    });
+
+    it('name a document only when the step is a version of one', async () => {
+      const post = await corrected({ ...rules, k: 'act', act: 'edit' }, 'by people');
+      expect(post.body).toEqual({ at: { n: rules.n, quote: 'by people' } });
+    });
+
+    it('go to the thread of a task only while the AI is at it', async () => {
+      const of = (changes: object) => row('row-task', { ...at, id: at.task, ...changes });
+      const thread = async (step: LiveStep, ...held: p.Row[]) =>
+        (await corrected(step, 'words', ...held)).thread;
+      expect(await thread(rules, of({ state: 'review' }))).toBe(task);
+      expect(await thread(rules, of({ state: 'done' }))).toBeNull();
+      expect(await thread(rules, of({ state: 'cancelled' }))).toBeNull();
+      expect(await thread(rules, of({ state: 'running', assignee: user }))).toBeNull();
+      expect(await thread(rules)).toBeNull();
+      expect(await thread({ ...rules, task: undefined }, of({ state: 'running' }))).toBeNull();
+    });
+
+    it('quote the beginning of many words, and no half of a character', async () => {
+      const post = await corrected(rules, `${'😀'.repeat(500)}rest`);
+      expect(post.body.at.quote).toBe('😀'.repeat(500));
+    });
   });
 
   it('create a group that the nonce names, as the wire example of the command has it', async () => {

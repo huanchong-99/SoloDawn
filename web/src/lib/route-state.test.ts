@@ -67,12 +67,13 @@ describe('route', () => {
     expect(route).toEqual({ page: 'nodes', params: {}, dir: -1 });
   });
 
-  it('names the group of its chat and of its board, and of no other page', async () => {
+  it('names the group of its chat, its board and its live work, and of no other page', async () => {
     const mod = await loadModule('#/groups/g1/board/2');
     expect(mod.groupOnPage()).toBe('g1');
     for (const [hash, g] of [
       ['#/groups/g2', 'g2'],
       ['#/groups/g3/board', 'g3'],
+      ['#/groups/g4/live/a1', 'g4'],
       ['#/terminal/g3/m', undefined],
       ['#/groups', undefined],
     ] as const) {
