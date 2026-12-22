@@ -2,7 +2,7 @@ package host
 
 import (
 	"errors"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -61,12 +61,16 @@ func TestATurnThatNothingCameBackForIsToldAgain(t *testing.T) {
 
 func TestATurnThatCouldNotStartIsToldAgain(t *testing.T) {
 	jumpTest(t, func(t *testing.T, r *jumpRig) {
+		folder := func(path string) {
+			key := SessionKey{Group: runGroup1, Member: runAI1}
+			agtCheck(t, r.h.Sessions.Update(key, func(s *Session) { s.Folder = path }))
+		}
 		r.drv.startErr = errors.New("no such program")
 		r.push(proto.Item{Item: 1, Why: "notice"})
 		r.drv.startErr = nil
-		agtCheck(t, os.Rename(r.dir, r.dir+".away"))
+		folder(filepath.Join(r.dir, "gone"))
 		r.push(proto.Item{Item: 2, Why: "notice"})
-		agtCheck(t, os.Rename(r.dir+".away", r.dir))
+		folder(r.dir)
 		r.push(proto.Item{Item: 3, Why: "notice"})
 		r.wantTurns(r.drv.lastProc(), "items 1\n\nitems 2\n\nitems 3")
 	})
