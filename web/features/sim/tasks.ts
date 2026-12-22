@@ -5,6 +5,7 @@
 // any other just works.
 import type * as p from '../../src/lib/proto';
 import { words } from './content';
+import { ids } from './ids';
 import { task as taskRow, type Fields } from './rows';
 import { Scene, type Msg, type Task } from './scene';
 
@@ -27,6 +28,8 @@ export class Tasks extends Scene {
   /** Answers the messages queued for an AI while it was busy, once its turn ends: when it waits
    *  for a card, or hands the task on. Set by the talk. */
   drain: (g: string, ai: string) => boolean = () => false;
+  /** An AI said a line of its script. Set by the live work. */
+  said: (g: string, t: Task, text: string) => void = () => {};
 
   // The script of a task, and the stages it has passed, are kept with the world.
   flags(id: string) {
@@ -150,7 +153,8 @@ export class Tasks extends Scene {
 
   /** Moves the task on after a while, once. */
   kick(g: string, id: string, ms = step) {
-    if (this.#scheduled.has(id)) return;
+    // The tasks of the dinner follow their story instead (live.ts).
+    if (this.#scheduled.has(id) || ids.mealTasks.includes(id)) return;
     this.#scheduled.add(id);
     this.world.after(ms, () => {
       this.#scheduled.delete(id);
@@ -185,6 +189,7 @@ export class Tasks extends Scene {
   }
 
   #say(g: string, t: Task, text: string, by = t.assignee) {
+    this.said(g, t, text);
     this.post('progress', { g, by, thread: t.id, text });
   }
 
@@ -262,6 +267,7 @@ export class Tasks extends Scene {
 
   /** Task-machine row 5: the assignee's report completes the task directly. */
   #report(g: string, t: Task) {
+    this.said(g, t, words.report);
     const report = this.post('report', { g, by: t.assignee, thread: t.id, text: words.report });
     this.setAI(g, t.assignee, { state: 'waiting', task: undefined });
     this.drain(g, t.assignee);

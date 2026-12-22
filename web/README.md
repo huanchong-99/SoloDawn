@@ -157,8 +157,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
   An address fits a path when it has as many segments, every word is equal and every parameter
   is given, except an optional last one (such as `:task?`); no address fits two paths. The board
   and the live work also take `?task=<task id>` (`task` in the table); on any other page a `?` is
-  part of the last parameter. The live work has an address and no page of its own yet: it shows
-  the group's chat. A `#join=`
+  part of the last parameter. A `#join=`
   fragment is passed intact to the join form; `#/join` alone, which "Join a group" of the group
   list opens, asks for an invitation code. Parameters are
   read with `decodeURIComponent`; `href(page, params)` writes an address with
@@ -167,10 +166,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
   `Params<'chat'>` is `{ g: string }`. The navigation has three entries (`tabs`); a page outside
   them marks none. The shell finds a page's component by file name. Focus goes to the main
   landmark when another page component is shown;
-  between the group list, a chat and its board, one component, the chat and board move focus themselves.
+  between the group list, a chat, its board and its live work, one component, these three move
+  focus themselves.
 
 - **Whole screen.** A route's `full` is written to `<div class="app" data-full>`: `phone` hides
-  the top bar and the bottom navigation below 768 px (an open chat or board, whose head is its bar, and the
+  the top bar and the bottom navigation below 768 px (an open chat, board or live page, whose head is its bar, and the
   terminal), `always` hides them and the side navigation at every width (onboarding and join).
   The banners stay in both.
 - **Connection.** The shell decides once, when it starts, where the homes come from, and hands
@@ -379,7 +379,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   whole simulated world answers behind the live connection (`src/main.ts` loads
   `features/sim/install.ts` before `boot`, which installs a fake `connect` through `simulate` of
   `peer.ts`, a stand-in service worker registration and notifications for reminders). The "演示"
-  panel stands for what happens outside the browser: other people, the AIs and the computers.
+  panel stands for what happens outside the browser: other people, the AIs and the computers. The
+  group about a dinner plays its story when its live page is first opened.
   Everything above the connection is the client's own code. `?demo=fresh` starts before
   onboarding, `?demo=pairfail` with a computer the browser cannot reach, and `&reset` starts the
   world again. The production build contains none of it. The demo writes the same IndexedDB
@@ -637,9 +638,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   stood there) or `gone`. A block that is still there keeps its `key`, so a page that draws each
   block under it keeps the element, and a selection in it.
 - **Group pages.** `#/groups` is the group list, `#/groups/<group id>` the chat of that group, and
-  `#/groups/<group id>/board[/<num>]` its board; `routes/Groups.svelte` draws all three, from
-  `params.g`, `route.page` and `params.num`. The chat head holds a `<nav>` switching between Chat
-  and Board, with a dawn count on Board whenever cards on it wait for the reader (the visible count
+  `#/groups/<group id>/board[/<num>]` its board, and `#/groups/<group id>/live[/<ai>]` the live
+  work of its AIs; `routes/Groups.svelte` draws all four, from `params` and `route.page`. The chat
+  head holds a `<nav>` switching between Chat, Board and Live, with a dawn count on Board whenever cards on it wait for the reader (the visible count
   is `aria-hidden` and paired with visually hidden text so screen readers do not double it). While
   the group the address names has not been read, the chat's place says so, with the way back to the
   list.
@@ -647,8 +648,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
     has the page and its back button leads to the list. With no group open the list has the page
     below 900 px, with the cards that wait as a bar above it; from 900 px they are an overview
     beside the list. On a phone an open chat or board also takes the place of the top bar and the
-    bottom navigation: its route asks the shell for the whole screen, and the Chat / Board switcher
-    wraps onto its own row under the group name.
+    bottom navigation: its route asks the shell for the whole screen, and the switcher of the views
+    wraps onto its own row under the group name. The live work has the whole width at every size.
   - The main line is a reversed scroller with one child, so the newest message is in view when it
     opens, and a page added above moves nothing. While the top of what is read is in view, or
     within 600 px of it, the page before is fetched; when it cannot be, because the home refused
@@ -896,9 +897,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
 - **What a person does with a task.** `src/lib/taskops.ts`, `TaskCard.svelte`, `TaskView.svelte`,
   `TaskMenu.svelte` and `TaskActions.svelte`. A `task` message in the main line is one compact row
   (`TaskCard.svelte`) showing the task's state dot, number, title, assignee, current words and an
-  "Open board" link, with a line of its own under it for the two steps (`work`, `done`) as a track
-  and where the task is in words (`taskSteps(...).line` in `src/lib/task.ts`); on a phone (640 px)
-  the picture and the current words stand under the number and the title, because the title leaves
+  "Open board" link, with a line of its own under it for the two steps (`work`, `done`) as a track,
+  where the task is in words (`taskSteps(...).line` in `src/lib/task.ts`) and, when an AI has it,
+  "Watch live". Its layout goes by the width of the card, not of the window: at 440 px or less the
+  picture and the current words stand under the number and the title, because the title leaves
   them no width there. The full task card (`TaskView.svelte`) opens in place under its task row on
   the board (`TaskEntry.svelte`), with its thread unfolded. The menu in the head of
   `TaskView.svelte` (a `popover`) holds what the reader may do: for an admin pause, resume,
@@ -967,6 +969,20 @@ file in `src/routes/`. It edits neither the shell nor another area:
     the reader announce in `.app > [role="status"]`. `jumpToMessage` (`src/lib/jump.ts`) opens the
     board, expands the requirement section and task entry, and focuses the card or thread when
     jumping to a task card, pending task-bound approval/decision/confirmation or thread message.
+- **Live page.** `src/components/live/` renders `#/groups/<g>/live[/<ai>][?task=]`: what each AI
+  says, does and writes as it works, read only. `Chat.svelte` loads it (with `doc.ts`) on first use,
+  makes the page's `LiveWork` and keeps the main line and the composer beside it: a column from
+  1180 px, a drawer below, and below 768 px the third choice of `Live.svelte`'s switch. The switch
+  parts the process and the documents below 860 px. `steps.ts` makes lines of steps (`lines`) and
+  says them in words (`saying`, `nowLine`); `tells` names the CLIs that send their work, and the
+  page of any other says that it cannot be shown yet. `Process.svelte` draws the lines. A paragraph
+  that arrives is written out by `typing.ts`, which hides words already drawn and brings them in,
+  and what comes after it waits; nothing is written out for a person who has read back, on opening,
+  in a hidden tab, when more than three paragraphs wait or under reduced motion. `Follow` keeps
+  the end in view while the person is there, and what they read in place when they are not.
+  `Sheet.svelte` draws a document, marks what its last change changed (`changes.ts`) and writes a
+  version that arrives into the page. The process is no live region: a screen reader reads it when
+  its user goes there.
 - **In-page notifications.** `src/components/notify/` mounts `Notifications.svelte` at `layer`
   (`order: 10`), backed by `Notifier` in `src/lib/notify.svelte.ts`. After a group's first sync it
   shows the live events for the reader: `approval`, `decision`, `brief` and `confirm` waiting on the
@@ -1151,7 +1167,7 @@ Platform limits:
 | `src/sw.ts`                    | service worker: `Reminder` push notifications and `notificationclick` card open                     |
 | `src/App.svelte`               | shell: navigation, top bar, banners, the page of the route                                          |
 | `src/Notice.svelte`            | the upgrade notice and the storage notice                                                           |
-| `src/routes/`                  | one component per page; `Groups.svelte` is the list, a chat and its board                           |
+| `src/routes/`                  | one component per page; `Groups.svelte` is the list, a chat, its board and its live work            |
 | `src/routes/Join.svelte`       | invitation landing page, using the onboarding header and hero styles                                |
 | `src/routes/dev/`              | `States.svelte`: message and board examples and mounting points, for a dev server                   |
 | `src/components/`              | shared parts: `Icon` (line icons), `Avatar`, `Failure`, `Mount`, `Rich` (a text)                    |
@@ -1178,6 +1194,7 @@ Platform limits:
 | `src/components/nodes/`        | top-bar and phone-chat indicator, add-browser pairing dialog                                        |
 | `src/components/stop/`         | "Stop AIs" and its panel, the paused notice, the offline banner and card strip                      |
 | `src/components/queue/`        | `Waits.svelte`: a message waits for a busy AI, and can go first                                     |
+| `src/components/live/`         | the live page: process, documents, tabs of the AIs, who is watching                                 |
 | `src/components/notify/`       | live in-page notifications mounted at `layer`                                                       |
 | `src/components/driver/`       | what an AI's `driver` offers: account types, whether there is one to choose, the terminal action    |
 | `src/components/pairing/`      | onboarding status and CLI account cards, `#pair=` mount                                             |
@@ -1213,6 +1230,7 @@ Platform limits:
 | `features/nodes.spec.ts`       | steps of `../features/web_nodes.feature`                                                            |
 | `features/stop.spec.ts`        | steps of `../features/web_stop.feature`                                                             |
 | `features/queue.spec.ts`       | steps of `../features/web_queue.feature`                                                            |
+| `features/live.spec.ts`        | steps of `../features/web_live.feature`                                                             |
 | `features/notify.spec.ts`      | steps of `../features/web_notify.feature`                                                           |
 | `features/onboarding.spec.ts`  | steps of `../features/web_onboarding.feature`                                                       |
 | `features/permissions.spec.ts` | steps of `../features/web_permissions.feature` (WP.1–WP.9)                                          |

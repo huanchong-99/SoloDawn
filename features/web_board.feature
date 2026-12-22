@@ -89,7 +89,7 @@ Feature: The board of a group
     Then the overview is not drawn for one requirement and the section head scrolls with the page
     And the state words of the tasks are whole, also at 320 px
     And the actions of an entry open in a bottom sheet
-    And "Chat" and "Board" are links in a navigation, "Board" with aria-current "page"
+    And "Chat", "Board" and "Live" are links in a navigation, "Board" with aria-current "page"
     When Alex presses the chip "E-812" on E-820
     Then the row of E-812 is in view and has the focus
     When Alex presses the chip "t11-proto · 9f2c1ab"

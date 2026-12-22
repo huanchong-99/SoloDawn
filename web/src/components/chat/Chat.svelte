@@ -5,6 +5,7 @@
   import { addingAI, homes, type Group } from '../../lib/groups.svelte';
   import { release } from '../../lib/jump';
   import { addDisabledReason, hasAI, workingAis } from '../../lib/members';
+  import { LiveWork } from '../../lib/live.svelte';
   import type { Net } from '../../lib/net.svelte';
   import { card as cardOf, mounts, side } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -14,6 +15,8 @@
   import BoardView from '../board/BoardView.svelte';
   import { boardNeeds, counted } from '../board/view';
   import Icon from '../Icon.svelte';
+  import type { Pane } from '../live/pane';
+  import Watching from '../live/Watching.svelte';
   import Mount from '../Mount.svelte';
   import { Arrivals } from './arrivals.svelte';
   import Composer from './Composer.svelte';
@@ -23,14 +26,27 @@
   /** The chat of one group: its main line, newest at the bottom, and the composer, with what the
    *  areas mount in its head, above its main line and beside it (lib/mounts.svelte.ts). With
    *  `board` its board stands in place of the main line and the composer; `num` opens one of its
-   *  requirements there. */
+   *  requirements there. With `live` the work of its AIs has the page, of `ai` and of one task
+   *  when the address names them, and the main line and the composer become the column beside it,
+   *  a drawer where there is no room for one, and one of its panes on a phone. */
   let {
     group,
     net,
     board = false,
+    live = false,
     num,
     taskId,
-  }: { group: Group; net: Net; board?: boolean; num?: string; taskId?: string } = $props();
+    ai,
+  }: {
+    group: Group;
+    net: Net;
+    board?: boolean;
+    live?: boolean;
+    num?: string;
+    taskId?: string;
+    ai?: string;
+  } = $props();
+  const view = $derived(board ? 'board' : live ? 'live' : 'chat');
   const needs = $derived(boardNeeds(group).length);
   // Each card that comes to wait for the person sends one pulse through the waiting strip; the
   // two names alternate so that the next arrival starts the animation again.
@@ -44,19 +60,47 @@
     ),
   );
   const pulse = $derived(arrivals.count ? ['a', 'b'][arrivals.count % 2] : undefined);
-  // Chat and board have changed places since the chat opened: the one that comes in arrives as a
+  // The views have changed places since the chat opened: the one that comes in arrives as a
   // page does. What the chat opens with arrives with the chat.
   let switched = $state(false);
-  let last = untrack(() => board);
+  let last = untrack(() => view);
   $effect(() => {
-    if (board === last) return;
-    last = board;
+    if (view === last) return;
+    last = view;
     switched = true;
   });
 
+  // The live work of the group is watched while its page is open.
+  const work = $derived(live ? new LiveWork(group) : undefined);
+  $effect(() => work?.watch());
+  const beside = new MediaQuery('min-width: 1180px');
+  const phone = new MediaQuery('max-width: 767px');
+  let drawer = $state(false);
+  let pane = $state<Pane>('work');
+  let fold = $state<HTMLButtonElement>();
+  /** The drawer with the main line is over the live work. */
+  const over = $derived(live && drawer && !beside.current && !phone.current);
+  const lineShown = $derived(!live || beside.current || (phone.current ? pane === 'chat' : drawer));
+  $effect(() => {
+    if (!live) drawer = false;
+    else side.open = false;
+  });
+  // What came to the main line while it was out of view.
+  let readTo = $state(untrack(() => group.main.at(-1)?.pos ?? 0));
+  $effect(() => {
+    if (lineShown || !group.live) readTo = group.main.at(-1)?.pos ?? 0;
+  });
+  const unread = $derived(group.main.filter(({ pos }) => pos > readTo).length);
+
+  async function turnDrawer(open: boolean) {
+    drawer = open;
+    await tick();
+    (open ? scroller : fold)?.focus({ preventScroll: true });
+  }
+
   // The side panel has a column from 1024 px; below that it slides over, closed on each chat.
   // While it is over the chat, focus is in it and the chat behind it cannot be reached.
-  const sided = mounts['chat.side'].length > 0;
+  const sided = $derived(mounts['chat.side'].length > 0 && !live);
   side.open = false;
   const sliding = new MediaQuery('max-width: 1023px');
   const covered = $derived(side.open && sliding.current);
@@ -76,7 +120,9 @@
   // Escape closes the panel over the chat, unless a dialog took it, or a part already did.
   function escape(event: KeyboardEvent) {
     const inDialog = event.target instanceof Element && event.target.closest('dialog');
-    if (event.key === 'Escape' && covered && !event.defaultPrevented && !inDialog) closeSide();
+    if (event.key !== 'Escape' || event.defaultPrevented || inDialog) return;
+    if (covered) closeSide();
+    else if (over) turnDrawer(false);
   }
 
   const paging = $derived(group.paging());
@@ -126,9 +172,10 @@
     else if (untrack(() => away)) unseen = true;
   });
   // Opening a group moves keyboard focus to its main line, which then scrolls with the keys,
-  // unless opening the group already placed focus in its composer.
+  // unless opening the group already placed focus in its composer. Beside the live work it is
+  // not what the page is for.
   $effect(() => {
-    if (scroller && !document.activeElement?.closest('.composer')) {
+    if (scroller && !live && !document.activeElement?.closest('.composer')) {
       scroller.focus({ preventScroll: true });
     }
   });
@@ -155,29 +202,55 @@
   onpointerdown={() => (keys = false)}
 />
 
-<section class="chat" class:keys class:sided aria-label={group.name}>
+<section
+  class="chat"
+  class:keys
+  class:sided
+  class:watch={live}
+  data-pane={live ? pane : undefined}
+  aria-label={group.name}
+>
   <header class="chat-head" inert={covered}>
-    <a
-      class="icon-btn"
-      class:back={!board}
-      href={board ? href('chat', { g: group.g }) : href('groups')}
-      aria-label={t(board ? 'chat.back.conversation' : 'chat.back')}
-    >
-      <Icon name="back" />
-    </a>
-    <Avatar id={group.g} name={group.name} group size="sm" />
-    <div class="bar-title">
-      <h2>{group.name}</h2>
-      <p>
-        {#if group.info}
-          {t('chat.members')}
-          {group.members.length}
-          {#if group.home.name}· <Icon name="home" sm /> {group.home.name}{/if}
-        {:else}&nbsp;{/if}
-      </p>
+    <div class="ident">
+      <a
+        class="icon-btn"
+        class:back={!board}
+        href={view === 'chat' ? href('groups') : href('chat', { g: group.g })}
+        aria-label={t(view === 'chat' ? 'chat.back' : 'chat.back.conversation')}
+      >
+        <Icon name="back" />
+      </a>
+      <Avatar id={group.g} name={group.name} group size="sm" />
+      <div class="bar-title">
+        <h2>{group.name}</h2>
+        <p>
+          {#if group.info}
+            {t('chat.members')}
+            {group.members.length}
+            {#if group.home.name}· <Icon name="home" sm /> {group.home.name}{/if}
+          {:else}&nbsp;{/if}
+        </p>
+      </div>
     </div>
-    <nav class="views" aria-label={t('board.views')} style:--at={board ? 1 : 0}>
-      <a href={href('chat', { g: group.g })} aria-current={board ? undefined : 'page'}>
+    {#if live}
+      <button
+        type="button"
+        class="btn btn-sm to-chat"
+        bind:this={fold}
+        aria-expanded={drawer}
+        aria-controls="chat-talk"
+        onclick={() => turnDrawer(!drawer)}
+      >
+        <Icon name="chat" sm />{t('live.chat')}
+        {#if unread}<span class="count">{unread}</span>{/if}
+      </button>
+    {/if}
+    <nav
+      class="views"
+      aria-label={t('board.views')}
+      style:--at={['chat', 'board', 'live'].indexOf(view)}
+    >
+      <a href={href('chat', { g: group.g })} aria-current={view === 'chat' ? 'page' : undefined}>
         {t('board.chat')}
       </a>
       <a href={href('board', { g: group.g })} aria-current={board ? 'page' : undefined}>
@@ -187,7 +260,14 @@
           <span class="sr">({counted('board.needs', needs)})</span>
         {/if}
       </a>
+      <a href={href('live', { g: group.g })} aria-current={live ? 'page' : undefined}>
+        {t('live.view')}
+      </a>
     </nav>
+    {#if work}
+      <span class="grow"></span>
+      <Watching live={work} most={phone.current ? 2 : 4} />
+    {/if}
     <Mount at="chat.head" props={{ group }} />
     {#if sided}
       <button
@@ -213,84 +293,102 @@
     <!-- What is above the composer holds on the board too: a paused group says so, with Resume. -->
     <div class="dock under-board" inert={covered}><Mount at="chat.write" props={{ group }} /></div>
   {:else}
-    <!-- The scroller is reversed and holds one child: its start is the bottom, so the newest
-       message is in view when it opens and stays there, and a page added above moves nothing.
-       Opening the chat puts focus on it, so that the keys scroll it. -->
-    <div
-      class="scroller"
-      class:turn={switched}
-      bind:this={scroller}
-      inert={covered}
-      tabindex="-1"
-      role="region"
-      aria-label={t('chat.line')}
-      onscroll={scrolled}
-    >
-      <div class="line">
-        <p class="edge" bind:this={edge} role={paging.busy ? 'status' : undefined}>
-          {#if stuck}
-            {t('chat.older.offline')}
-          {:else if paging.more}
-            <span class="dots" class:busy={paging.busy} aria-hidden="true">
-              <i></i><i></i><i></i>
-            </span>
-            <span class="sr">{t(paging.busy ? 'chat.older.busy' : 'chat.older')}</span>
-          {:else if group.main.length}
-            {t('chat.start')}
+    <div id="chat-talk" class="talk" class:open={drawer} inert={covered}>
+      <!-- The scroller is reversed and holds one child: its start is the bottom, so the newest
+         message is in view when it opens and stays there, and a page added above moves nothing.
+         Opening the chat puts focus on it, so that the keys scroll it. -->
+      <div
+        class="scroller"
+        class:turn={switched && !live}
+        bind:this={scroller}
+        tabindex="-1"
+        role="region"
+        aria-label={t('chat.line')}
+        onscroll={scrolled}
+      >
+        <div class="line">
+          <p class="edge" bind:this={edge} role={paging.busy ? 'status' : undefined}>
+            {#if stuck}
+              {t('chat.older.offline')}
+            {:else if paging.more}
+              <span class="dots" class:busy={paging.busy} aria-hidden="true">
+                <i></i><i></i><i></i>
+              </span>
+              <span class="sr">{t(paging.busy ? 'chat.older.busy' : 'chat.older')}</span>
+            {:else if group.main.length}
+              {t('chat.start')}
+            {/if}
+          </p>
+          {#each line as day (day.key)}
+            <section class="day" class:above={day.msgs.at(-1)!.msg.pos < group.gap}>
+              <p class="sep">
+                <time datetime={new Date(day.day).toISOString()}>
+                  {dayLabel(day.day, now(), prefs.lang)}
+                </time>
+              </p>
+              {#each day.msgs as { msg, joined } (msg.id)}
+                <Message {group} {msg} {joined} above={msg.pos < group.gap} />
+              {/each}
+            </section>
+          {:else}
+            {#if !paging.more}
+              <div class="empty blank">
+                <span class="blank-mark"><Icon name="chat" /></span>
+                <h3>{t('chat.empty.title')}</h3>
+                <p>{t(emptyBody)}</p>
+              </div>
+            {/if}
+          {/each}
+          <Replying {group} />
+          {#if group.info && hasAI(group) && !group.info.secretary}
+            <p class="nosec"><Icon name="alert" sm />{t('chat.nosecretary')}</p>
           {/if}
-        </p>
-        {#each line as day (day.key)}
-          <section class="day" class:above={day.msgs.at(-1)!.msg.pos < group.gap}>
-            <p class="sep">
-              <time datetime={new Date(day.day).toISOString()}>
-                {dayLabel(day.day, now(), prefs.lang)}
-              </time>
-            </p>
-            {#each day.msgs as { msg, joined } (msg.id)}
-              <Message {group} {msg} {joined} above={msg.pos < group.gap} />
-            {/each}
-          </section>
-        {:else}
-          {#if !paging.more}
-            <div class="empty blank">
-              <span class="blank-mark"><Icon name="chat" /></span>
-              <h3>{t('chat.empty.title')}</h3>
-              <p>{t(emptyBody)}</p>
+          {#if group.info && hasAI(group) && workingCount < 1}
+            <div class="need-ais">
+              <p><Icon name="alert" sm /><span>{t('chat.need_working_ais')}</span></p>
+              {#if group.info.secretary}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  disabled={Boolean(addReason)}
+                  onclick={() => (addingAI.g = group.g)}
+                >
+                  <Icon name="plus" sm /><span>{t('member.add')}</span>
+                </button>
+              {/if}
             </div>
           {/if}
-        {/each}
-        <Replying {group} />
-        {#if group.info && hasAI(group) && !group.info.secretary}
-          <p class="nosec"><Icon name="alert" sm />{t('chat.nosecretary')}</p>
+        </div>
+      </div>
+
+      <div class="dock">
+        {#if away}
+          <button class="btn btn-sm latest" onclick={() => toLatest()}>
+            <Icon name="down" sm />{t(unseen ? 'chat.latest.new' : 'chat.latest')}
+            {#if unseen}<i class="dot"></i>{/if}
+          </button>
         {/if}
-        {#if group.info && hasAI(group) && workingCount < 1}
-          <div class="need-ais">
-            <p><Icon name="alert" sm /><span>{t('chat.need_working_ais')}</span></p>
-            {#if group.info.secretary}
-              <button
-                type="button"
-                class="btn btn-sm btn-primary"
-                disabled={Boolean(addReason)}
-                onclick={() => (addingAI.g = group.g)}
-              >
-                <Icon name="plus" sm /><span>{t('member.add')}</span>
-              </button>
-            {/if}
-          </div>
-        {/if}
+        <Mount at="chat.write" props={{ group }} />
+        <Composer {group} {net} />
       </div>
     </div>
-
-    <div class="dock" inert={covered}>
-      {#if away}
-        <button class="btn btn-sm latest" onclick={() => toLatest()}>
-          <Icon name="down" sm />{t(unseen ? 'chat.latest.new' : 'chat.latest')}
-          {#if unseen}<i class="dot"></i>{/if}
-        </button>
+    {#if work}
+      {#if over}
+        <button
+          type="button"
+          class="scrim"
+          tabindex="-1"
+          aria-label={t('live.chat.close')}
+          onclick={() => turnDrawer(false)}
+        ></button>
       {/if}
-      <Mount at="chat.write" props={{ group }} />
-      <Composer {group} {net} />
-    </div>
+      <!-- The page and what it reads documents with are loaded when it is first opened. -->
+      {#await import('../live/Live.svelte') then { default: Live }}
+        <div class="stage" class:turn={switched} inert={over}>
+          <Live {group} live={work} {ai} task={taskId} phone={phone.current} {unread} bind:pane />
+        </div>
+      {/await}
+    {/if}
   {/if}
   {#if sided}
     <aside id="chat-side" class="side" class:open={side.open} aria-label={t('app.side')}>
@@ -526,6 +624,17 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
   }
+  /* Beside the live work the main line and its dock are one part; else they stand in the chat's own
+     rows. */
+  .talk {
+    display: contents;
+  }
+  .stage {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+  }
   .turn {
     animation:
       arrive var(--dur-3) var(--ease-out) backwards,
@@ -667,6 +776,9 @@
       align-self: flex-end;
       margin: var(--sp-2) var(--sp-2) 0;
     }
+  }
+  .ident {
+    display: contents;
   }
   .chat-head {
     display: flex;
@@ -860,7 +972,7 @@
     }
     /* On a phone the chat has the screen without the top bar. The group's name is worth more
        there than its picture. */
-    .chat-head > :global(.av) {
+    .ident > :global(.av) {
       display: none;
     }
     .side {
@@ -886,6 +998,145 @@
       order: 1;
       flex: 1 0 100%;
       margin-inline: var(--sp-1);
+    }
+  }
+  /* The live work: the main line keeps a column of its own at the left, with the group's name over
+     it, as wide as the head's first part. */
+  .watch .talk {
+    --av: 32px;
+    --bubble-w: 92%;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    min-height: 0;
+    border-right: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .watch .line,
+  .watch .talk :global(.composer) {
+    padding-inline: var(--sp-4);
+  }
+  /* A card takes the whole width of the column, as on a phone (Message.svelte). */
+  .watch .line :global(.sys) {
+    padding-left: 0;
+  }
+  .watch .line :global(.msg:has(.card) > .av) {
+    grid-row: 1;
+  }
+  .watch .line :global(.msg:has(.card) > .msg-body) {
+    grid-column: 1 / -1;
+  }
+  .to-chat,
+  .count {
+    flex: none;
+  }
+  .watch .chat-head {
+    gap: 12px;
+  }
+  .count,
+  .stage :global(.count) {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--sky);
+    color: var(--on-sky);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    animation: land var(--dur-4) var(--spring);
+  }
+  @media (min-width: 1180px) {
+    .watch {
+      grid-template-columns: var(--talk-w) minmax(0, 1fr);
+    }
+    .watch > :is(.chat-head, .top) {
+      grid-column: 1 / -1;
+    }
+    .watch .chat-head {
+      padding-left: 0;
+    }
+    .watch .ident {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: var(--talk-w);
+      height: 100%;
+      margin-right: 8px;
+      padding: 0 var(--sp-4);
+      border-right: 1px solid var(--line);
+    }
+    .watch :is(.back, .to-chat) {
+      display: none;
+    }
+  }
+  .watch {
+    --talk-w: 340px;
+    position: relative;
+  }
+  /* No room for a column: it slides over the page from the left, under the head, whose button
+     opens and closes it. */
+  @media (max-width: 1179px) and (min-width: 768px) {
+    .watch :is(.talk, .stage, .scrim) {
+      grid-area: 3 / 1 / 5;
+    }
+    .watch .talk {
+      z-index: 6;
+      width: var(--talk-w);
+      box-shadow: var(--shadow-dlg);
+      visibility: hidden;
+      opacity: 0;
+      transform: translateX(-24px);
+      transition:
+        transform var(--dur-out) var(--ease-in),
+        opacity var(--dur-out) var(--ease-in),
+        visibility 0s var(--dur-out);
+    }
+    .watch .talk.open {
+      visibility: visible;
+      opacity: 1;
+      transform: none;
+      transition:
+        transform var(--dur-3) var(--ease-out),
+        opacity var(--dur-1) var(--ease-out);
+    }
+    .scrim {
+      z-index: 5;
+      border: 0;
+      background: var(--scrim);
+      animation: appear var(--dur-2) var(--ease-out);
+    }
+  }
+  /* On a phone the views and who is looking fill one row, and the chat is a pane of the page. */
+  @media (max-width: 767px) {
+    .watch {
+      grid-template-rows: auto auto minmax(0, 1fr);
+    }
+    .watch .chat-head {
+      flex-wrap: nowrap;
+      gap: 8px;
+      min-height: 52px;
+      padding-block: 0;
+    }
+    .watch .views {
+      order: 0;
+      flex: none;
+      margin-inline: 0;
+    }
+    .watch :is(.to-chat, .bar-title),
+    .watch .chat-head > :global(.conn) {
+      display: none;
+    }
+    .watch .talk {
+      grid-row: 4;
+      border: 0;
+    }
+    .watch[data-pane='chat'] {
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+    }
+    .watch:not([data-pane='chat']) .talk {
+      display: none;
     }
   }
 </style>

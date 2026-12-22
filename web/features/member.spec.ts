@@ -589,7 +589,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           flushSync();
 
           const cards = all('.member');
-          expect(cards[0].querySelector('a')!.getAttribute('href')).toBe(
+          expect(cards[0].querySelector('.card-foot a')!.getAttribute('href')).toBe(
             `#/terminal/${website}/sec-ai`,
           );
           expect(cards[1].querySelector<HTMLButtonElement>('.card-foot button')!.disabled).toBe(
@@ -1009,9 +1009,11 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       When(
-        'the owner tabs from "Add AI" to the first card\'s button and presses Enter',
+        'the owner tabs from "Add AI" to the way to the first AI\'s work and the card\'s button and presses Enter',
         async () => {
           await page.locator('[data-guide="add-ai"]').focus();
+          await page.keyboard.press('Tab');
+          expect((await focus())[0]).toBe('Watch 秘书 live');
           await page.keyboard.press('Tab');
           expect(await focus()).toEqual(['Details of 秘书', 'false', false]);
           await page.keyboard.press('Enter');
@@ -1051,12 +1053,13 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         await page.keyboard.press('Space');
       });
       Then(
-        "the first card is closed, the parts under it slide up as what leaves does, and the next Tab stop is the second card's button",
+        "the first card is closed, the parts under it slide up as what leaves does, and after the way to its work the next Tab stop is the second card's button",
         async () => {
           await expect.poll(focus).toEqual(['Details of 秘书', 'false', false]);
           const { moved } = await recorded();
           expect(moved.length).toBeGreaterThanOrEqual(5);
           for (const slide of moved) expect([slide.how, slide.ms]).toEqual(['transform', 140]);
+          await page.keyboard.press('Tab');
           await page.keyboard.press('Tab');
           expect(await focus()).toEqual(['Details of Claude Code', 'false', false]);
         },
@@ -1192,7 +1195,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       });
       Then('the side panel is open with the member list and the chat behind it is inert', () => {
         expect(one('#chat-side').classList.contains('open')).toBe(true);
-        expect(one('.scroller').hasAttribute('inert')).toBe(true);
+        expect(one('.talk').hasAttribute('inert')).toBe(true);
         expect(texts('#chat-side .people .person > .grow')).toEqual(['Alex · You · Owner']);
       });
       When('the owner opens "Add AI" and presses Escape in the dialog', async () => {

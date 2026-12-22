@@ -587,8 +587,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       async () => {
         paths.set(workstation.store, { kind: 'relay', rtt: 90, since: Date.now() });
         openPage(`#/groups/${website}`, 1440);
-        await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
-        one<HTMLAnchorElement>('.line .task-row a').click();
+        await settled(() => expect(all('.line .task-row .board-link')).toHaveLength(1));
+        one<HTMLAnchorElement>('.line .task-row .board-link').click();
         await settled(() => expect(items()).toHaveLength(4));
       },
     );

@@ -1,0 +1,380 @@
+import { flushSync } from 'svelte';
+import { prefersReducedMotion } from 'svelte/motion';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { all, closePage, one, read, show, texts } from '../../../features/page';
+import { blocks, compare } from '../../lib/doc';
+import type { LiveStep } from '../../lib/live_shapes';
+import { prefs } from '../../lib/prefs.svelte';
+import Blocks from './Blocks.svelte';
+import { marked, plain, type Span } from './changes';
+import { Follow } from './follow.svelte';
+import { base, lines, saying } from './steps';
+import { rewrite, words, write } from './typing';
+
+beforeEach(() => {
+  prefs.lang = 'en';
+});
+afterEach(async () => {
+  await closePage();
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+});
+
+describe('the lines of the work', () => {
+  const day = Date.UTC(2026, 11, 20, 12);
+  const step = (n: number, k: string, changes: Partial<LiveStep> = {}): LiveStep => ({
+    n: day + n,
+    ai: 'ke',
+    k,
+    ...changes,
+  });
+
+  it('puts actions of one sort together and keeps the others apart', () => {
+    const drawn = lines([
+      step(1, 'act', { act: 'read' }),
+      step(2, 'act', { act: 'fetch' }),
+      step(3, 'act', { act: 'edit' }),
+      step(4, 'say', { text: 'Done.' }),
+      step(5, 'act', { act: 'edit' }),
+      step(6, 'msg'),
+      step(7, 'end', { text: 'failed' }),
+      step(8, 'end'),
+    ]);
+    expect(drawn.map((line) => [line.k, line.key - day, 'about' in line && line.about])).toEqual([
+      ['acts', 1, 'look'],
+      ['acts', 3, 'edit'],
+      ['say', 4, false],
+      ['acts', 5, 'edit'],
+      ['stop', 7, false],
+    ]);
+  });
+
+  it('says that the work goes on with another task or on another day, once there is some', () => {
+    const next = 24 * 3600_000;
+    const said = [
+      step(1, 'say', { task: 'a' }),
+      step(2, 'say', { task: 'b' }),
+      step(next, 'say', { task: 'b' }),
+    ];
+    expect(lines(said).map(({ k }) => k)).toEqual(['say', 'turn', 'say', 'turn', 'say']);
+    expect(lines([...said, step(2 * next, 'end')]).at(-1)!.k).toBe('say');
+  });
+
+  it('says what was done as one sentence', () => {
+    const act = (name: string, text?: string) => step(1, 'act', { act: name, text });
+    expect(saying([act('read', 'src/a.ts')])).toBe('Read a.ts');
+    expect(saying([act('read', 'a.ts'), act('read', 'a.ts')])).toBe('Read a.ts');
+    expect(saying([act('read', 'a'), act('search', 'b'), act('read', 'c'), act('web')])).toBe(
+      'Read 2 files, searched for b, used ',
+    );
+    expect(saying([act('run', 'make'), act('run', 'make')])).toBe('Ran 2 commands');
+    expect([base('C:\\work\\a.ts'), base('src/')]).toEqual(['a.ts', 'src/']);
+  });
+});
+
+describe('writing words out', () => {
+  const page = (html: string) => {
+    document.body.innerHTML = `<div>${html}</div>`;
+    return one('body > div');
+  };
+  const seen = () => all('.word:not(.unwritten)').map(({ textContent }) => textContent);
+
+  it('gives the marks and spaces after a word to it', () => {
+    expect(words('One, two. "Three"')).toEqual(['One, ', 'two. "', 'Three"']);
+  });
+
+  it('brings the words in one after the other, with a pause where a person makes one', () => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    const root = page('<p>One, two.</p><ul><li>Three</li></ul>');
+    write(root, done);
+    expect(seen()).toEqual(['One, ']);
+    expect(one('ul').classList.contains('unwritten')).toBe(true);
+    expect(one('.pen').previousElementSibling!.textContent).toBe('One, ');
+    vi.advanceTimersByTime(42 + 59);
+    expect(seen()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(seen()).toEqual(['One, ', 'two.']);
+    vi.advanceTimersByTime(42 + 129);
+    expect(done).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(done).toHaveBeenCalledOnce();
+    expect(all('.unwritten, .pen')).toEqual([]);
+    expect(root.textContent).toBe('One, two.Three');
+  });
+
+  it('writes a long text in about sixty steps', () => {
+    vi.useFakeTimers();
+    write(page(`<p>${'word '.repeat(150)}</p>`), () => {});
+    expect(seen()).toHaveLength(3);
+  });
+
+  it('is finished at once when it is asked to, and stopped as it is', () => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    const writing = write(page('<p>One two three</p>'), done);
+    writing.stop();
+    vi.advanceTimersByTime(1000);
+    expect(seen()).toEqual(['One ']);
+    writing.finish();
+    writing.finish();
+    expect(seen()).toEqual(['One ', 'two ', 'three']);
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('writes changes one after the other, and keeps what they replace until their turn', () => {
+    vi.useFakeTimers();
+    const chg = (was: string, now: string) => `<span class="chg" data-was="${was}">${now}</span>`;
+    page(`<p>${chg('ten', 'nine')}</p><p>${chg('', 'new')}</p>`);
+    const stop = rewrite(all('.chg'));
+    const shown = () =>
+      texts('p').map((text, i) => [text, all('p')[i].querySelector('del')?.className]);
+    expect(shown()).toEqual([
+      ['tennine', 'old'],
+      ['new', 'old'],
+    ]);
+    expect(all('.chg.unwritten')).toHaveLength(2);
+    vi.advanceTimersByTime(0);
+    expect(one('del').className).toBe('old going');
+    vi.advanceTimersByTime(380);
+    expect(all('.chg.unwritten')).toHaveLength(1);
+    expect(texts('p')).toEqual(['tennine', 'new']);
+    vi.advanceTimersByTime(240);
+    expect(all('del, .unwritten')).toEqual([]);
+    stop();
+  });
+
+  it('leaves alone what is gone from the page', () => {
+    vi.useFakeTimers();
+    page('<p><span class="chg" data-was="ten">nine</span></p>');
+    rewrite(all('.chg'))();
+    vi.advanceTimersByTime(2000);
+    expect(all('del.old:not(.going)')).toHaveLength(1);
+  });
+});
+
+describe('what changed in a block', () => {
+  const wordsOf = (text: string) => {
+    const [block] = blocks(text);
+    return 'words' in block ? block.words : [];
+  };
+  /** The changed words in brackets, each with what stood there. */
+  const change = (old: string, now: string) =>
+    marked(wordsOf(now), 'changed', wordsOf(old)).map((word) =>
+      word.k === 'chg' ? `[${plain(word.words)}|${word.was}]` : plain([word]),
+    );
+
+  it('marks from the first changed word to the last', () => {
+    expect(change('We pay ten each.', 'We pay nine each.')).toEqual([
+      'We pay ',
+      '[nine|ten]',
+      ' each.',
+    ]);
+    expect(change('We pay.', 'We all pay.')).toEqual(['We ', '[all |]', 'pay.']);
+  });
+
+  it('marks the whole of it when words were only taken away', () => {
+    expect(change('We all pay.', 'We pay.')).toEqual(['[We pay.|We all pay.]']);
+  });
+
+  it('marks a word in another type as one stretch with its neighbours', () => {
+    const [head, stretch, tail] = marked(
+      wordsOf('It is `ten` now ok'),
+      'changed',
+      wordsOf('It is old ok'),
+    );
+    expect(plain([head as never])).toBe('It is ');
+    expect((stretch as Span).words.map(({ k }) => k)).toEqual(['code', 'text']);
+    expect(plain([tail as never])).toBe(' ok');
+  });
+
+  it('marks all of a new block and nothing of one that is the same', () => {
+    expect(marked(wordsOf('New'), 'new')).toEqual([
+      { k: 'chg', words: [{ k: 'text', text: 'New' }], was: '' },
+    ]);
+    expect(marked(wordsOf('Same'), 'same')).toEqual(wordsOf('Same'));
+    expect(marked(wordsOf('**Same**'), 'changed', wordsOf('Same'))).toEqual(wordsOf('**Same**'));
+  });
+});
+
+describe('the blocks of a document', () => {
+  it('draws every sort of them', () => {
+    const text = [
+      '# One\n\n## Two',
+      'A **strong** *soft* ~~old~~ `code` [link](https://example.com/a)  \nword',
+      '> Quoted',
+      '```ts\nlet a;\n```',
+      '---',
+      '3. third\n4. fourth\n   - inner',
+      '- [x] done\n- [ ] open',
+      '| a | b | c |\n| :-: | --: | --- |\n| 1 | 2 | 3 |',
+    ].join('\n\n');
+    show(Blocks, { blocks: blocks(text) });
+    expect([read(one('h3.h1')), read(one('h4.h2'))]).toEqual(['One', 'Two']);
+    expect(['strong', 'em', 'p del', 'p code'].map((each) => read(one(each)))).toEqual([
+      'strong',
+      'soft',
+      'old',
+      'code',
+    ]);
+    const link = one<HTMLAnchorElement>('a');
+    expect([link.href, link.rel, all('p br').length]).toEqual([
+      'https://example.com/a',
+      'noreferrer',
+      1,
+    ]);
+    expect(texts('blockquote')).toEqual(['Quoted']);
+    expect([read(one('pre code')), all('hr').length, all('.gone').length]).toEqual([
+      'let a;',
+      1,
+      0,
+    ]);
+    expect(one('ol').getAttribute('start')).toBe('3');
+    expect(texts('ol > li > ul li')).toEqual(['inner']);
+    expect(texts('ul.tasks > li.task.on')).toEqual(['done']);
+    expect(texts('td')).toEqual(['1', '2', '3']);
+    expect([read(one('td.center')), read(one('td.end'))]).toEqual(['1', '2']);
+    expect(texts('tr.head th[scope=col]')).toEqual(['a', 'b', 'c']);
+  });
+
+  it('opens what stood before from what changed, also where something is gone', () => {
+    const old = blocks('Gone here.\n\n- one\n- two\n\n```\na\n```\n\n| a |\n| - |\n| 1 |\n| 2 |');
+    const now = blocks('- one\n\n```\nb\n```\n\n| a |\n| - |\n| 1 |');
+    const onshow = vi.fn();
+    show(Blocks, { blocks: compare(old, now), onshow });
+    const press = (element: Element, key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      element.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const places = all('.gone');
+    places.forEach((each) => each.click());
+    expect(onshow.mock.calls.map(([, was]) => was)).toEqual(['Gone here.', 'two', 'a', '2']);
+    expect(onshow.mock.calls.map(([at]) => at)).toEqual(places);
+    expect([press(places[0], 'Tab'), press(places[0], ' '), press(places[0], 'Enter')]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(onshow).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe('staying at the end', () => {
+  let grown: () => void;
+  let frames: (() => void)[];
+  const place = { scrollHeight: 1000, clientHeight: 300 };
+
+  function open() {
+    frames = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(changed: () => void) {
+          grown = changed;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('requestAnimationFrame', (next: () => void) => frames.push(next));
+    vi.stubGlobal('cancelAnimationFrame', () => (frames = []));
+    document.body.innerHTML = '<div><div></div></div>';
+    const scroller = one('body > div');
+    let top = 0;
+    const end = () => place.scrollHeight - place.clientHeight;
+    for (const key of ['scrollHeight', 'clientHeight'] as const)
+      Object.defineProperty(scroller, key, { get: () => place[key] });
+    Object.defineProperty(scroller, 'scrollTop', {
+      get: () => top,
+      set: (to: number) => {
+        top = Math.max(0, Math.min(to, end()));
+        scroller.dispatchEvent(new Event('scroll'));
+      },
+    });
+    const follow = new Follow();
+    const close = follow.attach(scroller);
+    return { scroller, follow, close };
+  }
+  const run = () => {
+    for (let i = 0; frames.length && i < 200; i += 1) frames.shift()!();
+  };
+  const grow = (by: number) => {
+    place.scrollHeight += by;
+    grown();
+  };
+  beforeEach(() => {
+    place.scrollHeight = 1000;
+    place.clientHeight = 300;
+  });
+
+  it('opens at its end and glides along as it grows', () => {
+    const { scroller } = open();
+    grown();
+    expect(scroller.scrollTop).toBe(700);
+    grow(200);
+    expect(scroller.scrollTop).toBeGreaterThan(700);
+    expect(scroller.scrollTop).toBeLessThan(900);
+    run();
+    expect(scroller.scrollTop).toBeGreaterThan(899);
+    grow(1000);
+    expect(scroller.scrollTop).toBe(1900);
+  });
+
+  it('waits for a size while it is not shown', () => {
+    place.clientHeight = 0;
+    const { scroller } = open();
+    grown();
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it('jumps along when reduced motion is asked for', () => {
+    vi.spyOn(prefersReducedMotion, 'current', 'get').mockReturnValue(true);
+    const { scroller } = open();
+    grown();
+    grow(200);
+    expect(scroller.scrollTop).toBe(900);
+  });
+
+  it('lets a person read back, also while it glides, until they are at the end again', () => {
+    const { scroller, follow } = open();
+    grown();
+    grow(200);
+    scroller.scrollTop = 650;
+    run();
+    expect([scroller.scrollTop, follow.on, follow.away]).toEqual([650, false, true]);
+    grow(100);
+    expect(scroller.scrollTop).toBe(650);
+    scroller.scrollTop = 900;
+    expect([follow.on, follow.away]).toEqual([false, true]);
+    scroller.scrollTop = 990;
+    expect([follow.on, follow.away]).toEqual([true, false]);
+  });
+
+  it('stays where something was opened, and offers the way back once the end is far', () => {
+    const { scroller, follow } = open();
+    grown();
+    follow.leave();
+    grow(40);
+    expect([scroller.scrollTop, follow.away]).toEqual([700, false]);
+    grow(100);
+    expect([scroller.scrollTop, follow.away]).toEqual([700, true]);
+    follow.toEnd();
+    run();
+    expect(scroller.scrollTop).toBeGreaterThan(839);
+  });
+
+  it('keeps what is read in place when older work comes in above it', async () => {
+    const { scroller, follow, close } = open();
+    grown();
+    scroller.scrollTop = 100;
+    const above = follow.above(Promise.resolve());
+    place.scrollHeight += 500;
+    await above;
+    expect(scroller.scrollTop).toBe(600);
+    close();
+    scroller.scrollTop = 0;
+    flushSync();
+    expect(follow.on).toBe(false);
+  });
+});

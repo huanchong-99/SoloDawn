@@ -1,6 +1,7 @@
 // The demo world: the computers, the groups they home, the people and AIs in them, and the clock
 // on which the AIs act. It is kept in this browser's localStorage, so that a reload finds the
 // world as it was; the work an AI was doing at that moment starts again from its task's row.
+import type { LiveStep } from '../../src/lib/live_shapes';
 import type * as p from '../../src/lib/proto';
 import { SimNode, type Agent, type NodeSpec, type NodeWorld } from './node';
 import type { Fields, Row } from './rows';
@@ -44,6 +45,7 @@ interface SavedNode {
   device: string;
   groups: [string, { name: string; seq: number; rows: [string, Row][] }][];
   moved: [string, string][];
+  live?: [string, LiveStep[]][];
   agents: Agent[];
   offline: boolean;
   paired: boolean;
@@ -65,6 +67,7 @@ export const storageKey = 'sd-demo-world';
 export interface Hands {
   command(node: SimNode, payload: Fields): Promise<object | undefined> | object | undefined;
   applied(node: SimNode, payload: Fields): void;
+  liveOpened(g: string): void;
   info(node: SimNode): p.HostInfoPush;
   workspaces(node: SimNode, agent: string): object;
   watchStart(node: SimNode, g: string, member: string): object;
@@ -172,6 +175,9 @@ export class World implements NodeWorld {
   applied(node: SimNode, payload: Fields) {
     this.hands.applied(node, payload);
   }
+  liveOpened(g: string) {
+    this.hands.liveOpened(g);
+  }
   info(node: SimNode) {
     return this.hands.info(node);
   }
@@ -209,6 +215,7 @@ export class World implements NodeWorld {
       device: node.device,
       groups: [...node.groups].map(([g, held]) => [g, { ...held, rows: [...held.rows] }]),
       moved: [...node.moved],
+      live: [...node.live],
       agents: node.agents,
       offline: node.offline,
       paired: node.paired,
@@ -224,6 +231,7 @@ export class World implements NodeWorld {
       for (const [g, group] of held.groups)
         node.groups.set(g, { ...group, rows: new Map(group.rows) as never });
       for (const [g, to] of held.moved) node.moved.set(g, to);
+      for (const [g, steps] of held.live ?? []) node.live.set(g, steps);
       Object.assign(node, { agents: held.agents, offline: held.offline, paired: held.paired });
     }
     // A group exported when the world was saved and not yet imported is imported now.

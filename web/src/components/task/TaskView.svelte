@@ -5,6 +5,7 @@
   import { jumpToMessage } from '../../lib/jump';
   import { t } from '../../lib/prefs.svelte';
   import type { TaskRow } from '../../lib/proto';
+  import { href } from '../../lib/route.svelte';
   import { taskBadge, taskKindBadges, taskSteps, threadPreview, waitBadge } from '../../lib/task';
   import Avatar from '../Avatar.svelte';
   import { taskWords } from '../board/view';
@@ -82,6 +83,11 @@
         <span>{group.nameOf(task.assignee)}</span>
         {#if assignee?.kind === 'ai' && assignee.host_name}
           <span class="muted">· {assignee.host_name}</span>
+        {/if}
+        {#if assignee?.kind === 'ai'}
+          <a class="to-live" href={href('live', { g: group.g, ai: assignee.id, task: task.id })}>
+            {t('live.open')}
+          </a>
         {/if}
       </span>
     </dd>
@@ -201,6 +207,10 @@
     gap: 6px;
     min-width: 0;
     vertical-align: middle;
+  }
+  .to-live {
+    flex: none;
+    font-weight: 500;
   }
 
   code {
