@@ -44,6 +44,7 @@ func s3DriverSteps(sc *godog.ScenarioContext, f fixtures) {
 func s3DriverDeclarations() error {
 	want := host.Capabilities{Accounts: []string{"api_key"}, Levels: []int{1, 3}, Approvals: "conn", Takeover: "none", Usage: []string{}}
 	for _, agent := range []string{"opencode", "qwen"} {
+		want.InstructionsAsText = agent == "qwen"
 		if !reflect.DeepEqual(host.DriverCaps[agent], want) {
 			return fmt.Errorf("%s capabilities = %+v, want %+v", agent, host.DriverCaps[agent], want)
 		}

@@ -254,19 +254,27 @@ func (w *hostDSHWorld) offers(usable bool, models ...string) error {
 }
 
 func (w *hostDSHWorld) whenProbeAgents() error {
-	db, err := store.Open(":memory:")
+	h, err := w.newHost()
 	if err != nil {
 		return err
+	}
+	w.found, err = h.Agents(context.Background(), true)
+	return err
+}
+
+func (w *hostDSHWorld) newHost() (*host.Host, error) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		return nil, err
 	}
 	w.cleanup(func() { db.Close() })
 	key := identity.Key(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))
 	h, _, err := host.New(db, key, time.Now)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	w.cleanup(func() { h.Settle() })
-	w.found, err = h.Agents(context.Background(), true)
-	return err
+	return h, nil
 }
 
 func (w *hostDSHWorld) thenDiscovered(version string, count int) error {
@@ -774,18 +782,36 @@ func (w *hostDSHWorld) givenSecretary() error {
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":1}}},
 		{"dir":"stdin","msg":{"method":"session/new"}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[]}}},
-		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":%q},{"type":"text","text":"assign task"}]}}},
+		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":%q}]}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}},
 		{"dir":"eof"}
-	]}`, inst))
+	]}`, inst+"\nassign task"))
 }
 
 func (w *hostDSHWorld) whenSecretaryRuns() error {
-	inst := host.Instructions(host.Session{Secretary: true})
-	var err error
-	w.events, err = runOneDSHTurn(host.Launch{
-		Folder: w.dir, Level: 1, Shim: []string{"solodawn", "mcp"}, Instructions: inst,
-	}, "assign task")
+	h, err := w.newHost()
+	if err != nil {
+		return err
+	}
+	ended := make(chan host.Event, 1)
+	hear := func(e host.Event) {
+		if e.Kind == host.TurnEnded {
+			ended <- e
+		}
+	}
+	dshHeard.Store(&hear)
+	w.cleanup(func() { dshHeard.Store(nil) })
+	key := host.SessionKey{Group: "g1", Member: "m1"}
+	s := host.Session{SessionKey: key, Kind: host.GroupSession, Folder: w.dir, Agent: "dsh", Secretary: true}
+	if err := errors.Join(h.Sessions.Create(s), host.Runner.Turn(context.Background(), h, key, "assign task", host.Turn{Kind: host.ItemsTurn})); err != nil {
+		return err
+	}
+	select {
+	case e := <-ended:
+		w.events = []host.Event{e}
+	case <-time.After(10 * time.Second):
+		err = errors.New("the secretary's turn has no end after 10 s")
+	}
 	return err
 }
 

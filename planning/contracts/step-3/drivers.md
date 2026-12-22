@@ -77,8 +77,9 @@ step 1 drivers:
   usage, approval request, exit), interrupt, close. After an interrupt the
   session can take its next turn or be resumed;
 - the instructions of `contracts/drivers.md` section 4 passed at session
-  start, and the turn text of its section 3, unchanged but for the one
-  sentence that section 5 of this file replaces;
+  start, or `instructions_as_text` declared (section 4), and the turn text of
+  its section 3, unchanged but for the one sentence that section 5 of this
+  file replaces;
 - model, permission and sandbox settings passed explicitly at every start;
 - detection by the program's own version command and sign-in failure
   reported as `login_invalid`, as in `contracts/drivers.md` 1.4;
@@ -112,6 +113,7 @@ node was built for. The table holds only what a switch of section 5 reads.
 | `levels` | list of `1`, `2`, `3`; always holds `1` | `2`: a sandbox of the CLI's own that lets it write inside the session's folder and stops writes outside it. `3`: a mode in which the CLI asks nothing | a level not listed is not offered. Without `2` and `3` the AI can be a secretary and answer questions, and can change no file for a task (`contracts/drivers.md` section 1) |
 | `approvals` | `tool` or `conn` | how the required approval channel (section 3, R-43) reaches the node. `tool`: the CLI calls the node's MCP tool `approve`. `conn`: requests arrive on the driver's own connection | never missing: a CLI without a channel is not built |
 | `takeover` | `new`, `resume` or `none` | an interactive command that resumes the same session in a terminal, with the level, the repository setting and the node's MCP server holding there as in structured mode. `new`: it can also start a session there with an id the node chose | `none`: no "open terminal" for this AI, and nothing to watch (step 2). `resume`: a session that has never run gets one structured turn first (`flows/takeover.md` A) |
+| `instructions_as_text` | `true` or `false` | `false`: the CLI takes the instructions of a session in a place of its own at each start | `true`: they are a part of the first text the session is told |
 | `usage` | list of `tokens`, `usd`, `window_pct`; may be empty | the CLI reports that figure in structured mode | a cap in a unit not listed cannot be set. `turns` always can: the node counts them |
 
 Rules for a declaration:
@@ -141,6 +143,7 @@ would be refused. The home knows nothing of it, and no row changes.
 | `agent.set` | an `account` not in `accounts` is refused with `bad_request` |
 | finding a CLI (`contracts/drivers.md` 1.4) | when `accounts` holds one type, the node stores it as the CLI's `account`, also over an earlier answer, so that nobody is asked (R-50) |
 | the tool list of a session | `approve` is listed only to a structured session of a driver with `approvals` `tool` (`contracts/mcp-tools.md` section 3) |
+| the first turn of a session, also of one that replaces a lost one | with `instructions_as_text` the host puts the instructions before its text. They are told again with it when nothing came back (`flows/agent-turn.md` step 7), so a driver never decides whether a session has them |
 | `takeover.start` | refused with `conflict` when `takeover` is `none`, before the checks that answer `relay`, `busy` or `cli` |
 | `takeover.start` for a session that has never run, which is the group session of a working AI without an unfinished task | `new`: the session starts in the terminal. `resume`: one structured turn comes first (`flows/takeover.md` A) |
 
@@ -356,7 +359,10 @@ Findings (2026-12-11):
   member's next new session. Nothing in the ACP interface changes it.
 - **Session lifecycle, cancel, resume, UTF-8:** `[verified on macOS]`
   `session/cancel` makes an in-flight `session/prompt` return
-  `{stopReason:"cancelled"}` at once and leaves the session usable;
+  `{stopReason:"cancelled"}` at once and leaves the session usable. One that
+  comes before DSH has asked its model loses the prompt: DSH writes a prompt
+  into the conversation at its first step, and a cancel 7 ms after the prompt
+  came before that (2026-12-22; `flows/agent-turn.md` step 7).
   `session/close` returns `{}`; `session/load` returns `-32601` (unsupported);
   `session/resume` restores the session and its model across process restarts
   without history replay; `session/list` returns persisted sessions newest first

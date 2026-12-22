@@ -59,6 +59,7 @@ type Session struct {
 	CLISession string `json:"cli_session"` // "" until the CLI's first start
 	State      State  `json:"state"`
 	LastActive int64  `json:"last_active"` // the last change of state, in Unix milliseconds
+	Untold     string `json:"untold"`      // what its turns told it since something last came back (Host.tell)
 }
 
 // A TurnKind says what a turn is made of. Every kind has the same header
@@ -83,6 +84,7 @@ type Turn struct {
 	Thread string   // the task whose thread the turn's last item is in; "" for the main line
 	Depth  int      // the depth of the call the turn answers; 0 when it answers none (flows/ask.md step 2)
 	Jump   bool     // the turn jumps the queue (flows/agent-turn.md C)
+	Again  bool     // the turn also tells what earlier turns told in vain (Host.tell)
 	// Coordinate is set for a turn of items that are not all main-line
 	// mentions: the secretary takes it at secretary_effort
 	// (contracts/step-3/profiles.md section 10).
@@ -137,7 +139,8 @@ type Sessions struct {
 
 const readSessions = `SELECT json_group_array(json_object('g', g, 'member', member, 'task', task, 'kind', kind,
 	'folder', folder, 'agent', agent, 'home', home, 'name', name, 'secretary', json(iif(secretary, 'true', 'false')),
-	'cli_session', coalesce(cli_session, ''), 'state', state, 'last_active', last_active)) FROM session`
+	'cli_session', coalesce(cli_session, ''), 'state', state, 'last_active', last_active,
+	'untold', untold)) FROM session`
 
 // loadSessions reads the table as the node starts. No process survived the
 // last run, so a session saved as working or waiting becomes dormant. One
@@ -228,9 +231,9 @@ func countOpen(rows map[SessionKey]Session) int {
 // table's lock.
 func (tx *Tx) set(s Session) error {
 	_, err := tx.Exec(`INSERT OR REPLACE INTO session(g, member, task, kind, folder, agent, home, name, secretary,
-		cli_session, state, last_active) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?)`,
+		cli_session, state, last_active, untold) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?)`,
 		s.Group, s.Member, s.Task, s.Kind, s.Folder, s.Agent, s.Home, s.Name, s.Secretary,
-		s.CLISession, s.State, s.LastActive)
+		s.CLISession, s.State, s.LastActive, s.Untold)
 	if err == nil {
 		tx.t.rows[s.SessionKey] = s
 	}
@@ -431,6 +434,7 @@ func (t *Sessions) Turn(key SessionKey) Turn {
 // request, is open for a session until done is called, once. While one is
 // open a turn is not silent (contracts/drivers.md 1.2, step 6).
 func (t *Sessions) Calling(key SessionKey) (done func()) {
+	t.heard(key)
 	t.count(key, 1)
 	return func() { t.count(key, -1) }
 }

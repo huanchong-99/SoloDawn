@@ -48,7 +48,34 @@ func (p *process) dshWrite(msg []byte) error {
 		"content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": text}}}})
 }
 
+// dshAsked keeps the prompt of the last request apart from what the model was
+// told: DSH writes it into the conversation when it asks the model. A
+// session/cancel that comes first ends the turn, and the prompt is lost.
+// Measured on 2026-12-22: the cancel came 7 ms after the prompt, and the next
+// prompt was the first message of the session.
+func (p *process) dshAsked(prompt json.RawMessage) {
+	var blocks []struct{ Text string }
+	json.Unmarshal(prompt, &blocks)
+	p.asked = ""
+	for _, block := range blocks {
+		p.asked += block.Text
+	}
+}
+
+// dshAnswer is something that comes back, so the model was asked.
+func (p *process) dshAnswer() {
+	p.told += p.asked
+	p.asked = ""
+}
+
+// dshRecall has the model say all it was told in the session.
+func (p *process) dshRecall() error {
+	p.dshAnswer()
+	return p.dshUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": p.told}})
+}
+
 func (p *process) dshUpdate(update map[string]any) error {
+	p.dshAnswer()
 	frame, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "session/update",
 		"params": map[string]any{"sessionId": json.RawMessage(p.session), "update": update}})
 	return send(p.stdout, frame)

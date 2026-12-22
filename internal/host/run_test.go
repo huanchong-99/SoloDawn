@@ -36,6 +36,7 @@ type fakeDriver struct {
 	launches []Launch
 	procs    []*fakeProc
 	startErr error
+	speaks   bool // its AIs say something in each turn, so that they were asked
 	makeProc func(ctx context.Context, idx int, l Launch) (*fakeProc, error)
 }
 
@@ -60,6 +61,7 @@ func (d *fakeDriver) Start(ctx context.Context, l Launch) (Process, error) {
 		p = newFakeProc(ctx, l)
 	}
 	d.mu.Lock()
+	p.speaks = d.speaks
 	d.procs = append(d.procs, p)
 	d.mu.Unlock()
 	return p, nil
@@ -129,6 +131,7 @@ type fakeProc struct {
 	ignoreClose  bool
 	autoComplete bool
 	autoReadyID  string
+	speaks       bool
 	interrupts   atomic.Int32
 	closedIn     bool
 	eventsClosed bool
@@ -167,6 +170,7 @@ func (p *fakeProc) Turn(text string) error {
 	err := p.turnErr
 	autoReady := p.autoReadyID
 	autoDone := p.autoComplete
+	speaks := p.speaks
 	first := len(p.turns) == 0
 	if err == nil {
 		p.turns = append(p.turns, text)
@@ -178,6 +182,9 @@ func (p *fakeProc) Turn(text string) error {
 	p.turnCh <- text
 	if first && autoReady != "" {
 		p.emit(Event{Kind: Ready, Session: autoReady})
+	}
+	if speaks {
+		p.emit(Event{Kind: Said, Words: "I am at it."})
 	}
 	if autoDone {
 		p.emit(Event{Kind: TurnEnded, Status: "completed"})
@@ -1649,7 +1656,7 @@ func TestNoSessionFailedResumeSyncAsyncAndFailures(t *testing.T) {
 		t.Fatalf("replacement launch wrong: count=%d session=%q", drv.count(), drv.lastLaunch().Session)
 	}
 	pNew := drv.proc(1)
-	if got := <-pNew.turnCh; got != "replaced prompt with 20 msgs" {
+	if got := <-pNew.turnCh; got != "orig text\n\nreplaced prompt with 20 msgs" {
 		t.Fatalf("replacement turn text = %q", got)
 	}
 	newTok := tokenFromLaunch(drv.lastLaunch())

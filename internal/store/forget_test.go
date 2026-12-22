@@ -45,7 +45,7 @@ func TestMigration4ForgetsTheGroupsOfRC1(t *testing.T) {
 	check(t, db.Close())
 
 	s := openDB(t, path)
-	equal(t, scalar[int](t, s.db, "PRAGMA user_version"), 5)
+	equal(t, scalar[int](t, s.db, "PRAGMA user_version"), 6)
 	for _, table := range []string{"row", "grp", "inbox", "kb", "perm", "session", "approval"} {
 		equal(t, scalar[int](t, s.db, "SELECT count(*) FROM "+table), 0)
 	}
@@ -55,7 +55,7 @@ func TestMigration4ForgetsTheGroupsOfRC1(t *testing.T) {
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(device) FROM push_sub"), "d-owner-phone")
 	equal(t, scalar[string](t, s.db, `SELECT (SELECT n FROM receipt)||(SELECT account FROM agent)||(SELECT item FROM audit)||
 		(SELECT day FROM usage)||(SELECT url FROM peer)||(SELECT conn FROM processed_offer)`), "n1team72026-11-20wss://rv.examplec1")
-	equal(t, columns(t, s, "session"), "g,member,task,kind,folder,agent,home,name,secretary,cli_session,state,last_active,report")
+	equal(t, columns(t, s, "session"), "g,member,task,kind,folder,agent,home,name,secretary,cli_session,state,last_active,report,untold")
 	equal(t, columns(t, s, "inbox"), "id,g,ai,host,why,msg,task,commit_id,env,not_before,created")
 	check(t, s.Write(func(tx *Tx) error {
 		id, err := tx.Enqueue(Item{Group: "g2", AI: "m", Host: "d-owner-mac", Why: "notice"},

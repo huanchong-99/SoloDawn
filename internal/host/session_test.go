@@ -386,16 +386,16 @@ func TestSessionTableKeepsMemoryAndStoreAlike(t *testing.T) {
 }
 
 func TestSessionTableThatCannotBeLoaded(t *testing.T) {
-	columns := "(g, member, task, kind, folder, agent, home, name, secretary, cli_session, state, last_active, report)"
+	columns := "(g, member, task, kind, folder, agent, home, name, secretary, cli_session, state, last_active, report, untold)"
 	cases := map[string][]string{
 		"no such table": {"DROP TABLE session"},
 		"the test refuses the update": {
-			"INSERT INTO session" + columns + " VALUES('g1', 'm7', '', 'group', 'repo', 'claude', 'home', 'Claude Code', 0, NULL, 'working', 1, NULL)",
+			"INSERT INTO session" + columns + " VALUES('g1', 'm7', '', 'group', 'repo', 'claude', 'home', 'Claude Code', 0, NULL, 'working', 1, NULL, '')",
 			"CREATE TRIGGER no_update BEFORE UPDATE ON session BEGIN SELECT RAISE(ABORT, 'the test refuses the update'); END",
 		},
 		"cannot unmarshal string": {
 			"DROP TABLE session", "CREATE TABLE session " + columns,
-			"INSERT INTO session VALUES('g1', 'm7', '', 'group', 'repo', 'claude', 'home', 'Claude Code', 0, NULL, 'dormant', 'soon', NULL)",
+			"INSERT INTO session VALUES('g1', 'm7', '', 'group', 'repo', 'claude', 'home', 'Claude Code', 0, NULL, 'dormant', 'soon', NULL, '')",
 		},
 	}
 	for want, statements := range cases {

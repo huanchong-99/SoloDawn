@@ -50,11 +50,10 @@ func useFakeDSH(t *testing.T, script string) {
 func dshLaunch(t *testing.T, session string, level int) Launch {
 	t.Helper()
 	return Launch{
-		Folder:       t.TempDir(),
-		Session:      session,
-		Level:        level,
-		Shim:         []string{"solodawn", "mcp", "--token", "t1"},
-		Instructions: "Be concise.",
+		Folder:  t.TempDir(),
+		Session: session,
+		Level:   level,
+		Shim:    []string{"solodawn", "mcp", "--token", "t1"},
 	}
 }
 
@@ -331,7 +330,7 @@ func TestDSHFullTurnPermissionUsageCancelAndUTF8(t *testing.T) {
 		` + dshSetModel(dshPro, `"result":{"configOptions":[]}`) + `,
 		{"dir":"stdin","msg":{"method":"session/set_config_option","params":{"configId":"reasoning_effort","value":"high"}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"configOptions":[]}}},
-		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":"Be concise."},{"type":"text","text":"你好，请检查文件"}]}}},
+		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session","prompt":[{"type":"text","text":"你好，请检查文件"}]}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"思考中"}}}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"$session","update":{"sessionUpdate":"tool_call","toolCallId":"c1","title":"bash","rawInput":{"command":"ls -la"}}}}},
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":77,"method":"session/request_permission","params":{"sessionId":"$session","toolCall":{"toolCallId":"c1"},"options":[{"optionId":"allow-once","kind":"allow_once"},{"optionId":"reject-once","kind":"reject_once"}]}}},

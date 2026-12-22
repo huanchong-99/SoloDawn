@@ -29,6 +29,8 @@ func init() {
 		Approvals: ApprovalConn,
 		Takeover:  TakeoverNone,
 		Usage:     []string{},
+
+		InstructionsAsText: true,
 	})
 }
 
@@ -109,9 +111,6 @@ func startDSHProcess(l Launch, cmd *exec.Cmd, stdin, stdout *os.File, stderr *ou
 		tools:   map[string]dshTool{},
 		cleanUp: cleanup,
 	}
-	if l.Session == "" {
-		p.instructions = l.Instructions
-	}
 	go p.run(stdout, sync.OnceValue(func() string {
 		stdout.Close()
 		cmd.Wait()
@@ -165,12 +164,11 @@ type dshTool struct {
 }
 
 type dshProcess struct {
-	launch       Launch
-	instructions string
-	stdin        *os.File
-	events       chan Event
-	ready        chan struct{}
-	cleanUp      func()
+	launch  Launch
+	stdin   *os.File
+	events  chan Event
+	ready   chan struct{}
+	cleanUp func()
 
 	mu       sync.Mutex
 	closed   bool
@@ -218,11 +216,6 @@ func (p *dshProcess) Turn(text string) error {
 	if p.startErr != nil {
 		return p.startErr
 	}
-	prompt := []map[string]string{{"type": "text", "text": text}}
-	if p.instructions != "" {
-		prompt = append([]map[string]string{{"type": "text", "text": p.instructions}}, prompt...)
-		p.instructions = ""
-	}
 	p.mu.Lock()
 	p.nextID++
 	id := p.nextID
@@ -231,7 +224,7 @@ func (p *dshProcess) Turn(text string) error {
 		JSONRPC: "2.0",
 		ID:      id,
 		Method:  "session/prompt",
-		Params:  map[string]any{"sessionId": p.session, "prompt": prompt},
+		Params:  map[string]any{"sessionId": p.session, "prompt": []map[string]string{{"type": "text", "text": text}}},
 	})
 	p.mu.Unlock()
 	return err

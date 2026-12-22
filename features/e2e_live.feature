@@ -113,6 +113,22 @@ Feature: The live work of an AI between two people's computers
     When Nova goes on and ends its task
     Then the correction is done with 1 edit
 
+  Scenario: Alex's correction comes before Nova has read the task for Pat's, and Pat's is still done as Pat said
+    Given Alex has Nova start a task, in which it writes the rules, and for Pat another one, which it changes them in after an interruption at its very start
+    And Nova ends its task
+    And Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."
+    And Alex agrees
+    When Nova is given the task "Write: Split the total by person.", and Alex corrects "Split the total evenly." in the document with "Say what a person owes."
+    And Nova ends its task
+    Then Nova was told "Write: Split the total by person." again in the turn that goes on
+    And Pat was sent this work of the task:
+      | step                     |
+      | end interrupted, 0 edits |
+      | edit docs/rules.md +3 -3 |
+      | doc docs/rules.md        |
+      | end completed, 1 edits   |
+    And the correction is done with 1 edit
+
   Scenario: Pat's correction that Alex refuses never reaches the AI
     Given Alex has Nova start a task, in which it runs its program, writes down the rules and holds
     When Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."

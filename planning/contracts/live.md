@@ -74,7 +74,9 @@ says that its owner is working with it directly.
   that no change was seen.
 - **`msgs`** names the messages of the `msg` steps of the turn. The turn that
   goes on after an interruption (`flows/agent-turn.md` step 14 and section E)
-  names those of the turn it continues as well. So does a turn that completes
+  names those of the turn it continues as well. So does a turn that tells
+  again what nothing came back for (`flows/agent-turn.md` step 7), a jump turn
+  included; that makes no second `msg` step. So does a turn that completes
   with its task submitted, whatever came in between: no turn follows it. The
   `edits` are the turn's own all the same: the home adds up what belongs to a
   message (section 6).

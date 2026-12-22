@@ -118,6 +118,8 @@ func TestStep1DriverDeclarationsMatchContract(t *testing.T) {
 		Approvals: "conn",
 		Takeover:  "none",
 		Usage:     []string{},
+
+		InstructionsAsText: true,
 	})
 	agtEqual(t, DriverCaps["opencode"], Capabilities{
 		Accounts:  []string{"api_key"},
@@ -132,6 +134,8 @@ func TestStep1DriverDeclarationsMatchContract(t *testing.T) {
 		Approvals: "conn",
 		Takeover:  "none",
 		Usage:     []string{},
+
+		InstructionsAsText: true,
 	})
 }
 

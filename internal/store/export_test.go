@@ -83,7 +83,7 @@ func verifyExportFile(t *testing.T, path string) {
 	db, err := sql.Open("sqlite", transferURI(path, "ro"))
 	check(t, err)
 	defer db.Close()
-	equal(t, scalar[int](t, db, "PRAGMA user_version"), 5)
+	equal(t, scalar[int](t, db, "PRAGMA user_version"), 6)
 	equal(t, scalar[string](t, db, "SELECT group_concat(name,',' ORDER BY name) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"),
 		"device_log,grp,inbox,push_sub,row")
 	equal(t, scalar[int](t, db, "SELECT count(*) FROM row"), 6)
@@ -123,7 +123,7 @@ func TestImportRefusesAFileOfAnotherVersion(t *testing.T) {
 	_, err = file.Exec("PRAGMA user_version=0")
 	check(t, err)
 	check(t, file.Close())
-	const refused = "the file was written by another version of SoloDawn (file version 0, this node 5)"
+	const refused = "the file was written by another version of SoloDawn (file version 0, this node 6)"
 	_, err = ExportedGroup(path)
 	equal(t, err.Error(), refused)
 	equal(t, target.ImportGroup("a", path, "owner", "P2", func(*Tx) error { return nil }).Error(), refused)

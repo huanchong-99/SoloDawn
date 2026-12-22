@@ -3,6 +3,7 @@
 package features
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -62,6 +63,7 @@ func e2eLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 			{waitFor: e2eLiveGoOn}, {say: "The rules are ready."}, submit}})
 	})
 	person := []cliAct{{file: e2eLiveRules, text: e2eLivePerson}}
+	changed := cliAct{file: e2eLiveRules, text: e2eLivePerson, before: e2eLiveEvenly}
 	goesOn := cliTurn{acts: []cliAct{{say: "I go on with the program."}, submit}}
 	sc.Step(`^Alex has Nova start a task, in which it writes the rules and works on until it is interrupted$`, func() error {
 		return w.novaWorks(cliTurn{acts: rules, interrupted: true}, cliTurn{acts: person}, goesOn)
@@ -75,8 +77,12 @@ func e2eLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 		return w.novaWorks(append(twice, cliTurn{acts: []cliAct{already, submit}})...)
 	})
 	sc.Step(`^Alex has Nova start a task, in which it writes the rules, and for Pat another one, in which it changes them and holds$`, func() error {
-		changes := []cliAct{{file: e2eLiveRules, text: e2eLivePerson, before: e2eLiveEvenly}, {waitFor: e2eLiveGoOn}, submit}
-		return w.novaStarts([]cliTurn{{acts: append(rules, submit)}}, []cliTurn{{acts: changes}})
+		changes := []cliAct{changed, {waitFor: e2eLiveGoOn}, submit}
+		return w.novaStarts(novaTask{turns: []cliTurn{{acts: append(rules, submit)}}}, novaTask{turns: []cliTurn{{acts: changes}}})
+	})
+	sc.Step(`^Alex has Nova start a task, in which it writes the rules, and for Pat another one, which it changes them in after an interruption at its very start$`, func() error {
+		return w.novaStarts(novaTask{turns: []cliTurn{{acts: append(rules, submit)}}},
+			novaTask{plan: "Write: Split the total by person.", turns: []cliTurn{{interrupted: true}, {acts: []cliAct{changed, submit}}}}, novaTask{})
 	})
 	sc.Step(`^Alex has Nova start a task, in which it counts to four$`, func() error {
 		return w.novaWorks(cliTurn{acts: []cliAct{{say: "One."}, {waitFor: "two"}, {say: "Two."}, {say: "Three."},
@@ -122,6 +128,20 @@ func e2eLiveCorrectSteps(sc *godog.ScenarioContext, w *e2eLiveWorld) {
 	})
 	sc.Step(`^Nova has changed the document, and Alex corrects "([^"]+)" in it with "([^"]+)"$`, func(quote, words string) error {
 		return w.corrects("Q", "Alex's correction", 2, quote, words)
+	})
+	sc.Step(`^Nova is given the task "([^"]+)", and Alex corrects "([^"]+)" in the document with "([^"]+)"$`, func(plan, quote, words string) error {
+		err := waitUntil(e2eLiveWait, "Nova to be given its next task", func() error {
+			_, err := w.taskTurns(plan)
+			return err
+		})
+		return errors.Join(err, w.corrects("Q", "Alex's correction", 1, quote, words), w.nextTask())
+	})
+	sc.Step(`^Nova was told "([^"]+)" again in the turn that goes on$`, func(plan string) error {
+		turns, err := w.taskTurns(plan)
+		if err != nil || len(turns) != 2 || !strings.HasPrefix(turns[1], turns[0]) || !strings.HasSuffix(turns[1], "Continue the task.") {
+			return errors.Join(err, fmt.Errorf("Nova was told %q", turns))
+		}
+		return nil
 	})
 	sc.Step(`^Alex is asked, and Nova has not been given the correction$`, w.waitsForAlex)
 	sc.Step(`^Alex agrees$`, func() error { return w.confirm("Q", "card") })
@@ -238,19 +258,30 @@ func (w *e2eLiveWorld) lines(steps []proto.LiveStep) []string {
 	return lines
 }
 
+// novaTask is what Nova does in a turn of its group session: it starts a task with this plan and these turns, or none
+// when there are no turns.
+type novaTask struct {
+	plan  string
+	turns []cliTurn
+}
+
 // novaWorks has Alex ask Nova, and Nova start a task with these turns.
-func (w *e2eLiveWorld) novaWorks(turns ...cliTurn) error { return w.novaStarts(turns) }
+func (w *e2eLiveWorld) novaWorks(turns ...cliTurn) error { return w.novaStarts(novaTask{turns: turns}) }
 
 // novaStarts has Alex ask Nova, and Nova start a task in each turn of its group session, with the turns of that task.
 // A script is read when a CLI starts, so the group session itself puts that of the task session in place before it
 // starts the task.
-func (w *e2eLiveWorld) novaStarts(tasks ...[]cliTurn) error {
+func (w *e2eLiveWorld) novaStarts(tasks ...novaTask) error {
 	c := w.cast
 	var group []cliTurn
-	for _, turns := range tasks {
+	for _, task := range tasks {
+		if len(task.turns) == 0 {
+			group = append(group, cliTurn{acts: []cliAct{{say: "The rules say so soon."}}})
+			continue
+		}
 		group = append(group, cliTurn{acts: []cliAct{
-			{file: filepath.Join(c.Q1.Root, s2QTeamCLI+".json"), text: claudeWorkScript(w.folder, turns...), untold: true},
-			{call: "start_task", arguments: map[string]any{"title": "Split the bill", "plan": "Write the rules, then the program."}},
+			{file: filepath.Join(c.Q1.Root, s2QTeamCLI+".json"), text: claudeWorkScript(w.folder, task.turns...), untold: true},
+			{call: "start_task", arguments: map[string]any{"title": "Split the bill", "plan": cmp.Or(task.plan, "Write the rules, then the program.")}},
 		}})
 	}
 	if err := c.WriteScript(c.Q1, s2QTeamCLI, claudeWorkScript(w.folder, group...)); err != nil {
@@ -373,13 +404,24 @@ func (w *e2eLiveWorld) notGiven() error {
 }
 
 // turnsWithWords is the texts that a CLI was given with the words of the correction in them.
-func (w *e2eLiveWorld) turnsWithWords() ([]string, error) {
+func (w *e2eLiveWorld) turnsWithWords() ([]string, error) { return w.turnsWith(w.words) }
+
+func (w *e2eLiveWorld) turnsWith(words string) ([]string, error) {
 	logs, err := w.cast.CLILogs()
 	var turns []string
 	for _, entry := range logs {
-		if strings.Contains(entry.Text, w.words) {
+		if strings.Contains(entry.Text, words) {
 			turns = append(turns, entry.Text)
 		}
+	}
+	return turns, err
+}
+
+// taskTurns is the texts with a plan in them, of which there is one at least.
+func (w *e2eLiveWorld) taskTurns(plan string) ([]string, error) {
+	turns, err := w.turnsWith(plan)
+	if err == nil && len(turns) == 0 {
+		err = fmt.Errorf("Nova was never given %q", plan)
 	}
 	return turns, err
 }

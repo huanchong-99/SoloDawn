@@ -25,7 +25,7 @@ func dshMember(t *testing.T, steps string) (*Host, *runHome, Session) {
 		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"sessionId":"$session","configOptions":[]}}},
 		{"dir":"stdin","msg":{"method":"session/prompt","params":{"sessionId":"$session"}}},
 		`+steps+`
-		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":"$id","result":{"stopReason":"end_turn"}}},
 		{"dir":"eof"}
 	]}`), 0o600))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -67,4 +67,27 @@ func TestDSHMemberTakesATurnAtTheLevelOfItsGroup(t *testing.T) {
 			agtEqual(t, [2]string{read("inside.txt"), read("../outside.txt")}, [2]string{tc.inside, tc.outside})
 		})
 	}
+}
+
+// Measured on 2026-12-22 with the real DSH: a correction interrupted the first
+// turn of a task 7 ms after its prompt. DSH had not asked its model yet and
+// forgot the prompt, and "Continue the task." was all that the model ever got.
+func TestDSHIsToldAgainWhatItWasInterruptedBeforeItsModelRead(t *testing.T) {
+	h, _, s := dshMember(t, `
+		{"dir":"stdin","msg":{"method":"session/cancel"}},
+		{"dir":"stdout","msg":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"cancelled"}}},
+		{"dir":"stdin","msg":{"method":"session/prompt"}},
+		{"dir":"dsh-recall"},`)
+	Instructions = func(Session) string { return "Be brief." }
+	said := make(chan string, 1)
+	Listeners["test"] = func(_ *Host, _ SessionKey, e Event) {
+		if e.Kind == Said {
+			said <- e.Words
+		}
+	}
+	agtCheck(t, Runner.Turn(t.Context(), h, s.SessionKey, "The plan.", Turn{Kind: ItemsTurn, Thread: s.Task}))
+	agtEqual(t, interruptSessionTurn(h, s.SessionKey, "jump", ""), true)
+	waitForState(t, h, s.SessionKey, Waiting)
+	agtCheck(t, Runner.Turn(t.Context(), h, s.SessionKey, "Continue the task.", Turn{Kind: ContinueTurn, Thread: s.Task}))
+	agtEqual(t, <-said, "Be brief.\nThe plan.\n\nContinue the task.")
 }

@@ -385,10 +385,11 @@ func registerOfflineScenarioSteps(sc *godog.ScenarioContext, suiteT *testing.T, 
 }
 
 // checkOnline checks what host.online did: the task session whose turn the
-// offline switch stopped got its turn of its own (flows/agent-turn.md E), and
-// the held mention was delivered to the group session and acknowledged.
+// offline switch stopped got its turn of its own (flows/agent-turn.md E), which
+// tells it its work again, since its AI had said nothing yet, and the held
+// mention was delivered to the group session and acknowledged.
 func checkOnline(s *hlScenario) error {
-	want := []string{"items items=1", "online items=0"}
+	want := []string{"items items=1", "task work\n\nonline items=0"}
 	if s.onlineState != host.Waiting || s.onlineAcks != 1 || !slices.Equal(s.onlineTurns, want) {
 		return fmt.Errorf("after online: state %v, acks %d, turns %q, want waiting, 1, %q", s.onlineState, s.onlineAcks, s.onlineTurns, want)
 	}

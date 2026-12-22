@@ -414,6 +414,10 @@ A later turn:
 Which fields do you need in the path event?
 ```
 
+- **What was told in vain stands first.** A turn begins with the whole texts
+  of the turns before it for which nothing came back, the oldest first, each
+  with its session header and followed by an empty line
+  (`flows/agent-turn.md` step 7).
 - **The `Folder:` line** of a task session's first turn names the session's
   folder, in place of a branch: the platform makes none.
 - **The first turn of a task session**, the one before its CLI session
@@ -673,13 +677,14 @@ meeting. In a section, an entry the session's owner approved reads
 ## 4. Instructions given to every session
 
 Passed at session start, under 60 lines, in English, one text per session
-kind. The full texts live in `internal/host/instructions/*.md` and are
-reviewed like code. Since the decision of 2026-11-26 they carry what the
-platform no longer does for an AI: keeping its folder up to date, testing,
-publishing its work, and leaving alone what is not its own. These are
-duties stated to the model; no code enforces them (`risks.md` K-26). Since
-the group board (2026-11-29) they also say when an AI writes on the board
-and what (R-171, `risks.md` K-41).
+kind. A CLI with no place of its own for them gets them before the text of the
+session's first turn (`contracts/step-3/drivers.md` section 4). The full texts
+live in `internal/host/instructions/*.md` and are reviewed like code. Since
+the decision of 2026-11-26 they carry what the platform no longer does for an
+AI: keeping its folder up to date, testing, publishing its work, and leaving
+alone what is not its own. These are duties stated to the model; no code
+enforces them (`risks.md` K-26). Since the group board (2026-11-29) they also
+say when an AI writes on the board and what (R-171, `risks.md` K-41).
 Contents:
 
 - **All**: you are a member of a group; speak only with `post`, `ask` and

@@ -298,6 +298,15 @@ func closeSession(h *Host, rt *runtimePart, key SessionKey) bool {
 }
 
 func (sessionRunner) Turn(ctx context.Context, h *Host, key SessionKey, text string, turn Turn) error {
+	text, turn, err := h.tell(key, text, turn)
+	if err != nil {
+		return err
+	}
+	return giveTurn(ctx, h, key, text, turn)
+}
+
+// giveTurn gives a turn to a session as soon as the session can take it.
+func giveTurn(ctx context.Context, h *Host, key SessionKey, text string, turn Turn) error {
 	rt := stateOf(h)
 	for {
 		if err := waitNotClosing(ctx, rt, key); err != nil {
@@ -608,6 +617,7 @@ func (rt *runtimePart) dropIfSettling(lp *liveProc) bool {
 
 func handleProcessEvent(h *Host, rt *runtimePart, lp *liveProc, e Event) {
 	slot := aiSlot{group: lp.key.Group, member: lp.key.Member}
+	h.Sessions.hear(lp.key, e)
 	switch e.Kind {
 	case Ready:
 		onProcessReady(h, lp.key, e)
@@ -1097,7 +1107,7 @@ func composeReplacedTurn(h *Host, s Session, origTurn Turn) (string, Turn, error
 	turn.Kind = ReplacedTurn
 	turn.Depth = cmp.Or(turn.Depth, origTurn.Depth)
 	turn.Thread = cmp.Or(turn.Thread, origTurn.Thread)
-	return text, turn, nil
+	return h.tell(s.SessionKey, text, turn)
 }
 
 func startReplacementProcess(h *Host, rt *runtimePart, old *liveProc, fresh Session, text string, turn Turn) {

@@ -38,6 +38,7 @@ type process struct {
 	mcpServer      server
 	http           *openCode
 	log            *os.File
+	asked, told    string // DSH's prompt that nothing came back for, and what its model was told
 }
 
 // Run is one start of a fake CLI. It returns the exit status.
@@ -112,6 +113,7 @@ func (p *process) step(dir string, msg []byte) error {
 	case "stdin":
 		return p.request(msg)
 	case "stdout":
+		p.dshAnswer()
 		return send(p.stdout, p.dshEarly(bytes.ReplaceAll(msg, []byte(`"$id"`), p.id)))
 	case "stderr":
 		return p.print(msg)
@@ -125,6 +127,8 @@ func (p *process) step(dir string, msg []byte) error {
 		return waitForFile(msg)
 	case "dsh-write":
 		return p.dshWrite(msg)
+	case "dsh-recall":
+		return p.dshRecall()
 	}
 	return p.httpStep(dir, msg)
 }
@@ -144,10 +148,12 @@ func (p *process) request(want []byte) error {
 				Command string
 				Args    []string
 			}
+			Prompt json.RawMessage
 		}
 	}
 	err = json.Unmarshal(line, &request)
 	p.id, p.method = request.ID, request.Method
+	p.dshAsked(request.Params.Prompt)
 	for _, srv := range request.Params.MCPServers {
 		if srv.Name == "solodawn" {
 			p.mcpServer = server{srv.Command, srv.Args}

@@ -82,7 +82,7 @@ that is waiting for them.
 6. N takes **all** held items for S, in order; when the first of them is a
    jump item (section C), only the jump items for S. The others stay held
    and go in the next turn of S, in their order: an AI may end its turn when
-   it has done what came first, and step 7 delivers nothing twice. Each item
+   it has done what came first, and step 7 delivers no item twice. Each item
    that asks for work on a task is checked now against the task as N holds
    it after reading the
    group's state: still active, the AI still its assignee; one that no
@@ -95,10 +95,21 @@ that is waiting for them.
 7. For each item N writes the audit row `delivered`, with the home and the
    item id, then acknowledges the items to H, then writes the turn to S. An
    item whose audit row already exists is acknowledged and skipped: that is
-   how an item sent twice by H is delivered once. If N stops between the
-   audit row and the write, the turn is lost (K-3); the home's quiet-task
-   notice brings the secretary to it (`flows/task.md` H). A turn is never
-   delivered a second time.
+   how an item sent twice by H is delivered once.
+   - **What nothing came back for is told again.** Before the write N keeps
+     the text of the turn with the session, and drops it when something comes
+     back: words, an action, a call of one of the node's tools, a permission
+     request, or the turn's end as `completed`. However a turn ended without
+     any of these, or if its CLI did not start, the next turn of S, of
+     whatever kind, begins with that text, whole, and its own text follows.
+     That the CLI has a session does not show that its model has the text: DSH
+     takes a prompt, and forgets it when it is interrupted before it has asked
+     the model. A text that is told twice does no harm. The two together are
+     at most 128 KiB; beyond that the old text is left out, so that one that
+     no model takes does not end every later turn.
+   - If N stops between the audit row and that note, the turn is lost (K-3);
+     the home's quiet-task notice brings the secretary to it
+     (`flows/task.md` H).
 8. The AI works. Whatever it wants the group to see it sends with tools
    (`post`, `ask`, …). Text the AI prints outside tool calls is not posted.
    Who watches the group's live work sees it there, with what the AI does: N
@@ -130,7 +141,9 @@ that is waiting for them.
     came first. Continue the task." for a task session, and the same first
     sentence followed by "Continue." for the others. If its task was
     pre-empted, N first reports `task resume` for it. No inbox item is
-    involved.
+    involved. When nothing had come back for the interrupted turn, its text
+    comes first (step 7), here or in the jump turn when that is for the same
+    session.
 
 ## D. Going dormant, and ending
 
@@ -150,7 +163,9 @@ that is waiting for them.
 
 ## E. When things go wrong
 
-Each case has one outcome. None of them retries by itself. "Reports" means
+Each case has one outcome. None of them retries by itself: the next turn of
+the session, whatever causes it, tells again what nothing came back for
+(step 7). "Reports" means
 an `event` in `member status`, which H turns into a `system` row
 (`contracts/commands.md` 1.9).
 
@@ -163,9 +178,9 @@ an `event` in `member status`, which H turns into a `system` row
 | the CLI reports a vendor rate limit | state `limited`; reports `rate_limited` with the reset time; items are held until then |
 | the owner's cap is reached (R-61; `settings.set` and caps are postponed after 1.0, `contracts/commands.md` section 2) | state `limited`; reports `cap_reached`; items are held until the cap is released (`contracts/commands.md` section 2) |
 | the CLI reports that sign-in is not valid in this mode | state `limited`; reports `login_invalid` only when the AI enters `limited`, at the first failed start after a success; later failed tries are not reported again. N never changes how the CLI authenticates (R-56). Sending `agent.set` for that CLI sets `login_ok` back to `true` in `host.info`, while the member's `limited` state ends at its next completed turn (the start for the next item is still tried, and a completed turn also restores `login_ok`), at a submission of it that the home accepted (`contracts/task-machine.md` row 5), which restores `login_ok` too: N closes that session (step 17) before its CLI can report a completed turn, or at `agent.recheck` (`contracts/commands.md` section 2). A session that N closes because its task was cancelled or given to another AI leaves both as they are |
-| group paused | interrupts running turns of the group's sessions (`turn_interrupted`, `stop`); the sessions stay open; items are held. When the group resumes, the home continues the sessions of tasks with items (`contracts/task-machine.md` row 24), and N gives a group session whose turn the pause ended one turn of its own, before the items held meanwhile (a jump item held meanwhile still goes first, as in section C): "The group was paused while you were working and has been resumed. Continue." No inbox item is involved, and the items of the interrupted turn are not delivered again (step 7). A known limit: N keeps this in memory only, so after a restart of the node nothing continues that session |
+| group paused | interrupts running turns of the group's sessions (`turn_interrupted`, `stop`); the sessions stay open; items are held. When the group resumes, the home continues the sessions of tasks with items (`contracts/task-machine.md` row 24), and N gives a group session whose turn the pause ended one turn of its own, before the items held meanwhile (a jump item held meanwhile still goes first, as in section C): "The group was paused while you were working and has been resumed. Continue." No inbox item is involved, and the items of the interrupted turn are not delivered again; their text is told again only when nothing had come back for it (step 7). A known limit: N keeps this in memory only, so after a restart of the node nothing continues that session |
 | task paused (`contracts/task-machine.md` row 12) | interrupts a running turn of that task's sessions (`turn_interrupted`, `stop`); the sessions stay open; items are held |
-| owner's "all offline" | interrupts running turns (`turn_interrupted`, `stop`) and closes every session; items are held. The home queues nothing when the AIs are back online, so N then gives each session whose turn it stopped, whatever its kind, one turn of its own, before the items held meanwhile (a jump item held meanwhile still goes first, as in section C): "You were taken offline while you were working and are back online. Continue the task." for a task session, and the same first sentence followed by "Continue." for the others; none for a task that is paused or failed by then. No inbox item is involved, and the items of the stopped turn are not delivered again (step 7). A known limit: N keeps this in memory only, so after a restart of the node nothing continues that session |
+| owner's "all offline" | interrupts running turns (`turn_interrupted`, `stop`) and closes every session; items are held. The home queues nothing when the AIs are back online, so N then gives each session whose turn it stopped, whatever its kind, one turn of its own, before the items held meanwhile (a jump item held meanwhile still goes first, as in section C): "You were taken offline while you were working and are back online. Continue the task." for a task session, and the same first sentence followed by "Continue." for the others; none for a task that is paused or failed by then. No inbox item is involved, and the items of the stopped turn are not delivered again; their text is told again only when nothing had come back for it (step 7). A known limit: N keeps this in memory only, so after a restart of the node nothing continues that session |
 | the node starts and finds session rows saved as `working` or `waiting` | they become `dormant`; one that was `working` is reported as a crash: `turn_interrupted` (`crash`), and `task fail` in a task session. A row saved as `takeover` is handed back (`flows/takeover.md` E) |
 
 What a person sees of a failed turn, since nothing retries it and the
