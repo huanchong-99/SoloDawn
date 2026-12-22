@@ -53,8 +53,8 @@
 
   /** Keys wait while a save is in flight: its answer closes or keeps this edit. */
   function keydown(event: KeyboardEvent) {
-    if (busy) return;
-    const send = event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !imeKey(event);
+    if (busy || imeKey(event)) return;
+    const send = event.key === 'Enter' && (event.ctrlKey || event.metaKey);
     if (event.key !== 'Escape' && !send) return;
     event.preventDefault();
     if (send) form.requestSubmit();

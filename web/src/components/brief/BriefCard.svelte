@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { actTextLimit, jsonBytes } from '../../lib/compose';
+  import { imeKey } from '../../lib/ime';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
   import {
@@ -345,7 +346,7 @@
           bind:value={note}
           disabled={readonly || busy}
           onkeydown={(event) => {
-            if (event.key === 'Escape' && !busy) {
+            if (event.key === 'Escape' && !busy && !imeKey(event)) {
               event.preventDefault();
               closeRevise();
             }

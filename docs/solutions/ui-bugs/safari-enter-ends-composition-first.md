@@ -25,6 +25,8 @@ tags:
 
 Safari delivers `compositionend` before the `keydown` of the Enter that accepts a candidate, so that event has `isComposing === false` and code that asks only that takes it for a plain Enter ([WebKit bug 165004](https://bugs.webkit.org/show_bug.cgi?id=165004)). Only `keyCode === 229` still says that the key belongs to the input method.
 
+The Escape that cancels a candidate is the input method's too: a handler that closes something on Escape, also one on the window, leaves it alone.
+
 ## Solution
 
 A key handler of a text field asks `imeKey` (`web/src/lib/ime.ts`), which looks at both.

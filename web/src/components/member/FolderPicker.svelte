@@ -121,9 +121,9 @@
 
   // Enter in the field takes the folder: the dialog sits in another dialog's form.
   function enter(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || imeKey(event)) return;
+    if (event.key !== 'Enter') return;
     event.preventDefault();
-    void use();
+    if (!imeKey(event)) void use();
   }
 
   const named = (name: string) => ({ name });

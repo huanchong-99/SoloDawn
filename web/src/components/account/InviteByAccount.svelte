@@ -31,9 +31,9 @@
   }
 
   function enter(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || imeKey(event)) return;
+    if (event.key !== 'Enter') return;
     event.preventDefault();
-    void find();
+    if (!imeKey(event)) void find();
   }
 
   async function send(person: Person) {

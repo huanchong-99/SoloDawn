@@ -409,6 +409,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         flushSync();
       });
       Then('the side panel is still open', () => expect(panelOpen()).toBe(true));
+      When('the person presses the Escape that cancels a candidate of an input method', () =>
+        escape({ keyCode: 229 }),
+      );
+      Then('the side panel is open after that too', () => expect(panelOpen()).toBe(true));
     },
   );
 

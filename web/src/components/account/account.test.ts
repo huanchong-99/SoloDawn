@@ -570,6 +570,23 @@ describe('invitations by account', () => {
     await vi.waitFor(() => expect(accounts.state.sent).toEqual([]));
   });
 
+  it('keeps the Enter of an input method from the outer form without searching', () => {
+    provide({ phase: 'in', account, devices });
+    show(InviteByAccount, { g: 'g1' });
+    const query = one<HTMLInputElement>('.account-invite input');
+    fill(query, '@kai-dev');
+    flushSync();
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    query.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(api.find).not.toHaveBeenCalled();
+  });
+
   it('accepts a received invitation under a chosen name, the account name by default', async () => {
     const invite = {
       id: 'w',

@@ -3,6 +3,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { withoutInlineReplies } from '../../lib/call';
   import { addingAI, homes, type Group } from '../../lib/groups.svelte';
+  import { imeKey } from '../../lib/ime';
   import { release } from '../../lib/jump';
   import { addDisabledReason, hasAI, workingAis } from '../../lib/members';
   import { LiveWork } from '../../lib/live.svelte';
@@ -122,7 +123,7 @@
   // Escape closes the panel over the chat, unless a dialog took it, or a part already did.
   function escape(event: KeyboardEvent) {
     const inDialog = event.target instanceof Element && event.target.closest('dialog');
-    if (event.key !== 'Escape' || event.defaultPrevented || inDialog) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || inDialog || imeKey(event)) return;
     if (covered) closeSide();
     else if (over) turnDrawer(false);
   }
