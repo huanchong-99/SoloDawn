@@ -359,6 +359,29 @@ describe('Notifier', () => {
     document.body.innerHTML = '';
   });
 
+  it('leaves the question about a correction to the live work, while that is open', () => {
+    const notifier = new Notifier();
+    const { home, group } = makeReadyGroup();
+    notifier.sync([home]);
+    const told = row<p.MsgRow>('row-msg-text-at', { id: 'told', seq: 6, pos: 6, by: 'pat' });
+    const body = { what: 'direct', ai: codexId, to: [ownerUser] };
+    const asks = { id: 'asks', seq: 7, pos: 7, by: 'system', main: true, re: 'told', body };
+    setRoute(`#/groups/${website}/live`);
+    pushLive(group, [told, row<p.MsgRow>('row-msg-confirm-pending', asks)]);
+    notifier.sync([home]);
+    expect(notifier.items).toEqual([]);
+
+    setRoute(`#/groups/${website}/board`);
+    pushLive(group, [
+      row<p.MsgRow>('row-msg-confirm-pending', { ...asks, id: 'asks2', seq: 8, pos: 8 }),
+    ]);
+    notifier.sync([home]);
+    expect(notifier.items.map((item) => item.msg.id)).toEqual(['asks2']);
+    setRoute(`#/groups/${website}/live`);
+    notifier.sync([home]);
+    expect(notifier.items).toEqual([]);
+  });
+
   it('ignores initial rows, cold sync, delta catch-up, older pages and card updates, and resets cleanly', () => {
     const notifier = new Notifier();
     const { home, group } = makeReadyGroup();

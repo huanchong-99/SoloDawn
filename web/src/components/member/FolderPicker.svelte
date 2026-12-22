@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import type { Group, Home } from '../../lib/groups.svelte';
+  import { imeKey } from '../../lib/ime';
   import { joinError } from '../../lib/members';
   import { nodes, type Folder } from '../../lib/nodes.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
@@ -122,7 +123,7 @@
   function enter(event: KeyboardEvent) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    void use();
+    if (!imeKey(event)) void use();
   }
 
   const named = (name: string) => ({ name });

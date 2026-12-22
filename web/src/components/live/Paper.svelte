@@ -1,15 +1,34 @@
 <script lang="ts">
+  import type { Group } from '../../lib/groups.svelte';
   import type { LiveWork, Work } from '../../lib/live.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
+  import type { AIMemberRow } from '../../lib/proto';
   import { now, shortWhen } from '../../lib/when';
   import Icon from '../Icon.svelte';
   import Blank from './Blank.svelte';
+  import type { Way } from './corrections.svelte';
+  import type { Picking } from './picking.svelte';
   import Sheet from './Sheet.svelte';
   import { base } from './steps';
 
   /** The documents of an AI, one at a time: the one it changed last, until the person picks
    *  another or reads in the one that is open. */
-  let { live, work, writer }: { live: LiveWork; work: Work; writer: string } = $props();
+  let {
+    group,
+    live,
+    work,
+    writer,
+    picking,
+    to,
+  }: {
+    group: Group;
+    live: LiveWork;
+    work: Work;
+    writer: AIMemberRow;
+    picking: Picking;
+    /** The place that a person asked for, in the document `path`. */
+    to?: Way & { path: string };
+  } = $props();
   const uid = $props.id();
 
   let held = $state<string>();
@@ -19,6 +38,12 @@
   const doc = $derived(docs.find(({ path }) => path === held) ?? docs.at(0));
   /** Another document changed after the one that is open. */
   const other = $derived(doc !== docs.at(0));
+
+  // A document that is written about, or that a link leads to, is the one that is open.
+  const wanted = $derived(picking.open?.step.k === 'doc' ? picking.open.step.text : to?.path);
+  $effect(() => {
+    if (wanted) held = wanted;
+  });
 
   /** For so long a change is one that was just made. */
   const recent = 2 * 60_000;
@@ -87,10 +112,19 @@
       </span>
     </header>
     {#key doc.path}
-      <Sheet {live} {doc} {writer} held={held === doc.path} onhold={() => (held = doc.path)} />
+      <Sheet
+        {group}
+        {live}
+        {doc}
+        {writer}
+        {picking}
+        {to}
+        held={held === doc.path}
+        onhold={() => (held = doc.path)}
+      />
     {/key}
   {:else if ['ready', 'silent'].includes(work.state)}
-    <Blank icon="doc" title={t('live.doc.none').replace('{name}', () => writer)} />
+    <Blank icon="doc" title={t('live.doc.none').replace('{name}', () => writer.name)} />
   {/if}
 </div>
 

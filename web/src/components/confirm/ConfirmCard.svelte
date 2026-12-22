@@ -1,33 +1,22 @@
 <script lang="ts">
-  import { confirmSentence, confirmStatus } from '../../lib/confirm';
+  import { asksToCorrect, confirmSentence, confirmStatus } from '../../lib/confirm';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { t } from '../../lib/prefs.svelte';
-  import Failure from '../Failure.svelte';
   import { changed } from '../changed';
   import Icon from '../Icon.svelte';
+  import { letsDo } from '../live/corrections.svelte';
+  import Quote from '../live/Quote.svelte';
+  import Decide from './Decide.svelte';
 
   let { group, msg }: CardProps<'confirm'> = $props();
-  let card: HTMLElement;
-  let busy = $state(false);
-  let failed = $state('');
-
+  /** The correction that the card asks about, which the owner sees whole before they answer. */
+  const told = $derived(asksToCorrect(group, msg));
   const status = $derived(msg.state.status);
   const needsMe = $derived(status === 'pending' && msg.body.to.includes(group.home.me.user));
   const tones = { pending: undefined, expired: undefined, confirmed: 'ok', denied: 'danger' };
-
-  async function decide(action: 'confirm' | 'deny') {
-    card.tabIndex = -1;
-    card.focus({ preventScroll: true });
-    busy = true;
-    failed = '';
-    const answer = await group.home.command({ t: 'act', g: group.g, msg: msg.id, action });
-    busy = false;
-    if (answer.err) failed = answer.err.code;
-  }
 </script>
 
 <section
-  bind:this={card}
   class="card"
   class:need={needsMe}
   class:settled={status !== 'pending'}
@@ -49,27 +38,17 @@
   </header>
 
   <p>{confirmSentence(group, msg)}</p>
+  {#if told}
+    <Quote at={told.body.at} />
+    <p>{told.text}</p>
+  {/if}
 
   {#if needsMe}
-    <footer class="card-foot">
-      <button
-        type="button"
-        class="btn btn-dawn"
-        disabled={busy || !group.home.ctl}
-        onclick={() => decide('confirm')}
-      >
-        <Icon name="check" sm /><span>{t('confirm.yes')}</span>
-      </button>
-      <button
-        type="button"
-        class="btn"
-        disabled={busy || !group.home.ctl}
-        onclick={() => decide('deny')}
-      >
-        {t('confirm.no')}
-      </button>
-      {#if !group.home.ctl}<span class="hint">{t('confirm.offline')}</span>{/if}
-    </footer>
-    {#if failed}<Failure code={failed} />{/if}
+    <Decide
+      {group}
+      {msg}
+      yes={told ? letsDo(group, msg) : t('confirm.yes')}
+      no={t(told ? 'live.fix.no' : 'confirm.no')}
+    />
   {/if}
 </section>

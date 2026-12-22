@@ -312,7 +312,9 @@ export class TestHome {
       const { n, ts, g, kind, thread, main, text, mentions, re, body } = payload;
       this.write(g, {
         ...example('row-msg-text'),
-        ...{ id: n, by: owner, ts, kind, thread, main, text, mentions, re, body },
+        ...{ id: n, by: owner, ts, kind, thread, text, mentions, re, body },
+        // A correction is in the main line too, wherever it was written.
+        main: main || Boolean((body as Fields).at),
       } as p.Row & Fields);
       return { ok: true };
     }

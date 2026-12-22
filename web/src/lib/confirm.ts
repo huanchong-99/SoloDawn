@@ -3,9 +3,16 @@
 import type { Group } from './groups.svelte';
 import { prefs, t } from './prefs.svelte';
 import type { MsgRow } from './proto';
+import { route } from './route.svelte';
 import { clock } from './when';
 
 export type Confirm = Extract<MsgRow, { kind: 'confirm' }>;
+
+type Text = Extract<MsgRow, { kind: 'text' }>;
+/** A message that says what is wrong with words of an AI's work. */
+export type Correcting = Text & { body: { at: NonNullable<Text['body']['at']> } };
+export const corrects = (msg: MsgRow): msg is Correcting =>
+  msg.kind === 'text' && msg.body.at !== undefined;
 
 /** A request to watch the terminal of an AI. */
 export const isWatch = (msg: MsgRow): msg is Confirm =>
@@ -30,9 +37,20 @@ function requester(group: Group, msg: Confirm): string {
   return nameOf(group, request.by);
 }
 
-/** "Let Codex act on the request from Pat." The request of a role in a task without a brief is the
- *  `task` message, which has the task's id. No row says who started such a task, so the sentence
- *  names the task. */
+/** The correction (contracts/live.md section 6) that a card asks about, while the group holds it. */
+export function asksToCorrect(group: Group, msg: MsgRow): Correcting | undefined {
+  const request = msg.kind === 'confirm' && (group.rows.get(`msg ${msg.re}`) as MsgRow | undefined);
+  return request && corrects(request) ? request : undefined;
+}
+
+/** Whether a card is asked on the page that is open: the live work of a group asks about a
+ *  correction itself, beside the work. */
+export const askedBesideWork = (group: Group, msg: MsgRow) =>
+  route.page === 'live' && route.params.g === group.g && asksToCorrect(group, msg) !== undefined;
+
+/** "Let Codex act on the request from Pat.", or for a correction "Pat wants to correct Codex." The
+ *  request of a role in a task without a brief is the `task` message, which has the task's id. No
+ *  row says who started such a task, so the sentence names the task. */
 export function confirmSentence(group: Group, msg: Confirm): string {
   const ai = () => nameOf(group, msg.body.ai);
   const task = group.task(msg.re ?? undefined);
@@ -41,7 +59,8 @@ export function confirmSentence(group: Group, msg: Confirm): string {
       .replace('{ai}', ai)
       .replace('{task}', () => `T-${task.num}`)
       .replace('{title}', () => task.title);
-  return t(sentences[msg.body.what as keyof typeof sentences])
+  const sentence = sentences[msg.body.what as keyof typeof sentences];
+  return t(asksToCorrect(group, msg) ? 'confirm.request.correct' : sentence)
     .replace('{ai}', ai)
     .replace('{who}', () => requester(group, msg));
 }
