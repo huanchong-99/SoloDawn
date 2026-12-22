@@ -5,7 +5,7 @@ import { untrack } from 'svelte';
 import { corrects, type Confirm, type Correcting } from './confirm';
 import { lost, Paging, type Group } from './groups.svelte';
 import type { Fix, Live, LiveRead, LiveStep, LiveSteps } from './live_shapes';
-import { humanMembers } from './members';
+import { aiMembers, humanMembers } from './members';
 import type * as p from './proto';
 
 /** What a page can say of the work of an AI:
@@ -328,17 +328,18 @@ export class Detail {
   }
 }
 
-/** How far an AI is with a correction, by what the rows hold and no further:
+/** How far an AI is with a correction, by what the rows and the steps held say and no further:
  *  - `asked`, `denied`, `expired`: its owner has not answered, refused, or did not answer while it
  *    could be answered. `card` is the question.
  *  - `sent`: the AI has not been given it yet. It may be starting, paused, offline or taken over.
- *  - `got`: the AI has it and is working.
- *  - `changing`: the same, and it has changed what the correction is about. Only the steps say so:
- *    it is known where a page shows the live work.
+ *  - `got`: the AI has it and is working. A turn that was interrupted, as for another correction,
+ *    does not end that while the AI is at work.
+ *  - `changing`: the same, and it has changed what the correction is about. The steps say so where
+ *    a page shows the live work; without the step that gave it, the files that the home counted.
  *  - `changed`: the AI changed files after it, `edits` of them. Whether that is right, a person
  *    judges.
  *  - `answered`: the AI's turn ended, and no change of a file was seen.
- *  - `stopped`: the turn ended before it was finished. */
+ *  - `stopped`: the turn ended before it was finished, and the AI is not at work. */
 export interface Correction {
   s:
     | 'asked'
@@ -370,17 +371,22 @@ const held = (group: Group, ai: string) => (onPage?.group === group ? onPage.wor
 const changes = ({ k, act, ok, text }: LiveStep, doc?: string) =>
   k === 'doc' ? !doc || text === doc : !doc && act === 'edit' && ok !== false;
 
-function reached({ s, n, edits }: Fix, steps: LiveStep[], doc?: string) {
+/** How far an AI is with a correction that it got; `changed`: whether it changed something since. */
+function reached(group: Group, ai: string, { s, edits }: Fix, changed: boolean) {
   if (s === 'done') return edits ? 'changed' : 'answered';
-  if (s === 'stopped') return 'stopped';
-  return steps.some((step) => step.n > n && changes(step, doc)) ? 'changing' : 'got';
+  const works = aiMembers(group).some(({ id, state }) => id === ai && state === 'working');
+  if (s === 'stopped' && !works) return 'stopped';
+  return changed ? 'changing' : 'got';
 }
 
 /** What the home noted on a correction, and the steps that the page holds say beyond it. */
-function noted(fix: Fix, msg: Correcting, steps: LiveStep[]) {
+function noted(group: Group, { id, mentions: [ai], body }: Correcting, fix: Fix) {
   const { s, n, edits } = fix;
-  const from = s === 'got' ? n : steps.find((step) => step.msg === msg.id)?.n;
-  return { s: reached(fix, steps, msg.body.at.doc), n, from, edits } as const;
+  const steps = held(group, ai);
+  const from = s === 'got' ? n : steps.find((step) => step.msg === id)?.n;
+  const since = (step: LiveStep) => step.n > from! && changes(step, body.at.doc);
+  const changed = from === undefined ? !!edits : steps.some(since);
+  return { s: reached(group, ai, fix, changed), n, from, edits } as const;
 }
 
 /** How far the AI is with a message that corrects it; undefined for any other message. */
@@ -392,5 +398,5 @@ export function correction(group: Group, msg: p.MsgRow): Correction | undefined 
   );
   const status = card?.state.status ?? 'confirmed';
   if (status !== 'confirmed') return { s: unsaid[status], ai, card };
-  return { ai, card, ...(msg.fix ? noted(msg.fix, msg, held(group, ai)) : { s: 'sent' }) };
+  return { ai, card, ...(msg.fix ? noted(group, msg, msg.fix) : { s: 'sent' }) };
 }

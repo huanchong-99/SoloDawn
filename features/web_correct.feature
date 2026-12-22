@@ -59,7 +59,6 @@ Feature: Correcting an AI in its live work
       | got     | 0     | Ke has it and is working on it    | no  |
       | done    | 1     | Ke made the change                | yes |
       | done    | 0     | Ke answered, no file change seen  | no  |
-      | stopped | 0     | Ke did not finish this turn       | no  |
 
   Scenario: An AI that made the change and goes on with its task
     Given Alex has corrected "rules.md" of Ke, who has got it
@@ -69,6 +68,17 @@ Feature: Correcting an AI in its live work
     Then the chat and the live work say "Ke changed it, still working", with the way to the change
     When the turn of Ke ends
     Then the chat and the live work say "Ke made the change", with the way to the change
+
+  Scenario: A second correction while the AI goes on after the first
+    Given Alex has corrected "rules.md" of Ke, who has changed it and goes on
+    When Alex corrects another line of it, which interrupts Ke, and Ke goes on at once
+    Then the chat, the work and the signs beside the words say of the first "Ke changed it, still working", with the way to the change, and of the second "Ke has it and is working on it"
+    When Alex opens the chat alone
+    Then it says the same of both
+    When Alex opens the work anew after Ke has said 48 things more
+    Then the work begins after the first correction, and has the second where Ke got it
+    When Ke is paused
+    Then the chat says of the first "Ke did not finish this turn"
 
   Scenario: Where a correction stands in the work
     Given Alex has corrected Ke, by a clock that is an hour behind

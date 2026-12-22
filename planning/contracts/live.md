@@ -248,7 +248,8 @@ What a client can say of a correction, and nothing beyond it:
 | `got`, and in the steps after `n` a change of what the correction is about: a `doc` step of its document, or without one any `doc` step or `edit` that worked | the AI made a change after it, and its turn goes on. Only a client that holds the steps can say so |
 | `done` with `edits` | the AI changed files after it. Whether that is right, the person judges |
 | `done` without `edits` | the AI's turn ended, and no change of a file was seen |
-| `stopped` | the turn ended before it was finished |
+| `stopped`, and the AI's row says `working` | the turn was interrupted, as for another correction, and the AI goes on: the same as `got`, with a change after the `msg` step that named the message, or, for a client that does not hold that step, with `edits` |
+| `stopped`, and the AI is in another state | the turn ended before it was finished |
 
 ## 7. Versions
 

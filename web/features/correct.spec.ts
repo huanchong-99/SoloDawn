@@ -424,6 +424,58 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     );
   });
 
+  Scenario('A second correction while the AI goes on after the first', ({ Given, When, Then }) => {
+    const changing = 'Ke changed it, still working';
+    const got = 'Ke has it and is working on it';
+    const said = (scope: string) => texts(`${scope} .says`);
+    Given('Alex has corrected "rules.md" of Ke, who has changed it and goes on', async () => {
+      await opened(ke);
+      told(c1, owner, ke, byHeads(), 'By dishes.');
+      fixed(c1, { s: 'got', n: tell(step(ke, 'msg', { msg: c1 })) });
+      tell(step(ke, 'doc', { text: path, more: rules('by dishes') }));
+      await says(changing);
+    });
+    When('Alex corrects another line of it, which interrupts Ke, and Ke goes on at once', () => {
+      told(c2, owner, ke, { n: at, doc: path, quote: 'Drinks are shared' }, 'Not the wine.');
+      const n = tell(step(ke, 'end', { text: 'interrupted', edits: 1, msgs: [c1] }));
+      fixed(c1, { s: 'stopped', n, edits: 1 });
+      fixed(c2, { s: 'got', n: tell(step(ke, 'msg', { msg: c2 })) });
+    });
+    Then(
+      'the chat, the work and the signs beside the words say of the first "Ke changed it, still working", with the way to the change, and of the second "Ke has it and is working on it"',
+      async () => {
+        await settled(() => expect(said('.work .told')).toEqual([changing, got]));
+        expect(said('.line')).toEqual([changing, got]);
+        expect(said('.docs .notes')).toEqual([changing, got]);
+        expect(ways()).toEqual(['.told', '.line']);
+      },
+    );
+    When('Alex opens the chat alone', () => go(chat));
+    Then('it says the same of both', async () => {
+      await settled(() => expect(all('.live')).toEqual([]));
+      expect(said('.line')).toEqual([changing, got]);
+    });
+    When('Alex opens the work anew after Ke has said 48 things more', () => {
+      tell(...Array.from({ length: 48 }, (_, i) => step(ke, 'say', { text: `Word ${i + 1}.` })));
+      go(`${chat}/live/${ke}`);
+    });
+    Then(
+      'the work begins after the first correction, and has the second where Ke got it',
+      async () => {
+        await settled(() => expect(order()).toHaveLength(49));
+        expect(order().slice(0, 2)).toEqual(['[Not the wine.]', 'Word 1.']);
+        expect(said('.line')).toEqual([changing, got]);
+      },
+    );
+    When('Ke is paused', () => {
+      home.write(g, { ...home.groups.get(g)!.rows.get(`member ${ke}`)!, state: 'paused' } as never);
+      flushSync();
+    });
+    Then('the chat says of the first "Ke did not finish this turn"', () =>
+      settled(() => expect(said('.line')).toEqual(['Ke did not finish this turn', got])),
+    );
+  });
+
   /** What the work reads, with its corrections in brackets. */
   const order = () =>
     all('.work .marks > div > *').map((line) =>

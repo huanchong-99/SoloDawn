@@ -632,10 +632,11 @@ file in `src/routes/`. It edits neither the shell nor another area:
   - `docs` groups the `doc` steps by path. `detail(step)` reads what is behind one step when it is
     asked to. `people` are the members who watch now.
   - `correction(group, msg)` says how far the AI is with a correction, as the table of section 6
-    has it: a value and the steps it comes from, never words. Only the steps tell that an AI made
+    has it: a value and the steps it comes from, never words. The steps tell that an AI made
     the change and goes on (`changing`), so it is said where the live work of the group is open, on
-    the page and in the chat beside it; the chat alone, the board and the group list hold no steps
-    and say `got` until the turn ends.
+    the page and in the chat beside it. The chat alone holds no steps and says `got`, until a turn
+    was interrupted and the row has `edits`. While the AI is at work `stopped` is not said: it goes
+    on with both corrections when a second one interrupted the first.
 - **Documents.** `src/lib/doc.ts` turns Markdown into blocks for a page to draw: HTML in it is
   text, a picture is a link to it, and only `http`, `https` and `mailto` make a link.
   `compare(drawn, next)` marks the blocks of the next version `same`, `new`, `changed` (with what
