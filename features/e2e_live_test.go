@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -22,9 +23,12 @@ const (
 	e2eLiveRules  = "docs/rules.md"
 	e2eLiveEvenly = "# Rules\n\nSplit the total evenly.\n"
 	e2eLivePerson = "# Rules\n\nSplit the total by person.\n"
-	e2eLiveGoOn   = "go-on"     // Nova waits for the file with this name in its folder
-	e2eLiveWait   = time.Minute // Alex's computer may take 31 s to notice that Pat's has stopped
+	e2eLiveGoOn   = "go-on" // Nova waits for the file with this name in its folder
 )
+
+// e2eLiveWait has room for the back-off of Alex's computer, up to 8 s, once Pat's is on again. Windows has no signal
+// that stops a node, so there the suite kills it, and Alex's computer notices only when ICE gives up, after 31 s.
+var e2eLiveWait = map[bool]time.Duration{false: 15 * time.Second, true: time.Minute}[runtime.GOOS == "windows"]
 
 // e2eLiveWorld is the cast of s2_cast_test.go with Pat as P and Alex as Q. P1 is Pat's computer and keeps the group;
 // Q1 is Alex's, where Nova runs.

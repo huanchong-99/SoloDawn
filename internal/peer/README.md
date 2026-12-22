@@ -20,7 +20,7 @@ the channel handlers are the caller's.
 
 | File | Holds |
 | --- | --- |
-| `signal.go` | `Peer`, `New`, `Receive` (every transport ends here), the answering side, `Offer` |
+| `signal.go` | `Peer`, `New`, `Receive` (every transport ends here), the answering side, `Offer`, `Peer.Close` |
 | `registry.go` | which kinds of offer are answered, `Channels`, and `dispatch` of an opened data channel |
 | `candidates.go` | the candidates of one connection: held until the description is set, each applied once |
 | `ctl.go` | `Connection`: the `ctl` channel, `Read`, `Send` and `Request` with its response matching |
@@ -93,6 +93,11 @@ the channel handlers are the caller's.
   ICE-TCP listener accepted, also one that has not sent its first STUN message, and once closed
   the listener's `Addr` is nil, so pion's mux makes no packet connection after its `Close` has
   cleared its table. Without both, pion's `Close` waited up to 30 s for such a connection.
+- **Stopping.** `Peer.Close` ends every connection and returns once pion has sent the goodbye of
+  each (SCTP `ABORT`, then DTLS `close_notify`), after 1 s at the latest; it waits for no answer.
+  Close the `Sockets` only after it: they carry the goodbyes, and a peer that gets none keeps the
+  connection until ICE gives up, 31 s later. `Done` is no sign that a goodbye is out: it is closed
+  before pion's `Close` starts.
 - **Locks.** The `Peer` lock covers its own decisions only. It is never held while `known`, `paths`,
   `inbound` or a channel handler runs, or while a frame is sent on a `Route`.
 

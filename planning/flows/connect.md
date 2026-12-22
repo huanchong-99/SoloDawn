@@ -110,6 +110,11 @@ answering node; RV, any signalling path.
     target offline before an answer arrives, C retires that `conn` at
     once and ignores its late answers. After the same back-off it sends
     a new offer with a new `conn`. Once answered, negotiation is left to ICE.
+    - A node that stops ends its connections before it closes its sockets,
+      so the other end sees `ctl` close at once. It waits until that has
+      been sent, for at most 1 second, and for no answer. That a node was
+      killed or cut off shows only when ICE reports the connection failed,
+      about 30 seconds later.
     - An offer goes out on the signalling paths C is signed in on at that
       moment. With none, the attempt has failed, and the back-off goes on.
     - For a browser, a signalling path that closes counts, for the offers
