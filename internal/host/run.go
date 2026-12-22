@@ -586,6 +586,7 @@ func runProcessLoop(h *Host, rt *runtimePart, lp *liveProc) {
 	for e := range lp.proc.Events() {
 		handleProcessEvent(h, rt, lp, e)
 	}
+	liveOf(h).exited(h, rt, lp)
 	h.diag.Info("proc.exit", diagSession(lp.key, "agent", lp.session.Agent, "why", diagExitWhy(rt, lp))...)
 	h.Sessions.Forget(lp.token)
 	if !rt.dropIfSettling(lp) {
@@ -751,8 +752,10 @@ func activeSteerer(h *Host, key SessionKey) Steerer {
 	return steerer
 }
 
+// canSteerSession reports whether the running turn of key takes a decided item.
+// The turn of a jump item takes none, as none is composed into it.
 func canSteerSession(h *Host, key SessionKey) bool {
-	return activeSteerer(h, key) != nil
+	return !h.Sessions.Turn(key).Jump && activeSteerer(h, key) != nil
 }
 
 // steerSessionTurn delivers text into the running turn of key when its open

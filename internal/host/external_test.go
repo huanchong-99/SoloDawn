@@ -100,6 +100,32 @@ func TestExternalHandOutAndRunEnds(t *testing.T) {
 	}
 }
 
+// A jump item is handed out alone. The AI that waits for its next run gets
+// what was held as soon as that run ends, also when a copy of the jump item,
+// which only needs its ack, is held before it.
+func TestExternalJumpIsHandedOutAlone(t *testing.T) {
+	r := newExternalRig(t, false)
+	r.pushExternalItem(proto.Item{Item: 5, Why: "mention", Msg: testMsg1})
+	r.pushExternalItem(proto.Item{Item: 6, Why: "mention", Msg: testMsg2, Jump: true})
+	d, key := deliv(r.h), aiGroupKey{group: testGroup1, member: testAI1}
+	d.mu.Lock()
+	jump := d.held[key][0]
+	d.mu.Unlock()
+	if got, _, err := r.h.ExternalTake(testGroup1, testAI1); err != nil || got.Run != 6 || got.Text != "group:1" {
+		t.Fatalf("first run = %+v %v, want the jump item alone", got, err)
+	}
+	d.prependHeld(key, []verifiedItem{jump})
+	next := make(chan proto.Handout, 1)
+	go func() {
+		got, _, _ := r.h.ExternalWait(t.Context(), testAI1, nil)
+		next <- got
+	}()
+	r.h.ExternalDone(testGroup1, testAI1, 6, "")
+	if got := <-next; got.Run != 5 || got.Text != "group:1" || r.home.ackCountFor(6) != 2 {
+		t.Fatalf("second run = %+v with %d acks of the jump, want item 5 and 2", got, r.home.ackCountFor(6))
+	}
+}
+
 func TestExternalTakeWithoutHandOut(t *testing.T) {
 	task := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: testTask1, Seq: 5}, Group: testGroup1, Num: 1, Title: "T", Origin: "brief", State: "active", Assignee: testAI2}
 	t.Run("stale item", func(t *testing.T) {

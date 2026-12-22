@@ -214,7 +214,8 @@ R-181):
   `at.quote` is within its bounds; else `bad_request`.
 - The home sets `main = true`: the group sees it in the main line, wherever it
   belongs. The client sends `thread` with the step's `task` while that AI is
-  its assignee and it is not final, else `null`.
+  its assignee and it is not final, else `null`, and `re` with the step's
+  `task` in any case. The home keeps `re` and does nothing with it.
 - When the person's word is enough for the AI (`contracts/step-2/confirm.md`
   section 2), its `mention` item is queued with `jump: true`: it interrupts the
   turn that is running (`flows/agent-turn.md` C).

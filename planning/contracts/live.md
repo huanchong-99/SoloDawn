@@ -75,9 +75,10 @@ says that its owner is working with it directly.
   names those of the turn it continues as well.
 - Limits, in bytes of JSON text as an approval counts them
   (`contracts/messages.md` 2.3): `text` of a `say` 8 KiB, and longer words are
-  several steps; any other `text` 1 KiB, its beginning; output 4 KiB, its
-  end; a diff 8 KiB, its beginning; a document 40 KiB. So any step fits a
-  `ctl` message with its `more`.
+  several steps; any other `text` 1 KiB, its beginning; the output of a
+  command that worked 1 KiB, and of one that failed 4 KiB, its end; a diff
+  8 KiB, its beginning; a document 40 KiB. So any step fits a `ctl` message
+  with its `more`.
 - A reader skips a step whose `k` it does not know, and shows an `act` it
   does not know as `other`.
 
@@ -208,6 +209,9 @@ step of the AI that the message mentions:
   opens the work there.
 - A later step replaces it: `stopped` turns into `done` when the turn that goes
   on has ended.
+- The AI is told to end its turn when it is done with the correction
+  (`contracts/drivers.md` section 4), so `done` does not wait for the rest of
+  its work, and `edits` does not count it.
 - The row changes like any row: a new `seq`, pushed to every full reader. It
   makes no reminder, no round and no inbox item.
 

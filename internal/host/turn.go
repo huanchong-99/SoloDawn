@@ -151,7 +151,7 @@ func (c *turnCtx) composeNoItemsTurn(items []json.RawMessage) (string, Turn, err
 // stoppedTurnLeads is how the turn of its own of a session begins, by what
 // stopped the turn it continues (flows/agent-turn.md step 14 and section E).
 var stoppedTurnLeads = map[TurnKind]string{
-	ContinueTurn: "You were interrupted by a direct request from your owner.",
+	ContinueTurn: "You were interrupted by a message that came first.",
 	ResumedTurn:  "The group was paused while you were working and has been resumed.",
 	OnlineTurn:   "You were taken offline while you were working and are back online.",
 }
@@ -391,11 +391,11 @@ func strVal(p *string) string {
 	return *p
 }
 
-func msgText(msg *proto.MsgRow) string {
+func (c *turnCtx) msgText(msg *proto.MsgRow) string {
 	if msg == nil {
 		return ""
 	}
-	return aboutWords(correctedAt(*msg)) + escapeCarried(msg.Text)
+	return c.aboutWords(*msg) + escapeCarried(msg.Text)
 }
 
 // correctedAt returns the place in an AI's work that a person's message
@@ -407,16 +407,23 @@ func correctedAt(msg proto.MsgRow) *proto.TextAt {
 }
 
 // aboutWords is the line before the text of a correction: the words that are
-// wrong, and the document they stand in. It reads the same to the AI that is
+// wrong, the document they stand in, and the task they come from, which the
+// session of that task is not told. It reads the same to the AI that is
 // corrected and to one that reads the thread.
-func aboutWords(at *proto.TextAt) string {
+func (c *turnCtx) aboutWords(msg proto.MsgRow) string {
+	at := correctedAt(msg)
 	if at == nil {
 		return ""
 	}
-	if at.Doc == "" {
-		return fmt.Sprintf("About these words: %q\n", at.Quote)
+	in, place := " in ", ""
+	if at.Doc != "" {
+		place = in + strconv.Quote(at.Doc)
+		in = " of "
 	}
-	return fmt.Sprintf("About these words in %q: %q\n", at.Doc, at.Quote)
+	if task, ok := c.lookupTask(strVal(msg.Re)); ok && task.ID != c.s.Task {
+		place += in + taskLabel(task.Num)
+	}
+	return fmt.Sprintf("About these words%s: %q\n", place, at.Quote)
 }
 
 func cardStatus(state *proto.CardState) string {
@@ -440,7 +447,7 @@ func (c *turnCtx) buildMention(p parsedItem, _ bool) (itemBlock, int, error) {
 	}
 	thread := itemThread(string(p.item.Task), p.msg)
 	auth := authorityLabel(c.mentionInstruct(p.msg, thread))
-	return itemBlock{why: "mention", whoPlace: c.msgWho(p.msg, thread), authority: auth, callID: callID, body: msgText(p.msg)}, depth, nil
+	return itemBlock{why: "mention", whoPlace: c.msgWho(p.msg, thread), authority: auth, callID: callID, body: c.msgText(p.msg)}, depth, nil
 }
 
 func parseCallInfo(msg *proto.MsgRow) (string, int, error) {
@@ -463,7 +470,7 @@ func (c *turnCtx) buildReply(p parsedItem, _ bool) (itemBlock, int, error) {
 // the callee's owner denied the call.
 func (c *turnCtx) replyBody(msg *proto.MsgRow) string {
 	if msg == nil || msg.Kind != "confirm" {
-		return msgText(msg)
+		return c.msgText(msg)
 	}
 	return fmt.Sprintf("Your call (id %s) was denied by %s.", strVal(msg.Re), c.memberLabel(stateBy(msg.State)))
 }
@@ -707,7 +714,7 @@ func (c *turnCtx) buildDecided(p parsedItem, _ bool) (itemBlock, int, error) {
 	if p.msg == nil {
 		return itemBlock{why: "decided", authority: auth}, 0, nil
 	}
-	content, err := formatMsgContent(*p.msg, c.memberLabel)
+	content, err := c.formatMsgContent(*p.msg)
 	if err != nil {
 		return itemBlock{}, 0, err
 	}
@@ -871,23 +878,22 @@ func (c *turnCtx) taskNoticeHeadline(code, thread string) string {
 	return fmt.Sprintf("Notice (%s) on task %s", code, thread)
 }
 
-// formatMsgContent is the content of a message in turn text; label names
-// the members a system message names.
-func formatMsgContent(msg proto.MsgRow, label func(string) string) (string, error) {
+// formatMsgContent is the content of a message in turn text.
+func (c *turnCtx) formatMsgContent(msg proto.MsgRow) (string, error) {
 	if msg.Kind == "system" {
-		return formatSystemMsg(msg, label)
+		return formatSystemMsg(msg, c.memberLabel)
 	}
 	if fn, ok := msgFormatters[msg.Kind]; ok {
 		return fn(msg)
 	}
-	if text := msgText(&msg); text != "" {
+	if text := c.msgText(&msg); text != "" {
 		return text, nil
 	}
 	return "(" + msg.Kind + ")", nil
 }
 
 // formatSystemMsg is a system message's code; a hand-over says who gave the
-// task from which AI to which (contracts/messages.md 2.11).
+// task from which AI to which (contracts/messages.md 2.11), as label names them.
 func formatSystemMsg(msg proto.MsgRow, label func(string) string) (string, error) {
 	var sys proto.ReassignedBody
 	if proto.Decode(msg.Body, &sys.SystemCode) != nil {
@@ -963,7 +969,7 @@ func (c *turnCtx) historyContent(m proto.MsgRow) (string, error) {
 	if m.Kind == "brief" && resolvedOutcome(m) {
 		return formatConfirmedBrief(m)
 	}
-	return formatMsgContent(m, c.memberLabel)
+	return c.formatMsgContent(m)
 }
 
 func resolvedOutcome(m proto.MsgRow) bool {

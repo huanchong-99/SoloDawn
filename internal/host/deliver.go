@@ -1301,19 +1301,29 @@ func itemsToGo(queue []verifiedItem, jumpsOnly bool) []verifiedItem {
 	return jumps
 }
 
+// selectEligibleBatch picks the items of one turn: the first that may go, and
+// those after it that go with it (joinsBatch).
 func selectEligibleBatch(l look, ai aiInfo, queue []verifiedItem) (routedTarget, []verifiedItem, map[int64]bool) {
 	var target routedTarget
 	var taken []verifiedItem
 	takenIDs := map[int64]bool{}
 	for _, v := range queue {
 		cand := routeSessionItem(l.h, ai, v)
-		if (len(taken) == 0 || cand == target) && !l.working && !l.heldBesidesTurn(v) {
+		if joinsBatch(taken, v, cand == target) && !l.working && !l.heldBesidesTurn(v) {
 			target = cand
 			taken = append(taken, v)
 			takenIDs[v.item.Item] = true
 		}
 	}
 	return target, taken, takenIDs
+}
+
+// joinsBatch reports whether an item goes in the turn of the items taken so
+// far: it is for their session and, when they are jump items, is one too. An
+// AI may end its turn after a jump item, and what else the turn gave it would
+// not come again (flows/agent-turn.md step 6).
+func joinsBatch(taken []verifiedItem, v verifiedItem, sameSession bool) bool {
+	return len(taken) == 0 || sameSession && v.item.Jump == taken[0].item.Jump
 }
 
 func setQueue[K comparable, V any](m map[K][]V, key K, rest []V) {
@@ -1546,6 +1556,7 @@ func runSessionTurn(h *Host, d *delivery, key aiGroupKey, ai aiInfo, session Ses
 		return false
 	}
 	ackBatch(h, batch)
+	liveOf(h).give(session.SessionKey, batch)
 	if err := Runner.Turn(context.Background(), h, session.SessionKey, text, turn); err != nil {
 		log.Printf("host: turn %v: %v", session.SessionKey, err)
 	}

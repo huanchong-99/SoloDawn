@@ -61,7 +61,10 @@ func (h *hrHome) Request(_ context.Context, build func(int64) any) (json.RawMess
 	h.mu.Lock()
 	id := int64(len(h.cmds) + 1)
 	h.mu.Unlock()
-	cmd := build(id).(proto.Cmd)
+	cmd, ok := build(id).(proto.Cmd)
+	if !ok { // the steps of live work
+		return json.RawMessage(fmt.Sprintf(`{"re":%d,"ok":true}`, id)), nil
+	}
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(cmd.Env.Payload), &payload); err != nil {
 		return nil, err
@@ -429,6 +432,7 @@ func registerIdleAndMaxOpenSteps(sc *godog.ScenarioContext, suiteT *testing.T, c
 				stepErr = err
 				return
 			}
+			defer h.Settle()
 			rh := newHRHome()
 			h.Attach("home-dev", rh)
 			tKey := host.SessionKey{Group: hrGroup, Member: hrAI1, Task: hrTask1}
@@ -515,6 +519,7 @@ func registerIdleAndMaxOpenSteps(sc *godog.ScenarioContext, suiteT *testing.T, c
 				stepErr = err
 				return
 			}
+			defer h2.Settle()
 			h2.Attach("home-dev", newHRHome())
 			k1 := host.SessionKey{Group: hrGroup, Member: hrAI1}
 			k2 := host.SessionKey{Group: hrGroup, Member: hrAI2}

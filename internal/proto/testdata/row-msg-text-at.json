@@ -13,7 +13,7 @@
   "mentions": [
     "1PC8WineBrUQ-apCjx7tug"
   ],
-  "re": null,
+  "re": "DrtCn6htSBwmMPrFPbHJHA",
   "body": {
     "at": {
       "n": 1763599940000,
@@ -23,9 +23,9 @@
   },
   "state": null,
   "env": {
-    "p": "{\"t\":\"post\",\"n\":\"gtxZsI9nOvxl5DLb_m2nzg\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"kind\":\"text\",\"thread\":\"DrtCn6htSBwmMPrFPbHJHA\",\"main\":false,\"text\":\"No: each person pays for what they ordered.\",\"mentions\":[\"1PC8WineBrUQ-apCjx7tug\"],\"re\":null,\"body\":{\"at\":{\"n\":1763599940000,\"doc\":\"docs/rules.md\",\"quote\":\"Split the total evenly.\"}}}",
+    "p": "{\"t\":\"post\",\"n\":\"gtxZsI9nOvxl5DLb_m2nzg\",\"ts\":1763599999500,\"g\":\"rZNvy-1jH6Z-BcPqA5U5BQ\",\"kind\":\"text\",\"thread\":\"DrtCn6htSBwmMPrFPbHJHA\",\"main\":false,\"text\":\"No: each person pays for what they ordered.\",\"mentions\":[\"1PC8WineBrUQ-apCjx7tug\"],\"re\":\"DrtCn6htSBwmMPrFPbHJHA\",\"body\":{\"at\":{\"n\":1763599940000,\"doc\":\"docs/rules.md\",\"quote\":\"Split the total evenly.\"}}}",
     "k": "akWV_5PtNLIGhakuMAvpD9LcG1D8TUfc1URh48VREcs",
-    "s": "vSrKbdyQ_8pK3RTZ2hOjMRzc4KFf16Yo0xeQS1qvCfAu6L-cJVKgbqTNsk572NcMIGMOdvFtJhBOOfGPuxZnAw"
+    "s": "BoH_UQsRiiy2esTqIRwws1hyd0gmq0VcUK8B2NcjH6K7u6GxplmnrEZSc_0tWn6LuHcahpm0kd6kQ3j22Ll9Bw"
   },
   "fix": {
     "s": "done",

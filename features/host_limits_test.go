@@ -64,7 +64,10 @@ func (f *hlHome) Request(_ context.Context, build func(int64) any) (json.RawMess
 		ans := accJSON(proto.Synced{Type: "synced", Success: proto.Success{Re: s.ID, OK: true}, Group: hlGroup, Seq: f.syncSeq})
 		return json.RawMessage(ans), nil
 	}
-	cmd := built.(proto.Cmd)
+	cmd, ok := built.(proto.Cmd)
+	if !ok { // the steps of live work
+		return json.RawMessage(`{"re":1,"ok":true}`), nil
+	}
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(cmd.Env.Payload), &payload); err != nil {
 		return nil, err

@@ -264,15 +264,24 @@ func (h *Host) ExternalTake(group, member string) (proto.Handout, bool, error) {
 		return proto.Handout{}, false, nil
 	}
 	ai, _, _ := lookupLocalAI(h, group, member)
-	target, batch, ok := takeEligibleBatch(h, d, key, ai)
-	if !ok {
-		return proto.Handout{}, false, nil
-	}
-	current, _ := filterStillCurrent(h, d, key, ai.agent, batch)
+	target, current := extNextBatch(h, d, key, ai)
 	if len(current) == 0 {
 		return proto.Handout{}, false, nil
 	}
 	return extPrepare(h, ep, d, key, ai, target, current)
+}
+
+// extNextBatch takes the next batch that has something to hand out. One whose
+// items were all delivered before or refused is followed by the next, since
+// nothing would wake the AI for it.
+func extNextBatch(h *Host, d *delivery, key aiGroupKey, ai aiInfo) (routedTarget, []verifiedItem) {
+	for {
+		target, batch, _ := takeEligibleBatch(h, d, key, ai)
+		current, consumed := filterStillCurrent(h, d, key, ai.agent, batch)
+		if !consumed || len(current) > 0 {
+			return target, current
+		}
+	}
 }
 
 func extRunOpen(ep *extPart, key aiGroupKey) bool {

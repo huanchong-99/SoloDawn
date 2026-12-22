@@ -245,6 +245,8 @@ type runHome struct {
 	cmds      []recordedCmd
 	cmdNotify chan recordedCmd
 	cmdFn     func(payload map[string]any) (json.RawMessage, error)
+	puts      []proto.LivePut
+	putFn     func(put proto.LivePut) (json.RawMessage, error)
 }
 
 func newRunHome(path string) *runHome {
@@ -265,7 +267,11 @@ func (rh *runHome) Request(_ context.Context, build func(int64) any) (json.RawMe
 	id := int64(len(rh.cmds) + 1)
 	cmdFn := rh.cmdFn
 	rh.mu.Unlock()
-	cmdFrame := build(id).(proto.Cmd)
+	frame := build(id)
+	if put, ok := frame.(proto.LivePut); ok {
+		return rh.live(put)
+	}
+	cmdFrame := frame.(proto.Cmd)
 	var fields map[string]any
 	if err := json.Unmarshal([]byte(cmdFrame.Env.Payload), &fields); err != nil {
 		return nil, err
@@ -279,6 +285,23 @@ func (rh *runHome) Request(_ context.Context, build func(int64) any) (json.RawMe
 		return cmdFn(fields)
 	}
 	return json.RawMessage(`{"re":` + strconv.FormatInt(id, 10) + `,"ok":true}`), nil
+}
+
+func (rh *runHome) live(put proto.LivePut) (json.RawMessage, error) {
+	rh.mu.Lock()
+	rh.puts = append(rh.puts, put)
+	putFn := rh.putFn
+	rh.mu.Unlock()
+	if putFn != nil {
+		return putFn(put)
+	}
+	return json.RawMessage(`{"re":1,"ok":true}`), nil
+}
+
+func (rh *runHome) snapshotPuts() []proto.LivePut {
+	rh.mu.Lock()
+	defer rh.mu.Unlock()
+	return slices.Clone(rh.puts)
 }
 
 func (rh *runHome) waitCmd(t *testing.T) recordedCmd {
