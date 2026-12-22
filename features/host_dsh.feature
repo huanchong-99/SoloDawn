@@ -5,6 +5,19 @@ Feature: DSH fifth built-in driver
     When "Worker" is given a task, writes "page.html" and submits the task
     Then the task is done, "page.html" is in the workspace of "Worker" and nobody was asked for permission
 
+  Scenario: What a DSH member says and does reaches the home of its group as steps
+    Given a group with the DSH member "Worker"
+    And "rules.md" in the workspace of "Worker" says "Split evenly."
+    When "Worker" is given a task, says "I change the rule.", runs "go test ./..." without success, changes "rules.md" to "Each pays their own." and submits the task
+    Then the home has these steps of the task of "Worker":
+      | k   | act  | text               | ok    | more                                                     |
+      | say |      | I change the rule. |       |                                                          |
+      | act | run  | go test ./...      | false | FAIL\n[exit code: 1]                                     |
+      | doc |      | rules.md           |       | Split evenly.                                            |
+      | act | edit | rules.md           | true  | @@ -1,1 +1,1 @@\n-Split evenly.\n+Each pays their own.\n |
+      | doc |      | rules.md           |       | Each pays their own.                                     |
+      | end |      | completed          |       |                                                          |
+
   Scenario: A DSH member that submits a task is no longer limited by an earlier failed sign-in
     Given a group with the DSH member "Worker"
     And "Worker" is "limited" because DSH had no API key

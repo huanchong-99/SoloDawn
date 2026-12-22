@@ -367,6 +367,38 @@ Findings (2026-12-11):
   configuration out of group sessions; `--patch` redirecting
   `session-persistence-jsonl.config.root` keeps model probes out of
   `~/.dsh/sessions`.
+- **Words and actions:** `[verified on macOS]` (2026-12-22, the desktop app
+  0.3.0-rc.4, two turns with a real model,
+  `internal/host/testdata/dsh-work.json`) from `session/update`:
+  - An `agent_message_chunk` is no piece: it holds the whole text of one model
+    message, however long, or of the part before its tool calls. It comes when
+    that message is finished, so nothing shows while the AI writes it. Each is
+    one `Said`. An `agent_thought_chunk` is not reported.
+  - A `tool_call` names the tool in `title` and its input in `rawInput`; `kind`
+    is `other` for every tool, and neither a diff nor a list of files is given.
+    One `tool_call_update` ends the call, with the `status` `completed` or
+    `failed` and the text the model reads; it becomes the `Did`.
+  - `read` is `read`; `write`, `edit` and `apply_patch` are `edit`; `bash` is
+    `run`; `grep` is `search`. `[documented]`, by the published source:
+    `read_image` is `read`, `pwsh` (Windows) is `run`, `glob` and `web_search`
+    are `search`. Any other tool is `other` with its name; the node's own tools
+    are not reported. A path may be relative to the session's folder. An
+    `apply_patch` is one `edit` for each file that its text names, two for a
+    file that it moves.
+  - A command that fails is `completed` too. Only the last line of its text says
+    so, `[exit code: <n>]` or `[killed by signal: <name>]` (the second
+    `[documented]`), and the driver reads it there. What a command wrote to
+    standard error follows `[stderr]`.
+  - DSH never tells the text a file had. It makes its changes one at a time and
+    names each just before: the file changed 7 to 8 ms after the line. So the
+    driver reads the file when it reads that line, and again at the result, and
+    works out the hunks itself (`internal/host/diff.go`). DSH puts a finished
+    file in the place of the old one, so a driver that comes too late finds the
+    new text whole; it then reports the edit without hunks and without the text
+    before.
+  - `session/cancel` ends the running call as `failed` with `Error: tool call
+    aborted`: what the command had printed is lost. Of a helper that the AI
+    starts, only the call itself is told `[documented]`.
 - **Errors:** `[verified on macOS]` every failed turn is the JSON-RPC error
   `-32603` with the message `Internal error: turn failed: <text>` and nothing
   else; the driver takes the wrapper off. `<text>` is DeepSeek's own message

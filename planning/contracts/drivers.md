@@ -35,6 +35,10 @@ of inheriting the user's defaults. The driver passes a model and effort when
 the member has chosen them (`contracts/step-3/drivers.md` section 10.4); with
 none, each CLI uses its own default.
 
+**Words and actions** of an AI, from which the host makes the steps of
+`contracts/live.md`: what the CLI sends of them is in 1.1 for Claude Code,
+in 1.2 for Codex and in `contracts/step-3/drivers.md` section 8 for DSH.
+
 **Session ids.** A session row has no CLI session id until the CLI's first
 start for it (`cli_session` is `NULL`, `contracts/storage.md` section 3).
 Claude Code takes its id from the node: at the first start the node makes a

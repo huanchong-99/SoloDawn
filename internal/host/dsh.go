@@ -156,9 +156,12 @@ func dshPatchFile(content string) (string, func(), error) {
 	return path, func() { os.RemoveAll(dir) }, nil
 }
 
+// A dshTool is a tool call without a result. acts is what it does; an edit has
+// in Before the text its file had when DSH named the call.
 type dshTool struct {
 	name  string
 	input json.RawMessage
+	acts  []Action
 }
 
 type dshProcess struct {
@@ -497,6 +500,8 @@ func (p *dshProcess) handleUpdate(params json.RawMessage) {
 			ToolCallID string          `json:"toolCallId"`
 			Title      string          `json:"title"`
 			RawInput   json.RawMessage `json:"rawInput"`
+			Status     string          `json:"status"`
+			Content    json.RawMessage `json:"content"`
 		} `json:"update"`
 	}
 	if json.Unmarshal(params, &note) != nil {
@@ -505,11 +510,140 @@ func (p *dshProcess) handleUpdate(params json.RawMessage) {
 	u := note.Update
 	switch u.Kind {
 	case "tool_call":
-		p.tools[u.ToolCallID] = dshTool{name: u.Title, input: u.RawInput}
+		p.tools[u.ToolCallID] = dshTool{name: u.Title, input: u.RawInput, acts: p.actions(u.Title, u.RawInput)}
 		p.events <- Event{Kind: Active}
-	case "agent_message_chunk", "agent_thought_chunk", "tool_call_update", "usage_update":
+	case "tool_call_update":
+		p.events <- Event{Kind: Active}
+		p.endCall(u.ToolCallID, u.Status, dshResultText(u.Content))
+	case "agent_message_chunk":
+		p.events <- Event{Kind: Active}
+		p.said(u.Content)
+	case "agent_thought_chunk", "usage_update":
 		p.events <- Event{Kind: Active}
 	}
+}
+
+type dshContent struct {
+	Text string `json:"text"`
+}
+
+// said reports what the AI wrote. A chunk of DSH is no piece: it is the whole
+// text of a message, or of its part before a tool call.
+func (p *dshProcess) said(content json.RawMessage) {
+	var words dshContent
+	json.Unmarshal(content, &words)
+	p.events <- Event{Kind: Said, Words: words.Text}
+}
+
+// dshActs is what DSH's own tools do. DSH calls every tool "other" in kind and
+// names it in title; one that is not here is told by that name.
+var dshActs = map[string]string{
+	"read": "read", "read_image": "read",
+	"write": "edit", "edit": "edit", "apply_patch": "edit",
+	"bash": "run", "pwsh": "run",
+	"grep": "search", "glob": "search", "web_search": "search",
+}
+
+type dshInput struct {
+	FilePath string   `json:"file_path"`
+	Patch    string   `json:"input"`   // apply_patch
+	Command  string   `json:"command"` // bash, pwsh
+	Pattern  string   `json:"pattern"` // grep, glob
+	Queries  []string `json:"queries"` // web_search
+}
+
+// actions is what a call will have done when it has ended. The files it
+// changes are read here: DSH never tells the text before a change, and names a
+// call just before it makes it (contracts/step-3/drivers.md section 8).
+func (p *dshProcess) actions(tool string, raw json.RawMessage) []Action {
+	if strings.HasPrefix(tool, "mcp__solodawn__") {
+		return nil
+	}
+	var in dshInput
+	json.Unmarshal(raw, &in)
+	switch act := dshActs[tool]; act {
+	case "read":
+		return []Action{{Act: act, Path: p.file(in.FilePath)}}
+	case "edit":
+		return p.edits(in)
+	case "run", "search":
+		return []Action{{Act: act, Name: cmp.Or(in.Command, in.Pattern, strings.Join(in.Queries, ", "))}}
+	}
+	return []Action{{Act: "other", Name: tool}}
+}
+
+// dshPatched is a line of an apply_patch that names a file. A file that is
+// moved has two, the old name and the new one.
+var dshPatched = regexp.MustCompile(`(?m)^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.*\S)`)
+
+func (p *dshProcess) edits(in dshInput) []Action {
+	names := [][]string{{"", in.FilePath}}
+	if in.FilePath == "" {
+		names = dshPatched.FindAllStringSubmatch(in.Patch, -1)
+	}
+	var acts []Action
+	for _, name := range names {
+		path := p.file(name[1])
+		before, _ := os.ReadFile(path)
+		acts = append(acts, Action{Act: "edit", Path: path, Before: string(before)})
+	}
+	return acts
+}
+
+// file is the absolute path of a file that the AI named.
+func (p *dshProcess) file(name string) string {
+	if filepath.IsAbs(name) {
+		return name
+	}
+	return filepath.Join(p.launch.Folder, name)
+}
+
+func dshResultText(content json.RawMessage) string {
+	var blocks []struct {
+		Content dshContent `json:"content"`
+	}
+	json.Unmarshal(content, &blocks)
+	var text strings.Builder
+	for _, b := range blocks {
+		text.WriteString(b.Content.Text)
+	}
+	return text.String()
+}
+
+// dshExit is the last line of the output of a command that did not end well.
+// DSH calls the call "completed" all the same.
+var dshExit = regexp.MustCompile(`\n\[(?:exit code: \d+|killed by signal: \w+)\]$`)
+
+// endCall reports what a call did, once.
+func (p *dshProcess) endCall(id, status, text string) {
+	for _, act := range p.tools[id].acts {
+		act.OK = status == "completed"
+		switch act.Act {
+		case "run":
+			act.OK = act.OK && !dshExit.MatchString(text)
+			act.Out = text
+		case "edit":
+			dshEdited(&act, text)
+		}
+		p.events <- Event{Kind: Did, Action: &act}
+	}
+	delete(p.tools, id)
+}
+
+// dshEdited works out the change of a file from its text before and now. Of a
+// patch that stopped half way only the files that changed are done. A file that
+// looks unchanged was read too late, so its text before is not known.
+func dshEdited(act *Action, text string) {
+	after, _ := os.ReadFile(act.Path)
+	diff := textDiff(act.Before, string(after))
+	if strings.HasPrefix(text, "Patch stopped") {
+		act.OK = diff != ""
+	}
+	if !act.OK || diff == "" {
+		act.Before = ""
+		return
+	}
+	act.Diff = diff
 }
 
 func (p *dshProcess) handleAsk(rpcID, params json.RawMessage, raw []byte) {

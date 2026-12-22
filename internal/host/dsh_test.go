@@ -366,10 +366,14 @@ func TestDSHFullTurnPermissionUsageCancelAndUTF8(t *testing.T) {
 		t.Fatal("expected error for unknown ask id")
 	}
 	codexNoErr(t, proc.Answer(asked.Ask.ID, true))
-	codexEqual(t, <-proc.Events(), Event{Kind: Active})
-	codexEqual(t, <-proc.Events(), Event{Kind: Active})
-	codexEqual(t, <-proc.Events(), Event{Kind: Active})
-	codexEqual(t, <-proc.Events(), Event{Kind: TurnEnded, Status: "completed"})
+	for _, want := range []Event{
+		{Kind: Active}, {Kind: Did, Action: &Action{Act: "run", Name: "ls -la", OK: true}},
+		{Kind: Active}, {Kind: Said, Words: "已完成检查"},
+		{Kind: Active},
+		{Kind: TurnEnded, Status: "completed"},
+	} {
+		codexEqual(t, <-proc.Events(), want)
+	}
 
 	codexNoErr(t, proc.Turn("second"))
 	codexNoErr(t, proc.Interrupt())

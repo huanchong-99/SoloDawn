@@ -164,7 +164,7 @@ nothing falls between the two; a step that comes by both is known by `ai` and
 
 - `msg` and `end` come from the host itself, for every CLI it drives; `say`,
   `act` and `doc` from what the CLI's driver reports, and a driver that
-  reports none gives none. Claude Code and Codex are the first two. An
+  reports none gives none. Those of Claude Code, Codex and DSH do. An
   external AI has no driver and no steps (`contracts/step-3/external.md`).
 - Not sent: what an AI does through the node's own tools, which the group
   sees where it happens; what a helper of the AI does inside its own call;
