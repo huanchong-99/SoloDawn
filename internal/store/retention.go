@@ -37,6 +37,7 @@ DELETE FROM row WHERE r='rev' AND EXISTS (SELECT 1 FROM row AS b
     AND b.data->>'status'='closed' AND b.mt<:cut);
 DELETE FROM row WHERE r='board' AND data->>'req'=g AND data->>'status'='closed' AND mt<:cut;
 DELETE FROM inbox WHERE created<:cut;
+DELETE FROM live WHERE n<:cut;
 DELETE FROM audit WHERE ts<:cut;
 DELETE FROM usage WHERE day<:day;
 DELETE FROM peer WHERE ok_at<:cut;

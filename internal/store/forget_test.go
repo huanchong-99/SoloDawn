@@ -45,7 +45,7 @@ func TestMigration4ForgetsTheGroupsOfRC1(t *testing.T) {
 	check(t, db.Close())
 
 	s := openDB(t, path)
-	equal(t, scalar[int](t, s.db, "PRAGMA user_version"), 4)
+	equal(t, scalar[int](t, s.db, "PRAGMA user_version"), 5)
 	for _, table := range []string{"row", "grp", "inbox", "kb", "perm", "session", "approval"} {
 		equal(t, scalar[int](t, s.db, "SELECT count(*) FROM "+table), 0)
 	}

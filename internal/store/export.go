@@ -126,7 +126,7 @@ func exportRows(out *Tx, table string, rows *sql.Rows) error {
 }
 
 func (tx *Tx) purgeGroup(group string) error {
-	for _, table := range []string{"row", "grp", "inbox", "kb"} {
+	for _, table := range []string{"row", "grp", "inbox", "kb", "live"} {
 		if _, err := tx.Exec("DELETE FROM "+table+" WHERE g=?", group); err != nil {
 			return err
 		}

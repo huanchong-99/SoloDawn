@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ func TestRetention(t *testing.T) {
 		put(t, s, x.g, x.mt, proto.GoneRow{RowHeader: header(x.r, x.id, x.seq), Gone: true})
 	}
 	exec("INSERT INTO inbox(g,ai,host,why,env,created) VALUES ('g','ai','h','notice','{}',?),('g','ai','h','notice','{}',?)", old, cut)
+	exec("INSERT INTO live VALUES ('g','ai',?,NULL,'say','{}',NULL),('g','ai',?,NULL,'say','{}',NULL)", old, cut)
 	exec("INSERT INTO audit(ts,what,detail) VALUES (?,'old',''),(?,'boundary','')", old, cut)
 	exec("INSERT INTO usage VALUES ('ai','2026-05-03','{}'),('ai','2026-05-04','{}')")
 	exec("INSERT INTO peer VALUES ('d','old',?),('d','boundary',?)", old, cut)
@@ -65,6 +67,7 @@ func TestRetention(t *testing.T) {
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(id,',' ORDER BY seq) FROM row WHERE g='g'"), "boundary,ledger,pending,confirmed,just-done,active,queue,memory,asked,recent-gone")
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(g||':'||purged,',' ORDER BY g) FROM grp"), "g:20,other:39,third:49")
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(id) FROM inbox"), "2")
+	equal(t, scalar[string](t, s.db, "SELECT group_concat(n) FROM live"), fmt.Sprint(cut))
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(what) FROM audit"), "boundary")
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(day) FROM usage"), "2026-05-04")
 	equal(t, scalar[string](t, s.db, "SELECT group_concat(url) FROM peer"), "boundary")

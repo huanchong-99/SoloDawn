@@ -16,7 +16,7 @@ var schema string
 
 // migrations are applied in order; their count is the schema version, which an
 // export file also carries.
-var migrations = []string{schema, processedOffers, kbSchema, forgetGroups}
+var migrations = []string{schema, processedOffers, kbSchema, forgetGroups, liveSchema}
 
 type Store struct {
 	db   *sql.DB
