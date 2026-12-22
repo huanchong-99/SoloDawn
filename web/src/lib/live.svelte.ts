@@ -334,8 +334,9 @@ export class Detail {
  *  - `sent`: the AI has not been given it yet. It may be starting, paused, offline or taken over.
  *  - `got`: the AI has it and is working. A turn that was interrupted, as for another correction,
  *    does not end that while the AI is at work.
- *  - `changing`: the same, and it has changed what the correction is about. The steps say so where
- *    a page shows the live work; without the step that gave it, the files that the home counted.
+ *  - `changing`: the same, and it has changed what the correction is about, for this correction
+ *    (`cameOf`). The steps say so where a page shows the live work; without the step that gave it,
+ *    the files that the home counted.
  *  - `changed`: the AI changed files after it, `edits` of them. Whether that is right, a person
  *    judges.
  *  - `answered`: the AI's turn ended, and no change of a file was seen.
@@ -364,28 +365,63 @@ export interface Correction {
 /** What a card says of a correction that the AI was not given. */
 const unsaid = { pending: 'asked', denied: 'denied', expired: 'expired' } as const;
 
+/** The corrections of an AI that the group holds, oldest first. */
+export const correctionsOf = (group: Group, ai: string) =>
+  group.main.filter(corrects).filter(({ mentions }) => mentions[0] === ai);
+
 /** The steps that the open page holds of an AI: its tab follows all of them. */
-const held = (group: Group, ai: string) => (onPage?.group === group ? onPage.work(ai).steps : []);
+const held = (group: Group, ai: string) =>
+  onPage?.group === group ? onPage.work(ai).steps : undefined;
+
+/** The step that gave a correction to the AI, when that is known here. */
+const gave = (group: Group, { id, mentions: [ai] }: Correcting, { s, n }: Fix) =>
+  s === 'got' ? n : held(group, ai)?.find(({ msg }) => msg === id)?.n;
+
+/** Whether the AI had a correction at a step: it got it before, and was not done with it. Where
+ *  the step that gave it is not held, the words that are corrected stand for it: they came before. */
+const had = (group: Group, msg: Correcting, n: number) =>
+  !!msg.fix &&
+  (msg.fix.s === 'got' || msg.fix.n >= n) &&
+  (gave(group, msg, msg.fix) ?? msg.body.at.n) < n;
+
+/** The corrections that an AI made a change for, by the number of its step. The end of the turn
+ *  that made it names them. Where the page has not read back to that turn, it is the first end
+ *  after the change that the rows know. While the turn is open nothing names them: it is known
+ *  only when the AI has no more than one. */
+function reasons(group: Group, ai: string, n: number) {
+  const all = correctionsOf(group, ai).filter((msg) => had(group, msg, n));
+  const steps = held(group, ai);
+  const end = steps?.find((step) => step.k === 'end' && step.n >= n);
+  if (end && steps![0].n <= n) return all.filter(({ id }) => end.msgs?.includes(id));
+  const over = all.filter(({ fix }) => fix!.s !== 'got');
+  const first = Math.min(...over.map(({ fix }) => fix!.n));
+  if (over.length) return over.filter(({ fix }) => fix!.n === first);
+  return all.filter(() => !end && all.length === 1);
+}
+
+/** Whether an AI made a change, by the number of its step, for a correction. */
+export const cameOf = (group: Group, { id, mentions: [ai] }: Correcting, n: number) =>
+  reasons(group, ai, n).some((msg) => msg.id === id);
 
 /** Whether a step changed what a correction is about: its document, or else any file. */
 const changes = ({ k, act, ok, text }: LiveStep, doc?: string) =>
   k === 'doc' ? !doc || text === doc : !doc && act === 'edit' && ok !== false;
 
-/** How far an AI is with a correction that it got; `changed`: whether it changed something since. */
-function reached(group: Group, ai: string, { s, edits }: Fix, changed: boolean) {
+/** How far an AI is with a correction that it got; `changed`: whether it changed something for it. */
+function reached(group: Group, ai: string, { s, edits }: Fix, changed: () => boolean | undefined) {
   if (s === 'done') return edits ? 'changed' : 'answered';
   const works = aiMembers(group).some(({ id, state }) => id === ai && state === 'working');
   if (s === 'stopped' && !works) return 'stopped';
-  return changed ? 'changing' : 'got';
+  return changed() ? 'changing' : 'got';
 }
 
 /** What the home noted on a correction, and the steps that the page holds say beyond it. */
-function noted(group: Group, { id, mentions: [ai], body }: Correcting, fix: Fix) {
-  const { s, n, edits } = fix;
-  const steps = held(group, ai);
-  const from = s === 'got' ? n : steps.find((step) => step.msg === id)?.n;
-  const since = (step: LiveStep) => step.n > from! && changes(step, body.at.doc);
-  const changed = from === undefined ? !!edits : steps.some(since);
+function noted(group: Group, msg: Correcting, fix: Fix) {
+  const ai = msg.mentions[0];
+  const { n, edits } = fix;
+  const from = gave(group, msg, fix);
+  const since = (step: LiveStep) => changes(step, msg.body.at.doc) && cameOf(group, msg, step.n);
+  const changed = () => (from === undefined ? !!edits : held(group, ai)?.some(since));
   return { s: reached(group, ai, fix, changed), n, from, edits } as const;
 }
 

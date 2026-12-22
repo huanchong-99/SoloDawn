@@ -42,7 +42,7 @@ type liveDoc struct {
 type liveDocKey struct{ member, name string }
 
 // liveGiven is what the items of a session's next turn give the AI: the
-// messages of the mentions, and whether the turn goes on with a task.
+// messages of the mentions, and whether the turn begins or goes on with a task.
 type liveGiven struct {
 	msgs   []proto.ID
 	goesOn bool
@@ -79,7 +79,7 @@ func (lp *livePart) give(key SessionKey, batch []verifiedItem) {
 		switch v.item.Why {
 		case "mention":
 			given.msgs = append(given.msgs, v.item.Msg)
-		case "resume":
+		case "assign", "resume":
 			given.goesOn = true
 		}
 	}
@@ -88,9 +88,32 @@ func (lp *livePart) give(key SessionKey, batch []verifiedItem) {
 	lp.mu.Unlock()
 }
 
+// holds is the messages that the end of the turn a session runs names.
+func (lp *livePart) holds(key SessionKey) []proto.ID {
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	return slices.Clone(lp.turns[key])
+}
+
+// handOver gives messages of the session that started a task to that of the
+// task, whose first turn takes over what is owed to it. The turn that held
+// them may have been interrupted before the home answered: then they are owed.
+func (lp *livePart) handOver(msgs []proto.ID, from, to SessionKey) {
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	handed := func(id proto.ID) bool { return slices.Contains(msgs, id) }
+	for _, named := range []map[SessionKey][]proto.ID{lp.turns, lp.owed} {
+		if ids, ok := named[from]; ok {
+			named[from] = slices.DeleteFunc(ids, handed)
+		}
+	}
+	lp.owed[to] = msgs
+}
+
 // began opens a turn with the messages it gives the AI. A turn that goes on
-// takes over the messages of the turns that did not complete; a jump turn
-// leaves them for the turn after it, and any other turn drops them.
+// takes over the messages of the turns that did not complete, and the first
+// turn of a task those that came with it; a jump turn leaves them for the turn
+// after it, and any other turn drops them.
 func (lp *livePart) began(h *Host, s Session, turn Turn) {
 	key := s.SessionKey
 	docs := lp.list(s)

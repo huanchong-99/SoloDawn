@@ -1,8 +1,9 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { watch } from '../../features/watch.svelte';
+import type { Correcting } from './confirm';
 import { Home, homes, lost } from './groups.svelte';
-import { correction, LiveWork, type Work } from './live.svelte';
+import { cameOf, correction, correctionsOf, LiveWork, type Work } from './live.svelte';
 import { Live, LiveSteps, LiveWatching, type LiveStep } from './live_shapes';
 import { goldens, mockCtl } from './mock';
 import * as p from './proto';
@@ -547,6 +548,19 @@ describe('the steps of an AI', () => {
       expect([all.work.paging.before, all.work.paging.more]).toEqual([51, true]);
     });
 
+    it('are as old as before when nothing came meanwhile', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: 9000 });
+      const all = await filled();
+      // The clock of the AI's computer is behind: the step came just now.
+      all.link.push(push([say(151)]));
+      vi.setSystemTime(9500);
+      const next = await again(all);
+      next.asked.at(-1)!.answer(back(151, 102, true));
+      await settle();
+      expect([ns(all.work), all.work.got]).toEqual([numbers(101, 151), 9000]);
+      vi.useRealTimers();
+    });
+
     it('start again from the newest page when it leaves a gap', async () => {
       const all = await filled();
       const older = all.work.older();
@@ -766,6 +780,7 @@ describe('a correction', () => {
       asked[2].answer({ ...page, steps: [], more: false });
       await settle();
       const correcting = msg({ fix: { s: 'got', n: 5 }, body: { at: at(about) } });
+      group.apply([correcting]);
       link.push(push([say(5, { k: 'msg', text: undefined, msg: correcting.id }), ...steps]));
       flushSync();
       const { s } = correction(group, correcting)!;
@@ -800,11 +815,28 @@ describe('a correction', () => {
         await settle();
         const fix = { s: 'stopped', n: 8, edits: 1 };
         const correcting = msg({ fix, body: { at: at({ doc }) } });
+        group.apply([correcting]);
         const gave = say(5, { k: 'msg', text: undefined, msg: correcting.id });
-        link.push(push([gave, wrote(6, path), say(8, { k: 'end', text: 'interrupted' })]));
+        const end = say(8, { k: 'end', text: 'interrupted', msgs: [correcting.id] });
+        link.push(push([gave, wrote(6, path), end]));
         expect(correction(group, correcting)).toMatchObject({ s, from: 5, n: 8 });
       },
     );
+
+    it('is still changing on a page that opened before the one that showed it closed', async () => {
+      const { group, close, asked } = await followed([]);
+      const correcting = msg({ fix: { s: 'got', n: 5 }, body: { at: at({ doc }) } });
+      group.apply([correcting]);
+      const next = new LiveWork(group);
+      shows(() => next.watch());
+      shows(() => next.work(codex).follow());
+      close();
+      asked.at(-1)!.answer(watching);
+      await settle();
+      asked.at(-1)!.answer({ ...page, steps: [wrote(6, doc)], more: false });
+      await settle();
+      expect(correction(group, correcting)!.s).toBe('changing');
+    });
 
     it('is over when the turn is, and knows the step that gave it', async () => {
       const { group, asked, link } = await followed([]);
@@ -814,6 +846,84 @@ describe('a correction', () => {
       const gave = say(5, { k: 'msg', text: undefined, msg: done.id });
       link.push(push([gave, wrote(6, doc), say(8, { k: 'end', text: 'completed' })]));
       expect(correction(group, done)).toMatchObject({ s: 'changed', from: 5, n: 8 });
+    });
+  });
+
+  describe('and what the AI changed', () => {
+    const [first, second] = [msg().id, 'second'];
+    const gave = (n: number, id: string) => say(n, { k: 'msg', text: undefined, msg: id });
+    const wrote = (n: number) => say(n, { k: 'doc', text: 'docs/rules.md' });
+    const end = (n: number, ...msgs: string[]) =>
+      say(n, { k: 'end', text: 'completed', msgs: msgs.length ? msgs : undefined });
+    const got = (n: number) => ({ s: 'got', n });
+    const done = (n: number) => ({ s: 'done', n });
+    /** For which of two corrections the changes at some steps were made, by what the home noted on
+     *  both and the steps that the page holds. The words of both are those of step 1. */
+    const whose = async (fixes: p.MsgRow['fix'][], held: LiveStep[], ...changes: number[]) => {
+      const { group, asked } = await followed([]);
+      const both = [first, second].map((id, i) =>
+        msg({ id, main: true, fix: fixes[i], body: { at: { n: 1, quote: 'by heads' } } }),
+      ) as Correcting[];
+      const others = msg({ id: 'other', main: true, mentions: [claude], fix: got(2) });
+      const plain = msg({ id: 'plain', main: true, body: {} });
+      group.apply([...both, others, plain]);
+      expect(correctionsOf(group, codex).map(({ id }) => id)).toEqual([first, second]);
+      asked[2].answer({ ...page, steps: held.toReversed(), more: true });
+      await settle();
+      return changes.map((n) =>
+        both.filter((each) => cameOf(group, each, n)).map(({ id }) => (id === first ? 1 : 2)),
+      );
+    };
+
+    it('is for the one that the end of its turn names, whichever is still open', async () => {
+      const given = [gave(5, first), gave(6, second), end(7)];
+      const steps = [...given, wrote(8), say(9), end(10, first), wrote(12)];
+      expect(await whose([done(10), got(6)], steps, 8, 12)).toEqual([[1], [2]]);
+      const all = [...steps, end(14, second)];
+      expect(await whose([done(10), done(14)], all, 8, 12)).toEqual([[1], [2]]);
+      const both = [gave(5, first), gave(6, second), wrote(8), end(10, first, second)];
+      expect(await whose([done(10), done(10)], both, 8)).toEqual([[1, 2]]);
+    });
+
+    it('is for one that was interrupted, up to where it was', async () => {
+      const steps = [gave(5, first), wrote(6), end(7, first), gave(8, second), wrote(9)];
+      expect(await whose([{ s: 'stopped', n: 7 }, got(8)], steps, 6, 9)).toEqual([[1], [2]]);
+      const all = [...steps, end(10, second), wrote(11), end(12, first)];
+      expect(await whose([done(12), done(10)], all, 6, 9, 11)).toEqual([[1], [2], [1]]);
+    });
+
+    it('is for none while the turn goes on and the AI has two', async () => {
+      const steps = [gave(5, first), gave(6, second), wrote(8)];
+      expect(await whose([got(5), got(6)], steps, 8)).toEqual([[]]);
+      expect(await whose([got(5), undefined], steps, 8)).toEqual([[1]]);
+    });
+
+    it('is for none when the end of its turn names none', async () => {
+      const steps = [wrote(8), end(10)];
+      expect(await whose([got(5), undefined], steps, 8)).toEqual([[]]);
+      expect(await whose([done(14), undefined], [...steps, end(14, first)], 8)).toEqual([[]]);
+    });
+
+    it('is for none that the AI got later; a turn is from the step that gave it to its end', async () => {
+      const steps = [wrote(4), gave(5, first), wrote(8), end(10, first)];
+      expect(await whose([done(10), undefined], steps, 4, 5, 8, 10)).toEqual([[], [], [1], [1]]);
+      expect(await whose([got(5), undefined], [gave(5, first), end(10)], 10)).toEqual([[]]);
+      expect(await whose([got(5), undefined], [], 4, 5, 6)).toEqual([[], [], [1]]);
+    });
+
+    it('is known by the rows where the page has not read back to it', async () => {
+      const steps = [say(20), end(25, second)];
+      expect(await whose([done(10), done(25)], steps, 8, 12)).toEqual([[1], [2]]);
+      expect(await whose([done(25), done(25)], steps, 8)).toEqual([[1, 2]]);
+      expect(await whose([got(5), done(6)], steps, 8)).toEqual([[]]);
+      expect(await whose([done(10), done(25)], [], 8, 10, 12)).toEqual([[1], [1], [2]]);
+    });
+
+    it('is known by the rows where no page of the live work is open', () => {
+      const about = { main: true, body: { at: { n: 1, quote: 'by heads' } } };
+      const one = msg({ ...about, fix: got(5) }) as Correcting;
+      const it = group(one);
+      expect([4, 6].map((n) => cameOf(it, one, n))).toEqual([false, true]);
     });
   });
 

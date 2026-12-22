@@ -45,7 +45,7 @@ type livePart struct {
 	turns   map[SessionKey][]proto.ID // the turns that run, with the messages their end names
 	edits   map[SessionKey]int        // the edits of a turn that worked, and the documents its commands changed
 	docs    map[SessionKey]docList    // of the turns of tasks that run: the documents in the folder at the last look
-	owed    map[SessionKey][]proto.ID // the messages of turns that did not complete, for the turn that goes on
+	owed    map[SessionKey][]proto.ID // the messages of turns that did not complete, for the turn that goes on, and those a new task came with
 	last    map[aiGroupKey]int64      // the n of each AI's last step
 	queues  map[liveQueueKey]*liveQueue
 	sending map[string]bool // the homes with a sender

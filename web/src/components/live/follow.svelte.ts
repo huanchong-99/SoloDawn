@@ -13,9 +13,8 @@ export class Follow {
   /** The person has read back, so far that the end is out of sight. */
   away = $state(false);
   #scroller?: HTMLElement;
-  /** Where the scroller stood, and how tall its content was, at the last look. */
+  /** Where the scroller stood at the last look. */
   #last = 0;
-  #tall = 0;
   #frame = 0;
   /** It has been at its end once: what is there when it opens is not scrolled to. */
   #settled = false;
@@ -23,14 +22,18 @@ export class Follow {
   /** For the scroller; its one child is what grows. */
   readonly attach = (scroller: HTMLElement) => {
     this.#scroller = scroller;
-    const sizes = new ResizeObserver(() => this.#keep());
+    const keep = () => this.#keep();
+    const sizes = new ResizeObserver(keep);
     sizes.observe(scroller);
     sizes.observe(scroller.firstElementChild!);
-    const scrolled = () => this.#scrolled();
+    const changes = new MutationObserver(keep);
+    changes.observe(scroller, { childList: true, subtree: true });
+    const scrolled = () => this.#look();
     scroller.addEventListener('scroll', scrolled, { passive: true });
     return () => {
       cancelAnimationFrame(this.#frame);
       sizes.disconnect();
+      changes.disconnect();
       scroller.removeEventListener('scroll', scrolled);
     };
   };
@@ -61,22 +64,18 @@ export class Follow {
     scroller.scrollTop += scroller.scrollHeight - scrollHeight;
   }
 
+  // Sees whether the person has moved the scroller. The browser moves it up as well when what is in
+  // it gets shorter, as when "Working" goes, but only ever to the new end: up to anywhere else is
+  // the person's. What is added next hides where that end was, and several changes can come between
+  // two frames, so the look is at each change and not only at each scroll. The end is taken again
+  // only when the person comes back down to it.
   #look() {
-    const { scrollTop, scrollHeight } = this.#scroller!;
-    this.#last = scrollTop;
-    this.#tall = scrollHeight;
-  }
-
-  // A scroll up is the person's, whatever is under way, unless the content changed its height: the
-  // browser moves the scroller up itself when its end gets shorter, as when "Working" gives way to
-  // the first line of a paragraph. The end is taken again only when the person comes back to it.
-  #scrolled() {
-    const { scrollTop, scrollHeight } = this.#scroller!;
-    const up = scrollTop < this.#last && scrollHeight === this.#tall;
+    const { scrollTop } = this.#scroller!;
     const left = this.#left;
-    this.#look();
-    if (left <= 1 || (!up && left < near)) this.on = true;
-    else if (up) this.on = false;
+    const by = scrollTop - this.#last;
+    this.#last = scrollTop;
+    if (by > 0 && left < near) this.on = true;
+    else if (by < 0 && left > 1) this.on = false;
     this.away = !this.on && left > far;
   }
 
@@ -85,11 +84,7 @@ export class Follow {
     this.#look();
     const scroller = this.#scroller!;
     const height = scroller.clientHeight;
-    if (!height) return;
-    if (!this.on) {
-      this.away = this.#left > far;
-      return;
-    }
+    if (!height || !this.on) return;
     if (prefersReducedMotion.current || !this.#settled || this.#left > height * 1.5) {
       this.#settled = true;
       scroller.scrollTop = scroller.scrollHeight;

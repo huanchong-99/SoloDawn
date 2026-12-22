@@ -190,7 +190,7 @@ Feature: The live work of the AIs of a group
   Scenario: The end stays in view while a person is there
     Given the simulated world of a development server in Chromium, with more work than fits the screen
     Then the work opens at its end
-    When a line at the end gets shorter and then longer before the browser tells of it
+    When the turn of Ma ends and the next one begins before the browser draws
     Then the end is still in view
     When Ma says a long thing
     Then the end of it comes into view
@@ -198,3 +198,11 @@ Feature: The live work of the AIs of a group
     Then what the person reads stays where it is
     When the person presses "Something new"
     Then the end is in view again
+    When a screen reader scrolls up to an earlier line in the moment in which Ma says more
+    Then that line stays where it is
+
+  Scenario: The words that a person writes about stay in place when the AI goes on
+    Given the simulated world of a development server in Chromium, with more work than fits the screen
+    And the person writes what is wrong with the last paragraph
+    When the turn of Ma ends, and Ma says more in the next one
+    Then the paragraph stays where it was after the turn ended

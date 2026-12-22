@@ -95,10 +95,13 @@ func tskStartTool(ctx context.Context, h *Host, c Caller, raw json.RawMessage) (
 		Re:          nil,
 		Origin:      "direct",
 	}
+	live := liveOf(h)
+	msgs := live.holds(c.SessionKey) // another message can interrupt the turn while the home answers
 	ans, err := h.Command(ctx, c.Home, marshalWire(cmd))
 	if err != nil {
 		return nil, err
 	}
+	live.handOver(msgs, c.SessionKey, SessionKey{Group: c.Group, Member: c.Member, Task: string(cmd.ID)})
 	var res proto.CmdResult
 	proto.Decode(ans, &res)
 	// The home pushes the row the command made before it answers.

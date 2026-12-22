@@ -380,6 +380,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   };
   const ways = () =>
     ['.told', '.line'].filter((scope) => button(scope, 'See the change') !== undefined);
+  const got = 'Ke has it and is working on it';
+  const changing = 'Ke changed it, still working';
+  const made = 'Ke made the change';
+  const said = (scope: string) => texts(`${scope} .says`);
 
   Scenario('An AI that made the change and goes on with its task', ({ Given, When, Then }) => {
     const gets = (n: number) => fixed(c1, { s: 'got', n });
@@ -425,9 +429,6 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   });
 
   Scenario('A second correction while the AI goes on after the first', ({ Given, When, Then }) => {
-    const changing = 'Ke changed it, still working';
-    const got = 'Ke has it and is working on it';
-    const said = (scope: string) => texts(`${scope} .says`);
     Given('Alex has corrected "rules.md" of Ke, who has changed it and goes on', async () => {
       await opened(ke);
       told(c1, owner, ke, byHeads(), 'By dishes.');
@@ -475,6 +476,92 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       settled(() => expect(said('.line')).toEqual(['Ke did not finish this turn', got])),
     );
   });
+
+  Scenario(
+    'Two corrections of a finished document, for each of which the AI starts a task',
+    ({ Given, When, Then, And }) => {
+      const [t4, t5] = [newId(), newId()];
+      const tells = (task: string | undefined, k: string, changes: object) =>
+        tell({ ...step(ke, k, changes), task });
+      const changes = async (task: string, ...how: string[]) => {
+        const n = tells(task, 'doc', { text: path, more: rules(how[0]).replace('shared', how[1]) });
+        await settled(() => expect(one('.docs [data-n]').dataset.n).toBe(String(n)));
+      };
+      const ends = (task: string, id: string) => {
+        const n = tells(task, 'end', { text: 'completed', edits: 1, msgs: [id] });
+        fixed(id, { s: 'done', n, edits: 1 });
+      };
+      /** What the work and the chat say of the two. */
+      const both = async (...words: string[]) => {
+        await settled(() => expect(said('.work .told')).toEqual(words));
+        expect(said('.line')).toEqual(words);
+      };
+      /** Which of the two have a way to the change. */
+      const leads = (scope: string) =>
+        all(`${scope} .far`).map((far) => read(far).includes('See the change'));
+      /** Opens the changed words, and reads what is said of why they changed. */
+      const reason = (...why: string[]) => {
+        one('.docs .chg').click();
+        flushSync();
+        expect(texts('.docs .why')).toEqual(why);
+      };
+      Given(
+        'Alex has corrected two lines of "rules.md" of Ke, whose task is done, and Ke has a task for each of them',
+        async () => {
+          Element.prototype.scrollIntoView = vi.fn();
+          tell(step(ke, 'end', { text: 'completed', edits: 1 }));
+          await opened(ke);
+          const about = (quote: string) => ({ n: at - 1, doc: path, quote });
+          told(c1, owner, ke, about('by heads'), 'By dishes.');
+          told(c2, owner, ke, about('Drinks are shared'), 'Not the wine.');
+          // The second interrupts the turn that has started the task for the first.
+          fixed(c1, { s: 'got', n: tells(undefined, 'msg', { msg: c1 }) });
+          tells(undefined, 'end', { text: 'interrupted', edits: 0 });
+          fixed(c2, { s: 'got', n: tells(undefined, 'msg', { msg: c2 }) });
+          tells(undefined, 'end', { text: 'completed', edits: 0 });
+          await both(got, got);
+        },
+      );
+      When('Ke changes the document in the first task', () => changes(t4, 'by dishes', 'shared'));
+      Then(
+        'the chat, the work and the signs beside the words say of both "Ke has it and is working on it"',
+        async () => {
+          await both(got, got);
+          expect(said('.docs .notes')).toEqual([got, got]);
+          expect(ways()).toEqual([]);
+        },
+      );
+      And('the change gives no reason', () => reason());
+      When('the turn of the first task ends', () => ends(t4, c1));
+      Then(
+        'they say of the first "Ke made the change", with the way to it, and of the second still "Ke has it and is working on it"',
+        async () => {
+          await both(made, got);
+          expect(said('.docs .notes')).toEqual([made, got]);
+          expect([leads('.told'), leads('.line')]).toEqual([
+            [true, false],
+            [true, false],
+          ]);
+        },
+      );
+      And('the change gives "By dishes." as its reason', () => reason('A You said: By dishes.'));
+      When('Ke changes the document in the second task', () =>
+        changes(t5, 'by dishes', 'shared, but for the wine'),
+      );
+      Then(
+        'the chat and the work say of the second "Ke changed it, still working", with the way to it',
+        async () => {
+          await both(made, changing);
+          expect(leads('.told')).toEqual([true, true]);
+        },
+      );
+      const second = () => reason('A You said: Not the wine.');
+      And('the change gives "Not the wine." as its reason', second);
+      When('the turn of the second task ends', () => ends(t5, c2));
+      Then('the chat and the work say of both "Ke made the change"', () => both(made, made));
+      And('the change still gives "Not the wine." as its reason', second);
+    },
+  );
 
   /** What the work reads, with its corrections in brackets. */
   const order = () =>

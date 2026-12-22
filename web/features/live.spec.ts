@@ -804,15 +804,20 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     change(g: string, r: string, id: string, fields: object): void;
     home(g: string): TestHome;
   };
-  const hear = (told: Partial<LiveStep>[]) =>
+  /** Tells steps of Ma. In the same moment a paragraph is scrolled to, when one is named, with no key,
+   *  wheel or finger; returned is where its top is then. */
+  const hear = (told: Partial<LiveStep>[], to = -1) =>
     page!.evaluate(
-      ([g, ai, steps]) => {
+      ([g, ai, steps, to]) => {
         const { world } = window as unknown as { world: World };
         const from = Date.now();
         const whole = steps.map((each, i) => ({ ai, n: from + i, k: 'say', ...each }));
+        const place = document.querySelectorAll('.work [data-n]')[to];
+        place?.scrollIntoView({ block: 'center' });
         world.home(g).work(g, whole as LiveStep[]);
+        return place?.getBoundingClientRect().top;
       },
-      [ids.meal, ids.ma, told] as const,
+      [ids.meal, ids.ma, told, to] as const,
     );
 
   Scenario('The page at every width', ({ Given, Then, And }) => {
@@ -913,41 +918,54 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     );
   });
 
+  const said = Array.from({ length: 20 }, (_, i) => ({
+    text: `Thing ${i}. ${'word '.repeat(60)}`,
+  }));
+  const left = () =>
+    page!.locator('.work .scroll').evaluate((s) => s.scrollHeight - s.clientHeight - s.scrollTop);
+  const atEnd = () => vi.waitFor(async () => expect(await left()).toBeLessThan(2), 4000);
+  /** Where the top of a paragraph is on the screen. */
+  const topOf = (i: number) =>
+    page!
+      .locator('.work [data-n]')
+      .nth(i)
+      .evaluate((each) => each.getBoundingClientRect().top);
+  /** Puts Ma into these states one after the other, all of them before the browser draws the next
+   *  frame, and waits until it has told of what it scrolled. Returned is whether the page said
+   *  "Working" after each. */
+  const become = (...states: string[]) =>
+    page!.evaluate(
+      async ([g, ai, states]) => {
+        const { world } = window as unknown as { world: World };
+        const frame = <T>(then: () => T) =>
+          new Promise<T>((done) => requestAnimationFrame(() => done(then())));
+        const busy = () => Boolean(document.querySelector('.work .inner > .quiet'));
+        // The callbacks of one frame, and after each all that comes of it, as after a message.
+        const shown = states.map((state) => {
+          void frame(() => world.change(g, 'member', ai, { state }));
+          return frame(busy);
+        });
+        const said = await Promise.all(shown);
+        for (let i = 0; i < 2; i++) await frame(() => {});
+        return said;
+      },
+      [ids.meal, ids.ma, states] as const,
+    );
+
   Scenario('The end stays in view while a person is there', ({ Given, Then, When }) => {
-    const said = Array.from({ length: 20 }, (_, i) => ({
-      text: `Thing ${i}. ${'word '.repeat(60)}`,
-    }));
-    const left = () =>
-      page!.locator('.work .scroll').evaluate((s) => s.scrollHeight - s.clientHeight - s.scrollTop);
-    const atEnd = () => vi.waitFor(async () => expect(await left()).toBeLessThan(2), 4000);
     let top: number;
-    const place = () =>
-      page!
-        .locator('.work [data-n]')
-        .nth(8)
-        .evaluate((each) => each.getBoundingClientRect().top);
     Given(
       'the simulated world of a development server in Chromium, with more work than fits the screen',
       () => dinner('en', 1360, said),
     );
     Then('the work opens at its end', atEnd);
-    When('a line at the end gets shorter and then longer before the browser tells of it', () =>
-      page!.evaluate(async () => {
-        const frame = () => new Promise(requestAnimationFrame);
-        const inner = document.querySelector('.work .inner')!;
-        const line = inner.appendChild(document.createElement('div'));
-        const tall = (px: number) => (line.style.height = `${px}px`) && inner.scrollHeight;
-        tall(40);
-        for (let i = 0; i < 40; i++) await frame();
-        // Reading a height lays the page out: the browser moves the scroller up with its end.
-        tall(10);
-        tall(15);
-        await frame();
-        await frame();
-      }),
-    );
+    When('the turn of Ma ends and the next one begins before the browser draws', async () => {
+      expect(await become('waiting', 'working')).toEqual([false, true]);
+    });
     Then('the end is still in view', atEnd);
-    When('Ma says a long thing', () => hear([{ text: `Now ${'and then '.repeat(40)}` }]));
+    When('Ma says a long thing', async () => {
+      await hear([{ text: `Now ${'and then '.repeat(40)}` }]);
+    });
     Then('the end of it comes into view', async () => {
       await page!.waitForFunction('document.querySelector(".work .pen")');
       await page!.waitForFunction('!document.querySelector(".work .pen")');
@@ -958,14 +976,50 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       await page!.mouse.wheel(0, -900);
       await page!.locator('.work .latest').waitFor();
       await page!.waitForTimeout(150);
-      top = await place();
+      top = await topOf(8);
       await hear([{ text: 'More of it.' }]);
     });
     Then('what the person reads stays where it is', async () => {
       await page!.locator('.latest', { hasText: 'Something new' }).waitFor();
-      expect(await place()).toBe(top);
+      expect(await topOf(8)).toBe(top);
     });
     When('the person presses "Something new"', () => page!.locator('.work .latest').click());
     Then('the end is in view again', atEnd);
+    When(
+      'a screen reader scrolls up to an earlier line in the moment in which Ma says more',
+      async () => {
+        top = (await hear([{ text: 'And more.' }], 8))!;
+      },
+    );
+    Then('that line stays where it is', async () => {
+      await page!.locator('.work .latest').waitFor();
+      expect(await topOf(8)).toBe(top);
+    });
   });
+
+  Scenario(
+    'The words that a person writes about stay in place when the AI goes on',
+    ({ Given, And, When, Then }) => {
+      let top: number;
+      Given(
+        'the simulated world of a development server in Chromium, with more work than fits the screen',
+        () => dinner('en', 1360, said),
+      );
+      And('the person writes what is wrong with the last paragraph', async () => {
+        await atEnd();
+        await page!.locator('.work [data-n]').last().hover();
+        await page!.getByRole('button', { name: 'This is wrong' }).click();
+        await page!.locator('.live textarea').fill('Not that');
+      });
+      When('the turn of Ma ends, and Ma says more in the next one', async () => {
+        expect(await become('waiting')).toEqual([false]);
+        top = await topOf(19);
+        await hear([{ text: `Now ${'and then '.repeat(40)}` }]);
+      });
+      Then('the paragraph stays where it was after the turn ended', async () => {
+        await page!.locator('.latest', { hasText: 'Something new' }).waitFor();
+        expect(await topOf(19)).toBe(top);
+      });
+    },
+  );
 });
