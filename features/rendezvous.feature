@@ -238,6 +238,24 @@ Feature: Rendezvous signalling
     And the tablet asks where it stands and is told "in"
     And the tablet is shown the 2 entries of that device log
 
+  Scenario: A browser that was added before it read the account frames is told each time it starts to read them
+    Given a sign-in provider that stands in for Google and GitHub
+    And the command "solodawn rendezvous" listening on a local port with that configuration and an account database
+    And the browser signs in with Google
+    And the browser asks where it stands and is told "new"
+    And the browser starts a device log and binds the account to it
+    And the browser reads the account frames as a device of that person
+    And the browser is sent the 1 entry of that device log
+    And the tablet signs in with Google
+    When the tablet asks to be added as "tablet" with "Firefox" in "Asia/Bangkok"
+    Then the browser is sent the login request of the tablet, which says "tablet" with "Firefox" in "Asia/Bangkok"
+    And the tablet asks where it stands and is told "pending"
+    When the browser adds the tablet to that device log and sends the entry on its connection
+    And the tablet reads the account frames as a device of nobody
+    Then the tablet is told that it was added
+    When the tablet reads the account frames as a device of nobody
+    Then the tablet is told that it was added
+
   Scenario: A device of the person refuses a login request, and the browser that asked is told
     Given a sign-in provider that stands in for Google and GitHub
     And the command "solodawn rendezvous" listening on a local port with that configuration and an account database

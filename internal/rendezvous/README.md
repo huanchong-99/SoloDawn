@@ -149,9 +149,12 @@ What the service does is [account](../../planning/contracts/account.md) and
   before, and one that is past its deadline is deleted when it is next looked at. The `login`
   frame carries the person the account is bound to. A request ends with `login.done` to the
   asking device, when that device said `acct`: `true` when an entry the copy gained made it
-  valid, by a frame or by a bind, `false` when a valid device of the person refused. A refusal
-  that arrives before the asking device has sent `acct` is held in memory and sent once when
-  that device sends `acct` before the request's deadline.
+  valid, by a frame or by a bind, `false` when a valid device of the person refused. How it
+  ended is kept in `accounts.ended`, by the asking device, until the request's deadline or that
+  device's next request, and is sent again after each `acct` of a connection that is not one of
+  the person: a frame that was sent is not known to have been read
+  (`planning/contracts/account.md` section 6). Ends past their deadline are deleted when another
+  request ends.
 - **Lookup and image** need a live session and no signature. A lookup answers the person's valid
   browsers, the one last connected first, and the GitHub login as the store has it; nothing for
   a login that matches no identity whole, or whose account is bound to nobody.

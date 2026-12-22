@@ -183,7 +183,7 @@ and the devices do with them is `contracts/account.md` sections 5 and 6.
 | `{"t":"acct","user":"<user id>"}` | client to server | this client reads the frames below. `user` is optional: the person the client's device belongs to, left out by a device that belongs to nobody. Sent after each `ready` that says `acct`, and again when the device's owner changes; the latest one counts |
 | `{"t":"devlog","user":"<user id>","entries":[{"p":"…","k":"…","s":"…"}]}` | both | entries of one person's device log, in order: the frame of `contracts/datachannel.md` 3.1. To the server: a device's own owner's log. From the server: the copy it keeps of the log of the `user` this connection named, whole after `acct` and each new entry after that. A log that does not fit in one frame goes in several |
 | `{"t":"login","id":"<id>","user":"<user id>","k":"<device id>","device":"…","browser":"…","zone":"…","at":<time>}` | server to client | the device `k` signed in to the account bound to `user` and asks to be added. The receiver acts on it only when `user` is its own owner |
-| `{"t":"login.done","id":"<id>","ok":true}` | server to client | to the device that asked: `ok` is `true` when the copy of the log holds it as a valid device, `false` when a device of the person refused |
+| `{"t":"login.done","id":"<id>","ok":true}` | server to client | to the device that asked: `ok` is `true` when the copy of the log holds it as a valid device, `false` when a device of the person refused. Sent again after each `acct` of that device until the deadline of its request (`contracts/account.md` section 6) |
 
 - `user` is always in `devlog` and `login`. The server sends a person's
   `devlog` and `login` only on a connection that named that person in

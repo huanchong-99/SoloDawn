@@ -814,6 +814,27 @@ describe('a new device confirmed by its number', () => {
     expect(b.heard.settled).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('is told more than once how its request ended: %s', async (ok) => {
+    const { a, b, fake, log } = await waiting();
+    // The service says it again after each acct (contracts/account.md 6).
+    fake.browsers = fake.browsers.filter((each) => each !== b);
+    const code = await loginNumber(crypto, requestId, b.device.id);
+    await a.service.answer(requestId, ok ? code : undefined);
+    await vi.waitFor(() => expect(fake.request).toBe(undefined));
+    const done = { t: 'login.done', id: requestId, ok } as Frame;
+    b.hear(url, ready);
+    b.hear(url, done);
+    b.hear(url, done);
+    const outcome = ok ? 'confirmed' : 'denied';
+    await vi.waitFor(() => expect(b.heard.settled).toHaveBeenCalledWith(outcome));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    b.hear(url, done);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(new Set(b.heard.settled.mock.calls.flat())).toStrictEqual(new Set([outcome]));
+    expect(b.storage.getItem('solodawn.login')).toBe(null);
+    expect((await ownerOf(b))?.user).toBe(ok ? log.user : undefined);
+  });
+
   it('asks again when its connection comes back while it waits', async () => {
     const { a, b, fake } = await waiting();
     const code = await loginNumber(crypto, requestId, b.device.id);

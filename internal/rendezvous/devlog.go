@@ -30,7 +30,7 @@ func (a *accounts) frame(c *client, m fields, kind string) bool {
 // hello takes an acct frame: the client reads the account frames, and its
 // device belongs to user, or to nobody. A connection of that person is sent
 // the whole copy, and the login request that is open for the person's
-// account.
+// account. Any other is sent how the login request of its device ended.
 func (a *accounts) hello(c *client, m fields) bool {
 	var user string
 	if raw, named := m["user"]; named && proto.Decode(raw, &user) != nil {
@@ -51,7 +51,7 @@ func (a *accounts) hello(c *client, m fields) bool {
 		sendAll(c, logFrames(user, copied.Entries))
 		a.show(c, account, user)
 	} else {
-		a.showDenied(c)
+		a.tellEnd(c)
 	}
 	return true
 }

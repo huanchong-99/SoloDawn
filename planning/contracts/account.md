@@ -321,10 +321,9 @@ device's place in a log decides nothing about what it is shown.
 `devlog` frames, and the `login` frame of an open login request of P's
 account (section 6). Neither depends on a session: a device that is signed
 out of the account gets both, and keeps its log current from the first. To
-a device that is not valid in the copy and whose login request was refused
-while it had no connection that had sent `acct` (including during a
-reconnect), the service sends `login.done` (`ok: false`) once if the
-request's deadline has not passed. A device sends `acct` after every `ready` that says
+any other connection it sends the `login.done` of the last login request of
+its device, when that request was answered and its deadline has not passed
+(section 6). A device sends `acct` after every `ready` that says
 `acct`, and again when its owner changes. After each `acct` a device sends
 its owner's whole log in `devlog` frames, and from then on every entry of
 that log that it writes or accepts. A node sends its owner's log, not the
@@ -428,20 +427,25 @@ no subscription of P, sends nothing.
   the open request of the session's account and the signer is valid at the
   end of the copy of that account's person: else 404 for an unknown `id`,
   403 otherwise. It deletes the request and sends the asking device
-  `{"t":"login.done","id":"…","ok":false}`; if at that moment the asking
-  device has no connection that has sent `acct` (including during a
-  reconnect), the refusal is kept in memory and delivered once when that
-  device sends `acct`, up to the request's deadline.
+  `{"t":"login.done","id":"…","ok":false}`.
 
 **The end.** When the copy holds the asking device as valid (section 5,
 point 5), the service deletes the request and sends the asking device
 `{"t":"login.done","id":"…","ok":true}`. The asking device then sends
 `acct.me` and adopts the person as `contracts/envelope.md` section 6 says
 ("by account"). It also sends `acct.me` whenever its connection to the
-service comes back while it waits, since approval can be recovered from
-`acct.me` on reconnect; a refusal cannot, so an undelivered refusal is
-kept in memory and delivered once when the asking device sends `acct`, up
-to the request's deadline.
+service comes back while it waits.
+
+**The end is said again.** The service cannot know that the asking device
+read a `login.done`: the device may not have sent `acct` yet, or the
+connection may be one that its page has already left. The `acct.me` that
+the device sends beside its `acct` does not make up for it: it travels on
+another connection and may be answered before the end, and it never tells a
+refusal. So the service keeps how a request ended, in memory and until the
+request's deadline, and sends that `login.done` after every `acct` of the
+asking device that does not name the person as its owner. A new request of
+the same device replaces it. The device takes a `login.done` only for the
+request it is waiting on, so one that it has read already changes nothing.
 
 **What the number is for, and what it is not.** It stops a person from
 confirming, out of habit, a sign-in that somebody else started: without
