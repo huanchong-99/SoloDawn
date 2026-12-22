@@ -638,9 +638,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
     was interrupted and the row has `edits`. While the AI is at work `stopped` is not said: it goes
     on with both corrections when a second one interrupted the first.
   - `cameOf(group, msg, n)` says whether the change at step `n` was made for a correction, by the
-    rule of the same section: the `end` of its turn names it, and in a turn that is open it is the
-    only one that is `got`. What the page says of a single change goes by it: `changing`, the way
-    to the change (`docOf`) and what a person said before it (`causeOf`).
+    rule of the same section: the `end` of its turn names it, and a turn that is open can be for no
+    other one, by the steps before it. What the page says of a single change goes by it:
+    `changing`, the way to the change (`docOf`) and what a person said before it (`causeOf`).
 - **Documents.** `src/lib/doc.ts` turns Markdown into blocks for a page to draw: HTML in it is
   text, a picture is a link to it, and only `http`, `https` and `mailto` make a link.
   `compare(drawn, next)` marks the blocks of the next version `same`, `new`, `changed` (with what

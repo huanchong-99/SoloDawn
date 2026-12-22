@@ -377,26 +377,48 @@ const held = (group: Group, ai: string) =>
 const gave = (group: Group, { id, mentions: [ai] }: Correcting, { s, n }: Fix) =>
   s === 'got' ? n : held(group, ai)?.find(({ msg }) => msg === id)?.n;
 
-/** Whether the AI had a correction at a step: it got it before, and was not done with it. Where
- *  the step that gave it is not held, the words that are corrected stand for it: they came before. */
+/** Whether the AI had a correction at a step: it got it before, and was not done with it; one that
+ *  was interrupted it may go on with. Where the step that gave it is not held, the words that are
+ *  corrected stand for it: they came before. */
 const had = (group: Group, msg: Correcting, n: number) =>
   !!msg.fix &&
-  (msg.fix.s === 'got' || msg.fix.n >= n) &&
-  (gave(group, msg, msg.fix) ?? msg.body.at.n) < n;
+  (msg.fix.n < n ? msg.fix.s !== 'done' : (gave(group, msg, msg.fix) ?? msg.body.at.n) < n);
+
+/** The corrections that the turn which is still open may be for, as far as the steps held tell:
+ *  those that it gave the AI. Without any it goes on with what an earlier turn of its task was
+ *  interrupted in, also when turns for other messages came between; one that has ended since and
+ *  named no message had nothing left of it. The first turn of a task may be for any that the AI
+ *  got. One that was interrupted before it had a task may be among them, and then nobody knows;
+ *  after a turn that failed the AI does not go on by itself. */
+function inHand(all: Correcting[], steps: LiveStep[]) {
+  const isEnd = ({ k }: LiveStep) => k === 'end';
+  const began = steps.findLastIndex(isEnd) + 1;
+  const given = all.filter(({ fix }) => fix!.n >= steps[began]?.n);
+  if (given.length) return given;
+  const ends = steps.filter(isEnd);
+  const own = ends.filter(({ task }) => task === steps.at(-1)!.task);
+  const goesOn = (i: number) => own.slice(i).every(({ msgs }) => msgs);
+  if (own.length)
+    return all.filter(({ fix }) => own.some((end, i) => end.n === fix!.n && goesOn(i)));
+  const over = ends.filter(({ task, text }) => task || text === 'failed');
+  const waits = all.filter(({ fix }) => !over.some(({ n }) => n === fix!.n));
+  return waits.filter(({ fix }) => waits.length === 1 && fix!.s === 'got');
+}
 
 /** The corrections that an AI made a change for, by the number of its step. The end of the turn
  *  that made it names them. Where the page has not read back to that turn, it is the first end
  *  after the change that the rows know. While the turn is open nothing names them: it is known
- *  only when the AI has no more than one. */
+ *  only when the turn can be for no more than one. */
 function reasons(group: Group, ai: string, n: number) {
   const all = correctionsOf(group, ai).filter((msg) => had(group, msg, n));
   const steps = held(group, ai);
   const end = steps?.find((step) => step.k === 'end' && step.n >= n);
   if (end && steps![0].n <= n) return all.filter(({ id }) => end.msgs?.includes(id));
-  const over = all.filter(({ fix }) => fix!.s !== 'got');
+  const over = all.filter(({ fix }) => fix!.n >= n);
   const first = Math.min(...over.map(({ fix }) => fix!.n));
-  if (over.length) return over.filter(({ fix }) => fix!.n === first);
-  return all.filter(() => !end && all.length === 1);
+  if (end || over.length) return over.filter(({ fix }) => fix!.n === first);
+  const hand = steps ? inHand(all, steps) : all;
+  return hand.filter(() => hand.length === 1);
 }
 
 /** Whether an AI made a change, by the number of its step, for a correction. */
@@ -421,7 +443,7 @@ function noted(group: Group, msg: Correcting, fix: Fix) {
   const { n, edits } = fix;
   const from = gave(group, msg, fix);
   const since = (step: LiveStep) => changes(step, msg.body.at.doc) && cameOf(group, msg, step.n);
-  const changed = () => (from === undefined ? !!edits : held(group, ai)?.some(since));
+  const changed = () => (from === undefined && !!edits) || held(group, ai)?.some(since);
   return { s: reached(group, ai, fix, changed), n, from, edits } as const;
 }
 
