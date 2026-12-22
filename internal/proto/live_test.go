@@ -49,19 +49,20 @@ func TestLiveGoldens(t *testing.T) {
 	golden(t, "live-steps-one", LiveSteps{"live.steps", Success{25, true}, []LiveStep{steps[3]}, false})
 }
 
-// A person corrects the example AI at a place in a document; the home has
-// heard from its host that the turn which got the message made two edits.
+// A person corrects the example AI at a place in a document of its task; the
+// home has heard from its host that the turn which got the message made two
+// edits.
 func TestCorrectionGoldens(t *testing.T) {
 	post := Post[TextBody]{
 		HomeCommand{Type: "post", Nonce: ID(id("text at")), Timestamp: ts - 500, Group: ID(group)},
-		"text", (*ID)(&taskID), false, "No: each person pays for what they ordered.", []ID{ID(agent)}, nil,
+		"text", (*ID)(&taskID), false, "No: each person pays for what they ordered.", []ID{ID(agent)}, (*ID)(&taskID),
 		TextBody{At: &TextAt{N: ts - 60000, Doc: "docs/rules.md", Quote: "Split the total evenly."}},
 	}
 	golden(t, "post-text-at", post)
 	golden(t, "row-msg-text-at", MessageRow[TextBody, NoCard]{
 		RowHeader: RowHeader{"msg", id("text at"), 821}, Pos: 818, Group: group, Thread: &taskID, Main: true,
 		By: person, Kind: "text", Timestamp: ts - 500, Text: post.Text, Mentions: []string{agent},
-		Body: post.Body, Env: new(signed(browser, string(wireJSON(t, post)))),
+		Re: &taskID, Body: post.Body, Env: new(signed(browser, string(wireJSON(t, post)))),
 		Fix: &Fix{Status: "done", N: ts + 12000, Edits: 2},
 	})
 }

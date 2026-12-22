@@ -326,7 +326,7 @@ func (w *turnStepWorld) composeOwnTurns() (err error) {
 }
 
 func (w *turnStepWorld) checkContinue() error {
-	const want = "== 1 of 1 · continue · instruction\nYou were interrupted by a direct request from your owner. Continue the task."
+	const want = "== 1 of 1 · continue · instruction\nYou were interrupted by a message that came first. Continue the task."
 	if !strings.Contains(w.contText, want) {
 		return fmt.Errorf("got:\n%s", w.contText)
 	}

@@ -351,8 +351,8 @@ func jumpTest(t *testing.T, run func(t *testing.T, r *jumpRig)) {
 }
 
 const (
-	jumpContinueTask  = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · task session T-1\n== 1 of 1 · continue · instruction\nYou were interrupted by a direct request from your owner. Continue the task."
-	jumpContinueGroup = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · continue · instruction\nYou were interrupted by a direct request from your owner. Continue."
+	jumpContinueTask  = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · task session T-1\n== 1 of 1 · continue · instruction\nYou were interrupted by a message that came first. Continue the task."
+	jumpContinueGroup = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · continue · instruction\nYou were interrupted by a message that came first. Continue."
 	jumpOnlineTask    = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · task session T-1\n== 1 of 1 · online · instruction\nYou were taken offline while you were working and are back online. Continue the task."
 	jumpOnlineGroup   = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · online · instruction\nYou were taken offline while you were working and are back online. Continue."
 	jumpResumedGroup  = "[SoloDawn] group \"Website\" · you are \"Claude Code\" · group session\n== 1 of 1 · resumed · instruction\nThe group was paused while you were working and has been resumed. Continue."

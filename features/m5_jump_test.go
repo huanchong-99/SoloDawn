@@ -16,7 +16,7 @@ import (
 // A5.11: the owner jumps the queue at an AI that is running a task turn
 // (planning/flows/agent-turn.md C).
 
-const m5ContinueTaskTurn = "[SoloDawn] group \"Proj\" · you are \"Claude\" · task session T-1\n== 1 of 1 · continue · instruction\nYou were interrupted by a direct request from your owner. Continue the task."
+const m5ContinueTaskTurn = "[SoloDawn] group \"Proj\" · you are \"Claude\" · task session T-1\n== 1 of 1 · continue · instruction\nYou were interrupted by a message that came first. Continue the task."
 
 type m5Jump struct {
 	w         *m5World

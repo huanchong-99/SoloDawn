@@ -268,7 +268,7 @@ failed turn in the main line has its notice there and no badge.
 | `by` | member id, or `"system"` for rows written by the home |
 | `text` | plain text with Markdown code spans; `""` when the message is only a card. How long it can be is below |
 | `mentions` | member ids |
-| `re` | the message this one answers, or `null` |
+| `re` | the message this one answers; on a correction, the task its words come from (`contracts/messages.md` 2.12); or `null` |
 | `body` | always an object, fixed after creation; its shape depends on `kind`, and it is `{}` for kinds without one. One exception: the home writes the secretary's word into a `decision` (`contracts/messages.md` 2.4) |
 | `state` | changed by `act` commands and by the home; `null` for a message that is not a card. With `fix` the only mutable part. A decided card keeps the signed `act` that decided it in `state.act` |
 | `env` | the author's envelope |

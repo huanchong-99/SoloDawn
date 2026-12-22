@@ -37,3 +37,4 @@ Feature: A person corrects an AI at a place in its work
     Given "ai-one" has finished the task
     When the first owner corrects "ai-one" in the main line
     Then "ai-one" is given the correction at once, ahead of its queue, for no task
+    And the correction names the task

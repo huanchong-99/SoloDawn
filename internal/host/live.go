@@ -19,7 +19,8 @@ func init() { Register(Listeners, "live", listenLive) }
 const (
 	liveTextLimit = 1 << 10
 	liveSayLimit  = 8 << 10
-	liveOutLimit  = 4 << 10
+	liveOutLimit  = 1 << 10 // of a command that worked
+	liveFailLimit = 4 << 10 // of one that failed
 	liveDiffLimit = 8 << 10
 	liveDocLimit  = 40 << 10
 )
@@ -243,7 +244,11 @@ func saySteps(words string) []liveStep {
 func actStep(a Action, file string) proto.LiveStep {
 	step := proto.LiveStep{Kind: "act", Act: a.Act, Text: stepText(cmp.Or(file, a.Name)), OK: &a.OK}
 	if a.Act == "run" {
-		step.More = endOfJSONText(RedactSecrets(a.Out), liveOutLimit)
+		limit := liveFailLimit
+		if a.OK {
+			limit = liveOutLimit
+		}
+		step.More = endOfJSONText(RedactSecrets(a.Out), limit)
 	}
 	if a.Diff != "" && !secretFile(file) {
 		hunks, added, deleted := liveHunks(a.Diff)

@@ -39,6 +39,7 @@ func hostTurnInfoSteps(sc *godog.ScenarioContext, _ fixtures) {
 	sc.Step(`^"P" corrects "([^"]+)" of "([^"]+)" at "Q-personal" in the thread of task 12 saying "([^"]+)"$`, func(quote, doc, text string) error {
 		return w.writeInThread("P", "Q-personal", text, proto.TextBody{At: &proto.TextAt{N: turnTimeMS, Doc: doc, Quote: quote}})
 	})
+	sc.Step(`^"P" corrects "([^"]+)" of "([^"]+)" at "Q-personal" once task 12 is done, saying "([^"]+)"$`, w.correctFinished)
 	sc.Step(`^"Q" lists "P" on "Q-team" and "P" mentions "Q-team" in the thread of task 12 saying "([^"]+)"$`, w.listAndMentionInThread)
 	sc.Step(`^"Q" posts in the thread of task 12 to "Q-personal" saying "([^"]+)"$`, func(text string) error {
 		return w.mentionInThread("Q", "Q-personal", text)
@@ -122,7 +123,7 @@ func (w *turnInfoWorld) mentionInThread(who, aiName, text string) error {
 	return w.writeInThread(who, aiName, text, proto.TextBody{})
 }
 
-func (w *turnInfoWorld) writeInThread(who, aiName, text string, body proto.TextBody) (err error) {
+func (w *turnInfoWorld) writeInThread(who, aiName, text string, body proto.TextBody) error {
 	by := tiPMemID
 	if who == "Q" {
 		by = tiQMemID
@@ -131,19 +132,37 @@ func (w *turnInfoWorld) writeInThread(who, aiName, text string, body proto.TextB
 	if aiName == "Q-team" {
 		aiID = tiQTeamID
 	}
-	rawTask, _ := w.h.Rows.Get(turnGroupID, "task", turnTaskID)
-	var task proto.TaskRow
-	proto.Decode(rawTask, &task)
-	task.Assignee = aiID
-	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
+	w.changeTask(func(task *proto.TaskRow) { task.Assignee = aiID })
 	th := turnTaskID
-	msg := turnMustJSON(proto.MessageRow[proto.TextBody, proto.NoCard]{
-		RowHeader: proto.RowHeader{Type: "msg", ID: turnCallID, Seq: 10},
-		Pos:       10, Group: turnGroupID, Thread: &th, By: by, Kind: "text",
-		Timestamp: turnTimeMS, Text: text, Mentions: []string{aiID}, Body: body,
-	})
-	raw := turnMustJSON(proto.InboxItem{Item: proto.Item{Item: 1, AI: proto.ID(aiID), Why: "mention", Task: proto.ID(turnTaskID), Msg: proto.ID(turnCallID)}, Msg: msg})
-	w.text, _, err = host.Compose(w.h, w.taskSession(aiID, aiName), host.ItemsTurn, []json.RawMessage{raw})
+	return w.give(w.taskSession(aiID, aiName), proto.MessageRow[proto.TextBody, proto.NoCard]{Thread: &th, By: by, Text: text, Body: body})
+}
+
+// correctFinished is P's correction of a document of the finished task. It
+// goes to the main line, as the AI has no session of that task any more.
+func (w *turnInfoWorld) correctFinished(quote, doc, text string) error {
+	w.changeTask(func(task *proto.TaskRow) { task.Assignee, task.State = tiQPersonalID, "done" })
+	s := w.sessionFor("group")
+	s.Member, s.Name, s.CLISession = tiQPersonalID, "Q-personal", "c1"
+	re := turnTaskID
+	body := proto.TextBody{At: &proto.TextAt{N: turnTimeMS, Doc: doc, Quote: quote}}
+	return w.give(s, proto.MessageRow[proto.TextBody, proto.NoCard]{By: tiPMemID, Text: text, Re: &re, Body: body})
+}
+
+func (w *turnInfoWorld) changeTask(change func(*proto.TaskRow)) {
+	raw, _ := w.h.Rows.Get(turnGroupID, "task", turnTaskID)
+	var task proto.TaskRow
+	proto.Decode(raw, &task)
+	change(&task)
+	w.h.Rows.Put(turnGroupID, "task", turnTaskID, turnMustJSON(task))
+}
+
+// give composes the turn that gives a session the message.
+func (w *turnInfoWorld) give(s host.Session, msg proto.MessageRow[proto.TextBody, proto.NoCard]) (err error) {
+	msg.RowHeader = proto.RowHeader{Type: "msg", ID: turnCallID, Seq: 10}
+	msg.Pos, msg.Group, msg.Kind, msg.Timestamp, msg.Mentions = 10, turnGroupID, "text", turnTimeMS, []string{s.Member}
+	item := proto.Item{Item: 1, AI: proto.ID(s.Member), Why: "mention", Task: proto.ID(s.Task), Msg: proto.ID(turnCallID)}
+	raw := turnMustJSON(proto.InboxItem{Item: item, Msg: turnMustJSON(msg)})
+	w.text, _, err = host.Compose(w.h, s, host.ItemsTurn, []json.RawMessage{raw})
 	return err
 }
 

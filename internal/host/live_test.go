@@ -395,22 +395,25 @@ func TestLiveLimits(t *testing.T) {
 		r.report(
 			Event{Kind: Said, Words: long + "end"},
 			did(Action{Act: "run", Name: "go " + long, Out: "start" + long}),
+			did(Action{Act: "run", Name: "go", OK: true, Out: "start" + long}),
 			did(Action{Act: "edit", Path: filepath.Join(r.folder, "a.txt"), OK: true, Diff: "@@ -0,0 +1 @@\n+" + long + "\n+last\n"}),
 		)
 		steps := r.sent()
 		words := ""
-		for _, step := range steps[:len(steps)-2] {
+		for _, step := range steps[:len(steps)-3] {
 			words += step.Text
 		}
-		run, edit := steps[len(steps)-2], steps[len(steps)-1]
-		if words != long+"end" || len(steps) != 5 || len(marshalWire(steps[0].Text)) != liveSayLimit {
+		run, worked, edit := steps[len(steps)-3], steps[len(steps)-2], steps[len(steps)-1]
+		if words != long+"end" || len(steps) != 6 || len(marshalWire(steps[0].Text)) != liveSayLimit {
 			t.Fatalf("%d steps, %d bytes of words, the first %d", len(steps), len(words), len(steps[0].Text))
 		}
 		if len(marshalWire(run.Text)) != liveTextLimit-1 || !strings.HasPrefix(run.Text, "go é") {
 			t.Fatalf("command of %d bytes: %.10q", len(run.Text), run.Text)
 		}
-		if len(marshalWire(run.More)) != liveOutLimit || !strings.HasSuffix(run.More, "é") {
-			t.Fatalf("output of %d bytes", len(run.More))
+		for more, limit := range map[string]int{run.More: 4096, worked.More: 1024} {
+			if len(marshalWire(more)) != limit || !strings.HasSuffix(more, "é") {
+				t.Fatalf("output of %d bytes, want %d", len(marshalWire(more)), limit)
+			}
 		}
 		if len(marshalWire(edit.More)) != liveDiffLimit || !strings.HasPrefix(edit.More, "@@ -0,0 +1 @@\n+é") || *edit.Add != 2 {
 			t.Fatalf("diff of %d bytes, %d lines added", len(marshalWire(edit.More)), *edit.Add)

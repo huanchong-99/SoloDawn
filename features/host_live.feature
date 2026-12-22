@@ -31,6 +31,10 @@ Feature: What an AI says and does reaches its group's home as steps
       | act | run  | show-key | key: [redacted]\n |
       | act | edit | .env     |                   |
 
+  Scenario: Of a long output its end is kept, and less of it when the command worked
+    When the AI runs a command with 5000 lines of output, once with success and once without
+    Then the outputs the home has are the last 1024 and the last 4096 bytes
+
   Scenario: Steps without an answer go again when the home is back
     Given the connection breaks while the home takes the next steps
     When the AI says "I am still here."

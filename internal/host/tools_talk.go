@@ -369,12 +369,12 @@ func fetchThreadMessages(ctx context.Context, h *Host, c Caller, thread *string,
 		return nil, err
 	}
 	names := memberNamesByID(h, c.Group)
-	label := func(id string) string { return memberLabel(h.Rows, c.Group, id) }
+	reader := &turnCtx{h: h, s: c.Session}
 	msgs := make([]threadMsgItem, len(page.Rows))
 	for i, rawRow := range page.Rows {
 		var row proto.MsgRow
 		proto.Decode(rawRow, &row)
-		text, err := threadMsgText(row, label)
+		text, err := reader.threadMsgText(row)
 		if err != nil {
 			return nil, err
 		}
@@ -392,9 +392,9 @@ func fetchThreadMessages(ctx context.Context, h *Host, c Caller, thread *string,
 
 // threadMsgText is the text of a message for any reader. The turn text of an
 // approval tells the AI that asked what to do, so it is not that.
-func threadMsgText(msg proto.MsgRow, label func(string) string) (string, error) {
+func (c *turnCtx) threadMsgText(msg proto.MsgRow) (string, error) {
 	if msg.Kind != "approval" {
-		return formatMsgContent(msg, label)
+		return c.formatMsgContent(msg)
 	}
 	var body proto.ApprovalBody
 	if proto.Decode(msg.Body, &body) != nil {

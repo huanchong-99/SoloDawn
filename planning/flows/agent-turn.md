@@ -121,9 +121,9 @@ that is waiting for them.
       nothing and only acknowledges the item.
 13. N delivers the jump item as in steps 4 to 9.
 14. When the jump turn has ended, N gives the interrupted session, whatever
-    its kind, one turn of its own: "You were interrupted by a direct request
-    from your owner. Continue the task." for a task session, and the same
-    first sentence followed by "Continue." for the others. If its task was
+    its kind, one turn of its own: "You were interrupted by a message that
+    came first. Continue the task." for a task session, and the same first
+    sentence followed by "Continue." for the others. If its task was
     pre-empted, N first reports `task resume` for it. No inbox item is
     involved.
 

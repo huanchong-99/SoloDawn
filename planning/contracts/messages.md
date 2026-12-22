@@ -366,7 +366,10 @@ AI again; the prose of `detail` follows as in every notice.
 | `at.doc` | optional, there when that step is a `doc`: the path of the document, the step's `text` |
 | `at.quote` | the words the person selected, or the paragraph they pointed at: 1 to 500 Unicode code points, the beginning when there are more |
 
-The AI is the one in `mentions`. What the home does with `at` is in
+The AI is the one in `mentions`. The message's `re` is the `task` of that step,
+or `null` when the step has none: it tells the AI which task the words come
+from (`contracts/drivers.md` section 3), also when that task is finished and
+the correction goes to the main line. What the home does with `at` is in
 `contracts/commands.md` 1.3, how far the AI is with it in `contracts/live.md`
 section 6. The home does not look the step up: it may be gone, and the quote
 says enough.
