@@ -8,6 +8,7 @@
   import { addDisabledReason, hasAI, workingAis } from '../../lib/members';
   import { LiveWork } from '../../lib/live.svelte';
   import type { Net } from '../../lib/net.svelte';
+  import { besideWork } from '../../lib/notify.svelte';
   import { card as cardOf, mounts, side } from '../../lib/mounts.svelte';
   import { prefs, t } from '../../lib/prefs.svelte';
   import { href } from '../../lib/route.svelte';
@@ -83,6 +84,11 @@
   /** The drawer with the main line is over the live work. */
   const over = $derived(live && drawer && !beside.current && !phone.current);
   const lineShown = $derived(!live || beside.current || (phone.current ? pane === 'chat' : drawer));
+  $effect(() => {
+    if (!live || !lineShown) return;
+    besideWork.g = group.g;
+    return () => (besideWork.g = undefined);
+  });
   $effect(() => {
     if (!live || going.to) drawer = false;
     else side.open = false;

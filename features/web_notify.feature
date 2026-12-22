@@ -67,6 +67,22 @@ Feature: In-page notifications of the web client
     When the person clicks "Open" on the thread mention notification
     Then the board of "Website" opens with focus on task 12's card, and the other notification stays
 
+  Scenario: Main-line arrivals stay quiet beside the live work, where the chat of the group is in view
+    Given the person opens the live work of "Website" on a screen that has the chat beside it
+    When "Codex" posts a pending approval in "Website" and mentions the owner in the main line of "Website"
+    Then no notification is shown
+    When "Codex" mentions the owner inside task 12's thread in "Website"
+    Then the notification layer shows the thread mention alone
+
+  Scenario: On a phone the live work has the chat as a tab, and main-line arrivals notify until it is open
+    Given the person opens the live work of "Website" on a phone
+    When "Codex" mentions the owner in the main line of "Website"
+    Then the notification layer shows that mention
+    When the person chooses "Group chat" there
+    Then no notification is shown
+    When "Codex" mentions the owner in the main line of "Website" again
+    Then still no notification is shown
+
   Scenario: A tab that another tab holds shows no notification until the person uses it here
     Given the client is open at "#/nodes" in a tab while another tab of this browser holds the connection
     When "Codex" posts a pending approval in "Website"

@@ -1004,6 +1004,7 @@ file in `src/routes/`. It edits neither the shell nor another area:
   (a task that stopped, an AI whose sign-in failed), in the words of its row (`src/lib/system.ts`)
   and the red of its mark. The 8 seconds are held while focus or the pointer is on the notification
   and start again in full when both leave. Main-line messages of the chat open on screen stay quiet,
+  also where it is in view beside the live work of its group (`besideWork`, set by `Chat.svelte`),
   as does a request to watch the takeover whose terminal page is open (`onOpenTerminal`): that page
   shows the card, and leaving it would hand the terminal back;
   thread mentions and other groups still notify. Open jumps to the card or message. At most three are shown: a
