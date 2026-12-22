@@ -129,6 +129,8 @@ Feature: The live work of the AIs of a group
   Scenario: The end stays in view while a person is there
     Given the simulated world of a development server in Chromium, with more work than fits the screen
     Then the work opens at its end
+    When a line at the end gets shorter and then longer before the browser tells of it
+    Then the end is still in view
     When Ma says a long thing
     Then the end of it comes into view
     When the person scrolls up and Ma says more
