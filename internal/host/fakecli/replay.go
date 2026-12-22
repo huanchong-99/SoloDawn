@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 )
 
 type script struct {
@@ -117,6 +119,10 @@ func (p *process) step(dir string, msg []byte) error {
 		return p.eof()
 	case "mcp<-cli", "mcp->cli":
 		return p.mcpStep(dir, msg)
+	case "write":
+		return writeFile(msg)
+	case "wait":
+		return waitForFile(msg)
 	case "dsh-write":
 		return p.dshWrite(msg)
 	}
@@ -164,6 +170,35 @@ func (p *process) eof() error {
 		return errors.New("expected closed stdin")
 	}
 	return nil
+}
+
+// writeFile changes a file of the CLI's folder, as a tool of the CLI does
+// between the lines that announce the change and report it.
+func writeFile(msg []byte) error {
+	var file struct{ Path, Text string }
+	if err := json.Unmarshal(msg, &file); err != nil {
+		return err
+	}
+	return errors.Join(os.MkdirAll(filepath.Dir(file.Path), 0o700), os.WriteFile(file.Path, []byte(file.Text), 0o600))
+}
+
+// waitForFile holds the CLI until its folder has a file, which a test makes to
+// have the CLI go on.
+func waitForFile(msg []byte) error {
+	var file struct {
+		Path    string
+		Seconds float64
+	}
+	if err := json.Unmarshal(msg, &file); err != nil {
+		return err
+	}
+	limit := time.Duration(file.Seconds * float64(time.Second))
+	for start := time.Now(); time.Since(start) < limit; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(file.Path); err == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("timed out after %v waiting for %s; saw no such file", limit, file.Path)
 }
 
 func send(to io.Writer, msg []byte) error {
