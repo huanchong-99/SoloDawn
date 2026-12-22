@@ -73,9 +73,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   const task = (id: string, num: number, title: string, state = 'active', assignee = ke) =>
     home.write(g, example('row-task', { id, g, num, title, assignee, state }));
 
+  /** Opens the live work and waits until it is read: until then the page only says that it reads. */
   const open = async (hash = `${live}/${ke}`) => {
     openPage(hash);
-    await settled(() => expect(all('.live .panes > *')).not.toEqual([]));
+    await settled(() => expect(all('.live .panes > :not(.reading)')).not.toEqual([]));
   };
   const lines = () => [...texts('.work .marks > div > *'), ...texts('.work .inner > .quiet')];
   const words = () => read(one('.work .inner'));
