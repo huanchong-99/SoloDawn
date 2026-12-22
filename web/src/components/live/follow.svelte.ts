@@ -13,7 +13,9 @@ export class Follow {
   /** The person has read back, so far that the end is out of sight. */
   away = $state(false);
   #scroller?: HTMLElement;
+  /** Where the scroller stood, and how tall its content was, at the last look. */
   #last = 0;
+  #tall = 0;
   #frame = 0;
   /** It has been at its end once: what is there when it opens is not scrolled to. */
   #settled = false;
@@ -59,13 +61,20 @@ export class Follow {
     scroller.scrollTop += scroller.scrollHeight - scrollHeight;
   }
 
-  // A scroll up is the person's, whatever is under way; the end is taken again only when they
-  // come back down to it.
-  #scrolled() {
-    const { scrollTop } = this.#scroller!;
-    const up = scrollTop < this.#last;
-    const left = this.#left;
+  #look() {
+    const { scrollTop, scrollHeight } = this.#scroller!;
     this.#last = scrollTop;
+    this.#tall = scrollHeight;
+  }
+
+  // A scroll up is the person's, whatever is under way, unless the content changed its height: the
+  // browser moves the scroller up itself when its end gets shorter, as when "Working" gives way to
+  // the first line of a paragraph. The end is taken again only when the person comes back to it.
+  #scrolled() {
+    const { scrollTop, scrollHeight } = this.#scroller!;
+    const up = scrollTop < this.#last && scrollHeight === this.#tall;
+    const left = this.#left;
+    this.#look();
     if (left <= 1 || (!up && left < near)) this.on = true;
     else if (up) this.on = false;
     this.away = !this.on && left > far;
@@ -73,6 +82,7 @@ export class Follow {
 
   #keep() {
     cancelAnimationFrame(this.#frame);
+    this.#look();
     const scroller = this.#scroller!;
     const height = scroller.clientHeight;
     if (!height) return;

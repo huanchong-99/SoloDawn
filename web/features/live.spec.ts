@@ -696,6 +696,22 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       () => dinner('en', 1360, said),
     );
     Then('the work opens at its end', atEnd);
+    When('a line at the end gets shorter and then longer before the browser tells of it', () =>
+      page!.evaluate(async () => {
+        const frame = () => new Promise(requestAnimationFrame);
+        const inner = document.querySelector('.work .inner')!;
+        const line = inner.appendChild(document.createElement('div'));
+        const tall = (px: number) => (line.style.height = `${px}px`) && inner.scrollHeight;
+        tall(40);
+        for (let i = 0; i < 40; i++) await frame();
+        // Reading a height lays the page out: the browser moves the scroller up with its end.
+        tall(10);
+        tall(15);
+        await frame();
+        await frame();
+      }),
+    );
+    Then('the end is still in view', atEnd);
     When('Ma says a long thing', () => hear([{ text: `Now ${'and then '.repeat(40)}` }]));
     Then('the end of it comes into view', async () => {
       await page!.waitForFunction('document.querySelector(".work .pen")');
