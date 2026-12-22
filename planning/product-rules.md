@@ -589,7 +589,7 @@ delegation of that day. Contract: `contracts/board.md`.
 ## Live work
 
 By the owner's decision of 2026-12-22
-([record](../docs/decisions/proposed/feature/2026-12-22-live-work.md)); shapes
+([record](../docs/decisions/implemented/feature/2026-12-22-live-work.md)); shapes
 and limits in `contracts/live.md`.
 
 - **R-180** `[L]` Every member of a group can watch each of its AIs work: what

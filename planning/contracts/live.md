@@ -3,7 +3,7 @@
 What an AI says and does while it works, shown to its group as it happens and
 readable afterwards, and how far an AI is with a person's correction. Rules:
 R-180, R-181. Decision:
-[`2026-12-22-live-work.md`](../../docs/decisions/proposed/feature/2026-12-22-live-work.md).
+[`2026-12-22-live-work.md`](../../docs/decisions/implemented/feature/2026-12-22-live-work.md).
 
 The words of a correction and where it is sent are a `post`
 (`contracts/commands.md` 1.3); its place in the work is the body of that
@@ -280,11 +280,19 @@ The types are in `internal/proto/live.go`, the schemas in
 `web/src/lib/live_shapes.ts`; `Post` and `MsgRow` stay in
 `web/src/lib/proto.ts`.
 
-## 9. Not verified
+## 9. Measured, and not verified
 
-Nothing here was run; no home, host or page implements it yet. What an hour
-of work weighs was estimated, not measured: 0.6 to 1 MB from the host to the
-home and 0.25 to 0.55 MB to each watcher. A home whose connections all pass
-the relay can reach the daily quota of its device
-(`contracts/rendezvous.md` section 3) with several AIs and watchers, and then
-its relayed chat stops too.
+Measured on 2026-12-22 on macOS in seven runs with real models, six with
+Claude Code and one with DSH, each a task of 34 to 65 seconds with one
+correction (`features/live_work_live.md`): 0.75 to 0.93 MB an hour of work from
+the host to the home, and 0.37 to 0.68 MB an hour to each watcher. The runs
+were short and dense; a longer task has more time without steps.
+
+A home whose connections all pass the relay can reach the daily quota of its
+device, 50 MiB (`contracts/rendezvous.md` section 3), and then its relayed chat
+stops too. By the highest numbers that takes some 30 hours of work with one AI
+and one watcher, and 6 hours with three AIs and three watchers.
+
+Not verified: the steps of Codex with a real model, which were built from its
+documentation; two people on two computers; the numbers above over the relay
+itself.
