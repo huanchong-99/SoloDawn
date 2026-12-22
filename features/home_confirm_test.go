@@ -56,28 +56,36 @@ func (w *homeConfirmWorld) command(kind, as string) proto.HomeCommand {
 	return proto.HomeCommand{Type: kind, Nonce: w.freshNonce(), Timestamp: w.now.UnixMilli(), Group: proto.ID(w.state.ID), As: proto.ID(as)}
 }
 
+// setupTwoOwners is the card home with "ai-three" as an AI of the second owner,
+// who has two devices.
+func (w *homeConfirmWorld) setupTwoOwners() error {
+	w.now = time.UnixMilli(1763600000000)
+	if err := w.setup("ai-one"); err != nil {
+		return err
+	}
+	guest, second := w.devices["guest"], exampleKey("confirm other second device")
+	log, err := homeLog([]identity.Key{guest, second})
+	if err != nil {
+		return err
+	}
+	w.state.Logs[guest.ID()] = log
+	w.devices["other-second"] = second
+	a := w.state.AIs[w.members["ai-three"]]
+	a.User, a.Host, a.Account = guest.ID(), guest.ID(), "personal"
+	a.Approvers = []string{guest.ID()}
+	w.state.AIs[w.members["ai-three"]] = a
+	w.state.Group.Limits.AskDepth = 4
+	return nil
+}
+
+func (w *homeConfirmWorld) act(by identity.Key, action string) error {
+	return w.send(by, proto.Act{HomeCommand: w.command("act", ""), Msg: proto.ID(w.card), Action: action})
+}
+
 func homeConfirmSteps(sc *godog.ScenarioContext) {
 	w := &homeConfirmWorld{}
 	other := func() string { return w.members["ai-three"] }
-	sc.Step(`^a confirmation home with two owners$`, func() error {
-		w.now = time.UnixMilli(1763600000000)
-		if err := w.setup("ai-one"); err != nil {
-			return err
-		}
-		guest, second := w.devices["guest"], exampleKey("confirm other second device")
-		log, err := homeLog([]identity.Key{guest, second})
-		if err != nil {
-			return err
-		}
-		w.state.Logs[guest.ID()] = log
-		w.devices["other-second"] = second
-		a := w.state.AIs[other()]
-		a.User, a.Host, a.Account = guest.ID(), guest.ID(), "personal"
-		a.Approvers = []string{guest.ID()}
-		w.state.AIs[other()] = a
-		w.state.Group.Limits.AskDepth = 4
-		return nil
-	})
+	sc.Step(`^a confirmation home with two owners$`, w.setupTwoOwners)
 	mention := func(by identity.Key) error {
 		return w.send(by, proto.Post[proto.EmptyBody]{HomeCommand: w.command("post", ""), Kind: "text", Text: "Check the port", Mentions: []proto.ID{proto.ID(other())}, Body: proto.EmptyBody{}})
 	}
@@ -103,12 +111,9 @@ func homeConfirmSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	act := func(by identity.Key, action string) error {
-		return w.send(by, proto.Act{HomeCommand: w.command("act", ""), Msg: proto.ID(w.card), Action: action})
-	}
-	sc.Step(`^the first owner tries to confirm it$`, func() error { return act(w.devices["first"], "confirm") })
-	sc.Step(`^the second owner confirms it$`, func() error { return act(w.devices["guest"], "confirm") })
-	sc.Step(`^the second owner denies it$`, func() error { return act(w.devices["guest"], "deny") })
+	sc.Step(`^the first owner tries to confirm it$`, func() error { return w.act(w.devices["first"], "confirm") })
+	sc.Step(`^the second owner confirms it$`, func() error { return w.act(w.devices["guest"], "confirm") })
+	sc.Step(`^the second owner denies it$`, func() error { return w.act(w.devices["guest"], "deny") })
 	sc.Step(`^the second owner's second device confirms it twice with one nonce$`, func() error {
 		p := proto.Act{HomeCommand: w.command("act", ""), Msg: proto.ID(w.card), Action: "confirm"}
 		by := w.devices["other-second"]

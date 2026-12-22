@@ -216,6 +216,7 @@ type Item struct {
 	Detail string // notice, where its case has one
 	Req    string // board, meet, and a notice about a requirement
 	Entry  string // board, and a notice about an entry
+	Jump   bool   // mention: a correction, which jumps the queue from the start
 
 	// NotBefore holds the item back until that time, in Unix milliseconds:
 	// the wake-up cap. 0 sends it at once.

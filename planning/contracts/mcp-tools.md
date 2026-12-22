@@ -56,7 +56,8 @@ Conventions:
 Notes:
 
 - `post` is the only way an AI speaks in the group. What the model prints
-  outside tool calls stays in its own session.
+  outside tool calls is no message; the group can read it in the AI's live
+  work (`contracts/live.md`).
 - The `text` of a `read_thread` message is the text a turn gives for its kind
   (`contracts/drivers.md` section 3): what its `body` and `state` hold, then
   its own text. An `approval` is `Approval (<status>) of <tool>:` and the
