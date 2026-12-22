@@ -41,11 +41,15 @@ func (c *turnCtx) wordEnough(u string) bool {
 	return ai.Account == "api_key" && slices.Contains(ai.Allow, u)
 }
 
+// mentionInstruct reports whether the message of a mention is an instruction
+// (contracts/step-2/labels.md section 3). The home sends no person's message
+// without the word it needs, except a remark in the thread of the AI's task,
+// which is an instruction from the AI's owner alone. A correction is no remark.
 func (c *turnCtx) mentionInstruct(msg *proto.MsgRow, thread string) bool {
 	if msg == nil {
 		return false
 	}
-	if c.takesPart(thread) {
+	if c.takesPart(thread) && correctedAt(*msg) == nil {
 		return c.isOwnerMember(msg.By)
 	}
 	return c.humanUser(msg.By) != ""
@@ -56,7 +60,7 @@ func (c *turnCtx) msgInstruct(msg proto.MsgRow) (bool, error) {
 	if u == "" {
 		return false, nil
 	}
-	if c.takesPart(strVal(msg.Thread)) {
+	if c.takesPart(strVal(msg.Thread)) && correctedAt(msg) == nil {
 		return u == c.owner, nil
 	}
 	if c.wordEnough(u) {

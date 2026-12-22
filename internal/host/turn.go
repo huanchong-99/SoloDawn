@@ -395,7 +395,28 @@ func msgText(msg *proto.MsgRow) string {
 	if msg == nil {
 		return ""
 	}
-	return escapeCarried(msg.Text)
+	return aboutWords(correctedAt(*msg)) + escapeCarried(msg.Text)
+}
+
+// correctedAt returns the place in an AI's work that a person's message
+// corrects (contracts/messages.md 2.12), nil for any other message.
+func correctedAt(msg proto.MsgRow) *proto.TextAt {
+	var body proto.TextBody
+	proto.Decode(msg.Body, &body)
+	return body.At
+}
+
+// aboutWords is the line before the text of a correction: the words that are
+// wrong, and the document they stand in. It reads the same to the AI that is
+// corrected and to one that reads the thread.
+func aboutWords(at *proto.TextAt) string {
+	if at == nil {
+		return ""
+	}
+	if at.Doc == "" {
+		return fmt.Sprintf("About these words: %q\n", at.Quote)
+	}
+	return fmt.Sprintf("About these words in %q: %q\n", at.Doc, at.Quote)
 }
 
 func cardStatus(state *proto.CardState) string {
@@ -859,8 +880,8 @@ func formatMsgContent(msg proto.MsgRow, label func(string) string) (string, erro
 	if fn, ok := msgFormatters[msg.Kind]; ok {
 		return fn(msg)
 	}
-	if msg.Text != "" {
-		return escapeCarried(msg.Text), nil
+	if text := msgText(&msg); text != "" {
+		return text, nil
 	}
 	return "(" + msg.Kind + ")", nil
 }

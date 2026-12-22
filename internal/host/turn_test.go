@@ -290,6 +290,19 @@ func TestInstructionsCarryHowTheSecretaryDecides(t *testing.T) {
 	}
 }
 
+// Every role knows that people see its work, and what a correction is
+// (contracts/drivers.md section 4); a group session gives one of finished
+// work a task of its own.
+func TestInstructionsOnLiveWorkAndCorrections(t *testing.T) {
+	for _, s := range []Session{{Kind: GroupSession}, {Kind: TaskSession}, {Kind: GroupSession, Secretary: true}} {
+		checkInstructionCase(t, s, []string{
+			"What you print outside tool calls is no message, but people can read it while you work: say there in a sentence what you are about to do and what you found.",
+			"An `instruction` that begins with `About these words` corrects what you wrote or said. It comes first: apply it everywhere it holds, say what you change, then go on.",
+		})
+	}
+	checkInstructionCase(t, Session{Kind: GroupSession}, []string{"If a request, or a correction of finished work, needs a change to files, call `start_task`"})
+}
+
 func checkInstructionCase(t *testing.T, s Session, wants []string) {
 	t.Helper()
 	got := Instructions(s)

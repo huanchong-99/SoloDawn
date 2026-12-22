@@ -61,6 +61,13 @@ Feature: Tasks from brief to done
     And the session continues by itself with one turn of its own, before the message that waited
     And the task was never paused, and nothing is reported as a failure
 
+  Scenario: A correction interrupts the running turn by itself and the task goes on afterwards (A5.11)
+    Given an active brief task assigned to "Claude"
+    When "Claude" is running its task turn and the owner corrects it in the task thread, with a message waiting there
+    Then the running turn is interrupted and the jumped message goes first in the next turn of the same session
+    And the session continues by itself with one turn of its own, before the message that waited
+    And the task was never paused, and nothing is reported as a failure
+
   Scenario: Repeated act confirm and repeated task fail with the same nonce apply once (A5.15)
     Given a group with a secretary, working AIs and a pending one-task brief
     When the owner sends the same signed confirm twice and the host sends the same signed task fail twice

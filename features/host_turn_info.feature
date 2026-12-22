@@ -20,6 +20,15 @@ Feature: Two labels in a host turn across owners
       == 1 of 1 · mention · from "Q" in T-12 · instruction
       """
 
+  Scenario: A correction in the thread of a running task reads instruction and names the words it is about
+    Given a two-owner host turn fixture on "Q1"
+    When "P" corrects "Split the total evenly." of "docs/rules.md" at "Q-personal" in the thread of task 12 saying "Split it by person."
+    Then the turninfo header and second line are:
+      """
+      == 1 of 1 · mention · from "P" in T-12 · instruction
+      About these words in "docs/rules.md": "Split the total evenly."
+      """
+
   Scenario: Decided items in a task separate the item header from the carried line
     Given a two-owner host turn fixture on "Q1"
     When "Q-team" posted a decision card to "Q" on task 12 and "P" chose option "A" as admin

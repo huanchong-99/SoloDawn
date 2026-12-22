@@ -24,7 +24,7 @@ func cftFixture() (*State, cftDisk, proto.TaskRow, proto.MsgRow, Command) {
 func TestRoleGateWaitsActivationAndExpiry(t *testing.T) {
 	s, d, task, card, c := cftFixture()
 	cardTestSame(t, cftRequest(proto.TaskRow{RowHeader: proto.RowHeader{ID: "direct"}}), "direct")
-	cardTestSame(t, s.cfmAllowed(d, "p", &task.ID, "a"), false)
+	cardTestSame(t, s.cfmAllowed(d, "p", proto.MsgRow{Thread: &task.ID}, "a"), false)
 	held := s.cftFinish(c, Result{Rows: []Row{RowOf(task)}, Items: []Item{{AI: "a", Task: "t", Why: itemAssign}, {AI: "sec", Why: itemNotice}}})
 	cardTestSame(t, held.Items, []Item{{AI: "sec", Why: itemNotice}})
 	cardTestSame(t, held.Rows[0].Value().(proto.TaskRow).Wait, &proto.TaskWait{Kind: waitConfirm, Msg: card.ID, Who: []string{"q"}})
@@ -33,7 +33,7 @@ func TestRoleGateWaitsActivationAndExpiry(t *testing.T) {
 	task.Wait = &proto.TaskWait{Kind: waitConfirm, Msg: card.ID}
 	s.Tasks["t"] = task
 	d.msgs[card.ID] = confirmed
-	cardTestSame(t, s.cfmAllowed(d, "p", &task.ID, "a"), true)
+	cardTestSame(t, s.cfmAllowed(d, "p", proto.MsgRow{Thread: &task.ID}, "a"), true)
 	res := s.cftFinish(c, Result{Rows: []Row{RowOf(task)}, Items: []Item{{AI: "a", Task: "t", Why: itemResume}}})
 	cardTestSame(t, res.Rows[0].Value().(proto.TaskRow).Wait, (*proto.TaskWait)(nil))
 	cardTestSame(t, res.Items, []Item{{AI: "a", Task: "t", Why: itemResume}})

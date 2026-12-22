@@ -32,6 +32,7 @@ func m5RegisterJumpSteps(sc *godog.ScenarioContext, w *m5World) {
 	sc.Step(`^the running turn is interrupted and the task shows as pre-empted while "Claude" answers the request in its group session$`, j.stepVerifyPreemptedMeanwhile)
 	sc.Step(`^the task continues by itself with one turn of its own, and nothing is reported as a failure or delivered twice$`, m5FinalStep(w, j.stepVerifyContinued))
 	sc.Step(`^"Claude" is running its task turn and the owner jumps the queue on a message in the task thread$`, j.stepJumpThreadMessage)
+	sc.Step(`^"Claude" is running its task turn and the owner corrects it in the task thread, with a message waiting there$`, j.stepCorrectInThread)
 	sc.Step(`^the running turn is interrupted and the jumped message goes first in the next turn of the same session$`, j.stepVerifyWentFirst)
 	sc.Step(`^the session continues by itself with one turn of its own, before the message that waited$`, j.stepVerifyContinuedInSession)
 	sc.Step(`^the task was never paused, and nothing is reported as a failure$`, m5FinalStep(w, j.stepVerifyNeverPaused))
@@ -276,6 +277,29 @@ func (j *m5Jump) stepJumpThreadMessage() error {
 		return err
 	}
 	return j.ownerJumps(msg)
+}
+
+// stepCorrectInThread corrects Claude without a jump command: the correction
+// jumps by itself. The scripted CLI reads its turn word for word.
+func (j *m5Jump) stepCorrectInThread() error {
+	w := j.w
+	text, at := "Split it by person.", proto.TextAt{N: 1, Doc: "docs/rules.md", Quote: "Split the total evenly."}
+	turn := "[SoloDawn] group \"Proj\" · you are \"Claude\" · task session T-1\n== 1 of 1 · mention · from \"Owner\" in T-1 · instruction\nAbout these words in \"docs/rules.md\": \"Split the total evenly.\"\n" + text
+	corrected := m5JumpTurn{m5ClaudeUserTurn(map[string]string{"type": "text", "text": turn}), "Answered first."}
+	if err := j.startTaskTurn(m5InterruptedClaudeScript(corrected, m5ContinuedTurn(), m5JumpTurn{m5ClaudeUserTurn(), "Noted."})); err != nil {
+		return err
+	}
+	var err error
+	if j.waiting, err = j.ownerMentionsClaude("@Claude a note for later.", j.task, 1); err != nil {
+		return err
+	}
+	if err := w.ownerPostBody(text, j.task, []string{w.claudeM}, proto.TextBody{At: &at}); err != nil {
+		return err
+	}
+	return w.waitFor("the correction to show", func() bool {
+		j.jumped = j.message(func(m proto.MsgRow) bool { return m.Text == text && m.Main }).ID
+		return j.jumped != ""
+	})
 }
 
 func (j *m5Jump) stepVerifyWentFirst() error {

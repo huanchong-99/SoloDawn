@@ -1047,6 +1047,10 @@ func (w *m5World) ownerPostMain(text string, mentions []string) error {
 
 // ownerPost posts in the thread of a task, or in the main line without one.
 func (w *m5World) ownerPost(text, thread string, mentions []string) error {
+	return w.ownerPostBody(text, thread, mentions, proto.TextBody{})
+}
+
+func (w *m5World) ownerPostBody(text, thread string, mentions []string, body proto.TextBody) error {
 	var in any
 	if thread != "" {
 		in = thread
@@ -1054,7 +1058,7 @@ func (w *m5World) ownerPost(text, thread string, mentions []string) error {
 	_, err := w.ownerCmd(map[string]any{
 		"t": "post", "n": w.nextID(), "ts": w.cluster.Nodes[0].Host.Now().UnixMilli(), "g": w.groupID,
 		"kind": "text", "text": text, "thread": in, "main": thread == "",
-		"mentions": append([]string{}, mentions...), "re": nil, "body": map[string]any{},
+		"mentions": append([]string{}, mentions...), "re": nil, "body": body,
 	})
 	return err
 }
