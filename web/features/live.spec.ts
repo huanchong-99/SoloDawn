@@ -61,7 +61,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     step('say', { text: words, ...changes });
   const act = (what: string, on: string, changes: Partial<LiveStep> = {}) =>
     step('act', { act: what, text: on, ...changes });
-  const doc = (path: string, more: string) => step('doc', { text: path, more });
+  const doc = (path: string, more?: string) => step('doc', { text: path, more });
   const tell = (...told: LiveStep[]) => {
     home.work(g, told);
     flushSync();
@@ -322,7 +322,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       });
       Then('only the changed words are marked', () => {
         expect(marks()).toEqual(['for himself', 'Service is 10%.', '132']);
-        expect(text('.paper .st')).toBe('Just changed');
+        expect(text('.paper .st')).toBe('Just updated');
       });
       When('Alex opens the changed sentence', () => show('for himself'));
       Then('it says what the sentence was before', () => {
@@ -344,6 +344,64 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
           expect(marks()).toEqual(['145']);
         },
       );
+    },
+  );
+
+  Scenario(
+    'A command changed a document whose earlier text nobody has',
+    ({ Given, When, Then }) => {
+      const sed = (sum: number) => [
+        act('run', 'sed -i s/160/132/ rules.md', { ok: true }),
+        doc('rules.md', rules('Bob pays the same.', sum)),
+      ];
+      Given('Ke has changed "rules.md", which was there before, with a command', () =>
+        tell(doc('rules.md'), ...sed(132)),
+      );
+      When('Alex opens the live work of Ke', () => open());
+      Then('"rules.md" is open as just updated, and nothing in it is marked', async () => {
+        await settled(() => expect(text('.paper .h1')).toBe('Rules'));
+        expect(text('.paper .st')).toBe('Just updated');
+        expect(marks()).toEqual([]);
+      });
+      When('Ke changes a number in it with a command', () => tell(...sed(145)));
+      Then('only that number is marked, and it says what it was before', async () => {
+        await settled(() => expect(marks()).toEqual(['145']));
+        await settled(() => expect(all('.paper .old')).toEqual([]));
+        one('.paper .chg').click();
+        flushSync();
+        expect(texts('.box > *')).toEqual(['What it said before', '132']);
+      });
+    },
+  );
+
+  const isOpen = (as: string) => settled(() => expect(text('.paper .st')).toBe(as));
+
+  Scenario('A document that the page knows one version of', ({ Given, When, Then }) => {
+    Given('Ke has written "rules.md" for the first time', () => tell(doc('rules.md', '# Rules')));
+    When('Alex opens the live work of Ke', () => open());
+    Then('"rules.md" is open as just written', () => isOpen('Just written'));
+    When('Alex opens the work for T-1 alone, which leaves out what other tasks wrote', () =>
+      go(`${live}/${ke}?task=${t1}`),
+    );
+    Then('"rules.md" is open as just updated', () => isOpen('Just updated'));
+  });
+
+  Scenario(
+    'A document whose first version is further back than the page has read',
+    ({ Given, When, Then }) => {
+      Given('Ke has written "rules.md", then "notes.md" 49 times, and "rules.md" again', () =>
+        tell(
+          doc('rules.md', '# Rules'),
+          ...Array.from({ length: 49 }, (_, i) => doc('notes.md', `# Notes ${i}`)),
+          doc('rules.md', '# Rules again'),
+        ),
+      );
+      When('Alex opens the live work of Ke', () => open());
+      Then('"rules.md" is open as just updated, and nothing in it is marked', async () => {
+        await settled(() => expect(text('.paper .h1')).toBe('Rules again'));
+        await isOpen('Just updated');
+        expect(marks()).toEqual([]);
+      });
     },
   );
 

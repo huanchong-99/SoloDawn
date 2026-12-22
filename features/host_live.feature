@@ -24,6 +24,35 @@ Feature: What an AI says and does reaches its group's home as steps
       | act | edit | rules.md | @@ -1 +1 @@\n-Split evenly.\n+Each pays their own.\n |
       | doc |      | rules.md | Each pays their own.                                 |
 
+  Scenario: A command writes a document, changes one and moves one
+    Given the AI works on a task, and its folder holds the documents "draft.md" and "rules.md"
+    When a command of the AI writes "new.md", changes "rules.md" and moves "draft.md" to "plan.md"
+    And the turn of the task ends
+    Then the home has these steps of the AI, each later than the one before:
+      | k   | act | text      | more                |
+      | doc |     | rules.md  |                     |
+      | act | run | make docs |                     |
+      | doc |     | new.md    | Written.            |
+      | doc |     | plan.md   | draft.md as it was. |
+      | doc |     | rules.md  | Changed.            |
+      | end |     | completed |                     |
+    And the last step counts 3 edits
+
+  Scenario: Of many documents that one command checked out, only the ones the home knows are sent
+    Given the AI works on a task, and its folder holds the documents "draft.md" and "rules.md"
+    When the AI changes its document "rules.md" from "rules.md as it was." to "Each pays their own."
+    And a command of the AI checks out "rules.md" and 8 documents more
+    And the turn of the task ends
+    Then the home has these steps of the AI, each later than the one before:
+      | k   | act  | text         | more                                                       |
+      | doc |      | rules.md     | rules.md as it was.                                        |
+      | act | edit | rules.md     | @@ -1 +1 @@\n-rules.md as it was.\n+Each pays their own.\n |
+      | doc |      | rules.md     | Each pays their own.                                       |
+      | act | run  | git checkout |                                                            |
+      | doc |      | rules.md     | Checked out.                                               |
+      | end |      | completed    |                                                            |
+    And the last step counts 2 edits
+
   Scenario: A secret stays on the computer of the AI
     When the AI runs a command that prints an access key, and changes the file ".env"
     Then the home has these steps of the AI, each later than the one before:

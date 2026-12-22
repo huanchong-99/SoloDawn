@@ -592,7 +592,8 @@ var Listeners = map[string]func(h *Host, key SessionKey, e Event){}
 // Report tells the listeners an event of the CLI of a session. The runtime
 // calls it for each event it reads from Process.Events, in their order, and
 // for TurnBegan. A listener returns at once; what takes time it starts on a
-// goroutine of its own.
+// goroutine of its own. Only the search for documents (live_docs.go) is
+// waited for: its steps stand between two events.
 func (h *Host) Report(key SessionKey, e Event) {
 	for _, listen := range inOrder(Listeners) {
 		listen(h, key, e)

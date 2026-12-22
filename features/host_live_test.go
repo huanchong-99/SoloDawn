@@ -67,6 +67,7 @@ type liveScene struct {
 	device     string
 	home, back *liveHome // back is the home after it has connected again
 	folder     string
+	task       string // the task whose session did reports for, "" for the group session
 }
 
 func hostLiveSteps(sc *godog.ScenarioContext, f fixtures) {
@@ -97,9 +98,31 @@ func hostLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 		s.drv.proc(0).emit(host.Event{Kind: host.TurnEnded, Status: status})
 	})
 	sc.Step(`^the AI changes its document "([^"]+)" from "([^"]+)" to "([^"]+)"$`, func(name, before, after string) error {
-		err := os.WriteFile(filepath.Join(s.folder, name), []byte(after), 0o600)
+		err := s.write(name, after)
 		s.did(s.edit(name, before, "@@ -1 +1 @@\n-"+before+"\n+"+after+"\n"))
 		return err
+	})
+	sc.Step(`^the AI works on a task, and its folder holds the documents "([^"]+)" and "([^"]+)"$`, s.startTask)
+	sc.Step(`^a command of the AI writes "([^"]+)", changes "([^"]+)" and moves "([^"]+)" to "([^"]+)"$`, func(written, changed, from, to string) error {
+		err := errors.Join(s.write(written, "Written."), s.write(changed, "Changed."),
+			os.Rename(filepath.Join(s.folder, from), filepath.Join(s.folder, to)))
+		s.did(host.Event{Kind: host.Did, Action: &host.Action{Act: "run", Name: "make docs", OK: true}})
+		return err
+	})
+	sc.Step(`^a command of the AI checks out "([^"]+)" and (\d+) documents more$`, func(name string, more int) error {
+		// The edit before it is sent first: of two versions within half a second only the later one would be.
+		err := s.wait("the edit", func() bool { return len(s.home.steps()) == 3 })
+		err = errors.Join(err, s.write(name, "Checked out."))
+		for i := range more {
+			err = errors.Join(err, s.write(fmt.Sprintf("%d.md", i), "Checked out."))
+		}
+		s.did(host.Event{Kind: host.Did, Action: &host.Action{Act: "run", Name: "git checkout", OK: true}})
+		return err
+	})
+	sc.Step(`^the turn of the task ends$`, func() { s.did(host.Event{Kind: host.TurnEnded, Status: "completed"}) })
+	sc.Step(`^the last step counts (\d+) edits$`, func(edits int) error {
+		steps := s.home.steps()
+		return homeLiveSame(fmt.Sprint(*steps[len(steps)-1].Edits), fmt.Sprint(edits))
 	})
 	sc.Step(`^the AI runs a command that prints an access key, and changes the file "([^"]+)"$`, func(file string) {
 		key := "sk-" + strings.Repeat("a1", 16)
@@ -176,10 +199,24 @@ func (s *liveScene) start(suiteT *testing.T, cleanup func(func())) error {
 	return h.Sessions.Create(host.Session{SessionKey: key, Kind: host.GroupSession, Folder: folder, Agent: "claude", Home: s.device, Name: "Claude Code"})
 }
 
+// startTask begins a turn of a task session of the AI, with these documents in its folder.
+func (s *liveScene) startTask(first, second string) error {
+	s.task = hlTask1
+	group, _ := s.h.Sessions.Get(host.SessionKey{Group: hlGroup, Member: hlAI1})
+	group.Task, group.Kind = s.task, host.TaskSession
+	err := errors.Join(s.write(first, first+" as it was."), s.write(second, second+" as it was."), s.h.Sessions.Create(group))
+	s.did(host.Event{Kind: host.TurnBegan})
+	return err
+}
+
+func (s *liveScene) write(name, text string) error {
+	return os.WriteFile(filepath.Join(s.folder, name), []byte(text), 0o600)
+}
+
 // did reports events of the AI as its driver's process would.
 func (s *liveScene) did(events ...host.Event) {
 	for _, e := range events {
-		s.h.Report(host.SessionKey{Group: hlGroup, Member: hlAI1}, e)
+		s.h.Report(host.SessionKey{Group: hlGroup, Member: hlAI1, Task: s.task}, e)
 	}
 }
 

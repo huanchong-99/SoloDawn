@@ -318,7 +318,7 @@ export class Detail {
  *  - `got`: the AI has it and is working.
  *  - `changed`: the AI changed files after it, `edits` of them. Whether that is right, a person
  *    judges.
- *  - `answered`: the AI's turn ended, and no edit was seen.
+ *  - `answered`: the AI's turn ended, and no change of a file was seen.
  *  - `stopped`: the turn ended before it was finished. */
 export interface Correction {
   s: 'asked' | 'denied' | 'sent' | 'got' | 'changed' | 'answered' | 'stopped';

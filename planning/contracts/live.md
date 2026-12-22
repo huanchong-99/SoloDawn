@@ -49,7 +49,7 @@ says that its owner is working with it directly.
 | --- | --- | --- | --- |
 | `say` | words the AI printed outside its tool calls, whole, as the CLI hands them over | the words | — |
 | `act` | something the AI did, when it is over | what it was done to (next table) | `act`; `ok`, when the CLI said whether it worked; `add` and `del` with an `edit`, the lines added and removed, when they are known; `more` |
-| `doc` | the text of a document (section 4) | its path | `more`, the whole text; without one the document is too long to show |
+| `doc` | the text of a document (section 4) | its path | `more`, the whole text; without one the document is too long to show, or this is the text before its first change and nobody has it |
 | `msg` | a turn gave the AI a message, as a `mention` | — | `msg`, the message id |
 | `end` | a turn ended | `completed`, `interrupted` or `failed` | `edits`; `msgs`, when there are any |
 
@@ -66,10 +66,12 @@ says that its owner is working with it directly.
   that never had a `more` has neither.
 - A **file** is named by its path from the AI's folder, with `/` on every
   system; a file outside the folder by its absolute path.
-- **`edits`** counts the `edit` steps of the turn whose `ok` is not `false`;
-  it is there with every `end`, also when it is 0. What a command changed is
-  not counted, and a CLI whose driver reports no actions gives 0. So a client
-  never says that nothing was changed, only that it saw no change.
+- **`edits`** counts the `edit` steps of the turn whose `ok` is not `false`,
+  and the documents that its commands changed, once for each command
+  (section 4); it is there with every `end`, also when it is 0. Any other
+  file that a command changed is not counted, and a CLI whose driver reports
+  no actions gives 0. So a client never says that nothing was changed, only
+  that no change was seen.
 - **`msgs`** names the messages of the `msg` steps of the turn. The turn that
   goes on after an interruption (`flows/agent-turn.md` step 14 and section E)
   names those of the turn it continues as well.
@@ -170,14 +172,25 @@ nothing falls between the two; a step that comes by both is known by `ai` and
   sees where it happens; what a helper of the AI does inside its own call;
   reasoning.
 - **Documents** are the files inside the AI's folder whose name ends in `.md`
-  and that the AI changed with a file tool. After the `edit` step the host
-  reads the file and sends its whole text as a `doc` step, so two edits in a
-  row may give one. After each command it looks again at the documents it has
-  sent, and sends one that changed.
+  and that the AI changed, with a file tool or with a command. After the
+  `edit` step, or that of the command, the host reads the file and sends its
+  whole text as a `doc` step, so two changes in a row may give one.
+- **What a command changed** the host finds by itself: no CLI tells it. It
+  lists the documents in the folder, with their time and size, when a turn of
+  a task begins, and compares after each command and at the end of the turn.
+  It does not look into folders whose name begins with a dot, nor into
+  `node_modules`, except at documents it has sent. A command that changed more
+  than eight documents checked them out or unpacked them: only those the host
+  has sent before are sent again and counted.
+- So a document that somebody else changes while the turn runs is taken for
+  the AI's. A command of a group session is not looked at: that session
+  changes no file, and a task may run beside it in the same folder.
 - **The earlier text** is the `doc` step before, of the same AI and path. For
-  the first change of a file that was there already, the host sends the text
-  it had before the change as a `doc` step ahead of the `edit`. What changed
-  between two versions is worked out by the client.
+  the first change of a file that was there already, the host sends a `doc`
+  step ahead of the `edit` or the command: with the text before the change
+  when the CLI tells it, else without `more`, as always after a command. So a
+  document with one version is a new one. What changed between two versions
+  is worked out by the client.
 - Steps wait at most half a second and are kept in memory only: what a node
   has not sent when it stops is lost.
 - **Secrets** (R-137): `text` and `more` of every step pass the check of
@@ -223,7 +236,7 @@ What a client can say of a correction, and nothing beyond it:
 | no `fix` | the message was sent, and the AI has not been given it yet: it may be starting, paused, offline or taken over |
 | `got` | the AI has it and is working |
 | `done` with `edits` | the AI changed files after it. Whether that is right, the person judges |
-| `done` without `edits` | the AI's turn ended, and no edit was seen |
+| `done` without `edits` | the AI's turn ended, and no change of a file was seen |
 | `stopped` | the turn ended before it was finished |
 
 ## 7. Versions

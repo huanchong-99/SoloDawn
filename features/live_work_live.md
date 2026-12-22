@@ -43,6 +43,9 @@ The test fails only when the run itself breaks. The rest is for a person:
 
 - **Words.** Read the `say` lines alone. Do they tell somebody who does not see
   the code what the AI does and why? Is there one before the first document?
+- **Documents.** A `doc` after an `edit` was written with the file tool of the
+  CLI, one after a `run` with a command. Which of the two a model takes differs
+  from run to run.
 - **The correction.** `end interrupted` and then `msg` show that the running
   turn was stopped for it. `the change` is the first document after that `msg`;
   `done` is the end of the turn that was given the correction. When the AI did

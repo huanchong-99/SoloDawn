@@ -519,8 +519,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
       settled(() => expect(document.activeElement).toBe(button('.line', 'Let Ke do it'))),
     );
     When('Alex presses "No"', () => press('.line', 'No'));
-    Then('the entry says "You said no, Ke changed nothing"', async () => {
-      await settled(() => expect(text('.line .says')).toBe('You said no, Ke changed nothing'));
+    Then('the entry says "You said no, Ke was not given it"', async () => {
+      await settled(() => expect(text('.line .says')).toBe('You said no, Ke was not given it'));
       expect(answered()).toEqual([[card, 'deny']]);
       expect(all('.top .needbar')).toEqual([]);
     });

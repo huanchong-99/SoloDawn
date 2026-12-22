@@ -16,7 +16,8 @@ type LiveStep struct {
 	Del  *int   `json:"del,omitempty"`
 	Msg  ID     `json:"msg,omitempty"`
 	Msgs []ID   `json:"msgs,omitempty"`
-	// Edits counts the edits of the turn that worked, 0 included.
+	// Edits counts the edits of the turn that worked and the documents its
+	// commands changed, 0 included.
 	Edits *int `json:"edits,omitempty"`
 	// More is the output, the diff or the document. It travels in live.put
 	// and in the answer about one step; everywhere else Has says there is one.
@@ -92,8 +93,8 @@ type TextAt struct {
 }
 
 // Fix is how far an AI is with a correction, on the row of its message: got,
-// done or stopped. N is the step that says so, and Edits how many edits the
-// turn made when it is done. The home writes it from the steps of the AI's
+// done or stopped. N is the step that says so, and Edits the count of the
+// turn's end when it is done. The home writes it from the steps of the AI's
 // host (contracts/live.md section 6).
 type Fix struct {
 	Status string `json:"s"`
