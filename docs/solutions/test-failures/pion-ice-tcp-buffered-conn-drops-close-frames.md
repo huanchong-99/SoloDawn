@@ -59,6 +59,7 @@ Both passive ICE-TCP (`pion/ice/v4/tcp_packet_conn.go:20-78`) and active ICE-TCP
 
 ## Prevention
 - Never rely on `PeerConnection.Close()` teardown frames (`ABORT` / `close_notify`) for a close that the peer must notice promptly; use `Finish()`.
+- The stop of a node is the exception: it must not wait for answers, so `Peer.Close` uses `Close` and returns once pion has sent the teardown frames; only then are the sockets closed. In the other order the frames of a UDP pair never leave (`issues/pending/2026-12-22-host-misses-the-stop-of-its-home.md`). With the sockets still open, 0 of 1200 closes over real ICE-TCP on loopback were missed, on 12, 2 and 1 cores and on 2 cores beside 4 busy goroutines.
 - Never disable ICE-TCP write buffering (`WriteBufferSize: 0`) to force synchronous writes: `WriteTo` blocks once the kernel send buffer fills (~1.4 MB) when a peer stops reading.
 - `Finish` speed depends on the peer answering the SCTP stream reset; a close with security meaning needs an absolute bound (`finishMax = 900 ms`, strictly within 1 s) or an immediate `Close()`.
 

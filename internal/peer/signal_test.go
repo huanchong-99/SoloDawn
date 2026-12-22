@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/huanchong-99/SoloDawn/internal/identity"
@@ -576,4 +577,21 @@ func TestPathsCalledOutsideTheLock(t *testing.T) {
 		}
 	}
 	f.open(t, 0).info(t)
+}
+
+// Close returns once the slowest connection has closed, and leaves one whose
+// transport is stuck behind after closeWait.
+func TestCloseWaitsForTheGoodbyes(t *testing.T) {
+	closing := func(took time.Duration) *Connection {
+		return &Connection{close: func(string) error { time.Sleep(took); return nil }}
+	}
+	for slowest, want := range map[time.Duration]time.Duration{300 * time.Millisecond: 300 * time.Millisecond, time.Minute: time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			p := &Peer{live: map[link]*Connection{{"a", "1"}: closing(100 * time.Millisecond), {"b", "2"}: closing(slowest)}}
+			start := time.Now()
+			p.Close()
+			eq(t, time.Since(start), want)
+			time.Sleep(slowest) // the bubble has to outlive the stuck one
+		})
+	}
 }

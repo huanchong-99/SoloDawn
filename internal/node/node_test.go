@@ -1333,6 +1333,45 @@ func TestCloseWaitsForInflightHostCmd(t *testing.T) {
 	verifyStoredReceipt(t, filepath.Join(dir, "node.db"), browserKey.ID(), string(nonce))
 }
 
+// A node that stops ends its connections while its sockets are still open. Here
+// the session that serves the connection is held in its hello until the node has
+// stopped, so that the close by the session itself comes too late every time.
+func TestStopIsNoticedAtOnce(t *testing.T) {
+	savedIfaces := ifaceAddrs
+	t.Cleanup(func() { ifaceAddrs = savedIfaces })
+	inHello := make(chan struct{}) // single reader: TestStopIsNoticedAtOnce
+	release := make(chan struct{}) // single reader: the session's hello
+	ifaceAddrs = func() ([]net.Addr, error) {
+		close(inHello)
+		<-release
+		return savedIfaces()
+	}
+
+	srv := httptest.NewServer(rendezvous.Handler(fstest.MapFS{}))
+	t.Cleanup(srv.Close)
+	rvURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/rv"
+	n, err := openNode(t.Context(), socketRoot(t))
+	mustNoErr(t, err)
+	t.Cleanup(n.Close)
+	owner := adoptTestBrowser(t, n)
+	mustNoErr(t, n.saveRendezvous([]string{rvURL}))
+	n.syncRendezvous()
+	waitCond(t, func() bool { return len(n.remoteRVPaths()) == 1 })
+	browser, path := newTestBrowserPeer(t, owner, rvURL)
+	go path.Serve(t.Context(), browser, nil)
+	conn := dialTestRTC(t, browser, n.key.ID())
+	mustNoErr(t, conn.Send(proto.Hello{Request: proto.Request{Type: "hello", ID: 1}, V: wireVersion, Kind: "browser", Name: "b1", Addrs: []string{}}))
+	<-inHello
+
+	go n.Close()
+	select {
+	case <-conn.Done():
+	case <-time.After(5 * time.Second):
+		t.Error(timedOut(5*time.Second, "the browser to notice that the node has stopped", nil))
+	}
+	close(release)
+}
+
 func adoptTestBrowser(t *testing.T, n *nodeRuntime) identity.Key {
 	t.Helper()
 	saved := installService

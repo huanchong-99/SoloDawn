@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -309,6 +310,32 @@ func (c *Connection) connectionStateChanged(state webrtc.PeerConnectionState) {
 		go c.close("ice_failed")
 	case webrtc.PeerConnectionStateClosed:
 		go c.close("ctl_closed")
+	}
+}
+
+// closeWait bounds Close: a connection sends its goodbye within milliseconds,
+// unless its transport is stuck.
+const closeWait = time.Second
+
+// Close ends every connection and returns once each has sent its goodbye, or
+// after closeWait. The Sockets have to stay open until then: a peer that got no
+// goodbye notices the end only when ICE gives up, half a minute later.
+func (p *Peer) Close() {
+	p.mu.Lock()
+	open := slices.Collect(maps.Values(p.live))
+	p.mu.Unlock()
+	var goodbyes sync.WaitGroup
+	for _, c := range open {
+		goodbyes.Go(func() { c.Close() }) // also waits for a Close that is under way
+	}
+	sent := make(chan struct{})
+	go func() {
+		goodbyes.Wait()
+		close(sent)
+	}()
+	select {
+	case <-sent:
+	case <-time.After(closeWait):
 	}
 }
 

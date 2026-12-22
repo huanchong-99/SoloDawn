@@ -500,6 +500,7 @@ func (n *nodeRuntime) closeNet() {
 		n.httpSrv.Close()
 	}
 	if n.socks != nil {
+		n.peer.Close() // first: the sockets carry its goodbyes
 		n.socks.Close()
 	}
 }
