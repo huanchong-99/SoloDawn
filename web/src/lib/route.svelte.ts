@@ -16,6 +16,8 @@ interface Route {
   /** The page has the screen to itself, without the top bar and the navigation: on a phone
    *  (below 768 px), or at every width. */
   full?: 'phone' | 'always';
+  /** The address may name a task, with `?task=`. */
+  task?: true;
   /** Only a development server opens it: the page reads the node's wire examples. */
   dev?: true;
 }
@@ -25,7 +27,14 @@ export const routes = {
   onboarding: { path: 'onboarding', view: 'Onboarding', full: 'always' },
   join: { path: 'join/:link?', view: 'Join', full: 'always' },
   groups: { path: 'groups', view: 'Groups', tab: 'groups' },
-  board: { path: 'groups/:g/board/:num?', view: 'Groups', tab: 'groups', full: 'phone' },
+  board: {
+    path: 'groups/:g/board/:num?',
+    view: 'Groups',
+    tab: 'groups',
+    full: 'phone',
+    task: true,
+  },
+  live: { path: 'groups/:g/live/:ai?', view: 'Groups', tab: 'groups', full: 'phone', task: true },
   chat: { path: 'groups/:g', view: 'Groups', tab: 'groups', full: 'phone' },
   terminal: { path: 'terminal/:g/:member/:task?', view: 'Terminal', tab: 'groups', full: 'phone' },
   nodes: { path: 'nodes', view: 'Nodes', tab: 'nodes' },
@@ -47,7 +56,7 @@ type Names<P extends Page> =
 export type Params<P extends Page> = P extends Page
   ? { [N in Names<P> as N extends `${string}?` ? never : N]: string } & {
       [N in Names<P> as N extends `${infer M}?` ? M : never]?: string;
-    } & (P extends 'board' ? { task?: string } : unknown)
+    } & ((typeof routes)[P] extends { task: true } ? { task?: string } : unknown)
   : never;
 
 /** What every page component is given: the parameters of its address, and the connection. */
@@ -98,22 +107,21 @@ export function parse(hash: string, dev = import.meta.env.DEV) {
 }
 
 function parsePath(hash: string, dev: boolean) {
-  const board = parseBoardQuery(hash);
-  if (board) return board;
+  const [path, ...query] = hash.split('?');
+  const found = pageAt(path, dev);
+  // On a page that takes no task a `?` is part of a parameter.
+  if (!found || !takesTask(found.page)) return pageAt(hash, dev);
+  const task = new URLSearchParams(query.join('?')).get('task');
+  if (task) found.params.task = task;
+  return found;
+}
+
+function pageAt(hash: string, dev: boolean) {
   const parts = decodeParts(hash);
   return parts && match(parts, dev);
 }
 
-function parseBoardQuery(hash: string) {
-  const at = hash.indexOf('?');
-  if (at === -1) return;
-  const parts = decodeParts(hash.slice(0, at));
-  const params = parts && fit(routes.board.path, parts);
-  if (!params) return;
-  const task = new URLSearchParams(hash.slice(at + 1)).get('task');
-  if (task) params.task = task;
-  return { page: 'board' as const, params };
-}
+const takesTask = (page: Page) => 'task' in routes[page];
 
 /** The address of a page with its parameters. */
 export function href<P extends Page>(
@@ -126,7 +134,7 @@ export function href<P extends Page>(
     const value = values[segment.slice(1).replace('?', '')];
     return value === undefined ? undefined : encodeURIComponent(value);
   });
-  const query = page === 'board' && values.task ? `?task=${encodeURIComponent(values.task)}` : '';
+  const query = takesTask(page) && values.task ? `?task=${encodeURIComponent(values.task)}` : '';
   return `#/${parts.filter((part) => part !== undefined).join('/')}${query}`;
 }
 
@@ -148,15 +156,15 @@ export const route = $state({
   dir: 1,
 });
 
-/** The group whose page is open, its chat or its board, which share the group's head. */
+/** The group whose page is open: its chat, its board or its live work, which share its head. */
 export const groupOnPage = () =>
-  route.page === 'chat' || route.page === 'board' ? route.params.g : undefined;
+  routes[route.page].view === 'Groups' ? route.params.g : undefined;
 
-/** The group last opened during this session, in its chat or on its board, if any. */
+/** The group last opened during this session on one of its pages, if any. */
 export const lastChat = $state({ g: groupOnPage() });
 
-/** Leaves a deleted group's page (chat, board, or terminal) for the group list and forgets it as
- *  the last opened chat. */
+/** Leaves a deleted group's page (chat, board, live work or terminal) for the group list and
+ *  forgets it as the last opened chat. */
 export function leaveGroup(g: string) {
   if (lastChat.g === g) lastChat.g = undefined;
   if (route.params.g === g) location.hash = href('groups');

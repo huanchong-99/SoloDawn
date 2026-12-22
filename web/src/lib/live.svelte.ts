@@ -1,0 +1,349 @@
+// What the AIs of a group say and do while they work, as a page that shows it holds it, and how
+// far an AI is with a correction (planning/contracts/live.md). The home keeps the work: a page
+// reads it from there and hears what comes, and nothing of it stays when the page is gone.
+import { untrack } from 'svelte';
+import type { Confirm } from './confirm';
+import { lost, Paging, type Group } from './groups.svelte';
+import type { Fix, Live, LiveRead, LiveStep, LiveSteps } from './live_shapes';
+import { humanMembers } from './members';
+import type * as p from './proto';
+
+/** What a page can say of the work of an AI:
+ *  - `offline`: the home cannot be reached. What was read is still held.
+ *  - `reading`: it is on its way.
+ *  - `old`: the computer that keeps this group needs an update.
+ *  - `failed`: it could not be read; `retry` tries again.
+ *  - `silent`: it is read, and the AI has sent nothing of what it says and does.
+ *  - `ready`: there is something to show. */
+export type State = 'offline' | 'reading' | 'old' | 'failed' | 'silent' | 'ready';
+
+/** Whose steps: those of one AI, of one task, of one kind. */
+type Of = Pick<LiveRead, 'ai' | 'task' | 'k'>;
+
+/** How many steps a page of `live.read` asks for. */
+const pageSize = 50;
+
+/** The kinds of step that show an AI at work, and those that say which messages a turn was given
+ *  and how it ended. A step of any other kind is skipped. */
+const shown = ['say', 'act', 'doc'];
+const known = [...shown, 'msg', 'end'];
+
+/** Makes something that keeps `$state` for whoever asks for it first. Svelte tells an effect or a
+ *  derived value nothing of state that was made while it ran, so it is made outside of them. */
+function outside<T>(make: () => T) {
+  let made: T;
+  $effect.root(() => {
+    made = make();
+  })();
+  return made!;
+}
+
+/** The entry of a map, made when it is first asked for. */
+function entry<T>(map: Map<string, T>, key: string, make: () => T) {
+  if (!map.has(key)) map.set(key, outside(make));
+  return map.get(key)!;
+}
+
+/** The live work of one group. A page makes one and hands `watch` to an effect. */
+export class LiveWork {
+  readonly group: Group;
+  /** The people who watch the group now, by user id, the one at this browser included. */
+  who = $state.raw<string[]>([]);
+  /** Another object each time the home has begun to push: what is read after that misses
+   *  nothing. Undefined while it does not push. */
+  watched = $state.raw<object>();
+  #refused = $state.raw<'old' | 'failed'>();
+  /** Another object each time the person tries again. */
+  #again = $state.raw({});
+  readonly #works = new Map<string, Work>();
+  readonly #details = new Map<string, Detail>();
+
+  constructor(group: Group) {
+    this.group = group;
+  }
+
+  /** Has the home push the group's steps to this browser until the function it returns is called.
+   *  In an effect it runs again when the group was read on a new connection. */
+  watch() {
+    const { home, live } = this.group;
+    void this.#again;
+    return home.ctl && live ? this.#watch(home.ctl) : undefined;
+  }
+
+  #watch(ctl: p.Ctl) {
+    const { group } = this;
+    const hear = (push: Live) => this.#hear(push);
+    const ask = (on: boolean) => ctl.request({ t: 'live.watch', g: group.g, on }).catch(lost);
+    group.onwork = hear;
+    void ask(true).then((answer) => {
+      if (group.onwork !== hear) return;
+      if (answer.err) return this.#refuse(answer.err);
+      this.who = answer.who;
+      this.watched = hear;
+    });
+    return () => {
+      this.who = [];
+      this.watched = undefined;
+      this.#refused = undefined;
+      // A page of the same group that opened before this one closed goes on watching.
+      if (group.onwork !== hear) return;
+      group.onwork = undefined;
+      void ask(false);
+    };
+  }
+
+  #hear({ steps, who }: Live) {
+    if (who) this.who = who;
+    for (const work of this.#works.values()) work.take(steps);
+  }
+
+  /** A home from before live work refuses it with one of two codes. */
+  #refuse(error: p.ErrorResponse['err']) {
+    this.group.home.follow(this.group.g, error);
+    this.#refused = ['forbidden', 'bad_request'].includes(error.code) ? 'old' : 'failed';
+  }
+
+  /** Whether the group can be watched: `ready` when it is. */
+  get state(): State {
+    if (!this.group.home.ctl) return 'offline';
+    return this.watched ? 'ready' : (this.#refused ?? 'reading');
+  }
+
+  /** Tries again after `failed`. */
+  retry() {
+    this.#again = {};
+  }
+
+  /** The people who watch the group now, as its members. */
+  get people() {
+    return humanMembers(this.group).filter(({ user }) => this.who.includes(user));
+  }
+
+  /** The work of an AI: all of it, that of one task, or of that only the steps of one kind, such
+   *  as `doc` for its documents. The same object each time it is asked for the same. */
+  work(ai: string, task?: string, k?: string) {
+    return entry(this.#works, JSON.stringify([ai, task, k]), () => new Work(this, { ai, task, k }));
+  }
+
+  /** What is behind a step that `has` something: the change, the end of the output, or the text of
+   *  that version of the document. The same object each time it is asked for the same step. */
+  detail({ ai, n }: LiveStep) {
+    return entry(this.#details, `${ai} ${n}`, () => new Detail(this, ai, n));
+  }
+
+  /** Reads steps from the home. */
+  async read(ask: Omit<LiveRead, 't' | 'id' | 'g'>) {
+    const { g, home } = this.group;
+    const { ctl } = home;
+    const answer = await (ctl ? ctl.request({ t: 'live.read', g, ...ask }).catch(lost) : lost());
+    if (answer.err) home.follow(g, answer.err);
+    return answer;
+  }
+}
+
+/** A document that an AI wrote: its path, and a `doc` step for each version, newest first. */
+export interface Doc {
+  path: string;
+  versions: LiveStep[];
+}
+
+/** The steps of one AI, by `LiveWork.work`. */
+export class Work {
+  /** The steps read so far and those that came since, oldest first and with none missing between.
+   *  A step that is held stays the same object. */
+  steps = $state.raw<LiveStep[]>([]);
+  /** Where reading back has got to: whether older steps exist (`more`), are on their way (`busy`)
+   *  or could not be read (`failed`). */
+  readonly paging = new Paging();
+  readonly #live: LiveWork;
+  readonly #of: Of;
+  /** The newest page. */
+  #newest = $state.raw<'reading' | 'failed' | 'ready'>('reading');
+  /** What the newest page was read under: the `watched` of then, and no such at first. */
+  #under: object | undefined = {};
+  /** What was pushed while the newest page was on its way. */
+  #early!: LiveStep[];
+
+  constructor(live: LiveWork, of: Of) {
+    this.#live = live;
+    this.#of = of;
+  }
+
+  get state(): State {
+    if (this.#live.state !== 'ready') return this.#live.state;
+    if (this.#newest !== 'ready') return this.#newest;
+    return this.steps.some(({ k }) => shown.includes(k)) ? 'ready' : 'silent';
+  }
+
+  /** Reads the newest steps when the home has begun to push, once each time. It is for an effect
+   *  of the part that shows the work, and keeps it whole over a lost connection. */
+  follow() {
+    const { watched } = this.#live;
+    if (!watched || watched === this.#under) return;
+    this.#under = watched;
+    this.#early = [];
+    this.paging.failed = false;
+    untrack(() => void this.#read());
+  }
+
+  async #read() {
+    const under = this.#under;
+    this.#newest = 'reading';
+    const answer = await this.#page(0);
+    if (under !== this.#under) return;
+    if (answer.err) {
+      this.#newest = 'failed';
+      return;
+    }
+    this.#join(answer);
+    this.#newest = 'ready';
+    this.#merge([...this.#mine(answer.steps), ...this.#early]);
+  }
+
+  /** Makes room for the newest page. When it does not reach down to the last step held, what is
+   *  between them is not here: the older steps go, and are read back from this page on. */
+  #join(page: LiveSteps) {
+    const reached = ({ n }: LiveStep) => n >= page.steps.at(-1)!.n;
+    if (page.more && !this.steps.some(reached)) this.steps = [];
+    if (this.steps.length === 0) this.#back(page);
+  }
+
+  #back({ steps, more }: LiveSteps) {
+    this.paging.before = steps.at(-1)?.n;
+    this.paging.more = more;
+  }
+
+  #page(before: number) {
+    return this.#live.read({ ...this.#of, before, limit: pageSize });
+  }
+
+  /** Reads the steps before those that are held, if there are more. */
+  async older() {
+    const { paging } = this;
+    const { before } = paging;
+    if (this.#newest !== 'ready' || !paging.ready) return;
+    paging.busy = true;
+    const answer = await this.#page(before!);
+    paging.busy = false;
+    // The newest page left a gap since: reading back goes on from there.
+    if (before !== paging.before) return;
+    if (answer.err) {
+      paging.failed = true;
+      return;
+    }
+    this.#back(answer);
+    this.#merge(this.#mine(answer.steps));
+  }
+
+  /** Tries again what failed: to watch, to read the newest steps, or to read older ones. */
+  retry() {
+    if (this.#live.state === 'failed') return this.#live.retry();
+    if (this.#newest === 'failed') return void this.#read();
+    this.paging.failed = false;
+    void this.older();
+  }
+
+  /** Takes in the steps of a push that are of this work. One that has not read since the home
+   *  began to push would have a gap before them; it reads them when it is shown again. */
+  take(steps: LiveStep[]) {
+    if (this.#under !== this.#live.watched) return;
+    const mine = this.#mine(steps);
+    if (this.#newest === 'ready') this.#merge(mine);
+    else this.#early.push(...mine);
+  }
+
+  #mine(steps: LiveStep[]) {
+    const { ai, task, k } = this.#of;
+    const asked = (step: LiveStep) =>
+      step.ai === ai && (!task || step.task === task) && (!k || step.k === k);
+    return steps.filter((step) => known.includes(step.k) && asked(step));
+  }
+
+  #merge(steps: LiveStep[]) {
+    const each = new Map([...steps, ...this.steps].map((step) => [step.n, step]));
+    this.steps = [...each.values()].sort((a, b) => a.n - b.n);
+  }
+
+  /** The documents among the steps held, the one that changed last first. */
+  get docs(): Doc[] {
+    const versions = this.steps.filter(({ k }) => k === 'doc').reverse();
+    return [...Map.groupBy(versions, ({ text }) => text!)].map(([path, versions]) => ({
+      path,
+      versions,
+    }));
+  }
+}
+
+/** What is behind one step, by `LiveWork.detail`. */
+export class Detail {
+  /** `none` until it is asked for; `failed` can be asked for again; `gone` when the home does not
+   *  have it any more. */
+  state = $state.raw<'none' | 'reading' | 'ready' | 'gone' | 'failed'>('none');
+  text = $state.raw('');
+  readonly #live: LiveWork;
+  readonly #ai: string;
+  readonly #n: number;
+
+  constructor(live: LiveWork, ai: string, n: number) {
+    this.#live = live;
+    this.#ai = ai;
+    this.#n = n;
+  }
+
+  /** Reads it, unless it is here or on its way. In an effect it tries again by itself when the
+   *  home can be reached again. */
+  read() {
+    void this.#live.group.home.ctl;
+    untrack(() => {
+      if (['none', 'failed'].includes(this.state)) void this.#read();
+    });
+  }
+
+  async #read() {
+    this.state = 'reading';
+    const answer = await this.#live.read({ ai: this.#ai, n: this.#n, before: 0, limit: 1 });
+    if (answer.err) {
+      this.state = 'failed';
+      return;
+    }
+    const text = answer.steps.at(0)?.more;
+    this.text = text ?? '';
+    this.state = text === undefined ? 'gone' : 'ready';
+  }
+}
+
+/** How far an AI is with a correction, by what the rows hold and no further:
+ *  - `asked`, `denied`: its owner has not answered, or refused. `card` is the question.
+ *  - `sent`: the AI has not been given it yet. It may be starting, paused, offline or taken over.
+ *  - `got`: the AI has it and is working.
+ *  - `changed`: the AI changed files after it, `edits` of them. Whether that is right, a person
+ *    judges.
+ *  - `answered`: the AI's turn ended, and no edit was seen.
+ *  - `stopped`: the turn ended before it was finished. */
+export interface Correction {
+  s: 'asked' | 'denied' | 'sent' | 'got' | 'changed' | 'answered' | 'stopped';
+  /** The AI that is corrected. */
+  ai: string;
+  card?: Confirm;
+  /** The step of its work that says so. */
+  n?: number;
+  edits?: number;
+}
+
+function reached({ s, edits }: Fix) {
+  if (s === 'done') return edits ? 'changed' : 'answered';
+  return s === 'stopped' ? 'stopped' : 'got';
+}
+
+/** How far the AI is with a message that corrects it; undefined for any other message. */
+export function correction(group: Group, msg: p.MsgRow): Correction | undefined {
+  if (msg.kind !== 'text' || !msg.body.at) return undefined;
+  const ai = msg.mentions[0];
+  const card = group.main.find(
+    (each): each is Confirm => each.kind === 'confirm' && each.re === msg.id,
+  );
+  if (card?.state.status === 'pending') return { s: 'asked', ai, card };
+  if (card?.state.status === 'denied') return { s: 'denied', ai, card };
+  const { fix } = msg;
+  return fix ? { s: reached(fix), ai, card, n: fix.n, edits: fix.edits } : { s: 'sent', ai, card };
+}
