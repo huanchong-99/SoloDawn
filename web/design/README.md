@@ -250,12 +250,12 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
 - **The day** is a small pill on a band of the page colour that stays at the top of the line.
 - **Notes of the home** are centred lines of 12 px.
 - **A task** is one framed line of 40 px on `--surface-2` (state glyph, `T-12` in mono, title,
-  assignee, the task's words, "Open board" in the accent; on a phone the picture and the words
-  stand under the number and the title, and the words wrap), and under a hairline, a line of its own
-  for its progress: the three steps of its board card as 6 px segments, 4 px apart (done ok,
+  assignee, the task's words, "Open board" in the accent; in a card of 440 px or less, as on a
+  phone, the picture and the words stand under the number and the title, and the words wrap), and
+  under a hairline, a line of its own for its progress: the three steps of its board card as 6 px segments, 4 px apart (done ok,
   current accent, waiting for the person dawn in diagonal stripes, failed red, later an empty
-  groove of 20% `--text-3`), and at the line's end where the task is in words, 12/600 after a
-  14 px glyph. Only a step that moves says what is being done ("Step 2 of 3 · In review",
+  groove of 20% `--text-3`), then where the task is in words, 12/600 after a 14 px glyph, and at
+  the line's end "Watch live" for a task of an AI, under "Open board". Only a step that moves says what is being done ("Step 2 of 3 · In review",
   「第 2 / 3 步 · 评审中」), in the accent with a live dot; every other step says the task's
   status, the badge's words ("Step 1 of 3 · Sent back · round 1"). The glyph tells them apart
   without colour: a bell when it waits on the person (dawn), a clock when it waits on someone
@@ -263,8 +263,9 @@ stands on its own surface; a thread is a work log, so it is compact flat rows.
   AI's turn failed (red), arrows when its review sent it back (red), a terminal while the AI's
   owner drives, pause bars when paused, a cross when stopped (red) or cancelled, a tick when
   done (ok). The words are never cut: they take the room they need and the track shrinks to
-  120 px (96 on a phone), then they wrap beside it. It follows the task live; "Open board"
-  leads to the task's card (`?task=`).
+  88 px (56 in a narrow card), then they wrap beside it. It follows the task live; "Open board"
+  leads to the task's card (`?task=`). In the column beside the live work the first line is the
+  number, the title and the assignee alone.
 - **The waiting strip** under the head, while something waits for the person: 48 px of
   `--dawn-soft` with a `--need-line` edge; first the count, "Waiting on you · 3", as a 32 px
   filled dawn pill with a dot, which stays at the start while the chips scroll under it; then a
@@ -384,6 +385,11 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | The card a chip of the waiting strip led to              | its border lights in dawn with a soft halo, holds, and fades (1.6 s); under reduced motion it holds still as long                                                                        |
 | An AI is replying                                        | its row comes as a message does (fade, rise 8 px, scale from 0.98); the three dots breathe in turn (opacity 0.3 → 1, up 2 px, 1.4 s, 180 ms apart)                                       |
 | An AI at work                                            | a dot that breathes; with the dots of a running turn and the dot of a decision the secretary has first, the one motion that loops                                                        |
+| A paragraph an AI writes (live page)                     | its words come one after the other, 42 ms each, longer after a comma or a stop, a pen after the last; at once for who reads back and under reduced motion                                |
+| A document changes while it is open                      | what goes is struck through (`leave`, 620 ms), then the new words are written; several changes 380 ms apart                                                                              |
+| A correction is sent (live page)                         | the picture of the person flies in an arc from the box to the AI, 620 ms, or to its owner when their word is needed, and the picture it reaches swells once                              |
+| Somebody's correction waits for the reader (live page)   | the card slides in over the work, 320 ms, and one dawn ring lights and fades around it (1.8 s)                                                                                           |
+| A way to the words or to the change is taken             | the page scrolls there and the marks are lit for 1.6 s                                                                                                                                   |
 | The panel over the chat below 1024 px                    | slides in over a scrim in 320 ms, out in 140 ms                                                                                                                                          |
 | A dialog; a sheet on a phone                             | fade and scale from 0.97; up from the bottom edge                                                                                                                                        |
 | A menu, the stop panel, the mention list                 | fade and scale from 0.96 from the trigger's corner, 160 ms                                                                                                                               |
@@ -490,6 +496,34 @@ comes as a message does, lines on open do not move; lines within a group reorder
 ms (0 under reduced motion), and a pill or a count that changes lands with the spring; a stage's
 segment fills from the left; a line a chip led to flashes `--sky-soft` once. A closed entry leaves
 its group at once, as everything that leaves through a Svelte block does (3.7).
+
+### The live work
+
+The third view of a group (`#/groups/<g>/live/<ai>`) is for reading along while an AI works, so it
+is a page of text, not a console. The AIs are tabs on the page's own ground, the chosen one raised:
+the name, whose AI it is as a pill, and one line of what it does now, which fades as it changes; a
+7 px accent dot says that there is something new. The process is text on the page, 15/1.85, with
+no frame and no author, since the tab names it. Actions are quiet lines in 13 px `--text-3` with a
+glyph, several of one sort as one ("Read 3 files"), and open to the change or to the end of what
+was printed. A document is a sheet on `--surface` with a hairline and radius `--r-lg` that carries its name and when it
+changed; its text is that of a finished page. What the last change changed stands on `--sky-soft`
+with a line under it, and opens a small layer with what was there before. The people who look are
+pictures at the right of the head, with a green dot. Below 1180 px the chat is a drawer behind
+"Group chat", below 860 px "Work" and "Documents" are a segmented control, and on a phone the chat
+is its third choice. Names and lines end in an ellipsis; at no width does one break.
+
+To correct an AI a person selects words, or points at a paragraph, which takes a soft ground: "This
+is wrong" is a small raised pill in `--sky` at the paragraph's right edge, under the last selected
+word, or in the empty middle of a table row. On a touch screen a selection puts it at the bottom of
+the page, or at its top when the words are down there, away from the system's own menu. It opens a
+box of 348 px beside the words, over none of them, which quotes them and asks one thing. The words
+then stand on a soft `--sky` with a dotted line under them, somebody else's in the hue of their
+picture, with their name as a small flag for six seconds; when the correction is over only a quiet
+dotted line stays. Beside them, over no words, stands a chip with the person's picture and how far
+the AI is. In the work the correction is an inset where it was said, and in the chat a message. The
+states are words with a glyph, never a colour alone: only the one that waits for the reader is
+dawn, and none is red. Where the owner decides, the document's name and the words stand in full and
+wrap; they are never cut.
 
 ### 3.9 Creating a group, the AI card's foot and the computers page
 

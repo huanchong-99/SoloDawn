@@ -2,7 +2,7 @@
 // far an AI is with a correction (planning/contracts/live.md). The home keeps the work: a page
 // reads it from there and hears what comes, and nothing of it stays when the page is gone.
 import { untrack } from 'svelte';
-import type { Confirm } from './confirm';
+import { corrects, type Confirm } from './confirm';
 import { lost, Paging, type Group } from './groups.svelte';
 import type { Fix, Live, LiveRead, LiveStep, LiveSteps } from './live_shapes';
 import { humanMembers } from './members';
@@ -337,7 +337,7 @@ function reached({ s, edits }: Fix) {
 
 /** How far the AI is with a message that corrects it; undefined for any other message. */
 export function correction(group: Group, msg: p.MsgRow): Correction | undefined {
-  if (msg.kind !== 'text' || !msg.body.at) return undefined;
+  if (!corrects(msg)) return undefined;
   const ai = msg.mentions[0];
   const card = group.main.find(
     (each): each is Confirm => each.kind === 'confirm' && each.re === msg.id,

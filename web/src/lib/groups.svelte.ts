@@ -446,7 +446,12 @@ export class Group {
 
   /** Posts a text message to the main line, or to a task's thread. The row comes back from the
    *  home like any other. */
-  post(text: string, mentions: string[], thread: string | null = null, body: { at?: TextAt } = {}) {
+  post(
+    text: string,
+    mentions: string[],
+    thread: string | null = null,
+    { re = null, ...body }: { re?: string | null; at?: TextAt } = {},
+  ) {
     return this.home.command({
       t: 'post',
       g: this.g,
@@ -455,20 +460,20 @@ export class Group {
       main: false,
       text,
       mentions,
-      re: null,
+      re,
       body,
     });
   }
 
   /** Posts what is wrong with the words `quote` of a step of an AI's work, to that AI
    *  (contracts/commands.md 1.3): in the thread of the step's task while the AI is at it, else in
-   *  the main line, where the home shows it in any case. */
+   *  the main line, where the home shows it in any case. It names the task in both. */
   correct({ ai, n, task, k, text: path }: LiveStep, quote: string, text: string) {
     const row = this.task(task);
     const open = row?.assignee === ai && row.state !== 'done' && row.state !== 'cancelled';
     const doc = k === 'doc' ? path : undefined;
     const at = { n, doc, quote: [...quote].slice(0, quoteSize).join('') };
-    return this.post(text, [ai], open ? row.id : null, { at });
+    return this.post(text, [ai], open ? row.id : null, { re: task, at });
   }
 }
 

@@ -3,6 +3,7 @@
 // and pushes every change to the connections that read the group. A test double: the real home is
 // internal/home.
 import { Home } from '../src/lib/groups.svelte';
+import type { LiveRead, LiveStep, LiveWatch } from '../src/lib/live_shapes';
 import { goldens } from '../src/lib/mock';
 import type { AccountKind } from '../src/lib/onboard.svelte';
 import * as p from '../src/lib/proto';
@@ -27,6 +28,8 @@ interface Stored {
 interface Connection {
   push: (frame: p.Push) => void;
   reads: Set<string>;
+  /** The groups whose live work it watches. */
+  watches: Set<string>;
   open: boolean;
 }
 
@@ -71,6 +74,20 @@ function matchesFetch(req: Fields, row: Fields): boolean {
   return req.thread === null ? inMain(row) : row.thread === req.thread;
 }
 
+const refused = (re: number, code: string) => ({ re, err: { code, msg: 'refused by the test' } });
+const liveSteps = (re: number, steps: LiveStep[], more: boolean) => ({
+  t: 'live.steps',
+  re,
+  ok: true,
+  steps,
+  more,
+});
+/** A step in a page or a push: `has` stands for what is behind it. */
+const asListed = ({ more, ...step }: LiveStep): LiveStep =>
+  more === undefined ? step : { ...step, has: true };
+/** A step in the answer about it alone. */
+const whole = ({ has: _has, ...step }: LiveStep): LiveStep => step;
+
 export class TestHome {
   readonly groups = new Map<string, Stored>();
   /** Every request received, as sent. */
@@ -89,6 +106,14 @@ export class TestHome {
   readonly forgotten = new Set<string>();
   /** When set, answers every command this home does not apply itself. */
   reply: ((payload: Fields) => object) | undefined;
+  /** What the AIs of each group did, oldest first, each step whole (contracts/live.md). */
+  readonly live = new Map<string, LiveStep[]>();
+  /** The person whose browsers connect here, by user. */
+  person = user;
+  /** The other people whose browsers watch the live work, by user. */
+  readonly watchers = new Set<string>();
+  /** When set, everything about live work is refused with this code. */
+  refuseLive: string | undefined;
   readonly name: string;
   #connections = new Set<Connection>();
   #receipts = new Map<string, object>();
@@ -141,7 +166,7 @@ export class TestHome {
 
   /** A new connection from a browser. Its requests are answered in a later task, as a node's. */
   connect(push: (frame: p.Push) => void) {
-    const connection: Connection = { push, reads: new Set(), open: true };
+    const connection: Connection = { push, reads: new Set(), watches: new Set(), open: true };
     this.#connections.add(connection);
     const ctl = {
       request: async (req: Fields) => {
@@ -182,7 +207,49 @@ export class TestHome {
     const group = this.groups.get(req.g as string);
     if (!group) return { re, err: { code: 'not_found', msg: 'no such group' } };
     if (req.t === 'sync') return this.#sync(connection, req, group, re);
+    if (req.t === 'live.watch') return this.#watch(connection, req as LiveWatch, re);
+    if (req.t === 'live.read') return this.#readLive(req as LiveRead, re);
     return this.#fetch(req, group, re);
+  }
+
+  /** Keeps steps of an AI's work and pushes them, as after a `live.put` of its host. */
+  work(g: string, steps: LiveStep[]) {
+    this.live.set(g, [...(this.live.get(g) ?? []), ...steps]);
+    this.#pushLive(g, { steps: steps.map(asListed) });
+  }
+
+  /** Somebody else opens the live work of a group, or leaves it. */
+  watching(g: string, person: string, on = true) {
+    if (on) this.watchers.add(person);
+    else this.watchers.delete(person);
+    this.#pushLive(g, { steps: [], who: this.#who() });
+  }
+
+  #who() {
+    return [this.person, ...this.watchers];
+  }
+
+  #pushLive(g: string, changes: { steps: LiveStep[]; who?: string[] }) {
+    for (const connection of this.#connections)
+      if (connection.watches.has(g)) connection.push({ t: 'live', g, ...changes });
+  }
+
+  #watch({ watches }: Connection, { g, on }: LiveWatch, re: number) {
+    if (this.refuseLive) return refused(re, this.refuseLive);
+    if (on) watches.add(g);
+    else watches.delete(g);
+    return { re, ok: true, who: on ? this.#who() : [] };
+  }
+
+  #readLive({ g, ai, task, k, n, before, limit }: LiveRead, re: number) {
+    if (this.refuseLive) return refused(re, this.refuseLive);
+    const all = (this.live.get(g) ?? []).filter((step) => step.ai === ai);
+    if (n) return liveSteps(re, all.filter((step) => step.n === n).map(whole), false);
+    const asked = all
+      .filter((step) => (!task || step.task === task) && (!k || step.k === k))
+      .filter((step) => !before || step.n < before)
+      .sort((a, b) => b.n - a.n);
+    return liveSteps(re, asked.slice(0, limit).map(asListed), asked.length > limit);
   }
 
   #sync(connection: Connection, req: Fields, group: Stored, re: number) {
@@ -245,7 +312,9 @@ export class TestHome {
       const { n, ts, g, kind, thread, main, text, mentions, re, body } = payload;
       this.write(g, {
         ...example('row-msg-text'),
-        ...{ id: n, by: owner, ts, kind, thread, main, text, mentions, re, body },
+        ...{ id: n, by: owner, ts, kind, thread, text, mentions, re, body },
+        // A correction is in the main line too, wherever it was written.
+        main: main || Boolean((body as Fields).at),
       } as p.Row & Fields);
       return { ok: true };
     }

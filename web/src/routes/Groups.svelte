@@ -11,8 +11,11 @@
   import { href, route } from '../lib/route.svelte';
 
   /** The group list (`#/groups`), and the chat of the group the address names (`#/groups/<g>`),
-   *  or its board (`#/groups/<g>/board/<num>`). */
-  let { params, net }: { params: { g?: string; num?: string; task?: string }; net: Net } = $props();
+   *  its board (`#/groups/<g>/board/<num>`) or the live work of its AIs (`#/groups/<g>/live/<ai>`). */
+  let {
+    params,
+    net,
+  }: { params: { g?: string; num?: string; task?: string; ai?: string }; net: Net } = $props();
 
   const open = $derived(find(params.g));
   let creating = $state(takeCreate());
@@ -22,7 +25,7 @@
   // The address names a chat: the page is laid out for it, whether or not the group has been read.
 </script>
 
-<div class="groups" class:open={params.g !== undefined}>
+<div class="groups" class:open={params.g !== undefined} class:alone={open && route.page === 'live'}>
   <section class="list" aria-label={t('groups.list')}>
     <Waiting bar />
     <GroupList {open} oncreate={() => (creating = true)} />
@@ -33,8 +36,10 @@
         group={open}
         {net}
         board={route.page === 'board'}
+        live={route.page === 'live'}
         num={params.num}
         taskId={params.task}
+        ai={params.ai}
       />
     {/key}
   {:else if params.g !== undefined}
@@ -123,6 +128,13 @@
     .groups:not(.open) .list {
       border: 0;
     }
+  }
+  /* The live work needs the whole width: the chat stands where the list was. */
+  .groups.alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .groups.alone .list {
+    display: none;
   }
   /* Below 1280px an open chat has the page to itself; its back button leads to the list. */
   @media (max-width: 1279px) {

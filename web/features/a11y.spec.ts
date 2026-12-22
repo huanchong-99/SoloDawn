@@ -729,7 +729,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           fill(decInput, '');
           flushSync();
           // A task is one line in the chat; its link to the board is described by the task.
-          const toBoard = one('#m-msg-task-12 .task-row a');
+          const toBoard = one('#m-msg-task-12 .task-row .board-link');
           expect(named(toBoard)).toBe('Open board');
           expect(described(toBoard)).toBe('T-12 Show connection path');
           expect(named(one('#m-sum-1 section.card'))).toBe('Done · T-12 · Show connection path');
@@ -741,7 +741,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(named(one('#m-sum-1 section.card'))).toBe(
             '完成总结 · T-12 · Show connection path',
           );
-          expect(named(one('#m-msg-task-12 .task-row a'))).toBe('打开黑板');
+          expect(named(one('#m-msg-task-12 .task-row .board-link'))).toBe('打开黑板');
         },
       );
     },
@@ -882,7 +882,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(document.activeElement).toBe(scroller);
 
           // The task's line leads to its card on the board, whose thread is open.
-          one<HTMLAnchorElement>('#m-msg-task-12 .task-row a').click();
+          one<HTMLAnchorElement>('#m-msg-task-12 .task-row .board-link').click();
           await vi.waitFor(() => {
             flushSync();
             const btn = document.querySelector<HTMLButtonElement>(
@@ -1003,7 +1003,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           home.write(website, example('row-note'));
           openPage(`#/groups/${website}`, 1280);
           // The thread of a task is on the board: the task's line leads to its card there.
-          one<HTMLAnchorElement>('#m-msg-task-12 .task-row a').click();
+          one<HTMLAnchorElement>('#m-msg-task-12 .task-row .board-link').click();
           const memory = one<HTMLDetailsElement>('.groupinfo details.fold');
           memory.open = true;
           memory.dispatchEvent(new Event('toggle'));
@@ -1210,7 +1210,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         () => {
           for (const width of [390, 820]) {
             const snap = snaps.get(width)!;
-            expect(snap.openBehindInert).toEqual([true, true, true, true, true]);
+            expect(snap.openBehindInert).toEqual([true, true, true, true]);
             expect(snap.afterEscFocus).toBe('People and details');
           }
           expect(snaps.get(820)!.barConn).toBe(1);
@@ -1221,7 +1221,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         'at 1024 and 1440 px the side panel stands beside the main line and nothing is inert, the notifications included',
         () => {
           for (const width of [1024, 1440]) {
-            expect(snaps.get(width)!.openBehindInert).toEqual([false, false, false, false, false]);
+            expect(snaps.get(width)!.openBehindInert).toEqual([false, false, false, false]);
           }
         },
       );

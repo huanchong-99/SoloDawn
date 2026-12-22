@@ -170,8 +170,8 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
       "T-12's card on the board, reached from its line in the main line, its thread open",
       async () => {
         home.write(g, example('row-msg-task', { g, id: task, body: { task } }));
-        await settled(() => expect(all('.line .task-row a')).toHaveLength(1));
-        one<HTMLAnchorElement>('.line .task-row a').click();
+        await settled(() => expect(all('.line .task-row .board-link')).toHaveLength(1));
+        one<HTMLAnchorElement>('.line .task-row .board-link').click();
         await settled(() => expect(all(`#b-${task} .tray .card .in-thread`)).toHaveLength(1));
         expect(one<HTMLDetailsElement>(`#b-${task} .tray .card details`).open).toBe(true);
       },

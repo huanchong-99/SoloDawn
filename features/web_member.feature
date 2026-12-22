@@ -51,11 +51,11 @@ Feature: Member panel and adding an AI to a group
   Scenario: In a browser a card opens in place, from the keyboard too, and nothing moves under reduced motion
     Given the client runs in Chromium at 1440 by 900 px with a group of three AIs
     Then the three cards are closed and the heading of the group's details is in view without scrolling
-    When the owner tabs from "Add AI" to the first card's button and presses Enter
+    When the owner tabs from "Add AI" to the way to the first AI's work and the card's button and presses Enter
     Then the first card is open, and each part under it starts where it was and slides to its place by transform alone
     And the next Tab stop is inside the open card
     When the owner goes back to the first card's button and presses Space
-    Then the first card is closed, the parts under it slide up as what leaves does, and the next Tab stop is the second card's button
+    Then the first card is closed, the parts under it slide up as what leaves does, and after the way to its work the next Tab stop is the second card's button
     When the system asks for reduced motion and the owner presses the first card's button and "Group details"
     Then the first card is open, nothing was animated, the side panel scrolled at once and focus is on the group's details
     And the next Tab stop is inside the group's details

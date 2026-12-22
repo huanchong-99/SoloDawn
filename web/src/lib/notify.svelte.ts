@@ -1,7 +1,7 @@
 // In-page notifications for live events that need or mention this browser's reader
 // (planning/product-rules.md R-34, planning/contracts/commands.md section 1.7).
 import { tick } from 'svelte';
-import { isWatch, type Confirm } from './confirm';
+import { askedBesideWork, isWatch, type Confirm } from './confirm';
 import { subject, type Group, type Home } from './groups.svelte';
 import { jumpToMessage } from './jump';
 import { t } from './prefs.svelte';
@@ -125,7 +125,7 @@ export const onOpenTerminal = (group: Group, msg: MsgRow): msg is Confirm =>
   route.params.member === msg.body.ai;
 
 const onScreen = (group: Group, msg: MsgRow): boolean =>
-  inOpenChat(group.g, msg) || onOpenTerminal(group, msg);
+  inOpenChat(group.g, msg) || onOpenTerminal(group, msg) || askedBesideWork(group, msg);
 
 const isLiveMsg = (row: Row, prev: number): row is MsgRow =>
   row.r === 'msg' && row.seq > prev && (row as MsgRow).pos === row.seq;

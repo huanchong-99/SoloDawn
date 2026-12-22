@@ -517,3 +517,29 @@ describe('BriefCard summary line, reason, folding, and split toggle', () => {
     expect(all('button')).toEqual([]);
   });
 });
+
+describe('BriefCard note field', () => {
+  it('stays open on the Escape that cancels a candidate of an input method', () => {
+    const human = row<p.HumanMemberRow>('row-member-human');
+    const home = new Home({ user: human.user, sign: async () => ({ p: '', k: '', s: '' }) });
+    home.ctl = { request: vi.fn() as unknown as p.Ctl['request'] };
+    const group = new Group(home, g);
+    group.apply([human]);
+    show(BriefCard, { group, msg: row<BriefMsg>('row-msg-brief-pending') });
+    all<HTMLButtonElement>('button')
+      .find((each) => read(each) === 'Change it')!
+      .click();
+    flushSync();
+    const escape = (keyCode: number) => {
+      one('textarea').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode, bubbles: true, cancelable: true }),
+      );
+      flushSync();
+    };
+
+    escape(229);
+    expect(all('textarea')).toHaveLength(1);
+    escape(27);
+    expect(all('textarea')).toHaveLength(0);
+  });
+});

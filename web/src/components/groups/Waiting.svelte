@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { asksToCorrect } from '../../lib/confirm';
   import { recent, subject } from '../../lib/groups.svelte';
   import { t } from '../../lib/prefs.svelte';
   import Icon, { type IconName } from '../Icon.svelte';
+  import Quote from '../live/Quote.svelte';
 
   /** `bar` draws the cards as one scrolling row of links, for a narrow page; otherwise as a card
    *  with a line for each. */
@@ -29,7 +31,11 @@
     <section class="needbar" aria-label={t('groups.waiting')}>
       <b><Icon name="alert" sm />{t('groups.waiting')} · {waiting.length}</b>
       {#each waiting as { group, msg, kind } (msg.id)}
-        <a href={`#/groups/${group.g}`}>{t(`groups.waiting.${kind}`)} · {subject(group, msg)}</a>
+        {@const told = asksToCorrect(group, msg)}
+        <a class:whole={told} href={`#/groups/${group.g}`}>
+          {t(`groups.waiting.${kind}`)} · {subject(group, msg)}
+          {#if told}<Quote at={told.body.at} />{/if}
+        </a>
       {/each}
     </section>
   {/if}
@@ -44,10 +50,12 @@
     {#if waiting.length}
       <ul class="card todos">
         {#each waiting as { group, msg, kind }, i (msg.id)}
+          {@const told = asksToCorrect(group, msg)}
           <li class="todo" style:--i={Math.min(i, 8)}>
             <Icon name={icons[kind]} />
             <div class="grow">
               <b class="cut">{t(`groups.waiting.${kind}`)} · {subject(group, msg)}</b>
+              {#if told}<Quote at={told.body.at} />{/if}
               <p class="muted cut">{group.name}</p>
             </div>
             <a

@@ -1671,12 +1671,15 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         buttonNamed(dlg, 'Cancel')!.click();
         flushSync();
       });
-      And('"Chat" and "Board" are links in a navigation, "Board" with aria-current "page"', () => {
-        const links = all<HTMLAnchorElement>('nav.views a');
-        expect(links.map(read)).toEqual(['Chat', 'Board']);
-        expect(links[0].getAttribute('aria-current')).toBeNull();
-        expect(links[1].getAttribute('aria-current')).toBe('page');
-      });
+      And(
+        '"Chat", "Board" and "Live" are links in a navigation, "Board" with aria-current "page"',
+        () => {
+          const links = all<HTMLAnchorElement>('nav.views a');
+          expect(links.map(read)).toEqual(['Chat', 'Board', 'Live']);
+          expect(links[0].getAttribute('aria-current')).toBeNull();
+          expect(links[1].getAttribute('aria-current')).toBe('page');
+        },
+      );
       When('Alex presses the chip "E-812" on E-820', async () => {
         scrolled = [];
         const target = one(`#b-${e812Id}`);

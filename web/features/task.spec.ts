@@ -147,7 +147,9 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         );
       });
       And('the metadata shows owner "Codex · workstation" and folder "/home/dev/website"', () => {
-        expect(kv('Owner')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Codex · workstation');
+        expect(kv('Owner')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+          'Codex · workstation Watch live',
+        );
         expect(kv('Folder')?.textContent).toBe('/home/dev/website');
         const dts = one('.card .steps').closest('.card')!.querySelectorAll('.kv dt');
         expect([...dts].map((dt) => dt.textContent)).toEqual(['Owner', 'Folder']);
@@ -330,7 +332,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           expect(pill.dataset.tone).toBe('dawn');
           expect(pill.classList.contains('solid')).toBe(true);
           expect(task.querySelector('.steps i')?.getAttribute('data-s')).toBe('wait');
-          const link = task.querySelector<HTMLAnchorElement>('.kv a')!;
+          const link = task.querySelector<HTMLAnchorElement>('.kv a:not(.to-live)')!;
           expect(link.getAttribute('href')).toBe(`#m-${card}`);
           expect(link.textContent?.trim()).toBe('Waiting for your confirmation');
           home.remove(website, 'msg', card);
@@ -774,7 +776,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
           prefs.lang = 'zh-CN';
           flushSync();
           expect(read('.words')).toBe('进行中');
-          expect(read('a')).toBe('打开黑板');
+          expect(read('.board-link')).toBe('打开黑板');
           prefs.lang = 'en';
           flushSync();
         },
@@ -794,7 +796,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         },
       );
       And('its link "Open board" has the address "#/groups/<g>/board?task=<T-12>"', () => {
-        const link = one<HTMLAnchorElement>('#m-msg-t12 .task-row a');
+        const link = one<HTMLAnchorElement>('#m-msg-t12 .task-row .board-link');
         expect(link.textContent?.trim()).toBe('Open board');
         expect(link.getAttribute('href')).toBe(
           `#/groups/${website}/board?task=${encodeURIComponent(task12)}`,
@@ -929,7 +931,7 @@ describe('TaskView while the secretary has the question first', () => {
     grp.apply([example('row-group'), owner, example('row-member-ai'), task]);
     show(TaskView, { group: grp, task });
     expect(texts('.card-head .badge')).toEqual(['The secretary is looking at a question']);
-    const link = one<HTMLAnchorElement>('.kv a');
+    const link = one<HTMLAnchorElement>('.kv a:not(.to-live)');
     expect(link.textContent?.trim()).toBe('The secretary is looking at a question');
     const decision = document.body.appendChild(document.createElement('article'));
     decision.id = `m-${task.wait!.msg}`;

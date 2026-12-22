@@ -3,7 +3,7 @@
   import { jumpToMessage } from '../../lib/jump';
   import type { CardProps } from '../../lib/mounts.svelte';
   import { t } from '../../lib/prefs.svelte';
-  import { href } from '../../lib/route.svelte';
+  import { href, route } from '../../lib/route.svelte';
   import { taskBadge, taskSteps } from '../../lib/task';
   import Avatar from '../Avatar.svelte';
   import { taskWords } from '../board/view';
@@ -33,6 +33,8 @@
   } as const;
 </script>
 
+<!-- How the card is laid out goes by its own width: it also stands in the narrow column beside the
+     live work. -->
 {#if !task}
   <div class="task-row missing">
     <code class="cut">{msg.body.task}</code>
@@ -43,60 +45,77 @@
   {@const badge = taskBadge(group, task)}
   {@const dot = badge.dot ?? (task.state === 'done' ? 'ok' : 'waiting')}
   {@const steps = taskSteps(group, task, badge.text)}
-  <div class="task">
-    <div class="task-row">
-      <span class="st" data-st={dot} aria-hidden="true"><i></i></span>
-      <span class="mono" id={`${uid}-num`}>T-{task.num}</span>
-      <span class="title cut" id={`${uid}-title`}>{task.title}</span>
-      <span class="who">
-        <Avatar
-          id={assignee?.kind === 'human' ? assignee.user : task.assignee}
-          name={assigneeName}
-          cli={assignee?.kind === 'ai' ? assignee.cli : undefined}
-          size="sm"
-        />
-        <span class="name cut">{assigneeName}</span>
-      </span>
-      <span class="words cut" data-tone={view.tone}>{words}</span>
-      <a
-        class="board-link"
-        href={boardHref}
-        aria-describedby={`${uid}-num ${uid}-title`}
-        onclick={(e) => jumpToMessage(e, msg.id, 'task')}
+  <div class="hold">
+    <div class="task">
+      <div class="task-row" class:beside={route.page === 'live'}>
+        <span class="st" data-st={dot} aria-hidden="true"><i></i></span>
+        <span class="mono" id={`${uid}-num`}>T-{task.num}</span>
+        <span class="title cut" id={`${uid}-title`}>{task.title}</span>
+        <span class="who">
+          <Avatar
+            id={assignee?.kind === 'human' ? assignee.user : task.assignee}
+            name={assigneeName}
+            cli={assignee?.kind === 'ai' ? assignee.cli : undefined}
+            size="sm"
+          />
+          <span class="name cut">{assigneeName}</span>
+        </span>
+        <span class="words cut" data-tone={view.tone}>{words}</span>
+        <a
+          class="link board-link"
+          href={boardHref}
+          aria-describedby={`${uid}-num ${uid}-title`}
+          onclick={(e) => jumpToMessage(e, msg.id, 'task')}
+        >
+          {t('task.on_board')}
+          <Icon name="arrow" sm />
+        </a>
+      </div>
+      <div
+        class="task-steps"
+        role="img"
+        aria-label={steps.aria}
+        data-live={steps.kind === 'now' || undefined}
       >
-        {t('task.on_board')}
-        <Icon name="arrow" sm />
-      </a>
-    </div>
-    <div
-      class="task-steps"
-      role="img"
-      aria-label={steps.aria}
-      data-live={steps.kind === 'now' || undefined}
-    >
-      {#each steps.items as step (step.key)}
-        <i data-s={step.mark}></i>
-      {/each}
-    </div>
-    <span
-      class="step-words"
-      data-at={steps.kind}
-      data-glyph={steps.kind === 'now' ? 'live' : stepGlyph[steps.kind]}
-      aria-hidden="true"
-    >
-      {#if steps.kind === 'now'}
-        <span class="live"></span>
-      {:else}
-        <Icon name={stepGlyph[steps.kind]} sm />
+        {#each steps.items as step (step.key)}
+          <i data-s={step.mark}></i>
+        {/each}
+      </div>
+      <span
+        class="step-words"
+        data-at={steps.kind}
+        data-glyph={steps.kind === 'now' ? 'live' : stepGlyph[steps.kind]}
+        aria-hidden="true"
+      >
+        {#if steps.kind === 'now'}
+          <span class="live"></span>
+        {:else}
+          <Icon name={stepGlyph[steps.kind]} sm />
+        {/if}
+        <span>{steps.line}</span>
+      </span>
+      {#if assignee?.kind === 'ai'}
+        <a
+          class="link to-live"
+          href={href('live', { g: group.g, ai: assignee.id, task: task.id })}
+          aria-describedby={`${uid}-num ${uid}-title`}
+        >
+          {t('live.open')}
+          <Icon name="arrow" sm />
+        </a>
       {/if}
-      <span>{steps.line}</span>
-    </span>
+    </div>
   </div>
 {/if}
 
 <style>
   /* The task as one framed object in the main line: its row, and under it a line of its own with
-     the board card's three steps as a track and, at its end, where the task is in words. */
+     the board card's three steps as a track, where the task is in words and, at its end, the way
+     to watch it, under the way to the board. */
+  .hold {
+    width: 100%;
+    container-type: inline-size;
+  }
   .task,
   .missing {
     box-sizing: border-box;
@@ -108,9 +127,9 @@
   }
   .task {
     display: grid;
-    /* The words take the room they need, whole; the track keeps at least 120 px (96 on a phone)
+    /* The words take the room they need, whole; the track keeps at least 88 px (56 where it is narrow)
        and the words wrap beside it when they need more. */
-    grid-template-columns: minmax(var(--track-min, 120px), 1fr) auto;
+    grid-template-columns: minmax(88px, 1fr) auto auto;
     align-items: center;
     overflow: hidden;
 
@@ -304,8 +323,7 @@
     font-size: var(--fs-xs);
   }
 
-  .board-link {
-    margin-left: auto;
+  .link {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -317,7 +335,7 @@
     white-space: nowrap;
   }
 
-  .board-link:hover {
+  .link:hover {
     text-decoration: underline;
   }
 
@@ -329,7 +347,12 @@
     overflow-wrap: anywhere;
   }
 
-  @media (max-width: 640px) {
+  .to-live {
+    align-self: stretch;
+    padding-right: 12px;
+  }
+
+  @container (max-width: 440px) {
     .task-row {
       gap: 6px;
       padding: 0 10px;
@@ -362,9 +385,15 @@
     .board-link {
       grid-area: 1 / 4;
     }
+    .to-live {
+      padding-right: 10px;
+    }
+    .to-live :global(.i) {
+      display: none;
+    }
 
     .task {
-      --track-min: 96px;
+      grid-template-columns: minmax(56px, 1fr) auto auto;
     }
 
     .task-steps {
@@ -372,7 +401,30 @@
     }
 
     .step-words {
-      padding: 7px 10px 7px 12px;
+      padding: 7px 8px 7px 10px;
+    }
+  }
+
+  /* In the column beside the live work the one way on is there, under the task; so is its state. */
+  .task:has(.to-live) > .task-row.beside {
+    display: flex;
+    height: 40px;
+    padding: 0 12px;
+
+    > :is(.st, .words, .board-link) {
+      display: none;
+    }
+    /* The title gives way before the name does. */
+    .title {
+      flex-shrink: 9999;
+    }
+    .who {
+      flex-shrink: 1;
+      min-width: 20px;
+      margin-left: auto;
+    }
+    .who .name {
+      display: inline;
     }
   }
 </style>

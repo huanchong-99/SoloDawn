@@ -85,7 +85,7 @@ it('marks the step in dawn while the task waits for the person, and the accent w
 
 it("links the row to the task's own card on the board", () => {
   const { group, task } = mountTask({ state: 'active' });
-  expect(one<HTMLAnchorElement>('.task-row a').getAttribute('href')).toBe(
+  expect(one<HTMLAnchorElement>('.task-row .board-link').getAttribute('href')).toBe(
     `#/groups/${encodeURIComponent(group.g)}/board?task=${encodeURIComponent(task.id)}`,
   );
 });

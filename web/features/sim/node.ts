@@ -18,6 +18,8 @@ export interface NodeWorld {
   command(node: SimNode, payload: Fields): Promise<object | undefined> | object | undefined;
   /** A command the node applied as a test home does, after its answer. */
   applied(node: SimNode, payload: Fields): void;
+  /** A browser began to watch the live work of a group. */
+  liveOpened(g: string): void;
   info(node: SimNode): p.HostInfoPush;
   /** The folders a CLI of the node was used in, newest first. */
   workspaces(node: SimNode, agent: string): object;
@@ -80,6 +82,7 @@ export class SimNode extends ActHome {
     this.os = spec.os;
     this.owner = spec.owner;
     this.agents = spec.agents;
+    this.person = world.me;
     this.#world = world;
   }
 
@@ -131,6 +134,7 @@ export class SimNode extends ActHome {
       return { re: 0, ...this.#world.watchStart(this, req.g!, req.member!) };
     const moved = this.#movedTo(req);
     if (moved) return { re: 0, err: { code: 'moved', msg: 'the group moved', home: moved } };
+    if (req.t === 'live.watch') this.#world.liveOpened(req.g!);
     if (req.t === 'fetch' && 'kind' in req) return fetchKind(this, req as Fields);
     return req.t === 'cmd' ? this.#command(base, req) : base(req);
   }

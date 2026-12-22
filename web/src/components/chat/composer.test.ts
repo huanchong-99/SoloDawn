@@ -136,6 +136,28 @@ it('preserves text typed while a post is in flight even if keyup fires immediate
   expect(field.selectionStart).toBe(typedDuringSend.length);
 });
 
+it("leaves Safari's Enter that accepts a candidate to the input method", () => {
+  const { field, post } = setupComposer();
+  field.value = 'ni hao';
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+  const enter = (keyCode: number) =>
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        isComposing: false,
+        keyCode,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+  enter(229);
+  expect(post).not.toHaveBeenCalled();
+  enter(13);
+  expect(post).toHaveBeenCalledOnce();
+});
+
 it('keeps the inserted @ caret position when clicking the mention button mid-text', () => {
   const { field } = setupComposer();
   field.focus();

@@ -121,6 +121,8 @@ Feature: Shell of the web client
     Then the side panel is open
     When the person presses Escape where a part has already used it
     Then the side panel is still open
+    When the person presses the Escape that cancels a candidate of an input method
+    Then the side panel is open after that too
 
   Scenario: From 1024 px the side panel stands beside the chat and takes no focus
     Given an area that mounts a part in the head, above the main line and beside it

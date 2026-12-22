@@ -5,6 +5,7 @@
 // can be added to it without an invitation.
 import { agents, words } from './content';
 import { devices, ids, users } from './ids';
+import { Work } from './live';
 import { memory } from './memory';
 import { ai, group, msg, person, system, task, type AISpec, type Row } from './rows';
 import type { World } from './world';
@@ -94,6 +95,13 @@ export function computers(world: World) {
     owner: users.mina,
     agents: agents({ claude: 'personal' }),
   });
+  world.add({
+    device: devices.ajiePc,
+    name: '阿杰的电脑',
+    os: 'Windows 11',
+    owner: users.ajie,
+    agents: agents({ codex: 'personal' }),
+  });
   return { mac, office };
 }
 
@@ -104,6 +112,7 @@ export function seed(world: World, now = Date.now()) {
   site(world, now);
   talk(world, now);
   blog(world, now);
+  meal(world, now);
 }
 
 const at = (now: number, ago: number) => ({ ts: now - ago });
@@ -276,4 +285,50 @@ function blog(world: World, now: number) {
   const draft = '新一篇《静态生成的取舍》我写完初稿了，放在 posts/static-sites.md。';
   world.write(g, msg('text', { g, by: ids.noraBlog, text: draft, ...at(now, 30 * hour) }));
   world.write(g, msg('text', { g, by: ids.me, text: '好，我今晚看。', ...at(now, 29 * hour) }));
+}
+
+/** The dinner that two people split: the person's Ke writes the rules, Ajie's Ma the page. Both are
+ *  at work; what they do is told in live.ts. */
+function meal(world: World, now: number) {
+  const g = ids.meal;
+  const home = world.node(devices.macbook)!;
+  home.groups.set(g, { name: '拼饭记账', seq: 0, rows: new Map() });
+  world.write(g, group({ g, name: '拼饭记账', home: devices.macbook, created: now - hour }));
+  world.write(g, person(g, ids.me, world.me, 'Alex', 'owner'));
+  world.write(g, person(g, ids.ajie, users.ajie, '阿杰', 'member'));
+  const ke = {
+    id: ids.ke,
+    name: '小克',
+    cli: 'claude',
+    user: world.me,
+    host: devices.macbook,
+    hostName: 'MacBook Pro',
+    workspace: '/Users/alex/dev/split-bill',
+  };
+  const ma = {
+    id: ids.ma,
+    name: '小码',
+    cli: 'codex',
+    user: users.ajie,
+    host: devices.ajiePc,
+    hostName: '阿杰的电脑',
+    workspace: '/home/ajie/split-bill',
+  };
+  const ask = '做个拼饭记账的小工具：谁点的谁付，酒水大家平摊。';
+  world.write(g, msg('text', { g, by: ids.me, text: ask, ...at(now, 7 * minute) }));
+  const share = '行。你的小克先把规则写清楚，我的小码写计算和页面。';
+  world.write(g, msg('text', { g, by: ids.ajie, text: share, ...at(now, 5 * minute) }));
+  for (const [i, [spec, title]] of (
+    [
+      [ke, '写记账规则'],
+      [ma, '写计算和页面'],
+    ] as const
+  ).entries()) {
+    const id = ids.mealTasks[i];
+    const made = task({ g, id, num: i + 1, title, assignee: spec.id });
+    world.write(g, made);
+    world.write(g, { ...ai(g, spec, 'working'), task: id });
+    world.write(g, msg('task', { g, by: 'system', id, ...at(now, 4 * minute) }, { task: id }));
+  }
+  new Work(world).seed();
 }

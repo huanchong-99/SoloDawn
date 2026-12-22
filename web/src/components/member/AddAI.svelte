@@ -21,6 +21,7 @@
   import { t } from '../../lib/prefs.svelte';
   import Avatar from '../Avatar.svelte';
   import Failure from '../Failure.svelte';
+  import Icon from '../Icon.svelte';
   import FollowSwitch from '../defaults/FollowSwitch.svelte';
   import { defaultsOf, draftOf } from '../defaults/defaults';
   import SecretaryWarning from '../groupinfo/SecretaryWarning.svelte';
@@ -192,6 +193,7 @@
     <header>
       <h2 id={`${uid}-title`}>{t('member.join.title')}</h2>
       <p class="lead">{t('member.join.lead')}</p>
+      <p class="lead seen"><Icon name="eye" sm />{t('live.added')}</p>
     </header>
 
     <fieldset class="field">
@@ -362,6 +364,15 @@
     margin-top: 4px;
     color: var(--text-2);
     font-size: var(--fs-ui);
+  }
+  .seen {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .seen :global(.i) {
+    margin-top: 3px;
+    color: var(--text-3);
   }
   legend {
     padding: 0;
