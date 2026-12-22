@@ -183,6 +183,7 @@ func startClaudeProcess(ctx context.Context, l Launch, args []string) (Process, 
 		closeIn: sync.OnceValue(stdinWrite.Close),
 		// Single reader: the caller of Process.Events (the session runtime).
 		events:  make(chan Event),
+		calls:   map[string]Action{},
 		resumed: l.Session != "",
 		kill:    kill,
 	}
@@ -202,6 +203,8 @@ type claudeProcess struct {
 	resumed     bool
 	kill        func() // ends the context of the process, which kills its tree
 	noTools     bool   // used by readLoop only
+	// calls holds the tool calls without a result, by id; used by readLoop only.
+	calls map[string]Action
 	// Single reader: the caller of Process.Events (the session runtime).
 	events chan Event
 }
@@ -348,7 +351,9 @@ func (p *claudeProcess) handleLine(line []byte) bool {
 	case "result":
 		return p.handleResult(line)
 	default:
-		return p.handleOther(hdr)
+		diag := p.handleOther(hdr)
+		p.handleStep(line)
+		return diag
 	}
 }
 
@@ -370,6 +375,138 @@ func claudeOtherEvent(hdr claudeHeader) Event {
 		return Event{Kind: Ready, Session: hdr.SessionID}
 	}
 	return Event{Kind: Active}
+}
+
+type claudeStep struct {
+	Parent  string `json:"parent_tool_use_id"`
+	Message struct {
+		Role    string        `json:"role"`
+		Content []claudeBlock `json:"content"`
+	} `json:"message"`
+	Result json.RawMessage `json:"tool_use_result"`
+}
+
+type claudeBlock struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     claudeToolInput `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	IsError   bool            `json:"is_error"`
+}
+
+type claudeToolInput struct {
+	Command      string `json:"command"`
+	FilePath     string `json:"file_path"`
+	NotebookPath string `json:"notebook_path"`
+	Query        string `json:"query"`
+}
+
+type claudeToolResult struct {
+	Stdout   string       `json:"stdout"`
+	Stderr   string       `json:"stderr"`
+	Content  string       `json:"content"`
+	Original string       `json:"originalFile"`
+	Patch    []claudeHunk `json:"structuredPatch"`
+}
+
+type claudeHunk struct {
+	OldStart int      `json:"oldStart"`
+	OldLines int      `json:"oldLines"`
+	NewStart int      `json:"newStart"`
+	NewLines int      `json:"newLines"`
+	Lines    []string `json:"lines"`
+}
+
+// handleStep reports what the AI said and did. The lines of a helper the AI
+// started name the call that started it; that call is the one action shown.
+// A field of another type than expected, as in the calls of other tools, is
+// left empty.
+func (p *claudeProcess) handleStep(line []byte) {
+	var step claudeStep
+	json.Unmarshal(line, &step)
+	if step.Parent != "" {
+		return
+	}
+	for _, b := range step.Message.Content {
+		switch step.Message.Role + " " + b.Type {
+		case "assistant text":
+			p.events <- Event{Kind: Said, Words: b.Text}
+		case "assistant tool_use":
+			p.noteCall(b)
+		case "user tool_result":
+			p.endCall(b, step.Result)
+		}
+	}
+}
+
+func (p *claudeProcess) noteCall(b claudeBlock) {
+	if !strings.HasPrefix(b.Name, "mcp__solodawn__") {
+		p.calls[b.ID] = claudeAction(b.Name, b.Input)
+	}
+}
+
+func claudeAction(tool string, in claudeToolInput) Action {
+	switch tool {
+	case "Read":
+		return Action{Act: "read", Path: in.FilePath}
+	case "Write", "Edit", "NotebookEdit":
+		return Action{Act: "edit", Path: cmp.Or(in.FilePath, in.NotebookPath)}
+	case "Bash":
+		return Action{Act: "run", Name: in.Command}
+	case "WebSearch":
+		return Action{Act: "search", Name: in.Query}
+	default:
+		return Action{Act: "other", Name: tool}
+	}
+}
+
+func (p *claudeProcess) endCall(b claudeBlock, raw json.RawMessage) {
+	act, ok := p.calls[b.ToolUseID]
+	if !ok {
+		return
+	}
+	delete(p.calls, b.ToolUseID)
+	act.OK = !b.IsError
+	var res claudeToolResult
+	json.Unmarshal(raw, &res)
+	switch act.Act {
+	case "edit":
+		act.Diff, act.Before = claudeDiff(res), res.Original
+	case "run":
+		act.Out = claudeOutput(res, raw)
+	}
+	p.events <- Event{Kind: Did, Action: &act}
+}
+
+// claudeDiff is the hunks of an edit; the CLI gives none for a new file.
+func claudeDiff(res claudeToolResult) string {
+	if len(res.Patch) == 0 && res.Original == "" {
+		return signed("+", res.Content)
+	}
+	var diff strings.Builder
+	for _, h := range res.Patch {
+		fmt.Fprintf(&diff, "@@ -%d,%d +%d,%d @@\n%s\n", h.OldStart, h.OldLines, h.NewStart, h.NewLines, strings.Join(h.Lines, "\n"))
+	}
+	return diff.String()
+}
+
+// signed puts sign before each line of text.
+func signed(sign, text string) string {
+	var out strings.Builder
+	for line := range strings.Lines(text) {
+		out.WriteString(sign + line)
+	}
+	return out.String()
+}
+
+// claudeOutput is what a command printed. The result of a failed call is a
+// string.
+func claudeOutput(res claudeToolResult, raw json.RawMessage) string {
+	var failure string
+	json.Unmarshal(raw, &failure)
+	return strings.Trim(res.Stdout+"\n"+res.Stderr+"\n"+failure, "\n")
 }
 
 type claudeRateLimitInfo struct {

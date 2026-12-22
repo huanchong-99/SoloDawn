@@ -320,11 +320,12 @@ func readNextHostEvent(w *wait, ch <-chan host.Event) (host.Event, error) {
 }
 
 func readUntilSignificant(ch <-chan host.Event) (host.Event, error) {
-	w := newWait(10*time.Second, "a host event that is not usage", nil)
+	passing := []host.EventKind{host.Active, host.Used, host.Said, host.Did}
+	w := newWait(10*time.Second, "a host event that is an ask or an end", nil)
 	defer w.stop()
 	for {
 		ev, err := readNextHostEvent(w, ch)
-		if err != nil || (ev.Kind != host.Active && ev.Kind != host.Used) {
+		if err != nil || !slices.Contains(passing, ev.Kind) {
 			return ev, err
 		}
 	}
