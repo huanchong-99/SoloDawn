@@ -51,5 +51,9 @@ only declares so (`InstructionsAsText`), and the host puts them into the text th
 ## Verification
 
 Unit tests for each way a turn ends (`internal/host/told_test.go`), one with a fake DSH that forgets
-as the real one did, and a scenario with two nodes in `features/e2e_live.feature`. Not run with a real
-AI when this was written.
+as the real one did, and a scenario with two nodes in `features/e2e_live.feature`.
+
+On 2026-12-22, 19:52 to 19:55, it was run with the real DSH and its real model, with the program of
+#656. A task was interrupted 2 ms after its CLI had started: the session kept the 8403 characters that
+it had been told and told them again whole in the next turn, and the AI then did the task as asked. The
+kept text was empty once an answer had come.

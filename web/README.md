@@ -104,6 +104,16 @@ dynamic `import()` when it opens, and the rest of the client never carries it. `
 browser's WebCrypto only; no signature library is bundled (R-164). `fake-indexeddb` is a
 development dependency, an IndexedDB for the tests.
 
+The build loads two parts when they are first opened: xterm and the live page (`Live.svelte`, with
+`marked`). Every other `import()` in `src/` is for a development server or the mock. A page that was
+open when the server was updated asks for files of the old build, which the server no longer has
+([lesson](../docs/solutions/ui-bugs/an-open-page-asks-for-files-of-the-old-build.md)). In the place
+of the part, `PartMissing.svelte` then says that the page may be from before an update or the network
+may be down, for the browser gives one error for both, and offers to reload the page. The address
+names the group and the AI, so the person comes back to the same place; a takeover starts anew. The
+client never reloads by itself, which would lose what is being typed. A new `import()` that stays in
+the build needs the same.
+
 ### Add an area of the interface
 
 A unit of the interface owns its folder `src/components/<area>/`, its texts and, for a page, its
@@ -1212,7 +1222,7 @@ Platform limits:
 | `src/routes/`                  | one component per page; `Groups.svelte` is the list, a chat, its board and its live work            |
 | `src/routes/Join.svelte`       | invitation landing page, using the onboarding header and hero styles                                |
 | `src/routes/dev/`              | `States.svelte`: message and board examples and mounting points, for a dev server                   |
-| `src/components/`              | shared parts: `Icon` (line icons), `Avatar`, `Failure`, `Mount`, `Rich` (a text)                    |
+| `src/components/`              | shared parts: `Icon`, `Avatar`, `Failure`, `PartMissing`, `Mount`, `Rich` (a text)                  |
 | `src/components/groups/`       | the group list, the cards that wait, the create-group dialog                                        |
 | `src/components/chat/`         | the chat of a group: main line, message, composer, the row of a replying AI                         |
 | `src/components/board/`        | group board: `BoardView`, `Overview`, `Section`, `EntryRow`, `EntryForm`, `History`                 |

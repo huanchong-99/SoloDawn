@@ -21,6 +21,7 @@
   import type { Pane } from '../live/pane';
   import Watching from '../live/Watching.svelte';
   import Mount from '../Mount.svelte';
+  import PartMissing from '../PartMissing.svelte';
   import { Arrivals } from './arrivals.svelte';
   import Composer from './Composer.svelte';
   import Message from './Message.svelte';
@@ -396,6 +397,8 @@
         <div class="stage" class:turn={switched} inert={over}>
           <Live {group} live={work} {ai} task={taskId} phone={phone.current} {unread} bind:pane />
         </div>
+      {:catch}
+        <div class="stage" class:turn={switched} inert={over}><PartMissing /></div>
       {/await}
     {/if}
   {/if}
