@@ -110,18 +110,18 @@ export interface Told {
   n: number;
 }
 
-/** Whether a turn that was over at a step began before the steps that are held. */
-const began = ({ steps, paging }: Work, n: number) => paging.more && n <= (steps.at(-1)?.n ?? 0);
+/** Where a turn that ended at a step, and whose beginning is not held, stands: before all steps that
+ *  are, when it ended among them. */
+const began = ({ steps, paging }: Work, n: number) =>
+  paging.more && n <= (steps.at(-1)?.n ?? 0) ? 0 : n;
 
 /** Where a correction stands in a work: where the AI got it, and until it does at the end. One that
  *  the AI will not get stands by the words it is about. Steps are compared with steps alone: the
  *  time of the message is that of another computer. */
 function placeIn(work: Work, group: Group, msg: Correcting) {
-  const { over, n } = stateOf(group, msg);
+  const { over, n, from } = stateOf(group, msg);
   if (n === undefined) return over ? msg.body.at.n : Infinity;
-  const got = work.steps.find((step) => step.msg === msg.id);
-  if (got) return got.n;
-  return over && began(work, n) ? 0 : n;
+  return work.steps.find((step) => step.msg === msg.id)?.n ?? from ?? began(work, n);
 }
 
 /** The corrections in a work, of one task when it is that of one, but for those that stand among

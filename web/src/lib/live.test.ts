@@ -740,6 +740,20 @@ describe('a correction', () => {
     expect(correction(group(yes), got)).toEqual({ s: 'got', ai: codex, card: yes, n: 5, from: 5 });
   });
 
+  it.each<[string, number | undefined, string]>([
+    ['working', undefined, 'got'],
+    ['working', 2, 'changing'],
+    ['paused', 2, 'stopped'],
+    ['takeover', 2, 'stopped'],
+    ['waiting', undefined, 'stopped'],
+    ['dormant', undefined, 'stopped'],
+  ])('that was interrupted, of an AI that is %s, with %s edits, is %s', (state, edits, s) => {
+    const correcting = msg({ fix: { s: 'stopped', n: 8, edits } });
+    const others = row('row-member-ai', { id: claude, state: 'working' });
+    const all = group(row('row-member-ai', { state }), others, correcting);
+    expect(correction(all, correcting)).toMatchObject({ s, n: 8, from: undefined });
+  });
+
   describe('while its turn goes on, on a page of the live work', () => {
     const doc = 'docs/rules.md';
     const at = (changes: object) => ({ n: 1, quote: 'by heads', ...changes });
@@ -772,6 +786,25 @@ describe('a correction', () => {
       const others = [say(7), say(8, { k: 'act', act: 'run', text: 'make' })];
       expect(await far({}, edited(4), edited(6, { ok: false }), ...others)).toBe('got');
     });
+
+    it.each<[string, string, string]>([
+      ['working', doc, 'changing'],
+      ['working', 'notes.md', 'got'],
+      ['paused', doc, 'stopped'],
+    ])(
+      'goes by the steps after an interruption: an AI that is %s and wrote %s has it %s',
+      async (state, path, s) => {
+        const { group, asked, link } = await followed([]);
+        group.apply([row('row-member-ai', { state })]);
+        asked[2].answer({ ...page, steps: [], more: false });
+        await settle();
+        const fix = { s: 'stopped', n: 8, edits: 1 };
+        const correcting = msg({ fix, body: { at: at({ doc }) } });
+        const gave = say(5, { k: 'msg', text: undefined, msg: correcting.id });
+        link.push(push([gave, wrote(6, path), say(8, { k: 'end', text: 'interrupted' })]));
+        expect(correction(group, correcting)).toMatchObject({ s, from: 5, n: 8 });
+      },
+    );
 
     it('is over when the turn is, and knows the step that gave it', async () => {
       const { group, asked, link } = await followed([]);

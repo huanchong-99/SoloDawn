@@ -115,10 +115,13 @@ func (lp *livePart) began(h *Host, s Session, turn Turn) {
 }
 
 // ended closes the turn that runs, if one does. It looks at the folder once
-// more: a command that was stopped with its turn may not be reported.
+// more: a command that was stopped with its turn may not be reported. The turn
+// that submitted the task takes over what is owed, also when it is a jump
+// turn: no turn comes after it. The task is done here by the time its CLI has
+// the answer to the submission, because the home pushes the row first.
 func (lp *livePart) ended(h *Host, s Session, status string) {
 	key := s.SessionKey
-	steps := lp.wrote(s, nil)
+	steps, last := lp.wrote(s, nil), taskSubmitted(h, s)
 	lp.mu.Lock()
 	defer lp.mu.Unlock()
 	msgs, open := lp.turns[key]
@@ -127,8 +130,12 @@ func (lp *livePart) ended(h *Host, s Session, status string) {
 	}
 	delete(lp.turns, key)
 	delete(lp.docs, key)
-	if status != "completed" {
+	switch {
+	case status != "completed":
 		lp.owed[key] = append(lp.owed[key], msgs...)
+	case last:
+		msgs = append(lp.owed[key], msgs...)
+		delete(lp.owed, key)
 	}
 	edits := lp.edits[key]
 	end := liveStep{LiveStep: proto.LiveStep{Kind: "end", Text: status, Msgs: msgs, Edits: &edits}}
@@ -139,12 +146,11 @@ func (lp *livePart) ended(h *Host, s Session, status string) {
 // of its own. The host closes the CLI of a task as soon as the home has
 // accepted its submission: that turn has done its work.
 func (lp *livePart) exited(h *Host, rt *runtimePart, p *liveProc) {
-	task, _ := lookupTaskRow(h, p.key.Group, p.key.Task)
 	rt.mu.Lock()
 	stopped := rt.closing[p.key] || p.interruptWhy != ""
 	rt.mu.Unlock()
 	switch {
-	case task.State == "done" && task.Assignee == p.key.Member:
+	case taskSubmitted(h, p.session):
 		lp.ended(h, p.session, "completed")
 	case stopped:
 		lp.ended(h, p.session, "interrupted")

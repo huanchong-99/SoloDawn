@@ -27,4 +27,4 @@ card can still be expanded, so its process stays visible.
 ## Related
 
 - Reversed by the owner on 2026-12-22:
-  [Live work](../../proposed/feature/2026-12-22-live-work.md).
+  [Live work](../../implemented/feature/2026-12-22-live-work.md).

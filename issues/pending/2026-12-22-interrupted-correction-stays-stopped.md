@@ -1,0 +1,6 @@
+### 2026-12-22 · bug · An interrupted correction stays "stopped" when the turn of the next one finishes the task
+
+- Symptom: seen with a real AI. A second correction interrupts the turn of the first, whose change is made by then. The AI does not end its turn after the second, as it is told to, but does the rest of the task and submits it. The first correction stays `stopped` for good, and the page says that the AI did not finish it.
+- Cause: a jump turn leaves the messages of the interrupted turn to the turn after it (`began`, `internal/host/live.go:94`), and `ended` (`:119`) named only those of the turn itself. A task that is submitted has no turn after it, so no `end` ever named the first correction.
+- Status: resolved in this change: a turn that ends `completed` with its task submitted names what is owed too, whether its CLI ends it or exits. Tests: `TestLiveLastTurnOfATaskNamesWhatIsOwed` in `internal/host`, and "Nova finishes the task in the turn of a second correction, and the first is done as well" in `features/e2e_live.feature`; both fail on the old code.
+- What stays: an AI whose turn is interrupted, or fails, after the home has accepted its task gets no turn either, and a correction in that turn stays `stopped`. The host closes the CLI as soon as the row of the task arrives, so the time for it is short; not seen.

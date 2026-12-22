@@ -66,9 +66,13 @@ func e2eLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^Alex has Nova start a task, in which it writes the rules and works on until it is interrupted$`, func() error {
 		return w.novaWorks(cliTurn{acts: rules, interrupted: true}, cliTurn{acts: person}, goesOn)
 	})
+	twice := []cliTurn{{acts: rules, interrupted: true}, {acts: person, interrupted: true}}
+	already := cliAct{say: "The rules say so already."}
 	sc.Step(`^Alex has Nova start a task, in which it writes the rules, changes them for Pat and works on until it is interrupted again$`, func() error {
-		return w.novaWorks(cliTurn{acts: rules, interrupted: true}, cliTurn{acts: person, interrupted: true},
-			cliTurn{acts: []cliAct{{say: "The rules say so already."}}}, goesOn)
+		return w.novaWorks(append(twice, cliTurn{acts: []cliAct{already}}, goesOn)...)
+	})
+	sc.Step(`^Alex has Nova start a task, in which it writes the rules, changes them for Pat and, interrupted again, finishes the task at once$`, func() error {
+		return w.novaWorks(append(twice, cliTurn{acts: []cliAct{already, submit}})...)
 	})
 	sc.Step(`^Alex has Nova start a task, in which it counts to four$`, func() error {
 		return w.novaWorks(cliTurn{acts: []cliAct{{say: "One."}, {waitFor: "two"}, {say: "Two."}, {say: "Three."},

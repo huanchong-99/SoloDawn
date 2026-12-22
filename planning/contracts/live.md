@@ -3,7 +3,7 @@
 What an AI says and does while it works, shown to its group as it happens and
 readable afterwards, and how far an AI is with a person's correction. Rules:
 R-180, R-181. Decision:
-[`2026-12-22-live-work.md`](../../docs/decisions/proposed/feature/2026-12-22-live-work.md).
+[`2026-12-22-live-work.md`](../../docs/decisions/implemented/feature/2026-12-22-live-work.md).
 
 The words of a correction and where it is sent are a `post`
 (`contracts/commands.md` 1.3); its place in the work is the body of that
@@ -74,8 +74,10 @@ says that its owner is working with it directly.
   that no change was seen.
 - **`msgs`** names the messages of the `msg` steps of the turn. The turn that
   goes on after an interruption (`flows/agent-turn.md` step 14 and section E)
-  names those of the turn it continues as well. Its `edits` are its own all
-  the same: the home adds up what belongs to a message (section 6).
+  names those of the turn it continues as well. So does a turn that completes
+  with its task submitted, whatever came in between: no turn follows it. The
+  `edits` are the turn's own all the same: the home adds up what belongs to a
+  message (section 6).
 - Limits, in bytes of JSON text as an approval counts them
   (`contracts/messages.md` 2.3): `text` of a `say` 8 KiB, and longer words are
   several steps; any other `text` 1 KiB, its beginning; the output of a
@@ -233,7 +235,8 @@ step of the AI that the message mentions:
 - The AI is told to end its turn when it is done with the correction
   (`contracts/drivers.md` section 4), so `done` does not wait for the rest of
   its work, and `edits` does not count it. The turn that goes on after an
-  interruption is for both, and what it changes for the rest counts too.
+  interruption, or submits the task, is for both, and what it changes for the
+  rest counts too.
 - The row changes like any row: a new `seq`, pushed to every full reader. It
   makes no reminder, no round and no inbox item.
 
@@ -248,7 +251,8 @@ What a client can say of a correction, and nothing beyond it:
 | `got`, and in the steps after `n` a change of what the correction is about: a `doc` step of its document, or without one any `doc` step or `edit` that worked | the AI made a change after it, and its turn goes on. Only a client that holds the steps can say so |
 | `done` with `edits` | the AI changed files after it. Whether that is right, the person judges |
 | `done` without `edits` | the AI's turn ended, and no change of a file was seen |
-| `stopped` | the turn ended before it was finished |
+| `stopped`, and the AI's row says `working` | the turn was interrupted, as for another correction, and the AI goes on: the same as `got`, with a change after the `msg` step that named the message, or, for a client that does not hold that step, with `edits` |
+| `stopped`, and the AI is in another state | the turn ended before it was finished |
 
 ## 7. Versions
 
@@ -276,11 +280,19 @@ The types are in `internal/proto/live.go`, the schemas in
 `web/src/lib/live_shapes.ts`; `Post` and `MsgRow` stay in
 `web/src/lib/proto.ts`.
 
-## 9. Not verified
+## 9. Measured, and not verified
 
-Nothing here was run; no home, host or page implements it yet. What an hour
-of work weighs was estimated, not measured: 0.6 to 1 MB from the host to the
-home and 0.25 to 0.55 MB to each watcher. A home whose connections all pass
-the relay can reach the daily quota of its device
-(`contracts/rendezvous.md` section 3) with several AIs and watchers, and then
-its relayed chat stops too.
+Measured on 2026-12-22 on macOS in seven runs with real models, six with
+Claude Code and one with DSH, each a task of 34 to 65 seconds with one
+correction (`features/live_work_live.md`): 0.75 to 0.93 MB an hour of work from
+the host to the home, and 0.37 to 0.68 MB an hour to each watcher. The runs
+were short and dense; a longer task has more time without steps.
+
+A home whose connections all pass the relay can reach the daily quota of its
+device, 50 MiB (`contracts/rendezvous.md` section 3), and then its relayed chat
+stops too. By the highest numbers that takes some 30 hours of work with one AI
+and one watcher, and 6 hours with three AIs and three watchers.
+
+Not verified: the steps of Codex with a real model, which were built from its
+documentation; two people on two computers; the numbers above over the relay
+itself.
