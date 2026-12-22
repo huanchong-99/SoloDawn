@@ -1,16 +1,21 @@
 // What the page says of the corrections of an AI's work (contracts/live.md section 6).
 import { prefersReducedMotion } from 'svelte/motion';
-import { asksToCorrect, corrects, type Confirm, type Correcting } from '../../lib/confirm';
+import { asksToCorrect, type Confirm, type Correcting } from '../../lib/confirm';
 import type { Group } from '../../lib/groups.svelte';
-import { correction, type Correction, type Doc, type Work } from '../../lib/live.svelte';
+import {
+  cameOf,
+  correction,
+  correctionsOf,
+  type Correction,
+  type Doc,
+  type Work,
+} from '../../lib/live.svelte';
 import { t, type Key } from '../../lib/prefs.svelte';
 import type { AIMemberRow, MsgRow } from '../../lib/proto';
 import { href } from '../../lib/route.svelte';
 import type { IconName } from '../Icon.svelte';
 
-/** The corrections of an AI that the group holds, oldest first. */
-export const correctionsOf = (group: Group, ai: string) =>
-  group.main.filter(corrects).filter(({ mentions }) => mentions[0] === ai);
+export { correctionsOf };
 
 /** A main line in which a correction and the question put to the AI's owner are one entry. */
 export const asOne = (group: Group, msgs: MsgRow[]) =>
@@ -63,21 +68,12 @@ class Going {
 }
 export const going = new Going();
 
-/** Which steps came of a correction, by their numbers: those after the AI got it, until the turn
- *  in which it did was over. Where the step that gave it is not held, the words that are corrected
- *  stand for it: they came before. */
-function cameOf(group: Group, msg: Correcting) {
-  const { from = msg.body.at.n, n, over } = stateOf(group, msg);
-  return (step: number) => n !== undefined && step > from && !(over && step > n);
-}
-
 /** The document that a way leads to, of those the AI wrote: the one that is corrected, and else
- *  the last one that it changed after the correction. */
+ *  the last one that it changed for the correction. */
 export function docOf(group: Group, { msg, change }: Way, docs: Doc[]) {
   const about = docs.find(({ path }) => path === msg.body.at.doc);
   if (!change) return about?.path;
-  const came = cameOf(group, msg);
-  const after = (doc: Doc) => doc.versions.some(({ n }) => came(n));
+  const after = (doc: Doc) => doc.versions.some(({ n }) => cameOf(group, msg, n));
   return (about && after(about) ? about : docs.find(after))?.path;
 }
 
@@ -143,6 +139,6 @@ export const shownIn = (group: Group, msgs: Correcting[], path: string, version:
     return msg.body.at.doc === path && !(over && version > (n ?? msg.body.at.n));
   });
 
-/** The correction that a version of a document was written after: what its changes are for. */
+/** The correction that a version of a document was written for, where that is known. */
 export const causeOf = (group: Group, msgs: Correcting[], version: number) =>
-  msgs.findLast((msg) => cameOf(group, msg)(version));
+  msgs.findLast((msg) => cameOf(group, msg, version));

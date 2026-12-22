@@ -256,11 +256,26 @@ What a client can say of a correction, and nothing beyond it:
 | that card `expired` | nobody agreed while it could be answered, and the AI was not given it |
 | no `fix` | the message was sent, and the AI has not been given it yet: it may be starting, paused, offline or taken over |
 | `got` | the AI has it and is working, or has started a task for it that is still queued |
-| `got`, and in the steps after `n` a change of what the correction is about: a `doc` step of its document, or without one any `doc` step or `edit` that worked | the AI made a change after it, and its turn goes on. Only a client that holds the steps can say so |
+| `got`, and in the steps after `n` a change for this correction (below) of what it is about: a `doc` step of its document, or without one any `doc` step or `edit` that worked | the AI made the change, and its turn goes on. Only a client that holds the steps can say so |
 | `done` with `edits` | the AI changed files after it. Whether that is right, the person judges |
 | `done` without `edits` | the AI's turn ended, and no change of a file was seen |
-| `stopped`, and the AI's row says `working` | the turn was interrupted, as for another correction, and the AI goes on: the same as `got`, with a change after the `msg` step that named the message, or, for a client that does not hold that step, with `edits` |
+| `stopped`, and the AI's row says `working` | the turn was interrupted, as for another correction, and the AI goes on: the same as `got`, with a change for this correction after the `msg` step that named the message, or, for a client that does not hold that step, with `edits` |
 | `stopped`, and the AI is in another state | the turn ended before it was finished |
+
+**Which correction a change is for.** An AI can have several, each with a task of
+its own, so a change after a correction need not be for it. It is when the turn
+that made it is the correction's:
+
+- The turn has ended: its `end` names the correction in `msgs`. A turn whose
+  `end` does not name it was for something else.
+- The turn is open: nothing says yet whose it is. When only one correction of
+  the AI is `got`, the change counts for that one. When several are, it counts
+  for none of them until the `end`.
+- A client that has not read back to that turn goes by the rows: `n` of a
+  correction that is `done` or `stopped` is the last `end` that named it, so the
+  change counts for the one with the lowest `n` after it. That can be the wrong
+  one where a turn was interrupted after the change, as the row keeps only the
+  last `end`.
 
 ## 7. Versions
 

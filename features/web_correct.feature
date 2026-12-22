@@ -80,6 +80,21 @@ Feature: Correcting an AI in its live work
     When Ke is paused
     Then the chat says of the first "Ke did not finish this turn"
 
+  Scenario: Two corrections of a finished document, for each of which the AI starts a task
+    Given Alex has corrected two lines of "rules.md" of Ke, whose task is done, and Ke has a task for each of them
+    When Ke changes the document in the first task
+    Then the chat, the work and the signs beside the words say of both "Ke has it and is working on it"
+    And the change gives no reason
+    When the turn of the first task ends
+    Then they say of the first "Ke made the change", with the way to it, and of the second still "Ke has it and is working on it"
+    And the change gives "By dishes." as its reason
+    When Ke changes the document in the second task
+    Then the chat and the work say of the second "Ke changed it, still working", with the way to it
+    And the change gives "Not the wine." as its reason
+    When the turn of the second task ends
+    Then the chat and the work say of both "Ke made the change"
+    And the change still gives "Not the wine." as its reason
+
   Scenario: Where a correction stands in the work
     Given Alex has corrected Ke, by a clock that is an hour behind
     Then the correction stands at the end of the work
