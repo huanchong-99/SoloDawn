@@ -399,6 +399,7 @@ func TestCodexFakeCLIApprovalTwoTurnsOneProcess(t *testing.T) {
 func runApprovalTurnOne(t *testing.T, proc Process) string {
 	t.Helper()
 	codexNoErr(t, proc.Turn("Try the write."))
+	expectCodexStep(t, proc.Events(), Event{Kind: Said, Words: "我会按原样请求执行这条命令，并使用你要求的一行理由。"})
 	ev, actives := nextNonActiveEvent(t, proc.Events())
 	codexEqual(t, ev.Kind, Asked)
 	codexCheck(t, actives > 0 && ev.Ask != nil && ev.Ask.ID != "", "expected active events and Ask ID")
@@ -413,7 +414,9 @@ func runApprovalTurnOne(t *testing.T, proc Process) string {
 	codexEqual(t, ev.Ask, wantAsk)
 	codexNoErr(t, proc.Answer(ev.Ask.ID, false))
 	codexWantErr(t, proc.Answer(ev.Ask.ID, false))
-	end := drainCodexUntilTurnEnd(t, proc.Events())
+	const command = "echo retry-codex > $WORK/outside/x3.txt"
+	expectCodexStep(t, proc.Events(), Event{Kind: Did, Action: &Action{Act: "run", Name: command}})
+	end := drainCodexUntilTurnEnd(t, proc.Events(), "执行请求被拒绝，命令没有运行。")
 	codexEqual(t, end, Event{Kind: TurnEnded, Status: "completed"})
 	return ev.Ask.ID
 }
@@ -421,17 +424,28 @@ func runApprovalTurnOne(t *testing.T, proc Process) string {
 func runApprovalTurnTwo(t *testing.T, proc Process, firstAskID string) {
 	t.Helper()
 	codexNoErr(t, proc.Turn("Approved. Retry."))
+	expectCodexStep(t, proc.Events(), Event{Kind: Said, Words: "我会按上一轮相同的命令和一行理由重新请求提升权限。"})
 	ev, _ := nextNonActiveEvent(t, proc.Events())
 	codexEqual(t, ev.Kind, Asked)
 	codexCheck(t, ev.Ask.ID != firstAskID, "expected distinct Ask ID on retry")
 	codexNoErr(t, proc.Answer(ev.Ask.ID, true))
-	end := drainCodexUntilTurnEnd(t, proc.Events())
+	const command = "echo retry-codex > $WORK/outside/x3.txt"
+	expectCodexStep(t, proc.Events(), Event{Kind: Did, Action: &Action{Act: "run", Name: command, OK: true}})
+	end := drainCodexUntilTurnEnd(t, proc.Events(), "命令已成功执行（退出码 0）。")
 	codexEqual(t, end, Event{Kind: TurnEnded, Status: "completed"})
 }
 
-func drainCodexUntilTurnEnd(t *testing.T, ch <-chan Event) Event {
+func expectCodexStep(t *testing.T, ch <-chan Event, want Event) {
 	t.Helper()
-	sawUsed := false
+	got, _ := nextNonActiveEvent(t, ch)
+	codexEqual(t, eventLines([]Event{got}), eventLines([]Event{want}))
+}
+
+// drainCodexUntilTurnEnd reads to the turn's end; words are the AI's only step
+// before it.
+func drainCodexUntilTurnEnd(t *testing.T, ch <-chan Event, words string) Event {
+	t.Helper()
+	sawUsed, said := false, []string(nil)
 	for {
 		ev, _ := nextNonActiveEvent(t, ch)
 		if ev.Kind == Used {
@@ -439,7 +453,12 @@ func drainCodexUntilTurnEnd(t *testing.T, ch <-chan Event) Event {
 			sawUsed = true
 			continue
 		}
+		if ev.Kind == Said {
+			said = append(said, ev.Words)
+			continue
+		}
 		codexEqual(t, ev.Kind, TurnEnded)
+		codexEqual(t, said, []string{words})
 		codexCheck(t, sawUsed, "TurnEnded arrived without preceding Used events")
 		return ev
 	}
@@ -479,7 +498,8 @@ func TestCodexFakeCLIExitMidTurnAndResume(t *testing.T) {
 
 	codexEqual(t, nextCodexEvent(t, p2.Events()), Event{Kind: Ready, Session: threadID})
 	codexNoErr(t, <-turnDone)
-	end := drainCodexUntilTurnEnd(t, p2.Events())
+	// The call of the node's own tool before the words is no step.
+	end := drainCodexUntilTurnEnd(t, p2.Events(), "whoami token: `tok-resumed`; x3.txt 内容：`retry-codex`")
 	codexEqual(t, end, Event{Kind: TurnEnded, Status: "completed"})
 	<-mcpDone
 
@@ -499,6 +519,7 @@ func runMidTurnExitProcess(t *testing.T, logPath string) string {
 
 	ready := nextCodexEvent(t, p1.Events())
 	codexNoErr(t, p1.Turn("Try the write."))
+	expectCodexStep(t, p1.Events(), Event{Kind: Said, Words: "我会按原样请求执行这条命令，并使用你要求的一行理由。"})
 	asked, _ := nextNonActiveEvent(t, p1.Events())
 	codexEqual(t, asked.Kind, Asked)
 	codexEqual(t, len(waitEventsClosed(t, p1.Events())), 0)
@@ -1146,6 +1167,99 @@ func TestCodexStartupStderrAndErrorNotificationsPreserved(t *testing.T) {
 		codexNoErr(t, proc.Turn("work"))
 		codexEqual(t, waitEventsClosed(t, proc.Events()), []Event{{Kind: Active, Text: "thread 'main' panicked: out of memory"}})
 	})
+}
+
+func readCodexItem(item string) []Event {
+	p := &codexProcess{events: make(chan Event, 16)}
+	p.handleLine([]byte(`{"method":"item/completed","params":{"item":` + item + `}}`))
+	close(p.events)
+	var got []Event
+	for e := range p.events {
+		got = append(got, e)
+	}
+	return got
+}
+
+// The items follow the schema Codex 0.174.0 generates; the agentMessage and
+// commandExecution captures are in the tests of the fake CLI.
+func TestCodexActions(t *testing.T) {
+	for _, tc := range []struct {
+		item string
+		want []Action
+	}{
+		{
+			`{"type":"commandExecution","status":"failed","aggregatedOutput":"boom","commandActions":[{"type":"read","command":"cat a.md","name":"a.md","path":"/w/a.md"},{"type":"search","command":"rg rain","query":"rain","path":null},{"type":"search","command":"rg","query":null},{"type":"listFiles","command":"ls","path":null}]}`,
+			[]Action{{Act: "read", Path: "/w/a.md"}, {Act: "search", Name: "rain"}, {Act: "search", Name: "rg"}, {Act: "run", Name: "ls", Out: "boom"}},
+		},
+		{`{"type":"mcpToolCall","server":"other","tool":"find","status":"completed"}`, []Action{{Act: "other", Name: "mcp__other__find", OK: true}}},
+		{`{"type":"mcpToolCall","server":"solodawn","tool":"post","status":"completed"}`, nil},
+		{`{"type":"webSearch","query":"rain"}`, []Action{{Act: "search", Name: "rain", OK: true}}},
+		{`{"type":"reasoning"}`, nil},
+		{`{"type":"fileChange","status":"declined","changes":[{"path":"/w/a.md","kind":{"type":"add"},"diff":"a\n"}]}`, []Action{{Act: "edit", Path: "/w/a.md"}}},
+	} {
+		var want []Event
+		for _, act := range tc.want {
+			want = append(want, Event{Kind: Did, Action: &act})
+		}
+		codexEqual(t, eventLines(readCodexItem(tc.item)), eventLines(want))
+	}
+}
+
+// Codex writes the whole text of a new or a deleted file where a changed file
+// has a diff.
+func TestCodexEdits(t *testing.T) {
+	folder := t.TempDir()
+	changed, moved := filepath.Join(folder, "changed.md"), filepath.Join(folder, "moved.md")
+	codexNoErr(t, os.WriteFile(changed, []byte("# Notes\n\nRain falls on the valleys.\nSnow falls on the peaks.\n"), 0o600))
+	codexNoErr(t, os.WriteFile(moved, []byte("b\n"), 0o600))
+	hunk := "@@ -2,3 +2,3 @@\n \n-Rain falls on the hills.\n+Rain falls on the valleys.\n Snow falls on the peaks.\n"
+	changes := []map[string]any{
+		{"path": "/w/new.md", "kind": map[string]any{"type": "add"}, "diff": "# Notes\n\nRain.\n"},
+		{"path": "/w/gone.md", "kind": map[string]any{"type": "delete"}, "diff": "a\nb"},
+		{"path": changed, "kind": map[string]any{"type": "update", "move_path": nil}, "diff": hunk},
+		{"path": "/w/old.md", "kind": map[string]any{"type": "update", "move_path": moved}, "diff": "@@ -1 +1 @@\n-a\n+b\n\n\nMoved to: " + moved},
+	}
+	got := readCodexItem(marshalWire(map[string]any{"type": "fileChange", "status": "completed", "changes": changes}))
+	codexEqual(t, eventLines(got), eventLines([]Event{
+		{Kind: Did, Action: &Action{Act: "edit", Path: "/w/new.md", OK: true, Diff: "+# Notes\n+\n+Rain.\n"}},
+		{Kind: Did, Action: &Action{Act: "edit", Path: "/w/gone.md", OK: true, Diff: "-a\n-b", Before: "a\nb"}},
+		{Kind: Did, Action: &Action{Act: "edit", Path: changed, OK: true, Diff: hunk, Before: "# Notes\n\nRain falls on the hills.\nSnow falls on the peaks.\n"}},
+		{Kind: Did, Action: &Action{Act: "edit", Path: moved, OK: true, Diff: "@@ -1 +1 @@\n-a\n+b\n", Before: "a\n"}},
+	}))
+}
+
+func TestTextBefore(t *testing.T) {
+	for _, tc := range []struct{ name, after, diff, want string }{
+		{"two hunks", "1\nB\n3\n4\n5\n6\nnew\n7\n", "@@ -1,3 +1,3 @@\n 1\n-2\n+B\n 3\n@@ -6,2 +6,3 @@\n 6\n+new\n 7\n", "1\n2\n3\n4\n5\n6\n7\n"},
+		{"lines taken out", "1\n4\n5\n", "@@ -1,4 +1,2 @@\n 1\n-2\n-3\n 4\n", "1\n2\n3\n4\n5\n"},
+		{"all taken out", "", "@@ -1,2 +0,0 @@\n-1\n-2\n", "1\n2\n"},
+		{"no newline at the end", "1\nb", "@@ -1,2 +1,2 @@\n 1\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n", "1\na\n"},
+		{"no change", "1\n", "", "1\n"},
+		// The file has changed again since: what is there ends the text.
+		{"a shorter file", "1\n", "@@ -8,2 +8,2 @@\n 8\n-9\n+n\n", "1\n9\n"},
+	} {
+		if got := textBefore(tc.after, tc.diff); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A crash names the CLI's error although the AI spoke and worked after it.
+func TestCodexCrashDoesNotNameTheAIsWords(t *testing.T) {
+	installFakeCodexBinary(t)
+	writeCodexScript(t, `[
+		{"dir":"stdin","msg":{"method":"initialize"}},
+		{"dir":"stdout","msg":{"id":"$id","result":{}}},
+		{"dir":"stdin","msg":{"method":"initialized"}},
+		{"dir":"stdin","msg":{"method":"thread/start"}},
+		{"dir":"stdout","msg":{"id":"$id","result":{"thread":{"id":"thr-err"}}}},
+		{"dir":"stdin","msg":{"method":"turn/start"}},
+		{"dir":"stdout","msg":{"id":"$id","result":{"turn":{"id":"t-1"}}}},
+		{"dir":"stdout","msg":{"method":"error","params":{"error":{"message":"stream disconnected"}}}},
+		{"dir":"stdout","msg":{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"m1","text":"I will build it."}}}},
+		{"dir":"stdout","msg":{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"c1","status":"failed","aggregatedOutput":"make failed","commandActions":[{"type":"unknown","command":"make"}]}}}}
+	]`, 1)
+	codexEqual(t, crashDetail(t, "codex", codexDriver{}), "stream disconnected")
 }
 
 func assertStartupEvents(t *testing.T, events []Event, wantKind EventKind) {

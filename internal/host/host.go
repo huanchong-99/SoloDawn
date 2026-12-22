@@ -525,6 +525,8 @@ const (
 	Ready        EventKind = "ready"         // the CLI has a session: Session is its id, to store for the next start
 	Active       EventKind = "active"        // the CLI sent something; a silent turn is one without it (contracts/drivers.md 1.2)
 	Asked        EventKind = "asked"         // a permission request: Ask, to be answered with Process.Answer
+	Said         EventKind = "said"          // the AI finished a paragraph: Words
+	Did          EventKind = "did"           // the AI finished an action: Action
 	Used         EventKind = "used"          // usage figures outside a turn's end: Usage
 	TurnBegan    EventKind = "turn_began"    // a turn was written; reported by the runtime, not by a driver
 	TurnEnded    EventKind = "turn_ended"    // the turn ended: Status and Usage
@@ -537,12 +539,27 @@ const (
 // its kind names are set.
 type Event struct {
 	Kind    EventKind
-	Session string // Ready
-	Status  string // TurnEnded: "completed", "interrupted" or "failed"
-	Ask     *Ask   // Asked
-	Usage   Usage  // Used, TurnEnded
-	Resets  int64  // RateLimited: when the window resets, in Unix milliseconds
-	Text    string // the CLI's own error text
+	Session string  // Ready
+	Status  string  // TurnEnded: "completed", "interrupted" or "failed"
+	Ask     *Ask    // Asked
+	Words   string  // Said
+	Action  *Action // Did
+	Usage   Usage   // Used, TurnEnded
+	Resets  int64   // RateLimited: when the window resets, in Unix milliseconds
+	Text    string  // the CLI's own error text, never the AI's words: it is reported as the reason of a crash
+}
+
+// An Action is one thing the AI did with a tool of its CLI, reported when it
+// has ended (contracts/drivers.md 1.1 and 1.2). Calls of the node's own tools
+// are not reported.
+type Action struct {
+	Act    string // "read", "edit", "run", "search" or "other"
+	Name   string // run: the command; search: what was searched for; other: the tool's name
+	Path   string // read, edit: the file, an absolute path
+	OK     bool   // the CLI reports that it worked
+	Out    string // run: what the command printed
+	Diff   string // edit that worked: its unified hunks without a file header; only "+" lines for a new file, "-" for a deleted one
+	Before string // edit that worked: the file's whole text before it; "" for a new file
 }
 
 // Usage holds the figures a CLI reported; one it did not report is nil.

@@ -698,20 +698,146 @@ func codexNotificationError(raw json.RawMessage) string {
 }
 
 func (p *codexProcess) onItemNotification(method string, raw json.RawMessage) {
-	if method != "item/started" && method != "item/completed" {
+	var note codexItemParams
+	if json.Unmarshal(raw, &note) != nil {
 		return
 	}
-	var note codexItemParams
-	if json.Unmarshal(raw, &note) != nil || note.Item.Type != "fileChange" {
+	switch method {
+	case "item/started":
+		p.onItemStarted(note.Item)
+	case "item/completed":
+		p.onItemCompleted(note.Item)
+	}
+}
+
+func (p *codexProcess) onItemStarted(item codexItem) {
+	if item.Type != "fileChange" {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if method == "item/completed" {
-		delete(p.files, note.Item.ID)
-		return
+	p.files[item.ID] = item.codexFileItem
+}
+
+func (p *codexProcess) onItemCompleted(item codexItem) {
+	p.mu.Lock()
+	delete(p.files, item.ID)
+	p.mu.Unlock()
+	if item.Type == "agentMessage" {
+		p.events <- Event{Kind: Said, Words: item.Text}
 	}
-	p.files[note.Item.ID] = note.Item
+	for _, act := range codexActions(item) {
+		act.OK = item.worked()
+		p.events <- Event{Kind: Did, Action: &act}
+	}
+}
+
+// worked says whether the item ended well; a web search has no status.
+func (item codexItem) worked() bool {
+	return cmp.Or(item.Status, "completed") == "completed"
+}
+
+func codexActions(item codexItem) []Action {
+	switch item.Type {
+	case "commandExecution":
+		return codexCommands(item)
+	case "fileChange":
+		return codexEdits(item)
+	case "mcpToolCall":
+		return codexToolCall(item)
+	case "webSearch":
+		return []Action{{Act: "search", Name: item.Query}}
+	}
+	return nil
+}
+
+// codexCommands is one action for each part of a command that Codex names:
+// the files it reads, what it searches for, or else the command itself.
+func codexCommands(item codexItem) []Action {
+	var acts []Action
+	for _, part := range item.CommandActions {
+		switch part.Type {
+		case "read":
+			acts = append(acts, Action{Act: "read", Path: part.Path})
+		case "search":
+			acts = append(acts, Action{Act: "search", Name: cmp.Or(part.Query, part.Command)})
+		default:
+			acts = append(acts, Action{Act: "run", Name: part.Command, Out: item.Output})
+		}
+	}
+	return acts
+}
+
+func codexToolCall(item codexItem) []Action {
+	if item.Server == "solodawn" {
+		return nil
+	}
+	return []Action{{Act: "other", Name: "mcp__" + item.Server + "__" + item.Tool}}
+}
+
+func codexEdits(item codexItem) []Action {
+	var changes []codexFileChange
+	json.Unmarshal(item.RawChanges, &changes)
+	acts := make([]Action, 0, len(changes))
+	for _, ch := range changes {
+		act := Action{Act: "edit", Path: cmp.Or(ch.Kind.MovePath, ch.Path)}
+		if item.worked() {
+			act.Diff, act.Before = codexDiff(ch, act.Path)
+		}
+		acts = append(acts, act)
+	}
+	return acts
+}
+
+// codexDiff is the hunks of a change and the text before it. Codex gives the
+// whole text of a new or a deleted file in place of a diff. For an update the
+// text before is worked out from the file as it is now, because item/started
+// does not wait for its reader: the file may have changed by then.
+func codexDiff(ch codexFileChange, path string) (diff, before string) {
+	switch ch.Kind.Type {
+	case "add":
+		return signed("+", ch.Diff), ""
+	case "delete":
+		return signed("-", ch.Diff), ch.Diff
+	}
+	diff, _, _ = strings.Cut(ch.Diff, "\n\nMoved to: ")
+	after, _ := os.ReadFile(path)
+	return diff, textBefore(string(after), diff)
+}
+
+// textBefore undoes the hunks of diff in after, the text they led to.
+func textBefore(after, diff string) string {
+	rest := strings.SplitAfter(after, "\n")
+	next := 1 // the line number of rest[0]
+	var before strings.Builder
+	skip := func(n int) string {
+		n = min(max(n, 0), len(rest))
+		skipped := strings.Join(rest[:n], "")
+		rest = rest[n:]
+		next += n
+		return skipped
+	}
+	for line := range strings.Lines(diff) {
+		switch line[0] {
+		case '@':
+			before.WriteString(skip(hunkStart(line) - next))
+		case '-':
+			before.WriteString(line[1:])
+		case ' ':
+			before.WriteString(skip(1))
+		case '+':
+			skip(1)
+		}
+	}
+	return before.String() + strings.Join(rest, "")
+}
+
+// hunkStart is the first line of a hunk in the new text: 7 in "@@ -4,2 +7,3 @@".
+func hunkStart(header string) int {
+	_, after, _ := strings.Cut(header, "+")
+	var start int
+	fmt.Sscanf(after, "%d", &start)
+	return start
 }
 
 func (p *codexProcess) onRateLimits(raw json.RawMessage) {
@@ -1000,13 +1126,31 @@ type codexCommandInput struct {
 }
 
 type codexItemParams struct {
-	Item codexFileItem `json:"item"`
+	Item codexItem `json:"item"`
 }
 
 type codexFileItem struct {
 	Type       string          `json:"type"`
 	ID         string          `json:"id"`
 	RawChanges json.RawMessage `json:"changes"`
+}
+
+type codexItem struct {
+	codexFileItem
+	Status         string               `json:"status"`
+	Text           string               `json:"text"`             // agentMessage
+	CommandActions []codexCommandAction `json:"commandActions"`   // commandExecution
+	Output         string               `json:"aggregatedOutput"` // commandExecution
+	Server         string               `json:"server"`           // mcpToolCall
+	Tool           string               `json:"tool"`             // mcpToolCall
+	Query          string               `json:"query"`            // webSearch
+}
+
+type codexCommandAction struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	Path    string `json:"path"`
+	Query   string `json:"query"`
 }
 
 type codexFileChange struct {

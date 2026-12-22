@@ -86,13 +86,32 @@ claude -p --verbose
   `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"…"}]}}`.
   The driver writes no `user` line while a turn is running, and Claude Code
   is not a `Steerer`: a `decided` item for its running session waits for
-  the turn's end. Every `result` line ends a turn and nothing ties a
-  `result` to the line that started it, so a line that Claude Code runs as
-  a turn of its own (for example one read after the turn's last tool call)
-  would end the host's next turn one `result` early `[unverified]`. Mid-turn
-  input comes back only with a capture of the real CLI that counts the
-  `result` lines after a line written between tool calls and after the
-  last one.
+  the turn's end. Every `result` line ends a turn, and what becomes of a
+  line written while a turn runs depends on when it comes `[verified]`
+  (2.1.332, one run of each; `fakecli/testdata/claude-mid-turn.json`): one
+  written while a command ran was read in the running turn when the command
+  had ended, with one `result` for both; one written while the last words of
+  a turn without tools were being written became a turn of its own after
+  that turn's `result`, with a `system/init` and a `result` more. A driver
+  that writes such lines has to count the turns by `system/init`, or the
+  host's next turn ends one `result` early. A line written after a tool call
+  has ended and before the last words `[unverified]`.
+- Words and actions. A block of `type` `text` in an `assistant` line is a
+  paragraph, whole: `Said`. A `tool_use` block is remembered by its `id` and
+  becomes a `Did` when a `user` line brings the `tool_result` with that
+  `tool_use_id`, not `OK` when the result has `is_error`; the figures of the
+  result are in `tool_use_result` of the same line. `Read` is `read`;
+  `Write`, `Edit` and `NotebookEdit` are `edit`; `Bash` is `run`;
+  `WebSearch` is `search`; any other tool is `other` with its name. `Write`
+  and `Edit` give the text before (`originalFile`, `null` for a new file)
+  and the hunks (`structuredPatch`, empty for a new file, whose lines the
+  driver takes from `content`), `Bash` gives `stdout` and `stderr`
+  `[verified]` (2.1.332, `fakecli/testdata/claude-edit.json`). For a refused
+  call `tool_use_result` is a string, `Error: …` `[verified]`; that a command
+  that failed gives its output the same way is `[unverified]`. Not reported:
+  `thinking` blocks, calls of `mcp__solodawn__*`, whose result the group sees
+  anyway, and lines with a `parent_tool_use_id`, which come from a helper the
+  AI started.
 - A turn ends with an event of `type` `result`; usage is read from it, and
   the rate-limit window from the `rate_limit_event` of each turn (mapping
   `rateLimitType` `"five_hour"` `[unverified]`, `"seven_day"`, and
@@ -197,7 +216,8 @@ JSON-RPC over stdio, one JSON object per line `[verified]`:
    reported as `no_session` `[verified]`; an unauthenticated turn ends with
    `turn/completed` status `failed` and `turn.error.codexErrorInfo`
    `"unauthorized"` or HTTP status `401` (or a startup authentication error)
-   and is reported as `login_invalid` `[verified]`. Before examining `stderr`
+   and is reported as `login_invalid` `[verified]` (0.164.0; a revoked
+   sign-in gave the same on 0.174.0). Before examining `stderr`
    for a pre-ready exit or a non-zero mid-turn exit, only the last non-empty
    line is kept, so earlier log noise (such as transient websocket warnings
    containing `"401 Unauthorized"`) does not replace the fatal message or
@@ -258,6 +278,28 @@ JSON-RPC over stdio, one JSON object per line `[verified]`:
   pass `config.project_doc_max_bytes = 0` to keep it out (`risks.md` Q-24).
 - One `app-server` with one thread took about 340 MB with its child
   processes.
+
+Words and actions come with `item/completed`, one item each:
+
+- `agentMessage` is a paragraph, whole: `Said` `[verified]`.
+- `commandExecution` is one `Did` for each of its `commandActions`: `read`
+  with its `path`, `search` with its `query`, or else `run` with the
+  action's `command` and the item's `aggregatedOutput` `[verified]` for
+  `unknown` (0.164.0), `[documented]` for the others.
+- `fileChange` is one `edit` for each of its `changes` `[documented]`: no
+  turn of the real CLI with one has been captured. By the schema and the
+  published source of 0.174.0 `path` is absolute; `diff` is the whole text of
+  a file for `kind` `add` and `delete`, and for `update` the hunks without a
+  file header, followed by `Moved to: <path>` when the file was renamed too.
+  The driver works out the text before an update by undoing the hunks in the
+  file as it is when the item completes. It does not read the file at
+  `item/started`: Codex sends that before it writes, but does not wait for
+  anyone to read it.
+- `webSearch` is a `search`, `mcpToolCall` of another server than `solodawn`
+  is `other` with the name `mcp__<server>__<tool>` `[documented]`. Calls of
+  the node's own tools are not reported.
+- `OK` is `status` `completed`; `failed` and `declined` are not
+  (`declined` `[verified]`). A `webSearch` has no status.
 
 Field names are taken from `codex app-server generate-json-schema` for the
 installed version. A CI job regenerates the schema and fails when a method

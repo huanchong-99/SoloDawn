@@ -269,6 +269,138 @@ func TestClaudeStreamLineAndRateEvents(t *testing.T) {
 	}
 }
 
+// eventLines writes events out, so that a failed comparison shows the actions.
+func eventLines(events []Event) []string {
+	lines := make([]string, len(events))
+	for i, e := range events {
+		lines[i] = fmt.Sprintf("%s %s%s%s %q", e.Kind, e.Session, e.Status, e.Text, e.Words)
+		if e.Action != nil {
+			lines[i] += " " + marshalWire(e.Action)
+		}
+	}
+	return lines
+}
+
+// playClaudeCapture gives the driver a capture's turns and returns its events
+// other than Active.
+func playClaudeCapture(t *testing.T, name string, turns int) []Event {
+	t.Helper()
+	buildFakeClaudeBinary(t)
+	t.Setenv("SOLODAWN_FAKECLI_LOG", filepath.Join(t.TempDir(), "log"))
+	script, err := filepath.Abs(filepath.Join("fakecli", "testdata", name))
+	claudeNoErr(t, err)
+	t.Setenv("SOLODAWN_FAKE_CLAUDE_SCRIPT", script)
+	proc, err := Drivers["claude"].Start(t.Context(), Launch{Folder: t.TempDir(), Session: "s-1", Level: 1, Shim: []string{"solodawn", "mcp"}})
+	claudeNoErr(t, err)
+	cleanupProcess(t, proc)
+	for range turns {
+		claudeNoErr(t, proc.Turn("go"))
+	}
+	claudeNoErr(t, proc.Close())
+	active := func(e Event) bool { return e == Event{Kind: Active} }
+	return slices.DeleteFunc(waitEventsClosed(t, proc.Events()), active)
+}
+
+func TestClaudeReportsTheWordsAndEditsOfACapture(t *testing.T) {
+	const (
+		path  = "$WORK/proj/notes.md"
+		table = "| Rain type | How it forms | Typical effect |\n|---|---|---|\n| Convective | Warm air rises and cools rapidly | Brief, heavy showers and thunderstorms |\n" +
+			"| Orographic | Air is forced up over mountains | Steady rain on windward slopes |\n| Frontal | Warm and cold air masses meet | Long periods of widespread rain |\n"
+		first = "# Notes on Rain\n\nRain is water that falls from clouds. Its intensity and frequency vary widely.\n\n" + table
+	)
+	added := "+" + strings.ReplaceAll(strings.TrimSuffix(first, "\n"), "\n", "\n+") + "\n"
+	claudeEqual(t, "events", eventLines(playClaudeCapture(t, "claude-edit.json", 1)), eventLines([]Event{
+		{Kind: Ready, Session: "s-1"},
+		{Kind: Said, Words: "I'll create `notes.md` in the working directory with a heading, a paragraph about rain, and a three-row table, then make a one-word edit to the paragraph."},
+		{Kind: Did, Action: &Action{Act: "edit", Path: path, OK: true, Diff: added}},
+		{Kind: Said, Words: "I've created `notes.md` with the heading, the rain paragraph, and the three-row table. Next I'll change one word in the paragraph."},
+		{Kind: Did, Action: &Action{Act: "edit", Path: path, OK: true, Before: first, Diff: "@@ -1,6 +1,6 @@\n # Notes on Rain\n \n" +
+			"-Rain is water that falls from clouds. Its intensity and frequency vary widely.\n" +
+			"+Rain is water that falls from clouds. Its intensity and frequency differ widely.\n" +
+			" \n | Rain type | How it forms | Typical effect |\n |---|---|---|\n"}},
+		{Kind: Said, Words: `I changed "vary" to "differ" in the paragraph, so the file now has the heading, the rain paragraph, and the three-row table.`},
+		{Kind: TurnEnded, Status: "completed"},
+	}))
+}
+
+// Two lines were written while a turn ran. The first, during a command, was
+// read in the running turn: one result. The second, during the last words,
+// became a turn of its own: a system/init and a result more.
+func TestClaudeReportsTheCaptureOfLinesWrittenMidTurn(t *testing.T) {
+	claudeEqual(t, "events", eventLines(playClaudeCapture(t, "claude-mid-turn.json", 4)), eventLines([]Event{
+		{Kind: Ready, Session: "s-1"},
+		{Kind: Did, Action: &Action{Act: "run", Name: "sleep 8", OK: true}},
+		{Kind: Said, Words: "I ran `sleep 8` in the foreground and skipped the second sleep as you asked, so the command finished without output BANANA."},
+		{Kind: TurnEnded, Status: "completed"},
+		{Kind: Ready, Session: "s-1"},
+		{Kind: Said, Words: "Rain arrives in many moods.\n\nRain also changes the way a city moves."},
+		{Kind: TurnEnded, Status: "completed"},
+		{Kind: Ready, Session: "s-1"},
+		{Kind: Said, Words: "Snow hushes the world, softening edges and muffling footsteps, turning familiar streets into quiet white pages each winter morning."},
+		{Kind: TurnEnded, Status: "completed"},
+	}))
+}
+
+// claudeCallLines is a tool call and its result, as the CLI writes them.
+func claudeCallLines(tool, input, block, result string) []string {
+	return []string{
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"c1","name":"` + tool + `","input":` + input + `}]}}`,
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"c1"` + block + `}]},"tool_use_result":` + result + `}`,
+	}
+}
+
+func readClaudeLines(lines []string) []Event {
+	p := &claudeProcess{events: make(chan Event, 16), calls: map[string]Action{}}
+	for _, line := range lines {
+		p.handleLine([]byte(line))
+	}
+	close(p.events)
+	var got []Event
+	for e := range p.events {
+		if e.Kind != Active {
+			got = append(got, e)
+		}
+	}
+	return got
+}
+
+func TestClaudeActions(t *testing.T) {
+	patch := `"structuredPatch":[{"oldStart":3,"oldLines":1,"newStart":3,"newLines":1,"lines":["-a","+b"]},{"oldStart":9,"oldLines":0,"newStart":9,"newLines":1,"lines":["+c"]}]`
+	for _, tc := range []struct {
+		tool, input, block, result string
+		want                       Action
+	}{
+		{"Read", `{"file_path":"/w/a.go"}`, "", `{"type":"text","file":{"content":"secret"}}`, Action{Act: "read", Path: "/w/a.go", OK: true}},
+		{"Write", `{"file_path":"/w/a.md","content":"b"}`, "", `{"type":"update","content":"b","originalFile":"a",` + patch + `}`, Action{Act: "edit", Path: "/w/a.md", OK: true, Before: "a", Diff: "@@ -3,1 +3,1 @@\n-a\n+b\n@@ -9,0 +9,1 @@\n+c\n"}},
+		{"Write", `{"file_path":"/w/a.md","content":"a"}`, "", `{"type":"update","content":"a","originalFile":"a","structuredPatch":[]}`, Action{Act: "edit", Path: "/w/a.md", OK: true, Before: "a"}},
+		{"Edit", `{"file_path":"/w/new.md","old_string":"","new_string":"b"}`, "", `{"originalFile":null,` + patch + `}`, Action{Act: "edit", Path: "/w/new.md", OK: true, Diff: "@@ -3,1 +3,1 @@\n-a\n+b\n@@ -9,0 +9,1 @@\n+c\n"}},
+		{"Write", `{"file_path":"/w/a.md","content":"b"}`, `,"is_error":true`, `"Error: No decision yet."`, Action{Act: "edit", Path: "/w/a.md"}},
+		{"NotebookEdit", `{"notebook_path":"/w/n.ipynb"}`, "", `{}`, Action{Act: "edit", Path: "/w/n.ipynb", OK: true}},
+		{"Bash", `{"command":"go test"}`, "", `{"stdout":"  ok\n","stderr":"warning\n"}`, Action{Act: "run", Name: "go test", OK: true, Out: "  ok\n\nwarning"}},
+		{"Bash", `{"command":"go test"}`, `,"is_error":true`, `"Error: Exit code 1\nFAIL"`, Action{Act: "run", Name: "go test", Out: "Error: Exit code 1\nFAIL"}},
+		{"WebSearch", `{"query":"rain"}`, "", `{}`, Action{Act: "search", Name: "rain", OK: true}},
+		{"mcp__other__find", `{"query":{"a":1},"command":["x"],"file_path":2}`, "", `[1]`, Action{Act: "other", Name: "mcp__other__find", OK: true}},
+	} {
+		lines := claudeCallLines(tc.tool, tc.input, tc.block, tc.result)
+		// A result seen twice is one action.
+		got := readClaudeLines(append(lines, lines[1]))
+		claudeEqual(t, tc.tool+" "+tc.input, eventLines(got), eventLines([]Event{{Kind: Did, Action: &tc.want}}))
+	}
+}
+
+// Neither a call of the node's own tools, nor a helper of the AI, nor what the
+// CLI writes in the user's name is a step of the AI.
+func TestClaudeLinesThatAreNoStep(t *testing.T) {
+	lines := claudeCallLines("mcp__solodawn__post", `{}`, "", `{}`)
+	lines = append(lines,
+		`{"type":"assistant","parent_tool_use_id":"c0","message":{"role":"assistant","content":[{"type":"text","text":"from a helper"}]}}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":""}]}}`,
+		`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}`,
+		`{"type":"user","message":{"role":"user","content":"a string"}}`,
+	)
+	claudeEqual(t, "events", eventLines(readClaudeLines(lines)), []string{})
+}
+
 // The line after a failed init, such as a sign-in error, is not read: the
 // process is a crash that names the server.
 func TestClaudeReadsNothingAfterAFailedInit(t *testing.T) {
@@ -583,6 +715,46 @@ func TestClaudeWithoutItsToolsIsACrash(t *testing.T) {
 	written, err := os.ReadFile(log)
 	claudeNoErr(t, err)
 	claudeTrue(t, !strings.Contains(string(written), "exit claude"), "the CLI ended by itself")
+}
+
+// What the AI said and did is never the reason of a crash.
+func TestClaudeCrashDoesNotNameTheAIsWords(t *testing.T) {
+	buildFakeClaudeBinary(t)
+	t.Setenv("SOLODAWN_FAKECLI_LOG", filepath.Join(t.TempDir(), "log"))
+	call := claudeCallLines("Bash", `{"command":"make"}`, `,"is_error":true`, `"Error: Exit code 1"`)
+	t.Setenv("SOLODAWN_FAKE_CLAUDE_SCRIPT", writeClaudeScript(t, `[
+		{"dir":"stdout","msg":{"type":"system","subtype":"init","session_id":"s-words"}},
+		{"dir":"stdin","msg":{"type":"user"}},
+		{"dir":"stdout","msg":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I will build it."}]}}},
+		{"dir":"stdout","msg":`+call[0]+`},
+		{"dir":"stdout","msg":`+call[1]+`}
+	]`, 1))
+	claudeEqual(t, "detail", crashDetail(t, "claude", claudeDriver{}), "")
+}
+
+// crashDetail gives a session of that CLI one turn, in which the scripted CLI
+// dies after a step of the AI, and returns the reason the home is told.
+func crashDetail(t *testing.T, agent string, drv Driver) string {
+	t.Helper()
+	h, rh, _, _ := setupRunEnv(t)
+	var steps []EventKind
+	Listeners["steps"] = func(_ *Host, _ SessionKey, e Event) {
+		if e.Kind == Said || e.Kind == Did {
+			steps = append(steps, e.Kind)
+		}
+	}
+	Drivers[agent] = drv
+	key := SessionKey{Group: runGroup1, Member: runAI1}
+	s := makeRunSession(key, GroupSession, t.TempDir())
+	s.Agent = agent
+	claudeNoErr(t, h.Sessions.Create(s))
+	claudeNoErr(t, Runner.Turn(t.Context(), h, key, "go", Turn{Kind: ItemsTurn}))
+	rh.waitCmd(t) // working
+	var status proto.MemberStatus[proto.TurnInterruptedEvent]
+	claudeNoErr(t, proto.Decode([]byte(rh.waitCmd(t).raw), &status))
+	claudeEqual(t, "reason", status.Event.Reason, "crash")
+	claudeEqual(t, "steps the listeners heard", steps, []EventKind{Said, Did})
+	return status.Event.Detail
 }
 
 // A Claude OAuth expiration failure moves the session to dormant, sets limited
