@@ -304,7 +304,7 @@ Entry format: `### YYYY-MM-DD · type · title`, where type is `bug`, `deviation
 
 - Symptom: a `devlog`, `login`, or `login.done` frame that exceeds a receiver's 128-frame signalling queue is dropped without closing either connection (PR #568, `planning/risks.md` K-59).
 - Cause: account frames use the same bounded send queue as every server frame (`internal/rendezvous/server.go`, `sendFrom`).
-- Status: open, accepted; a device receives the full copy again at its next `acct` (and via `acct.me`), and an asking device checks `acct.me` on reconnect.
+- Status: open, accepted; a device receives the full copy again at its next `acct` (and via `acct.me`), and an asking device its `login.done`.
 
 ### 2026-12-04 · limitation · `POST /api/lookup` reveals which browser of a person was connected most recently
 

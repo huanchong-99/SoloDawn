@@ -3,6 +3,7 @@ package rendezvous
 import (
 	"cmp"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -29,11 +30,14 @@ type asking struct {
 	at     int64           // when it asked, by the service's clock
 }
 
-// deniedLogin is a refusal whose asking device had not yet subscribed with
-// acct when acct.deny arrived; kept in memory until delivery or deadline.
-type deniedLogin struct {
-	id       proto.ID
-	deadline int64
+// deadline is when the request ends if nobody answers it.
+func (q *asking) deadline() int64 { return q.at + loginLife.Milliseconds() }
+
+// endedLogin is how a login request ended that was answered before its
+// deadline.
+type endedLogin struct {
+	done     proto.LoginDone // what the device that asked is told
+	deadline int64           // of the request
 }
 
 // frame is the login frame of the request for the devices of user.
@@ -47,49 +51,43 @@ func (a *accounts) asked(account string) *asking {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	q := a.logins[account]
-	if q != nil && a.now().UnixMilli() >= q.at+loginLife.Milliseconds() {
+	if q != nil && a.past(q.deadline()) {
 		delete(a.logins, account)
 		return nil
 	}
 	return q
 }
 
+// past reports whether the deadline of a request has come.
+func (a *accounts) past(deadline int64) bool { return a.now().UnixMilli() >= deadline }
+
 // keep makes a request the open one of its account, in place of the one
-// before, and clears any earlier undelivered refusal for the asking device.
+// before, and forgets how an earlier request of its device ended.
 func (a *accounts) keep(account string, q *asking) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.logins[account] = q
-	delete(a.denied, q.device)
+	delete(a.ended, q.device)
 }
 
-// keepDenied remembers a refusal until the asking device sends acct or the
-// request's deadline passes.
-func (a *accounts) keepDenied(q *asking) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.denied[q.device] = deniedLogin{id: q.id, deadline: q.at + loginLife.Milliseconds()}
-}
-
-// showDenied delivers a queued refusal to a device that just sent acct.
-// Its callers hold the server's lock.
-func (a *accounts) showDenied(c *client) {
-	a.mu.Lock()
-	d, ok := a.denied[c.id]
-	if ok {
-		delete(a.denied, c.id)
-	}
-	a.mu.Unlock()
-	if ok && a.now().UnixMilli() < d.deadline {
-		c.send(proto.LoginDone{Type: "login.done", ID: d.id, OK: false})
-	}
-}
-
-// drop deletes the open request of an account.
-func (a *accounts) drop(account string) {
+// end deletes the open request of an account and remembers how it ended,
+// until the request's deadline.
+func (a *accounts) end(account string, q *asking, done proto.LoginDone) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.logins, account)
+	maps.DeleteFunc(a.ended, func(_ string, e endedLogin) bool { return a.past(e.deadline) })
+	a.ended[q.device] = endedLogin{done, q.deadline()}
+}
+
+// tellEnd tells a device that sent acct how its login request ended. Its
+// callers hold the server's lock.
+func (a *accounts) tellEnd(c *client) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if e, ok := a.ended[c.id]; ok && !a.past(e.deadline) {
+		c.send(e.done)
+	}
 }
 
 // show sends a connection of a person the login request that is open for
@@ -108,18 +106,16 @@ func (a *accounts) settle(account string, l *identity.Log) {
 	}
 }
 
-// done deletes a login request and tells the device that asked how it
-// ended, when that device reads the account frames. A refusal before the
-// device has sent acct is held until it does (or until deadline). Its
-// callers hold the server's lock.
+// done ends a login request and tells the device that asked how. No frame can
+// be known to have been read: the device may not have sent acct yet, the
+// connection may be one its page has left, and the acct.me it sent beside its
+// acct may have been answered before the end. So the end is remembered, and
+// tellEnd says it again after each acct. Its callers hold the server's lock.
 func (a *accounts) done(account string, q *asking, ok bool) {
-	a.drop(account)
+	done := proto.LoginDone{Type: "login.done", ID: q.id, OK: ok}
+	a.end(account, q, done)
 	if c := a.server.online[q.device]; c != nil && c.acct {
-		c.send(proto.LoginDone{Type: "login.done", ID: q.id, OK: ok})
-		return
-	}
-	if !ok {
-		a.keepDenied(q)
+		c.send(done)
 	}
 }
 
@@ -152,7 +148,7 @@ func (a *accounts) request(req request, p proto.AcctLogin) (proto.AcctLoginAnswe
 	q := &asking{id: proto.NewNonce(), device: req.Env.Key, said: p, at: a.now().UnixMilli()}
 	a.keep(req.account, q)
 	a.tell(copied, q)
-	return proto.AcctLoginAnswer{ID: q.id, Deadline: q.at + loginLife.Milliseconds()}, nil
+	return proto.AcctLoginAnswer{ID: q.id, Deadline: q.deadline()}, nil
 }
 
 // short reports whether each thing a device says of itself has at most

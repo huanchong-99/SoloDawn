@@ -169,26 +169,93 @@ func TestALoginRequestIsRefusedByADeviceOfThePerson(t *testing.T) {
 	w.denies(unbound, key(6), opened.ID).refused(errNoRequest)
 }
 
-func TestARefusalBeforeAcctIsDeliveredWhenTheAskingDeviceSubscribes(t *testing.T) {
+// ends ends the login request of the device k as a device of the person: it
+// adds k with an entry at version, or refuses the request.
+func (w *acctWorld) ends(c *http.Client, k identity.Key, id proto.ID, version int, ok bool) {
+	w.t.Helper()
+	if ok {
+		w.mustAppend(entry(alice, alice.ID(), version, "add", k.ID(), "browser"))
+	} else if out := w.denies(c, alice, id); out.status != http.StatusNoContent {
+		w.t.Fatalf("deny %d %s", out.status, out.said)
+	}
+}
+
+func TestTheEndOfALoginRequestIsToldAfterEachAcctUntilItsDeadline(t *testing.T) {
+	for _, ok := range []bool{true, false} {
+		t.Run(map[bool]string{true: "added", false: "refused"}[ok], func(t *testing.T) {
+			w, c, _ := bound(t)
+			tabletBrowser := w.second("alice")
+			opened := w.asks(tabletBrowser, aliceTablet, "tablet", "Firefox", "Asia/Bangkok").opened()
+			told := proto.LoginDone{Type: "login.done", ID: opened.ID, OK: ok}
+
+			// The tablet connects and asks where it stands, the request ends,
+			// and only then does the service read the tablet's acct.
+			tablet, _ := signal(t, w.url, aliceTablet, nil)
+			if got := w.me(tabletBrowser, aliceTablet, "").state(); got.Kind != "pending" {
+				t.Fatalf("state %+v", got)
+			}
+			w.ends(c, aliceTablet, opened.ID, 3, ok)
+			still(t, tablet)
+			send(t, tablet, proto.AcctHello{Type: "acct"})
+			expect(t, tablet, told)
+			still(t, tablet)
+
+			// A page that opens another connection may have read nothing of
+			// the one before, so that one is told too; another device is not.
+			next := w.reads(aliceTablet, "")
+			expect(t, next, told)
+			still(t, next)
+			still(t, w.reads(carol, ""))
+
+			// One millisecond before the deadline it is still told; at the
+			// deadline it is not.
+			w.clock.Store(opened.Deadline - 1)
+			expect(t, w.reads(aliceTablet, ""), told)
+			w.clock.Store(opened.Deadline)
+			still(t, w.reads(aliceTablet, ""))
+		})
+	}
+}
+
+func TestARefusalToldToAConnectionThatIsGoneIsToldToTheNext(t *testing.T) {
 	w, c, _ := bound(t)
 	tabletBrowser := w.second("alice")
-	// Ask and deny before the asking device opens /rv and sends acct.
+	// The tablet's page was reloaded, or its network went away, and the
+	// service has not noticed: the refusal goes to a connection nobody reads.
+	w.reads(aliceTablet, "")
 	opened := w.asks(tabletBrowser, aliceTablet, "tablet", "Firefox", "Asia/Bangkok").opened()
-	out := w.denies(c, alice, opened.ID)
-	if out.status != http.StatusNoContent {
-		t.Fatalf("deny %d %s", out.status, out.said)
-	}
-	// Once the asking device subscribes with acct, it gets the refusal once.
-	tablet := w.reads(aliceTablet, "")
-	expect(t, tablet, proto.LoginDone{Type: "login.done", ID: opened.ID, OK: false})
+	w.ends(c, aliceTablet, opened.ID, 0, false)
+	expect(t, w.reads(aliceTablet, ""), proto.LoginDone{Type: "login.done", ID: opened.ID, OK: false})
+}
+
+func TestWhatForgetsTheEndOfALoginRequest(t *testing.T) {
+	w, c, _ := bound(t)
+	tabletBrowser, sixBrowser := w.second("alice"), w.second("alice")
+	// A device that asks again is not told of the request before.
+	refused := w.asks(tabletBrowser, aliceTablet, "d", "b", "z").opened()
+	w.ends(c, aliceTablet, refused.ID, 0, false)
+	again := w.asks(tabletBrowser, aliceTablet, "d", "b", "z").opened()
+	still(t, w.reads(aliceTablet, ""))
+	// A device that is in the person's log and says so has adopted the
+	// person: it is sent the log and nothing of its request.
+	w.ends(c, aliceTablet, again.ID, 3, true)
+	tablet := w.reads(aliceTablet, alice.ID())
+	gets(t, tablet, w.store.copies[alice.ID()]...)
 	still(t, tablet)
-	// A refusal whose deadline has already passed is not delivered.
-	expiredBrowser := w.second("alice")
-	expired := w.asks(expiredBrowser, key(6), "tablet", "Firefox", "Asia/Bangkok").opened()
-	w.denies(c, alice, expired.ID)
-	w.clock.Store(expired.Deadline)
-	late := w.reads(key(6), "")
-	still(t, late)
+	// The end of a request is kept until its deadline and not longer, also
+	// when the device that asked never comes back.
+	w.clock.Store(again.Deadline - 1)
+	six := w.asks(sixBrowser, key(6), "d", "b", "z").opened()
+	w.ends(c, key(6), six.ID, 0, false)
+	if len(w.a.ended) != 2 {
+		t.Fatalf("ended %v", w.a.ended)
+	}
+	w.clock.Store(again.Deadline)
+	six = w.asks(sixBrowser, key(6), "d", "b", "z").opened()
+	w.ends(c, key(6), six.ID, 0, false)
+	if len(w.a.ended) != 1 || w.a.ended[key(6).ID()].done.ID != six.ID {
+		t.Fatalf("ended %v", w.a.ended)
+	}
 }
 
 func TestALoginRequestEndsWhenTheLogHoldsTheDevice(t *testing.T) {

@@ -190,7 +190,8 @@ rendezvous; the owner's nodes. Contract: `contracts/account.md` section 6.
    to and, in a `devlog` frame, to AS.
 8. AS appends the entry to its copy, sends it to the owner's other
    connected devices, nodes included, and sends N `login.done` with
-   `ok: true`.
+   `ok: true`. A page of N that connects later, for example after a reload,
+   is sent it again (`contracts/account.md` section 6).
 9. N sends `acct.me` again, gets `in` with the log, and adopts the owner
    (`contracts/envelope.md` section 6, by account).
 10. N connects to the owner's nodes as any of the owner's browsers does;

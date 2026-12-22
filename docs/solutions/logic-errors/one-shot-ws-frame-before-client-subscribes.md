@@ -1,39 +1,49 @@
 ---
-title: "One-shot WebSocket frames sent before a client subscribes must be queued until subscribe"
-date: "2026-12-04"
+title: "What a one-shot WebSocket frame says must be kept and said again after each subscribe"
+date: "2026-12-23"
 category: "logic-errors"
 module: "internal/rendezvous"
 problem_type: "logic_error"
 component: "signalling"
 symptoms:
   - "A second browser waiting for sign-in confirmation occasionally stays on 'Waiting for confirmation' until timeout after an existing device refuses the login"
-  - "Firefox e2e refusal scenario intermittently times out waiting for 'This login was refused'"
+  - "The same after an existing device confirms it, when the waiting browser was just reloaded"
+  - "Firefox e2e scenarios of the login confirmation intermittently time out"
 root_cause: "race_condition"
 resolution_type: "code_fix"
 severity: "high"
 applies_when:
-  - "Sending a one-shot server push frame over `/rv` (such as `login.done`) whose state cannot be re-derived by polling HTTP on reconnect"
+  - "Sending a one-shot server push frame over `/rv` (such as `login.done`) to a client that may not have subscribed, or whose page may have left the connection"
+  - "Relying on a state request over HTTP to make up for a push frame that was missed"
 tags:
   - "rendezvous"
   - "websocket"
   - "race-condition"
   - "accounts"
   - "login-refusal"
+  - "login-approval"
 ---
 
-# One-shot WebSocket frames sent before a client subscribes must be queued until subscribe
+# What a one-shot WebSocket frame says must be kept and said again after each subscribe
 
 ## Problem
 
-During sign-in confirmation, the asking browser opens its login request via HTTP (`POST /api/login`) inside `service.start()` (`web/src/lib/boot.ts`) **before** opening its `/rv` WebSocket and sending `acct`. The rendezvous immediately forwards the `login` frame to already-signed-in devices.
+A browser that waits to be confirmed learns the end of its request from one frame, `login.done`, on its `/rv` connection, and only after it has sent `acct` there. The end can come at any time: before the first `acct` (the request is opened over HTTP before `/rv` is), while the page reloads, or while the connection is being replaced. A frame sent then is read by nobody.
 
-If an existing device refuses (`POST /api/login/deny`) before the asking browser connects `/rv` and sends `acct` (or while the asking browser is reconnecting), `accounts.done` (`internal/rendezvous/login.go`) saw `c == nil || !c.acct` and dropped `login.done{OK: false}`.
+The first fix (PR #592) kept a refusal until the next `acct`, sent it once and deleted it, and left approvals alone, because the browser asks `POST /api/me` whenever its connection comes back and an approval shows there. Both halves were wrong:
 
-Approval can recover on reconnect because the browser re-polls `POST /api/me` and sees `kind: "in"`. Refusal cannot: after `acct.deny`, `POST /api/me` still answers `kind: "pending"`, so a dropped refusal leaves the asking browser stuck until the 10-minute deadline.
+- **A state request beside the subscribe does not close the gap.** The page sends `acct` on the WebSocket and `POST /api/me` over HTTP at the same moment. They are handled in any order. Answered `pending`, then approved, then `acct` handled: the answer was too early, the frame had no subscriber, and nothing more came.
+- **Sent is not read.** A connection stays in the service's list until its end is noticed, so a frame goes to a page that has been reloaded. And a page of the onboarding opens a connection and replaces it milliseconds later: what was deleted after it was sent on the first was missing on the second.
 
 ## Solution
 
-- Any one-shot frame (like `login.done{OK: false}`) sent to a device that may not have subscribed yet must be held in memory until that device subscribes (`acct`), up to the request's deadline, and then delivered once.
-- Clear any queued refusal when the same device opens a new login request, and skip delivery if the device is already valid in the person's device log.
-- Document the delivery guarantee in both the contract (`planning/contracts/account.md` §5 and §6) and the module README (`internal/rendezvous/README.md`), and cover the pre-`acct` refusal path with a unit test (`internal/rendezvous/login_test.go`).
+- Keep the outcome as state for as long as it matters (here: until the request's deadline or the device's next request), whatever it is, and send it after **every** subscribe. Do not delete it because it was sent.
+- Make a repeat harmless at the receiver by an id: the client takes `login.done` only for the request it is waiting on.
+- Alternatively a client may ask for the state after the server has confirmed the subscribe. `acct` has no answer, so this would have needed a new frame, and pages of earlier versions would have kept the gap.
 - When a one-time `sessionStorage` marker is used to tell "this load came back from sign-in", audit every entry in the client that navigates to `/auth/*/start` (`authorize`, `link`, and any later entry) and verify each one writes the marker with the right return page (or has a documented reason not to).
+
+## Finding it
+
+The end has to fall into the short time between the handling of two messages of one page, so it showed once in a CI run. Holding the `acct` frame back in the browser until the other side has answered shows it every time. The unit tests in `internal/rendezvous/login_test.go` do the same without a browser: ask `acct.me`, end the request, then send `acct`.
+
+The guarantee is in `planning/contracts/account.md` section 6, the mechanism in `internal/rendezvous/README.md`.
