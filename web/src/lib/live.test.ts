@@ -548,6 +548,19 @@ describe('the steps of an AI', () => {
       expect([all.work.paging.before, all.work.paging.more]).toEqual([51, true]);
     });
 
+    it('are as old as before when nothing came meanwhile', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: 9000 });
+      const all = await filled();
+      // The clock of the AI's computer is behind: the step came just now.
+      all.link.push(push([say(151)]));
+      vi.setSystemTime(9500);
+      const next = await again(all);
+      next.asked.at(-1)!.answer(back(151, 102, true));
+      await settle();
+      expect([ns(all.work), all.work.got]).toEqual([numbers(101, 151), 9000]);
+      vi.useRealTimers();
+    });
+
     it('start again from the newest page when it leaves a gap', async () => {
       const all = await filled();
       const older = all.work.older();
@@ -809,6 +822,21 @@ describe('a correction', () => {
         expect(correction(group, correcting)).toMatchObject({ s, from: 5, n: 8 });
       },
     );
+
+    it('is still changing on a page that opened before the one that showed it closed', async () => {
+      const { group, close, asked } = await followed([]);
+      const correcting = msg({ fix: { s: 'got', n: 5 }, body: { at: at({ doc }) } });
+      group.apply([correcting]);
+      const next = new LiveWork(group);
+      shows(() => next.watch());
+      shows(() => next.work(codex).follow());
+      close();
+      asked.at(-1)!.answer(watching);
+      await settle();
+      asked.at(-1)!.answer({ ...page, steps: [wrote(6, doc)], more: false });
+      await settle();
+      expect(correction(group, correcting)!.s).toBe('changing');
+    });
 
     it('is over when the turn is, and knows the step that gave it', async () => {
       const { group, asked, link } = await followed([]);
