@@ -32,4 +32,4 @@ The spec imports the component itself (`import '../src/components/live/Live.svel
 ## Prevention
 
 - A spec that opens a page loaded on demand imports that page at its top. In Chromium, `devChromium` takes the same as its `warm` script.
-- To see it on a fast computer, delay the `transform` of that one module by 1.2 s in a temporary Vite plugin: the old spec fails with the very lines of CI, the new one passes. Do not run both at once: they share Vite's cache, and one of them is then not delayed.
+- To see it on a fast computer, delay the `transform` of that one module by 1.2 s in a temporary Vite plugin: the old spec fails with the very lines of CI, the new one passes. Run one after the other: side by side, only one of the two was delayed.
