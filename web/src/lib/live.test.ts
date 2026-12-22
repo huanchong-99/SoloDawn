@@ -823,6 +823,19 @@ describe('a correction', () => {
       },
     );
 
+    it('goes by the steps after an interruption when the one that gave it is not held', async () => {
+      const { group, asked, link } = await followed([]);
+      group.apply([row('row-member-ai', { state: 'working' })]);
+      const correcting = msg({ fix: { s: 'stopped', n: 8 }, body: { at: at({ doc }) } });
+      group.apply([correcting]);
+      const end = say(8, { k: 'end', text: 'interrupted', msgs: [correcting.id] });
+      asked[2].answer({ ...page, steps: [say(9), end], more: true });
+      await settle();
+      expect(correction(group, correcting)).toMatchObject({ s: 'got', from: undefined });
+      link.push(push([wrote(10, doc)]));
+      expect(correction(group, correcting)).toMatchObject({ s: 'changing', from: undefined });
+    });
+
     it('is still changing on a page that opened before the one that showed it closed', async () => {
       const { group, close, asked } = await followed([]);
       const correcting = msg({ fix: { s: 'got', n: 5 }, body: { at: at({ doc }) } });
@@ -857,6 +870,12 @@ describe('a correction', () => {
       say(n, { k: 'end', text: 'completed', msgs: msgs.length ? msgs : undefined });
     const got = (n: number) => ({ s: 'got', n });
     const done = (n: number) => ({ s: 'done', n });
+    const stopped = (n: number) => ({ s: 'stopped', n });
+    /** Has steps be of a task, or of the group session. */
+    const on =
+      (task?: string) =>
+      (...steps: LiveStep[]) =>
+        steps.map((step) => ({ ...step, task }));
     /** For which of two corrections the changes at some steps were made, by what the home noted on
      *  both and the steps that the page holds. The words of both are those of step 1. */
     const whose = async (fixes: p.MsgRow['fix'][], held: LiveStep[], ...changes: number[]) => {
@@ -876,10 +895,10 @@ describe('a correction', () => {
     };
 
     it('is for the one that the end of its turn names, whichever is still open', async () => {
-      const given = [gave(5, first), gave(6, second), end(7)];
-      const steps = [...given, wrote(8), say(9), end(10, first), wrote(12)];
+      const given = on(undefined)(gave(5, first), gave(6, second), end(7));
+      const steps = [...given, wrote(8), say(9), end(10, first), ...on('t8')(wrote(12))];
       expect(await whose([done(10), got(6)], steps, 8, 12)).toEqual([[1], [2]]);
-      const all = [...steps, end(14, second)];
+      const all = [...steps, ...on('t8')(end(14, second))];
       expect(await whose([done(10), done(14)], all, 8, 12)).toEqual([[1], [2]]);
       const both = [gave(5, first), gave(6, second), wrote(8), end(10, first, second)];
       expect(await whose([done(10), done(10)], both, 8)).toEqual([[1, 2]]);
@@ -887,9 +906,53 @@ describe('a correction', () => {
 
     it('is for one that was interrupted, up to where it was', async () => {
       const steps = [gave(5, first), wrote(6), end(7, first), gave(8, second), wrote(9)];
-      expect(await whose([{ s: 'stopped', n: 7 }, got(8)], steps, 6, 9)).toEqual([[1], [2]]);
+      expect(await whose([stopped(7), got(8)], steps, 6, 9)).toEqual([[1], [2]]);
       const all = [...steps, end(10, second), wrote(11), end(12, first)];
       expect(await whose([done(12), done(10)], all, 6, 9, 11)).toEqual([[1], [2], [1]]);
+    });
+
+    it('is for one that was interrupted while its task goes on, and not for the one that came between', async () => {
+      const steps = [
+        ...on('t7')(wrote(3), end(4)),
+        ...on(undefined)(gave(5, first), end(6)),
+        ...on('t7')(wrote(7), end(8, first)),
+        ...on(undefined)(gave(9, second), end(10)),
+        ...on('t7')(wrote(11)),
+      ];
+      expect(await whose([stopped(8), got(9)], steps, 7, 11)).toEqual([[1], [1]]);
+      const all = [...steps, ...on('t7')(end(12, first)), ...on('t8')(wrote(13))];
+      expect(await whose([done(12), got(9)], all, 7, 11, 13)).toEqual([[1], [1], [2]]);
+    });
+
+    it('is for the one that its task goes on with after a turn for the other', async () => {
+      const steps = [gave(5, first), end(6, first), gave(7, second), end(8, second), wrote(9)];
+      expect(await whose([stopped(6), done(8)], steps, 9)).toEqual([[1]]);
+      expect(await whose([stopped(6), stopped(8)], steps, 9)).toEqual([[]]);
+    });
+
+    it('is for the later one when the AI never went on with one that was interrupted', async () => {
+      const old = [gave(3, first), end(4, first)];
+      const next = [...on(undefined)(gave(7, second), end(8)), ...on('t8')(wrote(9))];
+      expect(await whose([stopped(4), got(7)], [...old, ...next], 9)).toEqual([[2]]);
+      expect(await whose([stopped(4), got(7)], [...old, gave(7, second), wrote(9)], 9)).toEqual([
+        [2],
+      ]);
+      const ended = [...old, wrote(5), end(6)];
+      expect(await whose([stopped(4), undefined], [...ended, wrote(9)], 9)).toEqual([[]]);
+      const between = [...ended, ...on(undefined)(gave(7, second), end(8)), wrote(9)];
+      expect(await whose([stopped(4), got(7)], between, 9)).toEqual([[]]);
+    });
+
+    it('is for none in the first turn of a task that may be for one that was interrupted', async () => {
+      const group = on(undefined)(gave(5, first), end(6, first), gave(7, second), end(8));
+      const steps = [...group, ...on('t8')(wrote(9))];
+      expect(await whose([stopped(6), got(7)], steps, 9)).toEqual([[]]);
+      const failed = steps.map((step) => (step.n === 6 ? { ...step, text: 'failed' } : step));
+      expect(await whose([stopped(6), got(7)], failed, 9)).toEqual([[2]]);
+      expect(await whose([stopped(6), done(20)], steps, 9)).toEqual([[2]]);
+      expect(await whose([stopped(6), undefined], steps, 9)).toEqual([[]]);
+      expect(await whose([stopped(6), got(7)], [wrote(9)], 9)).toEqual([[]]);
+      expect(await whose([stopped(6), done(25)], [say(20)], 9)).toEqual([[2]]);
     });
 
     it('is for none while the turn goes on and the AI has two', async () => {
@@ -908,6 +971,8 @@ describe('a correction', () => {
       const steps = [wrote(4), gave(5, first), wrote(8), end(10, first)];
       expect(await whose([done(10), undefined], steps, 4, 5, 8, 10)).toEqual([[], [], [1], [1]]);
       expect(await whose([got(5), undefined], [gave(5, first), end(10)], 10)).toEqual([[]]);
+      const both = [gave(5, first), gave(6, second), end(10, first, second), end(14, first)];
+      expect(await whose([done(14), done(10)], both, 10)).toEqual([[1, 2]]);
       expect(await whose([got(5), undefined], [], 4, 5, 6)).toEqual([[], [], [1]]);
     });
 

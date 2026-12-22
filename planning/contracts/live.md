@@ -259,7 +259,7 @@ What a client can say of a correction, and nothing beyond it:
 | `got`, and in the steps after `n` a change for this correction (below) of what it is about: a `doc` step of its document, or without one any `doc` step or `edit` that worked | the AI made the change, and its turn goes on. Only a client that holds the steps can say so |
 | `done` with `edits` | the AI changed files after it. Whether that is right, the person judges |
 | `done` without `edits` | the AI's turn ended, and no change of a file was seen |
-| `stopped`, and the AI's row says `working` | the turn was interrupted, as for another correction, and the AI goes on: the same as `got`, with a change for this correction after the `msg` step that named the message, or, for a client that does not hold that step, with `edits` |
+| `stopped`, and the AI's row says `working` | the turn was interrupted, as for another correction, and the AI goes on: the same as `got`, with a change for this correction after the `msg` step that named the message; for a client that does not hold that step, `edits` say so as well |
 | `stopped`, and the AI is in another state | the turn ended before it was finished |
 
 **Which correction a change is for.** An AI can have several, each with a task of
@@ -268,9 +268,20 @@ that made it is the correction's:
 
 - The turn has ended: its `end` names the correction in `msgs`. A turn whose
   `end` does not name it was for something else.
-- The turn is open: nothing says yet whose it is. When only one correction of
-  the AI is `got`, the change counts for that one. When several are, it counts
-  for none of them until the `end`.
+- The turn is open: the steps before the change tell what its `end` will name,
+  and the first of these that finds any decides:
+  1. the corrections whose `msg` steps are in the turn;
+  2. where the client holds an earlier `end` with the same `task`: those that
+     were `stopped` at one, unless a turn of that task without `msgs` has ended
+     since. The turn goes on with them;
+  3. where it holds none, so that the task may have been started for a
+     correction: those that are `got`, and those that were `stopped` at an `end`
+     with `interrupted` and without a `task`, or at one that the client does not
+     hold. After one with `failed` the AI does not go on by itself.
+
+  The change counts for the one that is found, and by the third rule only when
+  that one is `got`. When there are several, it counts for none of them until
+  the `end`.
 - A client that has not read back to that turn goes by the rows: `n` of a
   correction that is `done` or `stopped` is the last `end` that named it, so the
   change counts for the one with the lowest `n` after it. That can be the wrong
