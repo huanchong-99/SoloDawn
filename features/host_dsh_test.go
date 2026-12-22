@@ -5,13 +5,18 @@ package features
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +29,11 @@ import (
 
 func init() {
 	stepSets["host_dsh"] = hostDSHSteps
+	host.Register(host.Listeners, "dsh_heard", func(_ *host.Host, _ host.SessionKey, e host.Event) {
+		if hear := dshHeard.Load(); hear != nil {
+			(*hear)(e)
+		}
+	})
 }
 
 var (
@@ -124,6 +134,9 @@ func hostDSHSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^a group with the DSH member "([^"]+)"$`, func(name string) error { return w.givenGroupMember(f, name) })
 	sc.Step(`^the group runs its sessions read only$`, w.givenReadOnlyGroup)
 	sc.Step(`^"([^"]+)" is given a task, writes "([^"]+)" and submits the task$`, w.whenTaskWritesFile)
+	sc.Step(`^"([^"]+)" in the workspace of "([^"]+)" says "([^"]+)"$`, w.givenFile)
+	sc.Step(`^"([^"]+)" is given a task, says "([^"]+)", runs "([^"]+)" without success, changes "([^"]+)" to "([^"]+)" and submits the task$`, w.whenTaskWorks)
+	sc.Step(`^the home has these steps of the task of "([^"]+)":$`, w.thenSteps)
 	sc.Step(`^"([^"]+)" is "([^"]+)" because DSH had no API key$`, w.givenSignInFailed)
 	sc.Step(`^"([^"]+)" is given a task, submits it and is closed before its turn ends$`, w.whenClosedAfterSubmit)
 	sc.Step(`^the task is done and "([^"]+)" is "([^"]+)"$`, w.thenDoneInState)
@@ -575,6 +588,112 @@ func (w *hostDSHWorld) whenTaskWritesFile(name, file string) error {
 	return w.startTask(name, append([]map[string]any{
 		{"dir": "dsh-write", "msg": map[string]string{"path": file, "text": "Written by DSH."}},
 	}, mcpCallSteps(1, "submit_task", map[string]any{"summary": "Wrote " + file + "."}, map[string]any{"isError": false})...)...)
+}
+
+func (w *hostDSHWorld) givenFile(file, name, text string) error {
+	workspace, err := aiWorkspace(w.group.root, proto.ID(w.group.groups["Website"]), name)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(workspace, file), []byte(text), 0o600)
+}
+
+// whenTaskWorks has the fake DSH make its change when the driver has reported
+// that the change is named: the real one leaves the driver a few milliseconds
+// to read the file as it was.
+func (w *hostDSHWorld) whenTaskWorks(name, words, command, file, text string) error {
+	named := make(chan struct{})
+	ran := false
+	hear := func(e host.Event) {
+		switch {
+		case e.Kind == host.Did:
+			ran = true
+		case ran && e.Kind == host.Active:
+			ran = false
+			close(named)
+		}
+	}
+	dshHeard.Store(&hear)
+	w.cleanup(func() { dshHeard.Store(nil) })
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-named:
+		case <-r.Context().Done():
+		}
+	}))
+	w.cleanup(server.Close)
+	return w.startTask(name, append([]map[string]any{
+		dshUpdateStep(map[string]any{"sessionUpdate": "agent_message_chunk", "content": dshText(words)}),
+		dshUpdateStep(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "run-1", "title": "bash", "rawInput": map[string]string{"command": command}}),
+		dshUpdateStep(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "run-1", "status": "completed",
+			"content": []any{map[string]any{"type": "content", "content": dshText("FAIL\n[exit code: 1]")}}}),
+		{"dir": "dsh-write", "msg": map[string]string{"path": file, "text": text, "after": server.URL}},
+	}, mcpCallSteps(1, "submit_task", map[string]any{"summary": "Changed " + file + "."}, map[string]any{"isError": false})...)...)
+}
+
+// dshHeard hears the events of the DSH member of the running scenario.
+var dshHeard atomic.Pointer[func(host.Event)]
+
+func dshText(text string) map[string]string { return map[string]string{"type": "text", "text": text} }
+
+func dshUpdateStep(update map[string]any) map[string]any {
+	return map[string]any{"dir": "stdout", "msg": map[string]any{"jsonrpc": "2.0", "method": "session/update",
+		"params": map[string]any{"sessionId": "$session", "update": update}}}
+}
+
+// thenSteps reads the steps from the group's home as a browser does, until it
+// has the end of the turn.
+func (w *hostDSHWorld) thenSteps(name string, table *godog.Table) error {
+	var want []string
+	for _, row := range table.Rows[1:] {
+		var cells []string
+		for _, cell := range row.Cells {
+			cells = append(cells, strings.ReplaceAll(cell.Value, "\n", `\n`))
+		}
+		want = append(want, strings.Join(cells, " | "))
+	}
+	return waitUntil(10*time.Second, "the steps", func() error {
+		got, err := w.liveSteps(name)
+		if err == nil && !slices.Equal(got, want) {
+			err = fmt.Errorf("the home has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		return err
+	})
+}
+
+// liveSteps is every step of the task, the oldest first. Each is asked for on
+// its own: only that answer holds the output, the diff or the document.
+func (w *hostDSHWorld) liveSteps(name string) ([]string, error) {
+	ai := proto.ID(w.group.aiByName[name].ID)
+	page, err := w.readLive(proto.LiveRead{AI: ai, Task: proto.ID(w.task), Limit: 100})
+	var lines []string
+	for _, step := range page {
+		one, oneErr := w.readLive(proto.LiveRead{AI: ai, N: step.N, Limit: 1})
+		if err = errors.Join(err, oneErr); err != nil {
+			return nil, err
+		}
+		worked := ""
+		if step.OK != nil {
+			worked = fmt.Sprint(*step.OK)
+		}
+		lines = append(lines, strings.Join([]string{step.Kind, step.Act, step.Text, worked, strings.ReplaceAll(one[0].More, "\n", `\n`)}, " | "))
+	}
+	slices.Reverse(lines)
+	return lines, err
+}
+
+func (w *hostDSHWorld) readLive(req proto.LiveRead) ([]proto.LiveStep, error) {
+	m := w.group
+	m.nextReq++
+	req.Request, req.Group = proto.Request{Type: "live.read", ID: m.nextReq}, proto.ID(m.groups["Website"])
+	m.node().Home.LiveRead(m.browserConn, req)
+	var answer proto.LiveSteps
+	err := m.drainBrowserUntil(5*time.Second, func() bool { return answer.Re == req.ID }, func(raw json.RawMessage) {
+		if answer.Re != req.ID {
+			json.Unmarshal(raw, &answer)
+		}
+	})
+	return answer.Steps, err
 }
 
 func (w *hostDSHWorld) givenSignInFailed(name, state string) error {

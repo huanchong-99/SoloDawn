@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,11 +14,24 @@ import (
 // dshWrite is one call of DSH's write tool, with the outcome that DSH 0.3.0-rc.2
 // gave it under each permission preset: read-only refuses it, workspace-write
 // (the default) allows a path inside the session's folder, danger-full-access
-// allows every path. DSH asks for no permission in any of them.
+// allows every path. DSH asks for no permission in any of them. It names the
+// call, makes the file some milliseconds later and then tells the result; with
+// After, the file is made when that address has answered.
 func (p *process) dshWrite(msg []byte) error {
-	var call struct{ Path, Text string }
+	var call struct{ Path, Text, After string }
 	if err := json.Unmarshal(msg, &call); err != nil {
 		return err
+	}
+	if err := p.dshUpdate(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "write-1", "title": "write", "kind": "other", "status": "in_progress",
+		"rawInput": map[string]string{"file_path": call.Path, "content": call.Text}}); err != nil {
+		return err
+	}
+	if call.After != "" {
+		res, err := http.Get(call.After)
+		if err != nil {
+			return err
+		}
+		res.Body.Close()
 	}
 	patch, _ := os.ReadFile(value(p.args, "--patch"))
 	_, preset, _ := strings.Cut(string(patch), "defaultPreset: ")
@@ -29,10 +43,6 @@ func (p *process) dshWrite(msg []byte) error {
 			return err
 		}
 		status, text = "completed", "Created file"
-	}
-	if err := p.dshUpdate(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "write-1", "title": "write", "kind": "other", "status": "in_progress",
-		"rawInput": map[string]string{"file_path": call.Path, "content": call.Text}}); err != nil {
-		return err
 	}
 	return p.dshUpdate(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "write-1", "status": status,
 		"content": []any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": text}}}})
