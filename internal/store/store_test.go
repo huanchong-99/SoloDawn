@@ -47,12 +47,12 @@ func TestSchemaAndReopen(t *testing.T) {
 	check(t, err)
 	equal(t, scalar[string](t, s.db, "PRAGMA journal_mode"), "wal")
 	equal(t, s.db.Stats().MaxOpenConnections, 0)
-	equal(t, scalar[int](t, s.db, "PRAGMA user_version"), 5)
+	equal(t, scalar[int](t, s.db, "PRAGMA user_version"), 6)
 	equal(t, scalar[string](t, s.db, `SELECT group_concat(name,',' ORDER BY name) FROM pragma_table_list
 		WHERE name NOT LIKE 'sqlite_%' AND strict=1`), "agent,approval,audit,device_log,grp,inbox,live,peer,perm,processed_offer,push_sub,receipt,row,session,setting,usage")
 	equal(t, scalar[string](t, s.db, `SELECT group_concat(name,',' ORDER BY name) FROM sqlite_schema
 		WHERE type='index' AND name NOT LIKE 'sqlite_%'`), "audit_by_ts,audit_item,inbox_by_host,row_by_seq,row_by_thread,row_keep,row_main,row_named,row_pending")
-	equal(t, columns(t, s, "session"), "g,member,task,kind,folder,agent,home,name,secretary,cli_session,state,last_active,report")
+	equal(t, columns(t, s, "session"), "g,member,task,kind,folder,agent,home,name,secretary,cli_session,state,last_active,report,untold")
 	_, err = s.db.Exec("INSERT INTO setting VALUES('name','test')")
 	check(t, err)
 	check(t, s.Close())
@@ -168,4 +168,23 @@ func TestWriteBeginFailure(t *testing.T) {
 	}
 	equal(t, ran, false)
 	unlock()
+}
+
+// v3.0.0-rc.17 wrote version 4, and version 5 was never released.
+func TestMigration6KeepsTheSessions(t *testing.T) {
+	for _, version := range []int{4, 5} {
+		path := filepath.Join(t.TempDir(), "node.db")
+		db, err := sql.Open("sqlite", path)
+		check(t, err)
+		check(t, migrate(db, migrations[:version]))
+		_, err = db.Exec(`INSERT INTO session(g, member, task, kind, folder, agent, home, name, secretary, cli_session, state, last_active, report)
+			VALUES ('g1', 'm1', 't1', 'task', '/w', 'dsh', 'd-home', 'Nova', 0, 'cli-1', 'waiting', 7, NULL)`)
+		check(t, err)
+		check(t, db.Close())
+
+		s := openDB(t, path)
+		equal(t, scalar[int](t, s.db, "PRAGMA user_version"), 6)
+		equal(t, scalar[string](t, s.db, `SELECT concat_ws(',', g, member, task, kind, folder, agent, home, name, secretary, cli_session, state, last_active, '['||untold||']')
+			FROM session`), "g1,m1,t1,task,/w,dsh,d-home,Nova,0,cli-1,waiting,7,[]")
+	}
 }

@@ -31,7 +31,6 @@ func TestQwenStartupIncludesOnlyExplicitChoices(t *testing.T) {
 func TestQwenAppliesStartupChoiceOnlyOnNewSession(t *testing.T) {
 	for _, session := range []string{"", "qs_choice"} {
 		l := qwenLaunch(t, session, 3)
-		l.Instructions = ""
 		l.Model, l.Effort = "service", "high"
 		open := `{"dir":"http","msg":{"call":"POST /session","body":{"startupConfig":{"modelServiceId":"service","reasoningEffort":"high"}},"res":{"sessionId":"$session"}}},`
 		if session != "" {
@@ -69,13 +68,13 @@ func TestQwenResumeOmitsStartupConfiguration(t *testing.T) {
 }
 
 func qwenLaunch(t *testing.T, session string, level int) Launch {
-	return Launch{Folder: t.TempDir(), Session: session, Level: level, Shim: []string{"solodawn", "mcp"}, Instructions: "Be brief.", ToolTimeout: time.Minute}
+	return Launch{Folder: t.TempDir(), Session: session, Level: level, Shim: []string{"solodawn", "mcp"}, ToolTimeout: time.Minute}
 }
 
 func TestQwenTakesTurnsAndAnswersInOneDaemon(t *testing.T) {
 	proc := startFakeServer(t, "qwen", qwenDriver{}, `{"session":"qs_1","steps":[
 		{"dir":"http","msg":{"call":"POST /session","body":{},"res":{"sessionId":"$session"}}},
-		{"dir":"http","msg":{"call":"POST /session/qs_1/prompt","body":{"prompt":[{"type":"text","text":"Be brief."},{"type":"text","text":"hello"}]}}},
+		{"dir":"http","msg":{"call":"POST /session/qs_1/prompt","body":{"prompt":[{"type":"text","text":"hello"}]}}},
 		{"dir":"sse","msg":{"type":"session_update","data":{"sessionUpdate":"agent_message_chunk"}}},
 		{"dir":"sse","msg":{"type":"permission_request","data":{"requestId":"req_1","toolCall":{"kind":"execute","rawInput":{"command":"git status"},"_meta":{"toolName":"run_shell_command"}}}}},
 		{"dir":"http","msg":{"call":"POST /session/qs_1/permission/req_1","body":{"outcome":{"outcome":"selected","optionId":"cancel"}}}},
@@ -105,19 +104,6 @@ func TestQwenTakesTurnsAndAnswersInOneDaemon(t *testing.T) {
 	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: TurnEnded, Status: "failed", Text: "401 Incorrect API key provided"})
 	codexNoErr(t, proc.Turn("third"))
 	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: TurnEnded, Status: "failed", Text: "model overloaded"})
-	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: TurnEnded, Status: "completed"})
-	codexNoErr(t, proc.Close())
-	codexEqual(t, len(waitEventsClosed(t, proc.Events())), 0)
-}
-
-func TestQwenResumedSessionGetsNoInstructions(t *testing.T) {
-	proc := startFakeServer(t, "qwen", qwenDriver{}, `{"session":"qs_old","steps":[
-		{"dir":"http","msg":{"call":"POST /session/qs_old/resume","body":{}}},
-		{"dir":"http","msg":{"call":"POST /session/qs_old/prompt","body":{"prompt":[{"type":"text","text":"hello"}]}}},
-		{"dir":"sse","msg":{"type":"turn_complete","data":{"stopReason":"end_turn"}}},
-		{"dir":"http","msg":{"call":"POST /never","body":{}}}]}`, qwenLaunch(t, "qs_old", 3))
-	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: Ready, Session: "qs_old"})
-	codexNoErr(t, proc.Turn("hello"))
 	codexEqual(t, nextCodexEvent(t, proc.Events()), Event{Kind: TurnEnded, Status: "completed"})
 	codexNoErr(t, proc.Close())
 	codexEqual(t, len(waitEventsClosed(t, proc.Events())), 0)

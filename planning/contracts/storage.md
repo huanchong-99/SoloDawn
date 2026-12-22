@@ -233,6 +233,7 @@ CREATE TABLE session (            -- one per session (sessions.md)
   state       TEXT    NOT NULL,   -- dormant | working | waiting | takeover
   last_active INTEGER NOT NULL DEFAULT 0,
   report      TEXT,               -- unused since 2026-12-10; kept so column order stays
+  untold      TEXT    NOT NULL DEFAULT '',  -- what the session was told since something last came back
   PRIMARY KEY (g, member, task)
 ) STRICT;
 
@@ -279,6 +280,8 @@ CREATE TABLE peer (               -- remembered signalling addresses (R-133)
 - **Delivered once.** Before a host acknowledges an inbox item it writes the
   audit row `delivered` (or `refused`) with the home and the item id. An
   item that is already there is acknowledged again and not delivered again.
+  What a turn told in vain is kept in `session.untold` for the next one
+  (`flows/agent-turn.md` step 7), also over a restart.
   Nothing reads the table for the owner in version 1.
 - **Approvals.** A row is written when the request is posted and removed
   when the request is denied, when the grant is used, and when the task is
@@ -405,6 +408,9 @@ node that wrote it, and a file of another version is refused
 **Migration 5** (live work, 2026-12-22) adds the table `live` and changes
 nothing else. As after every migration, an earlier version does not open the
 database any more, and the two versions do not read each other's export files.
+
+**Migration 6** (2026-12-22) adds `session.untold`, empty for every session
+that is there, and changes nothing else.
 
 **No migration for the simpler task flow (2026-12-10).** People finish or
 cancel running tasks before upgrading; no SQLite migration is run, and

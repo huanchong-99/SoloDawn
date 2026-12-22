@@ -36,6 +36,9 @@ type Capabilities struct {
 	Approvals string
 	Takeover  string
 	Usage     []string
+	// InstructionsAsText is set for a CLI that has no place of its own for the
+	// instructions: they go before the text of a session's first turn.
+	InstructionsAsText bool
 }
 
 // DriverCaps holds the capability declaration of each CLI driver by its agent

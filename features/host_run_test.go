@@ -728,8 +728,8 @@ func registerReplaceSteps(sc *godog.ScenarioContext, suiteT *testing.T, cleanup 
 			return fmt.Errorf("launches: %+v", drv.launches)
 		}
 		gotTurn := <-drv.procs[1].turns
-		if gotTurn != "composed:"+kind {
-			return fmt.Errorf("got turn %q, want composed:%s", gotTurn, kind)
+		if want := "work\n\ncomposed:" + kind; gotTurn != want { // nothing came back for the first turn
+			return fmt.Errorf("got turn %q, want %q", gotTurn, want)
 		}
 		for _, cmd := range rh.snapshot() {
 			if ev, ok := cmd["event"].(map[string]any); ok && ev["code"] == "session_replaced" {

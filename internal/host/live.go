@@ -74,7 +74,9 @@ func listenLive(h *Host, key SessionKey, e Event) {
 // give notes what the items of the turn a session is about to get mean for
 // its steps. Delivery calls it before it hands the turn to the runtime.
 func (lp *livePart) give(key SessionKey, batch []verifiedItem) {
-	var given liveGiven
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	given := lp.given[key] // of a turn that could not begin
 	for _, v := range batch {
 		switch v.item.Why {
 		case "mention":
@@ -83,9 +85,7 @@ func (lp *livePart) give(key SessionKey, batch []verifiedItem) {
 			given.goesOn = true
 		}
 	}
-	lp.mu.Lock()
 	lp.given[key] = given
-	lp.mu.Unlock()
 }
 
 // holds is the messages that the end of the turn a session runs names.
@@ -110,22 +110,20 @@ func (lp *livePart) handOver(msgs []proto.ID, from, to SessionKey) {
 	lp.owed[to] = msgs
 }
 
-// began opens a turn with the messages it gives the AI. A turn that goes on
-// takes over the messages of the turns that did not complete, and the first
-// turn of a task those that came with it; a jump turn leaves them for the turn
-// after it, and any other turn drops them.
+// began opens a turn with the messages it gives the AI. A turn that goes on, or
+// that tells again what was lost, takes over the messages of the turns that did
+// not complete, and the first turn of a task those that came with it; a jump
+// turn leaves them for the turn after it, and any other turn drops them.
 func (lp *livePart) began(h *Host, s Session, turn Turn) {
 	key := s.SessionKey
 	docs := lp.list(s)
 	lp.mu.Lock()
 	defer lp.mu.Unlock()
-	var given liveGiven
-	if turn.Kind == ItemsTurn {
-		given = lp.given[key]
-	}
+	given := lp.given[key]
+	delete(lp.given, key)
 	msgs := given.msgs
 	switch {
-	case given.goesOn || slices.Contains(goingOn, turn.Kind):
+	case given.goesOn || turn.Again || slices.Contains(goingOn, turn.Kind):
 		msgs = append(lp.owed[key], msgs...)
 		delete(lp.owed, key)
 	case !turn.Jump:

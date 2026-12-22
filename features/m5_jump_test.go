@@ -47,10 +47,12 @@ type m5JumpTurn struct {
 	post string
 }
 
-// m5InterruptedClaudeScript is a Claude Code session whose first turn runs
-// until it is interrupted.
+// m5InterruptedClaudeScript is a Claude Code session whose first turn says that
+// it works, and runs until it is interrupted.
 func m5InterruptedClaudeScript(turns ...m5JumpTurn) string {
+	words := []map[string]string{{"type": "text", "text": "I am at it."}}
 	steps := append(m5ClaudeTurnStart(0),
+		m5StepJSON("stdout", map[string]any{"type": "assistant", "session_id": "$session", "message": map[string]any{"role": "assistant", "content": words}}),
 		m5StepJSON("stdin", map[string]any{"type": "control_request", "request": map[string]any{"subtype": "interrupt"}}),
 		m5StepJSON("stdout", map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": "$session"}),
 	)
@@ -79,20 +81,23 @@ func m5PostCall(text string) []m5ToolCallSpec {
 	return []m5ToolCallSpec{{Name: "post", Args: map[string]any{"text": text}}}
 }
 
-// startTaskTurn starts Claude's task session with script and waits until its
-// CLI has read the turn, so that an interrupt reaches a running turn.
+// startTaskTurn starts Claude's task session with script and waits until
+// something came back for its turn, so that an interrupt reaches a running turn
+// that is not told again.
 func (j *m5Jump) startTaskTurn(script string) error {
 	w := j.w
 	task, _ := w.taskByNum(1)
 	j.task = task.ID
 	w.writeScriptFile("claude", script)
 	w.setMemberHeld(w.claudeM, false)
-	host.Deliver(w.cluster.Nodes[0].Host, w.groupID, w.claudeM)
+	h := w.cluster.Nodes[0].Host
+	host.Deliver(h, w.groupID, w.claudeM)
 	key := host.SessionKey{Group: w.groupID, Member: w.claudeM, Task: j.task}
 	return w.waitFor("Claude's task turn", func() bool {
+		s, _ := h.Sessions.Get(key)
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		return len(w.listedTools[key]) > 0
+		return len(w.listedTools[key]) > 0 && s.Untold == ""
 	})
 }
 

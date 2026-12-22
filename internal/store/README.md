@@ -12,13 +12,13 @@ Receipts and session rows are not copied. The file's `PRAGMA user_version` is th
 version; `ExportedGroup` and `ImportGroup` refuse a file of another version in one line (a file of
 `v3.0.0-rc.1` has 0).
 
-`Open(path)` migrates the node database and enables WAL for files. Five migrations run in order,
+`Open(path)` migrates the node database and enables WAL for files. Six migrations run in order,
 saved as `PRAGMA user_version`: `schema.sql` (the tables of
 [storage](../../planning/contracts/storage.md)), `processed_offer` (`offers.go`), the
 knowledge-base index, and `forget.go`, which deletes every group of the model before 2026-11-26
 with its sessions, approvals, levels and the devices and push subscriptions of everyone but the
 node's owner, and replaces `session.takeover_at` by `session.report` (storage section 7), and
-the table `live` (`live.go`). A
+the table `live` (`live.go`), and `session.untold`. A
 database with a higher version is refused. Use
 `:memory:` for isolated tests. Each `Write` callback runs on the one writer;
 return its first error to roll back counters, rows, inbox items and receipts

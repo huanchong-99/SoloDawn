@@ -222,6 +222,8 @@ func TestLiveMessagesOfATurnThatGoesOn(t *testing.T) {
 		"online again": {next: Turn{Kind: OnlineTurn}, want: []string{`{"k":"end","text":"completed","msgs":["m1","m2"],"edits":0}`}},
 		"replaced":     {next: Turn{Kind: ReplacedTurn}, want: []string{`{"k":"end","text":"completed","msgs":["m1","m2"],"edits":0}`}},
 		"task resumed": {next: Turn{Kind: ItemsTurn}, items: []proto.Item{resume, mention("m3")}, want: []string{`{"k":"msg","msg":"m3"}`, `{"k":"end","text":"completed","msgs":["m1","m2","m3"],"edits":0}`}},
+		"told again":   {next: Turn{Kind: ItemsTurn, Again: true}, items: []proto.Item{mention("m3")}, want: []string{`{"k":"msg","msg":"m3"}`, `{"k":"end","text":"completed","msgs":["m1","m2","m3"],"edits":0}`}},
+		"in a jump":    {next: Turn{Kind: ItemsTurn, Again: true, Jump: true}, items: []proto.Item{mention("m3")}, want: []string{`{"k":"msg","msg":"m3"}`, `{"k":"end","text":"completed","msgs":["m1","m2","m3"],"edits":0}`}},
 		"other work":   {next: Turn{Kind: ItemsTurn}, items: []proto.Item{mention("m3")}, want: []string{`{"k":"msg","msg":"m3"}`, `{"k":"end","text":"completed","msgs":["m3"],"edits":0}`}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -243,6 +245,21 @@ func TestLiveMessagesOfATurnThatGoesOn(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A turn that cannot start has no steps. Its messages come with the turn that
+// tells them again, each once.
+func TestLiveMessagesOfATurnThatCouldNotStart(t *testing.T) {
+	liveBubble(t, func(r *liveRig) {
+		liveOf(r.h).give(liveTask, []verifiedItem{{item: mention("m1")}})
+		r.began(Turn{Kind: ItemsTurn, Again: true}, mention("m2"))
+		r.report(ended("completed"))
+		r.want(`{"k":"msg","msg":"m1"}`, `{"k":"msg","msg":"m2"}`, `{"k":"end","text":"completed","msgs":["m1","m2"],"edits":0}`)
+		liveOf(r.h).give(liveTask, []verifiedItem{{item: mention("m3")}})
+		r.began(Turn{Kind: HandbackTurn, Again: true})
+		r.report(ended("completed"))
+		r.want(`{"k":"msg","msg":"m3"}`, `{"k":"end","text":"completed","msgs":["m3"],"edits":0}`)
+	})
 }
 
 // A correction of finished work reaches the group session, which changes no

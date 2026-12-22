@@ -44,7 +44,7 @@ type jumpRig struct {
 func newJumpRig(t *testing.T, dir string) *jumpRig {
 	t.Helper()
 	jump := Listeners["jump"]
-	r := &jumpRig{t: t, dir: dir, home: newFakeDeliverHome(), drv: &fakeDriver{}, ai: runAI1, tasks: map[string]proto.TaskRow{}, refuse: map[string]string{}, gone: map[string]int{}, lost: map[string]int{}, during: map[string]func(){}}
+	r := &jumpRig{t: t, dir: dir, home: newFakeDeliverHome(), drv: &fakeDriver{speaks: true}, ai: runAI1, tasks: map[string]proto.TaskRow{}, refuse: map[string]string{}, gone: map[string]int{}, lost: map[string]int{}, during: map[string]func(){}}
 	Drivers = map[string]Driver{"claude": r.drv}
 	Listeners = map[string]func(*Host, SessionKey, Event){}
 	if jump != nil {

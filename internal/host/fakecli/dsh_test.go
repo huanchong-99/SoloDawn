@@ -53,6 +53,32 @@ func TestDSHListsTheModelsOfAnAccountOnlyAfterItsFirstAnswer(t *testing.T) {
 	}
 }
 
+// The real DSH lost a prompt so on 2026-12-22 (dshAsked).
+func TestDSHForgetsAPromptThatIsCancelledBeforeItsModelAnswers(t *testing.T) {
+	const prompt, cancel = `{"dir":"stdin","msg":{"method":"session/prompt"}},`, `{"dir":"stdin","msg":{"method":"session/cancel"}},`
+	const recall, write = `{"dir":"dsh-recall"}`, `{"dir":"dsh-write","msg":{"path":"../a.md"}},`
+	for _, tc := range []struct{ name, steps, want string }{
+		{"answered", prompt + write + cancel + prompt + recall, "one two"},
+		{"ended", prompt + `{"dir":"stdout","msg":{}},` + prompt + recall, "one two"},
+		{"cancelled at once", prompt + cancel + prompt + recall, " two"},
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "script.json"), []byte(`{"session":"s1","steps":[`+tc.steps+`]}`), 0600)
+		t.Setenv("SOLODAWN_FAKE_DSH_SCRIPT", filepath.Join(dir, "script.json"))
+		t.Setenv("SOLODAWN_FAKECLI_LOG", filepath.Join(dir, "log"))
+		in := `{"id":1,"method":"session/prompt","params":{"prompt":[{"text":"o"},{"text":"ne"}]}}` + "\n"
+		if strings.Contains(tc.steps, cancel) {
+			in += `{"method":"session/cancel"}` + "\n"
+		}
+		in += `{"id":2,"method":"session/prompt","params":{"prompt":[{"text":" two"}]}}` + "\n"
+		var stdout, stderr bytes.Buffer
+		code := Run("dsh", "", nil, strings.NewReader(in), &stdout, &stderr)
+		if code != 0 || !strings.Contains(stdout.String(), `"content":{"text":"`+tc.want+`","type":"text"}`) {
+			t.Errorf("%s: code=%d stdout=%q stderr=%q", tc.name, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
 // DSH names a write before it makes it, so what reads the call can still read
 // the file as it was.
 func TestDSHNamesAWriteBeforeItMakesIt(t *testing.T) {

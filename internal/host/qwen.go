@@ -15,7 +15,7 @@ import (
 // over its session API and come back on the session's event stream
 // (planning/contracts/step-3/drivers.md section 8, [documented]).
 func init() {
-	caps := Capabilities{Levels: []int{1, 3}, Approvals: ApprovalConn, Takeover: TakeoverNone}
+	caps := Capabilities{Levels: []int{1, 3}, Approvals: ApprovalConn, Takeover: TakeoverNone, InstructionsAsText: true}
 	caps.Accounts, caps.Usage = []string{AccountAPIKey}, []string{}
 	Register(DriverCaps, "qwen", caps)
 	Register[Driver](Drivers, "qwen", qwenDriver{})
@@ -34,8 +34,7 @@ func (qwenDriver) Interactive(Launch) ([]string, string, error) {
 }
 
 // Start writes the level's settings to a temporary folder that lives as
-// long as the daemon. A new session gets the instructions with its first
-// prompt; a resumed one has them in its history.
+// long as the daemon.
 func (qwenDriver) Start(ctx context.Context, l Launch) (Process, error) {
 	if _, ok := qwenModes[l.Level]; !ok {
 		return nil, fmt.Errorf("qwen: level %d is not declared", l.Level)
@@ -45,9 +44,6 @@ func (qwenDriver) Start(ctx context.Context, l Launch) (Process, error) {
 		return nil, err
 	}
 	p := &qwenProcess{token: rand.Text(), resume: l.Session, startup: qwenStartup(l), events: make(chan Event, 16), ready: make(chan struct{})}
-	if l.Session == "" {
-		p.instructions = l.Instructions
-	}
 	settings, args := qwenStart(l, p.token)
 	path := filepath.Join(dir, "settings.json")
 	os.WriteFile(path, []byte(settings), 0o600)
@@ -80,10 +76,8 @@ func qwenStart(l Launch, token string) (string, []string) {
 
 // qwenProcess drives one qwen daemon. base, session and url (the session's
 // path) are written before ready is closed and only read after it.
-// instructions are sent with the first prompt, then cleared.
 type qwenProcess struct {
 	token, resume      string
-	instructions       string
 	events             chan Event
 	ready              chan struct{}
 	stop               context.CancelFunc
@@ -131,12 +125,7 @@ func (p *qwenProcess) Turn(text string) error {
 	if p.startErr != nil {
 		return p.startErr
 	}
-	prompt := []map[string]string{{"type": "text", "text": text}}
-	if p.instructions != "" {
-		prompt = append([]map[string]string{{"type": "text", "text": p.instructions}}, prompt...)
-		p.instructions = ""
-	}
-	_, err := p.post("/prompt", map[string]any{"prompt": prompt})
+	_, err := p.post("/prompt", map[string]any{"prompt": []map[string]string{{"type": "text", "text": text}}})
 	return err
 }
 

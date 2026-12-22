@@ -16,7 +16,11 @@ var schema string
 
 // migrations are applied in order; their count is the schema version, which an
 // export file also carries.
-var migrations = []string{schema, processedOffers, kbSchema, forgetGroups, liveSchema}
+var migrations = []string{schema, processedOffers, kbSchema, forgetGroups, liveSchema, untoldText}
+
+// untoldText is migration 6: a session keeps what it was told until something
+// comes back for it (planning/contracts/storage.md section 7).
+const untoldText = `ALTER TABLE session ADD COLUMN untold TEXT NOT NULL DEFAULT ''`
 
 type Store struct {
 	db   *sql.DB
