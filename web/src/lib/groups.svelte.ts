@@ -4,6 +4,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { confirmSentence } from './confirm';
 import { encode } from './identity';
+import type { Live, LiveStep, TextAt } from './live_shapes';
 import { t } from './prefs.svelte';
 import type * as p from './proto';
 import { leaveGroup } from './route.svelte';
@@ -46,6 +47,9 @@ function normalizeRow(row: p.Row): p.Row {
 
 /** How many messages a page of `fetch` asks for. */
 const pageSize = 50;
+
+/** How many characters of the words it corrects a message quotes (contracts/messages.md 2.12). */
+const quoteSize = 500;
 
 /** Where the reading of one thread, or of the main line, has got to. */
 export class Paging {
@@ -130,6 +134,8 @@ export class Group {
   /** A read of the group waits for its answer. Whatever the answer, or none when the connection is
    *  gone, the read has ended; one that another read overtook leaves it to that one. */
   reading = $state(false);
+  /** Hears the live work that the home pushes, while a page watches it (live.svelte.ts). */
+  onwork?: (push: Live) => void;
   // What the answer to a read or a page must still find when it arrives: each read of the group
   // makes a new one, so an answer that was overtaken changes nothing.
   #read = {};
@@ -440,7 +446,7 @@ export class Group {
 
   /** Posts a text message to the main line, or to a task's thread. The row comes back from the
    *  home like any other. */
-  post(text: string, mentions: string[], thread: string | null = null) {
+  post(text: string, mentions: string[], thread: string | null = null, body: { at?: TextAt } = {}) {
     return this.home.command({
       t: 'post',
       g: this.g,
@@ -450,8 +456,19 @@ export class Group {
       text,
       mentions,
       re: null,
-      body: {},
+      body,
     });
+  }
+
+  /** Posts what is wrong with the words `quote` of a step of an AI's work, to that AI
+   *  (contracts/commands.md 1.3): in the thread of the step's task while the AI is at it, else in
+   *  the main line, where the home shows it in any case. */
+  correct({ ai, n, task, k, text: path }: LiveStep, quote: string, text: string) {
+    const row = this.task(task);
+    const open = row?.assignee === ai && row.state !== 'done' && row.state !== 'cancelled';
+    const doc = k === 'doc' ? path : undefined;
+    const at = { n, doc, quote: [...quote].slice(0, quoteSize).join('') };
+    return this.post(text, [ai], open ? row.id : null, { at });
   }
 }
 
@@ -542,8 +559,13 @@ export class Home {
       this.#readAll(this.#list(frame.groups));
       if (frame.deleted?.length) this.ondeleted?.(frame.deleted);
     }
+    this.#groupPush(frame);
+  }
+
+  #groupPush(frame: p.Push) {
     if (frame.t === 'rows') this.#find(frame.g)?.apply(frame.rows);
     if (frame.t === 'reset') this.#find(frame.g)?.reset();
+    if (frame.t === 'live') this.#find(frame.g)?.onwork?.(frame);
   }
 
   #hostPush(frame: p.Push) {

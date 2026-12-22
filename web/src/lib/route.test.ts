@@ -8,6 +8,7 @@ describe('the table', () => {
       'join',
       'groups',
       'board',
+      'live',
       'chat',
       'terminal',
       'nodes',
@@ -30,8 +31,8 @@ describe('parse', () => {
     ['#/groups', 'groups', {}],
     ['#/groups/', 'groups', {}],
     ['#/groups/a-group', 'chat', { g: 'a-group' }],
-    // Current behaviour, not a requirement: only the board reads `?task=`; on a chat address the
-    // query stays part of the group id.
+    // Current behaviour, not a requirement: only the board and the live work read `?task=`; on a
+    // chat address the query stays part of the group id.
     ['#/groups/a-group?task=t1', 'chat', { g: 'a-group?task=t1' }],
     ['#/groups/a-group/board', 'board', { g: 'a-group' }],
     ['#/groups/a-group/board?task=t1', 'board', { g: 'a-group', task: 't1' }],
@@ -41,6 +42,12 @@ describe('parse', () => {
     ['#/groups/a-group/board/3', 'board', { g: 'a-group', num: '3' }],
     ['#/groups/a-group/board/3/', 'board', { g: 'a-group', num: '3' }],
     ['#/groups/a-group/board/3/more', 'groups', {}],
+    ['#/groups/a-group/board?task=t1?2', 'board', { g: 'a-group', task: 't1?2' }],
+    ['#/groups/a-group/live', 'live', { g: 'a-group' }],
+    ['#/groups/a-group/live?task=t1', 'live', { g: 'a-group', task: 't1' }],
+    ['#/groups/a-group/live/m1', 'live', { g: 'a-group', ai: 'm1' }],
+    ['#/groups/a-group/live/m1?task=t1', 'live', { g: 'a-group', ai: 'm1', task: 't1' }],
+    ['#/groups/a-group/live/m1/more', 'groups', {}],
     ['#/groups/a-group/more', 'groups', {}],
     ['#/groups/a-group/', 'chat', { g: 'a-group' }],
     ['#/groups//', 'groups', {}],
@@ -116,6 +123,9 @@ describe('href', () => {
     const address = href('board', params);
     expect(address).toBe('#/groups/a%2Fb/board?task=x%2Fy%3F%26%2B');
     expect(parse(address)).toStrictEqual({ page: 'board', params });
+    const live = { g: 'a/b', ai: 'm1', task: 'x/y?&+' };
+    expect(href('live', live)).toBe('#/groups/a%2Fb/live/m1?task=x%2Fy%3F%26%2B');
+    expect(parse(href('live', live))).toStrictEqual({ page: 'live', params: live });
   });
 });
 

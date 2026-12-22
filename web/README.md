@@ -98,7 +98,9 @@ rest of the node side of step 2 is tested by integration.
 The runtime dependencies are `valibot`, for the wire types, and `@xterm/xterm` 6.0.0 with
 `@xterm/addon-fit` 0.11.0 (MIT) for the terminal page. It is about
 337 KiB minified (86 KiB gzipped) with a 7 KiB stylesheet, so `routes/Terminal.svelte` loads it with a
-dynamic `import()` when it opens, and the rest of the client never carries it. Signatures, hashes and macs use the
+dynamic `import()` when it opens, and the rest of the client never carries it. `marked` 18.4.2
+(MIT) is there for its lexer alone, in `src/lib/doc.ts`: 60 KB minified (18 KB gzipped) measured on
+2026-12-22, to be loaded with the page that draws documents. Signatures, hashes and macs use the
 browser's WebCrypto only; no signature library is bundled (R-164). `fake-indexeddb` is a
 development dependency, an IndexedDB for the tests.
 
@@ -146,13 +148,17 @@ file in `src/routes/`. It edits neither the shell nor another area:
   | `groups`     | `#/groups`                         | `Groups.svelte`     | chats     | no             |
   | `chat`       | `#/groups/<g>`                     | `Groups.svelte`     | chats     | on a phone     |
   | `board`      | `#/groups/<g>/board[/<num>]`       | `Groups.svelte`     | chats     | on a phone     |
+  | `live`       | `#/groups/<g>/live[/<ai>]`         | `Groups.svelte`     | chats     | on a phone     |
   | `terminal`   | `#/terminal/<g>/<member>[/<task>]` | `Terminal.svelte`   | chats     | on a phone     |
   | `nodes`      | `#/nodes`                          | `Nodes.svelte`      | computers | no             |
   | `settings`   | `#/settings`                       | `Settings.svelte`   | settings  | no             |
   | `states`     | `#/states`                         | `dev/States.svelte` | none      | no             |
 
   An address fits a path when it has as many segments, every word is equal and every parameter
-  is given, except an optional last one (such as `:task?`); no address fits two paths. A `#join=`
+  is given, except an optional last one (such as `:task?`); no address fits two paths. The board
+  and the live work also take `?task=<task id>` (`task` in the table); on any other page a `?` is
+  part of the last parameter. The live work has an address and no page of its own yet: it shows
+  the group's chat. A `#join=`
   fragment is passed intact to the join form; `#/join` alone, which "Join a group" of the group
   list opens, asks for an invitation code. Parameters are
   read with `decodeURIComponent`; `href(page, params)` writes an address with
@@ -605,7 +611,31 @@ file in `src/routes/`. It edits neither the shell nor another area:
     `group-create.json`, and answer what the node answered; the client draws from the rows that
     come back, never from its own command. A request whose connection is lost is answered
     `lost()`, a code of the client's own. While `home.ctl` is undefined the group is shown from
-    the rows held, read-only.
+    the rows held, read-only. `correct(step, quote, text)` posts a correction of an AI's work
+    (`planning/contracts/commands.md` 1.3): to that AI alone, with the first 500 characters of the
+    words that are wrong, in the thread of the step's task while the AI is at it, else in the main
+    line.
+- **Live work.** `src/lib/live.svelte.ts` holds what a page shows of `planning/contracts/live.md`.
+  A page makes one `LiveWork` for its group and runs `watch()` in an effect: the home pushes until
+  the effect ends, and is asked again when the group was read on a new connection. `Group.onwork`
+  is the one place where the push arrives, so the page opened last hears it.
+  - `work(ai, task?, k?)` is the work of one AI. Its `follow()`, in an effect of the part that
+    shows it, reads the newest 50 steps after each start of the push, so nothing falls between
+    the two; `older()` reads the 50 before. `steps` has no gap: when the newest page does not
+    reach the steps held before a break, those are dropped and read back from the page on.
+  - `state` is `offline`, `reading`, `old` (the home answered `forbidden` or `bad_request`: its
+    computer needs an update), `failed` (`retry()` tries again), `silent` (the AI has sent nothing
+    of what it says and does) or `ready`.
+  - `docs` groups the `doc` steps by path. `detail(step)` reads what is behind one step when it is
+    asked to. `people` are the members who watch now.
+  - `correction(group, msg)` says how far the AI is with a correction, as the table of section 6
+    has it: a value and the step it comes from, never words. That table has no row for a confirm
+    card that expired: the value is then `sent`, with the `card` beside it.
+- **Documents.** `src/lib/doc.ts` turns Markdown into blocks for a page to draw: HTML in it is
+  text, a picture is a link to it, and only `http`, `https` and `mailto` make a link.
+  `compare(drawn, next)` marks the blocks of the next version `same`, `new`, `changed` (with what
+  stood there) or `gone`. A block that is still there keeps its `key`, so a page that draws each
+  block under it keeps the element, and a selection in it.
 - **Group pages.** `#/groups` is the group list, `#/groups/<group id>` the chat of that group, and
   `#/groups/<group id>/board[/<num>]` its board; `routes/Groups.svelte` draws all three, from
   `params.g`, `route.page` and `params.num`. The chat head holds a `<nav>` switching between Chat
@@ -1097,7 +1127,10 @@ Platform limits:
 | `src/lib/rendezvous.ts`        | signalling client: sign-in, pacing, the receiver's checks                                           |
 | `src/lib/peer.ts`              | signalling paths, connections to nodes, `ctl`, path, reconnect                                      |
 | `features/peer-fakes.ts`       | a peer connection and its channels for the tests of `peer.ts`                                       |
-| `src/lib/groups.svelte.ts`     | `Home`, `Group`: row caches, cursor, paging, lists, commands                                        |
+| `src/lib/groups.svelte.ts`     | `Home`, `Group`: row caches, cursor, paging, lists, commands, corrections                           |
+| `src/lib/live.svelte.ts`       | `LiveWork`, `Work`, `Detail`: watching a group, steps, documents; `correction`                      |
+| `src/lib/live_shapes.ts`       | wire schemas and types of live work                                                                 |
+| `src/lib/doc.ts`               | `blocks` of a Markdown document, `compare` with the version before                                  |
 | `src/lib/board.ts`             | board projections, task mapping (§3.1), entry rights (§5.2), refs and commands                      |
 | `src/lib/drafts.ts`            | unsent task-thread drafts preserved across board group moves                                        |
 | `src/lib/members.ts`           | AI card status, path, candidate list, free name, `host.join`, invitation code                       |
