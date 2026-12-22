@@ -393,3 +393,12 @@ describe('a preference that a part of the client keeps', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('a browser that translates pages', () => {
+  // A translation swaps out the text nodes that Svelte writes to, and the page stops changing.
+  it('is told to leave this one alone', () => {
+    const page = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html');
+    expect(page.documentElement.getAttribute('translate')).toBe('no');
+    expect(page.querySelector('meta[name=google]')?.getAttribute('content')).toBe('notranslate');
+  });
+});

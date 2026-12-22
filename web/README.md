@@ -340,7 +340,8 @@ file in `src/routes/`. It edits neither the shell nor another area:
   language (any `zh` locale opens Chinese) on every visit: nothing is stored on load.
   `localStorage` (`sd-theme`, `sd-accent`, `sd-lang`) gets a value only when the person changes
   that setting, on the settings page or with a top-bar button. The preferences are always written
-  to `<html data-theme data-accent lang>`. A stored value the client does not know, from another version for
+  to `<html data-theme data-accent lang>`; `index.html` tells the browser not to translate the
+  page, since a translated page stops changing. A stored value the client does not know, from another version for
   instance, is ignored. When the browser blocks site storage, the client opens with the defaults
   and applies changes without remembering them. A part of the client keeps a preference of its own
   the same way with `preference(name, allowed, fallback)`: its `value` is the default until set,
