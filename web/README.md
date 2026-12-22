@@ -986,7 +986,10 @@ file in `src/routes/`. It edits neither the shell nor another area:
   that arrives is written out by `typing.ts`, which hides words already drawn and brings them in,
   and what comes after it waits; nothing is written out for a person who has read back, on opening,
   in a hidden tab, when more than three paragraphs wait or under reduced motion. `Follow` keeps
-  the end in view while the person is there, and what they read in place when they are not.
+  the end in view while the person is there, and what they read in place when they are not. The
+  browser moves the scroller up as well when the work gets shorter, but only ever to its new end,
+  so a move up to anywhere else lets the end go, however it was made, and only a move down takes it
+  again. `Follow` looks at each change of the work: several can come between two frames.
   A CLI sends nothing while its model thinks or writes one long message, so `Busy.svelte` counts
   from the last step on (`Work.got`), from 5 seconds, and says from a minute on what that may mean;
   the seconds are hidden from a screen reader.

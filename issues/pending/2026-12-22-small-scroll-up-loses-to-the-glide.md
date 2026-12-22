@@ -1,0 +1,5 @@
+### 2026-12-22 · known limitation · A small scroll up is lost while the live work glides over a long way
+
+- Symptom: an AI says a lot at once and its process glides to the new end, about 600 px in half a second. In that time Arrow Up, pressed once, twice or held for 0.4 s, let the end go in 4 of 24 tries, and one wheel notch of 12 px in 3 of 12; before the change of today it was 0 and 1 of 6. Six such notches, one of 100 px, a finger, Page Up and Home always do, and while words are written one after the other every scroll up does.
+- Cause: `#glide` in `web/src/components/live/follow.svelte.ts` goes 16 % of the way in each frame. Where that is more than the person moves in the frame, the scroller still goes down, and setting `scrollTop` ends the browser's own smooth scroll. Comparing with the place that the page itself scrolled to cured it in Chromium. It was not kept: by its source, Safari on iOS reports the page's own scrolls back to it later, and an older place would look like a scroll up, which ends the following by itself. It was not tried on an iPhone.
+- Status: open
