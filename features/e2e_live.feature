@@ -1,0 +1,79 @@
+Feature: The live work of an AI between two people's computers
+  Pat's computer keeps the group and Alex's AI Nova runs on Alex's computer, both as real nodes
+  that meet through a rendezvous. Nova's CLI is scripted. What Pat and Alex see is what their
+  browsers are sent.
+
+  Background:
+    Given Pat's computer keeps a group with Alex, whose AI "Nova" runs on Alex's computer
+    And Pat watches the live work of the group
+
+  Scenario: Pat sees what the AI says, does and writes while it works, and whoever comes later reads the same
+    When Alex has Nova start a task, in which it runs its program, writes down the rules and holds
+    Then Pat was sent this work of the task, while Nova still works on it:
+      | step                     |
+      | run node bill.js         |
+      | say I write the rules.   |
+      | edit docs/rules.md +3 -0 |
+      | doc docs/rules.md        |
+    And Pat opens the document and reads "Split the total evenly.", and the program's output and reads "30 each"
+    When Nova goes on and ends its task
+    Then Pat was sent this work of the task:
+      | step                     |
+      | run node bill.js         |
+      | say I write the rules.   |
+      | edit docs/rules.md +3 -0 |
+      | doc docs/rules.md        |
+      | say The rules are ready. |
+      | end completed, 1 edits   |
+    And Pat reads the same steps back
+    And Alex, whose browser opens the page only now, reads the same steps back
+
+  Scenario: Pat's correction waits for Alex, and then changes the document before the task goes on
+    Given Alex has Nova start a task, in which it writes the rules and works on until it is interrupted
+    When Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."
+    Then Alex is asked, and Nova has not been given the correction
+    When Alex agrees
+    Then the correction is done with 1 edit
+    And Nova was given the correction in a turn that reads:
+      """
+      == 1 of 1 · mention · from "Pat" in T-1 · instruction
+      About these words in "docs/rules.md": "Split the total evenly."
+      No, by person: Kim had no wine.
+      """
+    And Nova ends its task
+    And Pat was sent this work of the task:
+      | step                              |
+      | say I write the rules.            |
+      | edit docs/rules.md +3 -0          |
+      | doc docs/rules.md                 |
+      | end interrupted, 1 edits          |
+      | msg the correction                |
+      | edit docs/rules.md +3 -3          |
+      | doc docs/rules.md                 |
+      | end completed, 1 edits            |
+      | say I go on with the program.     |
+      | end completed, 0 edits            |
+    And Pat opens the document and reads "Split the total by person."
+
+  Scenario: Pat's correction that Alex refuses never reaches the AI
+    Given Alex has Nova start a task, in which it runs its program, writes down the rules and holds
+    When Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."
+    And Alex refuses
+    And Nova goes on and ends its task
+    Then Nova was given nothing of the correction, and the correction says nothing of Nova
+
+  Scenario: Pat has every step once and in order after the connection between the computers was gone
+    Given Alex has Nova start a task, in which it counts to four
+    And Pat was sent this work of the task:
+      | step     |
+      | say One. |
+    When Pat's computer is off while Nova says two and three
+    And Pat's computer is on again, and Pat's browser opens the page again and is sent what was said meanwhile
+    And Nova goes on and ends its task
+    Then Pat has this work of the task:
+      | step                   |
+      | say One.               |
+      | say Two.               |
+      | say Three.             |
+      | say Four.              |
+      | end completed, 0 edits |

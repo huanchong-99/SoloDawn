@@ -374,8 +374,19 @@ type m5World struct {
 }
 
 func newM5World(sc *godog.ScenarioContext, f fixtures) *m5World {
-	w := &m5World{
+	w := emptyM5World(f)
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		w.settleBeforeAfterHooks()
+		return ctx, nil
+	})
+	w.cleanup = afterScenario(sc)
+	return w
+}
+
+func emptyM5World(f fixtures) *m5World {
+	return &m5World{
 		f:             f,
+		browser:       newM5Browser(),
 		composedTurns: map[host.SessionKey]m5TurnTrace{},
 		turnsAtReport: map[string]int{},
 		turnsAtDone:   map[string]int{},
@@ -387,13 +398,6 @@ func newM5World(sc *godog.ScenarioContext, f fixtures) *m5World {
 		heldMembers:   map[string]bool{},
 		settling:      make(chan struct{}),
 	}
-	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
-		w.settleBeforeAfterHooks()
-		return ctx, nil
-	})
-	w.cleanup = afterScenario(sc)
-	w.browser = newM5Browser()
-	return w
 }
 
 func (w *m5World) nextID() string {

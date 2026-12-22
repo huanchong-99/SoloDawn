@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const session = "7dc7f589-d9e4-45ba-9974-b043cf19969a"
@@ -88,6 +89,31 @@ func TestTheSessionIdComesFromTheStartOrTheScript(t *testing.T) {
 	}
 }
 
+func TestAScriptWritesAFileAndWaitsForOne(t *testing.T) {
+	dir := t.TempDir()
+	rules, sign := filepath.Join(dir, "docs", "rules.md"), filepath.Join(dir, "go-on")
+	step := func(dir string, msg any) string {
+		raw, _ := json.Marshal(map[string]any{"dir": dir, "msg": msg})
+		return string(raw)
+	}
+	script := func(seconds float64) string {
+		return `{"steps":[` + step("write", map[string]string{"path": rules, "text": "Split it.\n"}) + "," +
+			step("wait", map[string]any{"path": sign, "seconds": seconds}) + "," + step("stdout", map[string]bool{"went_on": true}) + `]}`
+	}
+	code, stdout, stderr, _ := replay(t, script(0.02), "", "--resume", session)
+	if want := "fake claude: step 2 (wait): timed out after 20ms waiting for " + sign + "; saw no such file\n"; code != 1 || stdout != "" || stderr != want {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if text, err := os.ReadFile(rules); string(text) != "Split it.\n" {
+		t.Fatalf("the file holds %q: %v", text, err)
+	}
+	later := time.AfterFunc(30*time.Millisecond, func() { os.WriteFile(sign, nil, 0600) })
+	defer later.Stop()
+	if code, stdout, stderr, _ := replay(t, script(60), "", "--resume", session); code != 0 || stdout != `{"went_on":true}`+"\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
 func TestAScriptStopsAtTheFirstStepThatDoesNotHold(t *testing.T) {
 	const released = `,{"dir":"stdout","msg":{"released":true}}]}`
 	for _, tt := range []struct {
@@ -103,6 +129,8 @@ func TestAScriptStopsAtTheFirstStepThatDoesNotHold(t *testing.T) {
 		{"no expectation", `{"dir":"stdin"}`, "{}\n", "step 1 (stdin): unexpected end of JSON input"},
 		{"reply without a request", `{"dir":"stdout","msg":{"id":"$id"}}`, "", "step 1 (stdout): invalid character '}' looking for beginning of value"},
 		{"stderr that is no string", `{"dir":"stderr","msg":5}`, "", "step 1 (stderr): json: cannot unmarshal number into Go value of type string"},
+		{"a file that is no object", `{"dir":"write","msg":5}`, "", "step 1 (write): json: cannot unmarshal number into Go value of type struct { Path string; Text string }"},
+		{"a wait that is no object", `{"dir":"wait","msg":5}`, "", "step 1 (wait): json: cannot unmarshal number into Go value of type struct { Path string; Seconds float64 }"},
 		{"no MCP server", `{"dir":"mcp<-cli","msg":{}}`, "", "step 1 (mcp<-cli): exec: no command"},
 	} {
 		code, stdout, stderr, log := replay(t, `{"steps":[`+tt.steps+released, tt.stdin, "--resume", session)
