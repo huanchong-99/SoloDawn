@@ -93,6 +93,6 @@ export const TextAt = v.object({ n: int, doc: v.optional(str), quote: str });
 export type TextAt = v.InferOutput<typeof TextAt>;
 
 /** How far the AI is with a correction (section 6): `got`, `done` or `stopped`. `n` is the step
- *  that says so, `edits` how many edits the turn made when it is `done`. */
+ *  that says so, `edits` how many edits the turns made that had it and have ended. */
 export const Fix = v.object({ s: str, n: int, edits: v.optional(int) });
 export type Fix = v.InferOutput<typeof Fix>;
