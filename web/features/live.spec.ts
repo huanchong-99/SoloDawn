@@ -3,6 +3,8 @@ import type { Page } from 'playwright';
 import { flushSync } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
 import { expect, vi } from 'vitest';
+// The chat loads this page when it is opened: loaded here, no step waits for it to compile.
+import '../src/components/live/Live.svelte';
 import { homes, newId } from '../src/lib/groups.svelte';
 import type { LiveStep } from '../src/lib/live_shapes';
 import { devChromium } from './chromium';
