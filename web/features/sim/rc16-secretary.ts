@@ -131,6 +131,7 @@ export class Secretary extends Scene {
     return {
       command: (node, payload) => this.command(payload) ?? base.command(node, payload),
       applied: (node, payload) => this.applied(node, payload, base),
+      liveOpened: (group) => base.liveOpened(group),
       info: (node) => base.info(node),
       workspaces: (node, agent) => base.workspaces(node, agent),
       watchStart: (node, group, member) => base.watchStart(node, group, member),

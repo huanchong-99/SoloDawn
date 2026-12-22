@@ -384,6 +384,8 @@ whose opacity changes. `base.css` holds the one `prefers-reduced-motion: reduce`
 | The card a chip of the waiting strip led to              | its border lights in dawn with a soft halo, holds, and fades (1.6 s); under reduced motion it holds still as long                                                                        |
 | An AI is replying                                        | its row comes as a message does (fade, rise 8 px, scale from 0.98); the three dots breathe in turn (opacity 0.3 → 1, up 2 px, 1.4 s, 180 ms apart)                                       |
 | An AI at work                                            | a dot that breathes; with the dots of a running turn and the dot of a decision the secretary has first, the one motion that loops                                                        |
+| A paragraph an AI writes (live page)                     | its words come one after the other, 42 ms each, longer after a comma or a stop, a pen after the last; at once for who reads back and under reduced motion                                |
+| A document changes while it is open                      | what goes is struck through (`leave`, 620 ms), then the new words are written; several changes 380 ms apart                                                                              |
 | The panel over the chat below 1024 px                    | slides in over a scrim in 320 ms, out in 140 ms                                                                                                                                          |
 | A dialog; a sheet on a phone                             | fade and scale from 0.97; up from the bottom edge                                                                                                                                        |
 | A menu, the stop panel, the mention list                 | fade and scale from 0.96 from the trigger's corner, 160 ms                                                                                                                               |
@@ -490,6 +492,21 @@ comes as a message does, lines on open do not move; lines within a group reorder
 ms (0 under reduced motion), and a pill or a count that changes lands with the spring; a stage's
 segment fills from the left; a line a chip led to flashes `--sky-soft` once. A closed entry leaves
 its group at once, as everything that leaves through a Svelte block does (3.7).
+
+### The live work
+
+The third view of a group (`#/groups/<g>/live/<ai>`) is for reading along while an AI works, so it
+is a page of text, not a console. The AIs are tabs on the page's own ground, the chosen one raised:
+the name, whose AI it is as a pill, and one line of what it does now, which fades as it changes; a
+7 px accent dot says that there is something new. The process is text on the page, 15/1.85, with
+no frame and no author, since the tab names it. Actions are quiet lines in 13 px `--text-3` with a
+glyph, several of one sort as one ("Read 3 files"), and open to the change or to the end of what
+was printed. A document is a sheet on `--surface` with a hairline and radius `--r-lg` that carries its name and when it
+changed; its text is that of a finished page. What the last change changed stands on `--sky-soft`
+with a line under it, and opens a small layer with what was there before. The people who look are
+pictures at the right of the head, with a green dot. Below 1180 px the chat is a drawer behind
+"Group chat", below 860 px "Work" and "Documents" are a segmented control, and on a phone the chat
+is its third choice. Names and lines end in an ellipsis; at no width does one break.
 
 ### 3.9 Creating a group, the AI card's foot and the computers page
 

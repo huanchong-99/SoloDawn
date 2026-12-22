@@ -351,6 +351,12 @@ async function jumpToBoard(match: BoardMatch): Promise<void> {
   focusBoardTarget(match, entry);
 }
 
+/** Whether the main line is out of view: the board has its place, or the live work folds it. */
+const lineAway = () =>
+  route.page === 'board' ||
+  (route.page === 'live' &&
+    !document.querySelector('.scroller')!.checkVisibility({ visibilityProperty: true }));
+
 async function jumpToChat(g: string, id: string, kind?: string): Promise<void> {
   await navigateHash(href('chat', { g }));
   await tick();
@@ -360,7 +366,8 @@ async function jumpToChat(g: string, id: string, kind?: string): Promise<void> {
 /** Routes task cards, approvals, decisions, task-bound confirmations, and thread messages to the
  *  board (`#/groups/<g>/board[/<num>]`), opens the requirement section and task entry, then scrolls
  *  and focuses the target. Plain chat messages, briefs, watch confirmations, and unmounted DOM
- *  tests keep chat behavior. A jump from the waiting strip (`.needbar`) marks its target with
+ *  tests keep chat behavior: the jump stays on the page where the main line is in view, and goes
+ *  to the chat from one where it is not. A jump from the waiting strip (`.needbar`) marks its target with
  *  `data-landing` for a moment. */
 export function jumpToMessage(event: Event, id: string, kind?: string): void {
   event.preventDefault();
@@ -371,7 +378,7 @@ export function jumpToMessage(event: Event, id: string, kind?: string): void {
     void jumpToBoard(match).finally(() => unmark(token));
     return;
   }
-  const chatGroup = route.page === 'board' ? findChatGroup(id) : undefined;
+  const chatGroup = lineAway() ? findChatGroup(id) : undefined;
   if (chatGroup) {
     void jumpToChat(chatGroup.g, id, kind).finally(() => unmark(token));
     return;

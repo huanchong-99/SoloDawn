@@ -139,7 +139,7 @@ describeFeature(feature, ({ Background, Scenario, AfterEachScenario }) => {
         group = alex.store.groups[0];
         await vi.waitFor(() => expect(group.task(t12)).toBeDefined());
         openPage(`#/groups/${g}`);
-        const line = await vi.waitFor(() => one<HTMLAnchorElement>('.line .task-row a'));
+        const line = await vi.waitFor(() => one<HTMLAnchorElement>('.line .task-row .board-link'));
         line.click();
         await settled(() => expect(location.hash).toBe(`#/groups/${g}/board`));
         await openCard();

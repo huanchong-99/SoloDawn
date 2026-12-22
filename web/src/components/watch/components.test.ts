@@ -58,7 +58,7 @@ it('offers request and watch links only on another person’s taken-over AI', ()
   expect(
     document.querySelector('.member .card-foot')!.textContent!.replace(/\s+/g, ' ').trim(),
   ).toBe('Ask to watch Watch');
-  expect(document.querySelector('.member a')!.getAttribute('href')).toBe(
+  expect(document.querySelector('.member .card-foot a')!.getAttribute('href')).toBe(
     `#/terminal/${group.g}/${ai.id}`,
   );
   group.apply([{ ...ai, seq: ai.seq + 2, state: 'working' }]);
@@ -76,7 +76,7 @@ it('disables the watch link on a relayed path and says why', () => {
     group,
     net: { source: 'mock', homes: [far], path: (of: Home) => paths.get(of) },
   });
-  expect(document.querySelector('.member a')).toBeNull();
+  expect(document.querySelector('.member .card-foot a')).toBeNull();
   const watch = document.querySelectorAll<HTMLButtonElement>('.member .card-foot button')[1];
   expect(watch.textContent!.trim()).toBe('Watch');
   expect(watch.disabled).toBe(true);
@@ -85,7 +85,7 @@ it('disables the watch link on a relayed path and says why', () => {
   );
   paths.set(far, { kind: 'direct', rtt: 9, since: 2 });
   flushSync();
-  expect(document.querySelector('.member a')!.textContent!.trim()).toBe('Watch');
+  expect(document.querySelector('.member .card-foot a')!.textContent!.trim()).toBe('Watch');
 });
 
 describe('ask to watch action', () => {

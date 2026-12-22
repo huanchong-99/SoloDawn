@@ -187,9 +187,18 @@
           <Avatar id={ai.id} name={ai.name} cli={ai.cli} />
         </span>
         <div class="grow">
-          <h3>
-            {ai.name}{#if owner}{' '}<span class="owner">· {owner}</span>{/if}
-          </h3>
+          <div class="names">
+            <h3 class="grow">
+              {ai.name}{#if owner}{' '}<span class="owner">· {owner}</span>{/if}
+            </h3>
+            <a
+              class="btn btn-sm btn-ghost to-live"
+              href={href('live', { g: group.g, ai: ai.id })}
+              aria-label={t('live.open.of').replace('{name}', () => ai.name)}
+            >
+              {t('live.open')}
+            </a>
+          </div>
           <p class="st" data-st={status.st}><i></i><span>{status.text}</span></p>
           <p class="sum">
             <span class="cut grow">{runs(host, ai)}</span>
@@ -574,6 +583,18 @@
     .toggle:hover::before {
       opacity: 1;
     }
+  }
+  .names {
+    display: flex;
+    align-items: start;
+    gap: var(--sp-2);
+  }
+  /* The way to the AI's work stands over the layer that opens the card. */
+  .to-live {
+    z-index: 2;
+    margin: -4px 0 -6px;
+    padding-inline: 8px;
+    color: var(--sky);
   }
   .toggle:focus-visible {
     outline-color: transparent;

@@ -5,6 +5,7 @@
 import type * as p from '../../src/lib/proto';
 import { Host } from './host';
 import { ids } from './ids';
+import { Work } from './live';
 import type { SimNode } from './node';
 import { Ops } from './ops';
 import { noteEdit, notePut } from './memory';
@@ -24,6 +25,7 @@ export class Director extends Scene implements Hands {
   readonly talk: Talk;
   readonly people: People;
   readonly host: Host;
+  readonly work: Work;
 
   constructor(world: World) {
     super(world);
@@ -32,6 +34,8 @@ export class Director extends Scene implements Hands {
     this.talk = new Talk(world, this.tasks);
     this.people = new People(world);
     this.host = new Host(world, this.tasks, this.talk, this.people);
+    this.work = new Work(world);
+    this.tasks.said = (g, t, text) => this.work.said(g, t, text);
     world.hands = this;
     new Secretary(world, this).install();
   }
@@ -146,6 +150,9 @@ export class Director extends Scene implements Hands {
     this.world.after(3000, () => this.talk.brief(g, secretary, request, card, state.note ?? ''));
   }
 
+  liveOpened(g: string) {
+    this.work.opened(g);
+  }
   info(node: SimNode) {
     return this.host.info(node);
   }

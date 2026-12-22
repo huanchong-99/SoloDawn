@@ -364,15 +364,10 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         expect(document.activeElement?.getAttribute('aria-label')).toBe('Close the panel');
       });
       And('the head, the main line and the composer behind it cannot be reached', () => {
-        expect(behind().map((part) => part.hasAttribute('inert'))).toEqual([
-          true,
-          true,
-          true,
-          true,
-        ]);
+        expect(behind().map((part) => part.hasAttribute('inert'))).toEqual([true, true, true]);
         expect(one('.chat-head').contains(one('.side-open'))).toBe(true);
-        expect(one('.scroller[inert]').getAttribute('aria-label')).toBe('Main line');
-        expect(all('.dock[inert] .composer')).toHaveLength(1);
+        expect(one('.talk[inert] .scroller').getAttribute('aria-label')).toBe('Main line');
+        expect(all('.talk[inert] .dock .composer')).toHaveLength(1);
       });
       When('the person presses Escape', () => escape({}));
       Then('the side panel is closed and focus is on "People and details"', () => {
@@ -380,12 +375,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
         expect(document.activeElement).toBe(one('.side-open'));
       });
       And('the chat can be reached again', () => {
-        expect(behind().map((part) => part.hasAttribute('inert'))).toEqual([
-          false,
-          false,
-          false,
-          false,
-        ]);
+        expect(behind().map((part) => part.hasAttribute('inert'))).toEqual([false, false, false]);
       });
       When('the person presses "People and details" and then "Close the panel"', async () => {
         await press('.side-open');

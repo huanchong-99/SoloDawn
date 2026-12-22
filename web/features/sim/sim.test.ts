@@ -311,6 +311,7 @@ describe('the demo world', () => {
     };
     expect(listed.workspaces.map((folder) => folder.path)).toEqual([
       '/Users/alex/dev/solodawn-site',
+      '/Users/alex/dev/split-bill',
       '/Users/alex/dev/blog',
       '/Users/alex/dev/design-system',
       '/Users/alex/notes',

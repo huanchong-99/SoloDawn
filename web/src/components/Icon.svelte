@@ -28,6 +28,8 @@
     // triangle-alert
     alert:
       '<path d="m21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01"/>',
+    // search
+    search: '<path d="m21 21l-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
     // check
     check: '<path d="M20 6L9 17l-5-5"/>',
     // shield

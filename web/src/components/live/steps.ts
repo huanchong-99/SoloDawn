@@ -1,0 +1,87 @@
+// The steps of an AI's work as the lines of a page (planning/contracts/live.md section 2).
+import type { Group } from '../../lib/groups.svelte';
+import type { LiveStep } from '../../lib/live_shapes';
+import { statusOf } from '../../lib/members';
+import { t, type Key } from '../../lib/prefs.svelte';
+import type { AIMemberRow } from '../../lib/proto';
+import { dayOf } from '../../lib/when';
+
+/** What a line of actions is about: looking, changing files, or running commands. */
+export type About = 'look' | 'edit' | 'run';
+
+export type Line =
+  | { k: 'say'; key: number; step: LiveStep }
+  /** Actions of one sort in a row, with no words between them. */
+  | { k: 'acts'; key: number; about: About; steps: LiveStep[] }
+  /** A turn that failed. */
+  | { k: 'stop'; key: number }
+  /** The work goes on with another task, or on another day. */
+  | { k: 'turn'; key: number; task?: string };
+
+const about = ({ act }: LiveStep): About => (act === 'edit' || act === 'run' ? act : 'look');
+
+/** The lines that steps are drawn as, oldest first. The key of a line is the number of its first
+ *  step, so a line that more actions join stays the same. */
+export function lines(steps: LiveStep[]) {
+  const out: Line[] = [];
+  let before: LiveStep | undefined;
+  for (const step of steps) {
+    if (before && (before.task !== step.task || dayOf(before.n) !== dayOf(step.n)))
+      out.push({ k: 'turn', key: step.n - 0.5, task: step.task });
+    before = step;
+    const last = out.at(-1);
+    if (step.k === 'say') out.push({ k: 'say', key: step.n, step });
+    else if (step.k === 'act') {
+      if (last?.k === 'acts' && last.about === about(step)) last.steps.push(step);
+      else out.push({ k: 'acts', key: step.n, about: about(step), steps: [step] });
+    } else if (step.k === 'end' && step.text === 'failed') out.push({ k: 'stop', key: step.n });
+  }
+  // A new stretch with nothing in it yet is not announced.
+  while (out.at(-1)?.k === 'turn') out.pop();
+  return out;
+}
+
+/** The last part of a path. */
+export const base = (path: string) => path.split(/[\\/]/).at(-1) || path;
+
+const of = (step: LiveStep) => {
+  const text = step.text ?? '';
+  return step.act === 'read' || step.act === 'edit' ? base(text) : text;
+};
+
+/** What was done, as one part of a sentence. An act that this client does not know is a tool. */
+function said(act: string, steps: LiveStep[]) {
+  const known = ['read', 'search', 'edit', 'run'].includes(act) ? act : 'other';
+  const files = act === 'read' || act === 'edit';
+  const n = files ? new Set(steps.map(({ text }) => text)).size : steps.length;
+  return t(`live.act.${known}.${n === 1 ? 'one' : 'many'}` as Key)
+    .replace('{n}', String(n))
+    .replace('{what}', () => of(steps[0]));
+}
+
+/** A line of actions in words: "Read 3 files, searched 2 times". */
+export function saying(steps: LiveStep[]) {
+  const known = ({ act }: LiveStep) => (act === 'read' || act === 'search' ? act : 'other');
+  const first = steps[0].act;
+  if (first === 'edit' || first === 'run') return said(first, steps);
+  return [...Map.groupBy(steps, known)]
+    .map(([act, each]) => said(act, each))
+    .map((part, i) => (i ? part[0].toLowerCase() + part.slice(1) : part))
+    .join(t('live.act.join'));
+}
+
+/** The words of a step without the marks of Markdown, for one line. */
+const plain = (text: string) => text.replace(/^[#>\s-]+|[*`]/g, '').split('\n')[0];
+
+/** What an AI does now, in one line: at work the last thing it said or did, else its status. */
+export function nowLine(group: Group, ai: AIMemberRow, steps: LiveStep[]) {
+  const status = statusOf(group, ai);
+  const last = steps.findLast(({ k }) => k !== 'msg' && k !== 'end');
+  if (ai.state !== 'working' || !last || last.n < ai.since) return status;
+  const text = last.k === 'say' ? plain(last.text!) : saying([{ act: 'edit', ...last }]);
+  return { ...status, text };
+}
+
+/** The CLIs that tell what they do as they work. */
+const telling = ['claude', 'codex'];
+export const tells = ({ cli }: AIMemberRow) => telling.includes(cli);

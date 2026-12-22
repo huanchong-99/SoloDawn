@@ -822,6 +822,27 @@ describe('jumpToMessage to the board', () => {
     expect(document.activeElement).toBe(txtEl);
   });
 
+  it.each([
+    ['stays with the live work while the main line is beside it', true, '/live'],
+    ['goes to the chat from live work that has folded the main line', false, ''],
+  ])('%s', async (_, shown, page) => {
+    const env = await loadBoardEnv();
+    env.group.apply([env.row('row-msg-text', { id: 'txt-1', thread: null, main: true })]);
+    const line = document.body.appendChild(document.createElement('div'));
+    line.className = 'scroller';
+    const looked = (line.checkVisibility = vi.fn(() => shown));
+    const text = document.body.appendChild(makeBoardNode());
+    text.id = 'm-txt-1';
+    location.hash = `#/groups/${env.group.g}/live`;
+    await vi.waitFor(() => expect(env.route.page).toBe('live'));
+
+    env.jumpToMessage(new MouseEvent('click'), 'txt-1', 'text');
+    await vi.waitFor(() => expect(document.activeElement).toBe(text));
+    expect(location.hash).toBe(`#/groups/${env.group.g}${page}`);
+    // A drawer that is closed is there, only not visible.
+    expect(looked.mock.calls).toEqual([[{ visibilityProperty: true }]]);
+  });
+
   // Two General tasks with a thread message each, and two main-line texts. Only `#b-t-1` and
   // `#m-txt-1` are on the page, so a jump to `th-2` or `txt-2` lands nowhere.
   async function loadMarkEnv(page: 'board' | 'chat') {
