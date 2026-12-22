@@ -434,7 +434,7 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   };
   const whole = (scope: string) => {
     expect(text(`${scope} .quote`)).toBe(`rules.md “${passage}”`);
-    expect(one(`${scope} .quote b`).title).toBe('docs/plans/rules.md');
+    expect(one(`${scope} .quote strong`).title).toBe('docs/plans/rules.md');
   };
   const answered = () =>
     home.asked
@@ -526,6 +526,8 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
   type World = {
     change(g: string, r: string, id: string, fields: object): void;
     home(g: string): TestHome;
+    rows(g: string): Record<string, unknown>[];
+    write(g: string, row: object): void;
   };
   const sheet = [
     '# Rules',
@@ -725,5 +727,34 @@ describeFeature(feature, ({ Background, Scenario, ScenarioOutline, AfterEachScen
     Then('it stands well away from them, where the menu of the system does not come', () =>
       away('part 27.'),
     );
+    When('somebody else asks to correct that AI, and the person goes to the chat', async () => {
+      await page!.evaluate(
+        ([group, ai, by, quote, text]) => {
+          const { world } = window as unknown as { world: World };
+          const rows = world.rows(group);
+          const said = rows.find((row) => row.r === 'msg' && row.kind === 'text')!;
+          const to = [rows.find((row) => row.r === 'member' && row.id === ai)!.user];
+          const about = { ...said, main: true, thread: null, ts: Date.now() };
+          const at = { n: 1, doc: 'docs/rules.md', quote };
+          world.write(group, { ...about, id: 'told', by, text, mentions: [ai], body: { at } });
+          const card = { id: 'asks', by: 'system', kind: 'confirm', re: 'told', text: '' };
+          const body = { what: 'direct', ai, to };
+          world.write(group, { ...about, ...card, body, state: { status: 'pending' } });
+        },
+        [ids.meal, ids.ke, ids.ajie, passage.slice(0, 200), remark] as const,
+      );
+      await page!.evaluate((to) => (location.hash = to), `#/groups/${ids.meal}`);
+    });
+    Then('the strip over the chat shows all of the words on the screen', async () => {
+      const strip = page!.locator('.top .needbar');
+      const words = await spot(strip.locator('.quote'));
+      expect(words.x).toBeGreaterThan(0);
+      expect(words.x + words.width).toBeLessThan(390);
+      const cut = await strip.evaluate((e) => [
+        e.scrollWidth - e.clientWidth,
+        e.scrollHeight - e.clientHeight,
+      ]);
+      expect(cut).toEqual([0, 0]);
+    });
   });
 });

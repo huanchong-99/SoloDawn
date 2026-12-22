@@ -116,3 +116,5 @@ Feature: Correcting an AI in its live work
     Then "This is wrong" stands at its right edge, inside the page
     When the person selects words
     Then it stands well away from them, where the menu of the system does not come
+    When somebody else asks to correct that AI, and the person goes to the chat
+    Then the strip over the chat shows all of the words on the screen

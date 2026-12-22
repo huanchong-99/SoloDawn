@@ -214,7 +214,8 @@
       background: color-mix(in srgb, var(--sky) 34%, transparent);
     }
   }
-  /* Whose words those are, as a small flag on their first letter. */
+  /* Who talks about those words, as a small flag on their first letter. It stands over the line
+     above, so it leaves again; the picture beside the words stays. */
   b {
     padding: 2px 8px;
     border-radius: 7px 7px 7px 0;
@@ -226,7 +227,16 @@
     white-space: nowrap;
     translate: 0 -100%;
     transform-origin: 0 100%;
-    animation: land var(--dur-4) var(--spring);
+    opacity: 0;
+    animation:
+      flag 6s var(--ease),
+      land var(--dur-4) var(--spring);
+  }
+  @keyframes flag {
+    0%,
+    94% {
+      opacity: 1;
+    }
   }
   .notes {
     z-index: 2;

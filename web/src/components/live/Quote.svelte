@@ -9,7 +9,7 @@
 </script>
 
 <span class="quote">
-  {#if at.doc}<b title={at.doc}><Icon name="doc" sm />{base(at.doc)}</b>{/if}
+  {#if at.doc}<strong title={at.doc}><Icon name="doc" sm />{base(at.doc)}</strong>{/if}
   {t('live.quote').replace('{quote}', () => at.quote)}
 </span>
 
@@ -23,12 +23,12 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  b {
+  strong {
     margin-right: 6px;
     color: var(--text);
     font-weight: 500;
   }
-  b :global(.i) {
+  strong :global(.i) {
     width: 14px;
     height: 14px;
     margin-right: 4px;
