@@ -586,6 +586,7 @@ func runProcessLoop(h *Host, rt *runtimePart, lp *liveProc) {
 	for e := range lp.proc.Events() {
 		handleProcessEvent(h, rt, lp, e)
 	}
+	liveOf(h).exited(h, rt, lp)
 	h.diag.Info("proc.exit", diagSession(lp.key, "agent", lp.session.Agent, "why", diagExitWhy(rt, lp))...)
 	h.Sessions.Forget(lp.token)
 	if !rt.dropIfSettling(lp) {

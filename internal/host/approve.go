@@ -7,9 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"sort"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/huanchong-99/SoloDawn/internal/proto"
 	"github.com/huanchong-99/SoloDawn/internal/store"
@@ -428,18 +428,21 @@ func optionalWhy(why string) *string {
 	return &short
 }
 
+// shortenJSONText returns the longest beginning of text that has at most limit
+// bytes as JSON text, and whether it left anything out. JSON text is never
+// shorter than text itself.
 func shortenJSONText(text string, limit int) (string, bool) {
-	if len(marshalWire(text)) <= limit {
-		return text, false
-	}
-	cut := 0
-	for {
-		_, width := utf8.DecodeRuneInString(text[cut:])
-		if len(marshalWire(text[:cut+width])) > limit {
-			return text[:cut], true
-		}
-		cut += width
-	}
+	runes := []rune(text[:min(len(text), limit)])
+	over := func(n int) bool { return len(marshalWire(string(runes[:n]))) > limit }
+	short := string(runes[:sort.Search(len(runes)+1, over)-1])
+	return short, len(short) < len(text)
+}
+
+// endOfJSONText is the longest end of text that shortenJSONText would keep.
+func endOfJSONText(text string, limit int) string {
+	runes := []rune(text[max(0, len(text)-limit):])
+	over := func(n int) bool { return len(marshalWire(string(runes[len(runes)-n:]))) > limit }
+	return string(runes[len(runes)+1-sort.Search(len(runes)+1, over):])
 }
 
 func hashApprovalInput(raw json.RawMessage) string {

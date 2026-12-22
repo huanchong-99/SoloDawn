@@ -420,6 +420,13 @@ func (t *Sessions) SetTurn(key SessionKey, turn Turn) {
 	t.turns[key] = turn
 }
 
+// Turn returns the turn that SetTurn noted last for a session.
+func (t *Sessions) Turn(key SessionKey) Turn {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.turns[key]
+}
+
 // Calling marks that a call of one of the node's tools, or a permission
 // request, is open for a session until done is called, once. While one is
 // open a turn is not silent (contracts/drivers.md 1.2, step 6).
