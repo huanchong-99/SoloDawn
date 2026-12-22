@@ -623,11 +623,17 @@ func sessionTaskObsolete(h *Host, group string, s Session) bool {
 	return ok && (task.State == "done" || task.State == "cancelled" || task.Assignee != s.Member)
 }
 
+// taskSubmitted reports whether the home has accepted the task of s from its AI.
+func taskSubmitted(h *Host, s Session) bool {
+	task, _ := lookupTaskRow(h, s.Group, s.Task)
+	return task.State == "done" && task.Assignee == s.Member
+}
+
 // endLimitOfSubmitter ends what a failed sign-in left of the AI that submitted
 // the task of s: only its assignee's report makes a task done, so its CLI's
 // sign-in works, and the session closes before the CLI can say so itself.
 func endLimitOfSubmitter(h *Host, s Session) {
-	if task, _ := lookupTaskRow(h, s.Group, s.Task); task.State != "done" || task.Assignee != s.Member {
+	if !taskSubmitted(h, s) {
 		return
 	}
 	stateOf(h).endLoginLimit([]memberHomeSlot{{s.Home, s.Group, s.Member}})

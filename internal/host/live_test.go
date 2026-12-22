@@ -80,6 +80,12 @@ func (r *liveRig) began(turn Turn, items ...proto.Item) {
 	r.report(Event{Kind: TurnBegan})
 }
 
+// task puts the row of the task as the home would.
+func (r *liveRig) task(state, assignee string) {
+	row := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: runTask1}, Group: runGroup1, State: state, Assignee: assignee, Depends: []string{}}
+	r.h.Rows.Put(runGroup1, "task", runTask1, json.RawMessage(marshalWire(row)))
+}
+
 func ended(status string) Event { return Event{Kind: TurnEnded, Status: status} }
 
 func did(a Action) Event { return Event{Kind: Did, Action: &a} }
@@ -219,15 +225,49 @@ func TestLiveMessagesOfATurnThatGoesOn(t *testing.T) {
 	}
 }
 
+// No turn comes after the one that submits the task, so it names what is owed
+// too, also when it is a jump turn; nothing is owed after it. A jump turn that
+// leaves the task open still leaves what is owed to the turn that goes on.
+func TestLiveLastTurnOfATaskNamesWhatIsOwed(t *testing.T) {
+	ends := func(r *liveRig) { r.drv.lastProc().emit(ended("completed")) }
+	closed := func(r *liveRig) { Runner.Close(r.h, liveTask) }
+	for name, c := range map[string]struct {
+		state       string
+		end         func(r *liveRig)
+		names, next string
+	}{
+		"ends by itself": {"done", ends, `"msgs":["m1","m2"],`, ""},
+		"is closed":      {"done", closed, `"msgs":["m1","m2"],`, ""},
+		"is not over":    {"active", ends, `"msgs":["m2"],`, `"msgs":["m1"],`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			liveBubble(t, func(r *liveRig) {
+				r.began(Turn{Kind: ItemsTurn}, mention("m1"))
+				r.report(ended("interrupted"))
+				liveOf(r.h).give(liveTask, []verifiedItem{{item: mention("m2")}})
+				if err := Runner.Turn(t.Context(), r.h, liveTask, "go", Turn{Kind: ItemsTurn, Jump: true}); err != nil {
+					t.Fatal(err)
+				}
+				r.task(c.state, runAI1)
+				c.end(r)
+				r.want(
+					`{"k":"msg","msg":"m1"}`, `{"k":"end","text":"interrupted","msgs":["m1"],"edits":0}`,
+					`{"k":"msg","msg":"m2"}`, `{"k":"end","text":"completed",`+c.names+`"edits":0}`,
+				)
+				r.began(Turn{Kind: ContinueTurn})
+				r.report(ended("completed"))
+				r.want(`{"k":"end","text":"completed",` + c.next + `"edits":0}`)
+			})
+		})
+	}
+}
+
 // A CLI that exits in its turn reports no end; the host gives it one.
 func TestLiveEndOfATurnWhoseCLIExits(t *testing.T) {
 	leave := func(r *liveRig) { r.drv.lastProc().finishExit() }
 	closed := func(r *liveRig) { Runner.Close(r.h, liveTask) }
 	task := func(state, assignee string) func(r *liveRig) {
-		return func(r *liveRig) {
-			row := proto.TaskRow{RowHeader: proto.RowHeader{Type: "task", ID: runTask1}, Group: runGroup1, State: state, Assignee: assignee, Depends: []string{}}
-			r.h.Rows.Put(runGroup1, "task", runTask1, json.RawMessage(marshalWire(row)))
-		}
+		return func(r *liveRig) { r.task(state, assignee) }
 	}
 	for name, c := range map[string]struct {
 		before, end func(r *liveRig)
