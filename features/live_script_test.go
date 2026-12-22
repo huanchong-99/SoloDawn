@@ -3,6 +3,7 @@
 package features
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ type cliAct struct {
 	say       string
 	file      string
 	text      string // of the file, or what the command printed
+	before    string // of a file that an earlier session wrote
 	untold    bool   // the CLI reports nothing of the file
 	run       string
 	waitFor   string
@@ -100,7 +102,7 @@ func (s *cliScript) write(act cliAct) {
 		return
 	}
 	path := filepath.Join(s.folder, filepath.FromSlash(act.file))
-	before := s.files[act.file]
+	before := cmp.Or(s.files[act.file], act.before)
 	s.files[act.file] = act.text
 	result := map[string]any{"type": "create", "filePath": path, "content": act.text, "structuredPatch": []any{}, "originalFile": nil}
 	if before != "" {

@@ -74,6 +74,10 @@ func e2eLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^Alex has Nova start a task, in which it writes the rules, changes them for Pat and, interrupted again, finishes the task at once$`, func() error {
 		return w.novaWorks(append(twice, cliTurn{acts: []cliAct{already, submit}})...)
 	})
+	sc.Step(`^Alex has Nova start a task, in which it writes the rules, and for Pat another one, in which it changes them and holds$`, func() error {
+		changes := []cliAct{{file: e2eLiveRules, text: e2eLivePerson, before: e2eLiveEvenly}, {waitFor: e2eLiveGoOn}, submit}
+		return w.novaStarts([]cliTurn{{acts: append(rules, submit)}}, []cliTurn{{acts: changes}})
+	})
 	sc.Step(`^Alex has Nova start a task, in which it counts to four$`, func() error {
 		return w.novaWorks(cliTurn{acts: []cliAct{{say: "One."}, {waitFor: "two"}, {say: "Two."}, {say: "Three."},
 			{file: "three", text: "said", untold: true}, {waitFor: e2eLiveGoOn}, {say: "Four."}, submit}})
@@ -81,6 +85,13 @@ func e2eLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 	sc.Step(`^Nova goes on and ends its task$`, func() error { return errors.Join(w.sign(e2eLiveGoOn), w.taskEnds()) })
 	sc.Step(`^Nova ends its task$`, w.taskEnds)
 	sc.Step(`^Pat was sent this work of the task:$`, w.sent)
+	sc.Step(`^Pat was sent this work of Nova's next task, and the correction is not done:$`, func(table *godog.Table) error {
+		if err := errors.Join(w.nextTask(), w.sent(table)); err != nil {
+			return err
+		}
+		fix, err := w.fix("correction", func(proto.Fix) bool { return true })
+		return errors.Join(err, homeLiveSame(fix.Status, "got"))
+	})
 	sc.Step(`^Pat was sent this work of the task, while Nova still works on it:$`, func(table *godog.Table) error {
 		if err := w.sent(table); err != nil {
 			return err
@@ -116,14 +127,8 @@ func e2eLiveCorrectSteps(sc *godog.ScenarioContext, w *e2eLiveWorld) {
 	sc.Step(`^Alex agrees$`, func() error { return w.confirm("Q", "card") })
 	sc.Step(`^Alex refuses$`, func() error { return errors.Join(w.act("Q", "deny", "card"), w.answer("ok")) })
 	sc.Step(`^(?:the )?(correction|Alex's correction) is done with (\d+) edits?$`, func(name string, edits int) error {
-		var fix *proto.Fix
-		if err := w.await(w.pat, name+" to be done", func() bool {
-			fix = w.pat.msgs[w.ids[name]].Fix
-			return fix != nil && fix.Status == "done"
-		}); err != nil {
-			return err
-		}
-		return homeLiveSame(fmt.Sprint(fix.Edits), fmt.Sprint(edits))
+		fix, err := w.fix(name, func(fix proto.Fix) bool { return fix.Status == "done" })
+		return errors.Join(err, homeLiveSame(fmt.Sprint(fix.Edits), fmt.Sprint(edits)))
 	})
 	sc.Step(`^Nova was given the correction in a turn that reads:$`, func(want *godog.DocString) error {
 		turns, err := w.turnsWithWords()
@@ -233,25 +238,40 @@ func (w *e2eLiveWorld) lines(steps []proto.LiveStep) []string {
 	return lines
 }
 
-// novaWorks has Alex ask Nova, and Nova start a task with these turns. A script is read when a CLI starts, so the
-// group session itself puts that of the task session in place before it starts the task.
-func (w *e2eLiveWorld) novaWorks(turns ...cliTurn) error {
+// novaWorks has Alex ask Nova, and Nova start a task with these turns.
+func (w *e2eLiveWorld) novaWorks(turns ...cliTurn) error { return w.novaStarts(turns) }
+
+// novaStarts has Alex ask Nova, and Nova start a task in each turn of its group session, with the turns of that task.
+// A script is read when a CLI starts, so the group session itself puts that of the task session in place before it
+// starts the task.
+func (w *e2eLiveWorld) novaStarts(tasks ...[]cliTurn) error {
 	c := w.cast
-	group := claudeWorkScript(w.folder, cliTurn{acts: []cliAct{
-		{file: filepath.Join(c.Q1.Root, s2QTeamCLI+".json"), text: claudeWorkScript(w.folder, turns...), untold: true},
-		{call: "start_task", arguments: map[string]any{"title": "Split the bill", "plan": "Write the rules, then the program."}},
-	}})
-	if err := c.WriteScript(c.Q1, s2QTeamCLI, group); err != nil {
+	var group []cliTurn
+	for _, turns := range tasks {
+		group = append(group, cliTurn{acts: []cliAct{
+			{file: filepath.Join(c.Q1.Root, s2QTeamCLI+".json"), text: claudeWorkScript(w.folder, turns...), untold: true},
+			{call: "start_task", arguments: map[string]any{"title": "Split the bill", "plan": "Write the rules, then the program."}},
+		}})
+	}
+	if err := c.WriteScript(c.Q1, s2QTeamCLI, claudeWorkScript(w.folder, group...)); err != nil {
 		return err
 	}
 	if err := w.mention("Q", "Nova", "main", "Write a program that splits a bill.", "asked"); err != nil {
 		return err
 	}
+	return w.nextTask()
+}
+
+// nextTask goes on to the task of Nova that is not over.
+func (w *e2eLiveWorld) nextTask() error {
 	return w.await(w.pat, "Nova's task", func() bool {
-		for id := range w.pat.tasks {
-			w.task = proto.ID(id)
+		for id, task := range w.pat.tasks {
+			if task.State != "done" {
+				w.task = proto.ID(id)
+				return true
+			}
 		}
-		return w.task != ""
+		return false
 	})
 }
 
@@ -312,6 +332,17 @@ func (w *e2eLiveWorld) corrects(actor, name string, version int, quote, words st
 		"re": w.task, "body": proto.TextBody{At: &proto.TextAt{N: doc.N, Doc: doc.Text, Quote: quote}},
 	})
 	return errors.Join(err, w.answer("ok"))
+}
+
+// fix waits until Pat was sent how far Nova is with a correction, and that is as wanted.
+func (w *e2eLiveWorld) fix(name string, wanted func(proto.Fix) bool) (fix proto.Fix, err error) {
+	err = w.await(w.pat, "how far "+name+" is", func() bool {
+		if noted := w.pat.msgs[w.ids[name]].Fix; noted != nil {
+			fix = *noted
+		}
+		return fix.Status != "" && wanted(fix)
+	})
+	return fix, err
 }
 
 func (w *e2eLiveWorld) asksAlex() error {

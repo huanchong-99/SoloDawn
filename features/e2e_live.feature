@@ -101,6 +101,18 @@ Feature: The live work of an AI between two people's computers
     And the correction is done with 1 edit
     And Alex's correction is done with 0 edits
 
+  Scenario: Pat corrects the document of a finished task, and the correction is done when Nova has changed it in a new one
+    Given Alex has Nova start a task, in which it writes the rules, and for Pat another one, in which it changes them and holds
+    And Nova ends its task
+    When Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."
+    And Alex agrees
+    Then Pat was sent this work of Nova's next task, and the correction is not done:
+      | step                     |
+      | edit docs/rules.md +3 -3 |
+      | doc docs/rules.md        |
+    When Nova goes on and ends its task
+    Then the correction is done with 1 edit
+
   Scenario: Pat's correction that Alex refuses never reaches the AI
     Given Alex has Nova start a task, in which it runs its program, writes down the rules and holds
     When Pat corrects "Split the total evenly." in the document with "No, by person: Kim had no wine."

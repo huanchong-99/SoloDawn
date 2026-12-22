@@ -67,17 +67,37 @@ func (r *liveRig) report(events ...Event) {
 	}
 }
 
-// began reports the start of a turn of that kind with those items.
-func (r *liveRig) began(turn Turn, items ...proto.Item) {
+// began reports the start of a turn of the task with those items.
+func (r *liveRig) began(turn Turn, items ...proto.Item) { r.beganIn(liveTask, turn, items...) }
+
+func (r *liveRig) beganIn(key SessionKey, turn Turn, items ...proto.Item) {
 	batch := make([]verifiedItem, len(items))
 	for i, item := range items {
 		batch[i].item = item
 	}
 	if turn.Kind == ItemsTurn {
-		liveOf(r.h).give(liveTask, batch)
+		liveOf(r.h).give(key, batch)
 	}
-	r.h.Sessions.SetTurn(liveTask, turn)
-	r.report(Event{Kind: TurnBegan})
+	r.h.Sessions.SetTurn(key, turn)
+	r.h.Report(key, Event{Kind: TurnBegan})
+}
+
+// startTask has the AI call start_task in its group session, whose home does
+// that before it answers, and makes the session of the task.
+func (r *liveRig) startTask(answer string, before func()) SessionKey {
+	r.t.Helper()
+	key := liveGroup
+	r.home.cmdFn = func(cmd map[string]any) (json.RawMessage, error) {
+		if cmd["t"] == "task" {
+			key.Task = cmd["id"].(string)
+			before()
+		}
+		return json.RawMessage(answer), nil
+	}
+	s, _ := r.h.Sessions.Get(liveGroup)
+	Tools["start_task"].Call(r.t.Context(), r.h, Caller{Session: s}, json.RawMessage(`{"title":"T","plan":"P"}`))
+	r.session(makeRunSession(key, TaskSession, r.folder))
+	return key
 }
 
 // task puts the row of the task as the home would.
@@ -223,6 +243,81 @@ func TestLiveMessagesOfATurnThatGoesOn(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A correction of finished work reaches the group session, which changes no
+// file: its AI starts a task for it. The turns of that task name the message,
+// and those of the group session do not, however they end.
+func TestLiveMessagesGoOverToTheTaskThatATurnStarts(t *testing.T) {
+	const started, refused = `{"re":1,"ok":true,"num":4}`, `{"re":1,"err":{"code":"conflict","msg":"no"}}`
+	jump, assign := Turn{Kind: ItemsTurn, Jump: true}, proto.Item{Why: "assign"}
+	end := func(status, names string) string {
+		return `{"k":"end","text":"` + status + `",` + names + `"edits":0}`
+	}
+	liveBubble(t, func(r *liveRig) {
+		group := func(events ...Event) {
+			for _, e := range events {
+				r.h.Report(liveGroup, e)
+			}
+		}
+		works := func(task SessionKey, names string) {
+			t.Helper()
+			r.beganIn(task, Turn{Kind: ItemsTurn}, assign)
+			r.h.Report(task, ended("completed"))
+			r.want(end("completed", names))
+		}
+		none := func() {}
+
+		// The next correction interrupts the turn after it has started its task.
+		r.beganIn(liveGroup, jump, mention("c1"))
+		first := r.startTask(started, none)
+		group(ended("interrupted"))
+		r.beganIn(liveGroup, jump, mention("c2"))
+		second := r.startTask(started, none)
+		group(ended("completed"))
+		r.beganIn(liveGroup, Turn{Kind: ContinueTurn})
+		group(ended("completed"))
+		r.want(
+			`{"k":"msg","msg":"c1"}`, end("interrupted", ""),
+			`{"k":"msg","msg":"c2"}`, end("completed", ""),
+			end("completed", ""),
+		)
+		works(first, `"msgs":["c1"],`)
+		works(second, `"msgs":["c2"],`)
+		works(first, "")
+
+		// It interrupts the turn before that has started one: what the turn
+		// that goes on has to do is not the task of the other correction.
+		r.beganIn(liveGroup, jump, mention("c3"))
+		group(ended("interrupted"))
+		r.beganIn(liveGroup, jump, mention("c4"))
+		task := r.startTask(started, none)
+		group(ended("completed"))
+		r.beganIn(liveGroup, Turn{Kind: ContinueTurn})
+		group(ended("completed"))
+		r.want(
+			`{"k":"msg","msg":"c3"}`, end("interrupted", `"msgs":["c3"],`),
+			`{"k":"msg","msg":"c4"}`, end("completed", ""),
+			end("completed", `"msgs":["c3"],`),
+		)
+		works(task, `"msgs":["c4"],`)
+
+		// It interrupts the turn while the home answers. That turn stays over.
+		r.beganIn(liveGroup, jump, mention("c5"))
+		task = r.startTask(started, func() { group(ended("interrupted")) })
+		group(ended("completed"))
+		r.beganIn(liveGroup, Turn{Kind: ContinueTurn})
+		group(ended("completed"))
+		r.want(`{"k":"msg","msg":"c5"}`, end("interrupted", `"msgs":["c5"],`), end("completed", ""))
+		works(task, `"msgs":["c5"],`)
+
+		// The home refuses the task: the group session answers for the message.
+		r.beganIn(liveGroup, jump, mention("c6"))
+		task = r.startTask(refused, none)
+		group(ended("completed"))
+		r.want(`{"k":"msg","msg":"c6"}`, end("completed", `"msgs":["c6"],`))
+		works(task, "")
+	})
 }
 
 // No turn comes after the one that submits the task, so it names what is owed
