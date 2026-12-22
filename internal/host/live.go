@@ -1,0 +1,305 @@
+package host
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/huanchong-99/SoloDawn/internal/proto"
+)
+
+func init() { Register(Listeners, "live", listenLive) }
+
+// The limits of a step (contracts/live.md section 2), in bytes of JSON text.
+const (
+	liveTextLimit = 1 << 10
+	liveSayLimit  = 8 << 10
+	liveOutLimit  = 4 << 10
+	liveDiffLimit = 8 << 10
+	liveDocLimit  = 40 << 10
+)
+
+// A liveStep is a step on its way to the home. A document is read when the
+// step is sent: doc is that document, nil for every other step.
+type liveStep struct {
+	proto.LiveStep
+	doc *liveDoc
+}
+
+// A liveDoc is a document the home of its queue was told of. sent is the hash
+// of the text it was sent last; only the home's sender uses it.
+type liveDoc struct {
+	name, file string
+	sent       [sha256.Size]byte
+}
+
+type liveDocKey struct{ member, name string }
+
+// liveGiven is what the items of a session's next turn give the AI: the
+// messages of the mentions, and whether the turn goes on with a task.
+type liveGiven struct {
+	msgs   []proto.ID
+	goesOn bool
+}
+
+// goingOn is the turns that go on with the turn before them
+// (flows/agent-turn.md step 14 and section E).
+var goingOn = []TurnKind{ContinueTurn, ResumedTurn, OnlineTurn, ReplacedTurn}
+
+// listenLive turns what an AI says and does, and the ends of its turns, into
+// steps (contracts/live.md sections 2 and 4).
+func listenLive(h *Host, key SessionKey, e Event) {
+	s, ok := h.Sessions.Get(key)
+	if !ok {
+		return
+	}
+	switch e.Kind {
+	case Said:
+		liveOf(h).add(h, s, saySteps(e.Words)...)
+	case Did:
+		liveOf(h).did(h, s, *e.Action)
+	case TurnBegan:
+		liveOf(h).began(h, s, h.Sessions.Turn(key))
+	case TurnEnded:
+		liveOf(h).ended(h, s, e.Status)
+	}
+}
+
+// give notes what the items of the turn a session is about to get mean for
+// its steps. Delivery calls it before it hands the turn to the runtime.
+func (lp *livePart) give(key SessionKey, batch []verifiedItem) {
+	var given liveGiven
+	for _, v := range batch {
+		switch v.item.Why {
+		case "mention":
+			given.msgs = append(given.msgs, v.item.Msg)
+		case "resume":
+			given.goesOn = true
+		}
+	}
+	lp.mu.Lock()
+	lp.given[key] = given
+	lp.mu.Unlock()
+}
+
+// began opens a turn with the messages it gives the AI. A turn that goes on
+// takes over the messages of the turns that did not complete; a jump turn
+// leaves them for the turn after it, and any other turn drops them.
+func (lp *livePart) began(h *Host, s Session, turn Turn) {
+	key := s.SessionKey
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	var given liveGiven
+	if turn.Kind == ItemsTurn {
+		given = lp.given[key]
+	}
+	msgs := given.msgs
+	switch {
+	case given.goesOn || slices.Contains(goingOn, turn.Kind):
+		msgs = append(lp.owed[key], msgs...)
+		delete(lp.owed, key)
+	case !turn.Jump:
+		delete(lp.owed, key)
+	}
+	lp.turns[key], lp.edits[key] = msgs, 0
+	for _, id := range given.msgs {
+		lp.addLocked(h, s, liveStep{LiveStep: proto.LiveStep{Kind: "msg", Msg: id}})
+	}
+}
+
+// ended closes the turn that runs, if one does.
+func (lp *livePart) ended(h *Host, s Session, status string) {
+	key := s.SessionKey
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	msgs, open := lp.turns[key]
+	if !open {
+		return
+	}
+	delete(lp.turns, key)
+	if status != "completed" {
+		lp.owed[key] = append(lp.owed[key], msgs...)
+	}
+	edits := lp.edits[key]
+	lp.addLocked(h, s, liveStep{LiveStep: proto.LiveStep{Kind: "end", Text: status, Msgs: msgs, Edits: &edits}})
+}
+
+// exited closes the turn that a CLI was running when it exited without an end
+// of its own. The host closes the CLI of a task as soon as the home has
+// accepted its submission: that turn has done its work.
+func (lp *livePart) exited(h *Host, rt *runtimePart, p *liveProc) {
+	task, _ := lookupTaskRow(h, p.key.Group, p.key.Task)
+	rt.mu.Lock()
+	stopped := rt.closing[p.key] || p.interruptWhy != ""
+	rt.mu.Unlock()
+	switch {
+	case task.State == "done" && task.Assignee == p.key.Member:
+		lp.ended(h, p.session, "completed")
+	case stopped:
+		lp.ended(h, p.session, "interrupted")
+	default:
+		lp.ended(h, p.session, "failed")
+	}
+}
+
+// did adds the step of an action. A document that was changed follows it, and
+// for its first change the text it had before goes ahead. After a command
+// every document the home was told of is looked at again.
+func (lp *livePart) did(h *Host, s Session, a Action) {
+	name, inside := liveFile(s.Folder, a.Path)
+	steps := []liveStep{{LiveStep: actStep(a, name)}}
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	q := lp.queueLocked(s)
+	switch {
+	case a.Act == "run":
+		steps = append(steps, q.known(s.Member)...)
+	case a.Act == "edit" && a.OK:
+		lp.edits[s.SessionKey]++
+		if inside && documentFile(name) {
+			steps = q.changed(s, name, a.Before, steps)
+		}
+	}
+	lp.addLocked(h, s, steps...)
+}
+
+// known is a step for each document of an AI, in the order of their names.
+func (q *liveQueue) known(member string) []liveStep {
+	var steps []liveStep
+	for key, doc := range q.docs {
+		if key.member == member {
+			steps = append(steps, docStep(doc))
+		}
+	}
+	slices.SortFunc(steps, func(a, b liveStep) int { return cmp.Compare(a.doc.name, b.doc.name) })
+	return steps
+}
+
+// changed puts the steps of a changed document around that of its edit.
+func (q *liveQueue) changed(s Session, name, before string, edit []liveStep) []liveStep {
+	key := liveDocKey{s.Member, name}
+	doc, known := q.docs[key]
+	if !known {
+		doc = &liveDoc{name: name, file: filepath.Join(s.Folder, name)}
+		q.docs[key] = doc
+	}
+	after := docStep(doc)
+	if known || before == "" {
+		return append(edit, after)
+	}
+	first := liveStep{LiveStep: after.LiveStep}
+	first.More = docText(before)
+	return append([]liveStep{first}, append(edit, after)...)
+}
+
+func docStep(doc *liveDoc) liveStep {
+	return liveStep{LiveStep: proto.LiveStep{Kind: "doc", Text: stepText(doc.name)}, doc: doc}
+}
+
+// read gives step the text its document has now. It reports false when the
+// home has that text already, or the file is gone.
+func (d *liveDoc) read(step *proto.LiveStep) bool {
+	text, err := os.ReadFile(d.file)
+	sum := sha256.Sum256(text)
+	if err != nil || sum == d.sent {
+		return false
+	}
+	d.sent = sum
+	step.More = docText(string(text))
+	return true
+}
+
+// docText is the text of a document as a step holds it: "" when it is too
+// long to show, and an empty line when it is empty.
+func docText(text string) string {
+	text = cmp.Or(RedactSecrets(text), "\n")
+	if len(marshalWire(text)) > liveDocLimit {
+		return ""
+	}
+	return text
+}
+
+func stepText(text string) string {
+	short, _ := shortenJSONText(RedactSecrets(text), liveTextLimit)
+	return short
+}
+
+func saySteps(words string) []liveStep {
+	var steps []liveStep
+	for rest := RedactSecrets(words); rest != ""; {
+		text, _ := shortenJSONText(rest, liveSayLimit)
+		steps = append(steps, liveStep{LiveStep: proto.LiveStep{Kind: "say", Text: text}})
+		rest = rest[len(text):]
+	}
+	return steps
+}
+
+// actStep is the step of an action on the file with that name, if it has one.
+func actStep(a Action, file string) proto.LiveStep {
+	step := proto.LiveStep{Kind: "act", Act: a.Act, Text: stepText(cmp.Or(file, a.Name)), OK: &a.OK}
+	if a.Act == "run" {
+		step.More = endOfJSONText(RedactSecrets(a.Out), liveOutLimit)
+	}
+	if a.Diff != "" && !secretFile(file) {
+		hunks, added, deleted := liveHunks(a.Diff)
+		step.Add, step.Del = &added, &deleted
+		step.More, _ = shortenJSONText(redactDiff(hunks), liveDiffLimit)
+	}
+	return step
+}
+
+// liveHunks is a driver's diff as a step holds it, with the lines it adds and
+// deletes: a new or deleted file gets its hunk header, and the remark that a
+// file has no line end is left out.
+func liveHunks(diff string) (hunks string, added, deleted int) {
+	var out strings.Builder
+	count := map[byte]int{}
+	for line := range strings.Lines(diff) {
+		count[line[0]]++
+		if line[0] != '\\' {
+			out.WriteString(line)
+		}
+	}
+	hunks, added, deleted = out.String(), count['+'], count['-']
+	if count['@'] == 0 {
+		hunks = fmt.Sprintf("@@ -%d,%d +%d,%d @@\n", min(deleted, 1), deleted, min(added, 1), added) + hunks
+	}
+	return hunks, added, deleted
+}
+
+func documentFile(name string) bool {
+	return strings.HasSuffix(name, ".md") && !secretFile(name)
+}
+
+// secretFile reports whether only the name of a file is sent, never its
+// change (contracts/local.md section 8).
+func secretFile(name string) bool {
+	base := path.Base(name)
+	return strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key")
+}
+
+// liveFile is how a step names a file: by its path from the AI's folder when
+// it is inside. The folder is resolved, and the path a CLI names need not be.
+func liveFile(folder, file string) (name string, inside bool) {
+	for _, p := range []string{file, resolvedPath(file)} {
+		if rel, err := filepath.Rel(folder, p); err == nil && filepath.IsLocal(rel) {
+			return filepath.ToSlash(rel), true
+		}
+	}
+	return filepath.ToSlash(file), false
+}
+
+// resolvedPath is file with the symbolic links of its folder resolved. A file
+// that was deleted has its folder still.
+func resolvedPath(file string) string {
+	dir, err := filepath.EvalSymlinks(filepath.Dir(file))
+	if err != nil {
+		return file
+	}
+	return filepath.Join(dir, filepath.Base(file))
+}

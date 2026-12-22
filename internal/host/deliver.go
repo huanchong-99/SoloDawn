@@ -1546,6 +1546,7 @@ func runSessionTurn(h *Host, d *delivery, key aiGroupKey, ai aiInfo, session Ses
 		return false
 	}
 	ackBatch(h, batch)
+	liveOf(h).give(session.SessionKey, batch)
 	if err := Runner.Turn(context.Background(), h, session.SessionKey, text, turn); err != nil {
 		log.Printf("host: turn %v: %v", session.SessionKey, err)
 	}

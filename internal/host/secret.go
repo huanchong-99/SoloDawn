@@ -70,6 +70,10 @@ var (
 	// rule for the check.
 	envRun  = regexp.MustCompile(`(?m)^[A-Za-z_]\w*=[^\n]*(?:\n[A-Za-z_]\w*=[^\n]*){2,}`)
 	envName = regexp.MustCompile(`(?mi)^\w*(?:KEY|SECRET|TOKEN|PASSWORD)`)
+
+	// The same two for the hunks of a diff, where a sign begins each line.
+	diffEnvRun  = regexp.MustCompile(`(?m)^[ +-][A-Za-z_]\w*=[^\n]*(?:\n[ +-][A-Za-z_]\w*=[^\n]*){2,}`)
+	diffEnvName = regexp.MustCompile(`(?mi)^.\w*(?:KEY|SECRET|TOKEN|PASSWORD)`)
 )
 
 var sensitiveWords = []string{"KEY", "SECRET", "TOKEN", "PASSWORD"}
@@ -156,4 +160,15 @@ func RedactSecrets(text string) string {
 		}
 		return run
 	})
+}
+
+// redactDiff is RedactSecrets for the hunks of a diff.
+func redactDiff(hunks string) string {
+	hunks = diffEnvRun.ReplaceAllStringFunc(hunks, func(run string) string {
+		if diffEnvName.MatchString(run) {
+			return run[:1] + redacted
+		}
+		return run
+	})
+	return RedactSecrets(hunks)
 }
