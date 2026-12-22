@@ -391,6 +391,46 @@ describe('the steps of an AI', () => {
     expect(all.map(ns)).toEqual([[1, 2, 3, 4, 7, 8, 9], [1, 3, 7, 8, 9], [3], [5]]);
   });
 
+  it('stay as they are when another AI does something', async () => {
+    const { work, link, asked } = await followed();
+    asked[2].answer(page);
+    await settle();
+    const { steps, got } = work;
+    link.push(push([say(Date.now(), { ai: claude })]));
+    expect(work.steps).toBe(steps);
+    expect(work.got).toBe(got);
+  });
+
+  it('say when the last of them came, by the clock of this browser', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1000 });
+    const { work, link, asked } = await followed();
+    expect(work.got).toBe(0);
+    // The clock of the AI's computer is ahead: the step is not from the future.
+    asked[2].answer(back(5000, 4990, false));
+    await settle();
+    expect(work.got).toBe(1000);
+    vi.setSystemTime(2000);
+    link.push(push([say(5001)]));
+    expect(work.got).toBe(2000);
+    vi.useRealTimers();
+  });
+
+  it('are as old as they say when the page read them, unless one was pushed meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 9000 });
+    const late = await followed();
+    late.asked[2].answer(back(5000, 4990, false));
+    await settle();
+    expect(late.work.got).toBe(5000);
+
+    const { work, link, asked } = await followed();
+    link.push(push([say(5001)]));
+    vi.setSystemTime(9500);
+    asked[2].answer(back(5001, 4990, false));
+    await settle();
+    expect(work.got).toBe(9000);
+    vi.useRealTimers();
+  });
+
   it('are the same object for the same AI, task and kind', async () => {
     const { live } = await opened();
     expect(live.work(codex, task)).toBe(live.work(codex, task));

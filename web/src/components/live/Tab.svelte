@@ -14,8 +14,17 @@
     live,
     ai,
     on,
+    stop,
     panel,
-  }: { group: Group; live: LiveWork; ai: AIMemberRow; on: boolean; panel: string } = $props();
+  }: {
+    group: Group;
+    live: LiveWork;
+    ai: AIMemberRow;
+    on: boolean;
+    /** The one tab that the Tab key stops at. */
+    stop: boolean;
+    panel: string;
+  } = $props();
 
   const work = $derived(live.work(ai.id));
   $effect(() => work.follow());
@@ -44,7 +53,7 @@
   role="tab"
   aria-selected={on}
   aria-controls={panel}
-  tabindex={on ? 0 : -1}
+  tabindex={stop ? 0 : -1}
   bind:this={link}
 >
   <Avatar id={ai.id} name={ai.name} cli={ai.cli} />

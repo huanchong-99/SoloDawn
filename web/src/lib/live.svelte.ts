@@ -155,6 +155,9 @@ export class Work {
   /** Where reading back has got to: whether older steps exist (`more`), are on their way (`busy`)
    *  or could not be read (`failed`). */
   readonly paging = new Paging();
+  /** When this page got the last of the steps, by its own clock. Of one that it read it knows only
+   *  the time that the step has itself, by the clock of the AI's computer. */
+  got = $state.raw(0);
   readonly #live: LiveWork;
   readonly #of: Of;
   /** The newest page. */
@@ -197,7 +200,10 @@ export class Work {
     }
     this.#join(answer);
     this.#newest = 'ready';
+    const last = this.steps.at(-1);
     this.#merge([...this.#mine(answer.steps), ...this.#early]);
+    const newest = this.steps.at(-1);
+    if (newest !== last && !this.#early.length) this.got = Math.min(Date.now(), newest!.n);
   }
 
   /** Makes room for the newest page. When it does not reach down to the last step held, what is
@@ -248,6 +254,8 @@ export class Work {
   take(steps: LiveStep[]) {
     if (this.#under !== this.#live.watched) return;
     const mine = this.#mine(steps);
+    if (!mine.length) return;
+    this.got = Date.now();
     if (this.#newest === 'ready') this.#merge(mine);
     else this.#early.push(...mine);
   }

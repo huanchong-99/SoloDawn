@@ -11,7 +11,7 @@ import Blocks from './Blocks.svelte';
 import { marked, plain, type Span } from './changes';
 import { Follow } from './follow.svelte';
 import { find, selected, stepOf, thingAt, wordsIn } from './pick';
-import { base, lines, saying, tells } from './steps';
+import { base, called, lines, saying, tells } from './steps';
 import { rewrite, words, write } from './typing';
 
 beforeEach(() => {
@@ -67,6 +67,18 @@ describe('the lines of the work', () => {
       'say',
       'd',
     ]);
+  });
+
+  it('calls a document by as much of its path as tells it from the others', () => {
+    const paths = ['docs/rules.md', 'rules.md', 'a/docs/rules.md', 'src/notes.md'];
+    expect(paths.map((path) => called(path, paths))).toEqual([
+      'docs/rules.md',
+      'rules.md',
+      'a/docs/rules.md',
+      'notes.md',
+    ]);
+    expect(called('docs/rules.md', ['docs/rules.md', 'plan/rules.md'])).toBe('docs/rules.md');
+    expect(called('a/docs/rules.md', ['a/docs/rules.md', 'a/plan/rules.md'])).toBe('docs/rules.md');
   });
 
   it('says that the work goes on with another task or on another day, once there is some', () => {

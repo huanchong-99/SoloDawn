@@ -50,6 +50,20 @@ export function lines(steps: LiveStep[], corrections: Correcting[] = []) {
 /** The last part of a path. */
 export const base = (path: string) => path.split(/[\\/]/).at(-1) || path;
 
+/** What a document is called beside others: the last part of its path, and where that of another is
+ *  the same, as much before it as tells them apart. */
+export function called(path: string, paths: string[]) {
+  const end = (of: string, parts: number) =>
+    of
+      .split(/(?<=\/)/)
+      .slice(-parts)
+      .join('');
+  const others = paths.filter((other) => other !== path);
+  let parts = 1;
+  while (others.some((other) => end(other, parts) === end(path, parts))) parts += 1;
+  return end(path, parts);
+}
+
 const of = (step: LiveStep) => {
   const text = step.text ?? '';
   return step.act === 'read' || step.act === 'edit' ? base(text) : text;
@@ -85,8 +99,9 @@ export function nowLine(group: Group, ai: AIMemberRow, steps: LiveStep[]) {
   const asks = (msg: MsgRow) => asksToCorrect(group, msg)?.mentions[0] === ai.id;
   if (group.waiting.some(asks)) return { st: 'needyou', text: t('live.fix.asked.you') };
   const status = statusOf(group, ai);
-  const last = steps.findLast(({ k }) => k !== 'msg' && k !== 'end');
-  if (ai.state !== 'working' || !last || last.n < ai.since) return status;
+  const last = steps.at(-1);
+  // A turn that has just begun has said and done nothing yet: what is there is of the one before.
+  if (ai.state !== 'working' || !last || ['msg', 'end'].includes(last.k)) return status;
   const text = last.k === 'say' ? plain(last.text!) : saying([{ act: 'edit', ...last }]);
   return { ...status, text };
 }

@@ -10,6 +10,7 @@
   import Icon from '../Icon.svelte';
   import Acts from './Acts.svelte';
   import Blocks from './Blocks.svelte';
+  import Busy from './Busy.svelte';
   import { arrive, correctionsOf, type Way } from './corrections.svelte';
   import { Follow } from './follow.svelte';
   import Marks from './Marks.svelte';
@@ -66,8 +67,10 @@
   const many = 3;
   /** The last line to draw. The ones after it wait until the paragraph before them is written. */
   let upto = $state(-1);
-  /** The paragraph that is being written. */
+  /** The paragraph that was last begun to be written, until it is. */
   let writing = $state<number>();
+  /** It is being written: it may also go from the page before it is, with the steps held. */
+  const pending = $derived(all.some(({ key }) => key === writing));
   let pen: Writing | undefined;
   const drawn = $derived(all.filter(({ key }) => key <= upto));
   let unseen = $state(false);
@@ -88,7 +91,7 @@
     upto = (next ?? waiting.at(-1)!).key;
   }
   $effect(() => {
-    if (all.length && writing === undefined) untrack(advance);
+    if (all.length && !pending) untrack(advance);
   });
   // A person who reads back waits for nothing: what is being written is there at once.
   $effect(() => {
@@ -146,7 +149,11 @@
     untrack(() => void follow.above(tick()));
   });
 
-  const busy = $derived(ai.state === 'working' && writing === undefined);
+  const busy = $derived(ai.state === 'working' && !pending);
+  /** Since when nothing came of it, by the clock here: since its last step, of any task, or since it
+   *  went to work after that. */
+  const went = $derived(ai.since);
+  const since = $derived(Math.max(live.work(ai.id).got, Math.min(Date.now(), went)));
   const turnOf = (id?: string) => {
     const task = group.task(id);
     return task && `T-${task.num} ${task.title}`;
@@ -207,7 +214,7 @@
       {:else if taken}
         <p class="quiet"><Icon name="terminal" sm />{taken.title} · {taken.body}</p>
       {:else if busy}
-        <p class="quiet"><span class="busy"></span>{t('live.busy')}</p>
+        <Busy {since} />
       {/if}
     </div>
   </div>
@@ -257,14 +264,14 @@
   .edge:not(:empty) {
     min-height: 36px;
   }
-  .busy {
+  .inner :global(.busy) {
     display: grid;
     place-items: center;
     flex: none;
     width: 16px;
     height: 16px;
   }
-  .busy::before {
+  .inner :global(.busy)::before {
     content: '';
     width: 8px;
     height: 8px;
@@ -272,7 +279,7 @@
     background: var(--sky);
     animation: pulse 1.2s ease-in-out infinite;
   }
-  .quiet {
+  .inner :global(.quiet) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -283,7 +290,7 @@
     line-height: 1.5;
     animation: appear var(--dur-3) var(--ease-out);
   }
-  .quiet :global(.i) {
+  .inner :global(.quiet .i) {
     flex: none;
   }
   /* The work goes on with another task, or on another day. */

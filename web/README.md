@@ -623,7 +623,9 @@ file in `src/routes/`. It edits neither the shell nor another area:
   - `work(ai, task?, k?)` is the work of one AI. Its `follow()`, in an effect of the part that
     shows it, reads the newest 50 steps after each start of the push, so nothing falls between
     the two; `older()` reads the 50 before. `steps` has no gap: when the newest page does not
-    reach the steps held before a break, those are dropped and read back from the page on.
+    reach the steps held before a break, those are dropped and read back from the page on. `got`
+    is when the last step came, by the clock of this browser; a step that was read and not pushed
+    has only its own time, and is then never later than now.
   - `state` is `offline`, `reading`, `old` (the home answered `forbidden` or `bad_request`: its
     computer needs an update), `failed` (`retry()` tries again), `silent` (the AI has sent nothing
     of what it says and does) or `ready`.
@@ -975,11 +977,18 @@ file in `src/routes/`. It edits neither the shell nor another area:
   1180 px, a drawer below, and below 768 px the third choice of `Live.svelte`'s switch. The switch
   parts the process and the documents below 860 px. `steps.ts` makes lines of steps (`lines`) and
   says them in words (`saying`, `nowLine`); `tells` names the CLIs that send their work, and the
-  page of any other says that it cannot be shown yet. `Process.svelte` draws the lines. A paragraph
+  page of any other says that it cannot be shown yet. An address that names an AI which is not in
+  the group says so in the place of the work, under the tabs of the others; one that names nobody
+  shows an AI that is there, chosen anew when that one leaves. `Process.svelte` draws the lines. A paragraph
   that arrives is written out by `typing.ts`, which hides words already drawn and brings them in,
   and what comes after it waits; nothing is written out for a person who has read back, on opening,
   in a hidden tab, when more than three paragraphs wait or under reduced motion. `Follow` keeps
   the end in view while the person is there, and what they read in place when they are not.
+  A CLI sends nothing while its model thinks or writes one long message, so `Busy.svelte` counts
+  from the last step on (`Work.got`), from 5 seconds, and says from a minute on what that may mean;
+  the seconds are hidden from a screen reader.
+  `Paper.svelte` calls documents of one name by as much of their paths as tells them apart
+  (`called`), and reads the older ones back while its menu is open.
   `Sheet.svelte` draws a document, marks what its last change changed (`changes.ts`) and writes a
   version that arrives into the page. The process is no live region: a screen reader reads it when
   its user goes there.

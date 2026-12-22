@@ -55,6 +55,9 @@
     return step && live.detail(step);
   });
   $effect(() => detail?.read());
+  /** The text of the newest version cannot be had: the one drawn before it would pass for it. Words
+   *  that are being written about stay. */
+  const lost = $derived(!detail || ['gone', 'failed'].includes(detail.state));
   // Only a page that opens needs the version before: after that it is the one drawn.
   $effect(() => {
     if (!untrack(() => drawn)) before?.read();
@@ -107,7 +110,7 @@
   }
 </script>
 
-{#if drawn}
+{#if drawn && (!lost || picking.holds)}
   <div
     class="scroll"
     role="region"
