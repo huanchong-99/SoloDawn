@@ -294,9 +294,17 @@ func TestInstructionsCarryHowTheSecretaryDecides(t *testing.T) {
 // (contracts/drivers.md section 4); a group session gives one of finished
 // work a task of its own.
 func TestInstructionsOnLiveWorkAndCorrections(t *testing.T) {
-	for _, s := range []Session{{Kind: GroupSession}, {Kind: TaskSession}, {Kind: GroupSession, Secretary: true}} {
+	secretary := Session{Kind: GroupSession, Secretary: true}
+	checkInstructionCase(t, secretary, []string{"What you print outside tool calls is no message, but people can read it while you work: say there in a sentence what you are about to do and what you found."})
+	for _, s := range []Session{{Kind: GroupSession}, {Kind: TaskSession}} {
 		checkInstructionCase(t, s, []string{
-			"What you print outside tool calls is no message, but people can read it while you work: say there in a sentence what you are about to do and what you found.",
+			"What you print outside tool calls is no message.",
+			"Whatever else you were told, the text you print between tool calls is shown to them here at once",
+			"print a sentence before the first tool call of a turn, before each call that begins something new",
+		})
+	}
+	for _, s := range []Session{{Kind: GroupSession}, {Kind: TaskSession}, secretary} {
+		checkInstructionCase(t, s, []string{
 			"An `instruction` that begins with `About these words` corrects what you wrote or said. It comes first: apply it everywhere it holds, say what you change, then end your turn. If it interrupted your work, your next turn goes on with it.",
 		})
 	}

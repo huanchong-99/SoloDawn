@@ -683,9 +683,14 @@ and what (R-171, `risks.md` K-41).
 Contents:
 
 - **All**: you are a member of a group; speak only with `post`, `ask` and
-  `reply`; what you print outside tool calls is no message, but people can
-  read it while you work (`contracts/live.md`), so say there in a sentence
-  what you are about to do and what you found. An `instruction` that begins
+  `reply`; what you print outside tool calls is no message, but people read
+  it while you work (`contracts/live.md`) and correct you by it. So print a
+  sentence before the first tool call of a turn, before each call that begins
+  something new, and when you find something that changes the plan. In a
+  group and a task session this closes the text, and says that it holds
+  whatever else the model was told: Claude Code 2.1.332 has a text for some
+  models that says words between tool calls may not be shown to the user
+  `[verified]`. An `instruction` that begins
   with `About these words` corrects what you wrote or said (R-181): it comes
   first, applied everywhere it holds; say what you change, then end your
   turn. If it interrupted your work, your next turn goes on with it
