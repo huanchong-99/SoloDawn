@@ -14,5 +14,5 @@
   | `fc2301618` | [51064438364](https://github.com/huanchong-99/SoloDawn/actions/runs/51064438364) | 566.3 s | 257.3 s | 250.8 s |
 
 - What it could do: `go test` ends a package after 10 minutes unless it is given a `-timeout`, and the job `unit-windows` in `.github/workflows/backend.yml` gave none. The run of `18ac3bf47` was 6.5 s from a red `main`. Since this change the job gives `-timeout 20m`; the job itself may take 25 minutes.
-- Cause: not known, not looked into. The time also varies much from run to run on Windows: two that started within a minute took 347 s and 480 s.
+- Cause: not known, not looked into. The time also varies much from run to run on Windows: two that started within a minute took 347 s and 480 s, and the branch of this change took 308 s (run 51088016687).
 - Status: open
