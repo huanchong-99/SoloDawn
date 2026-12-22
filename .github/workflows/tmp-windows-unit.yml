@@ -1,0 +1,60 @@
+# TEMPORARY: proves the branch on Windows before the merge, and is removed before the pull request.
+name: Temporary Windows unit
+
+on:
+  push:
+    branches: [test/windows-red-main]
+
+permissions:
+  contents: read
+
+jobs:
+  # The steps of unit-windows in backend.yml.
+  unit:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache-dependency-path: |
+            go.sum
+            .github/scripts/go-uncovered.sh
+      - run: go vet ./...
+      - run: go vet -tags acceptance ./features/...
+      - run: go test -race -timeout 20m -covermode=atomic -coverprofile=cover.out ./...
+      - name: Coverage of the files built only here
+        run: |
+          awk -F'[:, ]' 'NR > 1 && $1 ~ /_(windows|darwin|unix)\.go$/ { n[$1] += $4; if ($5 > 0) c[$1] += $4 }
+            END { for (f in n) { g = f; sub(/^github\.com\/huanchong-99\/SoloDawn\//, "", g)
+              printf "%.1f%% of %d statements in %s\n", 100 * c[f] / n[f], n[f], g } }' cover.out |
+            sort -k5 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Uncovered Windows product statements
+        run: .github/scripts/go-uncovered.sh cover.out
+
+  # The changed tests, many times.
+  repeat:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache-dependency-path: go.sum
+      - run: go test -race -count=15 -run 'TestStopIsNoticedAtOnce|TestATurnThatCouldNotStartIsToldAgain|TestNodeWatchGrantAdmission' ./internal/node ./internal/host
