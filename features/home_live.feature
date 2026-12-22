@@ -46,10 +46,10 @@ Feature: Live work in the home of a group
     Given Alex's browser follows the messages, one of which corrects "Nova" at a place in its work
     When Kim's laptop says that "Nova" was given the correction, at step 11
     Then the correction's row is pushed with "got" at step 11
-    When Kim's laptop says that the turn of "Nova" with the correction was interrupted, at step 12
-    Then the correction's row is pushed with "stopped" at step 12
+    When Kim's laptop says that the turn of "Nova" with the correction was interrupted after 1 edits, at step 12
+    Then the correction's row is pushed with "stopped" at step 12 and 1 edits
     When Kim's laptop says that the turn of "Nova" with the correction was completed after 2 edits, at step 13
-    Then the correction's row is pushed with "done" at step 13 and 2 edits
+    Then the correction's row is pushed with "done" at step 13 and 3 edits
     And no AI was woken by the correction's rows
 
   Scenario: Live work goes when the messages of its time go, and with the group

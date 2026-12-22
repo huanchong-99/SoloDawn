@@ -74,7 +74,8 @@ says that its owner is working with it directly.
   that no change was seen.
 - **`msgs`** names the messages of the `msg` steps of the turn. The turn that
   goes on after an interruption (`flows/agent-turn.md` step 14 and section E)
-  names those of the turn it continues as well.
+  names those of the turn it continues as well. Its `edits` are its own all
+  the same: the home adds up what belongs to a message (section 6).
 - Limits, in bytes of JSON text as an approval counts them
   (`contracts/messages.md` 2.3): `text` of a `say` 8 KiB, and longer words are
   several steps; any other `text` 1 KiB, its beginning; the output of a
@@ -185,6 +186,9 @@ nothing falls between the two; a step that comes by both is known by `ai` and
 - So a document that somebody else changes while the turn runs is taken for
   the AI's. A command of a group session is not looked at: that session
   changes no file, and a task may run beside it in the same folder.
+- An AI's folder that is the home folder of the computer's user, or holds it,
+  is not searched, because macOS would ask that person for permission while
+  the turn waits: only documents that a file tool changed are shown there.
 - **The earlier text** is the `doc` step before, of the same AI and path. For
   the first change of a file that was there already, the host sends a `doc`
   step ahead of the `edit` or the command: with the text before the change
@@ -215,16 +219,21 @@ step of the AI that the message mentions:
 | `s` | Written at | `edits` |
 | --- | --- | --- |
 | `got` | the `msg` step that names the message | — |
-| `done` | an `end` with `completed` whose `msgs` name it | optional: that of the step, when it is not 0 |
-| `stopped` | an `end` with `interrupted` or `failed` whose `msgs` name it | — |
+| `done` | an `end` with `completed` whose `msgs` name it | optional: the sum below, when it is not 0 |
+| `stopped` | an `end` with `interrupted` or `failed` whose `msgs` name it | the same |
 
 - `n` is the step it was written at. `live.read` with `before` one above it
   opens the work there.
 - A later step replaces it: `stopped` turns into `done` when the turn that goes
   on has ended.
+- `edits` is the sum of those of every `end` that named the message, because
+  the turn that made the change may have been interrupted, and the one that
+  goes on may have nothing left to do for it. The edits of a turn before the
+  message came are not in it.
 - The AI is told to end its turn when it is done with the correction
   (`contracts/drivers.md` section 4), so `done` does not wait for the rest of
-  its work, and `edits` does not count it.
+  its work, and `edits` does not count it. The turn that goes on after an
+  interruption is for both, and what it changes for the rest counts too.
 - The row changes like any row: a new `seq`, pushed to every full reader. It
   makes no reminder, no round and no inbox item.
 

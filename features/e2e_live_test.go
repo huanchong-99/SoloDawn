@@ -37,7 +37,7 @@ type e2eLiveWorld struct {
 	folder string // Nova's
 	pat    *livePage
 	task   proto.ID // Nova's
-	words  string   // of the correction
+	words  string   // of Pat's correction
 }
 
 // livePage is what one browser that shows the live work holds: the rows, and the steps it was sent, as they came.
@@ -61,10 +61,14 @@ func e2eLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 		return w.novaWorks(cliTurn{acts: []cliAct{{run: "node bill.js", text: "30 each\n"}, rules[0], rules[1],
 			{waitFor: e2eLiveGoOn}, {say: "The rules are ready."}, submit}})
 	})
+	person := []cliAct{{file: e2eLiveRules, text: e2eLivePerson}}
+	goesOn := cliTurn{acts: []cliAct{{say: "I go on with the program."}, submit}}
 	sc.Step(`^Alex has Nova start a task, in which it writes the rules and works on until it is interrupted$`, func() error {
-		return w.novaWorks(cliTurn{acts: rules, interrupted: true},
-			cliTurn{acts: []cliAct{{file: e2eLiveRules, text: e2eLivePerson}}},
-			cliTurn{acts: []cliAct{{say: "I go on with the program."}, submit}})
+		return w.novaWorks(cliTurn{acts: rules, interrupted: true}, cliTurn{acts: person}, goesOn)
+	})
+	sc.Step(`^Alex has Nova start a task, in which it writes the rules, changes them for Pat and works on until it is interrupted again$`, func() error {
+		return w.novaWorks(cliTurn{acts: rules, interrupted: true}, cliTurn{acts: person, interrupted: true},
+			cliTurn{acts: []cliAct{{say: "The rules say so already."}}}, goesOn)
 	})
 	sc.Step(`^Alex has Nova start a task, in which it counts to four$`, func() error {
 		return w.novaWorks(cliTurn{acts: []cliAct{{say: "One."}, {waitFor: "two"}, {say: "Two."}, {say: "Three."},
@@ -97,19 +101,25 @@ func e2eLiveSteps(sc *godog.ScenarioContext, f fixtures) {
 }
 
 func e2eLiveCorrectSteps(sc *godog.ScenarioContext, w *e2eLiveWorld) {
-	sc.Step(`^Pat corrects "([^"]+)" in the document with "([^"]+)"$`, w.corrects)
+	sc.Step(`^Pat corrects "([^"]+)" in the document with "([^"]+)"$`, func(quote, words string) error {
+		w.words = words
+		return errors.Join(w.corrects("P", "correction", 1, quote, words), w.asksAlex())
+	})
+	sc.Step(`^Nova has changed the document, and Alex corrects "([^"]+)" in it with "([^"]+)"$`, func(quote, words string) error {
+		return w.corrects("Q", "Alex's correction", 2, quote, words)
+	})
 	sc.Step(`^Alex is asked, and Nova has not been given the correction$`, w.waitsForAlex)
 	sc.Step(`^Alex agrees$`, func() error { return w.confirm("Q", "card") })
 	sc.Step(`^Alex refuses$`, func() error { return errors.Join(w.act("Q", "deny", "card"), w.answer("ok")) })
-	sc.Step(`^the correction is done with 1 edit$`, func() error {
+	sc.Step(`^(?:the )?(correction|Alex's correction) is done with (\d+) edits?$`, func(name string, edits int) error {
 		var fix *proto.Fix
-		if err := w.await(w.pat, "the correction to be done", func() bool {
-			fix = w.pat.msgs[w.ids["correction"]].Fix
+		if err := w.await(w.pat, name+" to be done", func() bool {
+			fix = w.pat.msgs[w.ids[name]].Fix
 			return fix != nil && fix.Status == "done"
 		}); err != nil {
 			return err
 		}
-		return homeLiveSame(fmt.Sprint(fix.Edits), "1")
+		return homeLiveSame(fmt.Sprint(fix.Edits), fmt.Sprint(edits))
 	})
 	sc.Step(`^Nova was given the correction in a turn that reads:$`, func(want *godog.DocString) error {
 		turns, err := w.turnsWithWords()
@@ -207,8 +217,12 @@ func (w *e2eLiveWorld) lines(steps []proto.LiveStep) []string {
 	var lines []string
 	for _, step := range w.ofTask(steps) {
 		line := liveLine(step)
-		if step.Kind == "msg" && string(step.Msg) == w.ids["correction"] {
+		switch string(step.Msg) {
+		case "":
+		case w.ids["correction"]:
 			line = "msg the correction"
+		case w.ids["Alex's correction"]:
+			line = "msg Alex's correction"
 		}
 		lines = append(lines, line)
 	}
@@ -278,20 +292,25 @@ func (w *e2eLiveWorld) readsBack(page *livePage) error {
 	return errors.Join(err, homeLiveSame(accJSON(steps), accJSON(w.ofTask(w.pat.steps))))
 }
 
-func (w *e2eLiveWorld) corrects(quote, words string) error {
-	w.words = words
-	if err := w.await(w.pat, "the document", func() bool { return slices.Contains(w.lines(w.pat.steps), "doc "+e2eLiveRules) }); err != nil {
+// corrects has a person correct Nova at that version of the document, once Pat was sent it.
+func (w *e2eLiveWorld) corrects(actor, name string, version int, quote, words string) error {
+	var docs []proto.LiveStep
+	err := w.await(w.pat, "the document", func() bool {
+		docs = slices.DeleteFunc(w.ofTask(w.pat.steps), func(s proto.LiveStep) bool { return s.Kind != "doc" })
+		return len(docs) == version
+	})
+	if err != nil {
 		return err
 	}
-	steps := w.ofTask(w.pat.steps)
-	doc := steps[slices.IndexFunc(steps, func(s proto.LiveStep) bool { return s.Kind == "doc" })]
-	err := w.send("P", "correction", map[string]any{
+	doc := docs[version-1]
+	err = w.send(actor, name, map[string]any{
 		"t": "post", "kind": "text", "thread": w.task, "main": false, "text": words, "mentions": []string{w.ids["Nova"]},
 		"re": w.task, "body": proto.TextBody{At: &proto.TextAt{N: doc.N, Doc: doc.Text, Quote: quote}},
 	})
-	if err := errors.Join(err, w.answer("ok")); err != nil {
-		return err
-	}
+	return errors.Join(err, w.answer("ok"))
+}
+
+func (w *e2eLiveWorld) asksAlex() error {
 	return w.await(w.pat, "the card for Alex", func() bool {
 		for id, m := range w.pat.msgs {
 			if m.Kind == "confirm" && m.Re != nil && *m.Re == w.ids["correction"] {

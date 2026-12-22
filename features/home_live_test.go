@@ -107,11 +107,8 @@ func homeLiveFixSteps(sc *godog.ScenarioContext, w *homeLiveWorld) {
 	sc.Step(says+`"([^"]*)" was given the correction, at step (\d+)$`, func(device, ai string, n int64) error {
 		return w.puts(device, proto.LiveStep{N: n, AI: homeLiveID(ai), Kind: "msg", Msg: fixes[0]})
 	})
-	sc.Step(says+`the turn of "([^"]*)" with the correction was interrupted, at step (\d+)$`, func(device, ai string, n int64) error {
-		return w.puts(device, proto.LiveStep{N: n, AI: homeLiveID(ai), Kind: "end", Text: "interrupted", Msgs: fixes, Edits: new(int)})
-	})
-	sc.Step(says+`the turn of "([^"]*)" with the correction was completed after (\d+) edits, at step (\d+)$`, func(device, ai string, edits int, n int64) error {
-		return w.puts(device, proto.LiveStep{N: n, AI: homeLiveID(ai), Kind: "end", Text: "completed", Msgs: fixes, Edits: &edits})
+	sc.Step(says+`the turn of "([^"]*)" with the correction was (interrupted|completed) after (\d+) edits, at step (\d+)$`, func(device, ai, how string, edits int, n int64) error {
+		return w.puts(device, proto.LiveStep{N: n, AI: homeLiveID(ai), Kind: "end", Text: how, Msgs: fixes, Edits: &edits})
 	})
 	sc.Step(`^the correction's row is pushed with "([^"]*)" at step (\d+)$`, func(status string, n int64) error {
 		return w.fixed(proto.Fix{Status: status, N: n})

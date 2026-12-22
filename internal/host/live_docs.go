@@ -42,10 +42,18 @@ func listDocs(folder string, told []string) docList {
 	return docs
 }
 
-// holdsNoDocs names the folders in root that tools fill, not the AI.
+// holdsNoDocs names the folders in root that are not searched: those that
+// tools fill, not the AI, and root itself when the user's home folder is in it
+// or is it. What else lies there is not the AI's, and macOS asks the person at
+// the computer before a program may look into some of it, which the turn would
+// wait for.
 func holdsNoDocs(root, folder string) bool {
+	if folder == root {
+		home, _ := filepath.EvalSymlinks(userHome()) // as root is
+		return within(root, home)
+	}
 	name := filepath.Base(folder)
-	return folder != root && (strings.HasPrefix(name, ".") || name == "node_modules")
+	return strings.HasPrefix(name, ".") || name == "node_modules"
 }
 
 // add notes how a document is now, if it is there. It asks for the file

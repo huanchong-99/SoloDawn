@@ -216,6 +216,15 @@ func liveTurnEnd(n int64, how string, edits *int, msgs ...proto.ID) proto.LiveSt
 	return proto.LiveStep{N: n, AI: proto.ID(aiID), Kind: "end", Text: how, Msgs: msgs, Edits: edits}
 }
 
+func liveGiven(n int64, msg string) proto.LiveStep {
+	return proto.LiveStep{N: n, AI: proto.ID(aiID), Kind: "msg", Msg: proto.ID(msg)}
+}
+
+func liveFixed(msg proto.MsgRow, pos, seq int64, fix proto.Fix) proto.MsgRow {
+	msg.Pos, msg.Seq, msg.Fix = pos, seq, &fix
+	return msg
+}
+
 func TestLiveFixFollowsTheStepsOfACorrectedAI(t *testing.T) {
 	first, last := liveCorrection(id(31), aiID), liveCorrection(id(32), otherAI, aiID)
 	plain, elsewhere, question := runMsg(id(33), 0, "no place"), liveCorrection(id(34), otherAI), liveCorrection(id(35), aiID)
@@ -228,13 +237,7 @@ func TestLiveFixFollowsTheStepsOfACorrectedAI(t *testing.T) {
 	p.watch(groupID, false)
 	p.liveWatch(true, browser.ID())
 
-	given := func(n int64, msg string) proto.LiveStep {
-		return proto.LiveStep{N: n, AI: proto.ID(aiID), Kind: "msg", Msg: proto.ID(msg)}
-	}
-	fixed := func(msg proto.MsgRow, pos, seq int64, fix proto.Fix) proto.MsgRow {
-		msg.Pos, msg.Seq, msg.Fix = pos, seq, &fix
-		return msg
-	}
+	given, fixed := liveGiven, liveFixed
 	none, two := 0, 2
 
 	// The steps come before the row.
@@ -242,21 +245,21 @@ func TestLiveFixFollowsTheStepsOfACorrectedAI(t *testing.T) {
 	p.gets(liveFrame(given(11, first.ID)), runRows(groupID, fixed(first, 4, 9, proto.Fix{Status: "got", N: 11})))
 	host.livePuts(liveTurnEnd(12, "interrupted", &two, proto.ID(first.ID)))
 	p.next()
-	p.gets(runRows(groupID, fixed(first, 4, 10, proto.Fix{Status: "stopped", N: 12})))
+	p.gets(runRows(groupID, fixed(first, 4, 10, proto.Fix{Status: "stopped", N: 12, Edits: 2})))
 	// A repeated step does not take the row back.
 	host.livePuts(given(11, first.ID))
 	// Of the steps of one put the last counts.
 	host.livePuts(given(13, last.ID), liveTurnEnd(14, "completed", &two, proto.ID(first.ID), proto.ID(last.ID)))
 	p.next()
-	p.gets(runRows(groupID, fixed(first, 4, 11, proto.Fix{Status: "done", N: 14, Edits: 2}), fixed(last, 5, 12, proto.Fix{Status: "done", N: 14, Edits: 2})))
+	p.gets(runRows(groupID, fixed(first, 4, 11, proto.Fix{Status: "done", N: 14, Edits: 4}), fixed(last, 5, 12, proto.Fix{Status: "done", N: 14, Edits: 2})))
 	host.livePuts(liveTurnEnd(15, "failed", &none, proto.ID(first.ID)))
 	p.next()
-	p.gets(runRows(groupID, fixed(first, 4, 13, proto.Fix{Status: "stopped", N: 15})))
+	p.gets(runRows(groupID, fixed(first, 4, 13, proto.Fix{Status: "stopped", N: 15, Edits: 4})))
 	for n, edits := range []*int{&none, nil} {
 		at := int64(16 + n)
 		host.livePuts(liveTurnEnd(at, "completed", edits, proto.ID(first.ID)))
 		p.next()
-		p.gets(runRows(groupID, fixed(first, 4, at-2, proto.Fix{Status: "done", N: at})))
+		p.gets(runRows(groupID, fixed(first, 4, at-2, proto.Fix{Status: "done", N: at, Edits: 4})))
 	}
 
 	// No other message and no other step writes anything.
@@ -267,6 +270,42 @@ func TestLiveFixFollowsTheStepsOfACorrectedAI(t *testing.T) {
 	p.gets(liveFrame(steps...))
 	p.quiet()
 	equal(t, runQuery[int](t, w.db, "SELECT count(*) FROM inbox"), 0)
+}
+
+// A correction is interrupted by others, and the turn that goes on ends without an edit. What was
+// changed for it before counts, once, and not what was changed before it came.
+func TestLiveFixAddsUpTheEditsOfInterruptedTurns(t *testing.T) {
+	task, one, two, three := runMsg(id(31), 0, "the task"), liveCorrection(id(32), aiID), liveCorrection(id(33), aiID), liveCorrection(id(34), aiID)
+	task.Mentions = []string{aiID}
+	w, p := runFounded(t, liveTables(map[string][]home.Row{
+		"messages": {home.RowOf(task), home.RowOf(one), home.RowOf(two), home.RowOf(three)},
+	}))
+	p.does(groupID, "jump", `,"what":"messages"`) // rows 4 to 7
+	host := w.attach(laptop)
+	p.watch(groupID, false)
+	end := func(n int64, how string, edits int, msgs ...proto.MsgRow) proto.LiveStep {
+		var ids []proto.ID
+		for _, msg := range msgs {
+			ids = append(ids, proto.ID(msg.ID))
+		}
+		return liveTurnEnd(n, how, &edits, ids...)
+	}
+
+	host.livePuts(
+		end(11, "interrupted", 3, task),
+		liveGiven(12, one.ID), end(13, "interrupted", 1, one),
+		liveGiven(14, two.ID), end(15, "completed", 0, two),
+	)
+	p.gets(runRows(groupID, liveFixed(one, 5, 8, proto.Fix{Status: "stopped", N: 13, Edits: 1}), liveFixed(two, 6, 9, proto.Fix{Status: "done", N: 15})))
+	rest := []proto.LiveStep{
+		end(16, "interrupted", 0, task, one),
+		liveGiven(17, three.ID), end(18, "failed", 2, three),
+		end(19, "completed", 1, task, one, three),
+	}
+	host.livePuts(rest...)
+	p.gets(runRows(groupID, liveFixed(one, 5, 10, proto.Fix{Status: "done", N: 19, Edits: 2}), liveFixed(three, 7, 11, proto.Fix{Status: "done", N: 19, Edits: 3})))
+	host.livePuts(rest...) // again, as after a break
+	p.quiet()
 }
 
 // A correction at the limit of a row has no room for its fix. The steps are kept all the same.

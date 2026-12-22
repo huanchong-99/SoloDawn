@@ -121,14 +121,18 @@ func (g *runGroup) liveTell(asker *Conn) []string {
 }
 
 // liveFixes returns the corrections that the steps say something about, each
-// as the last of them leaves it (planning/contracts/live.md section 6).
+// as the last of them leaves it (planning/contracts/live.md section 6). A step
+// goes on from the one before it, which may be among steps too.
 func liveFixes(d Disk, steps []proto.LiveStep) []Row {
 	fixed := map[string]proto.MsgRow{}
 	for _, step := range steps {
 		for _, id := range liveNames(step) {
-			msg, _ := d.Msg(string(id))
+			msg, again := fixed[string(id)]
+			if !again {
+				msg, _ = d.Msg(string(id))
+			}
 			if liveCorrects(msg, string(step.AI)) {
-				msg.Fix = liveFix(step)
+				msg.Fix = liveFix(step, msg.Fix)
 				fixed[msg.ID] = msg
 			}
 		}
@@ -157,16 +161,22 @@ func liveCorrects(msg proto.MsgRow, ai string) bool {
 	return msg.Kind == "text" && json.Unmarshal(msg.Body, &body) == nil && body.At != nil && slices.Contains(msg.Mentions, ai)
 }
 
-func liveFix(step proto.LiveStep) *proto.Fix {
+// liveFix is what a step makes of the fix that a correction had. The edits of
+// every turn that had the message add up: a turn that was interrupted, or that
+// failed, may have made the change, and the turn that goes on ends without one.
+func liveFix(step proto.LiveStep, before *proto.Fix) *proto.Fix {
 	fix := &proto.Fix{Status: "stopped", N: step.N}
 	switch {
 	case step.Kind == "msg":
 		fix.Status = "got"
 	case step.Text == "completed":
 		fix.Status = "done"
-		if step.Edits != nil {
-			fix.Edits = *step.Edits
-		}
+	}
+	if before != nil {
+		fix.Edits = before.Edits
+	}
+	if step.Edits != nil {
+		fix.Edits += *step.Edits
 	}
 	return fix
 }
